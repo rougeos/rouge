@@ -3,9 +3,10 @@
 // to the system's own services (T817).
 export { appFolders } from "./appFolders.ts";
 export type { AppFolders } from "./appFolders.ts";
+export { forceQuit } from "./forceQuit.ts";
 export { apps, folders, mediaPositionAt, player, power, sound } from "./sources.ts";
 export type {
-  AppIconFile, AppNames, Battery, BatteryState, HelperSource, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, OwnSource,
+  AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, HelperSource, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, OwnSource,
   SoundOutput, SoundOutputWrite, Source, SystemValue, WritableSource,
 } from "./sources.ts";
 export type { RunningApp } from "./runningApps.ts";

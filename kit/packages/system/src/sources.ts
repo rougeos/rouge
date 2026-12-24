@@ -327,6 +327,53 @@ export const folders = { standard } as const;
 
 const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "apps.running", observe: observeRunningApps };
 
-/** The names and the icons of the apps installed, by a helper; and the apps that run in the person's session, with
- *  what each uses, read in the app's own process. */
-export const apps = { names, running } as const;
+/** One start of an app that is not over. An app has several while a copy runs beside it, or where it
+ *  runs in a sandbox that has a unit of its own. */
+export interface AppRun {
+  /** The app's id, as in `apps.names`, by the name of its unit: to be shown, never trusted. */
+  readonly id: string;
+  /** The service manager's own id of this start, which no other start ever has (`forceQuit`). */
+  readonly start: string;
+  readonly state: "starting" | "running" | "ending";
+}
+
+/** A start that ended by itself. One that somebody asked for is never told: a stop, or a signal
+ *  that is a program's normal end or somebody's word. */
+export interface AppEnd {
+  readonly id: string;
+  readonly start: string;
+  /** `fault`: it crashed, or the system ended it for the memory it held. `exited`: it went by itself. */
+  readonly how: "fault" | "exited";
+  /** What it exited with, or the number of its fault's signal. */
+  readonly status: number;
+}
+
+export interface AppRuns {
+  readonly runs: readonly AppRun[];
+  /** Those seen to end while this was watched, each until its app's next start. */
+  readonly ends: readonly AppEnd[];
+}
+
+const RUN_STATES: readonly AppRun["state"][] = ["starting", "running", "ending"];
+
+function readAppRuns(json: unknown): AppRuns {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const rows = (v: unknown) => (Array.isArray(v) ? v : []) as readonly (Record<string, unknown> | null)[];
+  const runs = rows(o.runs).flatMap((row): AppRun[] => {
+    const state = RUN_STATES.find((s) => s === row?.state);
+    return typeof row?.id === "string" && typeof row.start === "string" && state !== undefined ? [{ id: row.id, start: row.start, state }] : [];
+  });
+  const ends = rows(o.ends).flatMap((row): AppEnd[] =>
+    typeof row?.id === "string" && typeof row.start === "string" && typeof row.status === "number"
+      ? [{ id: row.id, start: row.start, how: row.how === "fault" ? "fault" : "exited", status: row.status }]
+      : []);
+  return { runs, ends };
+}
+
+/** Written to, it ends the start named (`forceQuit`). */
+const runs: WritableSource<AppRuns, string> = { family: "units", name: "apps.runs", read: readAppRuns, write: (start) => ({ end: start }) };
+
+/** The names and the icons of the apps installed, and how each start of an app goes and ended, by
+ *  helpers; and the apps that run in the person's session, with what each uses, read in the app's
+ *  own process. */
+export const apps = { names, running, runs } as const;

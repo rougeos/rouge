@@ -41,6 +41,18 @@ test("the player shown, read as the helper writes it, and a press on it", () => 
   assert.deepEqual(player.current.write({ action: "seek", player: 3, track: 8, seconds: 90.5 }), { action: "seek", player: 3, track: 8, seconds: 90.5 });
 });
 
+test("how each start of an app goes and ended, read as the helper writes it, and the word that ends one", () => {
+  const json = {
+    runs: [{ id: "org.example.Photos", start: "a1", state: "running" }],
+    ends: [{ id: "org.example.Notes", start: "b2", how: "fault", status: 11 }, { id: "org.example.Office", start: "c3", how: "exited", status: 0 }],
+  };
+  assert.deepEqual(apps.runs.read(json, 0), json);
+  assert.deepEqual(apps.runs.read({ runs: [null, 3, { id: "a", start: "b", state: "sideways" }, { id: 3, start: "b", state: "running" }], ends: [null, { id: "a", start: "b" }] }, 0),
+    { runs: [], ends: [] });
+  assert.deepEqual(apps.runs.read(null, 0), { runs: [], ends: [] });
+  assert.deepEqual(apps.runs.write("a1"), { end: "a1" });
+});
+
 test("a position advanced at its rate, from when its line came, within the track", () => {
   const playing = { seconds: 30, rate: 1, at: 1000 };
   assert.equal(mediaPositionAt(playing, 200, 1000), 30);

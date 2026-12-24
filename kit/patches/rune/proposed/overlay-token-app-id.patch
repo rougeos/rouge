@@ -1,0 +1,263 @@
+diff --git a/changelog/unreleased/2026-12-23-token-app-id.md b/changelog/unreleased/2026-12-23-token-app-id.md
+new file mode 100644
+index 0000000000..66f3c6aec5
+--- /dev/null
++++ b/changelog/unreleased/2026-12-23-token-app-id.md
+@@ -0,0 +1 @@
++- **A launch from an overlay can name the app that it starts (`OverlayHandle::activation_token_for`).** The token's request carries `xdg_activation_token_v1.set_app_id`, so that a compositor can show the app as starting before its first window. `activation_token` asks as before, and names none.
+diff --git a/crates/rune-host/src/overlay/handle.rs b/crates/rune-host/src/overlay/handle.rs
+index 74b06b56fd..28561a4dcb 100644
+--- a/crates/rune-host/src/overlay/handle.rs
++++ b/crates/rune-host/src/overlay/handle.rs
+@@ -88,8 +88,8 @@ impl SharedCore {
+                 .unwrap_or_else(std::sync::PoisonError::into_inner)
+                 .tokens
+                 .close();
+-            for reply in pending {
+-                reply(None);
++            for request in pending {
++                (request.reply)(None);
+             }
+         }
+         let wake = self.wake.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+diff --git a/crates/rune-host/src/overlay/handle/controls.rs b/crates/rune-host/src/overlay/handle/controls.rs
+index c4d5b5a618..da2e5c42d4 100644
+--- a/crates/rune-host/src/overlay/handle/controls.rs
++++ b/crates/rune-host/src/overlay/handle/controls.rs
+@@ -30,10 +30,11 @@ impl SharedCore {
+     fn request_keys(&self) { self.request(|q| q.keys = Some(KeyRequest::Take)); }
+     fn release_keys(&self) { self.request(|q| q.keys = Some(KeyRequest::Release)); }
+     #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+-    fn activation_token(&self, reply: requests::TokenReply) {
+-        let rejected = self.requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner).tokens.push(reply);
+-        if let Some(reply) = rejected {
+-            reply(None);
++    fn activation_token(&self, app_id: Option<String>, reply: requests::TokenReply) {
++        let request = requests::TokenRequest { app_id, reply };
++        let rejected = self.requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner).tokens.push(request);
++        if let Some(request) = rejected {
++            (request.reply)(None);
+         } else {
+             self.wake();
+         }
+@@ -191,10 +192,24 @@ impl<T: 'static> OverlayHandle<T> {
+     /// # }
+     /// ```
+     pub fn activation_token(&self, reply: impl FnOnce(Option<String>) + Send + 'static) {
++        self.request_token(None, reply);
++    }
++
++    /// [`Self::activation_token`] for a program whose app id is known: the compositor is told which
++    /// app is being launched (`xdg_activation_token_v1.set_app_id`), so that it can show it as
++    /// starting before its first window. An empty `app_id` names none.
++    pub fn activation_token_for(&self, app_id: impl Into<String>, reply: impl FnOnce(Option<String>) + Send + 'static) {
++        self.request_token(Some(app_id.into()), reply);
++    }
++
++    fn request_token(&self, app_id: Option<String>, reply: impl FnOnce(Option<String>) + Send + 'static) {
+         #[cfg(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))]
+-        reply(None);
++        {
++            let _ = app_id;
++            reply(None);
++        }
+         #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+-        self.shared.core.activation_token(Box::new(reply));
++        self.shared.core.activation_token(app_id, Box::new(reply));
+     }
+ 
+     /// Injects a pointer event from an external source (such as a low-level hook or another
+diff --git a/crates/rune-host/src/overlay/headless.rs b/crates/rune-host/src/overlay/headless.rs
+index fc137da2c6..c49bc28eff 100644
+--- a/crates/rune-host/src/overlay/headless.rs
++++ b/crates/rune-host/src/overlay/headless.rs
+@@ -560,8 +560,8 @@ impl HeadlessOverlay {
+             let mut tq = req.tokens;
+             tq.take()
+         };
+-        for reply in tokens {
+-            reply(None);
++        for request in tokens {
++            (request.reply)(None);
+         }
+         if let Some(input) = req.input { self.host.core.options.input = input; }
+         if let Some(follow) = req.follow_pointer {
+diff --git a/crates/rune-host/src/overlay/requests.rs b/crates/rune-host/src/overlay/requests.rs
+index dfb6776d02..dbcbb76317 100644
+--- a/crates/rune-host/src/overlay/requests.rs
++++ b/crates/rune-host/src/overlay/requests.rs
+@@ -25,6 +25,14 @@ use super::OverlayCore;
+ #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+ #[doc(hidden)] pub type TokenReply = Box<dyn FnOnce(Option<String>) + Send>;
+ 
++/// One queued `OverlayHandle::activation_token`: the app that is to be launched with it, if named,
++/// and who takes the answer.
++#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
++#[doc(hidden)] pub struct TokenRequest {
++    pub app_id: Option<String>,
++    pub reply: TokenReply,
++}
++
+ /// Pending handle callbacks (`OverlayHandle::update`, `after_hidden`, `activation_token`), plus
+ /// whether the overlay is still open to receive them. Once `Closed` (when the overlay closes,
+ /// terminates, or drops, or on a disconnected web handle), late callers receive `f` back to drop
+@@ -91,7 +99,7 @@ impl<F> Queue<F> {
+ #[doc(hidden)] pub type AfterPresentedQueue<T> = Queue<AfterPresented<T>>;
+ #[doc(hidden)] pub type AfterCommittedQueue<T> = Queue<AfterCommitted<T>>;
+ #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+-#[doc(hidden)] pub type TokenQueue = Queue<TokenReply>;
++#[doc(hidden)] pub type TokenQueue = Queue<TokenRequest>;
+ 
+ /// `OverlayHandle::request_keys` or `release_keys`; the latest of the two in a turn wins.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -322,18 +330,18 @@ impl Requests {
+ impl OverlayCore {
+     /// Starts every activation-token request in `pending` on the live surface while shown
+     /// (non-blocking on Wayland layer-shell) or answers it immediately with `None` otherwise.
+-    #[doc(hidden)] pub fn start_tokens(&mut self, pending: Vec<TokenReply>, now: Instant) {
++    #[doc(hidden)] pub fn start_tokens(&mut self, pending: Vec<TokenRequest>, now: Instant) {
+         if pending.is_empty() { return; }
+         let mut immediate = Vec::new();
+-        for reply in pending {
++        for TokenRequest { app_id, reply } in pending {
+             if !self.presence.shown() {
+                 immediate.push(reply);
+                 continue;
+             }
+             #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+             if let Some(token) = match self.surface.live() {
+-                Some(super::Live { backing: super::Backing::Layer(layer), .. }) => layer.start_activation_token(),
+-                _ => self.pending_layer.layer().and_then(|layer| layer.start_activation_token()),
++                Some(super::Live { backing: super::Backing::Layer(layer), .. }) => layer.start_activation_token_for(app_id.as_deref()),
++                _ => self.pending_layer.layer().and_then(|layer| layer.start_activation_token_for(app_id.as_deref())),
+             } {
+                 self.activation_tokens.push(TokenSource::Wayland(token), reply, now);
+                 continue;
+@@ -384,7 +392,7 @@ impl OverlayCore {
+     /// Already-committed in-flight Wayland token requests keep waiting for their `done` reply.
+     #[doc(hidden)] pub fn drain_tokens_none(&self) {
+         let pending = self.shared.requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner).tokens.take();
+-        for reply in pending { reply(None); }
++        for request in pending { (request.reply)(None); }
+     }
+ 
+     /// Marks the overlay closed for token requests, cancels every in-flight Wayland token
+@@ -394,7 +402,7 @@ impl OverlayCore {
+         let queued = self.shared.requests.lock().unwrap_or_else(std::sync::PoisonError::into_inner).tokens.close();
+         let in_flight = self.activation_tokens.cancel_all();
+         for reply in in_flight { reply(None); }
+-        for reply in queued { reply(None); }
++        for request in queued { (request.reply)(None); }
+     }
+ 
+     /// Keeps the window out of screen recordings, or lets recorders see it again. A window
+diff --git a/crates/rune-host/src/platform/layer_shell/activation.rs b/crates/rune-host/src/platform/layer_shell/activation.rs
+index 9a0ccd07c2..3dc6962cc7 100644
+--- a/crates/rune-host/src/platform/layer_shell/activation.rs
++++ b/crates/rune-host/src/platform/layer_shell/activation.rs
+@@ -16,7 +16,7 @@ use rune_wayland::Proxy;
+ use rune_wayland::xdg::activation::v1::client::xdg_activation_token_v1::{self, XdgActivationTokenV1};
+ use rune_wayland::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
+ 
+-use super::super::layer_shell_machine::activation::{StartFlush, TokenPoll, Wire, begin_request};
++use super::super::layer_shell_machine::activation::{StartFlush, TokenPoll, Wire, begin_request_for};
+ use super::super::layer_shell_machine::connection;
+ use super::dead::classify_turn_error;
+ use super::globals::SharedGlobals;
+@@ -61,6 +61,12 @@ impl Wire for StartWire<'_> {
+         }
+     }
+ 
++    fn set_app_id(&mut self, app_id: &str) {
++        if let Some(token) = &self.token {
++            token.set_app_id(app_id.to_string());
++        }
++    }
++
+     fn commit(&mut self) {
+         if let Some(token) = &self.token {
+             token.commit();
+@@ -117,6 +123,7 @@ impl PendingActivationToken {
+         globals: &Arc<SharedGlobals>,
+         surface: &WlSurface,
+         seat: Option<(&WlSeat, u32)>,
++        app_id: Option<&str>,
+         closed: bool,
+     ) -> Option<Self> {
+         if closed { return None; }
+@@ -139,7 +146,7 @@ impl PendingActivationToken {
+             seat,
+             state: Answer::default(),
+         };
+-        if !begin_request(&mut wire, serial, false) {
++        if !begin_request_for(&mut wire, serial, app_id, false) {
+             return None;
+         }
+         Some(Self {
+diff --git a/crates/rune-host/src/platform/layer_shell/surface.rs b/crates/rune-host/src/platform/layer_shell/surface.rs
+index 5106230e42..194b7e8bb2 100644
+--- a/crates/rune-host/src/platform/layer_shell/surface.rs
++++ b/crates/rune-host/src/platform/layer_shell/surface.rs
+@@ -361,6 +361,11 @@ impl LayerSurface {
+     /// Starts a non-blocking XDG activation token request for a program launched from the overlay
+     /// and returns immediately without waiting in a compositor roundtrip; see `activation`.
+     pub fn start_activation_token(&self) -> Option<PendingActivationToken> {
++        self.start_activation_token_for(None)
++    }
++
++    /// [`Self::start_activation_token`], naming the app that is launched.
++    pub fn start_activation_token_for(&self, app_id: Option<&str>) -> Option<PendingActivationToken> {
+         if self.is_ending() { return None; }
+         let seat_serial = self.state.input_serial.get().and_then(|serial| {
+             let seat = self.globals.seat_by_name(self.state.input_serial_seat?)?;
+@@ -370,6 +375,7 @@ impl LayerSurface {
+             &self.globals,
+             &self.surface,
+             seat_serial.as_ref().map(|(seat, serial)| (seat, *serial)),
++            app_id,
+             self.state.readiness.closed(),
+         )
+     }
+diff --git a/crates/rune-host/src/platform/layer_shell_machine/activation.rs b/crates/rune-host/src/platform/layer_shell_machine/activation.rs
+index 8692349bdf..c2e1c73dd8 100644
+--- a/crates/rune-host/src/platform/layer_shell_machine/activation.rs
++++ b/crates/rune-host/src/platform/layer_shell_machine/activation.rs
+@@ -75,7 +75,7 @@ impl InputSerial {
+ }
+ 
+ /// Wire seam for one non-blocking `xdg_activation_v1` token exchange so the exact request order
+-/// (`get_activation_token`, optional `set_serial`, `set_surface`, `commit`, non-blocking
++/// (`get_activation_token`, optional `set_serial`, `set_surface`, optional `set_app_id`, `commit`, non-blocking
+ /// `flush_start`, and teardown `drain_pending`, `destroy_token`, `destroy_activation`,
+ /// `drain_pending`, `flush`) is verified on every host without blocking roundtrips.
+ #[cfg_attr(not(any(test, feature = "test-hooks", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))), allow(dead_code))]
+@@ -83,6 +83,7 @@ impl InputSerial {
+     fn get_activation_token(&mut self);
+     fn set_serial(&mut self, serial: u32);
+     fn set_surface(&mut self);
++    fn set_app_id(&mut self, _app_id: &str) {}
+     fn commit(&mut self);
+     fn flush_start(&mut self) -> StartFlush;
+     fn destroy_token(&mut self);
+@@ -97,12 +98,21 @@ impl InputSerial {
+ /// display connection failed.
+ #[cfg_attr(not(any(test, feature = "test-hooks", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))), allow(dead_code))]
+ #[doc(hidden)] pub fn begin_request(wire: &mut impl Wire, serial: Option<u32>, closed: bool) -> bool {
++    begin_request_for(wire, serial, None, closed)
++}
++
++/// [`begin_request`] with the id of the app that the token is for, if known and not empty.
++#[cfg_attr(not(any(test, feature = "test-hooks", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))), allow(dead_code))]
++#[doc(hidden)] pub fn begin_request_for(wire: &mut impl Wire, serial: Option<u32>, app_id: Option<&str>, closed: bool) -> bool {
+     if closed { return false; }
+     wire.get_activation_token();
+     if let Some(serial) = serial {
+         wire.set_serial(serial);
+     }
+     wire.set_surface();
++    if let Some(app_id) = app_id.filter(|id| !id.is_empty()) {
++        wire.set_app_id(app_id);
++    }
+     wire.commit();
+     match wire.flush_start() {
+         StartFlush::Sent => true,

@@ -36,6 +36,8 @@ Lines of JSON on its standard output, one a message.
 - A source that costs more than listening is served only while it is watched, and the package says
   so: `{"watch":["player.artwork"]}`, the whole list each time it changes, `[]` for none. Until
   then the helper serves none of them. `player.artwork` is the only one.
+- `units` is the one family that may outlive its input, by 5 seconds at most: an app that somebody said to end
+  is ended, though who asked has gone. It writes nothing meanwhile.
 - When it ends for any other reason (the bus went, it failed), every value of its family is
   unknown in the app, and the package starts it again after a pause: 1 second, doubled at each
   end to 30, and 1 again once one has run a minute.
@@ -43,8 +45,8 @@ Lines of JSON on its standard output, one a message.
 Nothing in the helper polls, but for the tries at a bus or a server that is not there, a minute
 apart at most, and the apps' folders, read again every five minutes. Between two changes its threads
 sleep in a read: for power the runtime's on the bus and the input's; for sound the monitor's reader,
-the input's and the main loop's on its channel; for the player the runtime's (which holds its loop)
-and the input's; for the apps one a folder on its watches, the one that writes their names, and the
+the input's and the main loop's on its channel; for the player and the units the runtime's (which holds its
+loop) and the input's; for the apps one a folder on its watches, the one that writes their names, and the
 input's. The checks below count their wakeups.
 
 ## The families
@@ -352,6 +354,47 @@ on the helper's error output.
 For the checks, `KIT_SYSTEM_IMAGE` stands for `/usr` and `KIT_SYSTEM_AGAIN` for the five minutes, in
 seconds.
 
+### `units`
+
+One source, `apps.runs`: how each start of an app goes, and how it ended, as the service manager of the
+person's session has it (T662). The design is [docs/proposals/app-states.md](../docs/proposals/app-states.md).
+
+Its value is `{"runs":[…],"ends":[…]}`:
+
+- a run, `{"id":"org.example.Photos","start":"<32 digits>","state":"running"}`, for each unit of an app that is not
+  over: `starting`, `running` or `ending`. `start` is the manager's id of that one start (its invocation id);
+- an end, `{"id":…,"start":…,"how":"fault","status":11}`, for each start that ended by itself, until the app's
+  next start. 64 at most, and 512 runs.
+
+**How it follows.** It asks the manager to be told (`Subscribe`), and only then lists the units named after an app
+(`app-*.service`, `app-*.scope`), so that nothing falls between. From then on each change comes whole in the
+manager's own signals, and nothing is read again.
+
+- **Only the manager's connection is heard,** by the unique name that has the manager's: any program of the session
+  can send a signal that looks the same.
+- **What is of a service comes first, and then what is of any unit,** so an end is judged at the second. The
+  manager's source promises that order.
+- **That a unit is new is not acted on.** The manager says each step of its start after that. Reading it would be
+  worse than useless: a unit that has gone by then is loaded again under its name, said to be new, and so on
+  without end.
+- **A manager that comes back** has another connection, and all of it is read anew.
+
+**How an end is judged,** from the unit's result and its main process's:
+
+| It ended by | Told as |
+| --- | --- |
+| a crash, the watchdog, the memory guard; a fault's signal; a status of 128 and a fault's signal, as a sandbox tells its program's | `fault` |
+| a status, 0 too; a limit of the manager's; a program that is not there | `exited` |
+| a stop that was asked for, whatever then came of it; a signal that is a normal end or somebody's word (HUP, INT, KILL, PIPE, TERM) | nothing |
+| a scope: the manager does not see how its programs end | nothing |
+
+A unit that waits to be started again runs no longer, and its next start is another one.
+
+**A write** is `{"end":"<start>"}`: the manager is asked to stop that start's unit, by a path that is that start's
+alone, and 2 s later to kill what is left in it. `done` once it is over (also if it was over already);
+`refused` with the manager's words, or after 3 s more. A write that comes before the list waits for it. When the
+input closes first, the end is still seen through, and the helper ends after it.
+
 ### What a family costs at rest
 
 Measured on the remote build machine (aarch64), and `apps` in the workflow's arm64 unit job, the
@@ -443,6 +486,7 @@ cargo test --release --locked               # the value's rules (helper/src/powe
 python3 tests/power.py target/release       # the family against the stand-in, on a private bus
                                             # (and an app's side: needs `npm ci` at the root)
 python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
+python3 tests/units.py target/release       # the units family against a stand-in manager
 python3 tests/apps.py target/release        # the apps family, on folders made for it
 python3 tests/artwork.py target/release     # the artwork program, and the helper asking it
 python3 tests/licences.py --metadata        # the crates against the list below
@@ -462,6 +506,13 @@ python3 tests/licences.py --metadata        # the crates against the list below
   wakeups are counted on its own threads; the JavaScript engine's (its scheduler of delayed tasks
   and its workers, which run the engine's own housekeeping at times of its choosing, seen once
   more after 5 seconds on a hosted runner) are told beside them and held to at most 4.
+- `fake-units/` is a stand-in for the session's service manager, for the checks only; it is never shipped. It says
+  a unit's changes in the manager's order, only to who subscribed, and answers by the path of a start.
+  `tests/units.py` checks: no bus, no manager, one that comes; what runs already and what failed before; a start
+  step by step and each way to end; a change said in the manager's name by another connection; an end at once,
+  after the kill, never, refused, of a start that is over, asked for before the list and seen through once the
+  app has gone; the manager going and coming back; forty starts in a burst told in few lines; the bus going; and at
+  rest no line and no wakeup in 10 seconds. The unit tests' steps are those recorded from the image's own manager.
 - `fake-helper/` is the helper with stand-in control groups and units, for the player family's checks
   only; it is never shipped, and `kit-system` itself reads no setting that changes them.
 - `fake-player/` is a stand-in media player, for the checks only; it is never shipped: one process

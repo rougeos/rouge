@@ -1,7 +1,7 @@
 # @rouge-kit/system
 
 System values for a TSX app: the battery, the sound output, the media player shown, the
-person's Documents, Downloads and Projects folders, and the apps that run. Each is a typed source, read with
+person's Documents, Downloads and Projects folders, the apps that run, and how each of their starts ended. Each is a typed source, read with
 `useSystemValue` (and the output and the player set with `useSystemWrite`) in a controller hook of
 the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a canvas entry
 fakes the controller and shows the screen in any state with no service running. The design is
@@ -260,6 +260,40 @@ export const useBusyApps = controller(function useBusyApps(): BusyAppsController
 });
 ```
 
+### `apps.runs`, and `forceQuit`
+
+How each start of an app goes, and how it ended (T662), as the service manager says it: `runs`, those that
+are not over, and `ends`, those that ended by themselves while this was watched. It is for the desktop, which
+says of an app that it quit unexpectedly or could not open.
+
+| Field | |
+| --- | --- |
+| `id` | the app's id, as in `apps.names` |
+| `start` | the manager's own id of this start, which no other ever has |
+| `state` (in `runs`) | `starting`, `running` or `ending` |
+| `how` (in `ends`) | `fault`: it crashed, or was ended for the memory it held. `exited`: it went by itself |
+| `status` (in `ends`) | what it exited with, or the number of the fault's signal |
+
+- **An end that somebody asked for is not there:** a stop, a normal quit by a signal, a kill.
+- **An end stays until the app's next start.** Only those seen while something watched are there: what failed
+  before is not told, nor what fails while the helper is away.
+- **An app may have several runs:** a copy beside it, or a sandbox with a unit of its own.
+- **`exited` says little alone.** Many programs end with a status that is not 0 when all is well. What it means
+  goes by whether a window of the app came, which is not known here.
+- `noService` in a sandbox and on a Mac. For showing only, as `apps.running` is.
+
+`forceQuit(start)` ends one start, and no later one of the same app. The manager is asked to stop it, and does
+not start it again; what is left after 2 s is killed. It answers `done` once it is over. The person loses what
+the app had not saved, so call it on their own word alone. Once called it is seen through, even if this app ends.
+
+```ts
+const runs = useSystemValue(apps.runs);
+const quit = () => {
+  if (runs.kind !== "value") return;
+  for (const run of runs.value.runs.filter((run) => run.id === id)) void forceQuit(run.start);
+};
+```
+
 ## The app's own folders
 
 `appFolders()` gives the folders the system keeps for this app alone (D513): `~/apps/<id>/data`,
@@ -513,7 +547,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 ## What runs
 
 The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
-one process per family (`power`, `sound`, `player`, `apps`), started at the family's first watch and ended after
+one process per family (`power`, `sound`, `player`, `apps`, `units`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 

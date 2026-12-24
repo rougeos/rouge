@@ -200,7 +200,10 @@ try:
     before, lines = wakeups(helper.proc.pid), helper.lines
     said = helper.take(10)
     after = wakeups(helper.proc.pid)
-    report(not said and before == after, "at-rest", f"{len(after)} threads, {sum(after.values()) - sum(before.values())} wakeups in 10 s")
+    with open(f"/proc/{helper.proc.pid}/status") as f:
+        held = {k: int(v.split()[0]) / 1024 for k, v in (line.split(":", 1) for line in f) if k in ("VmRSS", "RssAnon")}
+    report(not said and before == after, "at-rest", f"{len(after)} threads, {sum(after.values()) - sum(before.values())} wakeups in 10 s, "
+           f"{held['VmRSS']:.1f} MB resident, {held['RssAnon']:.1f} MB anonymous")
 
     # The end of one start: it goes when asked.
     helper.end(2, start(2))

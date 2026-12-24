@@ -122,7 +122,7 @@ async fn on_bus(conn: &Connection, owners: &mut MessageStream, input: &mut Recei
             },
             None => {
                 said.state("noService");
-                without_a_manager(owners.next(), input).await?;
+                let Some(Ok(_)) = without_a_manager(owners.next(), input).await else { return None };
             }
         }
     }
@@ -259,8 +259,9 @@ async fn next(
     };
     let owner = async {
         match owners.next().await {
-            Some(_) => Event::ManagerGone,
-            None => Event::BusEnded,
+            Some(Ok(_)) => Event::ManagerGone,
+            // An error is the connection's last word.
+            Some(Err(_)) | None => Event::BusEnded,
         }
     };
     let signal = async {
