@@ -1,7 +1,7 @@
 ---
 id: T864
 title: Onboarding — Where does first setup cross into the signed-in desktop?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
@@ -44,3 +44,8 @@ Lean: 1
 - 2026-12-24T00:45Z answered: option 1 (Use the full flow and hand off at sign-in.)
 - 2026-12-24T00:49Z D528 records the full flow. The system resumes unfinished computer setup, then Onboarding resumes the signed-in account’s first applicable unfinished choice. Told OS and Kit. T863 still covers which defaults persist on the machine.
 - 2026-12-24T00:49Z checked: Record which screens run before and after sign-in, who owns them and where interrupted setup resumes.
+- 2026-12-24T00:49Z done
+
+## Result
+
+D528 on main in 5ebf82c6c records setup through the first sign-in and where it resumes. The system handles the first administrator account. Later users start at personal setup. OS T863 covers which settings the computer keeps.

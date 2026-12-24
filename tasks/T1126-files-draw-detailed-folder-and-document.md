@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T00:49Z
+updated: 2026-12-24T00:50Z
 parent: T775
 ---
 
@@ -36,3 +36,4 @@ Draw original scalable artwork for the file types that Folder Views actually sho
 - 2026-12-24T00:48Z The T775 renderer predates Kit’s T676 support for faint ink and filled-only drawings. Columns uses List, which also lacks per-row icon colors. Found a compatible newer module and will compare the same Files sample in both.
 - 2026-12-24T00:49Z Confirmed the older host draws no icons in Columns rows with the new glyphs. Compare the Columns PDF light and dark drawings in build/t1126/t775-1 and build/t1126/tone-1.
   - Replayed the signed T775 Files sample and the same six overlays on f33e18517. Its existing stamped renderer restores both the glyphs and the 30% fill. All Columns row glyphs inherit the same ink until Kit T1141.
+- 2026-12-24T00:50Z Reviewed the two Columns drawings side by side. The old renderer dropped all the row icons and kept the detail icon. The newer one showed the row drawings. Folder tint and selected ink await T1141. The revised art is available.
