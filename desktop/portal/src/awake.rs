@@ -160,6 +160,8 @@ struct Requests {
     callers: HashMap<String, Caller>,
     /// Who asks may be another one than when this was last looked at.
     has_changed: bool,
+    /// The connection whose refused paths made room for another one's.
+    made_room: Option<String>,
 }
 
 /// What came of a request.
@@ -207,14 +209,18 @@ impl Requests {
         }
     }
 
-    /// What is asked with this path is not held here, so that its `Close` ends nothing here. (Also when
-    /// it was closed before it came: that may have been the end of an earlier one, from before this
-    /// program was started, and then its own is still to come.) Says whose it is, as `close` does.
+    /// What is asked with this path is not held here, so that its `Close` ends nothing here. One that was
+    /// closed before it came has had its `Close`: the next one is another request's, which may be on its
+    /// way too. (That first one may have ended an earlier request, from before this program was started.
+    /// This one's own then counts as early, which costs one refusal more, and only within `EARLY`.) Says
+    /// whose it is, as `close` does.
     fn refuse(&mut self, path: &str, now: Instant) -> Option<String> {
         let name = connection_of(path)?;
         if self.callers.get(&name).is_none_or(|caller| !caller.open.contains_key(path)) {
-            self.forget(&name, path);
-            self.remember(&name, Past { path: path.into(), closed: None }, now);
+            if self.forget(&name, path).is_none_or(|past| !past.is_early(now)) {
+                self.remember(&name, Past { path: path.into(), closed: None }, now);
+            }
+            self.tidy(&name);
         }
         Some(name)
     }
@@ -264,7 +270,17 @@ impl Requests {
             self.callers.values_mut().for_each(|caller| caller.past.retain(|past| past.closed.is_none() || past.is_early(now)));
             self.callers.retain(|_, caller| !caller.open.is_empty() || !caller.past.is_empty());
             if is_full(&self.callers) {
-                return;
+                // Then what was refused does, for an early one: without it a later `Close` is only waited
+                // for in vain, and without the early one a request that is over is held. First that of a
+                // connection with nothing open, which may be gone where the bus does not tell.
+                let refused = self.callers.iter().filter(|(_, caller)| !caller.past.is_empty() && caller.past.iter().all(|past| past.closed.is_none()));
+                let least = refused.min_by_key(|(_, caller)| !caller.open.is_empty()).map(|(name, _)| name.clone());
+                let Some(least) = least.filter(|_| new.closed.is_some()) else { return };
+                if let Some(caller) = self.callers.get_mut(&least) {
+                    caller.past.clear();
+                }
+                self.tidy(&least);
+                self.made_room = Some(least);
             }
         }
         let past = &mut self.callers.entry(name.into()).or_default().past;
@@ -351,7 +367,7 @@ impl Awake {
             }
             Event::Gone(..) | Event::Unwatched(..) => None,
         };
-        if let Some(name) = changed {
+        for name in [changed, self.requests.made_room.take()].into_iter().flatten() {
             self.follow(&name)?;
         }
         if std::mem::take(&mut self.requests.has_changed) {
@@ -550,12 +566,53 @@ mod tests {
         requests.refuse(&path(1, "a"), now);
         requests.close(&path(1, "a"), now);
         assert_eq!(requests.ask(&path(1, "a"), APP, IDLE, now), Outcome::Held, "and the same after another portal's");
-        requests.close(&path(1, "a"), now);
+    }
+
+    #[test]
+    fn each_close_that_came_first_ends_one_request() {
+        let (mut requests, now) = (Requests::default(), Instant::now());
+        for _ in 0..3 {
+            requests.close(&path(1, "a"), now);
+            assert_eq!(requests.ask(&path(1, "a"), APP, IDLE, now), Outcome::Over, "the next one with that path too");
+            assert!(requests.callers.is_empty(), "nothing is still to come of it");
+        }
+        assert_eq!(requests.ask(&path(1, "a"), APP, IDLE, now), Outcome::Held);
+        // The same where the first of the two is not one for the screen, or is another portal's.
+        requests.close(&path(1, "b"), now);
+        assert_eq!(requests.ask(&path(1, "b"), APP, 4, now), Outcome::Other);
+        requests.close(&path(1, "b"), now);
+        assert_eq!(requests.ask(&path(1, "b"), APP, IDLE, now), Outcome::Over);
+        requests.close(&path(1, "c"), now);
+        requests.refuse(&path(1, "c"), now);
+        requests.close(&path(1, "c"), now);
+        assert_eq!(requests.ask(&path(1, "c"), APP, IDLE, now), Outcome::Over);
         // The end of a request from before this program was started looks like one that came early.
-        requests.close(&path(1, "a"), now);
-        assert_eq!(requests.ask(&path(1, "a"), APP, IDLE, now), Outcome::Over);
-        requests.close(&path(1, "a"), now);
-        assert_eq!(requests.ask(&path(1, "a"), APP, IDLE, now), Outcome::Held, "it costs one request, not each one after it");
+        requests.close(&path(1, "d"), now);
+        assert_eq!(requests.ask(&path(1, "d"), APP, IDLE, now), Outcome::Over);
+        requests.close(&path(1, "d"), now);
+        assert_eq!(requests.ask(&path(1, "d"), APP, IDLE, now + EARLY), Outcome::Held, "it costs no more than that time");
+    }
+
+    #[test]
+    fn what_was_refused_makes_room_for_an_early_close() {
+        let (mut requests, now) = (Requests::default(), Instant::now());
+        requests.ask(&path(0, "open"), APP, IDLE, now);
+        for n in 0..70 {
+            requests.ask(&path(n, "a"), APP, 4, now);
+        }
+        assert!(requests.callers.len() == MAX_WITH_PAST && !requests.callers.contains_key(":1.69") && requests.made_room.is_none(), "it makes none for its like");
+        for n in 100..100 + MAX_WITH_PAST as u32 {
+            assert!(!requests.callers[":1.0"].past.is_empty(), "{n}: who has something open is the last to make room");
+            requests.close(&path(n, "a"), now);
+            let made_room = requests.made_room.take().expect("a connection");
+            assert!(made_room == ":1.0" || !requests.callers.contains_key(&made_room), "{made_room}");
+        }
+        assert!(requests.callers[":1.0"].past.is_empty() && requests.callers[":1.0"].open.len() == 1, "what is open stays");
+        requests.close(&path(200, "a"), now);
+        assert!(requests.made_room.is_none() && !requests.callers.contains_key(":1.200"), "early ones make none");
+        for n in 100..100 + MAX_WITH_PAST as u32 {
+            assert_eq!(requests.ask(&path(n, "a"), APP, IDLE, now), Outcome::Over, "{n}");
+        }
     }
 
     #[test]
@@ -568,16 +625,19 @@ mod tests {
             requests.ask(&path(3, &format!("a{n}")), APP, 4, now);
             requests.close(&path(1000 + n, "a"), now);
         }
-        assert_eq!([":1.1", ":1.2", ":1.3"].map(|name| requests.callers[name].past.len()), [2, MAX_PAST, MAX_PAST]);
+        assert_eq!([":1.1", ":1.2"].map(|name| requests.callers[name].past.len()), [2, MAX_PAST]);
+        assert!(!requests.callers.contains_key(":1.3"), "what was refused made room for what came early");
         assert_eq!(requests.callers.len(), MAX_WITH_PAST);
         requests.close(&path(1, "refused"), now);
         assert_eq!(requests.ask(&path(1, "refused"), APP, IDLE, now), Outcome::Held);
         assert_eq!(requests.ask(&path(1, "early"), APP, IDLE, now), Outcome::Over);
         // One of which nothing is remembered is served as any other, and what waited long enough makes room.
+        // (The first has nothing left to remember, and its place goes to the 5000th.)
         requests.close(&path(5000, "a"), now);
-        assert_eq!(requests.ask(&path(5000, "a"), "a.a", IDLE, now), Outcome::Held);
-        requests.close(&path(5001, "a"), now + EARLY);
-        assert!(requests.callers.contains_key(":1.5001") && requests.callers.len() < 10, "{}", requests.callers.len());
+        requests.close(&path(5001, "a"), now);
+        assert_eq!(requests.ask(&path(5001, "a"), "a.a", IDLE, now), Outcome::Held);
+        requests.close(&path(5002, "a"), now + EARLY);
+        assert!(requests.callers.contains_key(":1.5002") && requests.callers.len() < 10, "{}", requests.callers.len());
     }
 
     #[test]

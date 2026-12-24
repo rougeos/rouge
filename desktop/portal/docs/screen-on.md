@@ -60,11 +60,11 @@ The design page of T1119, read by the coordinator on 2026-12-24 and built as wri
 - 1.22.2 waits for this service's answer before the app can close anything, so there it is not possible (read).
 - In neither version can a new request come before the `Close` of an older one with the same path. The front end gives a path free only once this service has answered that `Close` (read).
 
-**What is remembered of a path that is not open** is kept by the connection it names: 16 paths each, of 64 connections. Only a connection's own later paths push one out. Of one connection more nothing is remembered, and its requests are served as any other's.
+**What is remembered of a path that is not open** is kept by the connection it names: 16 paths each, of 64 connections. Only a connection's own later paths push one out. Of one connection more nothing is remembered, and its requests are served as any other's. One exception: a `Close` that came early takes the place of another connection's refused paths, for it says more than they do.
 
 - Paths closed before they were asked for, as above.
 - Paths of what was refused here, and of the file dialogs' requests. Their `Close` is not taken for one that came early, or the app's next request with that path would be refused.
-- After this service was started again, the end of an older request looks like one that came early. If the app asks again with the same path within 5 seconds, that one request is not taken. **Firefox does not notice**: the front end says a refusal in a signal that Firefox does not listen to (read). It asks again at the next pause and play.
+- After this service was started again, the end of an older request looks like one that came early. If the app asks again with the same path within 5 seconds, that one request is not taken. (Its own `Close` then looks early too: if the app closes that one and asks once more within 5 seconds, it is not taken either.) **Firefox does not notice**: the front end says a refusal in a signal that Firefox does not listen to (read). It asks again at the next pause and play.
 
 ## 3. What an app can learn
 
@@ -147,7 +147,7 @@ Beyond the limits and the ends above:
 9. `CreateMonitor` is refused, the same way with the screen locked and not.
 10. A sandboxed client does not see the private protocol.
 11. The compositor goes and comes back: it is told again of what is still asked. One that hangs is told how things are once it reads. One that stands still while an app closes its request holds nothing of it after, and another one in its place is told.
-12. A `Close` that came early, that of a refused request, of a file dialog's and of `CreateMonitor`'s, with 170 other paths of other connections in between.
+12. A `Close` that came early, two of them with one path, that of a refused request, of a file dialog's and of `CreateMonitor`'s, with 170 other paths of other connections in between. One that comes early while 64 connections have something refused.
 13. An answer of the bus about an earlier request of a connection does not end its next one. One that says no ends that one, and is not asked again for nothing.
 14. The bus goes while the service starts, and a second copy that does not get the name: each ends.
 15. The real Firefox and Chromium in Flatpak, by hand, before it lands.
