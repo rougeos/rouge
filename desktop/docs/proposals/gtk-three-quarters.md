@@ -132,7 +132,8 @@ Tried on 2026-12-24 in Flatpak 1.18.6 on arm64, beside the image's own entries (
 - With entries for the two folders, an app does read `bookmarks`.
 - **No file at the start** is no error: the app has GTK's own look. Where a file was mounted before, an empty one stays in the app's data.
 - **A file that is replaced** reaches apps started after that. One that runs keeps what it had.
-- **`gtk.css` has to hold our rules itself.** One that imports a file of ours beside it brings nothing, since that file is not given. A link in its place works.
+- **`gtk.css` has to hold our rules itself.** One that imports a file of ours beside it brings nothing, since that file is not given.
+- **It has to be a plain file in a real folder**, written beside it and renamed. In stock Flatpak a link in its place works (T), but the base's own part (T1188) follows no link, neither for the file nor for its folder.
 - **Flatpak has to be started with the session's `XDG_CONFIG_HOME`.** Without it, it looks in `~/.config`, where our accounts have nothing.
 
 Two kinds of apps are GTK and show a page or a document: web browsers built on GTK (GNOME Web), and office or drawing apps. By the decision they are scaled, pages included. GNOME Web was tried (the end of the next section); no office or drawing app was (U).
