@@ -267,8 +267,8 @@ def drawn(check):
     import time
 
     import scroll_bar
-    from kitapp import pointer
-    c = scroll_bar.Canvas(os.path.join(scroll_bar.RUN, "mac-list"))
+    from kitapp import RUN, pointer
+    c = scroll_bar.Canvas(os.path.join(RUN, "mac-list"))
     out = {}
     try:
         c.open("Glide and stretch", ["scroll-long", "scroll-short"])

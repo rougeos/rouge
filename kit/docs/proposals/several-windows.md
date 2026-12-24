@@ -1,8 +1,8 @@
 # Several windows in one app (T820)
 
-**State: partly built** (T820). Steps 1 and 2a of section 8 are built; the rest of step 2 is being
-built. How an app uses several windows is in [app-structure.md](../app-structure.md), "Several
-windows"; this page is the design and its reasons.
+**State: built on Linux** (T820): steps 1 and 2 of section 8. The macOS part is written and has not run
+yet, and the test PC has not been read. How an app uses several windows is in
+[app-structure.md](../app-structure.md), "Several windows"; this page is the design and its reasons.
 
 Accepted by the kit coordinator on 2026-12-23. Before it an app drew one window; a second `<Window>`
 was not drawn, and the app's log said so. Files needs several: New Window, transfers in a window of
@@ -171,9 +171,11 @@ a folder in a new window would raise another window and leave the new one withou
 - **A window that the app opens after that** still opens in front with the keyboard: the app has it by
   then, and a new window of the app that has the keyboard takes it (R,
   `desktop/compositor/docs/activation.md`).
-- **One that is open already, and is named only after that**, does not come forward under the compositor's
-  rule of today: the launch's one press is spent, so it asks for attention (R). To be settled before
-  step 3: a window of the app that has the keyboard may bring another of its own forward.
+- **One that is open already, and is named only after that**, comes forward too, though the launch's one
+  press is spent: an app that has the keyboard may bring another of its own windows forward
+  (`desktop/compositor/docs/activation.md`, "Who takes the keyboard without a token"). It could have the
+  same by closing that window and opening it again, and nothing is taken from another app. When the person
+  has gone to another app meanwhile, it asks for attention.
 - An app with one window sees it come forward a few milliseconds later than today.
 
 **Commands** go to the window that has the keyboard. Each window has its own `CommandWindow` and

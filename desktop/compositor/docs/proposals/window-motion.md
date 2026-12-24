@@ -132,6 +132,8 @@ turned, scaled and faded.
 
 - Nothing can come apart: no seam between the frame and the content, no corner cut in another place.
 - A fade is right. Parts faded one by one would show through each other.
+- While a window with a blur fades, what is behind it shows through **sharp**, over the blur in its
+  picture. That is what a fade of one picture does, as it enters and as it leaves.
 - The picture is drawn again only where the app has drawn something new.
 - The app is told that its surfaces are shown, as when the screen is composed in two passes (`merged`).
 - When it is at rest, the window is drawn as it is today, from the next frame on. Nothing stays behind.
@@ -150,7 +152,8 @@ still. It moves, shrinks and fades with the window.
 **A window that has gone** is one last picture, kept as `src/leaving.rs` keeps a menu's:
 
 - Made at the moment it goes, as the last frame showed it, with its blur.
-- It keeps its place among the windows: under the one that was right above it.
+- It keeps its place among the windows: over the one that was right behind it. So a window that opens or
+  comes forward meanwhile is in front of it, and is never covered by what is leaving.
 - It is above no layer: never over the menu bar, the launcher or a lock screen.
 - Its app's memory is given back at once. The copy is ours.
 
@@ -163,7 +166,8 @@ as today.
 **Bounds.** A client can open and close windows as fast as it likes, so:
 
 - All last pictures together: at most one screen's worth of pixels, and at most 4 (E). A window past
-  either goes at once.
+  either goes at once. (Counted with the little that comes into view at the screen's edges as they
+  shrink, so that a maximized window always fits.)
 - Each counts for a quarter of a second, even if it is dropped sooner, as the menus' do. So opening and
   closing fast gains nothing.
 - Pictures of windows that enter: at most 4 and two screens' worth (E). One past that is drawn at rest.

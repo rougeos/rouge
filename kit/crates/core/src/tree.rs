@@ -125,6 +125,9 @@ pub struct Tree {
     pub nodes: HashMap<NodeId, Box<Node>>,
     /// The root's children.
     pub root: Vec<NodeId>,
+    /// The windows the interface has taken out of the tree and that are still whole, until the
+    /// backend lets each go ([`Tree::let_go`]).
+    left: Vec<NodeId>,
     pub root_ver: u64,
     pub inputs: HashMap<NodeId, InputState>,
     /// Bumped on every change.
@@ -248,6 +251,35 @@ impl Tree {
         }
         if let Some(n) = self.nodes.get_mut(&child) {
             n.parent = ROOT
+        }
+    }
+
+    fn delete_whole(&mut self, id: NodeId, root: Option<NodeId>) {
+        let mut gone = Vec::new();
+        self.delete(id, root, &mut gone);
+        if !gone.is_empty() {
+            self.effects.push((About::Program, Effect::Deleted(gone)));
+        }
+        // A map keeps its room after its entries go: room for the largest tree ever shown. With no
+        // node left, as when an app kept with no window has closed it, the map starts again empty
+        // (T541).
+        if self.nodes.is_empty() {
+            self.nodes = HashMap::new();
+        }
+    }
+
+    /// The windows the interface has taken out of the tree, in order: nothing of it has a word to say
+    /// about them any more, but each can still be drawn whole ([`Tree::drawn_in`]) until the backend
+    /// lets it go. So one that makes way for another can stay on the screen until that one is.
+    pub fn left(&self) -> &[NodeId] {
+        &self.left
+    }
+
+    /// Deletes a window that was taken out of the tree, with all that was in it.
+    pub fn let_go(&mut self, window: NodeId) {
+        if let Some(i) = self.left.iter().position(|id| *id == window) {
+            self.left.remove(i);
+            self.delete_whole(window, Some(window));
         }
     }
 
@@ -397,7 +429,7 @@ impl Tree {
                 Ok(true)
             }
             Op::Insert { parent, child, before } => {
-                if !self.nodes.contains_key(&child) {
+                if !self.nodes.contains_key(&child) || self.left.contains(&child) {
                     return Err(format!("insert: unknown child {child}"));
                 }
                 if parent != ROOT && !self.nodes.contains_key(&parent) {
@@ -427,16 +459,10 @@ impl Tree {
             Op::Remove { parent: _, child } => {
                 let root = self.root_of(child);
                 self.detach(child);
-                let mut gone = Vec::new();
-                self.delete(child, root, &mut gone);
-                if !gone.is_empty() {
-                    self.effects.push((About::Program, Effect::Deleted(gone)));
-                }
-                // A map keeps its room after its entries go: room for the largest tree ever
-                // shown. With no node left, as when an app kept with no window has closed it, the
-                // map starts again empty (T541).
-                if self.nodes.is_empty() {
-                    self.nodes = HashMap::new();
+                if root == Some(child) && self.nodes[&child].kind == Kind::Window {
+                    self.left.push(child);
+                } else {
+                    self.delete_whole(child, root);
                 }
                 Ok(true)
             }
@@ -573,12 +599,13 @@ impl Tree {
         touched
     }
 
-    /// The node at the top that holds `id`, or is it; None when it is not in the tree.
+    /// The node at the top that holds `id`, or is it; None when it is not in the tree, nor in a window
+    /// that was just taken out of it.
     fn top_of(&self, mut id: NodeId) -> Option<NodeId> {
         loop {
             let parent = self.nodes.get(&id)?.parent;
             if parent == ROOT {
-                return self.root.contains(&id).then_some(id);
+                return (self.root.contains(&id) || self.left.contains(&id)).then_some(id);
             }
             id = parent;
         }
@@ -604,10 +631,11 @@ impl Tree {
 
     /// What is drawn for `root`, in order: its own node, and with the first root's what is at the
     /// top in no root. For [`ROOT`], the one window of an app that has no node for it: all of the
-    /// top. For [`crate::NOWHERE`]: nothing.
+    /// top. For [`crate::NOWHERE`]: nothing. For a window that was taken out ([`Tree::left`]): itself.
     pub fn drawn_in(&self, root: NodeId) -> impl Iterator<Item = NodeId> {
         let holds_loose = root == self.root_of_loose();
-        self.root.iter().copied().filter(move |id| root == ROOT || *id == root || (holds_loose && self.nodes.get(id).is_some_and(|n| !n.kind.is_root())))
+        let left = self.left.iter().copied().filter(move |id| *id == root);
+        self.root.iter().copied().filter(move |id| root == ROOT || *id == root || (holds_loose && self.nodes.get(id).is_some_and(|n| !n.kind.is_root()))).chain(left)
     }
 
     /// What the app says of the window that `root` is of: nothing in an app whose window has no node.
@@ -732,9 +760,15 @@ impl Tree {
         }
     }
 
-    /// The node with this key, if any (keys are unique when the interface gives unique ids).
+    /// The node with this key, if any (keys are unique when the interface gives unique ids). In an app
+    /// of several windows that show the same, each has one: [`Tree::find_key_in`].
     pub fn find_key(&self, key: &str) -> Option<NodeId> {
         self.nodes.iter().find(|(_, n)| n.key == key).map(|(id, _)| *id)
+    }
+
+    /// The node with this key that is drawn for `root`.
+    pub fn find_key_in(&self, root: NodeId, key: &str) -> Option<NodeId> {
+        self.nodes.iter().find(|(id, n)| n.key == key && self.root_of(**id) == Some(root)).map(|(id, _)| *id)
     }
 
     /// Whether node `id` is `around` or inside it.

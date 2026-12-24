@@ -203,6 +203,15 @@ export interface NativeHost {
     | { kind: "notRegular" | "missing" | "invalidName" }
     | { kind: "failed"; errno: number }
   >;
+  /** Makes a folder in an open directory only if its name is free, and opens it (`@rouge-kit/fs`; absent
+   *  from older modules). `unproven`: made, but another item has the name (no `errno`), or it could not
+   *  be opened. */
+  createFolder?(directory: number, name: Uint8Array, mode: number): Promise<
+    | NativeOpenedFile
+    | { kind: "exists" | "unsupported" | "invalidName" | "noSpace" }
+    | { kind: "unproven"; errno?: number }
+    | { kind: "failed"; errno: number }
+  >;
   /** The lasting identities of an open directory and of entries of it (`@rouge-kit/fs`; absent from
    *  older modules): `names` one after the other, each as long as its number in `lengths` says. The
    *  answers' form is read by the package's `identifyEntries.ts`. */

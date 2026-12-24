@@ -27,8 +27,48 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-24
+
+- **New. System values: automatic brightness, read and set** (T1137;
+  [packages/system/README.md](../packages/system/README.md#brightnessautomatic)). `useSystemValue(brightness.automatic)`
+  gives `{ isPresent, isOn }` for the display and the keys together, and `useSystemWrite` sets `{ isOn }`.
+  - It waits for the system's power service (T601), which is not on `main` yet: until then the value is `noService`,
+    and an app shows no control. `startFakePower` stands in for it in a test.
+  - **Note.** `WritableSource` is now one of two kinds, a helper's or an app's own. An app that only passes
+    one to `useSystemWrite` changes nothing.
+- **Note. An app's package says which framework interface it needs** (T427;
+  [interface-number.md](interface-number.md), "Before the download"): `kit-react package` writes it into the
+  Flatpak metadata, so that the apps service can refuse an app before anything is downloaded. Nothing to
+  change. Package an app again to have it: the service will refuse one that does not say it.
+
+- **New. Making a folder and having it open: `createFolder` of `@rouge-kit/fs`** (T1164;
+  [packages/fs/README.md](../packages/fs/README.md#createfolderdirectory-name--mode-)), for an app that copies
+  a folder with all it holds.
+  - It gives the folder that was made, open, also if another program takes its name at once. A taken name is
+    `exists`, and nothing is merged.
+  - After `unproven` a folder can have been left: tell the person, and do not remove it by its name.
+  - `unsupported`, before anything is made: on a share, on a FAT or exFAT stick, and always on macOS.
+  - The README has the rule that keeps a copy out of itself: compare each folder of the source with every
+    folder that the copy has made. A look before the start is not enough.
+  - Every operation of the package takes the open folder as its `directory`. The type of such a parameter is
+    now `OpenDirectory`: a `FileHandle`, that folder, or a descriptor.
+- **Act, in an app that reads `InstalledApp.isInImage`: it can be `undefined`, for "not known"** (T1159;
+  [packages/system/README.md](../packages/system/README.md), "Calling a service of the system's"). The apps
+  that come with the system cannot always be read, and the list then used to say that there are none.
+  - Compare with `true` and `false`. `undefined` is shown as "not known", never as "not there", and nothing
+    that needs a no (removing an app for good) goes on with it. `!isInImage` is now wrong.
+  - **New: `InstalledApps.imageApps`** is `known` or `not-known`. With `not-known`, an app that is not in
+    the list may still be there. Known and none in the list is a system that comes with none.
+  - `hasUpdate` and an offer's `can` say `not-known` then. Only `can: "yes"` lets an app offer an install.
+  - With a service from before this, every list is `not-known`, and a no is `undefined`.
+  - An id is in the list once: a second row of one is left out, and the log says so.
+  - For tests: `unreadableImage` of `@rouge-kit/system/testing`.
+
 ## 2026-12-23
 
+- **Note. A disabled row's icon in a table is dimmed with its text** (T1150; `table.tsx`), as in a list. It
+  kept its tone: a folder in the accent looked as if it could be opened. Nothing to change. An icon with no
+  `iconTone` is dimmed too: it had the secondary ink beside a tertiary text.
 - **New. The battery drawn to its level: `batteryLevel(82, isCharging)`** of `@rouge-kit/icons` (T619): the
   menu bar's own drawing, for an `Icon` or anything that takes one.
   - It is only filled, so it needs no `isFilled`. Name the level in the icon's `label`.
@@ -42,6 +82,15 @@ Each entry says what changed, and one of:
   - An overlay of your own can have an exit too (`exit-scale`, `exit-fade`). It is drawn under what
     opens after it, and goes at once when a menu opens in the same change.
 
+- **New. A list's row can have a filled icon and a tone: `ListItem.isIconFilled` and `ListItem.iconTone`**
+  (T1141; `list.tsx`). They are the table's two words, on the item, beside its `icon`: a list has no columns.
+  - `isIconFilled: true` draws the icon's filled twin in the outline's place. A glyph with none keeps its
+    outline.
+  - `iconTone` is `"primary"`, `"secondary"` or `"accent"`. Without it the icon has its title's ink, as
+    before: that is `primary`, where a table's default is `secondary`. Files beside folders in the accent
+    want `"secondary"`, said for each.
+  - On a selected row as in a table: the title's ink on the accent and on the tint, its own tone on a gray
+    fill. A disabled row's icon is dimmed with its title. Canvas: "List: filled icons".
 - **Note. `readPicture` and `readPixels` are ready for an app in a Flatpak** (T1016;
   [proposals/pictures.md](proposals/pictures.md), section 5). The calls are the same, and nothing is
   declared for them.
@@ -85,11 +134,17 @@ Each entry says what changed, and one of:
   - A second `<Window>` was not drawn until now. It is, when it has an `id` that no open one has. Two without
     an `id` still count as one.
   - The page says what a view keeps and loses when it moves into a window of its own.
-  - A launch brings the window used last forward, as before. Choosing another, and bringing one forward from
-    the app, come next.
+  - One that a commit replaces by another stays on the screen until the other is there.
+  - `setUnfinishedWork` takes a `windowId`, when the work is one window's: the others then close at once.
+  - `bringForward(id)` puts an open window in front, with the keyboard.
   - The commands of each `<CommandWindow>` are kept by window: a second one's no longer replace the first's.
   - The checks name a window by its `id` in the inspect interface (`"surface"`).
 
+- **New. `onLaunch` may say which window comes forward** (T820; [app-structure.md](app-structure.md),
+  "Launches"): it returns the window's `id`, `false` for none, or nothing, or a promise of one of them.
+  - With one window there is nothing to change. For an `open`, a link or an action it comes forward as the
+    handler returns, no longer before it is called; for an `activate`, at once as before.
+  - Act, if your handler returns `false` for another reason: that now means that the app refused.
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of

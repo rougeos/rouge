@@ -727,7 +727,7 @@ const ABOVE: OverlayTarget = OverlayTarget::new("kit-overlays-above");
 /// live areas over its titles (menuBar.tsx). In the popup they would have nothing to stand on: their
 /// watch there never finds its anchor, so `sync` opens no popup for them.
 fn anchored_in_window(h: &Host, s: &State, owners: &HashMap<NodeId, NodeId>) -> Vec<NodeId> {
-    let in_window = |w: &Wanted| w.parent.is_some() && h.tree().find_key(&w.anchor).is_some_and(|a| !owners.contains_key(&a));
+    let in_window = |w: &Wanted| w.parent.is_some() && h.tree().find_key_in(h.root, &w.anchor).is_some_and(|a| !owners.contains_key(&a));
     let mut ids: Vec<NodeId> = s.wanted.iter().filter(|(_, w)| in_window(w)).map(|(id, _)| *id).collect();
     ids.sort_unstable();
     ids

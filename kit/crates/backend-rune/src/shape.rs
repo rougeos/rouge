@@ -74,6 +74,7 @@ enum Part {
 #[derive(Default)]
 struct Made {
     /// The nodes that make it, with their rectangles as drawn (window points).
+    #[allow(clippy::type_complexity, reason = "one map, said by its comment")]
     parts: RefCell<HashMap<NodeId, (Part, Live<[f32; 4]>)>>,
     /// Its `window_radius` and the node that gives it.
     radius: Cell<Option<(NodeId, f32)>>,

@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T00:20Z
+updated: 2026-12-24T01:43Z
 parent: T041
 ---
 
@@ -23,3 +23,15 @@ It waits for T041's build, so that the real drawing is judged and not a simulati
 
 - [ ] The page opens on a real display at scale 1, with a switch between the ways, and says in one line what to look at
 - [ ] The owner has looked at 12, 14 and 16 px icons there and said which way stays
+
+## Log
+
+- 2026-12-24T01:43Z First thing to look at: icons larger than 16 px, which the page the owner chose from did not show. It had 16, 14 and 12 px only.
+  - A line goes to a whole number of pixels, so at the controls' stroke its width changes in steps:
+  - 18 px: 1.31 px today, 1 px fitted.
+  - 20 px: 1.46 today, 1 fitted: lighter.
+  - 22 px: 1.60 today, 2 fitted: heavier.
+  - 24 px: 1.75 today, 2 fitted: heavier.
+  - So icons of 20 and 22 px side by side now differ by a whole pixel in their lines, where they differed by a seventh of one.
+  - Where to see it: the entry "Icon twins" has 14, 16, 20 and 24 px in one row. In what ships, the launcher has both sides: its search icon at 22 px and an app's stand-in icon at 18 px. Quick settings' tiles are at 20 px, in the prototype.
+  - If the step is wrong, a limit on the size that is fitted is one line in the rule: icons past 16 px would then be drawn as today.

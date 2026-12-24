@@ -5,7 +5,7 @@ status: in-progress
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:28Z
+updated: 2026-12-24T01:08Z
 ---
 
 ## Goal
@@ -43,3 +43,4 @@ Found on 2026-12-23 by the agent of T858: a part of the framework's checks that 
 - 2026-12-23T21:02Z launches.copies.living-file is settled by t486-app-lifetime: a broken line in our own trace, on unchanged code (repair on kit/t661-whole-lines). Not of our compositor.
 - 2026-12-23T22:21Z The OS coordinator is asked again in one message, which replaces #7921: 9e563d9ce.
 - 2026-12-23T23:28Z The OS coordinator has read the workflow files and said yes. Joined on today's main as kit/ci-three, e7891e37b, for the kit coordinator to land.
+- 2026-12-24T01:08Z Waits for the sixth tree (kit/ci-three, e7891e37b, is in it): its first run on `main` is read for this task then. Not on `main` at 01:08Z.
