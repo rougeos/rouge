@@ -83,7 +83,7 @@ The material of each (ours; T1068), whose frame has it behind its chrome:
 
 `several.sway.cost`: what a second and a third window take, in private memory and in time from the
 command to their first frame, and what is kept of a first window that closed. `.sway.come-and-go`: what
-each of forty windows leaves that opened in the place of the one before, by what the allocator has in use.
+each of 120 windows leaves that opened in the place of the one before, by what the allocator has in use.
 
 Our compositor's half prints UNJUDGED without its binary, except where the run must have one
 (painter.py). Linux, in the shard's sway session:
@@ -958,16 +958,17 @@ def plain(work, side):
 
 
 def come_and_go(s):
-    """Fifty windows, each in the place of the one before: nothing is kept of them. By what the allocator has
-    in use, as what the process holds moves by whole pools."""
+    """190 windows, each in the place of the one before: nothing is kept of them. By what the allocator has in
+    use, as what the process holds moves by whole pools. The first reading is at the 70th, as some 5 MB fill
+    once until then and no more after; the second 120 later, as one alone is up to 0.4 MB off."""
     after = []
-    for n in range(50):
+    for n in range(1, 191):
         s.set("b", f"x{n % 2}")
-        if n in (9, 49):
+        if n in (70, 190):
             s.rest("b")
             after.append(s.a.inspect.call("memory", trim=True)["malloc"]["in_use"])
-    a_window_kb = round((after[1] - after[0]) / 40 / 1024, 1)
-    judge("several.sway.come-and-go", a_window_kb < 25, {"a_window_leaves_kb": a_window_kb, "in_use": after}, s)
+    a_window_kb = round((after[1] - after[0]) / 120 / 1024, 1)
+    judge("several.sway.come-and-go", a_window_kb < 10, {"a_window_leaves_kb": a_window_kb, "in_use": after}, s)
 
 
 def cost(work, side):
