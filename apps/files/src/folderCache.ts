@@ -53,7 +53,12 @@ interface ListedFolder {
   readonly listing: FolderSnapshot;
 }
 
-interface SelectedFiles extends ListedFolder {
+interface TransferDestination extends ListedFolder {
+  // A local chooser selected this entry in its parent before we listed it.
+  readonly chosenIdentity?: Uint8Array;
+}
+
+export interface SelectedFiles extends ListedFolder {
   readonly entries: readonly FolderEntry[];
 }
 
@@ -284,11 +289,11 @@ export class FolderCache {
     return result.kind === "queued" ? { kind: "queued", id: result.ids[0] } : result;
   }
 
-  startCopies(source: SelectedFiles, destination: ListedFolder, signal: AbortSignal) {
+  startCopies(source: SelectedFiles, destination: TransferDestination, signal: AbortSignal) {
     return this.startSelection("copy", source, source.entries, destination, signal);
   }
 
-  startMoves(source: SelectedFiles, destination: ListedFolder, signal: AbortSignal) {
+  startMoves(source: SelectedFiles, destination: TransferDestination, signal: AbortSignal) {
     return this.startSelection("move", source, source.entries, destination, signal);
   }
 
@@ -297,7 +302,7 @@ export class FolderCache {
     operation: TransferRequest["operation"],
     source: ListedFolder,
     selection: FolderEntry | readonly FolderEntry[],
-    destination: ListedFolder,
+    destination: TransferDestination,
     signal: AbortSignal,
   ): Promise<{ kind: "queued"; ids: readonly string[] } | TransferRefusal> {
     if (signal.aborted) return { kind: "canceled" };
@@ -353,6 +358,11 @@ export class FolderCache {
       if (originProof.directory.kind !== "identified" || !originProof.directory.identity.length
         || targetProof.directory.kind !== "identified" || !targetProof.directory.identity.length
         || originProof.entries.length !== names.size) return { kind: "unsupported" };
+
+      // A fresh listing and both stamps can all belong to a replacement.
+      // Compare the open directory with the original choice before admission.
+      if (destination.chosenIdentity !== undefined
+        && Buffer.compare(targetProof.directory.identity, destination.chosenIdentity) !== 0) return stale;
 
       const jobs = [];
       let index = 0;

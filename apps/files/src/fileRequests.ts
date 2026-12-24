@@ -1,9 +1,10 @@
-import type { ActiveRequest, FileRequest, FileRequestServer, PinnedChoice, PinResult } from "@rouge-kit/apps";
+import type { ActiveRequest, FilePath, FileRequest, FileRequestServer, PinnedChoice, PinResult } from "@rouge-kit/apps";
 import type { CheckChoice, Dialog, DialogResult } from "./dialogRequest.ts";
+import type { SelectedFiles } from "./folderCache.ts";
 import { entryBytes } from "./homeTrash.ts";
 import type { startFiles } from "./startFiles.tsx";
 
-type Session = Pick<Awaited<ReturnType<typeof startFiles>>, "requestDialog">;
+type Session = Pick<Awaited<ReturnType<typeof startFiles>>, "requestDialog" | "cache">;
 type Request = ReturnType<Session["requestDialog"]>;
 
 interface Pending {
@@ -57,7 +58,60 @@ export function fileRequests(session: Session) {
     return ids;
   }
 
-  return { choose, active, dialog };
+  // Only an in-process caller can choose a transfer destination. Its signal
+  // retires the source visit up to admission. The queue owns accepted jobs.
+  async function transfer(
+    { id, folder }: { readonly id: string; readonly folder?: FilePath },
+    operation: "copy" | "move", source: SelectedFiles, signal: AbortSignal,
+  ): ReturnType<Session["cache"]["startCopies"]> {
+    const selected = { path: source.path, listing: source.listing, entries: [...source.entries] };
+    let picked: { path: string; identity: Uint8Array; attempt: AbortSignal } | undefined;
+    const result = await choose({ id, folder, kind: "open", picks: "folders", allowsSeveral: false }, signal,
+      async ({ path, names, identities }, attempt) => {
+        if (attempt.aborted || signal.aborted) return false;
+        const { directory, entries: [item] } = identities;
+        // Finish even an unprovable choice so the caller gets a refusal.
+        picked = directory.kind === "identified" && directory.identity.length
+          && item?.kind === "identified" && item.identity.length
+          ? { path: path ? path + "/" + names[0] : names[0], identity: new Uint8Array(item.identity), attempt }
+          : undefined;
+        return true;
+      });
+    if (signal.aborted || result.kind === "cancelled") return { kind: "canceled" };
+    if (result.kind === "failed") return { kind: "failed", code: "EIO" };
+    if (result.kind !== "confirmed" || !picked) return { kind: "unsupported" };
+    if (picked.attempt.aborted || !("target" in result) || result.target !== picked.path) return { kind: "staleListing" };
+
+    const { cache } = session;
+    const { path, identity } = picked;
+    let unsubscribe: (() => void) | undefined;
+    const release = () => {
+      const stop = unsubscribe;
+      unsubscribe = undefined;
+      stop?.();
+    };
+    try {
+      // Hold the listing through admission even if it exceeds the idle cache budget.
+      unsubscribe = cache.subscribe(path, () => {});
+      signal.addEventListener("abort", release, { once: true });
+      if (signal.aborted) return { kind: "canceled" };
+      await cache.prepareForOpen(path);
+      if (signal.aborted) return { kind: "canceled" };
+      const listing = cache.get(path);
+      if (!listing || listing.error) return { kind: "staleListing" };
+      const target = { path, listing, chosenIdentity: identity };
+      return await (operation === "copy"
+        ? cache.startCopies(selected, target, signal)
+        : cache.startMoves(selected, target, signal));
+    } catch {
+      return signal.aborted ? { kind: "canceled" } : { kind: "failed", code: "EIO" };
+    } finally {
+      signal.removeEventListener("abort", release);
+      release();
+    }
+  }
+
+  return { choose, active, dialog, transfer };
 }
 
 // Kit supplies the installed app name. The caller's cleaned title and

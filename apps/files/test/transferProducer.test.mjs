@@ -565,6 +565,21 @@ test("a delayed selection admits every job before a fast copy changes the listin
 });
 
 for (const operation of ["copy", "move"]) {
+  test("a fresh listing of a replacement destination cannot admit a chosen " + operation, linux, async t => {
+    const { cache, source, entries, to, target, lifetime, calls, queue } = await transferSelection(t, operation);
+    const chosenIdentity = Buffer.from(String(statSync(to).ino));
+    await rename(to, to + "-old");
+    await mkdir(to);
+    await cache.prepareForOpen(target.path);
+    const replacement = { path: target.path, listing: cache.get(target.path), chosenIdentity };
+    assert.ok(replacement.listing && !replacement.listing.error);
+    assert.notEqual(String(statSync(to).ino), chosenIdentity.toString());
+    assert.deepEqual(await startSelection(cache, operation, source, entries, replacement, lifetime.signal),
+      { kind: "staleListing" });
+    assert.deepEqual(queue.snapshot().transfers, []);
+    assert.deepEqual(calls, []);
+  });
+
   test("an empty, repeated, invalid or unlisted row never submits part of a " + operation, linux, async t => {
     const { start, entries, host, queue, byName } = await transferSelection(t, operation);
     host.identifyEntries = assert.fail;
