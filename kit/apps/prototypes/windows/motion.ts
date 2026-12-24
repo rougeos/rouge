@@ -176,6 +176,10 @@ export const PLACE_SCALE = 0.85;
 export const PLACE_DROP = 8;
 
 export const PERSPECTIVE = 1200;
+/** The perspective in the window's own heights (T1116): the same tilt moves a tall window's far edge
+ *  much more than a short one's at one distance, and by the same share of its height at this one. It
+ *  is what 1200 points were on the page's first window, 390 points tall. */
+export const PERSPECTIVE_HEIGHTS = 3;
 /** Reduced motion's fade, opening and closing. */
 export const REDUCED_FADE = 0.15;
 
@@ -196,7 +200,7 @@ export function describe(s: Settings, g: Geometry): string {
     const opacity = dir === "open" ? `${n(f.hidden)} to 1` : `1 to ${n(f.hidden)}`;
     return `${dir === "open" ? "opening" : "closing"} ${ms(m.duration)}, tilt ${n(m.tilt)}°, lag ${n(m.lag)}×, scale ${n(m.scale)}, ${dir === "open" ? "rise" : "drop"} ${n(m.rise)} pt, ${m.curve}; opacity ${opacity}, delay ${ms(f.delay)}, ${ms(f.duration)}, ${curve}`;
   };
-  return [`${s.kind}, from ${s.from ?? "dock"}, perspective ${s.perspective} pt${s.reduce ? ", reduced motion" : ""}`, side("open"), side("close")].join(" | ");
+  return [`${s.kind}, from ${s.from ?? "dock"}, perspective ${s.perspective} pt (${n(s.perspective / g.h)}× the height)${s.reduce ? ", reduced motion" : ""}`, side("open"), side("close")].join(" | ");
 }
 
 /** What a window draws: the four elements' values. */

@@ -7,6 +7,8 @@
 // The desktop is made of its own parts, so that it stays as they are (T1116): the real menu bar
 // (desktopBar.tsx), the real Files as the window that opens (filesWindow.tsx), Messages behind it,
 // on T612's wallpapers with their tint (desktopBack.tsx), and the dock round's dock (desktopDock.tsx).
+// The window moves as one picture with the blur of its place at rest (windowBackdrop.tsx), as the
+// compositor will move it.
 // Files' icon in the dock opens the window, and the window's close control closes it. What is used
 // at each try is above the desktop, the finer numbers under it.
 //
@@ -39,9 +41,8 @@ import { DesktopBack } from "./desktopBack.tsx";
 import { DesktopBar } from "./desktopBar.tsx";
 import { DesktopDock } from "./desktopDock.tsx";
 import { FilesWindow } from "./filesWindow.tsx";
-import { WindowGlass, setGlassPose } from "./windowGlass.tsx";
 import {
-  CURVES, DEFAULTS, KINDS, ORIGINS, PERSPECTIVE, REST, defaultFade, describe, edges, movePose, plan, planSettle, scrubPose, scrubSpan, turnedBack,
+  CURVES, DEFAULTS, KINDS, ORIGINS, PERSPECTIVE_HEIGHTS, REST, defaultFade, describe, edges, movePose, plan, planSettle, scrubPose, scrubSpan, turnedBack,
   type Curve, type Direction, type Fade, type Kind, type Origin, type Plan, type Pose, type Settings, type Side, type Spring, type Springs,
 } from "./motion.ts";
 import { OpacityControls } from "./opacityControls.tsx";
@@ -115,7 +116,7 @@ interface SideControlsProps {
   readonly dir: Direction;
   readonly side: Side;
   readonly kind: Kind;
-  /** One for both sides: it is in the opening's panel. */
+  /** One for both sides, in the window's heights: it is in the opening's panel. */
   readonly perspective: number;
   readonly onChange: (s: Side) => void;
 }
@@ -126,8 +127,6 @@ interface AnimatedWindowProps {
   readonly opacity: number;
   readonly springs: Springs;
   readonly perspective: number;
-  /** The chrome is translucent: the desktop is blurred under it. */
-  readonly hasGlass: boolean;
   readonly children: ReactNode;
 }
 
@@ -318,7 +317,7 @@ const SideControls: FC<SideControlsProps> = props => {
           <SegmentedControl options={CURVES.map((c) => ({ value: c.value, label: c.label }))} value={side.curve} onChange={(v) => set("curve")(v)} label={`${dir === "open" ? "Opening" : "Closing"} curve`} size="small" testID={id("curve")} />
         </Row>
       ) : undefined}
-      {dir === "open" && (isTilted || kind === "stretch") ? <NumberRow label="Perspective" value={perspective} min={300} max={3000} step={50} unit=" pt" onChange={(v) => setKnobs({ perspective: v })} testID="wa-perspective" /> : undefined}
+      {dir === "open" && (isTilted || kind === "stretch") ? <NumberRow label="Perspective" value={perspective} min={1} max={8} step={0.25} unit="×" onChange={(v) => setKnobs({ perspective: v })} testID="wa-perspective" /> : undefined}
     </Panel>
   );
 };
@@ -326,13 +325,12 @@ const SideControls: FC<SideControlsProps> = props => {
 
 /** The window, through its four elements (motion.ts). */
 const AnimatedWindow: FC<AnimatedWindowProps> = props => {
-  const { pose, sy, opacity, springs, perspective, hasGlass, children } = props;
+  const { pose, sy, opacity, springs, perspective, children } = props;
   const pivot = pose.pivot;
   return (
     <view testID="wa-window" style={{ abs: [WIN.x, WIN.y], w: WIN.w, h: WIN.h }}>
       <view testID="wa-travel" style={{ off: [pose.dx, pose.dy] }} spring={clampSpring(springs.travel)}>
         <view testID="wa-zoom" style={{ scale: pose.scale, transformOrigin: pivot }} spring={clampSpring(springs.zoom)}>
-          {hasGlass ? <WindowGlass perspective={perspective} /> : undefined}
           <view testID="wa-fade" style={{ opacity }} spring={clampSpring(springs.fade)}>
             <view testID="wa-tilt" style={{ rotateX: pose.rotx, perspective, transformOrigin: pivot, scaleY: sy }} spring={clampSpring(springs.tilt)}>
               {children}
@@ -363,7 +361,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     chrome: knob<"material" | "opaque">("material", ["material", "opaque"]),
     wallpaper: knob<SceneWallpaper>("warm", WALLPAPERS.map((x) => x.value)),
     dim: knob<boolean>(false, [true, false]),
-    perspective: PERSPECTIVE,
+    perspective: PERSPECTIVE_HEIGHTS,
     open: null as Side | null,
     close: null as Side | null,
     openFade: null as Fade | null,
@@ -371,7 +369,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
   });
   const settings: Settings = {
     kind: k.kind, open: k.open ?? DEFAULTS[k.kind].open, close: k.close ?? DEFAULTS[k.kind].close,
-    perspective: k.perspective, slow: k.slow, reduce: k.reduce, from: k.from,
+    perspective: Math.round(k.perspective * GEOMETRY.h), slow: k.slow, reduce: k.reduce, from: k.from,
     openFade: k.openFade ?? undefined, closeFade: k.closeFade ?? undefined,
   };
   const settingsRef = useRef(settings);
@@ -413,14 +411,14 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     move.current = { pl, from, to, t0: Date.now() };
     setStepped(pl.fade ? from.opacity : null);
     if (!pl.stretch && syNow.current !== 1) { syNow.current = 1; instantly(() => setSy(1)); }
-    setGlassPose(from);
+    if (!pl.stretch && !pl.fade) return;
     const end = planSettle(pl);
     stepper.current = setInterval(() => {
       const m = move.current!;
       const t = (Date.now() - m.t0) / 1000;
       const p = t >= end ? to : movePose(pl, from, to, t, GEOMETRY, settingsRef.current.perspective);
       if (pl.stretch) syNow.current = p.sy;
-      instantly(() => { if (pl.stretch) setSy(p.sy); if (pl.fade) setStepped(p.opacity); setGlassPose(p); });
+      instantly(() => { if (pl.stretch) setSy(p.sy); if (pl.fade) setStepped(p.opacity); });
       if (t >= end) stop();
     }, 8);
   };
@@ -439,14 +437,14 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     const wasHidden = phaseRef.current === "hidden";
     if (wasHidden) {
       if (settle === 0) {
-        instantly(() => { setSprings(pl.springs); setPose(rest); setStepped(null); setGlassPose(rest); setMounted(true); setPhase("open"); });
+        instantly(() => { setSprings(pl.springs); setPose(rest); setStepped(null); setMounted(true); setPhase("open"); });
         return;
       }
       // Drawn first at the opening's start, then moved to rest from there.
       const drawn = Promise.race([notifyOnNextCommit(), new Promise((r) => setTimeout(r, 100))]);
       gen.current++;
       syNow.current = pl.hidden.sy;
-      instantly(() => { setSprings(pl.springs); setPose(pl.hidden); setSy(pl.hidden.sy); setStepped(null); setGlassPose(pl.hidden); setMounted(true); setPhase("opening"); });
+      instantly(() => { setSprings(pl.springs); setPose(pl.hidden); setSy(pl.hidden.sy); setStepped(null); setMounted(true); setPhase("opening"); });
       await drawn;
     }
     opening.current = pl;
@@ -516,7 +514,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     move.current = { pl, from: held, to: held, t0: Date.now() };
     opening.current = k.holdSide === "open" ? pl : null;
     syNow.current = held.sy;
-    instantly(() => { setSprings({ fade: null, travel: null, zoom: null, tilt: null }); setPose(held); setSy(held.sy); setStepped(null); setGlassPose(held); setMounted(true); setPhase(k.holdSide === "open" ? "opening" : "closing"); });
+    instantly(() => { setSprings({ fade: null, travel: null, zoom: null, tilt: null }); setPose(held); setSy(held.sy); setStepped(null); setMounted(true); setPhase(k.holdSide === "open" ? "opening" : "closing"); });
   }, [k.hold, k.holdSide, JSON.stringify(settings)]);
   // Let go: an opening held while the window is to be shown plays on from the held point, and so
   // does a closing held while it is to be hidden; otherwise it lands at rest, or hidden, at once.
@@ -531,7 +529,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     move.current = null;
     opening.current = null;
     syNow.current = 1;
-    instantly(() => { setPose(REST); setSy(1); setStepped(null); setGlassPose(REST); setMounted(k.shown); setPhase(k.shown ? "open" : "hidden"); });
+    instantly(() => { setPose(REST); setSy(1); setStepped(null); setMounted(k.shown); setPhase(k.shown ? "open" : "hidden"); });
   }, [k.hold]);
 
   const showing = phase === "open" || phase === "opening";
@@ -562,10 +560,10 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
       <Desk testID="wa-desktop" style={{ w: DESK_W, h: DESK_H }}>
         <DesktopBar app={showing ? "files" : "messages"} />
         <Area role="none" style={{ abs: [0, MENU_H], w: DESK_W, h: AREA_H }}>
-          <DesktopBack wallpaper={k.wallpaper} chrome={k.chrome} isActive={!showing} />
+          <DesktopBack wallpaper={k.wallpaper} chrome={k.chrome} isActive={!showing} testID="wa-behind" />
           {k.dim ? <Dim style={{ abs: [0, 0], w: DESK_W, h: AREA_H, opacity: showing && mounted ? 0.18 : 0 }} spring={clampSpring(springs.fade ?? springs.travel ?? springs.zoom)} /> : null}
           {mounted ? (
-            <AnimatedWindow pose={pose} sy={sy} opacity={stepped ?? pose.opacity} springs={springs} perspective={settings.perspective} hasGlass={k.chrome === "material"}>
+            <AnimatedWindow pose={pose} sy={sy} opacity={stepped ?? pose.opacity} springs={springs} perspective={settings.perspective}>
               <FilesWindow wallpaper={k.wallpaper} chrome={k.chrome} onClose={closeIt} />
             </AnimatedWindow>
           ) : null}

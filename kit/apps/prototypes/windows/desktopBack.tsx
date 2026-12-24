@@ -25,6 +25,7 @@ interface DesktopBackProps {
   readonly wallpaper: SceneWallpaper;
   readonly chrome: TintChrome;
   readonly isActive: boolean;
+  readonly testID: string;
 }
 
 //
@@ -40,13 +41,13 @@ const Place = tiwi.view`
 //
 
 export const DesktopBack: FC<DesktopBackProps> = memo(props => {
-  const { wallpaper, chrome, isActive } = props;
+  const { wallpaper, chrome, isActive, testID } = props;
   return (
     <>
       <WallpaperField wallpaper={sceneWallpaper(wallpaper)} w={DESK_W} h={AREA_H} />
       <Place role="none" style={{ abs: [BEHIND.x, BEHIND.y] }}>
         <WindowChromeContext.Provider value={{ material: scenePaint(wallpaper, chrome) }}>
-          <Messages start={CONVERSATION} width={BEHIND.w} height={BEHIND.h} isActive={isActive} testID="wa-behind" />
+          <Messages start={CONVERSATION} width={BEHIND.w} height={BEHIND.h} isActive={isActive} testID={testID} />
         </WindowChromeContext.Provider>
       </Place>
     </>
