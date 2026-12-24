@@ -1,30 +1,32 @@
 // SPDX-License-Identifier: MIT
-//! System-bus `org.freedesktop.login1` client for brightness writes,
-//! `Session.Active`, and `Manager.LidClosed`.
+//! System-bus `org.freedesktop.login1` writer task and session/lid watcher.
 //!
-//! - Discovers the user's own session (`XDG_SESSION_ID`, `"auto"`, or PID).
-//! - Tracks `Session.Active` and `Manager.LidClosed` via `PropertiesChanged`
-//!   with strict D-Bus sender verification (`sender='org.freedesktop.login1'`
-//!   match rule + `GetNameOwner` + `NameOwnerChanged` unique-name check).
-//! - Calls `Session.SetBrightness(subsystem, name, raw)` only while active.
-//! - On racing inactive-session refusal (`"not in foreground"` / `"not active"`,
-//!   or `AccessDenied` confirmed by `Session.Active == false`), enters
-//!   inactive-wait with ZERO retries and ZERO per-call log spam, applying the
-//!   target once when `Active` becomes `true`. Other `AccessDenied` errors
-//!   (e.g. polkit denial) return `WriteOutcome::Failed` without wedging writes.
+//! - Runs as a dedicated async task beside the main loop so the main loop
+//!   NEVER blocks on D-Bus calls.
+//! - Receives desired hardware targets (`display`, `keyboard`) via a `watch`
+//!   slot (coalescing rapid key/fade updates) and reports outcomes
+//!   (`WriteReport::Written`, `EnteredInactive`, `Failed`) back over `mpsc`.
+//! - Survives `org.freedesktop.login1` absence at startup and restarts: watches
+//!   `NameOwnerChanged`, re-resolves the session, re-reads `Active` and
+//!   `LidClosed`, and emits `LogindEvent::Reconnected { active, lid_closed }`.
+//!   If the system bus itself is absent, ends cleanly with zero busy-spin.
+//! - Narrow inactive-session classification: ONLY exact `"Session is not in
+//!   foreground"` counts as inactive by error text; every other `AccessDenied`
+//!   re-reads `Session.Active` from logind.
 
 use std::collections::HashMap;
 use std::future::Future;
 use std::time::Duration;
 
 use futures_lite::StreamExt;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use zbus::message::Type as MessageType;
 use zbus::names::OwnedUniqueName;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MatchRule, MessageStream};
 
-use crate::engine::BrightnessWrite;
+use crate::engine::{BrightnessWrite, Target};
+use crate::sensor::{OwnerChange, apply_owner_change};
 
 const LOGIND_SERVICE: &str = "org.freedesktop.login1";
 const LOGIND_MANAGER_PATH: &str = "/org/freedesktop/login1";
@@ -37,10 +39,55 @@ const DBUS_PROPS_IFACE: &str = "org.freedesktop.DBus.Properties";
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(3);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Newest desired write for one hardware light, stored in a `watch` slot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DesiredWrite {
+    pub subsystem: &'static str,
+    pub device_name: String,
+    pub raw_brightness: u32,
+    /// Monotonic sequence number bumped on each new write request so a
+    /// previously failed raw value retries on the next event (zero retry timer).
+    pub seq: u64,
+}
+
+/// Coalescing `watch` slot payload carrying the newest desired hardware target
+/// for each light.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DesiredHardwareTargets {
+    pub display: Option<DesiredWrite>,
+    pub keyboard: Option<DesiredWrite>,
+}
+
+impl DesiredHardwareTargets {
+    pub fn update_from_write(&mut self, write: &BrightnessWrite, seq: u64) {
+        let entry = DesiredWrite {
+            subsystem: write.subsystem,
+            device_name: write.device_name.clone(),
+            raw_brightness: write.raw_brightness,
+            seq,
+        };
+        match write.target() {
+            Target::Display => self.display = Some(entry),
+            Target::Keyboard => self.keyboard = Some(entry),
+        }
+    }
+}
+
+/// Outcome of one hardware write attempt reported back to the main loop.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WriteReport {
+    Written { target: Target, raw: u32 },
+    EnteredInactive,
+    Failed { target: Target, message: String },
+}
+
+/// Ordered stream of events from the `org.freedesktop.login1` writer task.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LogindEvent {
     SessionActive(bool),
     LidClosed(bool),
+    Reconnected { active: bool, lid_closed: bool },
+    Write(WriteReport),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,16 +113,14 @@ pub fn sender_matches_owner(sender: Option<&str>, owner: Option<&OwnedUniqueName
     }
 }
 
-/// Returns `true` when `err` explicitly carries logind's foreground/inactive
-/// session refusal text (case-insensitive). Does NOT blindly treat every
-/// `AccessDenied` (such as polkit denial) as an inactive session.
+/// Returns `true` ONLY when `err` carries logind's exact foreground refusal
+/// substring `"Session is not in foreground"`. Every other `AccessDenied`
+/// re-reads `Session.Active` from logind to decide whether the session is
+/// inactive or whether it is an ordinary write failure.
 pub fn is_inactive_session_error(err: &zbus::Error) -> bool {
     match err {
         zbus::Error::MethodError(_name, Some(text), _) => {
-            let lower = text.to_ascii_lowercase();
-            lower.contains("not in foreground")
-                || lower.contains("session is not active")
-                || lower.contains("not active")
+            text.contains("Session is not in foreground")
         }
         _ => false,
     }
@@ -92,7 +137,7 @@ pub fn is_access_denied_error(err: &zbus::Error) -> bool {
 
 /// Classify a `Session.SetBrightness` D-Bus error into `SessionInactive` vs
 /// `Other`, using an optional `Session.Active` re-read when `AccessDenied`
-/// lacks foreground refusal text.
+/// lacks `"Session is not in foreground"`.
 pub fn classify_set_brightness_error(
     err: &zbus::Error,
     session_active: Option<bool>,
@@ -193,8 +238,118 @@ impl<S: BrightnessSink> LogindWriter<S> {
     }
 }
 
+/// Track per-channel applied/attempted state so the writer applies only changed
+/// targets, skips redundant writes, and retries a failed raw only when the
+/// engine issues a new `seq` on the next event.
+#[derive(Default)]
+struct ChannelApplyState {
+    last_applied_raw: Option<u32>,
+    last_attempted_seq: u64,
+}
+
+impl ChannelApplyState {
+    fn reset_applied(&mut self) {
+        self.last_applied_raw = None;
+    }
+
+    fn needs_write(&self, desired: &DesiredWrite) -> bool {
+        self.last_applied_raw != Some(desired.raw_brightness)
+            && self.last_attempted_seq != desired.seq
+    }
+}
+
+/// Run a generic watch-slot writer loop over any `BrightnessSink` (used in
+/// non-blocking integration tests with slow/mock sinks).
+pub async fn run_writer_with_sink<S: BrightnessSink>(
+    mut writer: LogindWriter<S>,
+    mut desired_rx: watch::Receiver<DesiredHardwareTargets>,
+    events_tx: mpsc::Sender<LogindEvent>,
+    mut shutdown_rx: watch::Receiver<bool>,
+) {
+    let mut disp_state = ChannelApplyState::default();
+    let mut kbd_state = ChannelApplyState::default();
+
+    loop {
+        // Apply any pending desired targets right away before sleeping.
+        let snapshot = desired_rx.borrow_and_update().clone();
+        if !apply_snapshot_with_writer(
+            &mut writer,
+            &snapshot,
+            &mut disp_state,
+            &mut kbd_state,
+            &events_tx,
+        )
+        .await
+        {
+            return;
+        }
+        if desired_rx.has_changed().unwrap_or(false) {
+            continue;
+        }
+        tokio::select! {
+            _ = shutdown_rx.changed() => return,
+            res = desired_rx.changed() => {
+                if res.is_err() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+async fn apply_snapshot_with_writer<S: BrightnessSink>(
+    writer: &mut LogindWriter<S>,
+    snapshot: &DesiredHardwareTargets,
+    disp_state: &mut ChannelApplyState,
+    kbd_state: &mut ChannelApplyState,
+    events_tx: &mpsc::Sender<LogindEvent>,
+) -> bool {
+    let items = [
+        (Target::Display, &snapshot.display, disp_state),
+        (Target::Keyboard, &snapshot.keyboard, kbd_state),
+    ];
+    for (target, maybe_w, st) in items {
+        let Some(w) = maybe_w else { continue };
+        if !writer.is_active() || !st.needs_write(w) {
+            continue;
+        }
+        st.last_attempted_seq = w.seq;
+        let bw = BrightnessWrite {
+            subsystem: w.subsystem,
+            device_name: w.device_name.clone(),
+            raw_brightness: w.raw_brightness,
+        };
+        let report = match writer.write(&bw).await {
+            WriteOutcome::Written => {
+                st.last_applied_raw = Some(w.raw_brightness);
+                WriteReport::Written {
+                    target,
+                    raw: w.raw_brightness,
+                }
+            }
+            WriteOutcome::SkippedInactive => continue,
+            WriteOutcome::EnteredInactive => {
+                st.reset_applied();
+                if events_tx
+                    .send(LogindEvent::Write(WriteReport::EnteredInactive))
+                    .await
+                    .is_err()
+                {
+                    return false;
+                }
+                return true;
+            }
+            WriteOutcome::Failed(message) => WriteReport::Failed { target, message },
+        };
+        if events_tx.send(LogindEvent::Write(report)).await.is_err() {
+            return false;
+        }
+    }
+    true
+}
+
 /// Real `zbus` sink calling `org.freedesktop.login1.Session.SetBrightness`.
-pub struct ZbusLogindSink {
+struct ZbusLogindSink {
     conn: Connection,
     session_path: OwnedObjectPath,
 }
@@ -217,7 +372,8 @@ impl BrightnessSink for ZbusLogindSink {
         match tokio::time::timeout(CALL_TIMEOUT, fut).await {
             Ok(Ok(_)) => Ok(()),
             Ok(Err(e)) => {
-                let active_check = if !is_inactive_session_error(&e) && is_access_denied_error(&e) {
+                let active_check = if !is_inactive_session_error(&e) && is_access_denied_error(&e)
+                {
                     read_bool_property(
                         &self.conn,
                         self.session_path.as_str(),
@@ -235,65 +391,50 @@ impl BrightnessSink for ZbusLogindSink {
     }
 }
 
-/// Null sink used when `org.freedesktop.login1` is unavailable (degraded mode).
-pub struct NoopSink;
-
-impl BrightnessSink for NoopSink {
-    async fn set_brightness<'a>(
-        &'a mut self,
-        _subsystem: &'a str,
-        _name: &'a str,
-        _raw: u32,
-    ) -> Result<(), BrightnessError> {
-        Ok(())
-    }
-}
-
-/// Runtime sink that dispatches to either live logind or noop fallback.
-pub enum LiveBrightnessSink {
-    Logind(ZbusLogindSink),
-    Noop(NoopSink),
-}
-
-impl BrightnessSink for LiveBrightnessSink {
-    async fn set_brightness<'a>(
-        &'a mut self,
-        subsystem: &'a str,
-        name: &'a str,
-        raw: u32,
-    ) -> Result<(), BrightnessError> {
-        match self {
-            LiveBrightnessSink::Logind(s) => s.set_brightness(subsystem, name, raw).await,
-            LiveBrightnessSink::Noop(s) => s.set_brightness(subsystem, name, raw).await,
+/// Spawn the background `org.freedesktop.login1` writer + watcher task beside
+/// the main loop. Never blocks startup; if the system bus itself is absent,
+/// logs once and ends cleanly with zero busy-spin.
+pub fn spawn_logind_writer_task(
+    desired_rx: watch::Receiver<DesiredHardwareTargets>,
+    events_tx: mpsc::Sender<LogindEvent>,
+    shutdown_rx: watch::Receiver<bool>,
+) {
+    tokio::spawn(async move {
+        let conn = match tokio::time::timeout(CALL_TIMEOUT, Connection::system()).await {
+            Ok(Ok(c)) => c,
+            Ok(Err(e)) => {
+                eprintln!("rouge-power: system bus unavailable ({e}); logind writer stopped");
+                return;
+            }
+            Err(_) => {
+                eprintln!("rouge-power: system bus connect timed out; logind writer stopped");
+                return;
+            }
+        };
+        if let Err(e) =
+            run_logind_writer_with_conn(conn, desired_rx, events_tx, shutdown_rx).await
+        {
+            eprintln!("rouge-power: logind writer stopped ({e})");
         }
-    }
+    });
 }
 
-pub struct LogindInit {
-    pub sink: LiveBrightnessSink,
-    pub initial_active: bool,
-    pub initial_lid_closed: bool,
-    pub events_rx: mpsc::Receiver<LogindEvent>,
+struct AttachedSession {
+    writer: LogindWriter<ZbusLogindSink>,
+    session_stream: MessageStream,
 }
 
-/// Connect to `org.freedesktop.login1` on the system bus, discover the user's
-/// session, subscribe to sender-verified `Session.Active` and
-/// `Manager.LidClosed`, and read their initial values.
-pub async fn connect_logind() -> Result<LogindInit, String> {
-    let conn = tokio::time::timeout(CALL_TIMEOUT, Connection::system())
-        .await
-        .map_err(|_| "system bus connect timed out".to_string())?
-        .map_err(|e| format!("system bus connect: {e}"))?;
-    connect_logind_with_conn(conn).await
-}
-
-/// Connect to `org.freedesktop.login1` over an already-established D-Bus
-/// `Connection` (also used for live private-bus testing).
-pub async fn connect_logind_with_conn(conn: Connection) -> Result<LogindInit, String> {
-    let session_path = discover_session_path(&conn).await?;
-
-    // Subscribe to NameOwnerChanged BEFORE querying GetNameOwner so owner
-    // changes cannot race with startup.
+/// Run the live `org.freedesktop.login1` writer and watcher over an existing
+/// D-Bus `Connection` (also used for live private-bus testing of startup
+/// without `login1`, restart recovery, and sender verification).
+pub async fn run_logind_writer_with_conn(
+    conn: Connection,
+    mut desired_rx: watch::Receiver<DesiredHardwareTargets>,
+    events_tx: mpsc::Sender<LogindEvent>,
+    mut shutdown_rx: watch::Receiver<bool>,
+) -> Result<(), String> {
+    // Subscribe to NameOwnerChanged BEFORE querying GetNameOwner so startup
+    // and restart transitions cannot race.
     let owner_rule = MatchRule::builder()
         .msg_type(MessageType::Signal)
         .sender(DBUS_SERVICE)
@@ -304,21 +445,6 @@ pub async fn connect_logind_with_conn(conn: Connection) -> Result<LogindInit, St
         .map_err(|e| format!("dbus owner member rule: {e}"))?
         .arg(0, LOGIND_SERVICE)
         .map_err(|e| format!("dbus owner arg0 rule: {e}"))?
-        .build();
-
-    // Subscribe BEFORE reading initial values so no edge transition is missed.
-    // Include sender='org.freedesktop.login1' in match rules AND check
-    // msg.header().sender() against the tracked unique owner on every signal.
-    let session_rule = MatchRule::builder()
-        .msg_type(MessageType::Signal)
-        .sender(LOGIND_SERVICE)
-        .map_err(|e| format!("session sender rule: {e}"))?
-        .path(session_path.as_str())
-        .map_err(|e| format!("session match rule: {e}"))?
-        .interface(DBUS_PROPS_IFACE)
-        .map_err(|e| format!("session props iface: {e}"))?
-        .member("PropertiesChanged")
-        .map_err(|e| format!("session props member: {e}"))?
         .build();
     let manager_rule = MatchRule::builder()
         .msg_type(MessageType::Signal)
@@ -332,7 +458,7 @@ pub async fn connect_logind_with_conn(conn: Connection) -> Result<LogindInit, St
         .map_err(|e| format!("manager props member: {e}"))?
         .build();
 
-    let owner_stream = tokio::time::timeout(
+    let mut owner_stream = tokio::time::timeout(
         CALL_TIMEOUT,
         MessageStream::for_match_rule(owner_rule, &conn, Some(8)),
     )
@@ -340,15 +466,7 @@ pub async fn connect_logind_with_conn(conn: Connection) -> Result<LogindInit, St
     .map_err(|_| "subscribe logind NameOwnerChanged timed out".to_string())?
     .map_err(|e| format!("subscribe logind NameOwnerChanged: {e}"))?;
 
-    let session_stream = tokio::time::timeout(
-        CALL_TIMEOUT,
-        MessageStream::for_match_rule(session_rule, &conn, Some(32)),
-    )
-    .await
-    .map_err(|_| "subscribe session PropertiesChanged timed out".to_string())?
-    .map_err(|e| format!("subscribe session PropertiesChanged: {e}"))?;
-
-    let manager_stream = tokio::time::timeout(
+    let mut manager_stream = tokio::time::timeout(
         CALL_TIMEOUT,
         MessageStream::for_match_rule(manager_rule, &conn, Some(32)),
     )
@@ -357,19 +475,202 @@ pub async fn connect_logind_with_conn(conn: Connection) -> Result<LogindInit, St
     .map_err(|e| format!("subscribe manager PropertiesChanged: {e}"))?;
 
     let mut current_owner = query_name_owner(&conn, LOGIND_SERVICE).await;
+    let mut attached: Option<AttachedSession> = None;
+    let mut disp_state = ChannelApplyState::default();
+    let mut kbd_state = ChannelApplyState::default();
 
-    let initial_active = read_bool_property(
-        &conn,
-        session_path.as_str(),
-        LOGIND_SESSION_IFACE,
-        "Active",
+    if current_owner.is_some() {
+        attached = attach_session(&conn, &events_tx, &mut disp_state, &mut kbd_state).await;
+    } else {
+        eprintln!(
+            "rouge-power: org.freedesktop.login1 not present at startup; watching NameOwnerChanged"
+        );
+    }
+
+    loop {
+        if let Some(ref mut sess) = attached
+            && desired_rx.has_changed().unwrap_or(false)
+        {
+            let snapshot = desired_rx.borrow_and_update().clone();
+            if !apply_snapshot_with_writer(
+                &mut sess.writer,
+                &snapshot,
+                &mut disp_state,
+                &mut kbd_state,
+                &events_tx,
+            )
+            .await
+            {
+                return Ok(());
+            }
+            continue;
+        }
+
+        let is_attached = attached.is_some();
+        let mut sess_stream_opt = attached.as_mut().map(|s| &mut s.session_stream);
+
+        enum Wake {
+            Shutdown,
+            OwnerMsg(Option<zbus::Result<zbus::Message>>),
+            ManagerMsg(Option<zbus::Result<zbus::Message>>),
+            SessionMsg(Option<zbus::Result<zbus::Message>>),
+            DesiredChanged(bool),
+        }
+
+        let wake = tokio::select! {
+            _ = shutdown_rx.changed() => Wake::Shutdown,
+            msg = owner_stream.next() => Wake::OwnerMsg(msg),
+            msg = manager_stream.next() => Wake::ManagerMsg(msg),
+            msg = async {
+                match sess_stream_opt.as_mut() {
+                    Some(s) => s.next().await,
+                    None => std::future::pending().await,
+                }
+            }, if is_attached => Wake::SessionMsg(msg),
+            res = desired_rx.changed(), if is_attached => Wake::DesiredChanged(res.is_ok()),
+        };
+
+        match wake {
+            Wake::Shutdown => return Ok(()),
+            Wake::DesiredChanged(false) => return Ok(()),
+            Wake::DesiredChanged(true) => {
+                if let Some(ref mut sess) = attached {
+                    let snapshot = desired_rx.borrow_and_update().clone();
+                    if !apply_snapshot_with_writer(
+                        &mut sess.writer,
+                        &snapshot,
+                        &mut disp_state,
+                        &mut kbd_state,
+                        &events_tx,
+                    )
+                    .await
+                    {
+                        return Ok(());
+                    }
+                }
+            }
+            Wake::OwnerMsg(None) | Wake::ManagerMsg(None) => return Ok(()),
+            Wake::OwnerMsg(Some(Ok(msg))) => {
+                let header = msg.header();
+                if header.sender().map(|s| s.as_str()) != Some(DBUS_SERVICE) {
+                    continue;
+                }
+                if let Ok((name, _old, new_owner)) =
+                    msg.body().deserialize::<(String, String, String)>()
+                    && name == LOGIND_SERVICE
+                {
+                    match apply_owner_change(&mut current_owner, &new_owner) {
+                        OwnerChange::Unchanged => {}
+                        OwnerChange::Lost => {
+                            attached = None;
+                            disp_state.reset_applied();
+                            kbd_state.reset_applied();
+                        }
+                        OwnerChange::Appeared => {
+                            attached =
+                                attach_session(&conn, &events_tx, &mut disp_state, &mut kbd_state)
+                                    .await;
+                        }
+                    }
+                }
+            }
+            Wake::OwnerMsg(Some(Err(_))) => continue,
+            Wake::ManagerMsg(Some(Ok(msg))) => {
+                let header = msg.header();
+                let sender = header.sender().map(|s| s.as_str());
+                if !sender_matches_owner(sender, current_owner.as_ref()) {
+                    continue;
+                }
+                if let Ok((iface, changed, _)) = msg
+                    .body()
+                    .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
+                {
+                    for ev in extract_logind_events(&iface, &changed) {
+                        if events_tx.send(ev).await.is_err() {
+                            return Ok(());
+                        }
+                    }
+                }
+            }
+            Wake::ManagerMsg(Some(Err(_))) => continue,
+            Wake::SessionMsg(None) => {
+                attached = None;
+            }
+            Wake::SessionMsg(Some(Ok(msg))) => {
+                let header = msg.header();
+                let sender = header.sender().map(|s| s.as_str());
+                if !sender_matches_owner(sender, current_owner.as_ref()) {
+                    continue;
+                }
+                if let Ok((iface, changed, _)) = msg
+                    .body()
+                    .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
+                {
+                    for ev in extract_logind_events(&iface, &changed) {
+                        if let LogindEvent::SessionActive(active) = ev
+                            && let Some(ref mut sess) = attached
+                        {
+                            sess.writer.set_active(active);
+                            disp_state.reset_applied();
+                            kbd_state.reset_applied();
+                        }
+                        if events_tx.send(ev).await.is_err() {
+                            return Ok(());
+                        }
+                    }
+                }
+            }
+            Wake::SessionMsg(Some(Err(_))) => continue,
+        }
+    }
+}
+
+async fn attach_session(
+    conn: &Connection,
+    events_tx: &mpsc::Sender<LogindEvent>,
+    disp_state: &mut ChannelApplyState,
+    kbd_state: &mut ChannelApplyState,
+) -> Option<AttachedSession> {
+    let session_path = match discover_session_path(conn).await {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("rouge-power: logind session discovery failed ({e}); waiting for owner change");
+            return None;
+        }
+    };
+    let session_rule = MatchRule::builder()
+        .msg_type(MessageType::Signal)
+        .sender(LOGIND_SERVICE)
+        .ok()?
+        .path(session_path.as_str())
+        .ok()?
+        .interface(DBUS_PROPS_IFACE)
+        .ok()?
+        .member("PropertiesChanged")
+        .ok()?
+        .build();
+    let session_stream = match tokio::time::timeout(
+        CALL_TIMEOUT,
+        MessageStream::for_match_rule(session_rule, conn, Some(32)),
     )
     .await
-    .unwrap_or(true);
+    {
+        Ok(Ok(s)) => s,
+        Ok(Err(e)) => {
+            eprintln!("rouge-power: failed to subscribe session PropertiesChanged: {e}");
+            return None;
+        }
+        Err(_) => {
+            eprintln!("rouge-power: subscribe session PropertiesChanged timed out");
+            return None;
+        }
+    };
 
-    // Missing `LidClosed` is treated cleanly as `false`, never an error.
-    let initial_lid_closed = read_bool_property(
-        &conn,
+    let active = read_bool_property(conn, session_path.as_str(), LOGIND_SESSION_IFACE, "Active")
+        .await
+        .unwrap_or(true);
+    let lid_closed = read_bool_property(
+        conn,
         LOGIND_MANAGER_PATH,
         LOGIND_MANAGER_IFACE,
         "LidClosed",
@@ -377,57 +678,19 @@ pub async fn connect_logind_with_conn(conn: Connection) -> Result<LogindInit, St
     .await
     .unwrap_or(false);
 
-    let (tx, rx) = mpsc::channel(32);
-    let mut combined = owner_stream.or(session_stream).or(manager_stream);
-    tokio::spawn(async move {
-        while let Some(msg) = combined.next().await {
-            let Ok(msg) = msg else { continue };
-            let header = msg.header();
-            let member = header.member().map(|m| m.as_str());
-            let sender = header.sender().map(|s| s.as_str());
+    disp_state.reset_applied();
+    kbd_state.reset_applied();
+    let _ = events_tx
+        .send(LogindEvent::Reconnected { active, lid_closed })
+        .await;
 
-            if member == Some("NameOwnerChanged") {
-                if sender != Some(DBUS_SERVICE) {
-                    continue;
-                }
-                if let Ok((name, _old, new_owner)) =
-                    msg.body().deserialize::<(String, String, String)>()
-                    && name == LOGIND_SERVICE
-                {
-                    current_owner = if new_owner.is_empty() {
-                        None
-                    } else {
-                        OwnedUniqueName::try_from(new_owner).ok()
-                    };
-                }
-                continue;
-            }
-
-            if member != Some("PropertiesChanged") {
-                continue;
-            }
-            if !sender_matches_owner(sender, current_owner.as_ref()) {
-                continue;
-            }
-            let Ok((iface, changed, _invalidated)) = msg
-                .body()
-                .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
-            else {
-                continue;
-            };
-            for ev in extract_logind_events(&iface, &changed) {
-                if tx.send(ev).await.is_err() {
-                    return;
-                }
-            }
-        }
-    });
-
-    Ok(LogindInit {
-        sink: LiveBrightnessSink::Logind(ZbusLogindSink { conn, session_path }),
-        initial_active,
-        initial_lid_closed,
-        events_rx: rx,
+    let sink = ZbusLogindSink {
+        conn: conn.clone(),
+        session_path,
+    };
+    Some(AttachedSession {
+        writer: LogindWriter::new(sink, active),
+        session_stream,
     })
 }
 

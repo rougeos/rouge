@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: MIT
 //! Non-blocking `net.hadess.SensorProxy` ambient light client.
 //!
-//! - Reads `HasAmbientLight`; NEVER calls `ClaimLight` if `false`.
-//! - Bounds `ClaimLight` + initial valid reading wait to `3 s`; on timeout,
-//!   error, or `no_data`, immediately calls `ReleaseLight` with ONE log line so
-//!   manual keys and idle dimming stay 100% responsive.
-//! - Verifies every `PropertiesChanged` signal's D-Bus sender against the
-//!   current unique owner of `net.hadess.SensorProxy` (`GetNameOwner` +
-//!   `NameOwnerChanged` + `sender='net.hadess.SensorProxy'` match rule).
-//! - Survives `iio-sensor-proxy` restarts: on owner loss emits
-//!   `SensorEvent::Unavailable` and stays alive waiting on `NameOwnerChanged`;
-//!   when a new owner appears, re-reads `HasAmbientLight` and re-claims.
-//! - Event-driven with ZERO periodic timer; converts D-Bus `f64` illuminance
-//!   to exact integer millilux strictly at the wire boundary.
+//! - Never calls `ClaimLight` when `auto_claim == false` or `HasAmbientLight == false`.
+//! - Keeps the claim alive as long as `net.hadess.SensorProxy` stays on the bus
+//!   and automatic brightness is enabled: after 3 s without a valid reading `> 0`,
+//!   emits `SensorEvent::NoData` ONCE (restoring manual level) and keeps listening;
+//!   the first reading `> 0` starts automatic, and any later `0` lux reading is
+//!   treated like any other reading.
+//! - Verifies every `PropertiesChanged` signal's D-Bus sender against the tracked
+//!   unique owner (`GetNameOwner` + `NameOwnerChanged` + `sender='net.hadess.SensorProxy'`
+//!   match rule); duplicate `NameOwnerChanged` for the already-known owner is a no-op.
+//! - On shutdown, does NOT call `ReleaseLight`: `iio-sensor-proxy` releases a
+//!   client's claim automatically when its D-Bus connection closes.
+//! - Rejects NaN, negative, infinite, or `> 1_000_000` lux values at the wire boundary.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -35,16 +35,19 @@ const DBUS_PATH: &str = "/org/freedesktop/DBus";
 const DBUS_IFACE: &str = "org.freedesktop.DBus";
 const DBUS_PROPS_IFACE: &str = "org.freedesktop.DBus.Properties";
 
-/// Hard upper bound for `ClaimLight` + initial valid reading.
+/// Hard upper bound for `ClaimLight` and initial valid reading wait before
+/// emitting `SensorEvent::NoData` (while keeping the claim alive).
 pub const CLAIM_TIMEOUT: Duration = Duration::from_secs(3);
-/// Bound for `ReleaseLight` cleanup calls.
+/// Bound for releasing a claim when `auto_brightness` is turned off mid-session.
 pub const RELEASE_TIMEOUT: Duration = Duration::from_secs(2);
+/// Upper sanity bound on ambient illuminance in lux (`1_000_000 lux`).
+pub const MAX_LUX: f64 = 1_000_000.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SensorEvent {
     /// Valid calibrated ambient illuminance in integer millilux.
     LuxMlux(u64),
-    /// Sensor is present but gave no valid reading within 3 s or failed.
+    /// Sensor is present but gave no valid reading `> 0` within 3 s or failed.
     NoData,
     /// No ambient light sensor available (`HasAmbientLight == false` or no proxy).
     Unavailable,
@@ -68,17 +71,44 @@ pub enum ProxySignal {
     ServiceAppeared,
 }
 
+/// Result of applying a `NameOwnerChanged` update to a tracked unique owner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnerChange {
+    Unchanged,
+    Lost,
+    Appeared,
+}
+
+/// Update `tracked` with `new_owner` from `NameOwnerChanged`. A duplicate
+/// notice for the already-known owner returns `OwnerChange::Unchanged`.
+pub fn apply_owner_change(
+    tracked: &mut Option<OwnedUniqueName>,
+    new_owner: &str,
+) -> OwnerChange {
+    if new_owner.is_empty() {
+        if tracked.take().is_some() {
+            OwnerChange::Lost
+        } else {
+            OwnerChange::Unchanged
+        }
+    } else {
+        let parsed = OwnedUniqueName::try_from(new_owner.to_string()).ok();
+        if parsed == *tracked {
+            OwnerChange::Unchanged
+        } else {
+            *tracked = parsed;
+            OwnerChange::Appeared
+        }
+    }
+}
+
 /// Convert a D-Bus `f64` lux value into exact integer millilux at the wire
-/// boundary. Rejects negative, `NaN`, and infinite values.
+/// boundary. Rejects negative, `NaN`, infinite, and `> 1_000_000` lux values.
 pub fn f64_lux_to_mlux(lux: f64) -> Option<u64> {
-    if !lux.is_finite() || lux < 0.0 {
+    if !lux.is_finite() || !(0.0..=MAX_LUX).contains(&lux) {
         return None;
     }
-    let scaled = lux * 1_000.0;
-    if !scaled.is_finite() || scaled >= (u64::MAX as f64) {
-        return Some(u64::MAX);
-    }
-    Some((scaled + 0.5) as u64)
+    Some((lux * 1_000.0 + 0.5) as u64)
 }
 
 /// Testable transport abstraction over `net.hadess.SensorProxy`.
@@ -96,32 +126,63 @@ enum SessionOutcome {
     Done,
     Reappeared,
     WaitForReappear,
+    WaitAutoEnabled,
 }
 
 /// Run the sensor claim, event-driven listening, and restart-recovery loop
-/// over `transport`.
-///
-/// Guarantees:
-/// - Never calls `claim_light` if `has_ambient_light` is `false`.
-/// - Total time for `claim_light` + initial valid reading is bounded by `CLAIM_TIMEOUT` (3 s).
-/// - On timeout/error/no_data, immediately calls `release_light`, logs ONE line,
-///   and emits `SensorEvent::NoData`.
-/// - On `ServiceLost` (or missing service), emits `SensorEvent::Unavailable`
-///   and stays alive waiting for `ServiceAppeared` (`NameOwnerChanged`), then
-///   re-reads `HasAmbientLight` and re-claims automatically.
-/// - Zero periodic timer while steady or waiting for reappear.
+/// over `transport`, gated by `auto_claim_rx`.
 pub async fn run_sensor_with_transport<T: SensorTransport>(
     mut transport: T,
+    mut auto_claim_rx: watch::Receiver<bool>,
     tx: mpsc::Sender<SensorEvent>,
     mut shutdown_rx: watch::Receiver<bool>,
 ) {
     loop {
-        match run_one_sensor_session(&mut transport, &tx, &mut shutdown_rx).await {
+        if !*auto_claim_rx.borrow_and_update()
+            && !wait_until_auto_enabled(&mut transport, &mut auto_claim_rx, &mut shutdown_rx).await
+        {
+            return;
+        }
+        match run_one_sensor_session(&mut transport, &mut auto_claim_rx, &tx, &mut shutdown_rx)
+            .await
+        {
             SessionOutcome::Done => return,
             SessionOutcome::Reappeared => continue,
+            SessionOutcome::WaitAutoEnabled => continue,
             SessionOutcome::WaitForReappear => {
-                if !wait_for_service_reappear(&mut transport, &mut shutdown_rx).await {
+                if !wait_for_service_reappear(&mut transport, &mut auto_claim_rx, &mut shutdown_rx)
+                    .await
+                {
                     return;
+                }
+            }
+        }
+    }
+}
+
+async fn wait_until_auto_enabled<T: SensorTransport>(
+    transport: &mut T,
+    auto_claim_rx: &mut watch::Receiver<bool>,
+    shutdown_rx: &mut watch::Receiver<bool>,
+) -> bool {
+    loop {
+        if *auto_claim_rx.borrow_and_update() {
+            return true;
+        }
+        tokio::select! {
+            _ = shutdown_rx.changed() => return false,
+            res = auto_claim_rx.changed() => {
+                if res.is_err() {
+                    return false;
+                }
+                if *auto_claim_rx.borrow_and_update() {
+                    return true;
+                }
+            }
+            // Keep draining NameOwnerChanged so owner tracking stays accurate.
+            sig = transport.next_signal() => {
+                if sig.is_none() {
+                    return false;
                 }
             }
         }
@@ -130,11 +191,20 @@ pub async fn run_sensor_with_transport<T: SensorTransport>(
 
 async fn wait_for_service_reappear<T: SensorTransport>(
     transport: &mut T,
+    auto_claim_rx: &mut watch::Receiver<bool>,
     shutdown_rx: &mut watch::Receiver<bool>,
 ) -> bool {
     loop {
         tokio::select! {
             _ = shutdown_rx.changed() => return false,
+            res = auto_claim_rx.changed() => {
+                if res.is_err() {
+                    return false;
+                }
+                if !*auto_claim_rx.borrow_and_update() {
+                    return true;
+                }
+            }
             sig = transport.next_signal() => match sig {
                 Some(ProxySignal::ServiceAppeared)
                 | Some(ProxySignal::PropertiesChanged { has_ambient_light: Some(true), .. }) => {
@@ -149,11 +219,21 @@ async fn wait_for_service_reappear<T: SensorTransport>(
 
 async fn run_one_sensor_session<T: SensorTransport>(
     transport: &mut T,
+    auto_claim_rx: &mut watch::Receiver<bool>,
     tx: &mpsc::Sender<SensorEvent>,
     shutdown_rx: &mut watch::Receiver<bool>,
 ) -> SessionOutcome {
     let has_als = tokio::select! {
         _ = shutdown_rx.changed() => return SessionOutcome::Done,
+        res = auto_claim_rx.changed() => {
+            if res.is_err() {
+                return SessionOutcome::Done;
+            }
+            if !*auto_claim_rx.borrow_and_update() {
+                return SessionOutcome::WaitAutoEnabled;
+            }
+            return SessionOutcome::Reappeared;
+        }
         res = tokio::time::timeout(CLAIM_TIMEOUT, transport.has_ambient_light()) => match res {
             Ok(Ok(v)) => v,
             Ok(Err(_)) | Err(_) => {
@@ -175,21 +255,28 @@ async fn run_one_sensor_session<T: SensorTransport>(
 
     let claimed = tokio::select! {
         _ = shutdown_rx.changed() => return SessionOutcome::Done,
+        res = auto_claim_rx.changed() => {
+            if res.is_err() {
+                return SessionOutcome::Done;
+            }
+            if !*auto_claim_rx.borrow_and_update() {
+                return SessionOutcome::WaitAutoEnabled;
+            }
+            return SessionOutcome::Reappeared;
+        }
         res = tokio::time::timeout_at(deadline, transport.claim_light()) => res,
     };
     match claimed {
         Ok(Ok(())) => {}
         Ok(Err(e)) => {
-            eprintln!("rouge-power: ambient light ClaimLight failed ({e}); releasing claim");
-            let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
+            eprintln!("rouge-power: ambient light ClaimLight failed ({e})");
             if tx.send(SensorEvent::NoData).await.is_err() {
                 return SessionOutcome::Done;
             }
             return SessionOutcome::WaitForReappear;
         }
         Err(_) => {
-            eprintln!("rouge-power: ambient light ClaimLight timed out after 3s; releasing claim");
-            let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
+            eprintln!("rouge-power: ambient light ClaimLight timed out after 3s");
             if tx.send(SensorEvent::NoData).await.is_err() {
                 return SessionOutcome::Done;
             }
@@ -197,9 +284,9 @@ async fn run_one_sensor_session<T: SensorTransport>(
         }
     }
 
-    // Track current unit across initial read and PropertiesChanged updates.
     let mut current_unit = String::new();
-    let mut got_initial = false;
+    let mut seen_nonzero_reading = false;
+    let mut no_data_deadline = Some(deadline);
 
     if let Ok(Ok(props)) =
         tokio::time::timeout_at(deadline, transport.read_light_properties()).await
@@ -212,136 +299,99 @@ async fn run_one_sensor_session<T: SensorTransport>(
             return SessionOutcome::WaitForReappear;
         }
         current_unit = props.unit;
-        // An immediate non-zero reading in lux is already valid; 0.0 lux may be
-        // an unpopulated initial value on uncalibrated sensors, so we wait up to
-        // the 3 s deadline for a real PropertiesChanged event when level == 0.
+        // First valid reading must be > 0; 0.0 before any > 0 reading may be an
+        // unpopulated/dark initial property.
         if current_unit == "lux"
             && let Some(lvl) = props.level
             && lvl > 0.0
             && let Some(mlux) = f64_lux_to_mlux(lvl)
         {
-            got_initial = true;
+            seen_nonzero_reading = true;
+            no_data_deadline = None;
             if tx.send(SensorEvent::LuxMlux(mlux)).await.is_err() {
-                let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
                 return SessionOutcome::Done;
             }
         }
     }
 
-    // Wait for initial valid PropertiesChanged reading within the remaining 3 s budget.
-    while !got_initial {
-        let ev = tokio::select! {
-            _ = shutdown_rx.changed() => {
-                let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
-                return SessionOutcome::Done;
-            }
-            res = tokio::time::timeout_at(deadline, transport.next_signal()) => res,
-        };
-        match ev {
-            Ok(Some(ProxySignal::PropertiesChanged {
-                has_ambient_light,
-                unit,
-                level,
-            })) => {
-                if has_ambient_light == Some(false) {
-                    let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
-                    if tx.send(SensorEvent::Unavailable).await.is_err() {
-                        return SessionOutcome::Done;
-                    }
-                    return SessionOutcome::WaitForReappear;
-                }
-                if let Some(u) = unit {
-                    current_unit = u;
-                }
-                if current_unit == "lux"
-                    && let Some(lvl) = level
-                    && let Some(mlux) = f64_lux_to_mlux(lvl)
-                {
-                    got_initial = true;
-                    if tx.send(SensorEvent::LuxMlux(mlux)).await.is_err() {
-                        let _ =
-                            tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
-                        return SessionOutcome::Done;
-                    }
-                }
-            }
-            Ok(Some(ProxySignal::ServiceLost)) => {
-                eprintln!("rouge-power: ambient light sensor owner lost during claim");
-                if tx.send(SensorEvent::Unavailable).await.is_err() {
-                    return SessionOutcome::Done;
-                }
-                return SessionOutcome::WaitForReappear;
-            }
-            Ok(Some(ProxySignal::ServiceAppeared)) => {
-                if tx.send(SensorEvent::Unavailable).await.is_err() {
-                    return SessionOutcome::Done;
-                }
-                return SessionOutcome::Reappeared;
-            }
-            Ok(None) => {
-                let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
-                let _ = tx.send(SensorEvent::NoData).await;
-                return SessionOutcome::Done;
-            }
-            Err(_) => {
-                eprintln!(
-                    "rouge-power: ambient light sensor returned no valid reading within 3s; releasing claim"
-                );
-                let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
-                if tx.send(SensorEvent::NoData).await.is_err() {
-                    return SessionOutcome::Done;
-                }
-                return SessionOutcome::WaitForReappear;
-            }
-        }
-    }
-
-    // Event-driven listening loop: zero periodic timer while steady.
+    // Single event-driven listening loop: keeps the claim alive as long as
+    // SensorProxy stays on the bus and auto_claim stays true.
     loop {
+        let timeout_fut = async {
+            match no_data_deadline {
+                Some(dl) => tokio::time::sleep_until(dl).await,
+                None => std::future::pending().await,
+            }
+        };
         tokio::select! {
             _ = shutdown_rx.changed() => {
-                let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
+                // iio-sensor-proxy releases our claim automatically when the
+                // D-Bus connection closes; no explicit ReleaseLight on shutdown.
                 return SessionOutcome::Done;
             }
-            sig = transport.next_signal() => {
-                match sig {
-                    Some(ProxySignal::PropertiesChanged { has_ambient_light, unit, level }) => {
-                        if has_ambient_light == Some(false) {
-                            let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
-                            if tx.send(SensorEvent::Unavailable).await.is_err() {
-                                return SessionOutcome::Done;
-                            }
-                            return SessionOutcome::WaitForReappear;
-                        }
-                        if let Some(u) = unit {
-                            current_unit = u;
-                        }
-                        if current_unit == "lux"
-                            && let Some(lvl) = level
-                            && let Some(mlux) = f64_lux_to_mlux(lvl)
-                            && tx.send(SensorEvent::LuxMlux(mlux)).await.is_err()
-                        {
-                            let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
-                            return SessionOutcome::Done;
-                        }
+            res = auto_claim_rx.changed() => {
+                if res.is_err() {
+                    return SessionOutcome::Done;
+                }
+                if !*auto_claim_rx.borrow_and_update() {
+                    let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
+                    return SessionOutcome::WaitAutoEnabled;
+                }
+            }
+            _ = timeout_fut, if no_data_deadline.is_some() => {
+                no_data_deadline = None;
+                if !seen_nonzero_reading {
+                    eprintln!(
+                        "rouge-power: ambient light sensor returned no valid reading within 3s; falling back to manual while continuing to listen"
+                    );
+                    if tx.send(SensorEvent::NoData).await.is_err() {
+                        return SessionOutcome::Done;
                     }
-                    Some(ProxySignal::ServiceLost) => {
+                }
+            }
+            sig = transport.next_signal() => match sig {
+                Some(ProxySignal::PropertiesChanged { has_ambient_light, unit, level }) => {
+                    if has_ambient_light == Some(false) {
+                        let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
                         if tx.send(SensorEvent::Unavailable).await.is_err() {
                             return SessionOutcome::Done;
                         }
                         return SessionOutcome::WaitForReappear;
                     }
-                    Some(ProxySignal::ServiceAppeared) => {
-                        if tx.send(SensorEvent::Unavailable).await.is_err() {
+                    if let Some(u) = unit {
+                        current_unit = u;
+                    }
+                    if current_unit == "lux"
+                        && let Some(lvl) = level
+                        && let Some(mlux) = f64_lux_to_mlux(lvl)
+                    {
+                        if !seen_nonzero_reading {
+                            if mlux == 0 {
+                                continue;
+                            }
+                            seen_nonzero_reading = true;
+                            no_data_deadline = None;
+                        }
+                        if tx.send(SensorEvent::LuxMlux(mlux)).await.is_err() {
                             return SessionOutcome::Done;
                         }
-                        return SessionOutcome::Reappeared;
                     }
-                    None => {
-                        let _ = tokio::time::timeout(RELEASE_TIMEOUT, transport.release_light()).await;
-                        let _ = tx.send(SensorEvent::Unavailable).await;
+                }
+                Some(ProxySignal::ServiceLost) => {
+                    if tx.send(SensorEvent::Unavailable).await.is_err() {
                         return SessionOutcome::Done;
                     }
+                    return SessionOutcome::WaitForReappear;
+                }
+                Some(ProxySignal::ServiceAppeared) => {
+                    if tx.send(SensorEvent::Unavailable).await.is_err() {
+                        return SessionOutcome::Done;
+                    }
+                    return SessionOutcome::Reappeared;
+                }
+                None => {
+                    let _ = tx.send(SensorEvent::Unavailable).await;
+                    return SessionOutcome::Done;
                 }
             }
         }
@@ -407,6 +457,12 @@ impl ZbusSensorTransport {
             signals: owner_stream.or(props_stream),
         })
     }
+
+    fn record_reply_sender(&mut self, msg: &zbus::Message) {
+        if let Some(sender) = msg.header().sender() {
+            self.owner = Some(OwnedUniqueName::from(sender.to_owned()));
+        }
+    }
 }
 
 async fn query_name_owner(conn: &Connection, name: &str) -> Option<OwnedUniqueName> {
@@ -440,6 +496,7 @@ impl SensorTransport for ZbusSensorTransport {
             )
             .await
             .map_err(|e| e.to_string())?;
+        self.record_reply_sender(&reply);
         let val: OwnedValue = reply.body().deserialize().map_err(|e| e.to_string())?;
         match &*val {
             Value::Bool(b) => Ok(*b),
@@ -448,7 +505,8 @@ impl SensorTransport for ZbusSensorTransport {
     }
 
     async fn claim_light(&mut self) -> Result<(), String> {
-        self.conn
+        let reply = self
+            .conn
             .call_method(
                 Some(SENSOR_SERVICE),
                 SENSOR_PATH,
@@ -457,8 +515,9 @@ impl SensorTransport for ZbusSensorTransport {
                 &(),
             )
             .await
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        self.record_reply_sender(&reply);
+        Ok(())
     }
 
     async fn release_light(&mut self) -> Result<(), String> {
@@ -487,6 +546,7 @@ impl SensorTransport for ZbusSensorTransport {
             )
             .await
             .map_err(|e| e.to_string())?;
+        self.record_reply_sender(&reply);
         let map: HashMap<String, OwnedValue> =
             reply.body().deserialize().map_err(|e| e.to_string())?;
         let has_ambient_light = match map.get("HasAmbientLight").map(|v| &**v) {
@@ -523,12 +583,11 @@ impl SensorTransport for ZbusSensorTransport {
                     msg.body().deserialize::<(String, String, String)>()
                     && name == SENSOR_SERVICE
                 {
-                    if new_owner.is_empty() {
-                        self.owner = None;
-                        return Some(ProxySignal::ServiceLost);
+                    match apply_owner_change(&mut self.owner, &new_owner) {
+                        OwnerChange::Unchanged => continue,
+                        OwnerChange::Lost => return Some(ProxySignal::ServiceLost),
+                        OwnerChange::Appeared => return Some(ProxySignal::ServiceAppeared),
                     }
-                    self.owner = OwnedUniqueName::try_from(new_owner).ok();
-                    return Some(ProxySignal::ServiceAppeared);
                 }
                 continue;
             }
@@ -570,12 +629,15 @@ impl SensorTransport for ZbusSensorTransport {
 
 /// Spawn the non-blocking ambient light sensor task on the current Tokio runtime.
 pub fn spawn_sensor_task(
+    auto_claim_rx: watch::Receiver<bool>,
     tx: mpsc::Sender<SensorEvent>,
     shutdown_rx: watch::Receiver<bool>,
 ) {
     tokio::spawn(async move {
         match ZbusSensorTransport::connect().await {
-            Ok(transport) => run_sensor_with_transport(transport, tx, shutdown_rx).await,
+            Ok(transport) => {
+                run_sensor_with_transport(transport, auto_claim_rx, tx, shutdown_rx).await
+            }
             Err(_) => {
                 let _ = tx.send(SensorEvent::Unavailable).await;
             }

@@ -1,35 +1,35 @@
 // SPDX-License-Identifier: MIT
 //! Varlink Unix socket server (`com.rougeos.Power`) at
-//! `$XDG_RUNTIME_DIR/rouge-power/power`.
+//! `$XDG_RUNTIME_DIR/rouge-power/power` with single-instance lock file.
 //!
 //! Security & framing rules (`os/docs/service.md`):
-//! - Runtime directory mode `0700`, socket mode `0600`.
+//! - Runtime directory mode `0700`, lock file `$XDG_RUNTIME_DIR/rouge-power/lock`
+//!   mode `0600` (non-symlink, exclusive `flock` held for process lifetime),
+//!   socket mode `0600`. Only the lock holder binds and removes the socket.
 //! - Every accepted connection is checked with `rouge_peer::caller` BEFORE
 //!   reading any byte: accepts ONLY `caller.uid() == my_uid &&
-//!   caller.is_user_unsandboxed()`. Sandboxes and other users are refused
-//!   immediately with `{"error":"com.rougeos.Power.NotAllowed","parameters":{}}\0`
-//!   (non-blocking send, never waiting on the peer).
-//! - Connection slots bounded via `rouge_peer::Slots`; subscribers bounded via
-//!   `MAX_SUBSCRIBERS`.
+//!   caller.is_user_unsandboxed()`. Unauthorized peers receive a best-effort
+//!   non-blocking `com.rougeos.Power.NotAllowed` frame and are disconnected.
+//! - Connection slots bounded via `rouge_peer::Slots` (16 connections per UID);
+//!   subscribers bounded via `MAX_SUBSCRIBERS` (8).
 //! - Messages strictly bounded to `MESSAGE_MAX` (4 KiB) with `5 s` total
 //!   read/write deadlines.
 //! - Strict object-only parsing rejecting unknown fields, duplicate keys,
 //!   out-of-range values, `null` fields, and `manual_mode`/`offset_bps`.
-//! - `Subscribe` (`more: true`) streams state snapshots over a coalescing
-//!   `tokio::sync::watch` channel, rate-limited so fade steps never flood.
 
 use std::ffi::OsString;
-use std::fs::{self, DirBuilder};
+use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
-use std::os::unix::fs::{DirBuilderExt, FileTypeExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, FileTypeExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixListener as StdUnixListener;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rouge_peer::{Caller, Slots};
+use rustix::fs::{FlockOperation, OFlags, flock};
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -48,6 +48,9 @@ pub const PER_UID_SLOTS: usize = 16;
 pub const TOTAL_SLOTS: usize = 32;
 pub const MAX_SUBSCRIBERS: usize = 8;
 pub const SUBSCRIBE_MIN_INTERVAL: Duration = Duration::from_millis(100);
+pub const INSTANCE_LOCK_FILE: &str = "lock";
+pub const INSTANCE_LOCK_WAIT: Duration = Duration::from_secs(2);
+const INSTANCE_LOCK_POLL: Duration = Duration::from_millis(50);
 
 pub const NOT_ALLOWED_JSON: &str =
     r#"{"error":"com.rougeos.Power.NotAllowed","parameters":{}}"#;
@@ -79,11 +82,7 @@ pub fn resolve_socket_path_from(xdg_runtime_dir: Option<OsString>) -> io::Result
     Ok(dir.join("rouge-power").join("power"))
 }
 
-/// Bind the Varlink Unix listener with directory `0700` and socket `0600`.
-pub fn bind_socket(path: &Path) -> io::Result<UnixListener> {
-    let parent = path.parent().ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidInput, "socket path has no parent")
-    })?;
+fn ensure_runtime_dir(parent: &Path) -> io::Result<()> {
     match fs::symlink_metadata(parent) {
         Ok(m) => {
             if m.file_type().is_symlink() || !m.file_type().is_dir() {
@@ -93,13 +92,81 @@ pub fn bind_socket(path: &Path) -> io::Result<UnixListener> {
                 ));
             }
             fs::set_permissions(parent, fs::Permissions::from_mode(0o700))?;
+            Ok(())
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             DirBuilder::new().recursive(true).mode(0o700).create(parent)?;
             fs::set_permissions(parent, fs::Permissions::from_mode(0o700))?;
+            Ok(())
         }
-        Err(e) => return Err(e),
+        Err(e) => Err(e),
     }
+}
+
+/// Exclusive `flock` guard on `$XDG_RUNTIME_DIR/rouge-power/lock` held for the
+/// process's entire lifetime. Only the holder binds and removes the socket.
+pub struct InstanceLock {
+    _file: File,
+}
+
+/// Acquire an exclusive `flock` on `<socket_dir>/lock` (`0600`, real
+/// non-symlink file in the `0700` dir), polling up to `wait_timeout` if
+/// contended. On failure, NEVER touches or unlinks the socket!
+pub fn acquire_instance_lock(
+    socket_path: &Path,
+    wait_timeout: Duration,
+) -> io::Result<InstanceLock> {
+    let parent = socket_path.parent().ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidInput, "socket path has no parent")
+    })?;
+    ensure_runtime_dir(parent)?;
+
+    let lock_path = parent.join(INSTANCE_LOCK_FILE);
+    let nofollow = OFlags::NOFOLLOW.bits() as i32;
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .mode(0o600)
+        .custom_flags(nofollow)
+        .open(&lock_path)?;
+    if !file.metadata()?.file_type().is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("lock path {} is not a regular file", lock_path.display()),
+        ));
+    }
+    fs::set_permissions(&lock_path, fs::Permissions::from_mode(0o600))?;
+
+    let start = Instant::now();
+    loop {
+        match flock(&file, FlockOperation::NonBlockingLockExclusive) {
+            Ok(()) => return Ok(InstanceLock { _file: file }),
+            Err(rustix::io::Errno::AGAIN | rustix::io::Errno::INTR) => {
+                let elapsed = start.elapsed();
+                if elapsed >= wait_timeout {
+                    return Err(io::Error::new(
+                        io::ErrorKind::WouldBlock,
+                        format!(
+                            "another rouge-power instance already holds {}",
+                            lock_path.display()
+                        ),
+                    ));
+                }
+                std::thread::sleep(INSTANCE_LOCK_POLL.min(wait_timeout - elapsed));
+            }
+            Err(e) => return Err(io::Error::from_raw_os_error(e.raw_os_error())),
+        }
+    }
+}
+
+/// Bind the Varlink Unix listener with directory `0700` and socket `0600`.
+/// Call ONLY after holding [`InstanceLock`].
+pub fn bind_socket(path: &Path) -> io::Result<UnixListener> {
+    let parent = path.parent().ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidInput, "socket path has no parent")
+    })?;
+    ensure_runtime_dir(parent)?;
 
     match fs::symlink_metadata(path) {
         Ok(m) if m.file_type().is_socket() => {
@@ -121,7 +188,7 @@ pub fn bind_socket(path: &Path) -> io::Result<UnixListener> {
     UnixListener::from_std(std_listener)
 }
 
-/// Remove the Varlink socket on clean shutdown.
+/// Remove the Varlink socket on clean shutdown (only by the lock holder).
 pub fn remove_socket(path: &Path) {
     if let Ok(m) = fs::symlink_metadata(path)
         && m.file_type().is_socket()
@@ -248,6 +315,34 @@ pub fn prefs_reply_json(prefs: Preferences) -> String {
         parameters: PrefsParams { prefs },
     })
     .expect("prefs reply json")
+}
+
+/// Reply payload sent from the main loop back to a Varlink connection task.
+pub struct VarlinkReply {
+    pub json: String,
+    /// Optional notifier signaled once the frame has been written and flushed
+    /// to the peer socket (used before exiting on `SaveError::Unsure`).
+    pub flushed: Option<oneshot::Sender<()>>,
+}
+
+impl VarlinkReply {
+    pub fn plain(json: String) -> Self {
+        Self {
+            json,
+            flushed: None,
+        }
+    }
+
+    pub fn with_flush_ack(json: String) -> (Self, oneshot::Receiver<()>) {
+        let (tx, rx) = oneshot::channel();
+        (
+            Self {
+                json,
+                flushed: Some(tx),
+            },
+            rx,
+        )
+    }
 }
 
 /// Strictly parse one Varlink JSON request (object-only, `deny_unknown_fields`,
@@ -609,7 +704,7 @@ pub async fn write_varlink_frame(
 /// Command sent from an accepted Varlink connection task to the main event loop.
 pub struct IncomingCommand {
     pub request: VarlinkRequest,
-    pub reply_tx: oneshot::Sender<String>,
+    pub reply_tx: oneshot::Sender<VarlinkReply>,
 }
 
 /// Spawn the Varlink Unix socket accept loop.
@@ -673,7 +768,7 @@ pub fn spawn_varlink_server_with_policy<F>(
                             n + 1
                         );
                     }
-                    // Non-blocking refusal: never waits on the peer.
+                    // Best-effort non-blocking refusal: never waits on the peer.
                     let _ = stream.try_write(NOT_ALLOWED_FRAME);
                     drop(stream);
                     continue;
@@ -773,8 +868,12 @@ async fn handle_connection(
     {
         return;
     }
-    if let Ok(reply_json) = reply_rx.await {
-        let _ = write_varlink_frame(&mut stream, reply_json.as_bytes(), WRITE_TIMEOUT).await;
+    if let Ok(reply) = reply_rx.await {
+        let _ = write_varlink_frame(&mut stream, reply.json.as_bytes(), WRITE_TIMEOUT).await;
+        let _ = stream.flush().await;
+        if let Some(done) = reply.flushed {
+            let _ = done.send(());
+        }
     }
 }
 
@@ -804,9 +903,6 @@ pub async fn serve_subscriber(
         tokio::select! {
             _ = shutdown_rx.changed() => return,
             read_res = stream.read(&mut scratch) => {
-                // Any EOF (Ok(0)), error (Err(_)), or unexpected client bytes
-                // after Subscribe ends the stream immediately so both the
-                // subscriber permit and Slots guard are released at once.
                 let _ = read_res;
                 return;
             }
@@ -817,8 +913,6 @@ pub async fn serve_subscriber(
             }
         }
 
-        // Enforce minimum interval so rapid 40 Hz fade steps coalesce cleanly
-        // without flooding subscribers.
         let elapsed = last_sent.elapsed();
         if elapsed < min_interval {
             let wait = min_interval - elapsed;

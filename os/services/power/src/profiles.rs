@@ -45,13 +45,10 @@ pub struct DeviceNames {
     pub kbd_led_name: Option<String>,
     /// Backlight name for `org.freedesktop.login1.Session.SetBrightness("backlight", name, raw)`.
     pub panel_backlight_name: Option<String>,
-    /// Expected IIO ambient-light sensor name backing `iio-sensor-proxy`.
-    pub als_iio_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SamplingConfig {
-    pub poll_interval_ms: u64,
     pub als_smoothing_num: u32,
     pub als_smoothing_den: u32,
     pub lux_hysteresis_pct: u16,
@@ -63,7 +60,6 @@ pub struct SamplingConfig {
 pub struct KeyboardCurveConfig {
     pub bright_off_mlux: u64,
     pub bright_on_mlux: u64,
-    pub default_idle_timeout_sec: u32,
     pub fade_in_ms: u64,
     pub fade_out_ms: u64,
     pub ramp_ms: u64,
@@ -73,7 +69,6 @@ pub struct KeyboardCurveConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DisplayCurveConfig {
-    pub enabled_by_default: bool,
     pub fade_ms: u64,
     pub min_brightness_bps: u16,
     pub max_brightness_bps: u16,
@@ -176,13 +171,11 @@ impl_strict_json_object!(DeviceNames, "a devices JSON object" {
     opt: [
         kbd_led_name: String,
         panel_backlight_name: String,
-        als_iio_name: String,
     ]
 });
 
 impl_strict_json_object!(SamplingConfig, "a sampling JSON object" {
     req: [
-        poll_interval_ms: u64,
         als_smoothing_num: u32,
         als_smoothing_den: u32,
         lux_hysteresis_pct: u16,
@@ -196,7 +189,6 @@ impl_strict_json_object!(KeyboardCurveConfig, "a keyboard curve JSON object" {
     req: [
         bright_off_mlux: u64,
         bright_on_mlux: u64,
-        default_idle_timeout_sec: u32,
         fade_in_ms: u64,
         fade_out_ms: u64,
         ramp_ms: u64,
@@ -208,7 +200,6 @@ impl_strict_json_object!(KeyboardCurveConfig, "a keyboard curve JSON object" {
 
 impl_strict_json_object!(DisplayCurveConfig, "a display curve JSON object" {
     req: [
-        enabled_by_default: bool,
         fade_ms: u64,
         min_brightness_bps: u16,
         max_brightness_bps: u16,
@@ -287,7 +278,6 @@ impl HardwareProfile {
         let keyboard = kbd_led_name.as_ref().map(|_| KeyboardCurveConfig {
             bright_off_mlux: 45_000,
             bright_on_mlux: 30_000,
-            default_idle_timeout_sec: 30,
             fade_in_ms: 350,
             fade_out_ms: 1_200,
             ramp_ms: 500,
@@ -298,7 +288,6 @@ impl HardwareProfile {
             ],
         });
         let display = panel_backlight_name.as_ref().map(|_| DisplayCurveConfig {
-            enabled_by_default: false,
             fade_ms: 800,
             min_brightness_bps: GENERIC_DISPLAY_MIN_BPS,
             max_brightness_bps: BPS_MAX,
@@ -319,10 +308,8 @@ impl HardwareProfile {
             devices: DeviceNames {
                 kbd_led_name,
                 panel_backlight_name,
-                als_iio_name: None,
             },
             sampling: SamplingConfig {
-                poll_interval_ms: 250,
                 als_smoothing_num: 1,
                 als_smoothing_den: 4,
                 lux_hysteresis_pct: 15,
@@ -375,17 +362,8 @@ impl HardwareProfile {
         if let Some(ref p) = self.devices.panel_backlight_name {
             validate_sysfs_name(p, "devices.panel_backlight_name")?;
         }
-        if let Some(ref a) = self.devices.als_iio_name {
-            validate_sysfs_name(a, "devices.als_iio_name")?;
-        }
 
         let s = &self.sampling;
-        if !(50..=5_000).contains(&s.poll_interval_ms) {
-            return Err(format!(
-                "sampling.poll_interval_ms {} outside 50..=5000",
-                s.poll_interval_ms
-            ));
-        }
         if s.als_smoothing_num == 0
             || s.als_smoothing_den == 0
             || s.als_smoothing_num > s.als_smoothing_den
@@ -408,9 +386,6 @@ impl HardwareProfile {
             }
             if k.bright_off_mlux == 0 || k.bright_on_mlux >= k.bright_off_mlux {
                 return Err("keyboard requires 0 <= bright_on_mlux < bright_off_mlux".into());
-            }
-            if k.default_idle_timeout_sec > 3_600 {
-                return Err("keyboard.default_idle_timeout_sec exceeds 3600".into());
             }
             if k.fade_in_ms > 10_000 || k.fade_out_ms > 10_000 || k.ramp_ms > 10_000 {
                 return Err("keyboard fade/ramp durations exceed 10000 ms".into());
@@ -579,9 +554,29 @@ pub fn collect_default_profile_dirs(
     Ok(dirs)
 }
 
+/// Runtime profile loader: loads valid `*.json` profiles from `dirs`, logging
+/// ONE line and skipping any single unreadable, symlinked, oversized, invalid,
+/// or duplicate-id file so the service still starts cleanly.
 pub fn load_profiles_from_dirs(
     dirs: &[PathBuf],
     require_exist: bool,
+) -> Result<Vec<HardwareProfile>, String> {
+    load_profiles_inner(dirs, require_exist, false)
+}
+
+/// Strict build/test profile loader: fails on ANY invalid, symlinked,
+/// oversized, unreadable, or duplicate-id `.json` file.
+pub fn load_profiles_strict(
+    dirs: &[PathBuf],
+    require_exist: bool,
+) -> Result<Vec<HardwareProfile>, String> {
+    load_profiles_inner(dirs, require_exist, true)
+}
+
+fn load_profiles_inner(
+    dirs: &[PathBuf],
+    require_exist: bool,
+    strict: bool,
 ) -> Result<Vec<HardwareProfile>, String> {
     let (mut profiles, mut seen) = (Vec::new(), HashSet::new());
     for dir in dirs {
@@ -602,13 +597,21 @@ pub fn load_profiles_from_dirs(
         }
         paths.sort();
         for p in paths {
-            let loaded = HardwareProfile::from_json_file(&p)?;
+            let loaded = match HardwareProfile::from_json_file(&p) {
+                Ok(prof) => prof,
+                Err(e) if !strict => {
+                    eprintln!("rouge-power: skipping bad profile {}: {e}", p.display());
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
             if !seen.insert(loaded.id.clone()) {
-                return Err(format!(
-                    "duplicate profile id '{}' in {}",
-                    loaded.id,
-                    p.display()
-                ));
+                let msg = format!("duplicate profile id '{}' in {}", loaded.id, p.display());
+                if !strict {
+                    eprintln!("rouge-power: skipping {msg}");
+                    continue;
+                }
+                return Err(msg);
             }
             profiles.push(loaded);
         }

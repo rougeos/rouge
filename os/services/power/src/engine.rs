@@ -14,7 +14,8 @@
 //! 4. Manual brightness key or Settings slider -> wins immediately over ALS
 //!    using the single `policy` rule (`T601`).
 //! 5. Ambient light curve -> integer millilux EMA, hysteresis deadband, rate
-//!    limiting (`>= 1200 ms`), and bright-room keyboard cutoff.
+//!    limiting (`>= 1200 ms`, keeping pending readings for one deadline), and
+//!    bright-room keyboard cutoff.
 
 use serde::{Deserialize, Serialize};
 
@@ -75,6 +76,23 @@ pub fn bps_to_raw(bps: u16, max_brightness: u32) -> u32 {
     let b = u64::from(bps.min(BPS_MAX));
     let m = u64::from(max_brightness);
     ((b * m + u64::from(BPS_MAX) / 2) / u64::from(BPS_MAX)).min(m) as u32
+}
+
+/// Converts normalized display brightness in basis points (`0..=10_000`) to a
+/// raw integer hardware value, enforcing `bps >= floor_bps` and rounding UP
+/// (ceiling) at the floor so the display raw step is ALWAYS `>= 1` and ALWAYS
+/// `>= ceil(floor_bps * max_brightness / 10_000)` (never a black screen).
+pub fn display_bps_to_raw(bps: u16, floor_bps: u16, max_brightness: u32) -> u32 {
+    if max_brightness == 0 {
+        return 0;
+    }
+    let floor = floor_bps.min(BPS_MAX);
+    let m = u64::from(max_brightness);
+    let min_raw = (u64::from(floor) * m)
+        .div_ceil(u64::from(BPS_MAX))
+        .clamp(1, m) as u32;
+    let clamped = bps.clamp(floor, BPS_MAX);
+    bps_to_raw(clamped, max_brightness).max(min_raw)
 }
 
 /// Converts a raw hardware brightness value in `0..=max_brightness` to basis
@@ -203,9 +221,21 @@ pub struct BrightnessWrite {
     pub raw_brightness: u32,
 }
 
+impl BrightnessWrite {
+    pub fn target(&self) -> Target {
+        if self.subsystem == "backlight" {
+            Target::Display
+        } else {
+            Target::Keyboard
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 struct ChannelRuntime {
     subsystem: &'static str,
+    is_display: bool,
+    floor_bps: u16,
     device_name: Option<String>,
     max_brightness: u32,
     current_bps: u16,
@@ -216,13 +246,18 @@ struct ChannelRuntime {
     last_written_raw: Option<u32>,
     als_anchor_mlux: Option<u64>,
     last_auto_update_ms: Option<u64>,
+    pending_als_mlux: Option<u64>,
+    pending_als_deadline_ms: Option<u64>,
     override_active: bool,
     override_anchor_mlux: Option<u64>,
 }
 
 impl ChannelRuntime {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         subsystem: &'static str,
+        is_display: bool,
+        floor_bps: u16,
         device_name: Option<String>,
         max_brightness: Option<u32>,
         initial_raw: Option<u32>,
@@ -231,8 +266,13 @@ impl ChannelRuntime {
     ) -> Self {
         let max_b = max_brightness.unwrap_or(0);
         let available = device_name.is_some() && max_b > 0;
+        let floor = if is_display {
+            floor_bps.min(BPS_MAX)
+        } else {
+            0
+        };
         let target = if available {
-            desired_bps.min(BPS_MAX)
+            desired_bps.clamp(floor, BPS_MAX)
         } else {
             0
         };
@@ -243,6 +283,8 @@ impl ChannelRuntime {
         };
         Self {
             subsystem,
+            is_display,
+            floor_bps: floor,
             device_name,
             max_brightness: max_b,
             current_bps: target,
@@ -253,6 +295,8 @@ impl ChannelRuntime {
             last_written_raw: written_raw,
             als_anchor_mlux: None,
             last_auto_update_ms: None,
+            pending_als_mlux: None,
+            pending_als_deadline_ms: None,
             override_active: false,
             override_anchor_mlux: None,
         }
@@ -266,9 +310,17 @@ impl ChannelRuntime {
         self.is_available() && self.current_bps != self.fade_target_bps
     }
 
+    fn raw_for_bps(&self, bps: u16) -> u32 {
+        if self.is_display {
+            display_bps_to_raw(bps, self.floor_bps, self.max_brightness)
+        } else {
+            bps_to_raw(bps, self.max_brightness)
+        }
+    }
+
     fn set_target(&mut self, target_bps: u16, duration_ms: u64, now_ms: u64) {
         let target = if self.is_available() {
-            target_bps.min(BPS_MAX)
+            target_bps.clamp(self.floor_bps, BPS_MAX)
         } else {
             0
         };
@@ -281,7 +333,11 @@ impl ChannelRuntime {
             }
             return;
         }
-        self.fade_start_bps = self.current_bps;
+        self.fade_start_bps = if self.is_available() {
+            self.current_bps.clamp(self.floor_bps, BPS_MAX)
+        } else {
+            0
+        };
         self.fade_target_bps = target;
         self.fade_start_ms = now_ms;
         self.fade_duration_ms = duration_ms;
@@ -301,12 +357,19 @@ impl ChannelRuntime {
         self.last_written_raw = None;
     }
 
+    fn clear_als_tracking(&mut self) {
+        self.als_anchor_mlux = None;
+        self.last_auto_update_ms = None;
+        self.pending_als_mlux = None;
+        self.pending_als_deadline_ms = None;
+    }
+
+    /// Advance the fade clock and return the desired hardware write if the raw
+    /// target differs from `last_written_raw`. Does NOT optimistically update
+    /// `last_written_raw`; callers call `PowerEngine::on_write_succeeded` only
+    /// after the writer reports success.
     fn advance_fade(&mut self, now_ms: u64, session_active: bool) -> Option<BrightnessWrite> {
-        if !self.is_available() {
-            return None;
-        }
-        if !session_active {
-            // While session is inactive, never emit hardware writes.
+        if !self.is_available() || !session_active {
             return None;
         }
         let elapsed = now_ms.saturating_sub(self.fade_start_ms);
@@ -315,10 +378,10 @@ impl ChannelRuntime {
             self.fade_target_bps,
             elapsed,
             self.fade_duration_ms,
-        );
-        let raw = bps_to_raw(self.current_bps, self.max_brightness);
+        )
+        .clamp(self.floor_bps, BPS_MAX);
+        let raw = self.raw_for_bps(self.current_bps);
         if self.last_written_raw != Some(raw) {
-            self.last_written_raw = Some(raw);
             return self.device_name.as_ref().map(|name| BrightnessWrite {
                 subsystem: self.subsystem,
                 device_name: name.clone(),
@@ -364,6 +427,8 @@ impl PowerEngine {
         let kbd_initial_target = if lid_closed { 0 } else { keyboard_manual_bps };
         let kbd = ChannelRuntime::new(
             "leds",
+            false,
+            0,
             profile.devices.kbd_led_name.clone(),
             caps.kbd_max_brightness,
             caps.kbd_initial_raw,
@@ -371,23 +436,40 @@ impl PowerEngine {
             start_ms,
         );
 
-        // When auto_brightness is enabled at startup and we know the panel's
-        // current sysfs level, hold that initial level untouched until either
-        // the first calibrated ALS reading arrives or ALS reports no_data /
-        // unavailable / 3 s elapses.
         let panel_available = profile.devices.panel_backlight_name.is_some()
             && caps.panel_max_brightness.is_some_and(|m| m > 0);
-        let awaiting_initial_als =
-            prefs.auto_brightness && panel_available && caps.panel_initial_raw.is_some();
+        let panel_min_raw = if panel_available {
+            display_bps_to_raw(disp_min, disp_min, caps.panel_max_brightness.unwrap())
+        } else {
+            0
+        };
+        let initial_panel_below_floor =
+            panel_available && caps.panel_initial_raw.is_some_and(|r| r < panel_min_raw);
+
+        // Hold initial sysfs panel level at startup ONLY when auto_brightness
+        // is enabled, the profile has a display curve, the panel is available,
+        // and the panel did NOT start at 0 or below the display floor.
+        let awaiting_initial_als = prefs.auto_brightness
+            && profile.display.is_some()
+            && panel_available
+            && caps.panel_initial_raw.is_some()
+            && !initial_panel_below_floor;
+
         let disp_initial_target = if awaiting_initial_als {
             let max_b = caps.panel_max_brightness.unwrap();
             let raw = caps.panel_initial_raw.unwrap().min(max_b);
-            raw_to_bps(raw, max_b)
+            raw_to_bps(raw, max_b).clamp(disp_min, BPS_MAX)
+        } else if initial_panel_below_floor && prefs.auto_brightness && profile.display.is_some() {
+            // Started at 0 or below floor: immediately lift panel to floor!
+            disp_min
         } else {
             display_manual_bps
         };
+
         let disp = ChannelRuntime::new(
             "backlight",
+            true,
+            disp_min,
             profile.devices.panel_backlight_name.clone(),
             caps.panel_max_brightness,
             caps.panel_initial_raw,
@@ -423,6 +505,14 @@ impl PowerEngine {
         }
     }
 
+    /// True when the sensor task should hold an ambient-light claim:
+    /// `auto_brightness` is on AND at least one available light has a curve.
+    pub fn wants_sensor_claim(&self) -> bool {
+        self.prefs.auto_brightness
+            && ((self.disp.is_available() && self.profile.display.is_some())
+                || (self.kbd.is_available() && self.profile.keyboard.is_some()))
+    }
+
     /// Deadline (in `now_ms` units) after which startup stops holding the
     /// initial sysfs display level if no ALS event arrived. Returns `None` once
     /// resolved so there is zero periodic timer at rest.
@@ -443,6 +533,48 @@ impl PowerEngine {
         self.awaiting_initial_als = false;
         self.apply_als_fallback(now_ms);
         self.flush_writes(now_ms)
+    }
+
+    /// Earliest deadline (in `now_ms` units) when a rate-limited ALS reading
+    /// becomes eligible to apply. Returns `None` when no reading is pending.
+    pub fn next_als_deadline_ms(&self) -> Option<u64> {
+        match (
+            self.disp.pending_als_deadline_ms,
+            self.kbd.pending_als_deadline_ms,
+        ) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// Apply any pending rate-limited ALS reading whose deadline has elapsed.
+    pub fn on_als_deadline(&mut self, now_ms: u64) -> Vec<BrightnessWrite> {
+        if let Some(dl) = self.kbd.pending_als_deadline_ms
+            && now_ms >= dl
+        {
+            self.kbd.pending_als_deadline_ms = None;
+            if let Some(mlux) = self.kbd.pending_als_mlux.take() {
+                self.update_keyboard_from_als(mlux, now_ms);
+            }
+        }
+        if let Some(dl) = self.disp.pending_als_deadline_ms
+            && now_ms >= dl
+        {
+            self.disp.pending_als_deadline_ms = None;
+            if let Some(mlux) = self.disp.pending_als_mlux.take() {
+                self.update_display_from_als(mlux, now_ms);
+            }
+        }
+        self.flush_writes(now_ms)
+    }
+
+    /// Record that the writer task successfully wrote `raw` to hardware.
+    /// `last_written_raw` is ONLY updated here, never optimistically.
+    pub fn on_write_succeeded(&mut self, target: Target, raw: u32) {
+        match target {
+            Target::Display => self.disp.last_written_raw = Some(raw),
+            Target::Keyboard => self.kbd.last_written_raw = Some(raw),
+        }
     }
 
     pub fn preferences(&self) -> Preferences {
@@ -500,6 +632,36 @@ impl PowerEngine {
         }
     }
 
+    /// Called when `org.freedesktop.login1` appears or restarts with a new bus
+    /// owner: applies re-read `Active` and `LidClosed`, clears written caches
+    /// on both channels, and emits current targets once when active.
+    pub fn on_logind_reconnected(
+        &mut self,
+        active: bool,
+        lid_closed: bool,
+        now_ms: u64,
+    ) -> Vec<BrightnessWrite> {
+        self.session_active = active;
+        if self.lid_closed != lid_closed {
+            self.lid_closed = lid_closed;
+            if lid_closed {
+                self.kbd.set_target(0, 0, now_ms);
+            } else if !self.keyboard_idle {
+                let target = self.compute_keyboard_awake_target();
+                self.kbd.set_target(target, 0, now_ms);
+            }
+        }
+        self.kbd.snap_to_target(now_ms);
+        self.disp.snap_to_target(now_ms);
+        self.kbd.clear_written_cache();
+        self.disp.clear_written_cache();
+        if active {
+            self.flush_writes(now_ms)
+        } else {
+            Vec::new()
+        }
+    }
+
     /// Precedence 1: `org.freedesktop.login1.Session.Active` changed.
     ///
     /// While `false`, zero hardware writes are emitted. When transitioning
@@ -510,27 +672,20 @@ impl PowerEngine {
             return Vec::new();
         }
         self.session_active = active;
-        if !active {
-            // Snap in-progress fades to their target in memory and clear the
-            // written cache so foregrounding re-applies the target once.
-            self.kbd.snap_to_target(now_ms);
-            self.disp.snap_to_target(now_ms);
-            self.kbd.clear_written_cache();
-            self.disp.clear_written_cache();
-            Vec::new()
-        } else {
-            self.kbd.snap_to_target(now_ms);
-            self.disp.snap_to_target(now_ms);
-            self.kbd.clear_written_cache();
-            self.disp.clear_written_cache();
+        self.kbd.snap_to_target(now_ms);
+        self.disp.snap_to_target(now_ms);
+        self.kbd.clear_written_cache();
+        self.disp.clear_written_cache();
+        if active {
             self.flush_writes(now_ms)
+        } else {
+            Vec::new()
         }
     }
 
-    /// Called when a racing `logind.Session.SetBrightness` returns an inactive
-    /// session error (`AccessDenied` / `"Session is not in foreground"`).
-    /// Enters inactive-wait with zero retries; target will be applied once
-    /// when `Active` transitions back to `true`.
+    /// Called when a racing `logind.Session.SetBrightness` reports an inactive
+    /// session. Enters inactive-wait with zero retries; target will be applied
+    /// once when `Active` transitions back to `true`.
     pub fn on_inactive_session_race(&mut self, now_ms: u64) {
         self.session_active = false;
         self.kbd.snap_to_target(now_ms);
@@ -569,7 +724,6 @@ impl PowerEngine {
         }
         self.keyboard_idle = idle;
         if self.lid_closed {
-            // LidClosed has higher precedence: keyboard stays at 0.
             self.kbd.set_target(0, 0, now_ms);
         } else if idle {
             let fade_out = self
@@ -595,8 +749,8 @@ impl PowerEngine {
     /// Precedence 4: User sets explicit brightness via Varlink `SetBrightness`.
     /// Display brightness is always clamped to `[display_min_bps, 10000]` so
     /// the screen never goes black; keyboard brightness may still reach `0`.
-    /// Returns the resulting effective level in basis points and any immediate
-    /// hardware writes.
+    /// Calling this for keyboard while idle remembers `keyboard_manual_bps`
+    /// without clearing `keyboard_idle` or lighting the keyboard.
     pub fn set_brightness(
         &mut self,
         target: Target,
@@ -608,7 +762,7 @@ impl PowerEngine {
             Target::Display => {
                 self.awaiting_initial_als = false;
                 self.display_manual_bps = level;
-                if self.prefs.auto_brightness && self.display_auto_capable() {
+                if self.prefs.auto_brightness && self.profile.display.is_some() {
                     self.disp.override_active = true;
                     self.disp.override_anchor_mlux = self.smoothed_mlux;
                 } else {
@@ -621,16 +775,16 @@ impl PowerEngine {
             }
             Target::Keyboard => {
                 self.keyboard_manual_bps = level;
-                self.keyboard_idle = false;
-                if self.prefs.auto_brightness && self.keyboard_auto_capable() {
+                if self.prefs.auto_brightness && self.profile.keyboard.is_some() {
                     self.kbd.override_active = true;
                     self.kbd.override_anchor_mlux = self.smoothed_mlux;
                 } else {
                     self.kbd.override_active = false;
                     self.kbd.override_anchor_mlux = None;
                 }
-                if self.lid_closed {
-                    // LidClosed outranks manual key/slider.
+                if self.lid_closed || self.keyboard_idle {
+                    // LidClosed and input-idle outrank explicit keyboard level;
+                    // the physical key press brings WaylandIdleEvent::Resumed.
                     self.kbd.set_target(0, 0, now_ms);
                 } else {
                     self.kbd.set_target(level, 0, now_ms);
@@ -642,15 +796,16 @@ impl PowerEngine {
     }
 
     /// Preview the target basis-point level that `step_brightness` will apply,
-    /// clamping display to `[display_min_bps, 10000]` and keyboard to `0..=10000`.
+    /// starting from the currently visible level (`current_bps`) for display
+    /// and awake keyboard, clamping display to `[display_min_bps, 10000]`.
     pub fn preview_step_level(&self, target: Target, delta_bps: i16) -> u16 {
         let (base, min_bps) = match target {
-            Target::Display => (self.disp.fade_target_bps, self.display_min_bps()),
+            Target::Display => (self.disp.current_bps, self.display_min_bps()),
             Target::Keyboard => {
                 let b = if self.lid_closed || self.keyboard_idle {
                     self.compute_keyboard_awake_target()
                 } else {
-                    self.kbd.fade_target_bps
+                    self.kbd.current_bps
                 };
                 (b, 0)
             }
@@ -671,13 +826,16 @@ impl PowerEngine {
     }
 
     /// Apply preference updates (`SetPreferences`).
+    /// Unchanged `auto_brightness` does NOT clear an active manual hold.
     pub fn set_preferences(
         &mut self,
         auto_brightness: Option<bool>,
         keyboard_idle_timeout_sec: Option<u32>,
         now_ms: u64,
     ) -> Vec<BrightnessWrite> {
-        if let Some(enabled) = auto_brightness {
+        if let Some(enabled) = auto_brightness
+            && enabled != self.prefs.auto_brightness
+        {
             self.prefs.auto_brightness = enabled;
             if !enabled {
                 self.awaiting_initial_als = false;
@@ -742,28 +900,32 @@ impl PowerEngine {
         self.flush_writes(now_ms)
     }
 
-    /// Ambient light sensor timed out or returned no data (`ReleaseLight` done).
+    /// Ambient light sensor gave no valid reading within 3 s (keeps listening).
     pub fn on_als_no_data(&mut self, now_ms: u64) -> Vec<BrightnessWrite> {
         self.awaiting_initial_als = false;
         self.sensor_state = SensorState::NoData;
         self.smoothed_mlux = None;
         self.kbd_bright_suppressed = false;
+        self.disp.clear_als_tracking();
+        self.kbd.clear_als_tracking();
         self.apply_als_fallback(now_ms);
         self.flush_writes(now_ms)
     }
 
-    /// No ambient light sensor present (`HasAmbientLight == false`).
+    /// No ambient light sensor present (`HasAmbientLight == false` or proxy lost).
     pub fn on_als_unavailable(&mut self, now_ms: u64) -> Vec<BrightnessWrite> {
         self.awaiting_initial_als = false;
         self.sensor_state = SensorState::Unavailable;
         self.smoothed_mlux = None;
         self.kbd_bright_suppressed = false;
+        self.disp.clear_als_tracking();
+        self.kbd.clear_als_tracking();
         self.apply_als_fallback(now_ms);
         self.flush_writes(now_ms)
     }
 
     /// Advance active fades and return any hardware writes whose integer raw
-    /// step changed (empty when steady or when `session_active == false`).
+    /// step differs from `last_written_raw` (empty when steady or inactive).
     pub fn flush_writes(&mut self, now_ms: u64) -> Vec<BrightnessWrite> {
         let mut writes = Vec::new();
         if let Some(w) = self.kbd.advance_fade(now_ms, self.session_active) {
@@ -810,13 +972,22 @@ impl PowerEngine {
             return;
         };
 
-        if self.kbd.override_active
-            && let Some(ov_anchor) = self.kbd.override_anchor_mlux
-            && policy::should_clear_manual_override(ov_anchor, smoothed_mlux)
-        {
-            self.kbd.override_active = false;
-            self.kbd.override_anchor_mlux = None;
-            self.kbd.als_anchor_mlux = None;
+        if self.kbd.override_active {
+            match self.kbd.override_anchor_mlux {
+                None => {
+                    // Key was pressed before first ALS reading or while sensor was away:
+                    // anchor hold here without clobbering the user's chosen level.
+                    self.kbd.override_anchor_mlux = Some(smoothed_mlux);
+                }
+                Some(ov_anchor)
+                    if policy::should_clear_manual_override(ov_anchor, smoothed_mlux) =>
+                {
+                    self.kbd.override_active = false;
+                    self.kbd.override_anchor_mlux = None;
+                    self.kbd.als_anchor_mlux = None;
+                }
+                Some(_) => {}
+            }
         }
 
         // Bright-room hysteresis cutoff (`bright_off_mlux > bright_on_mlux`).
@@ -835,17 +1006,26 @@ impl PowerEngine {
             .sampling
             .min_change_interval_ms
             .max(MIN_RATE_LIMIT_MS);
-        let should_update = match (self.kbd.als_anchor_mlux, self.kbd.last_auto_update_ms) {
+        let update_now = match (self.kbd.als_anchor_mlux, self.kbd.last_auto_update_ms) {
             (None, _) => true,
             _ if bright_flipped => true,
             (Some(anchor), Some(last_ms)) => {
-                now_ms.saturating_sub(last_ms) >= min_interval
-                    && exceeds_lux_hysteresis(
-                        anchor,
-                        smoothed_mlux,
-                        self.profile.sampling.lux_hysteresis_pct,
-                        self.profile.sampling.lux_hysteresis_min_mlux,
-                    )
+                if !exceeds_lux_hysteresis(
+                    anchor,
+                    smoothed_mlux,
+                    self.profile.sampling.lux_hysteresis_pct,
+                    self.profile.sampling.lux_hysteresis_min_mlux,
+                ) {
+                    self.kbd.pending_als_mlux = None;
+                    self.kbd.pending_als_deadline_ms = None;
+                    false
+                } else if now_ms.saturating_sub(last_ms) >= min_interval {
+                    true
+                } else {
+                    self.kbd.pending_als_mlux = Some(smoothed_mlux);
+                    self.kbd.pending_als_deadline_ms = Some(last_ms.saturating_add(min_interval));
+                    false
+                }
             }
             (Some(anchor), None) => exceeds_lux_hysteresis(
                 anchor,
@@ -855,9 +1035,11 @@ impl PowerEngine {
             ),
         };
 
-        if should_update {
+        if update_now {
             self.kbd.als_anchor_mlux = Some(smoothed_mlux);
             self.kbd.last_auto_update_ms = Some(now_ms);
+            self.kbd.pending_als_mlux = None;
+            self.kbd.pending_als_deadline_ms = None;
             if !self.lid_closed
                 && !self.keyboard_idle
                 && self.prefs.auto_brightness
@@ -883,26 +1065,42 @@ impl PowerEngine {
             return;
         };
 
-        if self.disp.override_active
-            && let Some(ov_anchor) = self.disp.override_anchor_mlux
-            && policy::should_clear_manual_override(ov_anchor, smoothed_mlux)
-        {
-            self.disp.override_active = false;
-            self.disp.override_anchor_mlux = None;
-            self.disp.als_anchor_mlux = None;
+        if self.disp.override_active {
+            match self.disp.override_anchor_mlux {
+                None => {
+                    self.disp.override_anchor_mlux = Some(smoothed_mlux);
+                }
+                Some(ov_anchor)
+                    if policy::should_clear_manual_override(ov_anchor, smoothed_mlux) =>
+                {
+                    self.disp.override_active = false;
+                    self.disp.override_anchor_mlux = None;
+                    self.disp.als_anchor_mlux = None;
+                }
+                Some(_) => {}
+            }
         }
 
         let min_interval = disp_cfg.min_change_interval_ms.max(MIN_RATE_LIMIT_MS);
-        let should_update = match (self.disp.als_anchor_mlux, self.disp.last_auto_update_ms) {
+        let update_now = match (self.disp.als_anchor_mlux, self.disp.last_auto_update_ms) {
             (None, _) => true,
             (Some(anchor), Some(last_ms)) => {
-                now_ms.saturating_sub(last_ms) >= min_interval
-                    && exceeds_lux_hysteresis(
-                        anchor,
-                        smoothed_mlux,
-                        disp_cfg.lux_hysteresis_pct,
-                        disp_cfg.lux_hysteresis_min_mlux,
-                    )
+                if !exceeds_lux_hysteresis(
+                    anchor,
+                    smoothed_mlux,
+                    disp_cfg.lux_hysteresis_pct,
+                    disp_cfg.lux_hysteresis_min_mlux,
+                ) {
+                    self.disp.pending_als_mlux = None;
+                    self.disp.pending_als_deadline_ms = None;
+                    false
+                } else if now_ms.saturating_sub(last_ms) >= min_interval {
+                    true
+                } else {
+                    self.disp.pending_als_mlux = Some(smoothed_mlux);
+                    self.disp.pending_als_deadline_ms = Some(last_ms.saturating_add(min_interval));
+                    false
+                }
             }
             (Some(anchor), None) => exceeds_lux_hysteresis(
                 anchor,
@@ -912,9 +1110,11 @@ impl PowerEngine {
             ),
         };
 
-        if should_update {
+        if update_now {
             self.disp.als_anchor_mlux = Some(smoothed_mlux);
             self.disp.last_auto_update_ms = Some(now_ms);
+            self.disp.pending_als_mlux = None;
+            self.disp.pending_als_deadline_ms = None;
             if self.prefs.auto_brightness && !self.disp.override_active {
                 let target = self.compute_display_auto_target(&disp_cfg, smoothed_mlux);
                 self.disp.set_target(target, disp_cfg.fade_ms, now_ms);

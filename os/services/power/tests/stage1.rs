@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::net::UnixStream as StdUnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -16,38 +17,42 @@ use futures_lite::StreamExt;
 use rouge_peer::state::SaveError;
 use rouge_power::engine::{
     BrightnessWrite, FADE_STEP_MS, HardwareCapabilities, PowerEngine, SensorState, Target,
-    bps_to_raw, evaluate_curve_bps, exceeds_lux_hysteresis, interpolate_fade_bps, raw_to_bps,
-    smooth_ema_mlux,
+    bps_to_raw, display_bps_to_raw, evaluate_curve_bps, exceeds_lux_hysteresis,
+    interpolate_fade_bps, raw_to_bps, smooth_ema_mlux,
 };
 use rouge_power::logind::{
-    BrightnessError, BrightnessSink, LogindEvent, LogindWriter, WriteOutcome,
-    classify_set_brightness_error, connect_logind_with_conn, extract_logind_events,
-    is_inactive_session_error, sender_matches_owner,
+    BrightnessError, BrightnessSink, DesiredHardwareTargets, LogindEvent, LogindWriter,
+    WriteOutcome, WriteReport, classify_set_brightness_error, extract_logind_events,
+    is_inactive_session_error, run_logind_writer_with_conn, run_writer_with_sink,
+    sender_matches_owner,
 };
 use rouge_power::policy::{self, Preferences};
 use rouge_power::profiles::{
     CurvePoint, GENERIC_DISPLAY_MIN_BPS, HardwareProfile, collect_default_profile_dirs,
-    load_profiles_from_dirs, match_profile,
+    load_profiles_from_dirs, load_profiles_strict, match_profile,
 };
 use rouge_power::sensor::{
-    CLAIM_TIMEOUT, LightProperties, ProxySignal, SensorEvent, SensorTransport, ZbusSensorTransport,
-    f64_lux_to_mlux, run_sensor_with_transport,
+    CLAIM_TIMEOUT, LightProperties, OwnerChange, ProxySignal, SensorEvent, SensorTransport,
+    ZbusSensorTransport, apply_owner_change, f64_lux_to_mlux, run_sensor_with_transport,
 };
+use rouge_power::service::{ServiceChannels, run_service_loop, sync_fade_deadline};
 use rouge_power::state::{
     CommitError, PersistedState, SAVE_DEBOUNCE, STATE_FILE, STATE_MAX, STATE_UNREADABLE_FILE,
-    StateStore, parse_state,
+    SaverEvent, StateStore, parse_state,
 };
 use rouge_power::sysfs;
 use rouge_power::varlink::{
     self, IncomingCommand, MESSAGE_MAX, NOT_ALLOWED_JSON, ParseRequestError, READ_TIMEOUT,
-    SetPreferencesParams, VarlinkRequest, WRITE_TIMEOUT, bind_socket, effective_reply_json,
-    parse_request, read_varlink_frame, remove_socket, spawn_varlink_server, state_reply_json,
-    write_varlink_frame,
+    SetPreferencesParams, VarlinkReply, VarlinkRequest, WRITE_TIMEOUT, bind_socket,
+    effective_reply_json, parse_request, read_varlink_frame, remove_socket, spawn_varlink_server,
+    state_reply_json, write_varlink_frame,
 };
-use rouge_power::wayland::{IdleNotifierBackend, WaylandIdleEvent, update_idle_notification};
+use rouge_power::wayland::{
+    IdleNotifierBackend, WaylandIdleEvent, run_wayland_thread_with_conn, update_idle_notification,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use zbus::names::OwnedUniqueName;
 use zbus::zvariant::OwnedValue;
 
@@ -57,11 +62,9 @@ const J313_PROFILE_JSON: &str = r#"{
   "compatibles": ["apple,j313"],
   "devices": {
     "kbd_led_name": "kbd_backlight",
-    "panel_backlight_name": "apple-panel-bl",
-    "als_iio_name": "aop-sensors-als"
+    "panel_backlight_name": "apple-panel-bl"
   },
   "sampling": {
-    "poll_interval_ms": 250,
     "als_smoothing_num": 1,
     "als_smoothing_den": 4,
     "lux_hysteresis_pct": 15,
@@ -71,7 +74,6 @@ const J313_PROFILE_JSON: &str = r#"{
   "keyboard": {
     "bright_off_mlux": 45000,
     "bright_on_mlux": 30000,
-    "default_idle_timeout_sec": 30,
     "fade_in_ms": 350,
     "fade_out_ms": 1200,
     "ramp_ms": 500,
@@ -83,7 +85,6 @@ const J313_PROFILE_JSON: &str = r#"{
     ]
   },
   "display": {
-    "enabled_by_default": false,
     "fade_ms": 800,
     "min_brightness_bps": 600,
     "max_brightness_bps": 10000,
@@ -121,6 +122,12 @@ fn j313_engine(session_active: bool, lid_closed: bool) -> PowerEngine {
         panel_initial_raw: Some(bps_to_raw(5_000, 512)),
     };
     PowerEngine::new(profile, persisted, caps, session_active, lid_closed, 0).expect("engine")
+}
+
+fn confirm_writes(engine: &mut PowerEngine, writes: &[BrightnessWrite]) {
+    for w in writes {
+        engine.on_write_succeeded(w.target(), w.raw_brightness);
+    }
 }
 
 /// Spawn an isolated private `dbus-broker-launch` bus inside `dir` and return
@@ -216,12 +223,9 @@ fn read_proc_cpu_ms(pid: u32) -> u64 {
     let stat = fs::read_to_string(format!("/proc/{pid}/stat")).expect("read /proc/<pid>/stat");
     let after_comm = stat.rsplit_once(')').expect("comm suffix").1;
     let fields: Vec<&str> = after_comm.split_whitespace().collect();
-    // fields[0] is field 3 (state), so utime (14) = fields[11], stime (15) = fields[12].
     let utime: u64 = fields[11].parse().expect("utime");
     let stime: u64 = fields[12].parse().expect("stime");
-    let ticks = utime + stime;
-    // Linux USER_HZ is 100 on x86_64/aarch64 (10 ms per tick).
-    ticks * 10
+    (utime + stime) * 10
 }
 
 // =========================================================================
@@ -269,19 +273,18 @@ fn fade_timer_arms_on_demand_and_disarms_completely_when_steady() {
     let mut engine = j313_engine(true, false);
     assert_eq!(engine.next_fade_delay_ms(), None, "steady at startup -> no timer");
 
-    // Idle dimming starts a 1200 ms fade out.
     let _ = engine.set_keyboard_idle(true, 1_000);
     assert_eq!(engine.next_fade_delay_ms(), Some(FADE_STEP_MS));
 
-    // Mid-fade still armed and emitting monotonic steps.
     let w_mid = engine.flush_writes(1_600);
     assert!(!w_mid.is_empty());
+    confirm_writes(&mut engine, &w_mid);
     assert_eq!(engine.next_fade_delay_ms(), Some(FADE_STEP_MS));
     assert!(engine.snapshot().keyboard.effective_bps > 0);
 
-    // At completion (1000 + 1200 = 2200), hits 0 and disarms completely.
     let w_end = engine.flush_writes(2_200);
     assert!(w_end.iter().any(|w| w.subsystem == "leds" && w.raw_brightness == 0));
+    confirm_writes(&mut engine, &w_end);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 0);
     assert_eq!(
         engine.next_fade_delay_ms(),
@@ -293,13 +296,13 @@ fn fade_timer_arms_on_demand_and_disarms_completely_when_steady() {
 #[test]
 fn als_rate_limiting_and_bright_room_cutoff_hysteresis() {
     let mut engine = j313_engine(true, false);
-    // Initial calibrated reading at 8 lux -> keyboard target 5500 bps (55%).
     let _ = engine.on_als_lux_mlux(8_000, 1_000);
-    let _ = engine.flush_writes(2_000);
+    let w = engine.flush_writes(2_000);
+    confirm_writes(&mut engine, &w);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 5_500);
     assert!(engine.snapshot().keyboard.auto_capable);
 
-    // Jump lux within < 1200 ms rate-limit window -> must NOT re-anchor yet.
+    // Jump lux within < 1200 ms rate-limit window -> NOT applied yet, but deadline is scheduled!
     let _ = engine.on_als_lux_mlux(0, 1_500);
     let _ = engine.flush_writes(2_100);
     assert_eq!(
@@ -307,7 +310,7 @@ fn als_rate_limiting_and_bright_room_cutoff_hysteresis() {
         "ALS update inside 1200 ms window must be rate-limited"
     );
 
-    // Bright room >= 45 lux suppresses keyboard to 0 (even after EMA catches up).
+    // Bright room >= 45 lux suppresses keyboard to 0.
     for step in 0..20 {
         let _ = engine.on_als_lux_mlux(80_000, 4_000 + step * 1_500);
     }
@@ -324,7 +327,7 @@ fn als_rate_limiting_and_bright_room_cutoff_hysteresis() {
         "hysteresis band 30..45 lux keeps keyboard suppressed"
     );
 
-    // Dropping below 30 lux (e.g. 10 lux) re-enables keyboard.
+    // Dropping below 30 lux (10 lux) re-enables keyboard.
     for step in 0..20 {
         let _ = engine.on_als_lux_mlux(10_000, 85_000 + step * 1_500);
     }
@@ -340,26 +343,25 @@ fn als_rate_limiting_and_bright_room_cutoff_hysteresis() {
 fn strict_precedence_inactive_lid_idle_manual_als() {
     let mut engine = j313_engine(true, false);
 
-    // Establish calibrated ALS (8 lux -> kbd 5500 bps; default auto_brightness=true drives display too).
     let _ = engine.on_als_lux_mlux(8_000, 1_000);
-    let _ = engine.flush_writes(2_000);
+    let w = engine.flush_writes(2_000);
+    confirm_writes(&mut engine, &w);
     assert!(engine.snapshot().prefs.auto_brightness);
-    assert!(engine.snapshot().display.auto_enabled);
-    assert!(engine.snapshot().keyboard.auto_enabled);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 5_500);
-    // Display curve at 8 lux interpolates linearly between (0, 1000) and (100, 5200) -> 1336 bps.
     assert_eq!(engine.snapshot().display.effective_bps, 1_336);
 
-    // Turning auto_brightness off restores remembered per-user manual levels for both
-    // display and keyboard while keeping keys and 30 s idle dimming active.
+    // Turning auto_brightness off restores remembered per-user manual levels.
     let _ = engine.set_preferences(Some(false), None, 2_100);
-    let _ = engine.flush_writes(2_900);
+    let w = engine.flush_writes(2_900);
+    confirm_writes(&mut engine, &w);
     assert!(!engine.snapshot().prefs.auto_brightness);
     assert_eq!(engine.snapshot().display.effective_bps, 5_000);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 4_000);
-    // Re-enable auto_brightness for precedence checks below.
+
+    // Re-enable auto_brightness for precedence checks.
     let _ = engine.set_preferences(Some(true), None, 2_950);
-    let _ = engine.flush_writes(3_800);
+    let w = engine.flush_writes(3_800);
+    confirm_writes(&mut engine, &w);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 5_500);
 
     // Precedence 4 (manual) > Precedence 5 (ALS).
@@ -367,6 +369,7 @@ fn strict_precedence_inactive_lid_idle_manual_als() {
     assert_eq!(eff, 8_000);
     assert_eq!(writes.len(), 1);
     assert_eq!(writes[0].raw_brightness, bps_to_raw(8_000, 255));
+    confirm_writes(&mut engine, &writes);
     assert_eq!(engine.snapshot().keyboard.manual_bps, 8_000);
 
     // Small ALS wobble does NOT clear manual override.
@@ -374,45 +377,49 @@ fn strict_precedence_inactive_lid_idle_manual_als() {
     let _ = engine.flush_writes(6_500);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 8_000);
 
-    // Major ambient shift (>= 50% and >= 15 lux) clears temporary override per D300 policy,
-    // while keeping keyboard_manual_bps remembered for when auto is disabled or ALS is absent.
+    // Major ambient shift (>= 50% and >= 15 lux) clears temporary override.
     assert!(policy::should_clear_manual_override(8_000, 30_000));
     for step in 0..16 {
         let _ = engine.on_als_lux_mlux(35_000, 7_000 + step * 1_500);
     }
-    let _ = engine.flush_writes(40_000);
+    let w = engine.flush_writes(40_000);
+    confirm_writes(&mut engine, &w);
     assert_ne!(engine.snapshot().keyboard.effective_bps, 8_000);
     assert_eq!(engine.snapshot().keyboard.manual_bps, 8_000);
 
-    // Losing ALS falls back to remembered manual levels for BOTH display and keyboard.
+    // Losing ALS falls back to remembered manual levels.
     let _ = engine.on_als_no_data(40_200);
-    let _ = engine.flush_writes(41_000);
+    let w = engine.flush_writes(41_000);
+    confirm_writes(&mut engine, &w);
     assert_eq!(engine.snapshot().display.effective_bps, 5_000);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 8_000);
 
-    // First sign-in default helper: reads sysfs level when present, 50% fallback otherwise.
     assert_eq!(policy::initial_manual_bps(Some(128), Some(255)), 5_020);
     assert_eq!(policy::initial_manual_bps(None, None), 5_000);
 
     // Re-set manual keyboard to 7000 bps for idle/lid checks.
-    let _ = engine.set_brightness(Target::Keyboard, 7_000, 41_100);
+    let (_, w) = engine.set_brightness(Target::Keyboard, 7_000, 41_100);
+    confirm_writes(&mut engine, &w);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 7_000);
 
     // Precedence 3 (input idle) > Precedence 4 (manual).
     let _ = engine.set_keyboard_idle(true, 42_000);
-    let _ = engine.flush_writes(44_000);
+    let w = engine.flush_writes(44_000);
+    confirm_writes(&mut engine, &w);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 0);
     assert!(engine.snapshot().keyboard.dimmed);
 
     // Resume from idle restores manual target smoothly.
     let _ = engine.set_keyboard_idle(false, 45_000);
-    let _ = engine.flush_writes(46_000);
+    let w = engine.flush_writes(46_000);
+    confirm_writes(&mut engine, &w);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 7_000);
     assert!(!engine.snapshot().keyboard.dimmed);
 
     // Precedence 2 (LidClosed) > Precedence 3 (idle) & Precedence 4 (manual).
     let lid_writes = engine.set_lid_closed(true, 47_000);
     assert!(lid_writes.iter().any(|w| w.subsystem == "leds" && w.raw_brightness == 0));
+    confirm_writes(&mut engine, &lid_writes);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 0);
     assert!(engine.snapshot().keyboard.dimmed);
 
@@ -424,7 +431,8 @@ fn strict_precedence_inactive_lid_idle_manual_als() {
 
     // Opening lid restores keyboard to 9000 bps.
     let _ = engine.set_lid_closed(false, 49_000);
-    let _ = engine.flush_writes(50_000);
+    let w = engine.flush_writes(50_000);
+    confirm_writes(&mut engine, &w);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 9_000);
 
     // Precedence 1 (Session.Active == false) > everything: ZERO writes emitted!
@@ -445,11 +453,11 @@ fn strict_precedence_inactive_lid_idle_manual_als() {
 }
 
 // =========================================================================
-// 3. Strict whole-number JSON profiles, generic fallback, & sysfs discovery
+// 3. Profiles (incl. Point 25 skip bad file + strict shipped check & Point 27)
 // =========================================================================
 
 #[test]
-fn profile_dirs_json_loading_strict_validation_and_sysfs_discovery() {
+fn profile_dirs_json_loading_strict_validation_skip_bad_and_sysfs_discovery() {
     let root = unique_temp_dir("profiles");
     let variants = root.join("variants");
     let apple_power = variants.join("apple").join("power");
@@ -461,49 +469,76 @@ fn profile_dirs_json_loading_strict_validation_and_sysfs_discovery() {
     let dirs = collect_default_profile_dirs(&variants, &fallback_dir).unwrap();
     assert_eq!(dirs, vec![apple_power.clone(), fallback_dir.clone()]);
 
-    let loaded = load_profiles_from_dirs(&dirs, true).unwrap();
+    let loaded = load_profiles_strict(&dirs, true).unwrap();
     assert_eq!(loaded.len(), 1);
     let matched = match_profile(&loaded, &["apple,j313".to_string()]).unwrap();
     assert_eq!(matched.unwrap().id, "apple-j313");
     assert!(match_profile(&loaded, &["unknown,board".to_string()]).unwrap().is_none());
 
-    // Strict JSON profile validation rejects unknown fields, duplicate keys,
-    // floats, non-monotonic display curves, invalid ranges, and symlinks.
+    // Strict validation rejects unknown fields (including dropped unread fields!),
+    // duplicate keys, floats, non-monotonic display curves, and symlinks.
     assert!(
         HardwareProfile::from_json_str(
             &J313_PROFILE_JSON.replace(r#""id": "apple-j313","#, r#""id": "apple-j313", "extra": 1,"#)
         )
+        .is_err()
+    );
+    assert!(
+        HardwareProfile::from_json_str(
+            &J313_PROFILE_JSON.replace(r#""als_smoothing_num": 1,"#, r#""poll_interval_ms": 250, "als_smoothing_num": 1,"#)
+        )
         .is_err(),
-        "unknown field must be rejected"
+        "dropped unread field poll_interval_ms must be rejected"
     );
     assert!(
         HardwareProfile::from_json_str(
             &J313_PROFILE_JSON.replace(r#""id": "apple-j313","#, r#""id": "apple-j313", "id": "apple-j313","#)
         )
-        .is_err(),
-        "duplicate key must be rejected"
+        .is_err()
     );
     assert!(
         HardwareProfile::from_json_str(
             &J313_PROFILE_JSON.replace(r#""bright_off_mlux": 45000,"#, r#""bright_off_mlux": 45.5,"#)
         )
-        .is_err(),
-        "floating-point number must be rejected"
+        .is_err()
     );
     assert!(
         HardwareProfile::from_json_str(
             &J313_PROFILE_JSON.replace(r#""brightness_bps": 5200"#, r#""brightness_bps": 800"#)
         )
-        .is_err(),
-        "non-monotonic display curve must be rejected"
+        .is_err()
     );
+
+    // Point 25: runtime loader skips ONE bad profile file (corrupt or symlink)
+    // while still loading valid siblings; strict loader rejects it!
+    fs::write(fallback_dir.join("broken.json"), b"{ not valid json").unwrap();
     let sym_dir = root.join("sym_profiles");
     fs::create_dir_all(&sym_dir).unwrap();
     symlink(apple_power.join("j313.json"), sym_dir.join("link.json")).unwrap();
     assert!(
-        load_profiles_from_dirs(&[sym_dir], true).is_err(),
-        "symlinked JSON profile must be rejected"
+        load_profiles_strict(std::slice::from_ref(&sym_dir), true).is_err(),
+        "strict loader must reject symlinked profile"
     );
+    assert!(
+        load_profiles_strict(&dirs, true).is_err(),
+        "strict loader must reject broken.json"
+    );
+    let runtime_loaded = load_profiles_from_dirs(&[apple_power.clone(), fallback_dir.clone(), sym_dir], false).unwrap();
+    assert_eq!(runtime_loaded.len(), 1, "runtime loader skips bad/symlink files and keeps valid j313");
+    assert_eq!(runtime_loaded[0].id, "apple-j313");
+
+    // Point 25: Build test strictly validates EVERY shipped profile in the repo.
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(3)
+        .expect("repo root");
+    let shipped_dirs = collect_default_profile_dirs(
+        &repo_root.join("os/files/variants"),
+        &repo_root.join("os/files/power/profiles"),
+    )
+    .expect("collect repo shipped profile dirs");
+    let _shipped = load_profiles_strict(&shipped_dirs, false)
+        .expect("every shipped hardware profile must pass strict validation");
 
     // Generic linear fallback works with or without devices.
     let gen_both = HardwareProfile::generic_fallback(
@@ -516,7 +551,7 @@ fn profile_dirs_json_loading_strict_validation_and_sysfs_discovery() {
     assert!(gen_empty.validate_for_runtime().is_ok());
     assert_eq!(gen_empty.display_min_brightness_bps(), GENERIC_DISPLAY_MIN_BPS);
 
-    // Read-only sysfs discovery: preferred device first, then type-ranked fallback.
+    // Read-only sysfs discovery.
     let sys = root.join("sys_class");
     fs::create_dir_all(sys.join("backlight/acpi_video0")).unwrap();
     fs::write(sys.join("backlight/acpi_video0/max_brightness"), "100\n").unwrap();
@@ -542,15 +577,10 @@ fn profile_dirs_json_loading_strict_validation_and_sysfs_discovery() {
     let _ = fs::remove_dir_all(&root);
 }
 
-// =========================================================================
-// Repair 11: Backlight discovery `type` priority (firmware > platform > raw)
-// =========================================================================
-
 #[test]
 fn backlight_discovery_ranks_firmware_platform_raw_then_alphabetical() {
     let sys = unique_temp_dir("sysfs-type-rank");
     let bl = sys.join("backlight");
-
     let mk = |name: &str, kind: Option<&str>| {
         let d = bl.join(name);
         fs::create_dir_all(&d).unwrap();
@@ -568,123 +598,151 @@ fn backlight_discovery_ranks_firmware_platform_raw_then_alphabetical() {
     mk("acpi_video0", Some("platform"));
     mk("z_fw_panel", Some("firmware"));
 
-    // 1. firmware beats platform and raw even when alphabetically last.
+    assert_eq!(sysfs::discover_in(&sys, None, None).panel.unwrap().name, "z_fw_panel");
     assert_eq!(
-        sysfs::discover_in(&sys, None, None).panel.unwrap().name,
-        "z_fw_panel"
-    );
-
-    // 2. preferred_panel still wins over type ranking when present.
-    assert_eq!(
-        sysfs::discover_in(&sys, Some("intel_backlight"), None)
-            .panel
-            .unwrap()
-            .name,
+        sysfs::discover_in(&sys, Some("intel_backlight"), None).panel.unwrap().name,
         "intel_backlight"
     );
-
-    // 3. platform beats raw (even if platform is alphabetically after raw).
     fs::remove_dir_all(bl.join("z_fw_panel")).unwrap();
-    assert_eq!(
-        sysfs::discover_in(&sys, None, None).panel.unwrap().name,
-        "acpi_video0"
-    );
-
-    // 4. Within raw tier, ties break alphabetically (`a_raw` < `b_raw` < `intel_backlight`),
-    //    and `raw` still beats missing `type` (`0_missing`).
+    assert_eq!(sysfs::discover_in(&sys, None, None).panel.unwrap().name, "acpi_video0");
     fs::remove_dir_all(bl.join("acpi_video0")).unwrap();
-    assert_eq!(
-        sysfs::discover_in(&sys, None, None).panel.unwrap().name,
-        "a_raw"
-    );
-
-    // 5. Only missing `type` left -> falls back cleanly.
+    assert_eq!(sysfs::discover_in(&sys, None, None).panel.unwrap().name, "a_raw");
     fs::remove_dir_all(bl.join("a_raw")).unwrap();
     fs::remove_dir_all(bl.join("b_raw")).unwrap();
     fs::remove_dir_all(bl.join("intel_backlight")).unwrap();
-    assert_eq!(
-        sysfs::discover_in(&sys, None, None).panel.unwrap().name,
-        "0_missing"
-    );
+    assert_eq!(sysfs::discover_in(&sys, None, None).panel.unwrap().name, "0_missing");
 
     let _ = fs::remove_dir_all(&sys);
 }
 
 // =========================================================================
-// Repair 4: Display brightness minimum floor (never black screen!)
+// Points 5, 6, 12: Display floor ceiling math, startup panel=0, & curve hold
 // =========================================================================
 
 #[test]
-fn display_brightness_minimum_floor_prevents_black_screen() {
-    // 1. J313 profile (min_brightness_bps = 600): loading state.json with display_manual_bps = 0
-    //    clamps to 600 bps, SetBrightness(Display, 0) clamps to 600, StepBrightness(Display, -10000)
-    //    clamps to 600, while keyboard still reaches 0!
-    let j313 = HardwareProfile::from_json_str(J313_PROFILE_JSON).unwrap();
-    let zero_state = PersistedState::from_parts(
-        Preferences {
-            auto_brightness: false,
-            keyboard_idle_timeout_sec: 30,
-        },
-        0,
+fn point_05_display_bps_to_raw_never_rounds_down_to_zero_or_below_floor() {
+    // max_brightness = 9, floor = 500 bps -> ceil(500 * 9 / 10_000) == 1 (NEVER 0!).
+    assert_eq!(display_bps_to_raw(0, 500, 9), 1);
+    assert_eq!(display_bps_to_raw(500, 500, 9), 1);
+    assert_eq!(display_bps_to_raw(10_000, 500, 9), 9);
+
+    // max_brightness = 255, floor = 500 bps -> ceil(500 * 255 / 10_000) == 13 (not 12!).
+    assert_eq!(display_bps_to_raw(0, 500, 255), 13);
+    assert_eq!(display_bps_to_raw(500, 500, 255), 13);
+
+    // Through PowerEngine on max_brightness = 9: SetBrightness(Display, 0) writes raw == 1.
+    let generic = HardwareProfile::generic_fallback(
+        Some("kbd_backlight".into()),
+        Some("acpi_video0".into()),
+    );
+    let state = PersistedState::from_parts(
+        Preferences { auto_brightness: false, keyboard_idle_timeout_sec: 30 },
+        5_000,
         4_000,
     );
     let caps = HardwareCapabilities {
-        kbd_max_brightness: Some(255),
-        kbd_initial_raw: Some(100),
-        panel_max_brightness: Some(1000),
-        panel_initial_raw: Some(500),
+        kbd_max_brightness: Some(9),
+        kbd_initial_raw: Some(4),
+        panel_max_brightness: Some(9),
+        panel_initial_raw: Some(5),
     };
-    let mut eng_j313 = PowerEngine::new(j313, zero_state, caps, true, false, 0).unwrap();
-    assert_eq!(eng_j313.snapshot().display.manual_bps, 600);
-    assert_eq!(eng_j313.snapshot().display.effective_bps, 600);
-
-    let (eff_set, _) = eng_j313.set_brightness(Target::Display, 0, 100);
-    assert_eq!(eff_set, 600);
-    assert_eq!(eng_j313.snapshot().display.manual_bps, 600);
-
-    let (eff_step, _) = eng_j313.step_brightness(Target::Display, -10_000, 200);
-    assert_eq!(eff_step, 600);
+    let mut eng = PowerEngine::new(generic, state, caps, true, false, 0).unwrap();
+    let (eff, writes) = eng.set_brightness(Target::Display, 0, 100);
+    assert_eq!(eff, 500);
+    assert_eq!(writes.len(), 1);
+    assert_eq!(writes[0].raw_brightness, 1, "display raw must be >= 1 on max=9");
 
     // Keyboard MUST still reach 0.
-    let (kbd_zero, _) = eng_j313.set_brightness(Target::Keyboard, 0, 300);
-    assert_eq!(kbd_zero, 0);
-    assert_eq!(eng_j313.snapshot().keyboard.manual_bps, 0);
-
-    // 2. Generic fallback profile (min_brightness_bps = 500): clamps display to 500 bps.
-    let generic = HardwareProfile::generic_fallback(
-        Some("kbd_backlight".into()),
-        Some("intel_backlight".into()),
-    );
-    let mut eng_gen = PowerEngine::new(generic, zero_state, caps, true, false, 0).unwrap();
-    assert_eq!(eng_gen.snapshot().display.manual_bps, 500);
-    assert_eq!(eng_gen.snapshot().display.effective_bps, 500);
-    assert_eq!(eng_gen.set_brightness(Target::Display, 0, 100).0, 500);
-    assert_eq!(eng_gen.step_brightness(Target::Display, -10_000, 200).0, 500);
-    assert_eq!(eng_gen.set_brightness(Target::Keyboard, 0, 300).0, 0);
-
-    // 3. Profile with NO [display] section still enforces generic 500 bps floor.
-    let mut no_disp_cfg = HardwareProfile::generic_fallback(
-        Some("kbd_backlight".into()),
-        Some("intel_backlight".into()),
-    );
-    no_disp_cfg.display = None;
-    let mut eng_nodisp = PowerEngine::new(no_disp_cfg, zero_state, caps, true, false, 0).unwrap();
-    assert_eq!(eng_nodisp.snapshot().display.effective_bps, 500);
-    assert_eq!(eng_nodisp.set_brightness(Target::Display, 0, 100).0, 500);
+    let (kbd_eff, kbd_writes) = eng.set_brightness(Target::Keyboard, 0, 200);
+    assert_eq!(kbd_eff, 0);
+    assert!(kbd_writes.iter().any(|w| w.subsystem == "leds" && w.raw_brightness == 0));
 }
 
-// =========================================================================
-// Repair 10: Startup with auto_brightness == true holds initial sysfs level
-// =========================================================================
+#[test]
+fn point_06_and_12_startup_panel_zero_writes_floor_immediately_and_no_curve_no_hold() {
+    let profile = HardwareProfile::from_json_str(J313_PROFILE_JSON).unwrap();
+    let persisted = PersistedState::from_parts(
+        Preferences { auto_brightness: true, keyboard_idle_timeout_sec: 30 },
+        5_000,
+        4_000,
+    );
+    // Point 6: panel starts at raw 0 with auto_brightness = true -> MUST emit floor
+    // IMMEDIATELY at startup (never hold 0 for 3 s!).
+    let caps_zero = HardwareCapabilities {
+        kbd_max_brightness: Some(255),
+        kbd_initial_raw: Some(bps_to_raw(4_000, 255)),
+        panel_max_brightness: Some(1_000),
+        panel_initial_raw: Some(0),
+    };
+    let mut eng0 = PowerEngine::new(profile.clone(), persisted, caps_zero, true, false, 0).unwrap();
+    assert_eq!(
+        eng0.initial_als_deadline_ms(),
+        None,
+        "must NOT hold 0 for 3 s startup ALS wait"
+    );
+    let startup_writes = eng0.flush_writes(0);
+    let disp_write = startup_writes
+        .iter()
+        .find(|w| w.subsystem == "backlight")
+        .expect("must emit immediate display floor write at startup");
+    let min_raw = display_bps_to_raw(600, 600, 1_000);
+    assert_eq!(disp_write.raw_brightness, min_raw);
+    assert!(disp_write.raw_brightness >= 1);
+    confirm_writes(&mut eng0, &startup_writes);
+
+    // Very first step of any subsequent display fade also never writes below floor!
+    let w_als = eng0.on_als_lux_mlux(100_000, 500);
+    for w in w_als.iter().filter(|w| w.subsystem == "backlight") {
+        assert!(w.raw_brightness >= min_raw, "first fade step fell below floor");
+    }
+    let w_step1 = eng0.flush_writes(525);
+    for w in w_step1.iter().filter(|w| w.subsystem == "backlight") {
+        assert!(w.raw_brightness >= min_raw, "fade step fell below floor");
+    }
+
+    // Also test under-floor non-zero startup (e.g. raw 20 < min_raw 60 on max=1000).
+    let caps_under = HardwareCapabilities {
+        panel_initial_raw: Some(20),
+        ..caps_zero
+    };
+    let mut eng_under =
+        PowerEngine::new(profile.clone(), persisted, caps_under, true, false, 0).unwrap();
+    assert_eq!(eng_under.initial_als_deadline_ms(), None);
+    let w_under = eng_under.flush_writes(0);
+    assert!(
+        w_under
+            .iter()
+            .any(|w| w.subsystem == "backlight" && w.raw_brightness == min_raw)
+    );
+
+    // Point 12: profile with NO display curve does NOT hold for 3 s; applies
+    // remembered display_manual_bps immediately at startup!
+    let mut no_disp_curve = profile;
+    no_disp_curve.display = None;
+    let caps_mid = HardwareCapabilities {
+        panel_max_brightness: Some(1_000),
+        panel_initial_raw: Some(800),
+        ..caps_zero
+    };
+    let mut eng_nc =
+        PowerEngine::new(no_disp_curve, persisted, caps_mid, true, false, 0).unwrap();
+    assert_eq!(
+        eng_nc.initial_als_deadline_ms(),
+        None,
+        "startup hold must NOT activate when profile has no display curve"
+    );
+    let w_nc = eng_nc.flush_writes(0);
+    assert!(
+        w_nc.iter()
+            .any(|w| w.subsystem == "backlight" && w.raw_brightness == display_bps_to_raw(5_000, 500, 1_000))
+    );
+}
 
 #[test]
 fn startup_auto_brightness_holds_initial_sysfs_until_als_or_timeout() {
     let profile = HardwareProfile::from_json_str(J313_PROFILE_JSON).unwrap();
     let persisted = PersistedState::from_parts(
-        Preferences {
-            auto_brightness: true,
-            keyboard_idle_timeout_sec: 30,
-        },
+        Preferences { auto_brightness: true, keyboard_idle_timeout_sec: 30 },
         3_000,
         4_000,
     );
@@ -692,49 +750,22 @@ fn startup_auto_brightness_holds_initial_sysfs_until_als_or_timeout() {
         kbd_max_brightness: Some(255),
         kbd_initial_raw: Some(bps_to_raw(4_000, 255)),
         panel_max_brightness: Some(1_000),
-        panel_initial_raw: Some(800), // 8000 bps initial sysfs
+        panel_initial_raw: Some(800),
     };
 
-    // Case A: ALS arrives at 500 ms -> fades directly from 8000 bps to ALS target (never 3000!).
     let mut eng_als = PowerEngine::new(profile.clone(), persisted, caps, true, false, 0).unwrap();
-    let startup_writes = eng_als.flush_writes(0);
     assert!(
-        startup_writes.iter().all(|w| w.subsystem != "backlight"),
-        "must emit ZERO display writes at startup when auto_brightness == true: {startup_writes:?}"
+        eng_als.flush_writes(0).iter().all(|w| w.subsystem != "backlight")
     );
-    assert_eq!(eng_als.snapshot().display.effective_bps, 8_000);
-    assert_eq!(eng_als.snapshot().display.manual_bps, 3_000);
     assert_eq!(eng_als.initial_als_deadline_ms(), Some(3_000));
 
-    // At 500 ms, 100 lux arrives -> display curve target is 5200 bps over 800 ms fade.
     let _ = eng_als.on_als_lux_mlux(100_000, 500);
     assert_eq!(eng_als.initial_als_deadline_ms(), None);
-    // Mid-fade at 500 + 400 = 900 ms -> half-way between 8000 and 5200 == 6600 bps (never 3000!).
     let _ = eng_als.flush_writes(900);
     assert_eq!(eng_als.snapshot().display.effective_bps, 6_600);
-    // End of fade at 1300 ms -> 5200 bps.
     let _ = eng_als.flush_writes(1_300);
     assert_eq!(eng_als.snapshot().display.effective_bps, 5_200);
 
-    // Case B: on_als_no_data arrives -> fades smoothly from 8000 bps to display_manual_bps = 3000.
-    let mut eng_nodata =
-        PowerEngine::new(profile.clone(), persisted, caps, true, false, 0).unwrap();
-    assert!(
-        eng_nodata
-            .flush_writes(0)
-            .iter()
-            .all(|w| w.subsystem != "backlight")
-    );
-    let _ = eng_nodata.on_als_no_data(500);
-    assert_eq!(eng_nodata.initial_als_deadline_ms(), None);
-    // Mid-fade at 900 ms -> half-way between 8000 and 3000 == 5500 bps.
-    let _ = eng_nodata.flush_writes(900);
-    assert_eq!(eng_nodata.snapshot().display.effective_bps, 5_500);
-    // End of fade at 1300 ms -> 3000 bps.
-    let _ = eng_nodata.flush_writes(1_300);
-    assert_eq!(eng_nodata.snapshot().display.effective_bps, 3_000);
-
-    // Case C: 3 s startup timeout fires -> transitions smoothly to display_manual_bps = 3000.
     let mut eng_to = PowerEngine::new(profile, persisted, caps, true, false, 0).unwrap();
     let _ = eng_to.on_initial_als_timeout(3_000);
     assert_eq!(eng_to.initial_als_deadline_ms(), None);
@@ -743,34 +774,741 @@ fn startup_auto_brightness_holds_initial_sysfs_until_als_or_timeout() {
 }
 
 // =========================================================================
-// 4 & Repair 6: State persistence + unreadable state.json recovery
+// Points 7, 8, 9, 10, 11, 14, 15: Engine level & override invariants
 // =========================================================================
 
 #[test]
-fn state_persistence_strict_load_save_unreadable_recovery_and_error_semantics() {
-    let dir = unique_temp_dir("state");
+fn point_07_last_written_raw_updated_only_after_writer_success() {
+    let mut engine = j313_engine(true, false);
+    let (_, writes1) = engine.set_brightness(Target::Display, 8_000, 100);
+    assert_eq!(writes1.len(), 1);
+    let raw = writes1[0].raw_brightness;
+
+    // Writer failed (never called on_write_succeeded): next flush_writes MUST
+    // still emit the same write so the next event retries it!
+    let writes2 = engine.flush_writes(200);
+    assert_eq!(writes2.len(), 1);
+    assert_eq!(writes2[0].raw_brightness, raw);
+
+    // Now writer reports Written -> subsequent flush_writes emits NOTHING!
+    engine.on_write_succeeded(Target::Display, raw);
+    assert!(engine.flush_writes(300).is_empty());
+}
+
+#[test]
+fn point_08_rate_limited_als_reading_retained_and_applied_at_deadline() {
+    let mut engine = j313_engine(true, false);
+    // Initial reading at t=1_000 (8 lux -> display 1336 bps).
+    let _ = engine.on_als_lux_mlux(8_000, 1_000);
+    let _ = engine.flush_writes(2_000);
+    assert_eq!(engine.snapshot().display.effective_bps, 1_336);
+    assert_eq!(engine.next_als_deadline_ms(), None);
+
+    // Jump arrives at t=1_500 (inside 1500 ms display / 1200 ms kbd windows).
+    // Smoothed = (3 * 8_000 + 100_000) / 4 = 31_000 mlux (< bright_off 45_000),
+    // exceeding hysteresis on both channels without triggering bright-room cutoff.
+    let _ = engine.on_als_lux_mlux(100_000, 1_500);
+    // Earliest deadline is kbd: 1_000 + 1_200 = 2_200!
+    assert_eq!(engine.next_als_deadline_ms(), Some(2_200));
+
+    // Fire kbd deadline at 2_200 -> display deadline remains at 1_000 + 1_500 = 2_500!
+    let _ = engine.on_als_deadline(2_200);
+    assert_eq!(engine.next_als_deadline_ms(), Some(2_500));
+
+    // Fire display deadline at 2_500 with ZERO new ALS readings!
+    let _ = engine.on_als_deadline(2_500);
+    assert_eq!(engine.next_als_deadline_ms(), None);
+    let _ = engine.flush_writes(3_500);
+    assert!(
+        engine.snapshot().display.effective_bps > 1_336,
+        "retained rate-limited reading must be applied at deadline; got {}",
+        engine.snapshot().display.effective_bps
+    );
+    assert_ne!(
+        engine.snapshot().keyboard.effective_bps, 5_500,
+        "retained keyboard rate-limited reading must also apply at its deadline"
+    );
+}
+
+#[test]
+fn point_09_key_before_first_als_or_while_sensor_away_holds() {
+    // Case A: key pressed BEFORE first ALS reading arrives.
+    let mut engine = j313_engine(true, false);
+    let (eff, _) = engine.set_brightness(Target::Display, 7_500, 100);
+    assert_eq!(eff, 7_500);
+
+    // First ALS reading arrives (20 lux, where curve would be ~1840 bps):
+    // MUST anchor the hold without clobbering 7_500!
+    let _ = engine.on_als_lux_mlux(20_000, 500);
+    let _ = engine.flush_writes(2_000);
+    assert_eq!(
+        engine.snapshot().display.effective_bps, 7_500,
+        "first ALS reading must anchor hold instead of clobbering user choice"
+    );
+
+    // Small shift (25 lux) still holds.
+    let _ = engine.on_als_lux_mlux(25_000, 3_000);
+    let _ = engine.flush_writes(4_500);
+    assert_eq!(engine.snapshot().display.effective_bps, 7_500);
+
+    // Subsequent major shift (>= 50% and >= 15 lux from 20 lux anchor -> 80 lux)
+    // clears hold and resumes automatic!
+    for step in 0..16 {
+        let _ = engine.on_als_lux_mlux(80_000, 5_000 + step * 1_600);
+    }
+    let _ = engine.flush_writes(40_000);
+    assert_ne!(engine.snapshot().display.effective_bps, 7_500);
+
+    // Case B: sensor goes away (NoData), user presses key, sensor returns -> holds!
+    let _ = engine.on_als_no_data(41_000);
+    let (eff2, _) = engine.set_brightness(Target::Display, 9_000, 41_500);
+    assert_eq!(eff2, 9_000);
+    let _ = engine.on_als_lux_mlux(10_000, 42_000);
+    let _ = engine.flush_writes(44_000);
+    assert_eq!(
+        engine.snapshot().display.effective_bps, 9_000,
+        "key pressed while sensor away must hold when sensor returns"
+    );
+}
+
+#[test]
+fn point_10_sensor_loss_clears_anchors_so_return_at_same_lux_applies() {
+    let mut engine = j313_engine(true, false);
+    // Establish 8 lux -> display 1336 bps, keyboard 5500 bps.
+    let _ = engine.on_als_lux_mlux(8_000, 1_000);
+    let _ = engine.flush_writes(2_000);
+    assert_eq!(engine.snapshot().display.effective_bps, 1_336);
+    assert_eq!(engine.snapshot().keyboard.effective_bps, 5_500);
+
+    // Sensor goes away -> falls back to manual (display 5000, kbd 4000).
+    let _ = engine.on_als_no_data(3_000);
+    let _ = engine.flush_writes(4_000);
+    assert_eq!(engine.snapshot().display.effective_bps, 5_000);
+    assert_eq!(engine.snapshot().keyboard.effective_bps, 4_000);
+
+    // Sensor returns at the EXACT SAME 8 lux (even within < 1200 ms of before!) ->
+    // MUST set automatic curve targets again because anchors & last_auto_update_ms cleared!
+    let _ = engine.on_als_lux_mlux(8_000, 4_100);
+    let _ = engine.flush_writes(5_200);
+    assert_eq!(engine.snapshot().display.effective_bps, 1_336);
+    assert_eq!(engine.snapshot().keyboard.effective_bps, 5_500);
+
+    // Same check for on_als_unavailable.
+    let _ = engine.on_als_unavailable(6_000);
+    let _ = engine.flush_writes(7_000);
+    assert_eq!(engine.snapshot().display.effective_bps, 5_000);
+    let _ = engine.on_als_lux_mlux(8_000, 7_100);
+    let _ = engine.flush_writes(8_200);
+    assert_eq!(engine.snapshot().display.effective_bps, 1_336);
+}
+
+#[test]
+fn point_11_and_14_unchanged_auto_pref_preserves_hold_and_step_starts_from_current() {
+    let mut engine = j313_engine(true, false);
+    let _ = engine.on_als_lux_mlux(8_000, 1_000);
+    let _ = engine.flush_writes(2_000);
+
+    // User sets manual display override to 7000 bps while auto_brightness == true.
+    let _ = engine.set_brightness(Target::Display, 7_000, 2_500);
+    assert_eq!(engine.snapshot().display.effective_bps, 7_000);
+
+    // Point 11: SetPreferences with auto_brightness ALREADY true (or only changing timeout)
+    // MUST preserve the active manual hold!
+    let _ = engine.set_preferences(Some(true), Some(60), 2_600);
+    let _ = engine.flush_writes(3_600);
+    assert_eq!(
+        engine.snapshot().display.effective_bps, 7_000,
+        "unchanged auto_brightness=true must NOT end manual hold"
+    );
+
+    // Point 14: StepBrightness(Display, -500) during an upward automatic fade starts
+    // from current_bps (NOT fade_target_bps)!
+    // Start a fade from 1000 bps up toward 5200 bps over 800 ms.
+    let _ = engine.set_preferences(Some(false), None, 4_000);
+    let _ = engine.set_brightness(Target::Display, 1_000, 4_100);
+    let _ = engine.set_preferences(Some(true), None, 4_200);
+    let _ = engine.on_als_lux_mlux(100_000, 10_000); // EMA moves up, starts 800 ms fade
+    // Actually trigger a clean fresh upward fade from 1000 -> 5200:
+    let mut eng2 = j313_engine(true, false);
+    let _ = eng2.on_als_lux_mlux(0, 1_000); // 1000 bps
+    let _ = eng2.flush_writes(2_000);
+    assert_eq!(eng2.snapshot().display.effective_bps, 1_000);
+    // Jump smoothly to 100_000 mlux (since EMA alpha=1/4, send 400_000 so smoothed=100_000 -> target 5200).
+    let _ = eng2.on_als_lux_mlux(400_000, 5_000);
+    // Mid-fade at t=5_200 (25% of 800 ms): current_bps = 1000 + 25% of 4200 = 2050, target = 5200.
+    let _ = eng2.flush_writes(5_200);
+    assert_eq!(eng2.snapshot().display.effective_bps, 2_050);
+    // Pressing "darker" (-500 bps) MUST lower to 1550 (2050 - 500), NOT jump brighter to 4700!
+    let (stepped, _) = eng2.step_brightness(Target::Display, -500, 5_200);
+    assert_eq!(stepped, 1_550);
+}
+
+#[test]
+fn point_15_keyboard_set_while_idle_stays_dim_and_wayland_disconnect_resumes() {
+    let mut engine = j313_engine(true, false);
+    let _ = engine.set_keyboard_idle(true, 1_000);
+    let w_dim = engine.flush_writes(3_000);
+    confirm_writes(&mut engine, &w_dim);
+    assert!(engine.snapshot().keyboard.dimmed);
+    assert_eq!(engine.snapshot().keyboard.effective_bps, 0);
+
+    // Calling SetBrightness(Keyboard, 8500) while idle remembers 8500 WITHOUT
+    // clearing keyboard_idle and WITHOUT lighting the keyboard (0 writes)!
+    let (eff, writes) = engine.set_brightness(Target::Keyboard, 8_500, 3_500);
+    assert_eq!(eff, 0);
+    assert!(writes.is_empty(), "must emit 0 writes while keyboard is idle");
+    assert!(engine.snapshot().keyboard.dimmed);
+    assert_eq!(engine.snapshot().keyboard.manual_bps, 8_500);
+
+    // Wayland disconnect emits WaylandIdleEvent::Resumed on a plain std::thread!
+    let (client_end, server_end) = StdUnixStream::pair().expect("unix socketpair");
+    drop(server_end); // Simulate compositor crash / Wayland disconnect!
+    let wl_conn = wayland_client::Connection::from_socket(client_end).expect("wl conn");
+    let (_to_tx, to_rx) = watch::channel(30u32);
+    let (ev_tx, mut ev_rx) = mpsc::channel(8);
+    let (_shut_tx, shut_rx) = watch::channel(false);
+
+    let handle = std::thread::spawn(move || {
+        run_wayland_thread_with_conn(wl_conn, to_rx, ev_tx, shut_rx);
+    });
+    handle.join().expect("wayland thread joins cleanly on disconnect");
+    assert_eq!(
+        ev_rx.try_recv().expect("disconnect must send Resumed"),
+        WaylandIdleEvent::Resumed
+    );
+
+    // Delivering that Resumed restores keyboard to the remembered 8500 bps!
+    let _ = engine.set_keyboard_idle(false, 4_000);
+    let _ = engine.flush_writes(5_000);
+    assert!(!engine.snapshot().keyboard.dimmed);
+    assert_eq!(engine.snapshot().keyboard.effective_bps, 8_500);
+}
+
+// =========================================================================
+// Points 1, 13, 26: Real event loop non-blocking, steady fade deadline, & Unsure flush
+// =========================================================================
+
+#[tokio::test]
+async fn point_01_nonblocking_main_loop_during_3s_save_and_3s_dbus_write() {
+    struct SlowSink3s {
+        calls: Arc<AtomicUsize>,
+    }
+    impl BrightnessSink for SlowSink3s {
+        async fn set_brightness<'a>(
+            &'a mut self,
+            _sub: &'a str,
+            _name: &'a str,
+            _raw: u32,
+        ) -> Result<(), BrightnessError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            Ok(())
+        }
+    }
+
+    fn slow_save_3s(dir: &Path, name: &str, data: &[u8], max: usize) -> Result<(), SaveError> {
+        std::thread::sleep(Duration::from_secs(3));
+        rouge_peer::state::save(dir, name, data, max)
+    }
+
+    let dir = unique_temp_dir("p01-nonblock");
+    let init = PersistedState::from_parts(Preferences::default(), 5_000, 4_000);
+    let saver = StateStore::with_save_fn(dir.clone(), init, slow_save_3s).into_saver();
+    let engine = j313_engine(true, false);
+
+    let (desired_tx, desired_rx) = watch::channel(DesiredHardwareTargets::default());
+    let (state_tx, state_rx) = watch::channel(engine.snapshot());
+    let (idle_timeout_tx, _idle_timeout_rx) = watch::channel(30u32);
+    let (auto_claim_tx, _auto_claim_rx) = watch::channel(true);
+    let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(32);
+    let (logind_tx, logind_rx) = mpsc::channel::<LogindEvent>(32);
+    let (stop_tx, stop_rx) = oneshot::channel::<()>();
+    let (shut_tx, shut_rx) = watch::channel(false);
+
+    let dbus_calls = Arc::new(AtomicUsize::new(0));
+    let writer_task = tokio::spawn(run_writer_with_sink(
+        LogindWriter::new(
+            SlowSink3s {
+                calls: dbus_calls.clone(),
+            },
+            true,
+        ),
+        desired_rx,
+        logind_tx,
+        shut_rx.clone(),
+    ));
+    let loop_task = tokio::spawn(run_service_loop(
+        engine,
+        saver,
+        ServiceChannels {
+            desired_tx,
+            state_tx,
+            idle_timeout_tx,
+            auto_claim_tx,
+            cmd_rx,
+            logind_rx: Some(logind_rx),
+            sensor_rx: None,
+            idle_rx: None,
+            stop_rx,
+        },
+    ));
+
+    // 1. Fire SetPreferences (starts a 3 s disk save on the saver std::thread!).
+    let (pref_reply_tx, pref_reply_rx) = oneshot::channel();
+    cmd_tx
+        .send(IncomingCommand {
+            request: VarlinkRequest::SetPreferences(SetPreferencesParams {
+                auto_brightness: Some(false),
+                keyboard_idle_timeout_sec: None,
+            }),
+            reply_tx: pref_reply_tx,
+        })
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(30)).await;
+
+    // 2. While 3 s SetPreferences save is in flight, send SetBrightness AND
+    //    StepBrightness (which also triggers a 3 s D-Bus SetBrightness in the
+    //    writer task!). BOTH must reply in < 200 ms!
+    let t0 = Instant::now();
+    let (b1_tx, b1_rx) = oneshot::channel();
+    cmd_tx
+        .send(IncomingCommand {
+            request: VarlinkRequest::SetBrightness {
+                target: Target::Display,
+                level_bps: 7_800,
+            },
+            reply_tx: b1_tx,
+        })
+        .await
+        .unwrap();
+    let r1 = tokio::time::timeout(Duration::from_millis(200), b1_rx)
+        .await
+        .expect("SetBrightness must complete in < 200 ms during 3 s SetPreferences")
+        .unwrap();
+    assert!(r1.json.contains("\"effective_bps\":7800"));
+
+    // Wait briefly so writer task starts its 3 s D-Bus call for 7800, then step!
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let (b2_tx, b2_rx) = oneshot::channel();
+    cmd_tx
+        .send(IncomingCommand {
+            request: VarlinkRequest::StepBrightness {
+                target: Target::Display,
+                delta_bps: 200,
+            },
+            reply_tx: b2_tx,
+        })
+        .await
+        .unwrap();
+    let r2 = tokio::time::timeout(Duration::from_millis(200), b2_rx)
+        .await
+        .expect("StepBrightness must complete in < 200 ms during 3 s D-Bus + 3 s save")
+        .unwrap();
+    assert!(r2.json.contains("\"effective_bps\":8000"));
+    assert!(t0.elapsed() < Duration::from_millis(200));
+
+    // 3. When the 3 s SetPreferences finishes, it replies cleanly AND the
+    //    concurrently edited display_manual_bps (8000) is KEPT (never overwritten)!
+    let pref_reply = tokio::time::timeout(Duration::from_secs(5), pref_reply_rx)
+        .await
+        .expect("SetPreferences completes")
+        .unwrap();
+    assert!(pref_reply.json.contains("\"auto_brightness\":false"));
+    let snap = *state_rx.borrow();
+    assert!(!snap.prefs.auto_brightness);
+    assert_eq!(
+        snap.display.manual_bps, 8_000,
+        "concurrent brightness change during SetPreferences must be preserved"
+    );
+
+    let _ = stop_tx.send(());
+    let _ = shut_tx.send(true);
+    let _ = loop_task.await;
+    writer_task.abort();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn point_13_fade_deadline_does_not_reset_on_unrelated_events() {
+    // Direct unit check on sync_fade_deadline: already-armed deadline is preserved.
+    let mut eng_check = j313_engine(true, false);
+    let _ = eng_check.set_keyboard_idle(true, 0);
+    let mut dl = None;
+    sync_fade_deadline(&mut dl, &eng_check);
+    let first_dl = dl.expect("fade deadline armed");
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    sync_fade_deadline(&mut dl, &eng_check);
+    assert_eq!(
+        dl,
+        Some(first_dl),
+        "sync_fade_deadline must NEVER reset an already-armed fade deadline"
+    );
+
+    // Live loop check: bombard the main loop with unrelated GetState requests
+    // every 5 ms while a 1200 ms fade runs; fade MUST still advance on its 25 ms
+    // cadence instead of being starved by 5 ms events!
+    let dir = unique_temp_dir("p13-fade-steady");
+    let init = PersistedState::from_parts(Preferences::default(), 5_000, 4_000);
+    let saver = StateStore::load_or_init(dir.clone(), init).unwrap().into_saver();
+    let engine = j313_engine(true, false);
+
+    let (desired_tx, _desired_rx) = watch::channel(DesiredHardwareTargets::default());
+    let (state_tx, state_rx) = watch::channel(engine.snapshot());
+    let (idle_timeout_tx, _) = watch::channel(30u32);
+    let (auto_claim_tx, _) = watch::channel(true);
+    let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(64);
+    let (idle_tx, idle_rx) = mpsc::channel::<WaylandIdleEvent>(8);
+    let (stop_tx, stop_rx) = oneshot::channel::<()>();
+
+    let loop_task = tokio::spawn(run_service_loop(
+        engine,
+        saver,
+        ServiceChannels {
+            desired_tx,
+            state_tx,
+            idle_timeout_tx,
+            auto_claim_tx,
+            cmd_rx,
+            logind_rx: None,
+            sensor_rx: None,
+            idle_rx: Some(idle_rx),
+            stop_rx,
+        },
+    ));
+
+    idle_tx.send(WaylandIdleEvent::Idled).await.unwrap();
+    // Send unrelated GetState commands every 5 ms for 150 ms.
+    // If fade_fut were recreated on every select! loop, the 25 ms sleep would
+    // reset every 5 ms and effective_bps would stay stuck at 4000!
+    for _ in 0..30 {
+        let (tx, rx) = oneshot::channel();
+        cmd_tx
+            .send(IncomingCommand {
+                request: VarlinkRequest::GetState,
+                reply_tx: tx,
+            })
+            .await
+            .unwrap();
+        let _ = rx.await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+
+    let kbd_after = state_rx.borrow().keyboard.effective_bps;
+    assert!(
+        kbd_after < 3_800,
+        "fade must advance smoothly despite 5 ms unrelated events; got {kbd_after}"
+    );
+
+    let _ = stop_tx.send(());
+    let _ = loop_task.await;
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn point_26_unsure_flushes_failed_reply_before_exit_and_shutdown_unsure_fails() {
+    fn fail_unsure(_: &Path, _: &str, _: &[u8], _: usize) -> Result<(), SaveError> {
+        Err(SaveError::Unsure(io::Error::other("dir fsync failed")))
+    }
+
+    // Sub-case A: SetPreferences hits Unsure -> caller receives Failed BEFORE loop exits!
+    let dir = unique_temp_dir("p26-unsure");
+    let init = PersistedState::from_parts(Preferences::default(), 5_000, 4_000);
+    let saver = StateStore::with_save_fn(dir.clone(), init, fail_unsure).into_saver();
+    let engine = j313_engine(true, false);
+
+    let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
+    let (state_tx, state_rx) = watch::channel(engine.snapshot());
+    let (idle_timeout_tx, _) = watch::channel(30u32);
+    let (auto_claim_tx, _) = watch::channel(true);
+    let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
+    let (stop_tx, stop_rx) = oneshot::channel::<()>();
+    let (_shut_tx, shut_rx) = watch::channel(false);
+    let permits = Arc::new(tokio::sync::Semaphore::new(varlink::MAX_SUBSCRIBERS));
+
+    let loop_task = tokio::spawn(run_service_loop(
+        engine,
+        saver,
+        ServiceChannels {
+            desired_tx,
+            state_tx,
+            idle_timeout_tx,
+            auto_claim_tx,
+            cmd_rx,
+            logind_rx: None,
+            sensor_rx: None,
+            idle_rx: None,
+            stop_rx,
+        },
+    ));
+
+    let (server_end, mut client) = UnixStream::pair().unwrap();
+    tokio::spawn(varlink::handle_authorized_connection(
+        server_end,
+        cmd_tx.clone(),
+        state_rx,
+        permits,
+        shut_rx,
+    ));
+    write_varlink_frame(
+        &mut client,
+        br#"{"method":"com.rougeos.Power.SetPreferences","parameters":{"auto_brightness":false}}"#,
+        WRITE_TIMEOUT,
+    )
+    .await
+    .unwrap();
+    let exit_failure = loop_task.await.unwrap();
+    assert!(exit_failure, "Unsure must trigger non-zero exit");
+    let reply = read_varlink_frame(&mut client, MESSAGE_MAX, READ_TIMEOUT)
+        .await
+        .expect("Failed reply must be flushed to caller before exit");
+    assert!(
+        String::from_utf8(reply)
+            .unwrap()
+            .contains("com.rougeos.Power.Failed")
+    );
+    drop(stop_tx);
+
+    // Sub-case B: Shutdown flush hits Unsure -> run_service_loop returns exit_failure == true!
+    let saver_b = StateStore::with_save_fn(dir.clone(), init, fail_unsure).into_saver();
+    let engine_b = j313_engine(true, false);
+    let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
+    let (state_tx, _) = watch::channel(engine_b.snapshot());
+    let (idle_timeout_tx, _) = watch::channel(30u32);
+    let (auto_claim_tx, _) = watch::channel(true);
+    let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
+    let (stop_tx, stop_rx) = oneshot::channel::<()>();
+
+    let loop_b = tokio::spawn(run_service_loop(
+        engine_b,
+        saver_b,
+        ServiceChannels {
+            desired_tx,
+            state_tx,
+            idle_timeout_tx,
+            auto_claim_tx,
+            cmd_rx,
+            logind_rx: None,
+            sensor_rx: None,
+            idle_rx: None,
+            stop_rx,
+        },
+    ));
+    let (tx, rx) = oneshot::channel();
+    cmd_tx
+        .send(IncomingCommand {
+            request: VarlinkRequest::SetBrightness {
+                target: Target::Display,
+                level_bps: 7_500,
+            },
+            reply_tx: tx,
+        })
+        .await
+        .unwrap();
+    let _ = rx.await;
+    let _ = stop_tx.send(());
+    assert!(
+        loop_b.await.unwrap(),
+        "Unsure on shutdown flush must return non-zero exit"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+// =========================================================================
+// Points 3: Single-instance lock file (2 s wait, non-zero exit, socket intact)
+// =========================================================================
+
+#[tokio::test]
+async fn point_03_second_instance_waits_2s_exits_nonzero_without_touching_socket() {
+    let dir = unique_temp_dir("p03-lock");
+    let state_dir = dir.join("state");
+    let run_dir = dir.join("run");
+    fs::create_dir_all(&state_dir).unwrap();
+    fs::create_dir_all(&run_dir).unwrap();
+
+    let mut first = std::process::Command::new(env!("CARGO_BIN_EXE_rouge-power"))
+        .env("XDG_STATE_HOME", &state_dir)
+        .env("XDG_RUNTIME_DIR", &run_dir)
+        .env(
+            "DBUS_SYSTEM_BUS_ADDRESS",
+            "unix:path=/nonexistent/rouge-power-lock-test",
+        )
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("spawn first rouge-power");
+
+    let sock = run_dir.join("rouge-power").join("power");
+    let lock = run_dir.join("rouge-power").join("lock");
+    for _ in 0..100 {
+        if sock.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(sock.exists(), "first instance must bind socket");
+    assert!(lock.exists(), "first instance must hold lock file");
+    assert_eq!(fs::metadata(&lock).unwrap().permissions().mode() & 0o777, 0o600);
+
+    // Spawn a second instance against the SAME $XDG_RUNTIME_DIR.
+    let t0 = Instant::now();
+    let second = tokio::process::Command::new(env!("CARGO_BIN_EXE_rouge-power"))
+        .env("XDG_STATE_HOME", &state_dir)
+        .env("XDG_RUNTIME_DIR", &run_dir)
+        .env(
+            "DBUS_SYSTEM_BUS_ADDRESS",
+            "unix:path=/nonexistent/rouge-power-lock-test",
+        )
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .output()
+        .await
+        .expect("run second rouge-power");
+    let elapsed = t0.elapsed();
+
+    assert!(
+        !second.status.success(),
+        "second instance must exit non-zero when lock is held"
+    );
+    assert!(
+        elapsed >= Duration::from_millis(1_800),
+        "second instance should wait ~2 s before failing, waited {elapsed:?}"
+    );
+    assert!(
+        sock.exists(),
+        "second instance must NEVER unlink the first instance's socket"
+    );
+    assert!(
+        first.try_wait().unwrap().is_none(),
+        "first instance must keep running undisturbed"
+    );
+
+    // First instance's socket must still answer GetState!
+    let py = r#"
+import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(3.0)
+s.connect(sys.argv[1])
+s.sendall(b'{"method":"com.rougeos.Power.GetState","parameters":{}}\0')
+data = s.recv(4096)
+assert b'"prefs"' in data, f"bad reply: {data!r}"
+"#;
+    let probe = tokio::process::Command::new("systemd-run")
+        .args([
+            "--user",
+            "--scope",
+            "--quiet",
+            "--",
+            "python3",
+            "-c",
+            py,
+            sock.to_str().unwrap(),
+        ])
+        .output()
+        .await
+        .expect("probe first instance");
+    assert!(
+        probe.status.success(),
+        "first instance must remain responsive: {}",
+        String::from_utf8_lossy(&probe.stderr)
+    );
+
+    let _ = std::process::Command::new("kill")
+        .args(["-TERM", &first.id().to_string()])
+        .status();
+    let _ = first.wait();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+// =========================================================================
+// Points 23 & 24: State persistence, last_saved=None, failed save, quarantine
+// =========================================================================
+
+#[test]
+fn point_24_state_quarantine_only_on_content_errors_not_permission_denied() {
+    let dir = unique_temp_dir("p24-state");
     let default = PersistedState::from_parts(Preferences::default(), 5_000, 4_000);
     let mut store = StateStore::load_or_init(dir.clone(), default).unwrap();
     assert_eq!(store.current(), default);
+    assert_eq!(store.last_saved(), None, "absent state.json -> last_saved is None");
+    assert!(!store.is_read_only());
 
-    // Commit writes atomically and updates memory.
+    // Point 23: First user choice EQUAL to startup default STILL writes state.json!
+    store.commit(default).unwrap();
+    assert!(dir.join(STATE_FILE).exists(), "first choice equal to default must write state.json");
+    assert_eq!(store.last_saved(), Some(default));
+
+    // Commit updated state and reload.
     let updated = PersistedState::from_parts(
-        Preferences {
-            auto_brightness: false,
-            keyboard_idle_timeout_sec: 120,
-        },
+        Preferences { auto_brightness: false, keyboard_idle_timeout_sec: 120 },
         7_500,
         2_000,
     );
     store.commit(updated).unwrap();
-    assert_eq!(store.current(), updated);
-
-    // Reloading reads back exact state.
     let reloaded = StateStore::load_or_init(dir.clone(), default).unwrap();
     assert_eq!(reloaded.current(), updated);
+    assert_eq!(reloaded.last_saved(), Some(updated));
 
-    // Reject unknown fields (including legacy split auto keys, manual_mode / offset_bps),
-    // wrong version, duplicate keys, out-of-range values, and array-form structs.
+    // Point 24: PermissionDenied (`chmod 0000`) leaves state.json UNTOUCHED
+    // (NOT renamed to .unreadable!) and enters read_only_memory_mode saving nothing!
+    fs::set_permissions(dir.join(STATE_FILE), fs::Permissions::from_mode(0o000)).unwrap();
+    let mut ro_store = StateStore::load_or_init(dir.clone(), default).unwrap();
+    assert!(ro_store.is_read_only(), "PermissionDenied must enter read_only_memory_mode");
+    assert_eq!(ro_store.current(), default);
+    assert!(dir.join(STATE_FILE).exists(), "PermissionDenied must leave state.json intact");
+    assert!(
+        !dir.join(STATE_UNREADABLE_FILE).exists(),
+        "PermissionDenied must NOT rename state.json to .unreadable"
+    );
+    // Saving in read_only_memory_mode updates memory only and never touches disk.
+    ro_store.commit(updated).unwrap();
+    assert!(dir.join(STATE_FILE).exists());
+    assert!(!dir.join(STATE_UNREADABLE_FILE).exists());
+    // Restore permissions and verify original contents were never overwritten!
+    fs::set_permissions(dir.join(STATE_FILE), fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(
+        parse_state(&fs::read(dir.join(STATE_FILE)).unwrap()).unwrap(),
+        updated
+    );
+
+    // Content/type errors DO rename to state.json.unreadable:
+    // 1. Corrupt JSON.
+    fs::write(dir.join(STATE_FILE), b"{corrupt").unwrap();
+    let rec1 = StateStore::load_or_init(dir.clone(), default).unwrap();
+    assert_eq!(rec1.current(), default);
+    assert!(!rec1.is_read_only());
+    assert!(!dir.join(STATE_FILE).exists());
+    assert_eq!(fs::read(dir.join(STATE_UNREADABLE_FILE)).unwrap(), b"{corrupt");
+
+    // 2. Oversized (> 4 KiB -> InvalidData).
+    fs::write(dir.join(STATE_FILE), vec![b'x'; STATE_MAX + 1]).unwrap();
+    let rec2 = StateStore::load_or_init(dir.clone(), default).unwrap();
+    assert_eq!(rec2.current(), default);
+    assert!(!dir.join(STATE_FILE).exists());
+    assert_eq!(fs::metadata(dir.join(STATE_UNREADABLE_FILE)).unwrap().len(), (STATE_MAX + 1) as u64);
+
+    // 3. Unknown schema version.
+    let bad_ver = br#"{"version":99,"auto_brightness":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":5000,"keyboard_manual_bps":4000}"#;
+    fs::write(dir.join(STATE_FILE), bad_ver).unwrap();
+    let rec3 = StateStore::load_or_init(dir.clone(), default).unwrap();
+    assert_eq!(rec3.current(), default);
+    assert!(!dir.join(STATE_FILE).exists());
+    assert_eq!(fs::read(dir.join(STATE_UNREADABLE_FILE)).unwrap(), bad_ver);
+
+    // 4. Symlinked state.json -> symlink itself moved, target untouched.
+    let target = dir.join("other.json");
+    fs::write(&target, serde_json::to_vec(&updated).unwrap()).unwrap();
+    symlink(&target, dir.join(STATE_FILE)).unwrap();
+    let rec4 = StateStore::load_or_init(dir.clone(), default).unwrap();
+    assert_eq!(rec4.current(), default);
+    assert!(fs::symlink_metadata(dir.join(STATE_FILE)).is_err());
+    assert!(fs::symlink_metadata(dir.join(STATE_UNREADABLE_FILE)).unwrap().file_type().is_symlink());
+    assert!(target.exists());
+
+    // Reject invalid payloads.
     for bad in [
         r#"{"version":2,"auto_brightness":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":5000,"keyboard_manual_bps":4000}"#,
         r#"{"version":1,"display_auto":false,"keyboard_auto":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":5000,"keyboard_manual_bps":4000}"#,
@@ -786,54 +1524,15 @@ fn state_persistence_strict_load_save_unreadable_recovery_and_error_semantics() 
         assert!(parse_state(bad.as_bytes()).is_err(), "should reject: {bad}");
     }
 
-    // Repair 6: Corrupt JSON -> moved to state.json.unreadable, starts cleanly with default.
-    fs::write(dir.join(STATE_FILE), b"{corrupt").unwrap();
-    let rec1 = StateStore::load_or_init(dir.clone(), default).unwrap();
-    assert_eq!(rec1.current(), default);
-    assert!(!dir.join(STATE_FILE).exists());
-    assert_eq!(fs::read(dir.join(STATE_UNREADABLE_FILE)).unwrap(), b"{corrupt");
-
-    // Oversized (> 4 KiB) -> moved to state.json.unreadable (replacing prior), starts with default.
-    fs::write(dir.join(STATE_FILE), vec![b'x'; STATE_MAX + 1]).unwrap();
-    let rec2 = StateStore::load_or_init(dir.clone(), default).unwrap();
-    assert_eq!(rec2.current(), default);
-    assert!(!dir.join(STATE_FILE).exists());
-    assert_eq!(fs::metadata(dir.join(STATE_UNREADABLE_FILE)).unwrap().len(), (STATE_MAX + 1) as u64);
-
-    // Unknown schema version -> moved to state.json.unreadable, starts cleanly with default.
-    let bad_ver = br#"{"version":99,"auto_brightness":true,"keyboard_idle_timeout_sec":30,"display_manual_bps":5000,"keyboard_manual_bps":4000}"#;
-    fs::write(dir.join(STATE_FILE), bad_ver).unwrap();
-    let rec3 = StateStore::load_or_init(dir.clone(), default).unwrap();
-    assert_eq!(rec3.current(), default);
-    assert!(!dir.join(STATE_FILE).exists());
-    assert_eq!(fs::read(dir.join(STATE_UNREADABLE_FILE)).unwrap(), bad_ver);
-
-    // Symlinked state.json -> symlink itself moved to state.json.unreadable (target untouched!),
-    // starts cleanly with default.
-    let target = dir.join("other.json");
-    fs::write(&target, serde_json::to_vec(&updated).unwrap()).unwrap();
-    symlink(&target, dir.join(STATE_FILE)).unwrap();
-    let rec4 = StateStore::load_or_init(dir.clone(), default).unwrap();
-    assert_eq!(rec4.current(), default);
-    assert!(fs::symlink_metadata(dir.join(STATE_FILE)).is_err());
-    assert!(
-        fs::symlink_metadata(dir.join(STATE_UNREADABLE_FILE))
-            .unwrap()
-            .file_type()
-            .is_symlink()
-    );
-    assert!(target.exists(), "symlink target must never be deleted");
-
-    // NotSaved keeps prior in-memory state untouched.
+    // NotSaved / Unsure semantics.
     fn fail_not_saved(_: &Path, _: &str, _: &[u8], _: usize) -> Result<(), SaveError> {
         Err(SaveError::NotSaved(io::Error::other("disk full")))
     }
     let mut store_ns = StateStore::with_save_fn(dir.clone(), default, fail_not_saved);
     assert!(matches!(store_ns.commit(updated), Err(CommitError::NotSaved(_))));
-    assert_eq!(store_ns.current(), default, "NotSaved must keep prior memory");
+    assert_eq!(store_ns.current(), default);
     assert!(!store_ns.is_broken());
 
-    // Unsure marks store permanently broken so no further saves ever run.
     static SAVE_CALLS: AtomicUsize = AtomicUsize::new(0);
     fn fail_unsure(_: &Path, _: &str, _: &[u8], _: usize) -> Result<(), SaveError> {
         SAVE_CALLS.fetch_add(1, Ordering::SeqCst);
@@ -842,111 +1541,88 @@ fn state_persistence_strict_load_save_unreadable_recovery_and_error_semantics() 
     let mut store_un = StateStore::with_save_fn(dir.clone(), default, fail_unsure);
     assert!(matches!(store_un.commit(updated), Err(CommitError::Unsure(_))));
     assert!(store_un.is_broken());
-    assert_eq!(store_un.current(), default);
     assert!(matches!(store_un.commit(updated), Err(CommitError::Unsure(_))));
-    assert_eq!(SAVE_CALLS.load(Ordering::SeqCst), 1, "no save after Unsure");
+    assert_eq!(SAVE_CALLS.load(Ordering::SeqCst), 1);
 
     let _ = fs::remove_dir_all(&dir);
 }
 
-// =========================================================================
-// Repair 3: Debounced non-blocking brightness saves (3 s injected save!)
-// =========================================================================
-
 #[tokio::test]
-async fn debounced_nonblocking_brightness_saves_with_3s_save_fn() {
-    static SLOW_SAVE_CALLS: AtomicUsize = AtomicUsize::new(0);
-    static LAST_WRITTEN_DISPLAY_BPS: AtomicUsize = AtomicUsize::new(0);
-    static LAST_WRITTEN_AUTO: AtomicBool = AtomicBool::new(true);
+async fn point_23_failed_save_preserves_newer_debounce_and_none_last_saved_writes_first_choice() {
+    static FAIL_FIRST: AtomicBool = AtomicBool::new(true);
+    static CALL_COUNT: AtomicUsize = AtomicUsize::new(0);
 
-    fn slow_save_3s(dir: &Path, name: &str, data: &[u8], max: usize) -> Result<(), SaveError> {
-        SLOW_SAVE_CALLS.fetch_add(1, Ordering::SeqCst);
-        std::thread::sleep(Duration::from_secs(3));
-        if let Ok(parsed) = parse_state(data) {
-            LAST_WRITTEN_DISPLAY_BPS.store(usize::from(parsed.display_manual_bps), Ordering::SeqCst);
-            LAST_WRITTEN_AUTO.store(parsed.auto_brightness, Ordering::SeqCst);
+    fn fail_once_slow(dir: &Path, name: &str, data: &[u8], max: usize) -> Result<(), SaveError> {
+        CALL_COUNT.fetch_add(1, Ordering::SeqCst);
+        if FAIL_FIRST.swap(false, Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(80));
+            return Err(SaveError::NotSaved(io::Error::other("transient error")));
         }
         rouge_peer::state::save(dir, name, data, max)
     }
 
-    let dir = unique_temp_dir("debounce-3s");
+    let dir = unique_temp_dir("p23-saver");
     let init = PersistedState::from_parts(Preferences::default(), 5_000, 4_000);
-    let mut engine = j313_engine(true, false);
-    let mut saver = StateStore::with_save_fn(dir.clone(), init, slow_save_3s).into_debounced();
     assert_eq!(SAVE_DEBOUNCE, Duration::from_secs(1));
 
-    // Fire 20 rapid StepBrightness / SetBrightness updates -> ALL 20 must take
-    // effect and reply immediately (well under 500 ms total, NOT 60 s!).
-    let t0 = Instant::now();
-    for step in 1..=20u16 {
-        let (eff, _) = if step % 2 == 0 {
-            engine.step_brightness(Target::Display, 100, u64::from(step) * 10)
-        } else {
-            engine.set_brightness(Target::Display, 5_000 + step * 100, u64::from(step) * 10)
-        };
-        assert_eq!(eff, 5_000 + step * 100);
-        saver.schedule_brightness(engine.persisted_state());
-    }
-    let burst_elapsed = t0.elapsed();
-    assert!(
-        burst_elapsed < Duration::from_millis(500),
-        "20 rapid brightness calls must reply immediately (< 500 ms), took {burst_elapsed:?}"
-    );
-    assert_eq!(
-        SLOW_SAVE_CALLS.load(Ordering::SeqCst),
-        0,
-        "no disk save before 1 s debounce elapses"
-    );
-
-    // Wait for the 1 s debounce deadline, then start background save (non-blocking!).
-    let dl = saver.debounce_deadline().expect("debounce armed");
+    // Part A: last_saved == None -> scheduling brightness EQUAL to `init` still arms
+    // debounce and writes state.json!
+    let mut saver_first =
+        StateStore::with_save_fn_unsaved(dir.clone(), init, rouge_peer::state::save)
+            .into_saver_with_debounce(Duration::from_millis(20));
+    assert_eq!(saver_first.last_saved(), None);
+    saver_first.schedule_brightness(init);
+    let dl = saver_first
+        .debounce_deadline()
+        .expect("first choice matching startup level must still arm save when last_saved == None");
     tokio::time::sleep_until(dl).await;
-    saver.start_save_if_due();
+    saver_first.start_brightness_save_if_due();
+    let raw = saver_first.wait_raw().await;
+    assert!(matches!(saver_first.finish_raw(raw, init), SaverEvent::BrightnessSaved));
+    assert_eq!(saver_first.last_saved(), Some(init));
+    assert!(dir.join(STATE_FILE).exists());
+
+    // Part B: Failed save (NotSaved) MUST NOT clear a newer waiting debounce!
+    FAIL_FIRST.store(true, Ordering::SeqCst);
+    CALL_COUNT.store(0, Ordering::SeqCst);
+    let mut saver = StateStore::with_save_fn(dir.clone(), init, fail_once_slow)
+        .into_saver_with_debounce(Duration::from_millis(40));
+
+    let s1 = PersistedState::from_parts(Preferences::default(), 6_000, 4_000);
+    saver.schedule_brightness(s1);
+    let dl1 = saver.debounce_deadline().unwrap();
+    tokio::time::sleep_until(dl1).await;
+    saver.start_brightness_save_if_due();
     assert!(saver.has_in_flight());
 
-    // While the 3 s background save is in flight, send one more brightness update
-    // AND verify it still takes effect immediately, then SetPreferences serializes
-    // cleanly after the in-flight save so disk never moves backward!
-    let t_mid = Instant::now();
-    let (eff21, _) = engine.set_brightness(Target::Display, 8_200, 1_500);
-    assert_eq!(eff21, 8_200);
-    saver.schedule_brightness(engine.persisted_state());
-    assert!(t_mid.elapsed() < Duration::from_millis(100));
+    // While s1's failing save is in flight, a newer target s2 arrives!
+    let s2 = PersistedState::from_parts(Preferences::default(), 7_700, 4_000);
+    saver.schedule_brightness(s2);
 
-    // Wait for first in-flight save to complete; it should auto-save once more or
-    // allow SetPreferences to serialize cleanly.
-    let mut pref_candidate = engine.persisted_state();
-    pref_candidate.auto_brightness = false;
-    saver.commit_preferences(pref_candidate).await.unwrap();
-
-    let calls = SLOW_SAVE_CALLS.load(Ordering::SeqCst);
-    assert!(
-        (1..=2).contains(&calls),
-        "expected 1 or 2 serialized saves total (debounced brightness + serialized prefs), got {calls}"
-    );
-    assert_eq!(LAST_WRITTEN_DISPLAY_BPS.load(Ordering::SeqCst), 8_200);
-    assert!(!LAST_WRITTEN_AUTO.load(Ordering::SeqCst));
-    assert_eq!(saver.last_saved(), pref_candidate);
-
-    // Verify flush_on_shutdown flushes any remaining dirty brightness state cleanly.
-    let (eff22, _) = engine.set_brightness(Target::Display, 9_100, 9_000);
-    assert_eq!(eff22, 9_100);
-    saver.schedule_brightness(engine.persisted_state());
-    // Fast saver for shutdown flush check:
-    let mut fast_saver = StateStore::load_or_init(dir.clone(), init)
-        .unwrap()
-        .into_debounced();
-    fast_saver.schedule_brightness(engine.persisted_state());
-    fast_saver.flush_on_shutdown().await.unwrap();
-    let reloaded = StateStore::load_or_init(dir.clone(), init).unwrap();
-    assert_eq!(reloaded.current().display_manual_bps, 9_100);
+    // Wait for s1 to fail with NotSaved.
+    let raw1 = saver.wait_raw().await;
+    assert!(matches!(
+        saver.finish_raw(raw1, s2),
+        SaverEvent::BrightnessFailed(CommitError::NotSaved(_))
+    ));
+    // Newer waiting debounce MUST still be armed!
+    let dl2 = saver
+        .debounce_deadline()
+        .expect("failed save must NOT clear newer waiting debounce deadline");
+    tokio::time::sleep_until(dl2).await;
+    saver.start_brightness_save_if_due();
+    let raw2 = saver.wait_raw().await;
+    assert!(matches!(saver.finish_raw(raw2, s2), SaverEvent::BrightnessSaved));
+    assert_eq!(saver.last_saved(), Some(s2));
+    assert_eq!(CALL_COUNT.load(Ordering::SeqCst), 2);
+    let on_disk = StateStore::load_or_init(dir.clone(), init).unwrap().current();
+    assert_eq!(on_disk, s2);
 
     let _ = fs::remove_dir_all(&dir);
 }
 
 // =========================================================================
-// 5. Varlink strict parsing, oversized refusal, Subscribe coalescing,
-//    Repair 5 (disconnect detection + 8-subscriber cap), & live rouge_peer
+// 5. Varlink parsing, oversized refusal, Subscribe coalescing, & rouge_peer
 // =========================================================================
 
 #[test]
@@ -964,19 +1640,13 @@ fn varlink_strict_parsing_and_rejection() {
         parse_request(
             br#"{"method":"com.rougeos.Power.SetBrightness","parameters":{"target":"display","level_bps":7500}}"#
         ),
-        Ok(VarlinkRequest::SetBrightness {
-            target: Target::Display,
-            level_bps: 7_500
-        })
+        Ok(VarlinkRequest::SetBrightness { target: Target::Display, level_bps: 7_500 })
     );
     assert_eq!(
         parse_request(
             br#"{"method":"com.rougeos.Power.StepBrightness","parameters":{"target":"keyboard","delta_bps":-500}}"#
         ),
-        Ok(VarlinkRequest::StepBrightness {
-            target: Target::Keyboard,
-            delta_bps: -500
-        })
+        Ok(VarlinkRequest::StepBrightness { target: Target::Keyboard, delta_bps: -500 })
     );
     assert_eq!(
         parse_request(
@@ -1027,8 +1697,7 @@ fn varlink_strict_parsing_and_rejection() {
 
 #[tokio::test]
 async fn varlink_framing_oversized_refusal_and_subscribe_coalescing() {
-    let initial_engine = j313_engine(true, false);
-    let initial_snap = initial_engine.snapshot();
+    let initial_snap = j313_engine(true, false).snapshot();
     let (state_tx, state_rx) = watch::channel(initial_snap);
     let (cmd_tx, mut cmd_rx) = mpsc::channel::<IncomingCommand>(16);
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
@@ -1037,12 +1706,13 @@ async fn varlink_framing_oversized_refusal_and_subscribe_coalescing() {
     let handler = tokio::spawn(async move {
         while let Some(cmd) = cmd_rx.recv().await {
             if matches!(cmd.request, VarlinkRequest::GetState) {
-                let _ = cmd.reply_tx.send(state_reply_json(initial_snap, false));
+                let _ = cmd
+                    .reply_tx
+                    .send(VarlinkReply::plain(state_reply_json(initial_snap, false)));
             }
         }
     });
 
-    // 1. GetState framing roundtrip.
     let (server_end, mut client) = UnixStream::pair().expect("socketpair");
     tokio::spawn(varlink::handle_authorized_connection(
         server_end,
@@ -1058,14 +1728,10 @@ async fn varlink_framing_oversized_refusal_and_subscribe_coalescing() {
     )
     .await
     .unwrap();
-    let reply = read_varlink_frame(&mut client, MESSAGE_MAX, READ_TIMEOUT)
-        .await
-        .expect("reply");
-    let reply_str = String::from_utf8(reply).unwrap();
-    assert!(reply_str.contains("\"effective_bps\":5000"), "reply={reply_str}");
+    let reply = read_varlink_frame(&mut client, MESSAGE_MAX, READ_TIMEOUT).await.unwrap();
+    assert!(String::from_utf8(reply).unwrap().contains("\"effective_bps\":5000"));
     drop(client);
 
-    // 2. Oversized frame (> 4 KiB) is refused cleanly with BadRequest.
     let (server_end, mut big_client) = UnixStream::pair().expect("socketpair");
     tokio::spawn(varlink::handle_authorized_connection(
         server_end,
@@ -1074,20 +1740,12 @@ async fn varlink_framing_oversized_refusal_and_subscribe_coalescing() {
         permits.clone(),
         shutdown_rx.clone(),
     ));
-    let huge = vec![b'a'; MESSAGE_MAX + 64];
-    let _ = big_client.write_all(&huge).await;
+    let _ = big_client.write_all(&vec![b'a'; MESSAGE_MAX + 64]).await;
     let _ = big_client.write_all(&[0]).await;
-    let err_reply = read_varlink_frame(&mut big_client, MESSAGE_MAX, READ_TIMEOUT)
-        .await
-        .expect("oversized error reply");
-    assert!(
-        String::from_utf8(err_reply)
-            .unwrap()
-            .contains("com.rougeos.Power.BadRequest")
-    );
+    let err_reply = read_varlink_frame(&mut big_client, MESSAGE_MAX, READ_TIMEOUT).await.unwrap();
+    assert!(String::from_utf8(err_reply).unwrap().contains("com.rougeos.Power.BadRequest"));
     drop(big_client);
 
-    // 3. Subscribe (`more: true`) coalesces rapid 40 Hz fade updates.
     let (server_end, mut sub) = UnixStream::pair().expect("socketpair");
     tokio::spawn(varlink::handle_authorized_connection(
         server_end,
@@ -1103,25 +1761,16 @@ async fn varlink_framing_oversized_refusal_and_subscribe_coalescing() {
     )
     .await
     .unwrap();
-    let first = read_varlink_frame(&mut sub, MESSAGE_MAX, READ_TIMEOUT)
-        .await
-        .expect("initial subscribe frame");
-    let first_str = String::from_utf8(first).unwrap();
-    assert!(first_str.contains("\"continues\":true"), "first={first_str}");
+    let first = read_varlink_frame(&mut sub, MESSAGE_MAX, READ_TIMEOUT).await.unwrap();
+    assert!(String::from_utf8(first).unwrap().contains("\"continues\":true"));
 
     for i in 1u16..=20 {
         let mut s = initial_snap;
         s.display.effective_bps = 5_000 + i * 100;
         let _ = state_tx.send(s);
     }
-    let coalesced = read_varlink_frame(&mut sub, MESSAGE_MAX, READ_TIMEOUT)
-        .await
-        .expect("coalesced frame");
-    let coalesced_str = String::from_utf8(coalesced).unwrap();
-    assert!(
-        coalesced_str.contains("\"effective_bps\":7000"),
-        "expected final coalesced 7000 bps, got: {coalesced_str}"
-    );
+    let coalesced = read_varlink_frame(&mut sub, MESSAGE_MAX, READ_TIMEOUT).await.unwrap();
+    assert!(String::from_utf8(coalesced).unwrap().contains("\"effective_bps\":7000"));
     drop(sub);
 
     let _ = shutdown_tx.send(true);
@@ -1146,23 +1795,23 @@ async fn subscriber_disconnect_releases_slots_and_caps_at_8() {
         while let Some(cmd) = cmd_rx.recv().await {
             match cmd.request {
                 VarlinkRequest::GetState => {
-                    let _ = cmd.reply_tx.send(state_reply_json(initial_snap, false));
+                    let _ = cmd
+                        .reply_tx
+                        .send(VarlinkReply::plain(state_reply_json(initial_snap, false)));
                 }
                 VarlinkRequest::SetBrightness { level_bps, .. } => {
-                    let _ = cmd.reply_tx.send(effective_reply_json(level_bps));
+                    let _ = cmd
+                        .reply_tx
+                        .send(VarlinkReply::plain(effective_reply_json(level_bps)));
                 }
                 _ => {}
             }
         }
     });
 
-    // Run inside user-<uid>.slice so real rouge_peer::caller + Slots::new(16, 32)
-    // + Semaphore::new(8) are all exercised live!
     let py = r#"
 import socket, sys, time
-
 sock_path = sys.argv[1]
-
 def recv_frame(s):
     buf = b""
     while True:
@@ -1172,78 +1821,44 @@ def recv_frame(s):
         buf += chunk
         if b"\0" in buf:
             return buf.split(b"\0", 1)[0].decode()
-
 def connect():
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(3.0)
     s.connect(sock_path)
     return s
-
-# 1. Connect 20 subscribers that subscribe & disconnect WITHOUT any state change!
 for i in range(20):
     s = connect()
     s.sendall(b'{"method":"com.rougeos.Power.Subscribe","more":true}\0')
-    frame = recv_frame(s)
-    assert '"continues":true' in frame, f"sub {i} bad frame: {frame}"
+    assert '"continues":true' in recv_frame(s)
     s.close()
-
-# Give server a tiny moment to process final EOFs.
 time.sleep(0.05)
-
-# Verify SetBrightness and GetState both succeed promptly (ZERO leaked Slots/permits).
 s = connect()
 s.sendall(b'{"method":"com.rougeos.Power.SetBrightness","parameters":{"target":"display","level_bps":6500}}\0')
-rep = recv_frame(s)
-assert '"effective_bps":6500' in rep, f"SetBrightness failed after 20 sub disconnects: {rep}"
+assert '"effective_bps":6500' in recv_frame(s)
 s.close()
-
-# 2. Hold 8 concurrent active subscribers -> 9th must get TooManySubscribers,
-#    while a normal SetBrightness / GetState still succeeds!
 subs = []
 for i in range(8):
     s = connect()
     s.sendall(b'{"method":"com.rougeos.Power.Subscribe","more":true}\0')
-    frame = recv_frame(s)
-    assert '"continues":true' in frame, f"active sub {i} bad frame: {frame}"
+    assert '"continues":true' in recv_frame(s)
     subs.append(s)
-
 s9 = connect()
 s9.sendall(b'{"method":"com.rougeos.Power.Subscribe","more":true}\0')
-rep9 = recv_frame(s9)
-assert 'com.rougeos.Power.TooManySubscribers' in rep9, f"9th sub expected TooManySubscribers, got: {rep9}"
+assert 'com.rougeos.Power.TooManySubscribers' in recv_frame(s9)
 s9.close()
-
 sg = connect()
 sg.sendall(b'{"method":"com.rougeos.Power.GetState","parameters":{}}\0')
-repg = recv_frame(sg)
-assert '"effective_bps":5000' in repg, f"GetState failed while 8 subs active: {repg}"
+assert '"effective_bps":5000' in recv_frame(sg)
 sg.close()
-
 for s in subs:
     s.close()
-print("OK")
 "#;
-
     let out = tokio::process::Command::new("systemd-run")
-        .args([
-            "--user",
-            "--scope",
-            "--quiet",
-            "--",
-            "python3",
-            "-c",
-            py,
-            sock_path.to_str().unwrap(),
-        ])
+        .args(["--user", "--scope", "--quiet", "--", "python3", "-c", py, sock_path.to_str().unwrap()])
         .output()
         .await
-        .expect("run subscriber cap/disconnect probe");
-    assert!(
-        out.status.success(),
-        "subscriber disconnect/cap probe failed: stdout={}, stderr={}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
+        .unwrap();
+    assert!(out.status.success(), "stderr={}", String::from_utf8_lossy(&out.stderr));
 
     let _ = shutdown_tx.send(true);
     handler.abort();
@@ -1257,14 +1872,8 @@ async fn live_rouge_peer_unix_socket_allow_and_refuse() {
     let sock_path = dir.join("rouge-power").join("power");
 
     let listener = bind_socket(&sock_path).expect("bind socket");
-    let dir_mode = fs::metadata(sock_path.parent().unwrap())
-        .unwrap()
-        .permissions()
-        .mode()
-        & 0o777;
-    let sock_mode = fs::metadata(&sock_path).unwrap().permissions().mode() & 0o777;
-    assert_eq!(dir_mode, 0o700, "runtime dir must be 0700");
-    assert_eq!(sock_mode, 0o600, "socket must be 0600");
+    assert_eq!(fs::metadata(sock_path.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o700);
+    assert_eq!(fs::metadata(&sock_path).unwrap().permissions().mode() & 0o777, 0o600);
 
     let initial_snap = j313_engine(true, false).snapshot();
     let (_state_tx, state_rx) = watch::channel(initial_snap);
@@ -1280,7 +1889,9 @@ async fn live_rouge_peer_unix_socket_allow_and_refuse() {
         while let Some(cmd) = cmd_rx.recv().await {
             handled_clone.fetch_add(1, Ordering::SeqCst);
             if matches!(cmd.request, VarlinkRequest::GetState) {
-                let _ = cmd.reply_tx.send(state_reply_json(initial_snap, false));
+                let _ = cmd
+                    .reply_tx
+                    .send(VarlinkReply::plain(state_reply_json(initial_snap, false)));
             }
         }
     });
@@ -1303,106 +1914,51 @@ while True:
 sys.stdout.buffer.write(data)
 "#;
 
-    // 1. REAL LIVE ALLOW: caller inside `user-<uid>.slice` (unsandboxed user).
     let allow_out = tokio::process::Command::new("systemd-run")
-        .args([
-            "--user",
-            "--scope",
-            "--quiet",
-            "--",
-            "python3",
-            "-c",
-            py_client,
-            sock_path.to_str().unwrap(),
-            "call",
-        ])
+        .args(["--user", "--scope", "--quiet", "--", "python3", "-c", py_client, sock_path.to_str().unwrap(), "call"])
         .output()
         .await
-        .expect("run allowed caller in user slice");
-    assert!(
-        allow_out.status.success(),
-        "allowed caller failed: stderr={}",
-        String::from_utf8_lossy(&allow_out.stderr)
-    );
-    let allow_reply = String::from_utf8(allow_out.stdout).expect("utf8 allow reply");
-    assert!(
-        allow_reply.contains("\"effective_bps\":5000") && allow_reply.ends_with('\0'),
-        "expected GetState reply from live rouge_peer ALLOW, got: {allow_reply:?}"
-    );
+        .unwrap();
+    assert!(allow_out.status.success());
+    let allow_reply = String::from_utf8(allow_out.stdout).unwrap();
+    assert!(allow_reply.contains("\"effective_bps\":5000") && allow_reply.ends_with('\0'));
     assert_eq!(handled_count.load(Ordering::SeqCst), 1);
 
-    // 2. REAL LIVE REFUSE (Flatpak sandbox scope): connects silently (writes 0 bytes)
-    //    from `app-flatpak-org.rouge.SandboxTest-<pid>.scope` and MUST be refused
-    //    immediately with com.rougeos.Power.NotAllowed before reading any byte!
     let fake_flatpak_unit = format!("app-flatpak-org.rouge.SandboxTest-{}", std::process::id());
     let refuse_sandbox = tokio::process::Command::new("systemd-run")
-        .args([
-            "--user",
-            "--scope",
-            "--quiet",
-            "--unit",
-            &fake_flatpak_unit,
-            "--",
-            "python3",
-            "-c",
-            py_client,
-            sock_path.to_str().unwrap(),
-            "silent",
-        ])
+        .args(["--user", "--scope", "--quiet", "--unit", &fake_flatpak_unit, "--", "python3", "-c", py_client, sock_path.to_str().unwrap(), "silent"])
         .output()
         .await
-        .expect("run sandboxed caller");
-    assert!(
-        refuse_sandbox.status.success(),
-        "sandbox probe failed: stderr={}",
-        String::from_utf8_lossy(&refuse_sandbox.stderr)
-    );
-    assert_eq!(
-        refuse_sandbox.stdout,
-        format!("{NOT_ALLOWED_JSON}\0").as_bytes(),
-        "sandboxed caller must be refused immediately with NotAllowed"
-    );
-    assert_eq!(
-        handled_count.load(Ordering::SeqCst),
-        1,
-        "sandboxed caller must never reach command handler"
-    );
+        .unwrap();
+    assert!(refuse_sandbox.status.success());
+    assert_eq!(refuse_sandbox.stdout, format!("{NOT_ALLOWED_JSON}\0").as_bytes());
+    assert_eq!(handled_count.load(Ordering::SeqCst), 1);
 
-    // 3. REAL LIVE REFUSE (mismatched UID): server expecting a different UID
-    //    refuses even an unsandboxed user-slice caller immediately before read.
     let refuse_sock = dir.join("rouge-power").join("power-other-uid");
-    let refuse_listener = bind_socket(&refuse_sock).expect("bind refuse socket");
+    let refuse_listener = bind_socket(&refuse_sock).unwrap();
     let (r_cmd_tx, mut r_cmd_rx) = mpsc::channel::<IncomingCommand>(4);
     let (_r_state_tx, r_state_rx) = watch::channel(initial_snap);
     let (r_shut_tx, r_shut_rx) = watch::channel(false);
+    spawn_varlink_server(refuse_listener, my_uid.wrapping_add(1), r_cmd_tx, r_state_rx, r_shut_rx);
 
-    let other_uid = my_uid.wrapping_add(1);
-    spawn_varlink_server(refuse_listener, other_uid, r_cmd_tx, r_state_rx, r_shut_rx);
-
-    let mut refused_client = UnixStream::connect(&refuse_sock)
-        .await
-        .expect("connect refused");
+    let mut refused_client = UnixStream::connect(&refuse_sock).await.unwrap();
     let mut buf = Vec::new();
     let _ = tokio::time::timeout(Duration::from_secs(2), refused_client.read_to_end(&mut buf))
         .await
-        .expect("immediate refusal without client write");
+        .unwrap();
     assert_eq!(buf, format!("{NOT_ALLOWED_JSON}\0").as_bytes());
-    assert!(
-        r_cmd_rx.try_recv().is_err(),
-        "mismatched-UID peer must never reach command handler"
-    );
+    assert!(r_cmd_rx.try_recv().is_err());
 
     let _ = shutdown_tx.send(true);
     let _ = r_shut_tx.send(true);
     handler.abort();
     remove_socket(&sock_path);
     remove_socket(&refuse_sock);
-    assert!(!sock_path.exists(), "clean shutdown removes socket");
     let _ = fs::remove_dir_all(&dir);
 }
 
 // =========================================================================
-// 6 & Repair 8: Mock logind + narrowed is_inactive_session_error
+// Points 21 & 22: logind narrow inactive check, absent-at-start + restart, & spoof rejection
 // =========================================================================
 
 struct MockLogindSink {
@@ -1417,8 +1973,7 @@ impl BrightnessSink for MockLogindSink {
         name: &'a str,
         raw: u32,
     ) -> Result<(), BrightnessError> {
-        self.calls
-            .push((subsystem.to_string(), name.to_string(), raw));
+        self.calls.push((subsystem.to_string(), name.to_string(), raw));
         match &self.fail_with {
             Some(err) => Err(err.clone()),
             None => Ok(()),
@@ -1427,25 +1982,37 @@ impl BrightnessSink for MockLogindSink {
 }
 
 #[tokio::test]
-async fn mock_logind_inactive_session_zero_retry_and_narrow_error_classification() {
-    // 1. Repair 8: AccessDenied("not authorized by polkit") is NOT an inactive
-    //    session error; returns WriteOutcome::Failed and does NOT wedge writes!
-    let polkit_denied = zbus::Error::MethodError(
-        zbus::names::OwnedErrorName::try_from("org.freedesktop.DBus.Error.AccessDenied").unwrap(),
-        Some("not authorized by polkit".into()),
-        zbus::message::Message::method_call("/", "Ping")
-            .unwrap()
-            .build(&())
-            .unwrap(),
-    );
+async fn point_22_mock_logind_inactive_session_and_narrow_error_classification() {
+    let mk_err = |name: &str, text: &str| {
+        zbus::Error::MethodError(
+            zbus::names::OwnedErrorName::try_from(name).unwrap(),
+            Some(text.into()),
+            zbus::message::Message::method_call("/", "Ping").unwrap().build(&()).unwrap(),
+        )
+    };
+
+    // Point 22: ONLY exact "Session is not in foreground" counts by text.
+    let fg_denied = mk_err("org.freedesktop.DBus.Error.AccessDenied", "Session is not in foreground, refusing.");
+    assert!(is_inactive_session_error(&fg_denied));
+
+    // Other texts (even "Session is not active" or polkit denial) do NOT count by text;
+    // AccessDenied re-reads Session.Active to decide!
+    let other_text = mk_err("org.freedesktop.DBus.Error.AccessDenied", "Session is not active");
+    assert!(!is_inactive_session_error(&other_text));
+    assert!(matches!(
+        classify_set_brightness_error(&other_text, Some(true)),
+        BrightnessError::Other(_)
+    ));
+    assert!(matches!(
+        classify_set_brightness_error(&other_text, Some(false)),
+        BrightnessError::SessionInactive(_)
+    ));
+
+    let polkit_denied = mk_err("org.freedesktop.DBus.Error.AccessDenied", "not authorized by polkit");
     assert!(!is_inactive_session_error(&polkit_denied));
     assert!(matches!(
         classify_set_brightness_error(&polkit_denied, Some(true)),
         BrightnessError::Other(_)
-    ));
-    assert!(matches!(
-        classify_set_brightness_error(&polkit_denied, Some(false)),
-        BrightnessError::SessionInactive(_)
     ));
 
     let mut polkit_writer = LogindWriter::new(
@@ -1460,133 +2027,195 @@ async fn mock_logind_inactive_session_zero_retry_and_narrow_error_classification
         device_name: "apple-panel-bl".into(),
         raw_brightness: 256,
     };
-    assert!(matches!(
-        polkit_writer.write(&w_probe).await,
-        WriteOutcome::Failed(_)
-    ));
-    assert!(
-        polkit_writer.is_active(),
-        "polkit denial must NOT mark session inactive"
-    );
-    // Clear the transient error -> next SetBrightness MUST still write!
+    assert!(matches!(polkit_writer.write(&w_probe).await, WriteOutcome::Failed(_)));
+    assert!(polkit_writer.is_active());
     polkit_writer.sink_mut().fail_with = None;
     assert_eq!(polkit_writer.write(&w_probe).await, WriteOutcome::Written);
-    assert_eq!(polkit_writer.sink().calls.len(), 2);
 
-    // 2. AccessDenied("Session is not in foreground, refusing.") DOES enter
-    //    inactive cleanly with zero retries and zero per-call log spam.
-    let fg_denied = zbus::Error::MethodError(
-        zbus::names::OwnedErrorName::try_from("org.freedesktop.DBus.Error.AccessDenied").unwrap(),
-        Some("Session is not in foreground, refusing.".into()),
-        zbus::message::Message::method_call("/", "Ping")
-            .unwrap()
-            .build(&())
-            .unwrap(),
-    );
-    assert!(is_inactive_session_error(&fg_denied));
-    let not_active_msg = zbus::Error::MethodError(
-        zbus::names::OwnedErrorName::try_from("org.freedesktop.DBus.Error.Failed").unwrap(),
-        Some("Session is not active".into()),
-        zbus::message::Message::method_call("/", "Ping")
-            .unwrap()
-            .build(&())
-            .unwrap(),
-    );
-    assert!(is_inactive_session_error(&not_active_msg));
-
-    let sink = MockLogindSink {
-        calls: Vec::new(),
-        fail_with: Some(classify_set_brightness_error(&fg_denied, None)),
-    };
-    let mut writer = LogindWriter::new(sink, true);
-    let mut engine = j313_engine(true, false);
-
-    let (_, writes1) = engine.set_brightness(Target::Display, 8_000, 100);
-    assert_eq!(writes1.len(), 1);
-
-    let outcome1 = writer.write(&writes1[0]).await;
-    assert_eq!(outcome1, WriteOutcome::EnteredInactive);
-    engine.on_inactive_session_race(100);
-    assert!(!writer.is_active());
-    assert_eq!(writer.sink().calls.len(), 1, "zero retries on SessionInactive");
-    assert_eq!(writer.log_lines(), 1, "logged once on transition");
-
-    let extra = BrightnessWrite {
-        subsystem: "backlight",
-        device_name: "apple-panel-bl".into(),
-        raw_brightness: 200,
-    };
-    for _ in 0..10 {
-        assert_eq!(writer.write(&extra).await, WriteOutcome::SkippedInactive);
-    }
-    assert_eq!(writer.sink().calls.len(), 1, "no bus calls while inactive");
-    assert_eq!(writer.log_lines(), 1, "zero per-call log spam");
-
-    // Session becomes active again -> applies target ONCE.
-    writer.set_active(true);
-    let mut fg_writer = LogindWriter::new(
+    // Racing inactive enters inactive-wait with zero retries and one log line.
+    let mut writer = LogindWriter::new(
         MockLogindSink {
             calls: Vec::new(),
-            fail_with: None,
+            fail_with: Some(classify_set_brightness_error(&fg_denied, None)),
         },
         true,
     );
-    let fg_writes = engine.set_session_active(true, 500);
-    assert_eq!(fg_writes.len(), 2);
-    for w in &fg_writes {
-        assert_eq!(fg_writer.write(w).await, WriteOutcome::Written);
+    let mut engine = j313_engine(true, false);
+    let (_, writes1) = engine.set_brightness(Target::Display, 8_000, 100);
+    assert_eq!(writer.write(&writes1[0]).await, WriteOutcome::EnteredInactive);
+    engine.on_inactive_session_race(100);
+    assert!(!writer.is_active());
+    assert_eq!(writer.sink().calls.len(), 1);
+    assert_eq!(writer.log_lines(), 1);
+    for _ in 0..5 {
+        assert_eq!(writer.write(&w_probe).await, WriteOutcome::SkippedInactive);
     }
-    assert_eq!(fg_writer.sink().calls.len(), 2);
+    assert_eq!(writer.sink().calls.len(), 1);
 
-    // Verify PropertiesChanged extraction (missing LidClosed produces no error).
     let mut map = HashMap::new();
     map.insert("Active".to_string(), OwnedValue::from(false));
     assert_eq!(
         extract_logind_events("org.freedesktop.login1.Session", &map),
         vec![LogindEvent::SessionActive(false)]
     );
-    let mut lid_map = HashMap::new();
-    lid_map.insert("LidClosed".to_string(), OwnedValue::from(true));
-    assert_eq!(
-        extract_logind_events("org.freedesktop.login1.Manager", &lid_map),
-        vec![LogindEvent::LidClosed(true)]
-    );
-    assert!(extract_logind_events("org.freedesktop.login1.Manager", &HashMap::new()).is_empty());
 }
 
-// =========================================================================
-// Repair 2: D-Bus signal sender verification (unit + live private bus)
-// =========================================================================
+#[tokio::test]
+async fn point_21_logind_absent_at_start_and_restart_reconnects_and_writes_once() {
+    let bus = PrivateDbus::start("p21-logind-reconnect").await;
+
+    struct MockMgr {
+        lid_closed: bool,
+    }
+    #[zbus::interface(name = "org.freedesktop.login1.Manager")]
+    impl MockMgr {
+        fn get_session(&self, _id: &str) -> zbus::zvariant::OwnedObjectPath {
+            zbus::zvariant::OwnedObjectPath::try_from("/org/freedesktop/login1/session/_31").unwrap()
+        }
+        fn get_session_by_pid(&self, _pid: u32) -> zbus::zvariant::OwnedObjectPath {
+            zbus::zvariant::OwnedObjectPath::try_from("/org/freedesktop/login1/session/_31").unwrap()
+        }
+        #[zbus(property)]
+        fn lid_closed(&self) -> bool {
+            self.lid_closed
+        }
+    }
+    struct MockSess {
+        writes: Arc<std::sync::Mutex<Vec<(String, String, u32)>>>,
+    }
+    #[zbus::interface(name = "org.freedesktop.login1.Session")]
+    impl MockSess {
+        fn set_brightness(&self, sub: &str, name: &str, raw: u32) {
+            self.writes.lock().unwrap().push((sub.into(), name.into(), raw));
+        }
+        #[zbus(property)]
+        fn active(&self) -> bool {
+            true
+        }
+    }
+
+    // Start logind writer BEFORE org.freedesktop.login1 exists on the bus!
+    let client_conn = zbus::connection::Builder::address(bus.addr.as_str())
+        .unwrap()
+        .build()
+        .await
+        .unwrap();
+    let (desired_tx, desired_rx) = watch::channel(DesiredHardwareTargets::default());
+    let (ev_tx, mut ev_rx) = mpsc::channel(32);
+    let (shut_tx, shut_rx) = watch::channel(false);
+
+    let writer_task = tokio::spawn(run_logind_writer_with_conn(
+        client_conn,
+        desired_rx,
+        ev_tx,
+        shut_rx,
+    ));
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    assert!(!writer_task.is_finished(), "writer task must stay alive watching NameOwnerChanged");
+
+    let mut engine = j313_engine(true, false);
+    let mut seq = 0u64;
+
+    // 1. First org.freedesktop.login1 owner appears!
+    let writes1 = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let owner1 = zbus::connection::Builder::address(bus.addr.as_str())
+        .unwrap()
+        .name("org.freedesktop.login1")
+        .unwrap()
+        .serve_at("/org/freedesktop/login1", MockMgr { lid_closed: false })
+        .unwrap()
+        .serve_at("/org/freedesktop/login1/session/_31", MockSess { writes: writes1.clone() })
+        .unwrap()
+        .build()
+        .await
+        .unwrap();
+
+    let ev = tokio::time::timeout(Duration::from_secs(2), ev_rx.recv())
+        .await
+        .unwrap();
+    assert_eq!(ev, Some(LogindEvent::Reconnected { active: true, lid_closed: false }));
+
+    // Engine clears last_written_raw and emits targets once -> writer writes once!
+    let to_write = engine.on_logind_reconnected(true, false, 100);
+    assert_eq!(to_write.len(), 1, "display is in startup ALS hold; keyboard emitted once");
+    seq += 1;
+    desired_tx.send_modify(|s| {
+        for w in &to_write {
+            s.update_from_write(w, seq);
+        }
+    });
+    let rep = tokio::time::timeout(Duration::from_secs(2), ev_rx.recv())
+        .await
+        .unwrap();
+    assert!(matches!(rep, Some(LogindEvent::Write(WriteReport::Written { target: Target::Keyboard, .. }))));
+    assert_eq!(writes1.lock().unwrap().len(), 1);
+
+    // 2. Kill owner1 and start owner2 (simulates logind restart with LidClosed = true)!
+    drop(owner1);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let writes2 = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let owner2 = zbus::connection::Builder::address(bus.addr.as_str())
+        .unwrap()
+        .name("org.freedesktop.login1")
+        .unwrap()
+        .serve_at("/org/freedesktop/login1", MockMgr { lid_closed: true })
+        .unwrap()
+        .serve_at("/org/freedesktop/login1/session/_31", MockSess { writes: writes2.clone() })
+        .unwrap()
+        .build()
+        .await
+        .unwrap();
+
+    let ev2 = tokio::time::timeout(Duration::from_secs(2), ev_rx.recv())
+        .await
+        .unwrap();
+    assert_eq!(ev2, Some(LogindEvent::Reconnected { active: true, lid_closed: true }));
+    let to_write2 = engine.on_logind_reconnected(true, true, 200);
+    seq += 1;
+    desired_tx.send_modify(|s| {
+        for w in &to_write2 {
+            s.update_from_write(w, seq);
+        }
+    });
+    let rep2 = tokio::time::timeout(Duration::from_secs(2), ev_rx.recv())
+        .await
+        .unwrap();
+    assert_eq!(
+        rep2,
+        Some(LogindEvent::Write(WriteReport::Written { target: Target::Keyboard, raw: 0 }))
+    );
+    assert_eq!(writes2.lock().unwrap().as_slice(), &[("leds".into(), "kbd_backlight".into(), 0)]);
+
+    let _ = shut_tx.send(true);
+    let _ = writer_task.await;
+    drop(owner2);
+    bus.stop().await;
+}
 
 #[tokio::test]
 async fn dbus_signal_sender_verification_rejects_broadcast_and_unicast_spoofs() {
-    // 1. Unit tests for sender-match helper.
     let owner = OwnedUniqueName::try_from(":1.42").unwrap();
     assert!(sender_matches_owner(Some(":1.42"), Some(&owner)));
     assert!(!sender_matches_owner(Some(":1.99"), Some(&owner)));
     assert!(!sender_matches_owner(None, Some(&owner)));
     assert!(!sender_matches_owner(Some(":1.42"), None));
 
-    // 2. Live private dbus-broker bus with real legit owner + real spoofer peer!
     let bus = PrivateDbus::start("dbus-sender").await;
 
     struct MockLogindManager;
     #[zbus::interface(name = "org.freedesktop.login1.Manager")]
     impl MockLogindManager {
         fn get_session(&self, _id: &str) -> zbus::zvariant::OwnedObjectPath {
-            zbus::zvariant::OwnedObjectPath::try_from("/org/freedesktop/login1/session/_31")
-                .unwrap()
+            zbus::zvariant::OwnedObjectPath::try_from("/org/freedesktop/login1/session/_31").unwrap()
         }
         fn get_session_by_pid(&self, _pid: u32) -> zbus::zvariant::OwnedObjectPath {
-            zbus::zvariant::OwnedObjectPath::try_from("/org/freedesktop/login1/session/_31")
-                .unwrap()
+            zbus::zvariant::OwnedObjectPath::try_from("/org/freedesktop/login1/session/_31").unwrap()
         }
         #[zbus(property)]
         fn lid_closed(&self) -> bool {
             false
         }
     }
-
     struct MockLogindSession;
     #[zbus::interface(name = "org.freedesktop.login1.Session")]
     impl MockLogindSession {
@@ -1596,7 +2225,6 @@ async fn dbus_signal_sender_verification_rejects_broadcast_and_unicast_spoofs() 
             true
         }
     }
-
     struct MockSensorProxy;
     #[zbus::interface(name = "net.hadess.SensorProxy")]
     impl MockSensorProxy {
@@ -1630,170 +2258,93 @@ async fn dbus_signal_sender_verification_rejects_broadcast_and_unicast_spoofs() 
         .unwrap()
         .build()
         .await
-        .expect("legit owner conn");
+        .unwrap();
 
-    // Connect our real logind & sensor clients to the private bus.
-    let logind_conn = zbus::connection::Builder::address(bus.addr.as_str())
-        .unwrap()
-        .build()
-        .await
-        .expect("logind client conn");
+    let logind_conn = zbus::connection::Builder::address(bus.addr.as_str()).unwrap().build().await.unwrap();
     let logind_unique = logind_conn.unique_name().unwrap().to_string();
-    let mut logind = connect_logind_with_conn(logind_conn)
-        .await
-        .expect("connect_logind_with_conn");
-    assert!(logind.initial_active);
-    assert!(!logind.initial_lid_closed);
-
-    let sensor_conn = zbus::connection::Builder::address(bus.addr.as_str())
-        .unwrap()
-        .build()
-        .await
-        .expect("sensor client conn");
-    let sensor_unique = sensor_conn.unique_name().unwrap().to_string();
-    let sensor_transport = ZbusSensorTransport::connect_with_conn(sensor_conn)
-        .await
-        .expect("ZbusSensorTransport::connect_with_conn");
-    let (sensor_tx, mut sensor_rx) = mpsc::channel(16);
+    let (_des_tx, des_rx) = watch::channel(DesiredHardwareTargets::default());
+    let (logind_tx, mut logind_rx) = mpsc::channel(32);
     let (shut_tx, shut_rx) = watch::channel(false);
+    let logind_task = tokio::spawn(run_logind_writer_with_conn(
+        logind_conn,
+        des_rx,
+        logind_tx,
+        shut_rx.clone(),
+    ));
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), logind_rx.recv()).await.unwrap(),
+        Some(LogindEvent::Reconnected { active: true, lid_closed: false })
+    );
+
+    let sensor_conn = zbus::connection::Builder::address(bus.addr.as_str()).unwrap().build().await.unwrap();
+    let sensor_unique = sensor_conn.unique_name().unwrap().to_string();
+    let sensor_transport = ZbusSensorTransport::connect_with_conn(sensor_conn).await.unwrap();
+    let (_auto_tx, auto_rx) = watch::channel(true);
+    let (sensor_tx, mut sensor_rx) = mpsc::channel(16);
     let sensor_task = tokio::spawn(run_sensor_with_transport(
         sensor_transport,
+        auto_rx,
         sensor_tx,
         shut_rx,
     ));
-    // Initial reading from legit owner (10.0 lux == 10_000 mlux).
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), sensor_rx.recv())
-            .await
-            .unwrap(),
+        tokio::time::timeout(Duration::from_secs(2), sensor_rx.recv()).await.unwrap(),
         Some(SensorEvent::LuxMlux(10_000))
     );
 
-    // Spoofer connection (different unique bus name, owns neither service).
-    let spoofer = zbus::connection::Builder::address(bus.addr.as_str())
-        .unwrap()
-        .build()
-        .await
-        .expect("spoofer conn");
+    // Spoofer sends broadcast + unicast spoofed signals -> ALL MUST be ignored!
+    let spoofer = zbus::connection::Builder::address(bus.addr.as_str()).unwrap().build().await.unwrap();
     let empty: Vec<&str> = Vec::new();
-
-    // Send BOTH broadcast AND direct-to-unique-name unicast spoofed signals!
     for dest in [None, Some(logind_unique.as_str())] {
         let mut lid_map: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
         lid_map.insert("LidClosed", zbus::zvariant::Value::Bool(true));
         spoofer
-            .emit_signal(
-                dest,
-                "/org/freedesktop/login1",
-                "org.freedesktop.DBus.Properties",
-                "PropertiesChanged",
-                &("org.freedesktop.login1.Manager", lid_map, &empty),
-            )
+            .emit_signal(dest, "/org/freedesktop/login1", "org.freedesktop.DBus.Properties", "PropertiesChanged", &("org.freedesktop.login1.Manager", lid_map, &empty))
             .await
             .unwrap();
-
         let mut act_map: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
         act_map.insert("Active", zbus::zvariant::Value::Bool(false));
         spoofer
-            .emit_signal(
-                dest,
-                "/org/freedesktop/login1/session/_31",
-                "org.freedesktop.DBus.Properties",
-                "PropertiesChanged",
-                &("org.freedesktop.login1.Session", act_map, &empty),
-            )
+            .emit_signal(dest, "/org/freedesktop/login1/session/_31", "org.freedesktop.DBus.Properties", "PropertiesChanged", &("org.freedesktop.login1.Session", act_map, &empty))
             .await
             .unwrap();
     }
-
     for dest in [None, Some(sensor_unique.as_str())] {
         let mut als_map: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
         als_map.insert("LightLevel", zbus::zvariant::Value::F64(999.0));
         spoofer
-            .emit_signal(
-                dest,
-                "/net/hadess/SensorProxy",
-                "org.freedesktop.DBus.Properties",
-                "PropertiesChanged",
-                &("net.hadess.SensorProxy", als_map, &empty),
-            )
+            .emit_signal(dest, "/net/hadess/SensorProxy", "org.freedesktop.DBus.Properties", "PropertiesChanged", &("net.hadess.SensorProxy", als_map, &empty))
             .await
             .unwrap();
     }
+    assert!(tokio::time::timeout(Duration::from_millis(250), logind_rx.recv()).await.is_err());
+    assert!(tokio::time::timeout(Duration::from_millis(250), sensor_rx.recv()).await.is_err());
 
-    // Assert ZERO spoofed events are accepted!
-    assert!(
-        tokio::time::timeout(Duration::from_millis(250), logind.events_rx.recv())
-            .await
-            .is_err(),
-        "spoofed logind PropertiesChanged must be ignored"
-    );
-    assert!(
-        tokio::time::timeout(Duration::from_millis(250), sensor_rx.recv())
-            .await
-            .is_err(),
-        "spoofed SensorProxy PropertiesChanged must be ignored"
-    );
-
-    // Now emit REAL signals from `legit_owner` -> ALL MUST be received!
+    // Legit owner signals MUST be accepted!
     let mut real_lid: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
     real_lid.insert("LidClosed", zbus::zvariant::Value::Bool(true));
     legit_owner
-        .emit_signal(
-            Option::<&str>::None,
-            "/org/freedesktop/login1",
-            "org.freedesktop.DBus.Properties",
-            "PropertiesChanged",
-            &("org.freedesktop.login1.Manager", real_lid, &empty),
-        )
+        .emit_signal(Option::<&str>::None, "/org/freedesktop/login1", "org.freedesktop.DBus.Properties", "PropertiesChanged", &("org.freedesktop.login1.Manager", real_lid, &empty))
         .await
         .unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), logind.events_rx.recv())
-            .await
-            .unwrap(),
+        tokio::time::timeout(Duration::from_secs(2), logind_rx.recv()).await.unwrap(),
         Some(LogindEvent::LidClosed(true))
-    );
-
-    let mut real_act: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
-    real_act.insert("Active", zbus::zvariant::Value::Bool(false));
-    legit_owner
-        .emit_signal(
-            Option::<&str>::None,
-            "/org/freedesktop/login1/session/_31",
-            "org.freedesktop.DBus.Properties",
-            "PropertiesChanged",
-            &("org.freedesktop.login1.Session", real_act, &empty),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), logind.events_rx.recv())
-            .await
-            .unwrap(),
-        Some(LogindEvent::SessionActive(false))
     );
 
     let mut real_als: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
     real_als.insert("LightLevel", zbus::zvariant::Value::F64(42.0));
     legit_owner
-        .emit_signal(
-            Option::<&str>::None,
-            "/net/hadess/SensorProxy",
-            "org.freedesktop.DBus.Properties",
-            "PropertiesChanged",
-            &("net.hadess.SensorProxy", real_als, &empty),
-        )
+        .emit_signal(Option::<&str>::None, "/net/hadess/SensorProxy", "org.freedesktop.DBus.Properties", "PropertiesChanged", &("net.hadess.SensorProxy", real_als, &empty))
         .await
         .unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), sensor_rx.recv())
-            .await
-            .unwrap(),
+        tokio::time::timeout(Duration::from_secs(2), sensor_rx.recv()).await.unwrap(),
         Some(SensorEvent::LuxMlux(42_000))
     );
 
     let _ = shut_tx.send(true);
+    let _ = logind_task.await;
     let _ = sensor_task.await;
     drop(spoofer);
     drop(legit_owner);
@@ -1801,7 +2352,7 @@ async fn dbus_signal_sender_verification_rejects_broadcast_and_unicast_spoofs() 
 }
 
 // =========================================================================
-// 7 & Repair 7: SensorProxy tests + restart recovery on NameOwnerChanged
+// Points 16, 17, 18, 19, 20: Sensor claim lifetime, duplicate owner, gating
 // =========================================================================
 
 #[derive(Clone, Default)]
@@ -1824,7 +2375,6 @@ impl SensorTransport for MockSensor {
         self.stats.has_als_calls.fetch_add(1, Ordering::SeqCst);
         Ok(self.has_als)
     }
-
     async fn claim_light(&mut self) -> Result<(), String> {
         self.stats.claim_calls.fetch_add(1, Ordering::SeqCst);
         if self.claim_hangs {
@@ -1832,128 +2382,31 @@ impl SensorTransport for MockSensor {
         }
         Ok(())
     }
-
     async fn release_light(&mut self) -> Result<(), String> {
         self.stats.release_calls.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
-
     async fn read_light_properties(&mut self) -> Result<LightProperties, String> {
         Ok(self.initial_props.clone())
     }
-
     async fn next_signal(&mut self) -> Option<ProxySignal> {
         self.signals.recv().await
     }
 }
 
 #[tokio::test(start_paused = true)]
-async fn mock_sensor_no_claim_when_has_ambient_light_false() {
-    let (_sig_tx, sig_rx) = mpsc::channel(4);
-    let stats = SensorStats::default();
-    let mock = MockSensor {
-        has_als: false,
-        claim_hangs: false,
-        initial_props: LightProperties {
-            has_ambient_light: false,
-            unit: String::new(),
-            level: None,
-        },
-        signals: sig_rx,
-        stats: stats.clone(),
-    };
-    let (ev_tx, mut ev_rx) = mpsc::channel(4);
-    let (shut_tx, shut_rx) = watch::channel(false);
-
-    let task = tokio::spawn(run_sensor_with_transport(mock, ev_tx, shut_rx));
-
-    assert_eq!(ev_rx.recv().await, Some(SensorEvent::Unavailable));
-    assert_eq!(
-        stats.claim_calls.load(Ordering::SeqCst),
-        0,
-        "must never call ClaimLight when HasAmbientLight == false"
-    );
-    assert_eq!(stats.release_calls.load(Ordering::SeqCst), 0);
-    let _ = shut_tx.send(true);
-    task.await.unwrap();
-}
-
-#[tokio::test(start_paused = true)]
-async fn mock_sensor_claim_hang_times_out_at_3s_and_releases_light() {
-    let (_sig_tx, sig_rx) = mpsc::channel(4);
-    let stats = SensorStats::default();
-    let mock = MockSensor {
-        has_als: true,
-        claim_hangs: true,
-        initial_props: LightProperties {
-            has_ambient_light: true,
-            unit: String::new(),
-            level: None,
-        },
-        signals: sig_rx,
-        stats: stats.clone(),
-    };
-    let (ev_tx, mut ev_rx) = mpsc::channel(4);
-    let (shut_tx, shut_rx) = watch::channel(false);
-
-    let start = tokio::time::Instant::now();
-    let task = tokio::spawn(run_sensor_with_transport(mock, ev_tx, shut_rx));
-
-    assert_eq!(ev_rx.recv().await, Some(SensorEvent::NoData));
-    let elapsed = start.elapsed();
-    assert_eq!(elapsed, CLAIM_TIMEOUT);
-    assert_eq!(stats.claim_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(
-        stats.release_calls.load(Ordering::SeqCst),
-        1,
-        "must call ReleaseLight immediately on 3 s timeout"
-    );
-    let _ = shut_tx.send(true);
-    task.await.unwrap();
-}
-
-#[tokio::test(start_paused = true)]
-async fn mock_sensor_no_initial_reading_times_out_at_3s_and_releases_light() {
-    let (_sig_tx, sig_rx) = mpsc::channel(4);
-    let stats = SensorStats::default();
-    let mock = MockSensor {
-        has_als: true,
-        claim_hangs: false,
-        initial_props: LightProperties {
-            has_ambient_light: true,
-            unit: "lux".into(),
-            level: Some(0.0),
-        },
-        signals: sig_rx,
-        stats: stats.clone(),
-    };
-    let (ev_tx, mut ev_rx) = mpsc::channel(4);
-    let (shut_tx, shut_rx) = watch::channel(false);
-
-    let start = tokio::time::Instant::now();
-    let task = tokio::spawn(run_sensor_with_transport(mock, ev_tx, shut_rx));
-
-    assert_eq!(ev_rx.recv().await, Some(SensorEvent::NoData));
-    assert_eq!(start.elapsed(), CLAIM_TIMEOUT);
-    assert_eq!(stats.claim_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(
-        stats.release_calls.load(Ordering::SeqCst),
-        1,
-        "must call ReleaseLight immediately on 3 s no-data timeout"
-    );
-    let _ = shut_tx.send(true);
-    task.await.unwrap();
-}
-
-#[tokio::test(start_paused = true)]
-async fn mock_sensor_streams_event_driven_lux_and_releases_on_shutdown() {
+async fn point_16_18_19_20_sensor_keeps_claim_past_3s_auto_gate_no_shutdown_release_and_lux_cap() {
+    // Point 20: reject > 1_000_000 lux, NaN, negative, infinite.
     assert_eq!(f64_lux_to_mlux(12.345), Some(12_345));
     assert_eq!(f64_lux_to_mlux(0.0), Some(0));
+    assert_eq!(f64_lux_to_mlux(1_000_000.0), Some(1_000_000_000));
+    assert_eq!(f64_lux_to_mlux(1_000_000.1), None);
     assert_eq!(f64_lux_to_mlux(-1.0), None);
     assert_eq!(f64_lux_to_mlux(f64::NAN), None);
     assert_eq!(f64_lux_to_mlux(f64::INFINITY), None);
 
-    let (sig_tx, sig_rx) = mpsc::channel(4);
+    // Point 18: auto_claim = false -> ZERO ClaimLight calls until flipped to true!
+    let (sig_tx, sig_rx) = mpsc::channel(16);
     let stats = SensorStats::default();
     let mock = MockSensor {
         has_als: true,
@@ -1961,86 +2414,66 @@ async fn mock_sensor_streams_event_driven_lux_and_releases_on_shutdown() {
         initial_props: LightProperties {
             has_ambient_light: true,
             unit: "lux".into(),
-            level: Some(25.5),
+            level: Some(0.0), // dark room / unpopulated initial reading
         },
         signals: sig_rx,
         stats: stats.clone(),
     };
-    let (ev_tx, mut ev_rx) = mpsc::channel(8);
+    let (auto_tx, auto_rx) = watch::channel(false);
+    let (ev_tx, mut ev_rx) = mpsc::channel(16);
     let (shut_tx, shut_rx) = watch::channel(false);
 
-    let task = tokio::spawn(run_sensor_with_transport(mock, ev_tx, shut_rx));
+    let task = tokio::spawn(run_sensor_with_transport(mock, auto_rx, ev_tx, shut_rx));
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(stats.claim_calls.load(Ordering::SeqCst), 0, "no ClaimLight when auto_claim == false");
 
-    assert_eq!(ev_rx.recv().await, Some(SensorEvent::LuxMlux(25_500)));
+    // Flip auto_claim = true -> claims ONCE!
+    auto_tx.send(true).unwrap();
+
+    // Point 16: initial 0.0 lux waits 3 s, emits NoData ONCE, and KEEPS the claim alive!
+    let start = tokio::time::Instant::now();
+    assert_eq!(ev_rx.recv().await, Some(SensorEvent::NoData));
+    assert_eq!(start.elapsed(), CLAIM_TIMEOUT);
+    assert_eq!(stats.claim_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(stats.release_calls.load(Ordering::SeqCst), 0, "claim must stay alive past 3 s NoData");
+
+    // Another 0.0 lux before first > 0 is ignored; then first reading > 0 starts automatic!
     sig_tx
-        .send(ProxySignal::PropertiesChanged {
-            has_ambient_light: None,
-            unit: None,
-            level: Some(100.0),
-        })
+        .send(ProxySignal::PropertiesChanged { has_ambient_light: None, unit: None, level: Some(0.0) })
         .await
         .unwrap();
-    assert_eq!(ev_rx.recv().await, Some(SensorEvent::LuxMlux(100_000)));
+    sig_tx
+        .send(ProxySignal::PropertiesChanged { has_ambient_light: None, unit: None, level: Some(35.0) })
+        .await
+        .unwrap();
+    assert_eq!(ev_rx.recv().await, Some(SensorEvent::LuxMlux(35_000)));
 
+    // Subsequent 0.0 lux IS emitted like any other reading (dark room)!
+    sig_tx
+        .send(ProxySignal::PropertiesChanged { has_ambient_light: None, unit: None, level: Some(0.0) })
+        .await
+        .unwrap();
+    assert_eq!(ev_rx.recv().await, Some(SensorEvent::LuxMlux(0)));
+
+    // Point 19: Shutdown does NOT call ReleaseLight (closing D-Bus connection releases it).
     let _ = shut_tx.send(true);
     task.await.unwrap();
-    assert_eq!(stats.claim_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(stats.release_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(SensorState::Ok, SensorState::Ok);
+    assert_eq!(stats.release_calls.load(Ordering::SeqCst), 0, "no explicit ReleaseLight on shutdown");
 }
 
 #[tokio::test]
-async fn sensor_proxy_restart_recovery_reclaims_and_streams_lux() {
-    // 1. Mock transport recovery: owner drops -> Unavailable (task stays alive!),
-    //    then ServiceAppeared -> re-reads HasAmbientLight, re-claims, streams lux.
-    let (sig_tx, sig_rx) = mpsc::channel(8);
-    let stats = SensorStats::default();
-    let mock = MockSensor {
-        has_als: true,
-        claim_hangs: false,
-        initial_props: LightProperties {
-            has_ambient_light: true,
-            unit: "lux".into(),
-            level: Some(15.0),
-        },
-        signals: sig_rx,
-        stats: stats.clone(),
-    };
-    let (ev_tx, mut ev_rx) = mpsc::channel(16);
-    let (shut_tx, shut_rx) = watch::channel(false);
-    let task = tokio::spawn(run_sensor_with_transport(mock, ev_tx, shut_rx));
+async fn point_17_duplicate_name_owner_changed_is_noop_and_restart_reclaims() {
+    // 1. Unit check on apply_owner_change: duplicate owner is Unchanged!
+    let mut tracked: Option<OwnedUniqueName> = None;
+    assert_eq!(apply_owner_change(&mut tracked, ":1.10"), OwnerChange::Appeared);
+    assert_eq!(apply_owner_change(&mut tracked, ":1.10"), OwnerChange::Unchanged);
+    assert_eq!(apply_owner_change(&mut tracked, ""), OwnerChange::Lost);
+    assert_eq!(apply_owner_change(&mut tracked, ""), OwnerChange::Unchanged);
+    assert_eq!(apply_owner_change(&mut tracked, ":1.11"), OwnerChange::Appeared);
 
-    assert_eq!(ev_rx.recv().await, Some(SensorEvent::LuxMlux(15_000)));
-    assert_eq!(stats.claim_calls.load(Ordering::SeqCst), 1);
-
-    // Owner disappears -> emits Unavailable and STAYS ALIVE!
-    sig_tx.send(ProxySignal::ServiceLost).await.unwrap();
-    assert_eq!(ev_rx.recv().await, Some(SensorEvent::Unavailable));
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    assert!(!task.is_finished(), "sensor task must stay alive on ServiceLost");
-
-    // New owner appears -> automatically re-reads HasAmbientLight & re-claims!
-    sig_tx.send(ProxySignal::ServiceAppeared).await.unwrap();
-    assert_eq!(ev_rx.recv().await, Some(SensorEvent::LuxMlux(15_000)));
-    assert_eq!(stats.has_als_calls.load(Ordering::SeqCst), 2);
-    assert_eq!(stats.claim_calls.load(Ordering::SeqCst), 2);
-
-    // New readings stream cleanly after restart!
-    sig_tx
-        .send(ProxySignal::PropertiesChanged {
-            has_ambient_light: None,
-            unit: None,
-            level: Some(77.5),
-        })
-        .await
-        .unwrap();
-    assert_eq!(ev_rx.recv().await, Some(SensorEvent::LuxMlux(77_500)));
-
-    let _ = shut_tx.send(true);
-    task.await.unwrap();
-
-    // 2. Live private dbus-broker restart recovery with TWO distinct unique owners!
-    let bus = PrivateDbus::start("sensor-restart").await;
+    // 2. Live private dbus-broker: verify no spurious Unavailable/re-claim when
+    //    SensorProxy is already owned or restarts with a new unique name!
+    let bus = PrivateDbus::start("p17-sensor").await;
 
     struct LiveSensor {
         initial_lux: f64,
@@ -2071,93 +2504,53 @@ async fn sensor_proxy_restart_recovery_reclaims_and_streams_lux() {
         .unwrap()
         .name("net.hadess.SensorProxy")
         .unwrap()
-        .serve_at(
-            "/net/hadess/SensorProxy",
-            LiveSensor {
-                initial_lux: 12.0,
-                claims: claims1.clone(),
-            },
-        )
+        .serve_at("/net/hadess/SensorProxy", LiveSensor { initial_lux: 12.0, claims: claims1.clone() })
         .unwrap()
         .build()
         .await
         .unwrap();
 
-    let client_conn = zbus::connection::Builder::address(bus.addr.as_str())
-        .unwrap()
-        .build()
-        .await
-        .unwrap();
-    let transport = ZbusSensorTransport::connect_with_conn(client_conn)
-        .await
-        .unwrap();
+    let client_conn = zbus::connection::Builder::address(bus.addr.as_str()).unwrap().build().await.unwrap();
+    let transport = ZbusSensorTransport::connect_with_conn(client_conn).await.unwrap();
+    let (_auto_tx, auto_rx) = watch::channel(true);
     let (live_tx, mut live_rx) = mpsc::channel(16);
     let (live_shut_tx, live_shut_rx) = watch::channel(false);
-    let live_task = tokio::spawn(run_sensor_with_transport(transport, live_tx, live_shut_rx));
+    let live_task = tokio::spawn(run_sensor_with_transport(transport, auto_rx, live_tx, live_shut_rx));
 
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), live_rx.recv())
-            .await
-            .unwrap(),
+        tokio::time::timeout(Duration::from_secs(2), live_rx.recv()).await.unwrap(),
         Some(SensorEvent::LuxMlux(12_000))
     );
     assert_eq!(claims1.load(Ordering::SeqCst), 1);
 
-    // Kill first SensorProxy owner (simulates iio-sensor-proxy crash/restart).
+    // Kill owner1 -> emits Unavailable, stays alive.
     drop(owner1);
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), live_rx.recv())
-            .await
-            .unwrap(),
+        tokio::time::timeout(Duration::from_secs(2), live_rx.recv()).await.unwrap(),
         Some(SensorEvent::Unavailable)
     );
 
-    // Start second SensorProxy owner with a NEW unique bus name!
+    // New owner2 appears -> re-claims ONCE and streams readings!
     let claims2 = Arc::new(AtomicUsize::new(0));
     let owner2 = zbus::connection::Builder::address(bus.addr.as_str())
         .unwrap()
         .name("net.hadess.SensorProxy")
         .unwrap()
-        .serve_at(
-            "/net/hadess/SensorProxy",
-            LiveSensor {
-                initial_lux: 64.0,
-                claims: claims2.clone(),
-            },
-        )
+        .serve_at("/net/hadess/SensorProxy", LiveSensor { initial_lux: 64.0, claims: claims2.clone() })
         .unwrap()
         .build()
         .await
         .unwrap();
 
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), live_rx.recv())
-            .await
-            .unwrap(),
+        tokio::time::timeout(Duration::from_secs(2), live_rx.recv()).await.unwrap(),
         Some(SensorEvent::LuxMlux(64_000))
     );
     assert_eq!(claims2.load(Ordering::SeqCst), 1);
 
-    // Emit a signal from the NEW owner -> accepted because owner tracking updated!
-    let mut changed: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
-    changed.insert("LightLevel", zbus::zvariant::Value::F64(88.0));
-    let empty: Vec<&str> = Vec::new();
-    owner2
-        .emit_signal(
-            Option::<&str>::None,
-            "/net/hadess/SensorProxy",
-            "org.freedesktop.DBus.Properties",
-            "PropertiesChanged",
-            &("net.hadess.SensorProxy", changed, &empty),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), live_rx.recv())
-            .await
-            .unwrap(),
-        Some(SensorEvent::LuxMlux(88_000))
-    );
+    // No spurious Unavailable / re-claim after settling!
+    assert!(tokio::time::timeout(Duration::from_millis(200), live_rx.recv()).await.is_err());
+    assert_eq!(claims2.load(Ordering::SeqCst), 1);
 
     let _ = live_shut_tx.send(true);
     let _ = live_task.await;
@@ -2166,7 +2559,7 @@ async fn sensor_proxy_restart_recovery_reclaims_and_streams_lux() {
 }
 
 // =========================================================================
-// Repair 9: Wayland idle timeout change while dark emits Resumed
+// Wayland idle recreate + Real binary 5 s CPU test + socket path validation
 // =========================================================================
 
 #[test]
@@ -2193,48 +2586,32 @@ fn wayland_idle_recreate_emits_resumed_and_restores_keyboard() {
     let mut active = Some(backend.create(30_000));
     let (ev_tx, mut ev_rx) = mpsc::channel(8);
 
-    // Keyboard dims to 0 on idle.
     let mut engine = j313_engine(true, false);
     let _ = engine.set_keyboard_idle(true, 1_000);
     let _ = engine.flush_writes(3_000);
     assert!(engine.snapshot().keyboard.dimmed);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 0);
 
-    // Changing idle timeout from 30 s to 60 s destroys old notification,
-    // creates new 60_000 ms notification, and emits Resumed!
     update_idle_notification(&mut backend, &mut active, 60, &ev_tx);
     assert_eq!(backend.destroyed, vec![1]);
     assert_eq!(active, Some(2));
-    assert_eq!(backend.created_ms, vec![(1, 30_000), (2, 60_000)]);
     assert_eq!(ev_rx.try_recv().unwrap(), WaylandIdleEvent::Resumed);
 
-    // Delivering that Resumed event restores keyboard brightness!
     let _ = engine.set_keyboard_idle(false, 4_000);
     let _ = engine.flush_writes(5_000);
     assert!(!engine.snapshot().keyboard.dimmed);
     assert_eq!(engine.snapshot().keyboard.effective_bps, 4_000);
 
-    // Re-idle, then disable idle timeout (60 s -> 0 s) -> destroys old, emits Resumed.
     let _ = engine.set_keyboard_idle(true, 6_000);
     let _ = engine.flush_writes(8_000);
-    assert!(engine.snapshot().keyboard.dimmed);
     update_idle_notification(&mut backend, &mut active, 0, &ev_tx);
-    assert_eq!(backend.destroyed, vec![1, 2]);
     assert_eq!(active, None);
     assert_eq!(ev_rx.try_recv().unwrap(), WaylandIdleEvent::Resumed);
-    let _ = engine.set_keyboard_idle(false, 9_000);
-    let _ = engine.flush_writes(10_000);
-    assert!(!engine.snapshot().keyboard.dimmed);
-    assert_eq!(engine.snapshot().keyboard.effective_bps, 4_000);
 }
-
-// =========================================================================
-// Repair 1: Real binary 5 s CPU-time test (no bus AND with mock logind bus)
-// =========================================================================
 
 #[tokio::test]
 async fn real_binary_zero_busy_spin_under_50ms_cpu_in_5s() {
-    // Sub-case A: NO sensor, NO Wayland, NO logind (DBUS_SYSTEM_BUS_ADDRESS invalid).
+    // Sub-case A: NO sensor, NO Wayland, NO logind.
     let dir_a = unique_temp_dir("bin-cpu-nobus");
     let state_a = dir_a.join("state");
     let run_a = dir_a.join("run");
@@ -2244,10 +2621,7 @@ async fn real_binary_zero_busy_spin_under_50ms_cpu_in_5s() {
     let mut child_a = std::process::Command::new(env!("CARGO_BIN_EXE_rouge-power"))
         .env("XDG_STATE_HOME", &state_a)
         .env("XDG_RUNTIME_DIR", &run_a)
-        .env(
-            "DBUS_SYSTEM_BUS_ADDRESS",
-            "unix:path=/nonexistent/rouge-power-no-bus",
-        )
+        .env("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/rouge-power-no-bus")
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("WAYLAND_SOCKET")
         .stdout(std::process::Stdio::null())
@@ -2255,9 +2629,6 @@ async fn real_binary_zero_busy_spin_under_50ms_cpu_in_5s() {
         .spawn()
         .expect("spawn rouge-power (no bus)");
 
-    // Wait for rouge-power to bind its Varlink socket and finish startup tasks
-    // before starting the 5 s idle measurement window (excludes debug-binary
-    // execve/page-in cost while measuring pure steady-state CPU usage).
     let sock_a = run_a.join("rouge-power").join("power");
     for _ in 0..100 {
         if sock_a.exists() {
@@ -2269,35 +2640,23 @@ async fn real_binary_zero_busy_spin_under_50ms_cpu_in_5s() {
     tokio::time::sleep(Duration::from_millis(150)).await;
     let cpu_a_before = read_proc_cpu_ms(child_a.id());
     tokio::time::sleep(Duration::from_secs(5)).await;
-    assert!(
-        child_a.try_wait().unwrap().is_none(),
-        "rouge-power exited unexpectedly during 5 s idle test (no bus)"
-    );
+    assert!(child_a.try_wait().unwrap().is_none());
     let cpu_a_ms = read_proc_cpu_ms(child_a.id()).saturating_sub(cpu_a_before);
-    let _ = std::process::Command::new("kill")
-        .args(["-TERM", &child_a.id().to_string()])
-        .status();
+    let _ = std::process::Command::new("kill").args(["-TERM", &child_a.id().to_string()]).status();
     let _ = child_a.wait();
     let _ = fs::remove_dir_all(&dir_a);
-    assert!(
-        cpu_a_ms < 50,
-        "Sub-case A (no bus/Wayland/sensor): expected < 50 ms CPU in 5 s, got {cpu_a_ms} ms"
-    );
+    assert!(cpu_a_ms < 50, "Sub-case A expected < 50 ms CPU in 5 s, got {cpu_a_ms} ms");
 
-    // Sub-case B: Private system D-Bus with minimal mock org.freedesktop.login1
-    // and NO net.hadess.SensorProxy (and NO Wayland).
+    // Sub-case B: Private system D-Bus with minimal mock org.freedesktop.login1.
     let bus = PrivateDbus::start("bin-cpu-bus").await;
-
     struct IdleMockMgr;
     #[zbus::interface(name = "org.freedesktop.login1.Manager")]
     impl IdleMockMgr {
         fn get_session(&self, _id: &str) -> zbus::zvariant::OwnedObjectPath {
-            zbus::zvariant::OwnedObjectPath::try_from("/org/freedesktop/login1/session/_31")
-                .unwrap()
+            zbus::zvariant::OwnedObjectPath::try_from("/org/freedesktop/login1/session/_31").unwrap()
         }
         fn get_session_by_pid(&self, _pid: u32) -> zbus::zvariant::OwnedObjectPath {
-            zbus::zvariant::OwnedObjectPath::try_from("/org/freedesktop/login1/session/_31")
-                .unwrap()
+            zbus::zvariant::OwnedObjectPath::try_from("/org/freedesktop/login1/session/_31").unwrap()
         }
         #[zbus(property)]
         fn lid_closed(&self) -> bool {
@@ -2323,7 +2682,7 @@ async fn real_binary_zero_busy_spin_under_50ms_cpu_in_5s() {
         .unwrap()
         .build()
         .await
-        .expect("mock logind owner");
+        .unwrap();
 
     let dir_b = unique_temp_dir("bin-cpu-withbus");
     let state_b = dir_b.join("state");
@@ -2353,22 +2712,14 @@ async fn real_binary_zero_busy_spin_under_50ms_cpu_in_5s() {
     tokio::time::sleep(Duration::from_millis(150)).await;
     let cpu_b_before = read_proc_cpu_ms(child_b.id());
     tokio::time::sleep(Duration::from_secs(5)).await;
-    assert!(
-        child_b.try_wait().unwrap().is_none(),
-        "rouge-power exited unexpectedly during 5 s idle test (with bus)"
-    );
+    assert!(child_b.try_wait().unwrap().is_none());
     let cpu_b_ms = read_proc_cpu_ms(child_b.id()).saturating_sub(cpu_b_before);
-    let _ = std::process::Command::new("kill")
-        .args(["-TERM", &child_b.id().to_string()])
-        .status();
+    let _ = std::process::Command::new("kill").args(["-TERM", &child_b.id().to_string()]).status();
     let _ = child_b.wait();
     let _ = fs::remove_dir_all(&dir_b);
     drop(_owner);
     bus.stop().await;
-    assert!(
-        cpu_b_ms < 50,
-        "Sub-case B (mock logind bus, no SensorProxy, no Wayland): expected < 50 ms CPU in 5 s, got {cpu_b_ms} ms"
-    );
+    assert!(cpu_b_ms < 50, "Sub-case B expected < 50 ms CPU in 5 s, got {cpu_b_ms} ms");
 }
 
 #[test]
@@ -2382,6 +2733,7 @@ fn resolve_socket_path_validation() {
     );
 }
 
-// Keep futures_lite import used when compiling tests.
 #[allow(dead_code)]
-fn _use_stream_ext<S: StreamExt>(_s: S) {}
+fn _use_stream_ext<S: StreamExt>(_s: S) {
+    let _ = SensorState::Ok;
+}

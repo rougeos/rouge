@@ -9,6 +9,7 @@ pub mod logind;
 pub mod policy;
 pub mod profiles;
 pub mod sensor;
+pub mod service;
 pub mod state;
 pub mod sysfs;
 pub mod varlink;
