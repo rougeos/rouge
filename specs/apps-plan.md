@@ -14,6 +14,8 @@ T997 checks the existing previews and open work against Kit’s new style checks
 
 T1018 follows the next Kit changes through the existing screens. Check scrolling around long text, Back and Forward commands, window sizing and how Files shows variable copy speeds.
 
+T1180 checks existing windows and design previews against the new Kit window rules. Start with Quick Look, its shadow and how Escape reaches it in a file dialog.
+
 In T1134 keep looking for an unreadable folder while letting the window rest between changes. T1086 found that repeating the same error every two seconds kept Files from releasing idle memory.
 
 With Kit in T1132, check the published Apps decisions against the index. Keep refinements such as the limits on who sees account totals linked in both directions.
