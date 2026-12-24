@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:52Z
+updated: 2026-12-24T07:59Z
 blocked: Waiting for OS T516 and the next Kit tree containing the service group. T1319 is already in the next tree. The rest still need matching revision and Linux checks.
 parent: T118
 ---
@@ -32,3 +32,4 @@ Account for the changed spelling of grouped updates, the two independent additio
 - 2026-12-24T07:50Z checked: Verify exact patch order, dependencies and the combined app code against the signed work. Record any integration corrections and hand the order to Kit.
 - 2026-12-24T07:50Z blocked: Waiting for OS T516 and the next Kit tree containing the service group. T1319 is already in the next tree. The rest still need matching revision and Linux checks.
 - 2026-12-24T07:52Z Built the expected application tree in separate indexes from 6dd6c9db3 and the newer Kit tree at 3bfe25a2a. Both produced 3c8c6610e, including the two Settings changes in the opposite order to the first trial. The Settings package and lock match in both.
+- 2026-12-24T07:59Z The shared run record now shows success for the targeted T516 repeat 51534495517. Awaiting the OS review and merge before comparing the joint service tree. The public spelling and Files startup change will need to be included in the comparison if they join this group.
