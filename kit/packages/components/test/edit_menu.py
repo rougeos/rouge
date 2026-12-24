@@ -20,21 +20,22 @@ rows, as the person sees them.
 - `windows` (Linux): with two windows open, of the same ids, Edit's items are those of the field in its
   own window, and an edit goes to that field and never to the other window's.
 
-On Linux in the shard's session, twice: menus drawn in the window (`edit-menu.window.…`) and in
-surfaces of their own (`edit-menu.surface.…`). On macOS (`edit-menu.mac.…`) with input posted through
+On Linux twice: on sway, menus drawn in the window (`edit-menu.window.…`), and on our compositor, in
+surfaces of their own (`edit-menu.surface.…`; UNJUDGED without its binary, except where the run must
+have one, painter.py). On macOS (`edit-menu.mac.…`) with input posted through
 the system, menus drawn in the window: UNJUDGED where the session takes none.
 
     python3 packages/components/test/edit_menu.py   # after building test/app/editMenu.tsx
 
 Exit status: the number of failures; on macOS 1 with a failure, 2 when a check could not be judged,
 else 0."""
-import os, sys, time
+import os, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from kitapp import App, find, send_input, window_rect  # noqa: E402
+from kitapp import App, find  # noqa: E402
 from reading import focused, out  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "editMenu.mjs")
@@ -61,7 +62,7 @@ class OneOf:
         self.app.inspect.idle(timeout, surface=self.id)
 
 
-class LinuxHand:
+class SwayHand:
     """The session's own keyboard and pointer, at the points of the window at `corner`."""
 
     def __init__(self, corner):
@@ -82,12 +83,59 @@ class LinuxHand:
         self.driving.typed(text)
 
     def escape(self):
-        # Of the session's one keyboard: with a new one (wtype), sway takes the keyboard from an open
-        # popup and gives it back, and the key is lost between.
-        send_input("key 1 down\nkey 1 up\n")
+        self.driving.key("Escape")
 
     def copy_key(self):
         self.driving.key("ctrl+c")
+
+
+class OursHand:
+    """Our compositor's test input, at the points of the window at `corner`."""
+    # Evdev's codes.
+    KEYS = {"a": 30, "b": 48, "c": 46, "e": 18, "f": 33, "h": 35, "n": 49, "o": 24, "r": 19, "t": 20, "u": 22, "w": 17, "x": 45}
+    ESCAPE, CTRL, LOGO, RIGHT = 1, 29, 125, 0x111
+
+    def __init__(self, ask, corner):
+        self.ask, self.corner = ask, corner
+
+    def at(self, x, y):
+        return {"x": self.corner["x"] + x, "y": self.corner["y"] + y}
+
+    def over(self, x, y):
+        self.ask({"cmd": "test_motion", **self.at(x, y)})
+
+    def press(self, x, y):
+        self.ask({"cmd": "test_click", **self.at(x, y)})
+
+    def secondary(self, x, y):
+        for state in ("press", "release"):
+            self.ask({"cmd": "test_button", "button": self.RIGHT, "state": state, **self.at(x, y)})
+
+    def key(self, code, *held):
+        for k in held:
+            self.ask({"cmd": "test_key", "code": k, "state": "press"})
+        self.ask({"cmd": "test_key", "code": code})
+        for k in reversed(held):
+            self.ask({"cmd": "test_key", "code": k, "state": "release"})
+
+    def type(self, text):
+        for c in text:
+            self.key(self.KEYS[c])
+
+    def escape(self):
+        self.key(self.ESCAPE)
+
+    def copy_key(self):
+        self.key(self.KEYS["c"], self.CTRL)
+
+    def move_to(self, x, y):
+        """Moves the window by a drag anywhere in it, with Control and the logo key held."""
+        for k in (self.CTRL, self.LOGO):
+            self.ask({"cmd": "test_key", "code": k, "state": "press"})
+        here = self.at(100, 100)
+        self.ask({"cmd": "test_drag", **here, "to_x": x + 100, "to_y": y + 100})
+        for k in (self.LOGO, self.CTRL):
+            self.ask({"cmd": "test_key", "code": k, "state": "release"})
 
 
 class MacHand:
@@ -331,17 +379,10 @@ def steps(p, judge):
     judge("long", got, [True, 0, True, end, 0, True, end])
 
 
-def windows(app):
+def windows(app, side):
     """What `windows` sees, and what it must."""
-    from several_windows import Sway
-    side, names = Sway(), ("Window a", "Window b")
-    end = time.time() + 10
-    while not all(name in side.windows(app) for name in names):
-        if time.time() > end:
-            raise Stuck(f"windows: {sorted(side.found(app))}")
-        time.sleep(0.05)
-    places = side.windows(app)
-    a, b = (Person(OneOf(app, name[-1]), LinuxHand(places[name])) for name in names)
+    names = ("Window a", "Window b")
+    a, b = (Person(OneOf(app, name[-1]), hand) for name, hand in zip(names, side.apart(app, names)))
     texts = lambda want: a.until(lambda: [a.text("first"), b.text("first")], want)
 
     b.focus("first")
@@ -362,30 +403,86 @@ def windows(app):
     return got, [["one", "two"], "undo paste selectAll", ["one", "twoone"], "undo cut copy paste selectAll", ["", "twoone"], ["first"], ["first"]]
 
 
+class Place:
+    """Where the app runs on Linux: the display server, and a hand on it."""
+
+    def __init__(self, side, path, surfaces, hand):
+        self.side, self.path, self.hand = side, path, hand
+        self.env = {**side.env, "KIT_OVERLAY_SURFACES": surfaces}
+
+    def all(self, app, count):
+        """The app's windows by title, once there are `count`."""
+        end = time.time() + 10
+        while len(found := self.side.windows(app)) < count:
+            if time.time() > end:
+                raise Stuck(f"{count} windows: {sorted(found)}")
+            time.sleep(0.05)
+        return found
+
+    def one(self, app):
+        """A hand on the app's one window."""
+        return self.hand(next(iter(self.all(app, 1).values())))
+
+    def apart(self, app, names):
+        """A hand on each window, with none over another: sway's are put apart as they are found."""
+        if self.side.name == "ours":
+            # The one in front first, or it would be in the way of the other.
+            for name, x in zip(reversed(names), (560, 10)):
+                before = self.all(app, len(names))[name]
+                self.hand(before).move_to(x, 60)
+                end = time.time() + 3
+                while self.all(app, len(names))[name]["x"] == before["x"] and time.time() < end:
+                    time.sleep(0.02)
+        found = self.all(app, len(names))
+        return [self.hand(found[name]) for name in names]
+
+
+def judged(place):
+    """Every check in one place."""
+    from checks import check
+
+    def started(size, env):
+        app = App(bundle=BUNDLE, size=size, cwd=KIT, env={**place.env, **env})
+        app.wait_first_frame(30)
+        app.wait_sockets()
+        return app
+
+    app = started(SIZE, {})
+    try:
+        app.inspect.idle(5)
+        ask(Person(app, place.one(app)), lambda name, ok, seen: check(f"edit-menu.{place.path}.{name}", ok, seen))
+    finally:
+        app.stop()
+    app = started(None, {"EDIT_MENU_WINDOWS": "a,b"})
+    try:
+        got, want = windows(app, place)
+        check(f"edit-menu.{place.path}.windows", got == want, {"got": got, "want": want} if got != want else got)
+    except Stuck as e:
+        check(f"edit-menu.{place.path}.windows", False, {"stopped": str(e)})
+    finally:
+        app.stop()
+
+
 def linux():
     from checks import check, failures
+    from compositor import COMPOSITOR, ask as request
+    from several_windows import Ours, Sway
     if not os.path.exists(BUNDLE):
         check("edit-menu.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
-    for path, surfaces in (("window", "0"), ("surface", "1")):
-        app = App(bundle=BUNDLE, size=SIZE, cwd=KIT, env={"KIT_OVERLAY_SURFACES": surfaces})
-        try:
-            app.wait_first_frame(30)
-            app.wait_sockets()
-            app.inspect.idle(5)
-            ask(Person(app, LinuxHand(window_rect(app.p.pid))), lambda name, ok, seen: check(f"edit-menu.{path}.{name}", ok, seen))
-        finally:
-            app.stop()
-        app = App(bundle=BUNDLE, size=None, cwd=KIT, env={"KIT_OVERLAY_SURFACES": surfaces, "EDIT_MENU_WINDOWS": "a,b"})
-        try:
-            app.wait_first_frame(30)
-            app.wait_sockets()
-            got, want = windows(app)
-            check(f"edit-menu.{path}.windows", got == want, {"got": got, "want": want} if got != want else got)
-        except Stuck as e:
-            check(f"edit-menu.{path}.windows", False, {"stopped": str(e)})
-        finally:
-            app.stop()
+    judged(Place(Sway(), "window", "0", SwayHand))
+    if os.access(COMPOSITOR, os.X_OK):
+        os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="em-", dir=os.path.join(KIT, "build")) as work:
+            side = Ours(work)
+            try:
+                judged(Place(side, "surface", "1", lambda corner: OursHand(lambda req: request(side.ctl, req), corner)))
+            finally:
+                side.end()
+    elif os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
+        check("edit-menu.surface", False, {"error": "no compositor, and this run must have one"})
+    else:
+        print("UNJUDGED edit-menu.surface: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
     return len(failures)
 
 
