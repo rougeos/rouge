@@ -224,8 +224,9 @@ def new_layout(seen):
     after = seen["pids"] = [before, sh(pid)[1]]
     c["as another process"] = "0" not in after and after[0] != after[1]
     c["a restart of a killed service changes no mount"] = mounts("u2") == m
-    # A repair cut short: ~/user not bound.
-    rc, seen["unbind"] = sh("umount /home/u2/user")
+    # A repair cut short: ~/user not bound. (Lazily: the service holds the
+    # directory open, to watch the folder's space.)
+    rc, seen["unbind"] = sh("umount -l /home/u2/user")
     c["~/user was unbound"] = rc == 0 and "/user" not in mounts("u2")
     r = signin("u2")
     c["~/user is bound again"] = r.get("already") is True and mounts("u2") == m
