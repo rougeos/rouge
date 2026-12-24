@@ -417,12 +417,13 @@ class Others:
 # ---------------------------------------------------------------------------------------------
 # The headless session (tests/lib/session.sh): the window's place, the pointer, screenshots
 
-def window_rect(pid):
+def window_rect(pid, title=None):
+    """Where the app's window is; with several, the one of that title."""
     tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout)
     stack = [tree]
     while stack:
         n = stack.pop()
-        if n.get("pid") == pid:
+        if n.get("pid") == pid and title in (None, n.get("name")):
             return n["rect"]
         stack += n.get("nodes", []) + n.get("floating_nodes", [])
     return None

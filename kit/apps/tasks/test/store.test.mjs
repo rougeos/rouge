@@ -2,7 +2,7 @@
 // and the time format.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, writeFileSync, renameSync, unlinkSync, rmSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync, renameSync, unlinkSync, rmSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -200,6 +200,30 @@ test("the watch follows tools/task, a rename, a delete, and never shows a file w
   } finally {
     w?.stop();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a folder removed and made again is followed, the re-scan being a minute away", async () => {
+  const top = mkdtempSync(join(tmpdir(), "tasks-again-"));
+  const dir = join(top, "tasks");
+  const file = (id) => writeFileSync(join(dir, `${id}-x.md`), `---\nid: ${id}\ntitle: ${id}\nstatus: queued\narea: kit\ncreated: 2026-12-23\nupdated: 2026-12-23T10:00Z\n---\n`);
+  const shown = () => rows(db, dir).map((r) => r.file).join();
+  const db = fresh();
+  mkdirSync(dir);
+  file("T001");
+  const w = new FolderWatch(db, dir).loadSync().start();
+  try {
+    assert.equal(shown(), "T001-x.md");
+    rmSync(dir, { recursive: true });
+    assert.ok(await until(() => shown() === ""), "the folder removed");
+    mkdirSync(dir);
+    file("T002");
+    assert.ok(await until(() => shown() === "T002-x.md"), "a folder in its place");
+    file("T003");
+    assert.ok(await until(() => shown().includes("T003-x.md")), "a file made in it");
+  } finally {
+    w.stop();
+    rmSync(top, { recursive: true, force: true });
   }
 });
 

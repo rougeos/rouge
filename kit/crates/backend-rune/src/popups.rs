@@ -970,6 +970,11 @@ pub(crate) fn has_popups(at: Slot) -> bool {
     enabled() && of(at).state.try_borrow().is_ok_and(|s| s.host.as_ref().is_some_and(|h| h.has_live_popups()))
 }
 
+/// Whether a popup of any of the app's windows and surfaces is open.
+pub(crate) fn any_open() -> bool {
+    ALL.with(|all| all.borrow().keys().copied().collect::<Vec<_>>()).into_iter().any(has_popups)
+}
+
 /// The window, or a shell surface, gained or lost the keyboard.
 pub(crate) fn parent_focus(at: Slot, focused: bool) {
     if tracing() {

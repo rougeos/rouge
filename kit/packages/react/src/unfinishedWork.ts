@@ -47,6 +47,9 @@ export function setUnfinishedWork(work: UnfinishedWork | undefined): boolean {
   return true;
 }
 
+/** Whether the app has said that it has work under way. */
+export const isWorkUnderWay = (): boolean => kept().work !== undefined;
+
 /** Ends the app now, without a question. `onClosing` runs with `quit`. */
 export function quit(): void {
   send({ op: "quit" });

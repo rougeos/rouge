@@ -62,6 +62,7 @@ mod platform;
 mod present;
 mod pointer;
 mod range;
+mod rest;
 mod scroll_bar;
 mod scroll_fade;
 mod edge_fade;
@@ -795,6 +796,10 @@ impl Backend for RuneBackend {
             }
             Request::ActivationToken { req } => {
                 launches::give_token(req);
+                json!(true)
+            }
+            Request::Rest { req } => {
+                rest::ask(req)?;
                 json!(true)
             }
             Request::Launch { launch } => {

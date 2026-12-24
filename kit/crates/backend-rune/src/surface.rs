@@ -189,6 +189,7 @@ impl SurfaceHost for RuneSurface {
             Layer::Popup => &self.popup,
         };
         target.set_premultiplied(frame.alpha == Alpha::Premultiplied);
+        crate::rest::moved();
         let t0 = std::time::Instant::now();
         let id = {
             let mut st = self.state.lock().unwrap();
