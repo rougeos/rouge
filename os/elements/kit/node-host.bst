@@ -116,7 +116,9 @@ config:
       echo "processors=$(nproc)"; echo "jobs=%{kit-jobs}"
       echo "features=--no-default-features --features hunspell (rune-hunspell, T042)"
       echo "kit's release profile:"; while IFS= read -r l; do case "$l" in '[profile.release'*) p=1 ;; '') p= ;; esac; [ -n "${p:-}" ] && echo "$l"; done < Cargo.toml
-    } | tee ../kit-build-settings.txt
+    }
+    # What the compile took (T257) is printed in the log and never installed:
+    # its seconds and processors differ from one build to the next (T264).
     bash ../os-files/build-measured ../kit-build-memory.txt \
       cargo build --release --frozen --offline -p kit-node-host --no-default-features --features hunspell --jobs "%{kit-jobs}"
 
@@ -154,9 +156,6 @@ config:
     done < SHA256SUMS
     [ "$n" -eq 4 ] || { echo "autocorrect: $n lists in SHA256SUMS, 4 expected"; exit 1; }
     install -Dm644 NOTICE "%{install-root}%{licensedir}/data/autocorrect/NOTICE"
-  # How it was built and what it took (the measurement, T257).
-  - install -Dm644 kit-build-settings.txt "%{install-root}%{datadir}/rouge-kit/build/settings.txt"
-  - install -Dm644 kit-build-memory.txt "%{install-root}%{datadir}/rouge-kit/build/memory.txt"
   # Licences. Vendoring follows the lock file, which also holds crates this
   # build does not compile, so the check is on the crates COMPILED: cargo
   # tree for this build's package, features and platform. Each one's licence
