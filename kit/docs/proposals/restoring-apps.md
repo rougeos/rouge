@@ -85,10 +85,11 @@ These come from the base system's coordinator, by reading, and go into the image
 - **When nobody told it,** an app that went in the 5 s before the compositor was itself asked to stop counts as
   open, unless the compositor saw the person close it. One that the person quit in those 5 s comes back once.
 - **Taken back:** the login service says so before anything was stopped, and the record goes on. After a sign-out's
-  word there is no way back. If the compositor is still there 10 s later, it goes on recording, and sets aside the
-  windows that went.
+  word there is no way back. If the compositor is still there 45 s later, it goes on recording, and sets aside the
+  windows that went. (All of a person's programs together have 30 s to end, by spec 34, and the login service waits
+  for 5 s before.)
 - **The word must come from the login service itself:** the compositor compares the sender. The socket is the
-  person's alone; a program of theirs that calls it stops the recording for 10 s, and no more.
+  person's alone; a program of theirs that calls it stops the recording for those 45 s, and no more.
 - **The box's answer** ("Open these apps again") comes from the desktop's program as the person confirms. Without
   the tick, the end leaves places and no entries.
 
@@ -144,8 +145,9 @@ A window that nobody asked for has the keyboard only when nobody has it (T455). 
 
 Held, it leaves the apps closed this once, and they are set aside.
 
-- **It is read as the compositor opens the keyboards,** before the first picture. It has to be down then. Down as
-  Return is pressed is not enough, since a password can end in a capital.
+- **It is read as the compositor opens the keyboards,** which is as its session comes to the front. After a sign-in
+  it starts behind the sign-in screen and has no keyboard until then, so no app is started before that. Shift has to
+  be down at that moment. Down as Return is pressed is not enough, since a password can end in a capital.
 - The library for input tells nothing of a key that went down before. The kernel can be asked which keys are down, on
   the keyboard that we have just been given. Tried on the test PC on 2026-12-24: it says so. The machine lists two
   keyboards and only one of them does, so all are asked and any counts.
@@ -380,13 +382,16 @@ is opened, a picture unpacked or an app started. If it cannot be written, nothin
 
 - **The first mark: a restore is under way.** It goes 60 s after the last entry has settled, when none is waiting or
   starting any more. If it is there at the next start, the restore went wrong, and everything is set aside. One crash
-  is enough.
+  is enough. It stays until the record on the disk says what was set aside, so a second crash right after the first
+  restores nothing either.
 - **The second mark: the compositor runs.** If it is there at the next start, the last one ended by a fault, or the
   machine went down. Three of those within 10 minutes, and everything is set aside, however long after a restore they
   came.
 - **"Open the apps you had" sets the first mark too.**
-- **An end on purpose takes both out,** as the last thing that is written. So a person who restarts half a minute
+- **An end on purpose takes both out,** as it is told, right after the record. So a person who restarts half a minute
   after signing in finds the apps back. What an earlier failure set aside stays aside, since that is in the record.
+  If that end does not come, the marks are put back. An end that nobody told has 1 s for both files: a disk that
+  takes longer makes a fault of it.
 
 | What | What happens |
 | --- | --- |
@@ -399,6 +404,7 @@ is opened, a picture unpacked or an app started. If it cannot be written, nothin
 | The compositor dies during a restore, or the machine does | everything is set aside, and the menu bar offers it |
 | A picture is missing or cannot be read | the frame alone |
 | The record is not understood, or is of a newer version after going back to an older system | nothing comes back. The file is put aside, and the log says so |
+| The record is read late | it is as good for 5 s, while no window is open and nothing was pressed. After that everything is set aside |
 | The record cannot be read at all | nothing comes back. It is left as it is and not written over that time: the disk may answer the next |
 | The disk is full | the last record that was written stays. The next change tries again |
 
@@ -485,6 +491,9 @@ It stands on several windows in one app (T820), on T662's list of apps for steps
 
 With the owner:
 
+- **Whether an app of another maker is told which of its own windows were open** (T426, step 3). Such apps are started
+  again (D242). Our protocol to ask is offered to no app in a sandbox for now, and none speaks it today, so nobody
+  loses anything by it. What an app gets that is not ours is the owner's ruling, one thing at a time (D184).
 - **Which windows of other makers' apps are pictured** (T1139). Such an app cannot say that a window is private. Both
   outside readers advise the frame alone for those apps.
 - Whether a window that was closed comes back to its place (T423).

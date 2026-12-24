@@ -1286,7 +1286,7 @@ What a client can and cannot do today:
 - **What an app learns of the last session** (T426, `src/waiting.rs`) is the names of its own windows, in a session
   whose id it has. Nobody but the piece with `restores = yes` learns which apps there were.
 - **Who can say that the session ends** (T426, `src/ending.rs`): the person's own programs and root. It stops the
-  record for 10 s and starts no app meanwhile, and it ends nothing. A program of the person's could do more by
+  record for 45 s and starts no app meanwhile, and it ends nothing. A program of the person's could do more by
   itself.
 
 - **Who a client is** (T609, `src/sandbox.rs`). The compositor offers `wp_security_context_manager_v1`:
@@ -1655,31 +1655,40 @@ What a client can and cannot do today:
     used since, and asks for no attention. Only the one that had the keyboard may take it: if nobody has it, the
     person has not pressed elsewhere, and no key is down. Behind the lock it has it as that opens.
   - **An app that names none** has its first window where the one was, at a size of its own.
-  - **An app asks which of its windows are to come back** (`protocols/rouge-restore-v1.xml`, `src/waiting.rs`,
-    every app), and says when it has made those that it brings. It has its turn by asking.
+  - **An app asks which of its windows are to come back** (`protocols/rouge-restore-v1.xml`, `src/waiting.rs`), and
+    says when it has made those that it brings. It has its turn by asking. An app in a sandbox is not offered this
+    for now, and starts as ever: whether an app of another maker is told is open.
+  - **Nothing is started before the session is in front** for the first time with its input devices open: after a
+    sign-in it starts behind the sign-in screen.
   - **What is offered instead** is told to the same piece, for 7 days: after a fault while they came back, or the
-    third fault within 10 minutes; with Shift held as the person signs in; and when the record was not read 100 ms
-    after the first picture could have been drawn.
+    third fault within 10 minutes; with Shift held as the person signs in; and when the record was read only after
+    the person had begun (a window is open, something was pressed, or 5 s went by). The first picture waits for it
+    100 ms at the most. An offer that was taken is written as one until each window is here or the session ends.
   - **On the feed** its state line carries `"restore":{"on":true,"start":["org.example.Mail"],"offer":[]}`: the
     setting, the apps to start now, and those that are offered. An app is in `start` until the piece says
     `{"restore":"started","id":"…"}` or `"failed"`. The person's words are `"open"` and `"dismiss"` for the offer,
     `{"restore":"setting","on":false}`, and `{"restore":"end","on":false}` for an end after which nothing is to come
     back (`src/feed.rs`).
   - **The guard** is `guard.json` beside the record, written and synced before the record is read. One mark in it
-    says that windows come back, until a minute after the last; one that the compositor runs. An end on purpose
-    takes both out. If it cannot be written or read, nothing comes back by itself.
-  - **Shift** (`src/devices.rs`): the kernel is asked which keys are down as the keyboards are opened. It counts
-    only where the permission of the start ("The lock", `lock::Permit`) says that a person has just signed in.
+    says that windows come back, until a minute after the last, or until the record on the disk says that they were
+    set aside; one that the compositor runs. An end on purpose takes both out, once the record is written. If it
+    cannot be written or read, nothing comes back by itself.
+  - **Shift** (`src/devices.rs`): the kernel is asked which keys are down as the keyboards are opened, which is as the
+    session comes to the front. It counts only where the permission of the start ("The lock", `lock::Permit`) says
+    that a person has just signed in.
 - **The session's end is told to the compositor first** (`src/ending.rs`, `src/login.rs`;
-  [spec 34](../../specs/34-session.md), section 5). What is open then is written, and whoever told it is answered
-  once that is on the disk. Nothing that goes afterwards changes it.
+  [spec 34](../../specs/34-session.md), section 5). What is open then is written, and that the end was on purpose,
+  and whoever told it is answered once both are on the disk. Nothing that goes afterwards changes it. Only the
+  person's word on it (`"end"`, above) counts before and after.
   - **At a sign-out** the account service calls `com.rougeos.Session.Ending()` on
-    `$XDG_RUNTIME_DIR/rouge-compositor/session` (varlink; the folder is the person's alone). If the compositor
-    is still there 10 s later, it goes on, and offers what went meanwhile.
+    `$XDG_RUNTIME_DIR/rouge-compositor/session` (varlink; the folder is the person's alone).
   - **At a restart or a shutdown** the login service tells whoever holds a line there ("delay"). It may take that
-    back, and then all goes on.
+    back, and then all goes on, also if it goes itself.
+  - **If the compositor is still there 45 s later,** it goes on, and offers what went meanwhile. (A person's programs
+    have 30 s to end, and the login service waits for 5 s before that.)
   - **When only the compositor is asked to stop,** an app that went in the 5 s before counts as open, but for a
-    window whose close button was pressed.
+    window whose close button was pressed. It waits for the disk for 1 s then: on one that takes longer, that end
+    counts as a fault at the next start.
   - In a session only (`NOTIFY_SOCKET`): nested and headless there is neither the socket nor the line.
 - A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
   `surface_parents`).
@@ -2727,14 +2736,16 @@ writes nothing, and one that cannot be read. The time between two writes is cut 
 
 Then the windows of the last session (task T426, `windows_come_back`): what is written of them; in which order
 their apps are to be started, and what a program that starts anew is told; where each window goes and who has the
-keyboard; a fault while they come back, three in a row, and the offer after them; Shift; a disk that is slow; an
-app that hangs, one that shows nothing, and nobody who starts any; what an app says that it brings; the setting;
-and each end: told by the account service, by the login service (a bus of the check's own, `LoginBus`) and taken
-back, told by nobody, and one that does not come. Time runs up to 60 times as fast where it is waited for
+keyboard; a fault while they come back, one right after it, three in a row, and the offer after them; Shift; a disk
+that is slow, and one that takes neither the record nor the guard; an app that hangs, one that shows nothing, and
+nobody who starts any; what an app says that it brings; the setting; and each end: told by the account service, by
+the login service (a bus of the check's own, `LoginBus`), taken back, with no new line to be had and with the bus
+gone, told by nobody, and one that does not come. Time runs up to 60 times as fast where it is waited for
 (`ROUGE_COMPOSITOR_TEST_RESTORE_SPEED`). `ROUGE_COMPOSITOR_TEST_RECORD_MS` is a disk that takes that long to be
-read, `ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS` one that takes it for each write, and `ROUGE_COMPOSITOR_TEST_SHIFT=1`
-is Shift held (all with test input only). That the kernel says so of a real
-keyboard was tried on the test PC, not here.
+read, `ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS` one that takes it for each write, `ROUGE_COMPOSITOR_TEST_SHIFT=1`
+is Shift held, and `ROUGE_COMPOSITOR_TEST_BEHIND=1` a start behind another session, until `test_front` (all with
+test input only). Not shown here: that the kernel says so of a real keyboard, which was tried on the test PC, and
+a real session that comes to the front with Shift held.
 
 Then what is under the pointer (task T1039, `pointer_lookup`; [the page](docs/proposals/pointer-lookup.md)): a motion
 passes over the windows that are not near it, and each window's place is kept on it (`src/placed.rs`). Over

@@ -3657,11 +3657,13 @@ def windows_come_back(renderer, target, work):
             end()
         fills()
         begin(slow=1200)
+        app(None)("s open o 200 100 aa5533 server")
         r = places()["restore"]["guard"]
         end()
         says(r is None and on_disk() == FIVE and marks() == (False, False), f"a sign-out before it was read leaves it as it was, and the guard with nothing: {r}, {on_disk()}, {marks()}")
         fills()
         begin(slow=1200)
+        app(None)("s open o 200 100 aa5533 server")
         r = places()["restore"]["guard"], answer(call())
         s = on_disk(), marks()
         end()
