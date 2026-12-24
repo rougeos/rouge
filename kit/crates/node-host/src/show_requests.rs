@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use kit_core::apps::{self, UnderWay};
+use kit_core::backend::Backend;
 use kit_core::show_requests::{self, Answer, requests};
 use napi::Env;
 use napi::bindgen_prelude::*;
