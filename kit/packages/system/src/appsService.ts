@@ -275,8 +275,7 @@ export const appsService: {
   /** Every installed branch. With `installations` (`installationsOf`), only if they are still those. */
   readonly update: ServiceMethod<{ readonly id: string; readonly installations?: readonly string[] }, { readonly job: string }>;
   /** A job for the whole and one for each part, which does not say that it is one: show each error on
-   *  its app. The whole fails when it had parts and none was done,
-   *  with the first of their errors, `Offline` before the others. If some were done it is done, and
+   *  its app. The whole fails when it had parts and none was done, with the first of their errors, `Offline` before the others. If some were done it is done, and
    *  each part that failed says so in its own row. */
   readonly updateAll: ServiceMethod<Record<string, never>, { readonly job: string }>;
   /** Every branch, and never the app's data. `installations` is `installationsOf` the app as shown:
