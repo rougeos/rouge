@@ -324,7 +324,7 @@ impl Tree {
             Op::Patch { id, changes } => {
                 let n = self.nodes.get_mut(&id).ok_or_else(|| format!("patch: unknown node {id}"))?;
                 let (kind, mut raw) = (n.kind, std::mem::take(&mut n.raw));
-                let template_changed = changes.contains_key("template") || changes.contains_key("key");
+                let template_changed = ["template", "key", "counted"].iter().any(|k| changes.contains_key(*k));
                 for (k, v) in changes {
                     if v.is_null() {
                         raw.remove(&k);
@@ -502,6 +502,7 @@ impl Tree {
         let l = self.lists.entry(id).or_default();
         l.template = template;
         l.key_field = raw.get("key").and_then(Value::as_str).map(str::to_string);
+        l.counted_field = raw.get("counted").and_then(Value::as_str).map(str::to_string);
         l.version += 1;
         let v = l.version;
         l.changed.iter_mut().for_each(|c| *c = v);

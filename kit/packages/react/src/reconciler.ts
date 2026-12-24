@@ -782,6 +782,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (type === "tlist") {
     if (p.template) w.template = p.template;
     if (p.keyField) w.key = String(p.keyField);
+    if (p.countedField) w.counted = String(p.countedField);
   }
   if (p.layout) w.layout = true;
   if (p.horizontal) w.horizontal = true;

@@ -186,6 +186,14 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
             },
         )
         .virtual_rows_version(ver);
+    // A row's place among those a reader counts. The renderer asks for it only while one reads.
+    let rows = match data.uncounted() {
+        Some(others) => {
+            let size = count - others.len();
+            rows.virtual_row_set_pos(move |i| others.binary_search(&i).err().map(|before| (i - before + 1, Some(size))))
+        }
+        None => rows,
+    };
     let rows = crate::rows::anchoring(rows, id);
     // Answers the `scroll` request with the top before the first scroll.
     shared().scrolls.entry(id).or_insert([0.0, 0.0]);

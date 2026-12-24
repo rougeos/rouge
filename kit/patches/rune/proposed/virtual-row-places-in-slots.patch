@@ -1,0 +1,283 @@
+Subject: [PATCH] Accessibility: a virtual row in a slot of its own keeps its place, and macOS goes by it
+
+A virtual list numbers its rows for a reader (`position_in_set`, `size_of_set`), but only its direct
+children. An app that wraps each row in boxes of its own, a slot that is measured, a frame, gets no
+numbers: the item is two or three boxes further in. A reader then counts the rows that exist, "row 11
+of 13" in a table of 30.
+
+The place is now looked for through boxes that say nothing: up from a `Row`, `ListBoxOption`,
+`TreeItem`, `ListItem` or `Article`, past elements with no role or `Group`, to the virtual list's own
+row. Any other role on the way ends the search, so an item of a list inside a row is not taken for the
+row. Two such items in one row have no place, since neither is the row. The item has the size itself,
+as its slot has none.
+
+On macOS, VoiceOver walks a table or an outline by the index each row states, and says the count the
+holder states. Each row stated its place among the rows that exist, which moves as rows leave at the
+top: VoiceOver skipped a row there, then stopped. A row that states its place in the set now answers
+`AXIndex` from it, after the rows that state none (a table's header), and the holder answers
+`AXRowCount` in the same count. A row with a level is left out: its place is one among its siblings.
+
+VoiceOver asks each row it comes to to scroll into view, so with this it walks a list of any length with
+only the rows near the view in the tree.
+
+Not covered: `AXRowCountChanged` is not told when the number of rows changes. A `ListBox` has no index on
+macOS, and VoiceOver goes by its children's order there: it still stops at the last one that exists. A
+table's header still counts as a row.
+
+The work is done in the accessibility walk, which only runs while something reads the window: for each
+item in a virtual list, a look at the boxes up to its row, and one at the row's other elements.
+
+Applies after "VoiceOver says and presses the rows of lists, tables and outlines".
+
+To check: a virtual list of 40 rows with the role `tree`, each row's `treeitem` in two plain boxes, and a
+view of ten. In the accessibility dump each item has its true position and a set size of 40. With
+VoiceOver on, go inside and move with Control-Option-Down: each row is said, on to the last and back up.
+
+---
+ .../2026-12-24-virtual-row-places-in-slots.md      |  1 +
+ crates/rune-a11y/src/macos/node.rs                 |  8 ++-
+ crates/rune-a11y/src/macos/node/actions.rs         |  8 ++-
+ crates/rune-a11y/src/macos/node/class.rs           |  1 +
+ crates/rune-a11y/src/macos/table.rs                | 37 ++++++++++--
+ crates/rune-runtime-a11y/src/a11y/tree/walk.rs     |  4 +-
+ .../rune-runtime-a11y/src/a11y/tree/walk/build.rs  | 65 ++++++++++++++++++++--
+ 7 files changed, 107 insertions(+), 17 deletions(-)
+
+diff --git a/changelog/unreleased/2026-12-24-virtual-row-places-in-slots.md b/changelog/unreleased/2026-12-24-virtual-row-places-in-slots.md
+new file mode 100644
+index 000000000..b3f97b0b6
+--- /dev/null
++++ b/changelog/unreleased/2026-12-24-virtual-row-places-in-slots.md
+@@ -0,0 +1 @@
++- **Accessibility:** a row of a virtual list keeps its place (`position_in_set`, `size_of_set`) when the app wraps it in boxes of its own, such as a slot per row. On macOS a table and an outline whose rows state their place answer `AXIndex` and `AXRowCount` from it, so VoiceOver's cursor walks a long list row by row past the rows that exist, and says "row 18 of 40".
+diff --git a/crates/rune-a11y/src/macos/node.rs b/crates/rune-a11y/src/macos/node.rs
+index ef79259fc..0b36f8053 100644
+--- a/crates/rune-a11y/src/macos/node.rs
++++ b/crates/rune-a11y/src/macos/node.rs
+@@ -32,8 +32,8 @@ use super::roles::{
+ use super::table::{
+     cell_range, columns, container_rows, disclosed_by_row, disclosed_rows, disclosure_level,
+     effective_clip_rect, is_disclosing_row, is_expandable_control, is_row_visible,
+-    is_visible_rows_container, names_columns, place_in_list, press_target, row_index, supports_rows,
+-    table_header, table_headers_for_node,
++    is_visible_rows_container, names_columns, place_in_list, press_target, row_count, row_index,
++    supports_rows, table_header, table_headers_for_node,
+ };
+ use super::{is_kind_of, ns_str_eq, ns_string, retained_array};
+ 
+@@ -574,6 +574,10 @@ impl PlatformNode {
+         self.resolve(row_index).flatten().unwrap_or(0)
+     }
+ 
++    pub(super) fn row_count(&self) -> NSInteger {
++        self.resolve(row_count).flatten().unwrap_or(0)
++    }
++
+     pub(super) fn disclosure_level(&self) -> NSInteger {
+         self.resolve(disclosure_level).flatten().unwrap_or(0)
+     }
+diff --git a/crates/rune-a11y/src/macos/node/actions.rs b/crates/rune-a11y/src/macos/node/actions.rs
+index c425f8ad4..50ced3550 100644
+--- a/crates/rune-a11y/src/macos/node/actions.rs
++++ b/crates/rune-a11y/src/macos/node/actions.rs
+@@ -28,9 +28,8 @@ use super::super::roles::{
+ };
+ use super::super::table::{
+     cell_range, disclosed_by_row, disclosure_level, is_disclosing_row, is_expandable_control,
+-    is_visible_rows_container, names_columns, place_in_list, press_target, row_index,
+-    supports_disclosing_action,
+-    supports_rows, supports_table_headers, table_header,
++    is_visible_rows_container, names_columns, place_in_list, press_target, row_count,
++    row_index, supports_disclosing_action, supports_rows, supports_table_headers, table_header,
+ };
+ use super::super::{ns_str_eq, ns_string, retained_array};
+ use super::class::{BOOL_ENC_RET, drop_ivars_on_main};
+@@ -280,6 +279,9 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
+     if selector == sel!(accessibilityIndex) {
+         return row_index(node).is_some();
+     }
++    if selector == sel!(accessibilityRowCount) {
++        return row_count(node).is_some();
++    }
+     if selector == sel!(accessibilityDisclosureLevel) {
+         return disclosure_level(node).is_some();
+     }
+diff --git a/crates/rune-a11y/src/macos/node/class.rs b/crates/rune-a11y/src/macos/node/class.rs
+index 17e94e9e9..c44097569 100644
+--- a/crates/rune-a11y/src/macos/node/class.rs
++++ b/crates/rune-a11y/src/macos/node/class.rs
+@@ -631,6 +631,7 @@ pub(super) fn class_and_offset() -> (&'static Class, isize) {
+                 );
+                 add_opt_retained!(b, sel!(accessibilityHeader), header);
+                 add_isize_ret!(b, sel!(accessibilityIndex), row_index);
++                add_isize_ret!(b, sel!(accessibilityRowCount), row_count);
+                 add_isize_ret!(b, sel!(accessibilityDisclosureLevel), disclosure_level);
+                 add_bool_ret!(b, sel!(isAccessibilityDisclosed), is_disclosed);
+                 add_bool_arg!(b, sel!(setAccessibilityDisclosed:), set_disclosed);
+diff --git a/crates/rune-a11y/src/macos/table.rs b/crates/rune-a11y/src/macos/table.rs
+index 8b7b8e543..bdfff5833 100644
+--- a/crates/rune-a11y/src/macos/table.rs
++++ b/crates/rune-a11y/src/macos/table.rs
+@@ -109,11 +109,38 @@ pub(crate) fn row_index(node: &NodeRef<'_>) -> Option<NSInteger> {
+     if let Some(index) = node.data().row_index() {
+         return NSInteger::try_from(index).ok();
+     }
+-    let container = row_container(node)?;
+-    let pos = container_rows(&container)
+-        .into_iter()
+-        .position(|row| row.id() == node.id())?;
+-    NSInteger::try_from(pos).ok()
++    let rows = container_rows(&row_container(node)?);
++    let index = match stated_place(node) {
++        Some((position, _)) => rows_before_the_set(&rows).saturating_add(position),
++        None => rows.iter().position(|row| row.id() == node.id())?,
++    };
++    NSInteger::try_from(index).ok()
++}
++
++/// The place a row states in its set, from zero, and the size of the set. The place of a row with a
++/// level is one among its siblings, and says nothing of the rows above it.
++fn stated_place(row: &NodeRef<'_>) -> Option<(usize, usize)> {
++    if row.level().is_some() {
++        return None;
++    }
++    Some((row.position_in_set()?, row.size_of_set()?))
++}
++
++/// The rows above those that state a place, such as a table's header.
++fn rows_before_the_set(rows: &[NodeRef<'_>]) -> usize {
++    rows.iter().take_while(|row| stated_place(row).is_none()).count()
++}
++
++/// How many rows `node` has, when its rows state it: a list that scrolls holds only those near its
++/// view. VoiceOver goes from row to row by `row_index`, so the two count alike.
++pub(crate) fn row_count(node: &NodeRef<'_>) -> Option<NSInteger> {
++    if !is_table_role(node.role()) && node.role() != Role::Tree {
++        return None;
++    }
++    let rows = container_rows(node);
++    let before = rows_before_the_set(&rows);
++    let (_, size) = stated_place(rows.get(before)?)?;
++    NSInteger::try_from(before.saturating_add(size)).ok()
+ }
+ 
+ pub(crate) fn disclosure_level(node: &NodeRef<'_>) -> Option<NSInteger> {
+diff --git a/crates/rune-runtime-a11y/src/a11y/tree/walk.rs b/crates/rune-runtime-a11y/src/a11y/tree/walk.rs
+index 73dff0193..5335e676d 100644
+--- a/crates/rune-runtime-a11y/src/a11y/tree/walk.rs
++++ b/crates/rune-runtime-a11y/src/a11y/tree/walk.rs
+@@ -9,7 +9,7 @@ use super::super::{roles, text};
+ use super::{Found, ROOT, Slot, Walk, WalkFlags, element_id, hash_str, link_id, mix, scroll};
+ 
+ mod build;
+-use build::{item_set_size, virtual_container_set_size, virtual_row_index};
++use build::{is_direct_row, item_set_size, virtual_container_set_size, virtual_row_index};
+ pub(crate) use build::{build_announcer_node, build_with_scratch};
+ #[doc(hidden)] pub use build::{build, build_with_deferred, build_with_reuse, virtual_set_pos};
+ use crate::runtime::Node;
+@@ -300,7 +300,7 @@ fn control_words(
+     }
+     let explicit_size = n.a11y.set().map(|(_, size)| size);
+     let callback_size = virtual_pos
+-        .filter(|&(_, _, from_cb)| from_cb && parent_element == n.parent())
++        .filter(|&(_, _, from_cb)| from_cb && is_direct_row(view, i, parent_element))
+         .and_then(|(_, size, _)| size);
+     let mut set_size_for_parent = None;
+     if let Some(size) = explicit_size.or(callback_size)
+diff --git a/crates/rune-runtime-a11y/src/a11y/tree/walk/build.rs b/crates/rune-runtime-a11y/src/a11y/tree/walk/build.rs
+index eb5160531..1875a18fd 100644
+--- a/crates/rune-runtime-a11y/src/a11y/tree/walk/build.rs
++++ b/crates/rune-runtime-a11y/src/a11y/tree/walk/build.rs
+@@ -383,7 +383,57 @@ pub(super) fn virtual_container_set_size(
+     )
+ }
+ 
+-/// Resolved 1-based `(position, optional_size, from_callback)` for direct virtual row `i`,
++/// The virtual list that `i` is a row of, and the row's index there: a direct row, or the one item in
++/// a row's own box. An app may wrap each row in boxes that say nothing to a reader (a slot, a frame),
++/// and the item inside is then the row. Two items in one row are none: neither has the row's place.
++fn virtual_row(
++    view: SemanticView<'_>,
++    i: usize,
++) -> Option<(&crate::el::virtual_list::VirtualList, usize)> {
++    if !view.has_virtuals() {
++        return None;
++    }
++    let row_of = |cur: usize| {
++        let n = view.node(cur);
++        let list = view.virtual_list(&view.node(n.parent()?).path)?;
++        Some((list, list.index_of(n.key.as_deref()?)?))
++    };
++    let role = node::role_without_text(view, i)?;
++    if !matches!(
++        role,
++        Role::Article | Role::ListBoxOption | Role::ListItem | Role::Row | Role::TreeItem
++    ) {
++        return row_of(i);
++    }
++    let mut cur = i;
++    loop {
++        if let Some(row) = row_of(cur) {
++            return (cur == i || is_only_item(view, cur, i, role)).then_some(row);
++        }
++        let parent = view.node(cur).parent()?;
++        if !matches!(node::role_without_text(view, parent), None | Some(Role::Group)) {
++            return None;
++        }
++        cur = parent;
++    }
++}
++
++/// Whether no other element under `row` than `item` has its role, looking past `item` itself.
++fn is_only_item(view: SemanticView<'_>, row: usize, item: usize, role: Role) -> bool {
++    let mut left = vec![row];
++    while let Some(i) = left.pop() {
++        if i == item {
++            continue;
++        }
++        if node::role_without_text(view, i) == Some(role) {
++            return false;
++        }
++        left.extend(view.children(i));
++    }
++    true
++}
++
++/// Resolved 1-based `(position, optional_size, from_callback)` for virtual row `i`,
+ /// or `None` when not in a virtual list or marked non-item by `El::virtual_row_set_pos` /
+ /// eager `El::virtualize` role filtering.
+ #[doc(hidden)]
+@@ -392,9 +442,7 @@ pub fn virtual_set_pos(
+     i: usize,
+     parent_role: Role,
+ ) -> Option<(usize, Option<usize>, bool)> {
+-    let n = view.node(i);
+-    let list = view.virtual_list(&view.node(n.parent()?).path)?;
+-    let index = list.index_of(n.key.as_deref()?)?;
++    let (list, index) = virtual_row(view, i)?;
+     if let Some(f) = &list.set_pos {
+         let (pos, size) = f.get(index)?;
+         return Some((pos, size, true));
+@@ -406,6 +454,13 @@ pub fn virtual_set_pos(
+     Some((index + 1, Some(list.logical_item_count()), false))
+ }
+ 
++/// Whether the virtual list that `i` is a direct row of is its parent in the accessibility tree too,
++/// which then has the set's size.
++pub(super) fn is_direct_row(view: SemanticView<'_>, i: usize, parent_element: Option<usize>) -> bool {
++    let parent = view.node(i).parent();
++    parent_element == parent && parent.is_some_and(|p| view.contains_virtual(&view.node(p).path))
++}
++
+ /// Per-item `size_of_set` for an ordered-set item: levelled items carry their level's explicit
+ /// or callback-supplied size, and items whose container does not own the set size (such as
+ /// `article` rows in a `log`, `region`, or omitted virtual wrapper) carry their explicit or
+@@ -428,7 +483,7 @@ pub(super) fn item_set_size(
+         return explicit.or_else(|| from_callback.then_some(virtual_len).flatten());
+     }
+     if roles::ordered_set(parent_role) {
+-        return if explicit.is_some() || parent_element == n.parent() {
++        return if explicit.is_some() || is_direct_row(view, i, parent_element) {
+             None
+         } else {
+             virtual_len

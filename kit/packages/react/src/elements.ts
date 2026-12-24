@@ -465,6 +465,7 @@ export interface VListProps extends BaseProps {
 export interface TListProps extends BaseProps {
   template: object;
   keyField?: string;
+  countedField?: string;
   items: readonly unknown[];
   estimate: number;
   /** Where it shows from when it is built, before its first frame is drawn: its start, its end,

@@ -537,6 +537,7 @@ export const Sidebar: FC<SidebarProps> = props => {
         $bounce={shouldBounce}
         items={records}
         keyField="key"
+        countedField="isItem"
         rowHeight={rowHeight}
         listRef={listRef}
         style={insets}

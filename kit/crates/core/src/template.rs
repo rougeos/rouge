@@ -520,6 +520,9 @@ pub struct ListData {
     /// The record field that identifies a record (its key), for events and for keeping a row's
     /// identity while records move.
     pub key_field: Option<String>,
+    /// The record field that says whether a row is one of those a reader counts. Without it, every
+    /// row is.
+    pub counted_field: Option<String>,
     pub records: Vec<Value>,
     /// Moves on every change to the records or the template.
     pub version: u64,
@@ -565,6 +568,14 @@ impl ListData {
             (Some(k), Some(r)) => text_of(r.get(k.as_str()).unwrap_or(&Value::Null)),
             _ => i.to_string(),
         }
+    }
+
+    /// The rows that a reader does not count (a sidebar's headings), in order. `None` for a list
+    /// that counts them all.
+    pub fn uncounted(&self) -> Option<Vec<usize>> {
+        let field = self.counted_field.as_deref()?;
+        let is_counted = |r: &Value| r.get(field).and_then(Value::as_bool).unwrap_or(false);
+        Some(self.records.iter().enumerate().filter(|(_, r)| !is_counted(r)).map(|(i, _)| i).collect())
     }
 
     /// The props of the template's node `t` for a record of this list ([`TNode::props_for`]), an

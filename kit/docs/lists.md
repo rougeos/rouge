@@ -196,6 +196,18 @@ eight (T872):
 
 Checked by `long-press.*` in the behaviour suite.
 
+### A row's place, for assistive technology
+
+A list draws only the rows near its view, and only those exist for a screen reader. Each says its true
+place and how many rows there are ("row 18 of 40"), and it does so by itself: the row is the one element
+in its slot with the role `row`, `option`, `treeitem`, `listitem` or `article`, however many boxes stand
+around it.
+
+- A row that is no item, such as a heading between them, is left out of the count with `countedField`:
+  the name of a record field that is `true` for the rows that count. `Sidebar` does this for its headings.
+- Two such elements in one row, as in a grid of cards, have no place: which of them is the row is not known.
+- The places are worked out only while something reads the window.
+
 ### A row for assistive technology
 
 `Table` and `List` do this (T947); a list of your own that selects says it on the row's element:
@@ -469,9 +481,7 @@ What the pointer costs, the boxed map against the other:
 - **Selection and keyboard navigation:** selection as a record field (spec 10: UI state lives in
   tables) bound to the `selected` state; arrow keys move it in the core and report it as an
   event, so moving through ten thousand rows needs no JavaScript per key.
-- **Accessibility and agents:** the list reports its row count and each mounted row its position
-  (set size and position in set) so assistive technology and agents know about rows that are not
-  mounted; the inspect interface can answer "row 7000" from the records without mounting it.
+- **Agents:** the inspect interface can answer "row 7000" from the records without mounting it.
 - **More events:** toggle, context menu and drag carry the record key the same way as press.
 - **The Rust interface** (`crates/kit`): the same template type, built by a Rust function that
   returns elements with bindings (`text(field("name"))`), or, since Rust rows are native anyway,

@@ -15,6 +15,11 @@ reading (tests/lib/session.sh assistive on):
   reads 70, and so does the client).
 - `assistive.focus.tab`: Tab from the Name field puts the focus on the Search field, and the
   client is told, by a focused state change on that object.
+- `assistive.rows.list`, `.table`, `.sidebar`: test/app/longLists.tsx, 12,000 rows in the list and in
+  the table, 60 in the sidebar (T1121). Only the rows near the view are told, never more than
+  MOST_ROWS, and each says its true place and the true number of rows (`posinset`, `setsize`), the
+  sidebar's headings and the table's header not counted. A client that scrolls the last row it is told
+  into view is told the next ones, on to the last row of all, and back up the same way.
 
 A stored tree differs on any change of the renderer's accessibility or of its bridge. A renderer
 move lists each difference and judges it before the file moves
@@ -143,10 +148,81 @@ def tables():
         a.stop()
 
 
+# The most rows of a list that may be told at once: those in a view of 560 pt, and a few past each edge.
+MOST_ROWS = 40
+
+
+def told(c, holder):
+    """The rows under `holder` that say their place: (place, size, name, path), in order."""
+    rows = []
+
+    def go(path):
+        said = c.call(path, "org.a11y.atspi.Accessible.GetAttributes")
+        place, size = (re.search(rf"'{k}': '(\d+)'", said) for k in ("posinset", "setsize"))
+        if place:
+            name = re.search(r"<(['\"])(.*)\1>", c.prop(path, "Accessible", "Name"))
+            rows.append((int(place.group(1)), int(size.group(1)) if size else None, name.group(2) if name else "", path))
+            return
+        for _, p in c.children(path):
+            go(p)
+
+    go(holder)
+    return rows
+
+
+def rows():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "longLists.mjs"), size="700x600")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid)
+        time.sleep(1.0)
+        for kind, size in (("list", 12000), ("table", 12000), ("sidebar", 60)):
+            holder = c.find(f"Long {kind}")
+            seen, wrong = [], []
+
+            def read():
+                now = told(c, holder["path"])
+                places = [r[0] for r in now]
+                if not now or len(now) > MOST_ROWS or places != list(range(places[0], places[0] + len(now))) \
+                        or any(r[1] != size or r[2] != f"Row {r[0]}" for r in now):
+                    wrong.append([len(now), [r[:3] for r in now[:3] + now[-2:]]])
+                seen.append([places[0], places[-1]] if places else None)
+                return now
+
+            def ask(row):
+                c.call(row[3], "org.a11y.atspi.Component.ScrollTo", "6")  # anywhere in view
+                a.inspect.idle(5)
+
+            now = holder and read()
+            begins = bool(now) and now[0][0] == 1
+            goes_on = True
+            for _ in range(3):
+                if now:
+                    last = now[-1][0]
+                    ask(now[-1])
+                    now = read()
+                    goes_on = goes_on and bool(now) and now[-1][0] > last
+            a.inspect.call("scroll", id=f"{kind}-list", y=10_000_000)
+            a.inspect.idle(5)
+            now = holder and read()
+            ends = bool(now) and now[-1][0] == size
+            for _ in range(2):
+                if now:
+                    first = now[0][0]
+                    ask(now[0])
+                    now = read()
+                    goes_on = goes_on and bool(now) and now[0][0] < first
+            check(f"assistive.rows.{kind}", begins and goes_on and ends and not wrong, {"told": seen, "of": size, "goes_on": goes_on, "wrong": wrong[:4]})
+    finally:
+        a.stop()
+
+
 def main():
     assistive(True)
     try:
-        for part in (controls, tables):
+        for part in (controls, tables, rows):
             try:
                 part()
             except Exception as e:  # noqa: BLE001
