@@ -66,7 +66,7 @@ The design page of T1119, read by the coordinator on 2026-12-24 and built as wri
 - **1,024 at once for all apps.** The compositor hears of each app once, whatever number it has.
 - An app without an id, or with one that is not in an app id's form, is "not taken": the person could not be told who it is. That is a program outside a sandbox that is no installed app.
 - A path or an id over 255 bytes is "not taken".
-- **What was refused leaves nothing here.** Some apps never close a refused request: Chromium left eight open until it ended (tried). A `Close` for one is remembered for the 5 seconds of section 2, as one that came early: nothing tells the two apart.
+- **What was refused leaves only its path here**, the last 64 of them, so that its `Close` is not taken for one that came early (section 2). Otherwise an app that asks again under the same path would be taken for closed. Some apps never close a refused request: Chromium left eight open until it ended (tried).
 
 ## 5. What is not held
 

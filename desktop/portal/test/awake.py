@@ -287,6 +287,11 @@ def holds(desk):
     desk.are()
     seen = {flags: desk.ask(desk.app.path(), "org.example.Flags", flags) for flags in range(16)}
     check("only the screen: sign-out, switching user and sleep are not taken, alone or together", seen == {flags: flags >= IDLE for flags in range(16)}, seen)
+    path = desk.app.path()
+    desk.ask(path, flags=SUSPEND)
+    desk.close(path)
+    check("the end of what was not taken ends nothing else: the same path asks again", desk.ask(path) and desk.settled("org.example.Flags", FILM), desk.compositor.apps())
+    desk.close(path)
     monitor = [desk.call("CreateMonitor", GLib.Variant("(ooss)", (desk.app.path(), PATH + "/session/1_1/s", FILM, ""))) for _ in range(2)]
     check("when the screen is locked or dark is not told", monitor == [(2,), (2,)], monitor)
     check("an answer about the session's end changes nothing", desk.call("QueryEndResponse", GLib.Variant("(o)", (PATH,))) == ())
