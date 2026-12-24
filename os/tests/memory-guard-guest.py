@@ -236,6 +236,8 @@ class Test:
         since = int(time.time())
         cmdline = run("sh", "-c", "tr '\\0' ' ' < /proc/$(systemctl show -P MainPID rouge-memory)/cmdline")[1]
         status = run("sh", "-c", "grep -E '^Cap(Eff|Bnd)' /proc/$(systemctl show -P MainPID rouge-memory)/status")[1]
+        missing = [d for d in ("system", "user", "oomd.conf.d") if not os.path.isdir(f"{PAUSING}/{d}")]
+        self.check("shipped-pausing-files", not missing, f"missing under {PAUSING}: {missing}")
         self.check("shipped-watches", cmdline.split()[-1:] == ["watch"], cmdline)
         self.check("shipped-no-capability", status.split()[1::2] == ["0000000000000000"] * 2, status)
         self.check("shipped-no-socket", not os.path.exists(GUARD), "nothing at " + GUARD)

@@ -41,10 +41,14 @@ config:
   install-commands:
   - install -Dm755 memory-guard/target/release/rouge-memory "%{install-root}%{libexecdir}/rouge-memory/rouge-memory"
   - install -Dm644 -t "%{install-root}%{unitdir}" memory-guard/units/rouge-memory.service
+  # The whole tree, then one file of each folder by name: an install that
+  # comes out empty fails the build. (The sandbox has no find.)
   - |
-    cd memory-guard/pausing
-    find . -type f | while read -r f; do
-      install -Dm644 "$f" "%{install-root}%{pausingdir}/${f#./}"
+    install -d "%{install-root}%{pausingdir}"
+    cp -R memory-guard/pausing/. "%{install-root}%{pausingdir}/"
+    for f in system/rouge-memory.socket system/rouge-memory.service.d/60-rouge-pausing.conf \
+             user/session.slice.d/60-rouge-memory.conf oomd.conf.d/60-rouge-memory.conf; do
+      test -f "%{install-root}%{pausingdir}/$f" || { echo "not installed: $f"; exit 1; }
     done
   - install -Dm644 memory-guard/LICENSE "%{install-root}%{licensedir}/LICENSE"
   # The licence texts of the crates in the binary.
