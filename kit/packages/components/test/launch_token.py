@@ -33,6 +33,20 @@ launch to the running app and ends.
 - `launch-token.start-only`: the token the app itself was started with is not in the environment
   its code sees, so nothing it starts is handed one; in its own thread and on the interface thread
   (KIT_THREAD=interface).
+
+The same from an ordinary window (test/app/starter.tsx, T1191), whose starts are detached, so that
+only a token brings an app forward:
+
+- `launch-token.window-open`, `.window-late`, `.window-held`, `.window-first`: as `open`, `late`,
+  `held` and `first`, with a button of the other window that passes on `launchEnvironment`.
+- `launch-token.window-app`, `.window-app-first`, `.window-app-opening`: as `app`, `app-first` and
+  `app-opening`, with `startApp` from a button.
+- `launch-token.window-key`: the same start on Return in a field; `.window-menu`: on a pick in a
+  menu opened by a secondary press.
+- `launch-token.window-file`: `openFile` of a file whose app does not run and is found from the
+  file's kind: its window comes to the front, and it was shown as opening by its name.
+- `launch-token.window-closes`: a button that starts the app and closes its own window.
+
 - `launch-token.log`: the compositor's log and the apps' hold no line with a token in it (the
   variable's name, or the text a second start was given).
 
@@ -53,7 +67,11 @@ from pixels import near, pixel, png_rows  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 
 SHELL = os.path.join(HERE, "app", "dist", "shell.mjs")
-APP, HELD, FIRST, HERE_TOO, LINE = ({"id": f"com.rougeos.test.Launch{n}"} for n in ("Token", "Held", "First", "Interface", "Line"))
+STARTER = os.path.join(HERE, "app", "dist", "starter.mjs")
+APP, HELD, FIRST, HERE_TOO, LINE, HELD_TOO, FIRST_TOO = (
+    {"id": f"com.rougeos.test.Launch{n}"} for n in ("Token", "Held", "First", "Interface", "Line", "HeldToo", "FirstToo"))
+# The keys, as the input device numbers them, and the secondary button.
+RETURN, BTN_RIGHT = 28, 0x111
 NAME = "kit-launch-token"
 # The buttons' centres in the bar, 40 high: 80 wide, from 16, from 112 and from 208. Its colour.
 OPEN, BARE, NAMED = (56, 20), (152, 20), (248, 20)
@@ -96,17 +114,33 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
     start = {"file": script, "args": [], "cwd": os.path.join(work, "app"), "env": passed}
     # Two installed apps, by their entries: the one that runs, reached on the bus, and one with a line.
     named_app = os.path.join(work, "named-app")
+    named_file = os.path.join(work, "named-file")
+    given_line = os.path.join(work, "given-line")
     line = os.path.join(work, "line.sh")
     with open(line, "w") as f:
         sets = "".join(f"export {k}={shlex.quote(v)}\n" for k, v in {**PAINTER_ENV["cpu"], **ours}.items())
         f.write(f"#!/bin/sh\n{sets}cd {shlex.quote(folder(work, 'line', LINE))} || exit 1\n"
+                f"printf '%s\\n' \"$XDG_ACTIVATION_TOKEN\" >> {shlex.quote(given_line)}\n"
                 f"exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)} --size 400x300\n")
     os.chmod(line, 0o755)
     entries = os.path.join(work, "data", "applications")
     os.makedirs(entries)
-    for kit, way in ((APP, "DBusActivatable=true"), (LINE, f"Exec={line}")):
+    for kit, way in ((APP, "DBusActivatable=true"), (LINE, f"Exec={line} %f\nMimeType=text/plain;")):
         with open(os.path.join(entries, kit["id"] + ".desktop"), "w") as f:
             f.write(f"[Desktop Entry]\nType=Application\nName={kit['id']}\n{way}\n")
+    # The file the window opens, and that its kind is LINE's.
+    text_file = os.path.join(work, "a.txt")
+    with open(text_file, "w") as f:
+        f.write("a\n")
+    with open(named_file, "w") as f:
+        f.write(text_file)
+    config = os.path.join(work, "config")
+    os.mkdir(config)
+    with open(os.path.join(config, "mimeapps.list"), "w") as f:
+        f.write(f"[Default Applications]\ntext/plain={LINE['id']}.desktop\n")
+    # What the other window needs to start apps of its own.
+    starting = {"SHELL_TEST_START": json.dumps(start), "SHELL_TEST_APP": named_app, "SHELL_TEST_FILE": named_file,
+                "XDG_DATA_HOME": os.path.join(work, "data"), "XDG_CONFIG_HOME": config, "KIT_TEST_USER_MANAGER": "0"}
     env = dict(os.environ, **PAINTER_ENV["cpu"], XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1", ROUGE_COMPOSITOR_LOG="trace",
                KIT_SHELL="1", SHELL_TEST_MODE="launcher", SHELL_TEST_START=json.dumps(start), SHELL_TEST_APP=named_app,
                XDG_DATA_HOME=os.path.join(work, "data"), KIT_TEST_USER_MANAGER="0")
@@ -133,8 +167,7 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         # The app first, then the other window over it, larger: a corner of it is always in reach.
         app = Early(work, "app", APP, {**ours, "LIFETIME_HOLD_MS": "0", "XDG_ACTIVATION_TOKEN": "of-the-first-start"}, by_bus=False)
         mine = wait_for(lambda: next((w for w in windows() if w.get("app_id") == APP["id"]), None), 30)
-        other = App(bundle=SHELL, size="600x500", n=0, painter="cpu", cwd=KIT,
-                    env={**ours, "SHELL_TEST_MODE": "window", "SHELL_TEST_START": json.dumps(start)})
+        other = App(bundle=STARTER, size="600x500", n=0, painter="cpu", cwd=KIT, env={**ours, **starting})
         other.wait_first_frame(30)
         theirs = wait_for(lambda: next((w for w in windows() if w.get("app_id") != APP["id"]), None), 30)
         launched = wait_for(lambda: len(app.events("launch")) == 1, 10)
@@ -203,11 +236,15 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         arrived, s = launch(OPEN, person_in_other)
         check("launch-token.late", ready and arrived and s == kept, {"arrived": arrived, "state": s, "wanted": kept})
 
-        def command():
-            """The button in the other window, which starts the app with nothing passed on."""
-            x, y, w, h = find(other.tree(), "sh-press")["bounds"]
+        def in_other(node):
+            """The centre, on the screen, of an element of the other window."""
+            x, y, w, h = find(other.tree(), node)["bounds"]
             at = next(w for w in windows() if w["id"] == theirs["id"])
             return round(at["x"] + x + w / 2), round(at["y"] + y + h / 2)
+
+        def command():
+            """The button in the other window, which starts the app with nothing passed on."""
+            return in_other("sh-press")
 
         def starts():
             return len(open(given).read().splitlines())
@@ -255,8 +292,8 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
             click(*NAMED)
             return time.monotonic(), lambda: started()[before:]
 
-        def started():
-            lines = open(log_path, errors="replace").read().splitlines()
+        def started(path=log_path):
+            lines = open(path, errors="replace").read().splitlines()
             return [json.loads(l.split("shell-started: ", 1)[1])["kind"] for l in lines if "shell-started: " in l]
 
         def ms(since):
@@ -309,13 +346,146 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         first = bus_owner(FIRST["id"])
         check("launch-token.first", s and s["focused"] and named() == before + 1, {"good_tokens": [before, named()], "window": s})
 
+        # The same from the other window.
+        first_pid, first = first, None
+        if first_pid:
+            os.kill(first_pid, signal.SIGTERM)
+            wait_for(lambda: not window_of(FIRST["id"]), 10)
+        held_for(0)
+        with open(os.path.join(work, "where"), "w") as f:
+            f.write(start["cwd"])
+
+        rounds = []
+        for _ in range(ROUNDS):
+            ready = person_in_other()
+            arrived, s = launch(in_other("sw-open"))
+            rounds.append({"ready": bool(ready), "arrived": arrived, **s})
+        check("launch-token.window-open", all(r == {"ready": True, "arrived": True, **came} for r in rounds), {"rounds": rounds, "wanted": came})
+
+        ready = person_in_other()
+        begun = starts()
+        held_for(LATE_S)
+        arrived, s = launch(in_other("sw-open"), person_goes_on)
+        check("launch-token.window-late", ready and arrived and s == kept, {"arrived": arrived, "state": s, "wanted": kept})
+        held_for(0)
+
+        def by_name(kit, press):
+            """Has `press` start the app `kit` by its id from the other window: when, and how to read
+            what became of it."""
+            with open(named_app, "w") as f:
+                f.write(kit["id"])
+            before = len(started(other.err_path))
+            at = time.monotonic()
+            press()
+            return at, lambda: started(other.err_path)[before:]
+
+        def press_on(node):
+            return lambda: click(*in_other(node))
+
+        def comes_forward(name, press):
+            """The app that runs, started by `press` in the other window: it comes to the front."""
+            ready = person_in_other()
+            at, answer = by_name(APP, press)
+            in_front = wait_for(lambda: state() == came, 10, 0.005)
+            took = ms(at)
+            said = wait_for(answer, 10, 0.02)
+            time.sleep(STILL_S)
+            check(name, ready and in_front and said == ["activated"] and state() == came,
+                  {"answer": said, "ms_to_front": took, "state": state(), "wanted": came})
+
+        comes_forward("launch-token.window-app", press_on("sw-app"))
+
+        def return_in_field():
+            click(*in_other("sh-field"))
+            ask(ctl, {"cmd": "test_key", "code": RETURN})
+
+        comes_forward("launch-token.window-key", return_in_field)
+
+        def pick_in_menu():
+            x, y = in_other("sw-area")
+            for way in ("press", "release"):
+                ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": way, "button": BTN_RIGHT})
+            wait_for(lambda: find(other.tree(), "sw-area-menu-app"), 5, 0.02)
+            at = in_other("sw-area-menu-app")
+            ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
+            click(*at)
+
+        comes_forward("launch-token.window-menu", pick_in_menu)
+
+        def openings():
+            return open(log_path, errors="replace").read().count(f"{LINE['id']}: opening, a token names it")
+
+        def starts_line(name, press, answered):
+            """The app with a command line, started by `press` in the other window: its first window
+            comes to the front with the keyboard, and it was shown as opening."""
+            nonlocal by_line
+            ready, before, told = person_in_other(), named(), openings()
+            at, answer = by_name(LINE, press)
+            s = wait_for(lambda: window_of(LINE["id"]), 30, 0.005)
+            took = ms(at)
+            said = wait_for(answer, 10, 0.02)
+            time.sleep(STILL_S)
+            s = window_of(LINE["id"])
+            by_line = bus_owner(LINE["id"])
+            seen = {"answer": said, "ms_to_window": took, "good_tokens": [before, named()], "opening": openings() - told, "window": s}
+            good = bool(ready and said == [answered] and s and s["focused"] and windows()[-1]["id"] == s["id"] and named() == before + 1)
+            check(name, good, seen)
+            if by_line:
+                os.kill(by_line, signal.SIGTERM)
+                wait_for(lambda: not window_of(LINE["id"]), 10)
+                by_line = None
+            return openings() - told
+
+        opening = starts_line("launch-token.window-app-first", press_on("sw-app"), "started")
+        check("launch-token.window-app-opening", opening == 1, {"told_of": opening})
+        opening = starts_line("launch-token.window-file", press_on("sw-file"), "delivered")
+        check("launch-token.window-file-opening", opening == 1, {"told_of": opening})
+
+        def start_and_close():
+            click(*in_other("sw-more"))
+            other_id = next(w for w in windows() if w["id"] == theirs["id"])["app_id"]
+            more = wait_for(lambda: next((w for w in windows() if w.get("app_id") == other_id and w["id"] != theirs["id"]), None), 10, 0.02)
+            # Its one button is at the top left, inside the page's padding (test/app/starter.tsx).
+            click(more["x"] + 116, more["y"] + 32)
+
+        comes_forward("launch-token.window-closes", start_and_close)
+        left = [w for w in windows() if w.get("app_id") != APP["id"]]
+        check("launch-token.window-closed", len(left) == 1, left)
+
+        person_in_other()
+        held = Early(work, "held-too", HELD_TOO, {**ours, "LIFETIME_HOLD_MS": str(HELD_MS)}, by_bus=False)
+        owns = wait_for(lambda: bus_owner(HELD_TOO["id"]), 10, 0.02)
+        before = named()
+        with open(os.path.join(work, "where"), "w") as f:
+            f.write(held.dir)
+        click(*in_other("sw-open"))
+        arrived = wait_for(lambda: len(held.events("launch")) == 2, 15, 0.02)
+        came_with = wait_for(lambda: named() > before, 3, 0.02)
+        waited = open(held.err_path, errors="replace").read().count('"what":"held"')
+        s = window_of(HELD_TOO["id"])
+        check("launch-token.window-held", owns and arrived and waited == 2 and came_with and s and s["focused"],
+              {"owns": owns, "arrived": arrived, "good_tokens": [before, named()], "window": s, "held": waited})
+        held.stop()
+
+        person_in_other()
+        before = named()
+        with open(os.path.join(work, "where"), "w") as f:
+            f.write(folder(work, "first-too", FIRST_TOO))
+        click(*in_other("sw-open"))
+        s = wait_for(lambda: window_of(FIRST_TOO["id"]), 30, 0.02)
+        first = bus_owner(FIRST_TOO["id"])
+        check("launch-token.window-first", s and s["focused"] and named() == before + 1, {"good_tokens": [before, named()], "window": s})
+
         # What each start was given, in turn: a command is given none, and asks for its own.
-        wanted = [False] + [True] * (ROUNDS + 1) + [False, True] * COMMANDS + [False, True, True]
+        wanted = [False] + [True] * (ROUNDS + 1) + [False, True] * COMMANDS + [False, True, True] + [True] * (ROUNDS + 3)
         tokens = [t for t in open(given).read().split("\n")[:-1]]
+        # And what the app with a command line was started with: by the bar, then twice by the window.
+        by_command_line = open(given_line).read().split("\n")[:-1]
         logs = {"compositor": log_path, "app": app.err_path, "other": other.err_path}
-        held = [n for n, p in logs.items() if any(t in open(p, errors="replace").read() for t in tokens + ["XDG_ACTIVATION_TOKEN="] if t)]
-        check("launch-token.log", [bool(t) for t in tokens] == wanted and len({*filter(None, tokens)}) == sum(wanted) and not held,
-              {"given": [len(t) for t in tokens], "logs_with_one": held})
+        held = [n for n, p in logs.items() if any(t in open(p, errors="replace").read() for t in tokens + by_command_line + ["XDG_ACTIVATION_TOKEN="] if t)]
+        check("launch-token.log", [bool(t) for t in tokens] == wanted and len({*filter(None, tokens)}) == sum(wanted)
+              and [bool(t) for t in by_command_line] == [True] * 3 and not held,
+              {"given": [len(t) for t in tokens], "by_command_line": [len(t) for t in by_command_line], "logs_with_one": held})
     finally:
         for pid in (first, by_line):
             if pid:
