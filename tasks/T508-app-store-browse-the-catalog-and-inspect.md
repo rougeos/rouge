@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T02:32Z
+updated: 2026-12-24T03:14Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -181,3 +181,5 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-23T23:52Z OS is changing the apps service name to com.rougeos.Apps. Only two generated Offline replies in the Store tests use the earlier name. The app keeps the service reply intact. Follow the Kit change before the earlier name is retired.
 - 2026-12-24T01:09Z OS T1142 found a fresh boot issue on the lab machine. Listing installed apps failed before the Store could read permissions. After OS removed the cause for one trial, the reader matched four installed apps and the six granted and ten refused permissions. A fresh boot with the repair is pending.
 - 2026-12-24T02:32Z D413 applies to the Store as well. If someone tries to start a downloaded AppImage or plain executable, explain that a sandboxed package is needed. There is no Run Anyway choice. The existing catalog design is unchanged.
+- 2026-12-24T03:14Z T1197 checked the two GTK appearance files on OS 41c40bf85. Keep every right in the report. Only group unconditional image reads with asked false and the exact names xdg-config/gtk-3.0/gtk.css and xdg-config/gtk-4.0/gtk.css.
+  - A grant for a whole folder, a different origin or a request for the same file stays separate. Show missing information distinctly from zero requests. This affects the future Settings report as well.
