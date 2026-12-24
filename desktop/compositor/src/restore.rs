@@ -239,7 +239,11 @@ impl Comp {
         (r.began, r.commands) = (r.now(), commands);
         r.is_changed |= self.sessions.is_kept();
         r.entries.begins(r.began);
-        if r.is_held_off && r.entries.set_aside(date()) {
+        if !r.is_held_off {
+            return;
+        }
+        tracing::info!("Shift is held at the sign-in: no app is opened by itself this time");
+        if r.entries.set_aside(date()) {
             self.sessions.changed();
         }
     }
