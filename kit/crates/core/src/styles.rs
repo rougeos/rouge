@@ -26,6 +26,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::props::Glyph;
+use crate::record::{Record, Shapes};
 
 /// A glyph as records name it: one, however many rows show it. Its number is the process's own and
 /// is never given twice, unlike the interface's id for it: an interface that starts again counts
@@ -47,9 +48,9 @@ fn glyph_named(field: &Value) -> Option<&Value> {
     field.as_object().filter(|o| o.len() == 1)?.get("gls")
 }
 
-/// The number of the [`Drawing`] a decoded record's field names.
-pub fn drawing_named(field: &Value) -> Option<u64> {
-    glyph_named(field)?.as_u64()
+/// The number of the [`Drawing`] that a value read from a record names.
+pub fn drawing_named(value: &Value) -> Option<u64> {
+    glyph_named(value)?.as_u64()
 }
 
 /// The styles and glyphs an interface has defined, by id (one id space for each).
@@ -59,6 +60,8 @@ pub struct StyleTable {
     glyphs: HashMap<u64, Value>,
     /// The glyphs that a record has named, by the same ids.
     drawings: HashMap<u64, Arc<Drawing>>,
+    /// The names of the records' fields, each set of them once.
+    shapes: Shapes,
     /// What records named that is not defined, each said once.
     undefined: HashSet<String>,
 }
@@ -116,6 +119,11 @@ impl StyleTable {
             *field = Value::Null;
         }
         named.into_values().collect()
+    }
+
+    /// Records as a list keeps them.
+    pub fn keep_records(&mut self, records: Vec<Value>) -> Vec<Record> {
+        records.into_iter().map(|r| Record::read(r, &mut self.shapes)).collect()
     }
 
     fn drawing(&mut self, id: u64) -> Option<Arc<Drawing>> {

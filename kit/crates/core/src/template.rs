@@ -40,6 +40,7 @@ use serde_json::{Map, Value};
 use crate::image::{Fit, Named, Pixels, Source, fields_named};
 use crate::props::Props;
 use crate::protocol::Kind;
+use crate::record::Record;
 use crate::style::{Length, Style};
 use crate::styles::{Drawing, drawing_named};
 use crate::unread::{Unread, without_unread};
@@ -118,7 +119,7 @@ impl Expr {
         })
     }
 
-    pub fn eval(&self, rec: &Value, now_ms: f64) -> Value {
+    pub fn eval(&self, rec: &Record, now_ms: f64) -> Value {
         match self {
             Expr::Lit(v) => v.clone(),
             Expr::Field(path) => {
@@ -129,7 +130,7 @@ impl Expr {
                         None => return Value::Null,
                     };
                 }
-                v.clone()
+                v.to_value()
             }
             Expr::Cat(parts) => Value::String(parts.iter().map(|p| text_of(&p.eval(rec, now_ms))).collect()),
             Expr::Fmt(f, of) => Value::String(format(*f, &of.eval(rec, now_ms), now_ms)),
@@ -427,7 +428,7 @@ impl TNode {
 
     /// The props of this node for a record: the static ones with the bound ones set. `None`
     /// when the node is not shown for this record.
-    pub fn props_for(&self, rec: &Value, now_ms: f64) -> Option<Props> {
+    pub fn props_for(&self, rec: &Record, now_ms: f64) -> Option<Props> {
         if let Some(e) = &self.bind_shown
             && !truthy(&e.eval(rec, now_ms))
         {
@@ -524,7 +525,7 @@ pub struct ListData {
     /// The record field that identifies a record (its key), for events and for keeping a row's
     /// identity while records move.
     pub key_field: Option<String>,
-    pub records: Vec<Value>,
+    pub records: Vec<Record>,
     /// Moves on every change to the records or the template.
     pub version: u64,
     /// Per record, the version at which it last changed (for reusing what was built).
@@ -558,22 +559,22 @@ fn let_go<T>(held: &mut Held<T>, number: u64) {
 }
 
 /// The numbers of the drawings that a record names in its fields.
-fn drawings_named(record: &Value) -> impl Iterator<Item = u64> + '_ {
-    record.as_object().into_iter().flat_map(|r| r.values().filter_map(drawing_named))
+fn drawings_named(record: &Record) -> impl Iterator<Item = u64> + '_ {
+    record.values().iter().filter_map(|field| field.number_named("gls"))
 }
 
 impl ListData {
     /// The key of record `i`, as text: its key field, or its index.
     pub fn key(&self, i: usize) -> String {
         match (&self.key_field, self.records.get(i)) {
-            (Some(k), Some(r)) => text_of(r.get(k.as_str()).unwrap_or(&Value::Null)),
+            (Some(k), Some(r)) => r.get(k.as_str()).map(|v| text_of(&v.to_value())).unwrap_or_default(),
             _ => i.to_string(),
         }
     }
 
     /// The props of the template's node `t` for a record of this list ([`TNode::props_for`]), an
     /// icon with the drawing its record names.
-    pub fn props_for(&self, t: &TNode, rec: &Value, now_ms: f64) -> Option<Props> {
+    pub fn props_for(&self, t: &TNode, rec: &Record, now_ms: f64) -> Option<Props> {
         let mut p = t.props_for(rec, now_ms)?;
         let named = t.bind_glyph.as_ref().and_then(|e| drawing_named(&e.eval(rec, now_ms)));
         if let Some((d, _)) = named.and_then(|n| self.drawings.get(&n)) {
@@ -584,7 +585,7 @@ impl ListData {
 
     /// Replaces `delete` records from `start` with `insert` (a splice), whose icons are among
     /// `drawings`.
-    pub fn splice(&mut self, start: usize, delete: usize, insert: Vec<Value>, drawings: &[Arc<Drawing>]) {
+    pub fn splice(&mut self, start: usize, delete: usize, insert: Vec<Record>, drawings: &[Arc<Drawing>]) {
         self.version += 1;
         let start = start.min(self.records.len());
         let end = (start + delete).min(self.records.len());

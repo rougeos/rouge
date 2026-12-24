@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::protocol::Op;
+use crate::record::Record;
 
 /// Where a picture comes from.
 #[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -405,8 +406,8 @@ pub fn named_in(ops: &[Op]) -> Vec<Arc<Pixels>> {
 }
 
 /// The numbers of the pixels that a template list's record names in its fields.
-pub fn fields_named(record: &Value) -> impl Iterator<Item = u64> + '_ {
-    record.as_object().into_iter().flat_map(|r| r.values().filter_map(named_by))
+pub fn fields_named(record: &Record) -> impl Iterator<Item = u64> + '_ {
+    record.values().iter().filter_map(|field| field.number_named("pixels"))
 }
 
 /// The size, in points, of a picture of `size` pixels fitted whole in a box: its own shape, as
@@ -568,7 +569,7 @@ mod tests {
         let element: Image = serde_json::from_value(serde_json::json!({"source": {"pixels": id}})).unwrap();
         let ops = [
             Op::Create { id: 1, kind: crate::protocol::Kind::Image, props: serde_json::from_value(serde_json::json!({"image": {"source": {"pixels": id}}})).unwrap() },
-            Op::Records { id: 2, start: 0, delete: 0, drawings: vec![], records: vec![serde_json::json!({"k": 1, "p": {"pixels": id}, "n": {"pixels": "no"}}), serde_json::json!({"k": 2, "p": null})] },
+            Op::Records { id: 2, start: 0, delete: 0, drawings: vec![], records: vec![serde_json::json!({"k": 1, "p": {"pixels": id}, "n": {"pixels": "no"}}).into(), serde_json::json!({"k": 2, "p": null}).into()] },
             Op::Text { id: 3, text: "none".into() },
         ];
         let batch = named_in(&ops);

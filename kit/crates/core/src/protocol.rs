@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{NodeId, ROOT};
+use crate::record::Record;
 use crate::styles::{Drawing, StyleTable};
 use crate::system_menu::SystemMenu;
 
@@ -135,7 +136,7 @@ pub enum Op {
     FocusPlace { id: NodeId, ask: u64 },
     /// Replace `delete` records of a template list from `start` with `records` (a splice), which
     /// name their icons among `drawings` ([`StyleTable::expand_records`]).
-    Records { id: NodeId, start: usize, delete: usize, records: Vec<Value>, drawings: Vec<Arc<Drawing>> },
+    Records { id: NodeId, start: usize, delete: usize, records: Vec<Record>, drawings: Vec<Arc<Drawing>> },
     /// Set a named shared value (the source of `bind`s) from the interface: what is bound to it
     /// follows in the frame that draws this batch, with no element rebuilt (a table's column
     /// widths, bound by every row).
@@ -366,6 +367,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                     _ => return Err("rd: records must be an array".into()),
                 };
                 let drawings = styles.expand_records(&mut records);
+                let records = styles.keep_records(records);
                 Op::Records { id: id_at(a, 1)?, start: u64_at(a, 2) as usize, delete: u64_at(a, 3) as usize, records, drawings }
             }
             "sv" => Op::SetValue { name: str_at(a, 1), value: f32_at(a, 2) },
