@@ -207,6 +207,19 @@ jobs:
           mkdir "build/job-files/$(basename "$card")"; sudo sh -c "cp /run/rouge-handover/*.txt /run/rouge-handover/*.log 'build/job-files/$(basename "$card")'" || true
           cat /sys/class/tty/tty0/active; systemctl list-units --all --no-legend 'rouge-handover*' || true; ls /sys/kernel/tracing/instances 2>/dev/null || sudo ls /sys/kernel/tracing/instances
         done 2>&1 | tee -a "$out/host.log"
+        after() {
+          echo "--- $1"; for i in $(seq 90); do systemctl is-active -q rouge-handover-trial || break; sleep 1; done; sleep 2
+          echo "terminal in front: $(cat /sys/class/tty/tty0/active); units left: $(systemctl list-units --all --no-legend 'rouge-handover*' | wc -l); trace left: $(sudo ls /sys/kernel/tracing/instances | wc -l); uinput: $(lsmod | grep -c '^uinput')"
+          sudo grep -E '^5|is in front again|same process' /run/rouge-handover/report.txt
+        }
+        {
+          sudo timeout -s KILL 5 python3 -I "$t" --card /dev/dri/card1 >/dev/null; after "the network dropped after 5 s"
+          (sudo timeout -s KILL 60 python3 -I "$t" --card /dev/dri/card1 >/dev/null &); sleep 9; cat /sys/class/tty/tty0/active
+          sudo systemctl kill -s KILL rouge-handover-trial.service; after "the trial itself was killed"
+          (sudo timeout -s KILL 60 python3 -I "$t" --card /dev/dri/card1 >/dev/null &); sleep 9; cat /sys/class/tty/tty0/active
+          systemctl list-timers --no-legend rouge-handover-back.timer; sudo systemctl kill -s STOP rouge-handover-trial.service
+          sudo systemctl start rouge-handover-back.service; after "the trial hung and the timer's work was started"
+        } 2>&1 | tee -a "$out/host.log"
         sudo journalctl -b -q --no-pager -u systemd-logind | tail -40 | tee -a "$out/host.log"
         sudo chown -R "$(id -u)" build/job-files
 
