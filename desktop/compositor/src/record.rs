@@ -1,8 +1,12 @@
 //! The record on the disk (T426; kit/docs/proposals/restoring-apps.md, "The
-//! record"): one small file in the folder that the compositor's unit has for
-//! its state (`StateDirectory=`), which is in the person's own encrypted folder.
-//! It holds ids, names and numbers, never a title or a path.
+//! record"): one small file, in the person's own encrypted folder. It holds ids,
+//! names and numbers, never a title or a path.
 //!
+//! - **Who says where:** whoever starts the compositor, in `STATE_DIRECTORY`, one
+//!   folder by its whole path. Its unit does that with `StateDirectory=`; a
+//!   program that starts it as its child sets the variable itself. They make the
+//!   folder too, for this person alone (0700). Here it is neither made nor looked
+//!   for anywhere else.
 //! - **Written by a thread of its own**, since a disk can take its time: the
 //!   whole file, aside, synced, then renamed over the old one, and the folder
 //!   synced. So the file is always a whole one. One state waits at the most, the
@@ -18,7 +22,7 @@
 //! - **The end waits `LAST` for the disk**, and no longer: it is what the
 //!   session's end gives us. A disk that is slower than that loses what changed
 //!   since the last write, 2 s at the most (sessions.rs, `EVERY`).
-//! - **No folder, no file:** what is known then goes with the compositor.
+//! - **No folder named, no file:** what is known then goes with the compositor.
 
 use std::{
     ffi::OsStr,
@@ -96,7 +100,7 @@ impl Shared {
 /// Who writes the file.
 pub struct Record(Arc<Shared>);
 
-/// The folder that the unit gives: one, by its whole path.
+/// The folder that `STATE_DIRECTORY` names: one, by its whole path.
 pub fn folder(given: Option<&OsStr>) -> Option<PathBuf> {
     let dir = PathBuf::from(given?);
     let is_one = dir.is_absolute() && !dir.as_os_str().to_string_lossy().contains(':');

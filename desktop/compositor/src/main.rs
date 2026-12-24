@@ -395,7 +395,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         let _ = state.set_scale(1.0, None);
     }
     state.start_way(args.way);
-    // Where each window was: in the folder that the unit gives us (record.rs).
+    // Where each window was: in the folder that whoever starts us names (record.rs).
     match record::folder(std::env::var_os("STATE_DIRECTORY").as_deref()) {
         Some(dir) => state.sessions.start(screen, record::open(dir)),
         None => state.sessions.start(screen, Default::default()),
