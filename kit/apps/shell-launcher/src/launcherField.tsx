@@ -20,8 +20,6 @@ interface LauncherFieldProps {
   readonly testID: string;
   readonly onChangeText: (text: string) => void;
   readonly onKey: (e: KeyDownEvent) => void;
-  /** The panel has the keyboard no more. */
-  readonly onBlur: () => void;
 }
 
 //
@@ -55,7 +53,7 @@ const Input = tiwi.input`
 //
 
 export const LauncherField: FC<LauncherFieldProps> = props => {
-  const { text, keys, activeID, testID, onChangeText, onKey, onBlur } = props;
+  const { text, keys, activeID, testID, onChangeText, onKey } = props;
 
   return (
     <Layout role="none">
@@ -71,7 +69,6 @@ export const LauncherField: FC<LauncherFieldProps> = props => {
         testID={testID}
         onChangeText={onChangeText}
         onKeyDown={onKey}
-        onBlur={onBlur}
       />
     </Layout>
   );

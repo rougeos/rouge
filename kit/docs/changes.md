@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. A shell surface tells when it gets the keyboard and loses it** (T1504): `addWindowSignalListener`
+  with the surface (`SurfaceContext`) hears `focus` and `blur`, as for a window. The word comes the same way as
+  typed letters, so after them; the compositor's feed does not.
+
 - **New. An install says which other source it waits for** (T1309). In `appsService.watch`, a job that is
   `preparing` has `waitsFor`: the name of the source that is asked for the framework the app needs, as the
   app's own does not have it; `undefined` while no other is asked. Its name as a person reads it is in

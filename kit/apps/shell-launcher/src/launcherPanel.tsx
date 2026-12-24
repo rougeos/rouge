@@ -13,10 +13,10 @@
 // The keys act on what is on the screen (D175): they read what was last drawn. Once the person has
 // moved the selection, the list stays as it is until the text changes or the panel goes: an app that
 // is installed meanwhile waits, and one that is removed stays.
-import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { Tr, t } from "@rouge-kit/intl";
 import { Column } from "@rouge-kit/components";
-import type { KeyDownEvent } from "@rouge-kit/react";
+import { addWindowSignalListener, SurfaceContext, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { AppGrid } from "./appGrid.tsx";
 import { AppResults } from "./appResults.tsx";
@@ -54,8 +54,6 @@ const ALL_KEYS = ["Enter", "Escape", ...GRID_KEYS];
 //
 
 interface LauncherPanelProps {
-  /** How many times the panel went off the screen: each time it starts afresh. */
-  readonly closings: number;
   readonly testID: string;
   readonly onClose: () => void;
 }
@@ -134,14 +132,18 @@ const EmptyText = tiwi.text`
 //
 
 export const LauncherPanel: FC<LauncherPanelProps> = props => {
-  const { closings, testID, onClose } = props;
+  const { testID, onClose } = props;
   const { apps: installed, failed, start } = useLauncherApps();
   useIconsAhead(installed);
   const [state, setState] = useState(START);
 
-  // Also as the field loses the keyboard (below): the feed's word that the panel went comes on
-  // another way than the letters, and can be here before the last of them.
-  useLayoutEffect(() => setState(START), [closings]);
+  // It starts afresh as its surface loses the keyboard, which it does each time it goes off the screen.
+  // That word comes after the last letters typed; the feed's "closed" can be here before them.
+  const surface = useContext(SurfaceContext);
+  useLayoutEffect(
+    () => (surface ? addWindowSignalListener(({ kind }) => kind === "blur" && setState(START), surface) : undefined),
+    [surface],
+  );
 
   const { text, held } = state;
   const isTyped = text.trim() !== "";
@@ -206,7 +208,6 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
           testID={`${testID}-field`}
           onChangeText={typed => setState({ ...START, text: typed })}
           onKey={onKey}
-          onBlur={() => setState(START)}
         />
         <Divider role="none" />
         {!isTyped ? (
