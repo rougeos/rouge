@@ -42,6 +42,11 @@ Each entry says what changed, and one of:
     it would open at the size of the last one. It says `isRestorable={false}` too, as Preview does.
   - On our desktop only so far, for an app with a data folder. To use it: build the native module again.
 
+- **New. Where the disk's space is: `storage.report` in `@rouge-kit/system`** (T1379;
+  [packages/system/README.md](../packages/system/README.md#storagereport)). The person's own report, watched,
+  with each figure whole, partial or missing, and an administrator's lines for the other accounts. `noService` is
+  "no reading": drop what was shown. The system's service (T803) is not built yet, so every computer says that.
+
 - **Note. `trashed` and `restored` do not prove which item was moved** (T1357;
   [packages/fs/README.md](../packages/fs/README.md#what-the-two-moves-promise)). The code is as it was; the words
   promised too much. An item that takes the name between the comparison with `item` and the move is moved in its
