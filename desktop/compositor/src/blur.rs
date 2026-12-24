@@ -1685,7 +1685,7 @@ where
         // is in it too. The room its own old picture takes is free again.
         let spared = entry.bytes.saturating_sub(charged(at));
         let wide = entry.last.filter(|_| stale && moves && !masked && !cache.again).map(|last| (wide_of(at, out_rect, scale), last)).filter(|(w, last)| {
-            clip(next_of(*last, at), out_rect).is_none_or(|next| covers(*w, next)) && charged(*w) - charged(at) <= spare + spared
+            clip(next_of(*last, at), out_rect).is_some_and(|next| covers(*w, next)) && charged(*w) - charged(at) <= spare + spared
         });
         let slow = masked && cache.freeze.unwrap_or(median(&entry.times) > FREEZE_OVER_MS);
         let quiet = entry.stirred.quiet(t0);
