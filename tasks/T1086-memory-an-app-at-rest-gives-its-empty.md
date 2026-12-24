@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:27Z
+updated: 2026-12-24T00:21Z
 ---
 
 ## Goal
@@ -45,3 +45,13 @@ It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing
   - `lifetime` and `launches` have no FAIL. Of the new check `rest`, still, typing, dragging, commits, computes and motion pass; moving, scrolling and "after the person" fail. The fault is the check's: its typing ended with the key held down, which repeats and is typing for ever. The first job had four such lines and not three, as I wrote.
   - The trial of the lengths said nothing yet: Tasks never came to rest, at 15, 30 or 60 s. What is known of why: its clock moves every 20 s, and it lists its folder and looks at every file in it every 2 s, twice, which is about 2.3 ms of work a second.
   - Pushed 08ec6163d: the key is let go; with `KIT_TRACE` an app says what ended a rest; the bench can stop an app's slow timers, so that three lengths can be compared; the memory bench can wait past a rest. The third job runs: the check, what keeps the bar, Files and Tasks from resting, then the lengths.
+- 2026-12-24T00:04Z Third hosted job (gh-51463507145, arm64): the check `rest` passes whole, 14 lines, 51 s.
+  - The lengths, one pair of Tasks windows each, the first change of the screen after the rest, collected against never collected, at the median: 15 s 34.2 against 31.4 ms (71 wakes), 30 s 34.7 against 32.5 (41), 60 s 35.0 against 31.9 (21). So it costs 2 to 3 ms, and how long the rest was makes no difference.
+  - The later changes cost a little more too, each view the first time it is shown after the collection (0.5 to 5 ms); the six together 11 to 17 ms.
+  - Each collection gives back 17 MB of JavaScript memory in windows in use.
+  - Left alone for 100 s: the desktop's program is collected once after its start and not after its next minute's tick, as meant. Tasks was held by its folder's re-scan (09168f990 ends that; the coordinator took it, #8627). Files draws something every 2 s on that machine and never rests: what it is comes from the fourth job.
+  - The fourth job runs on arm64 (gh-51469318931) and x86_64 (gh-51469343776): the parts it touches, Tasks' own tests, the memory of the three programs before and after, and on x86_64 the lengths.
+- 2026-12-24T00:21Z Fourth job, arm64 (gh-51469318931): `rest` whole, `lifetime` and `launches` no FAIL (one and four lines not judged on that machine, as before), the 38 unit tests of Tasks' store and reports and of the rule pass.
+  - Its own memory, two pools, median of three starts, never collected against as it ships: Tasks 115.3 to 76.7 MB, the desktop's program 97.0 to 93.6 MB. Tasks now comes to rest 15 s after its start.
+  - Files stays at 46 to 47 MB, because it never rests there: it shows "Can't open this folder". It opens `~/user`, which a Rouge home has and the runner has not. It tries again every 2 s and draws each time.
+  - So the Files figures of T421's page are of a window with an error in it. A further job (gh-51472183866) measures it over a home with files, and reads what it draws without one.

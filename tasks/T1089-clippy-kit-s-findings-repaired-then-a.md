@@ -5,7 +5,8 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:40Z
+updated: 2026-12-24T00:07Z
+blocked: T820 in a joint tree: then the last six lines and the step, on the head the coordinator names (322699a5c goes into the seventh tree)
 parent: T1022
 ---
 
@@ -44,3 +45,13 @@ The coordinator, 2026-12-23: "Only what clippy says, no other tidying. A line wh
 - 2026-12-23T23:28Z The full run 51460821528 on 322699a5c, so far: macOS green (14m03s), and conformance, build, debug check, autocorrect floors and compositor on arm64. The four behaviour jobs and unit-pictures are running, x86_64 comes after them.
 - 2026-12-23T23:40Z The full run 51460821528 on 322699a5c has ended: every arm64 job and macOS green but one line, tm.tip.table in behaviour-3. A cut name's tooltip was still there 0.4 s after the pointer left the table. x86_64 did not run, because of it.
   - The same check passed in main's run of the tree this branch starts from (51456108213). Whether it is chance or this change is being measured: the same sequence 220 times on each, quiet and under load (gh-51465581779 with the repairs, gh-51465594120 without).
+- 2026-12-23T23:53Z The repeats do not decide it: 0 failures in 220 on each (gh-51465581779, gh-51465594120). They left at the same moment of the tooltip's timer every time.
+  - Read in the code: while the tooltip of a cut name shows, a timer asks every 200 ms what is under the pointer (cutTextTooltip.tsx, T861). Leaving hides the tooltip, but React clears the timer a moment later. If it fires in between, the tooltip comes back and stays.
+  - That is being tested on the tree without the repairs: gh-51467685947.
+- 2026-12-24T00:06Z The tooltip's fault is in the tree without the repairs too (gh-51467685947, arm64, kit/joint-e3).
+  - With the timer at 2 ms instead of 200, the tooltip stayed after the pointer had left in 34 of 40 rounds. With the timer cleared on leaving, in 0 of 40. As it ships it stayed in 0 of 160: it takes a chance hit.
+  - So the run's one red line has a cause that is not in this change, and it looks the same: the name at the pointer's old place, shown again. That the run's failure was this one is likely, not seen.
+  - A person can meet it: a cut name's tooltip that stays until the pointer comes back.
+  - Not judged: x86_64, which the run left out because of that line.
+- 2026-12-24T00:06Z blocked: the coordinator's word: the repairs go into the next tree on this run or after another one, and who repairs the tooltip
+- 2026-12-24T00:07Z blocked: T820 in a joint tree: then the last six lines and the step, on the head the coordinator names (322699a5c goes into the seventh tree)

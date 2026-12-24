@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T23:47Z
+updated: 2026-12-23T23:54Z
 ---
 
 ## Goal
@@ -51,3 +51,7 @@ The first step is to find where the two clocks differ (our core or the renderer)
   - The waiting branches: way 1 touches no file of T760's branch or of T338's patch, and could share T338's pin move. Way 2 would change the timing of both after a stall, so their checks would be run again. Way 3 touches neither.
   - No repair has been started.
 - 2026-12-23T23:47Z The coordinator chose the first way: a leaving element is removed as unseen only if it also has no ink at the pose it leaves from. The check comes first, seen to fail on today's pin.
+- 2026-12-23T23:49Z The coordinator chose way 1, with these conditions: the check first, seen to fail on today's pin; then the patch; then a second check that an element which was never seen, and has no ink at the pose it leaves from, is still removed at once.
+- 2026-12-23T23:54Z Way 1 is written on kit/t442-unseen-exit (35acc5ab3), from the sixth tree with pin h: the check (behaviour unseen-exit), the renderer's patch (proposed), and the number's burst check judging its stalled repetitions again.
+  - The check holds the drawing thread for 150 ms on purpose, and also looks at three elements that must still go at once: no opacity of its own, inside something with none, removed before its entrance has ink.
+  - One hosted job runs it on the pin as it is, with the patch, and with a fault put in (gh-51467939617).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:42Z
+updated: 2026-12-24T00:31Z
 ---
 
 ## Goal
@@ -40,3 +40,21 @@ It comes after T741's design round.
   - The behavior check is written as one script for Linux and macOS: a new part, edit-menu, with fifteen checks, twice on Linux (menus drawn in the window, and in surfaces of their own), and a step in the macOS job.
   - Found and repaired while writing it: an Undo from the menu in a long text scrolled away from its caret changed text out of sight. The key brings the caret into view, and now the menu does too.
   - Its first run, with fourteen breaks that must each be caught, is hosted job gh-51465999605.
+- 2026-12-24T00:05Z The first behavior run (gh-51465999605), with real presses and keys on arm64: the main path works.
+  - Passed with menus drawn in the window: nothing focused, after typing, Undo and Redo, Escape, Copy and Paste between two fields, Cut.
+  - It then stopped on a fault of the check itself (a menu bar's titles are not in the tree under an open menu). So the submenu, the button's menu, the context menu, the secure field, the list, the moved focus and the long text have not run yet, nor any menu in a surface of its own.
+  - The neighbors' parts are green: menus, commands, field-caret, initial-selection, menu-ring, focus-at-start. Those that need our compositor were not judged there.
+  - Changed since: a field is scrolled to its caret once the edit is drawn, whatever menu asked for it. The first way counted on the focus coming back, which it does not do for menus in a surface of their own, nor for the system's menus on a Mac.
+  - Eight of the fourteen breaks were not pinned to the check that must see them; they are now, and there are eighteen. Second run: gh-51469634143.
+- 2026-12-24T00:05Z Correction of the entry before this one, on the breaks: of the fourteen, four were caught by the check named and ten were not.
+  - Six of the ten could not be seen, since the check had stopped before it came to them. Four were seen by an earlier check than the one named.
+  - The second run has 19, each pinned to the check that comes to it first.
+- 2026-12-24T00:06Z The coordinator set the order (their message of 00:06Z): T820's several windows land first, on kit/t820-on-f.
+  - This branch finishes its run on the base it has, then merges that head once, and the full run is asked for on the merged head.
+  - A case is added with the merge: with two windows open, the Edit menu's items are those of the window in front, and an edit goes to its field and never to the other window's.
+- 2026-12-24T00:31Z Second behaviour job (f9c1ba6), ended with failures, read by me.
+  - The module builds; the core's tests and the menus, commands and field-caret parts are green.
+  - edit-menu, menus inside the window: no-field, typed, undo-redo, escape, copy-paste, cut and another-title pass; submenu fails (after the press on the row that opens the submenu the field's edits are lost, so Select All does nothing and the menu stays).
+  - edit-menu, menus in surfaces of their own: stops at the first case, Escape does not close the menu there.
+  - Breaks: 11 of 19 caught by the check named; 7 were not reached because the submenu case stops the run, 1 was hidden behind another check's wrong want.
+  - Next: the submenu, the secure field's want, the surface half, then one more job.

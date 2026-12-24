@@ -2,12 +2,10 @@
 id: T041
 title: Icons fitted to whole pixels on a 1x display
 status: in-progress
-owner: scrolling agent
+owner: t317-spell
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T04:25Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-24T00:24Z
 parent: T034
 preview: page Icons as a 1x display shows them
 ---
@@ -59,6 +57,10 @@ The page's Dark setting now shows light icons on the dark surface (it showed bla
 4. Something else: I say which row at which size, or what is still wrong
 
 Lean: 1
+
+## Answer
+
+- 2026-12-24T00:20Z option 1: Centered lines kept, soft (5) (the coordinator's lean); Yes for centered lines kept, soft. But let's schedule some testing on a real 1x screen at some point so that I can confirm that it's really the best approach. We can always switch to option 1 later if it turns out not to be amazing.
 
 ## Thread
 
@@ -168,3 +170,12 @@ Lean: 1
   - Drawn-pixel check on light unchanged (mean difference 0.011 to 0.018); package Node tests 61 pass.
 - 2026-12-23T04:25Z The page's Dark setting now shows light icons on the dark theme's own surface (branch at ae09ee4e; all twelve pictures looked at by the coordinator; the owner's page updated). In dark the plus lights the same columns as in light: fitted rows one column right of the center, the centered rows and the 2 px row centered.
 - 2026-12-23T04:25Z reworded: Icons on a 1x display: the page now has seven rows, with the three from your remarks. Press Open Preview. Which way do we draw small icons at scale 1? Look at the second strip first: each icon sits in a box of its button's height with a faint cross on the center. A centered line covers the cross evenly; a line off center leaves one column showing. The rows: (1) Today: soft, as macOS draws its own symbols. (2) Whole-pixel stroke width only: measured no crisper than today. (3) Fitted everywhere: sharp, the plus half a pixel off center (what Windows' icon font and KDE do). (4) Fitted where an icon has straight stems, curves as today: the same half pixel. (5) Centered lines kept, soft: everything fitted as in (4), but a line on the icon's center stays where it is and stays soft. Plus, minus, menu and arrow shafts look as today; folders, calendars, panels are sharp. (6) Centered lines kept, 2 px: the same, with the centered line drawn 2 px wide and sharp. (7) Fitted, 2 px lines everywhere: your idea. Sharp, centered, one weight; about twice as heavy as the same icon on a 2x display, and trash, server, document, grid and card close up. What I see in the pictures: (6) is uneven. The plus and minus are bold beside a thin x and check, and an arrow has a 2 px shaft under a 1 px head. (7) is even but heavy. (5) is even and centered, at the price that the plus and minus stay as soft as they are today. The agent who built them would take (6) at 16 and 14 px and (5) at 12 px. The page's Dark setting now shows light icons on the dark surface (it showed black on white before). (1: Centered lines kept, soft (5) (the coordinator's lean); 2: Centered lines kept, 2 px (6) at 16 and 14 px, soft (5) at 12 px (the agent's view); 3: Fitted, 2 px lines everywhere (7); 4: Something else: I say which row at which size, or what is still wrong)
+- 2026-12-24T00:20Z answered: option 1 (Centered lines kept, soft (5) (the coordinator's lean)); Yes for centered lines kept, soft. But let's schedule some testing on a real 1x screen at some point so that I can confirm that it's really the best approach. We can always switch to option 1 later if it turns out not to be amazing.
+- 2026-12-24T00:20Z assigned: t317-spell
+- 2026-12-24T00:20Z -
+- 2026-12-24T00:24Z Building the owner's choice, 'Centered lines kept, soft' (T041, option 1). The plan:
+  - The renderer's patch stays small: an icon may bring a drawing of its own for a display at scale 1, asked for once per icon and size and then kept in the atlas. An icon that brings none is drawn as today.
+  - The rule itself is ours, in the framework's core, ported from the model that made the owner's pictures. So our own tests run it, and a move to a newer renderer does not touch it.
+  - Only the icon element asks for it: no text, app icon or picture.
+  - A switch, KIT_ICON_FIT=0, draws as before, for the comparison on a real 1x screen that the owner asked for.
+  - Next: the patch, the rule, then the whole icon set compared with the model on a hosted runner.

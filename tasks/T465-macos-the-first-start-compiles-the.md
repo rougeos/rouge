@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T23:47Z
+updated: 2026-12-24T00:13Z
 ---
 
 ## Goal
@@ -45,3 +45,7 @@ Find what regenerating them takes without running the renderer's own tests (whic
   - The snapshot command of 2026-12-22, whole: 2.3 s in a new home folder, 1.7 s with one that was used. With new libraries: 1.7 s both times.
   - So the 5 to 7 s could not be reproduced there. A runner has no real graphics card, so what is left on a real Mac is not known.
   - A third run compares the canvas's pictures with both modules, since built-ahead shaders draw everything on macOS from then on, and tries the check that is to go in the macOS job.
+- 2026-12-24T00:13Z Third macOS run (51466822991): the check and the maker work as a step of the macOS job, on today's stale pin (4 min 14 s, a warning and the patch in the logs).
+  - Pictures at scale 2, 279 entries, light and dark: 552 are the same with both modules, bit for bit. The other 6 differ between two runs of one module and say nothing.
+  - Pictures at scale 1: not compared. The snapshot with the new libraries failed there, about 20 s after its start; the reason was not kept.
+  - That one failure is not explained. Nothing is proposed until it is: a fourth run repeats it a hundred times with each module and looks at where a stuck one stands.
