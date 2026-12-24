@@ -13236,10 +13236,12 @@ def toolkits(renderer, target, work):
             # of half a point; nothing else gets one.
             angle = 2 if toolkit == "qt-kde" else 0
             near = 0.6 if angle else 0.1
-            check(g["v120"] == (0, 60 * angle) and abs(s["v120"][0] - 10 * angle) <= 1 and abs(s["v120"][1] - 20 * angle) <= 1
+            # Its stop follows six frames of half a point (glide.rs), on each axis that moved.
+            slow = 3 if angle else 0
+            check(g["v120"] == (0, (60 + slow) * angle) and abs(s["v120"][0] - (10 + slow) * angle) <= 1 and abs(s["v120"][1] - (20 + slow) * angle) <= 1
                   and (not angle or (s["v"] * 2, s["h"] * 2) == (s["v120"][1], s["v120"][0])),
                   f"{name}: {toolkit}: the wheel's angle beside the distance: {g} {s}")
-            check(abs(g["v"] * factor - 60) < 0.06 and g["stops"] == 1 and abs(s["v"] * factor - down) < near and abs(s["h"] * factor - across) < near,
+            check(abs(g["v"] * factor - 60 - slow) < 0.06 and g["stops"] == 1 and abs(s["v"] * factor - down - slow) < near and abs(s["h"] * factor - across - slow) < near,
                   f"{name}: {toolkit}: 60 points of a finger move its content by {g['v'] * factor:.2f}, 20 slow ones by {s['v'] * factor:.2f} "
                   f"and 10 across by {s['h'] * factor:.2f}: {g} {s}")
             ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
