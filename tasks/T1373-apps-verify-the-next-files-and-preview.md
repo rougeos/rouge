@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:45Z
+updated: 2026-12-24T10:48Z
 blocked: Awaiting Kit jobs on 1bd7fb761 and comparison with main. Desktop check 10:26 UTC, framework check 11:04 UTC.
 parent: T118
 ---
@@ -41,3 +41,4 @@ Check for changes to the tested sources as Kit brings them together. Keep the re
 - 2026-12-24T10:30Z Kit accepted the timing evidence for the next weekly review. The revised estimate is fourteen minutes before the ten-minute allowance.
 - 2026-12-24T10:32Z Read arm64 unit job 159365726283 at 1bd7fb761. All 808 applicable app tests passed including 21 new ones and the prior 51. Two checks that need a missing decoder skipped. The final name in a directory of 69,579 entries arrived after 2.2 seconds. Waiting for the window checks and x86_64.
 - 2026-12-24T10:45Z The Files guide changed in 0ff6925d3 after the build started. Compare that exact documentation change separately if main includes it. No application code changed in it.
+- 2026-12-24T10:48Z The shared status at 10:45 UTC reported all arm64 and macOS checks complete. The x86_64 build passed in 10 minutes 32 seconds. Its unit and behavior checks were running. No change to the 11:04 follow-up.

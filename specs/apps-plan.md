@@ -376,6 +376,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - In T1097 follow the same app through removal, retained data and reinstall. Compare a late program list with current storage readings before labeling data as retained.
   - T1392 checks the disk and app figures from separate readings. Keep a newer app estimate independent of earlier disk totals. Never infer retained data from a partial list.
   - T1395 calculates program estimates, app data and cache from one app reading. A smaller or unavailable disk reading must leave those figures alone.
+  - T1404 checks how the app service distinguishes data kept after removal from unmatched directories or an unknown record. Compare what Files can show against what Settings can count.
   - T1243 checks Large Files against sparse files, hard links, clones and snapshots on disk. Find what Settings can say about shared space without promising how much a deletion would free.
   - In T1270 try the measured files in Settings with a separate identifier for each name. Keep logical sizes and shared disk usage separate from the account total.
   - In T1303 measure how much of the Large Files list Settings needs for its first screen. Check what happens when the listing changes before the next page and give OS T803 the results.
