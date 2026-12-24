@@ -514,6 +514,9 @@ fn run_loop(w: WindowSpec) {
     let app = match (w.runs_without_window, w.starts_windowless) {
         (true, true) => app.windowless().release_gpu_when_closed(),
         (true, false) => app.keep_running().release_gpu_when_closed(),
+        // Its own window may close while others stay. A Mac would keep that one, hidden, and show it
+        // again as it was: not held for its content, nor at its first size (first_content.rs).
+        (false, _) if cfg!(target_os = "macos") => app.release_gpu_when_closed(),
         (false, _) => app,
     };
     #[cfg(feature = "overlay-surfaces")]
