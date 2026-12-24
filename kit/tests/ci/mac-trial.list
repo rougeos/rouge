@@ -1,13 +1,14 @@
 # What this branch tries: see mac-trial beside this file. T1121: a row's true place, and a list told as an outline.
 patches=(voiceover-list-rows-macos.patch virtual-row-places-in-slots.patch voiceover-bare-rows.patch)
-keep=(kit/packages/components/test/app/dist/overlay_surfaces.mjs kit/packages/components/test/app/dist/focusring.mjs kit/packages/components/test/app/dist/description.mjs kit/packages/components/test/app/dist/tables.mjs kit/packages/components/test/app/dist/lists.mjs kit/packages/components/test/app/dist/longLists.mjs)
+keep=(kit/packages/components/test/app/dist/overlay_surfaces.mjs kit/packages/components/test/app/dist/focusring.mjs kit/packages/components/test/app/dist/description.mjs kit/packages/components/test/app/dist/tables.mjs kit/packages/components/test/app/dist/lists.mjs kit/packages/components/test/app/dist/longLists.mjs kit/packages/components/test/app/dist/chosenResult.mjs)
 parts() {
   bundle focusring.tsx focusring.mjs
   bundle description.tsx description.mjs
   bundle tables.tsx tables.mjs
   bundle lists.tsx lists.mjs
   bundle longLists.tsx longLists.mjs
+  bundle chosenResult.tsx chosenResult.mjs
   bundle overlaySurfaces.tsx overlay_surfaces.mjs
-  part os.mac.reader-rows 1500 python3 kit/packages/components/test/reader_rows_mac.py --whole
+  part os.mac.reader-rows 1500 python3 kit/packages/components/test/reader_rows_mac.py
   part os.mac 600 env OS_MAC_KEEP="$logs/overlay-mac" python3 kit/packages/components/test/overlay_surfaces_mac.py
 }
