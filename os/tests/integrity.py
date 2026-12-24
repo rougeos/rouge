@@ -3129,7 +3129,7 @@ def g12_starts(v, uid, mgr, rcrun, checks, ev):
     f = dict(re.findall(r"^(\w+)=(.*)$", o, re.M))
     checks["it is as an app of the image is"] = f.get("group", "").endswith("/app-org.example.opener@1.service")
     checks["a Flatpak app started from it: a scope of its own, and the permission it asks for"] = (
-        re.search(r"/app-flatpak-com\.rougeos\.test\.Wayland-\d+\.scope$", f.get("inside", "")) is not None
+        re.search(r"/app-flatpak-org\.rouge\.Test\.Wayland-\d+\.scope$", f.get("inside", "")) is not None
         and "wayland" in f.get("sockets", "").split(";") and "Nothing is granted" not in o)
     checks["a file in its TMPDIR, handed to that app, is read there"] = (
         re.fullmatch(rf"/run/user/{uid}/doc/[^/]+/note\.txt", f.get("given", "")) is not None and f.get("read") == "the-note")
