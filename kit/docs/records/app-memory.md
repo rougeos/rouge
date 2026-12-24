@@ -18,8 +18,8 @@ software GPU.
 
 Every figure is in MB, the median of three starts, read 6 s after the first frame with nothing going
 on, on GitHub's runners (4 processors, no graphics card). Every program has the C library held to two
-pools (`MALLOC_ARENA_MAX=2`, T522) unless a line says otherwise. So all but the part on the collection
-at rest tells of a program that has just started, not of one that stays open.
+pools (`MALLOC_ARENA_MAX=2`, T522) unless a line says otherwise. So this tells of a program that has
+just started. The parts on a collection at rest and on work that repeats tell of one that stays open.
 
 Files was read in a home without the folder it opens, so its figures up to there are of a window that shows
 an error. Over a folder it held 43 to 45 MB soon after its start (gh-51472183866, gh-51473208068).
