@@ -359,7 +359,9 @@ A result says first whether the service may have acted:
 | `unknown` | the call went out and its end was not seen. `reason`: `closed` (the service ended, or was full), `timeout`, `unreadable`, `tooLarge`, `stopped` |
 
 - **Nothing is ever sent again by itself.** After `unknown`, a request that only reads may be asked
-  again. For one that changes something, the service's page says whether it may.
+  again. For one that changes something, the service's page says whether it may. The one exception does
+  nothing twice: a service that has been renamed (`formerInterface`) is asked by its former name when it
+  answers that it does not know the new one.
 - **Stopping stops the answers, not the work.** Abort `signal` when the view goes: the connection ends,
   and nothing that comes later is delivered.
 - **`followService` takes `onProgress`**, called with each answer before the last. The last one is the

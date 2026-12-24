@@ -1,7 +1,7 @@
-// The system's apps service, io.rouge.Apps (T807), as an app reads it: what is installed, what an
+// The system's apps service, com.rougeos.Apps (T807), as an app reads it: what is installed, what an
 // app of a source is, and a source's catalogue fetched again. One file for every app that asks it
 // (the App Store, Settings), so that a change of the service is made here once (T817). Its names
-// and types are those of os/services/apps/io.rouge.Apps.varlink, which test/appsService.test.mjs
+// and types are those of its interface file in os/services/apps, which test/appsService.test.mjs
 // holds this file to.
 //
 // Two rules of the service hold for every answer. A field it cannot give is left out, with the
@@ -158,8 +158,10 @@ export type CatalogueRefresh =
   /** A step this app does not know: work goes on. */
   | { readonly step: "not-known" };
 
-const PREFIX = "io.rouge.Apps";
-const service: ServiceAddress = { interface: PREFIX, socket: { perPerson: "rouge-apps/apps" } };
+const NAME = "com.rougeos.Apps";
+/** Its name until D227's prefix. It goes once the image's service answers to the other. */
+const FORMER_NAME = "io.rouge.Apps";
+const service: ServiceAddress = { interface: NAME, formerInterface: FORMER_NAME, socket: { perPerson: "rouge-apps/apps" } };
 
 export const appsService: {
   readonly list: ServiceMethod<Record<string, never>, InstalledApps>;
@@ -187,7 +189,7 @@ const ERRORS: readonly AppsServiceError[] = [
 
 /** Which of the service's errors `error` names (a result's `error`); `Failed` for one not known. */
 export function appsServiceError(error: string): AppsServiceError {
-  return ERRORS.find((e) => error === `${PREFIX}.${e}`) ?? "Failed";
+  return ERRORS.find((e) => error === `${NAME}.${e}` || error === `${FORMER_NAME}.${e}`) ?? "Failed";
 }
 
 //

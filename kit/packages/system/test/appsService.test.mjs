@@ -180,11 +180,38 @@ test("Refresh: the page's example, step by step, and an error in place of the en
   assert.equal(appsServiceError("org.varlink.service.MethodNotFound"), "Failed");
 });
 
+test("a service that knows only the former name is asked by it, once, and its errors are the same", async (t) => {
+  const { interface: name, formerInterface, socket } = appsService.list.service;
+  const lines = [];
+  const former = await startFakeService({ interface: formerInterface, socket }, (call) => {
+    lines.push([call.method, call.parameters]);
+    if (call.method === "List") return call.answer({ apps: [APP], sources: [] });
+    if (call.method === "Look") return call.fail("UnknownApp");
+    call.progress({ step: "asking" });
+    call.answer({ step: "done", changed: false });
+  });
+  t.after(() => former.stop());
+  assert.equal((await callService(former.at(appsService.list), {})).value.apps[0].id, APP.id);
+  const looked = await callService(former.at(appsService.look), { id: "a", source: "s" });
+  assert.deepEqual([looked.error, appsServiceError(looked.error)], [`${formerInterface}.UnknownApp`, "UnknownApp"]);
+  const steps = [];
+  assert.deepEqual(await followService(former.at(appsService.refresh), { source: "s" }, { onProgress: ({ step }) => steps.push(step) }),
+    { kind: "done", value: { step: "done", hasChanged: false } });
+  assert.deepEqual(steps, ["asking"]);
+  assert.deepEqual(lines, [["List", {}], ["Look", { id: "a", source: "s" }], ["Refresh", { source: "s" }]]);
+
+  // One that knows the name is asked once, whatever it answers.
+  const fake = await answering(t, (call) => call.fail("Offline"));
+  const result = await callService(fake.at(appsService.list), {});
+  assert.deepEqual([result.error, appsServiceError(result.error), fake.calls], [`${name}.Offline`, "Offline", ["List"]]);
+});
+
 //
 // Against the interface file.
 //
 
-const FILE = new URL("../../../../os/services/apps/io.rouge.Apps.varlink", import.meta.url);
+const NAMES = [appsService.list.service.interface, appsService.list.service.formerInterface];
+const FILE = NAMES.map((name) => new URL(`../../../../os/services/apps/${name}.varlink`, import.meta.url)).find((file) => existsSync(file));
 
 /** The parts of an interface in Varlink's language that these tests need: its types, its methods'
  *  parameters and answers, its errors. A field keeps the comment right above it, where the fixed
@@ -224,19 +251,20 @@ function readInterface(text) {
     next(")");
     return words.length > 0 ? { words } : { fields };
   };
-  const it = { types: {}, methods: {}, errors: [] };
+  const it = { name: "", types: {}, methods: {}, errors: [] };
   while (peek() !== undefined) {
     const kind = next(), name = next();
     if (kind === "type") it.types[name] = type();
     else if (kind === "error") { it.errors.push(name); type(); }
     else if (kind === "method") { const parameters = type(); next("->"); it.methods[name] = { parameters, answer: type() }; }
-    else assert.equal(kind, "interface");
+    else { assert.equal(kind, "interface"); it.name = name; }
   }
   return it;
 }
 
-test("the readers and the interface file name the same fields, words and errors", { skip: !existsSync(FILE) && "the service is not in the repository yet (T807)" }, () => {
-  const { types, methods, errors } = readInterface(readFileSync(FILE, "utf8"));
+test("the readers and the interface file name the same fields, words and errors", () => {
+  assert.ok(FILE, "the service's interface file has neither of its names");
+  const { name, types, methods, errors } = readInterface(readFileSync(FILE, "utf8"));
   const read = new Set(), declared = new Set();
 
   /** An answer of `type`, that notes in `read` each field looked at. `pick` chooses the word of the
@@ -292,5 +320,5 @@ test("the readers and the interface file name the same fields, words and errors"
   for (const [name, parameters] of [["List", []], ["Look", ["id", "source"]], ["Access", ["id"]], ["Refresh", ["source"]]]) {
     assert.deepEqual(Object.keys(methods[name].parameters.fields), parameters, `${name}'s parameters`);
   }
-  for (const error of errors) assert.equal(appsServiceError(`io.rouge.Apps.${error}`), error);
+  for (const error of errors) assert.equal(appsServiceError(`${name}.${error}`), error);
 });
