@@ -175,7 +175,11 @@ class Compositor:
                          "/bin/sh", "-c", f"PATH={RUN}/bin:$PATH; export PATH; exec {RUN}/bin/{self.name} {args}")
         if code:
             return f"not started: {said}"
-        until(lambda: self.show("ActiveState") not in ("activating", "inactive"), 22, 0.02)
+        # Whether its terminal comes to the front though nobody asked: libseat before 0.9 did that at the start.
+        began, before, self.came = time.monotonic(), active_vt(), None
+        while time.monotonic() < began + 22 and self.show("ActiveState") in ("activating", "inactive"):
+            if self.came is None and active_vt() == self.vt != before:
+                self.came = (time.monotonic() - began) * 1000
         self.pid = int(self.show("MainPID") or 0)
         if self.show("ActiveState") != "active":
             return f"NOT READY: {self.show('Result')}"
@@ -200,9 +204,9 @@ class Compositor:
                 found[kind] = found.get(kind, 0) + 1
         return ", ".join(f"{k} x{n}" for k, n in sorted(found.items())) or "no device"
 
-    def lines(self, since=0):
-        keep = re.compile(r"session|screen|flip|DRM|drm|seat|input|WARN|ERROR|ready on")
-        return [x[:230] for x in text(self.log)[since:].splitlines() if keep.search(x)]
+    def lines(self):
+        keep, drop = re.compile(r"session|screen|flip|DRM|seat|WARN|ERROR|ready on"), re.compile(r"add_keyboard|surface\{|syncobj")
+        return [x[:200] for x in text(self.log).splitlines() if keep.search(x) and not drop.search(x)]
 
 
 def terminal_of(pid):
@@ -326,7 +330,7 @@ class Trial:
         neither = sum(ms for _, ms in r["neither"])
         what = "; ".join(f"{o} {ms:.0f} ms" for o, ms in r["neither"])
         say(f"{label:<26}{who(r['gave'])}{who(r['took'])}{at(r['commit'])}{at(r['shown'])}{neither:9.0f}  {'yes' if r['sets'] else 'no':<4}{r['gap']:6.1f}"
-            f"  {'' if r['came'] else 'IT NEVER CAME. '}{what}")
+            f"  {'' if r['came'] else 'its picture never came. '}{what}")
 
     def head(self):
         say(f"{'ms from the order':<26}{'let go':>7}{'taken':>7}{'commit':>7}{'shown':>7}{'neither':>9}  {'sets the mode'[:4]}{'gap':>6}")
@@ -386,7 +390,9 @@ def inside(opts):
     say(f"refresh {watch.refresh} Hz; the first on terminal {first.vt}, the second on {second.vt}")
 
     say("\n1. The second starts while the first is in front")
-    say(f"   {second.start(card if opts.card else None, 'none')}; in front all the while: terminal {active_vt()}")
+    said = second.start(card if opts.card else None, "none")
+    here = "it stayed behind" if second.came is None else f"BUT ITS TERMINAL CAME TO THE FRONT BY ITSELF, about {second.came:.0f} ms after the order to start"
+    say(f"   {said}; {here}")
     say(f"   the second holds: {second.holds()}")
     say(f"   the first holds:  {first.holds()}")
     say("   who has the card open (m: may set it):")
@@ -400,6 +406,11 @@ def inside(opts):
         say(f"   it waits in: {text(f'/proc/{second.pid}/wchan') or 'nothing, it has ended'}")
         say("   Not ready behind the first: the switches are not tried.")
         return
+
+    if active_vt() != first.vt:
+        order_vt(first.vt)
+        until(lambda: watch.by(first.name), 3)
+        time.sleep(0.5)
 
     say("\n2. There and back")
     trial.head()
@@ -439,6 +450,10 @@ def inside(opts):
             if not second.alive():
                 say(f"   the second did not start again: {said}")
                 break
+            if active_vt() != first.vt:
+                order_vt(first.vt)
+                until(lambda: watch.by(first.name), 3)
+                time.sleep(0.3)
         if to is first:
             order_vt(second.vt)
             until(lambda: watch.by(second.name), 3)
@@ -448,10 +463,10 @@ def inside(opts):
             time.sleep(wait)
             os.kill(second.pid, signal.SIGKILL)
 
-        r = trial.switch(to, act=kill, limit=1.5)
+        r = trial.switch(to, act=kill, limit=0.5, settle=1.5)
         trial.row(label, r)
         if to is second:
-            say(f"{'':<26}1.8 s later: terminal {active_vt()} is in front and the card shows {trial.owner(watch.last)}; nobody switched back")
+            say(f"{'':<10}at the end of it terminal {active_vt()} is in front{' still: nobody switched back' if active_vt() == second.vt else ''}, and the card shows {trial.owner(watch.last)}")
             trial.row("  then ordered back", trial.switch(first))
         until(lambda: second.show("ActiveState") in ("failed", "inactive"), 6, 0.05)
 

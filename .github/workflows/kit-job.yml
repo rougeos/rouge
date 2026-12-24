@@ -184,7 +184,11 @@ jobs:
       run: |
         out=$RUNNER_TEMP/kit-job; mkdir -p build/job-files
         os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} build/trial --run 51534947132
-        os/tools/ci-apt-install --no-install-recommends libseat1 libinput10 libgbm1 libegl1 libgl1-mesa-dri libxkbcommon0 libpixman-1-0 kbd libpam-systemd
+        os/tools/ci-apt-install --no-install-recommends libseat1 libinput10 libgbm1 libegl1 libgl1-mesa-dri libxkbcommon0 libpixman-1-0 kbd libpam-systemd meson ninja-build pkg-config libsystemd-dev gcc
+        # The image's version of the seat library, not the runner's.
+        git clone -q --depth 1 --branch 0.9.3 https://github.com/kennylevinsen/seatd build/seatd
+        meson setup build/seatd/b build/seatd -Dlibseat-logind=systemd -Dserver=disabled -Dexamples=disabled -Dman-pages=disabled -Dwerror=false >/dev/null
+        ninja -C build/seatd/b | tail -1; sudo cp -L build/seatd/b/libseat.so.1 "$(ldconfig -p | awk '/libseat.so.1/ {print $NF; exit}')"
         sudo install -Dm755 "$(find build/trial -name rouge-compositor | head -1)" /usr/libexec/rouge-compositor
         ldd /usr/libexec/rouge-compositor | grep 'not found' || true
         sudo modprobe vkms create_default_dev=0 || sudo modprobe vkms
