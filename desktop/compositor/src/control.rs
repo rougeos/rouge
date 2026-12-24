@@ -79,6 +79,13 @@
 //!   {"cmd":"feed"}      the focused window's feed (feed.rs): `built`, the
 //!                       state lines built so far, and the `pieces` that
 //!                       have one
+//!   {"cmd":"lock"}      the screen locked now (lock.rs); answers as `lock_state`
+//!   {"cmd":"unlock"}    opened again: refused where a password would, which is
+//!                       everywhere but in a compositor started open (`--start`)
+//!                       or for the check
+//!   {"cmd":"lock_state"}  its `stage` (open, locking, locked, opening), whether
+//!                       that it is locked was `shown`, whether the session is
+//!                       `in_front`, and whether it `may_open` once by itself
 //!   {"cmd":"cursor_debug","on":true}   the cursor debug mark on or off
 //!                       (cursor.rs, docs/cursors.md "Seeing a miss");
 //!                       answers what it is now
@@ -95,7 +102,9 @@
 //! window's corner radius, until the shape protocol), `test_focus` (the
 //! keyboard on a window, mapped or not: the feed's check), `test_ping` (its
 //! client asked whether it answers, mapped or not), `test_keys_held`
-//! (the keyboard held by something that is no menu, T890), `test_lookup`
+//! (the keyboard held by something that is no menu, T890), `test_lock` (what
+//! else happens to the lock: a sleep, another session in front, ours again;
+//! T1360), `test_lookup`
 //! (what is under the pointer found the quick way and the long one, over the
 //! whole output, T1039) and `bench`
 //! (frames of the whole scene drawn in full, timed).
@@ -231,6 +240,12 @@ enum Request {
     /// The launcher's panel (launcher.rs): how it stands, and how long its last
     /// openings took, from the key to the screen.
     Launcher,
+    /// The screen locked, opened, and how the lock stands (lock.rs).
+    Lock,
+    Unlock,
+    LockState,
+    /// For the check: `event` sleep, away or front.
+    TestLock { event: String },
     /// Test input, refused unless the check turned it on (headless only).
     /// `slow_frame_ms`: the loop then held that long (at most 5000) after
     /// the click, in the same turn, before anything the click made is sent,
@@ -949,6 +964,16 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::Launcher => json!({"ok": true, "launcher": state.launcher_report()}),
+        Request::Lock => {
+            state.lock_on(crate::lock::Event::Order, "the test tool asks for it");
+            json!({"ok": true, "lock": state.lock.report()})
+        }
+        Request::Unlock if state.test_input || state.lock.opens_by_tool() => {
+            state.lock_on(crate::lock::Event::Right, "the test tool opens it");
+            json!({"ok": true, "lock": state.lock.report()})
+        }
+        Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
+        Request::LockState => json!({"ok": true, "lock": state.lock.report()}),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
             "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
@@ -1056,6 +1081,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestShadow { .. }
             | Request::TestLookup { .. }
             | Request::TestQuietOver
+            | Request::TestLock { .. }
             | Request::TestStall { .. }
             | Request::TestRadius { .. }
             | Request::TestFocus { .. }
@@ -1125,6 +1151,16 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestLookup { step } => {
             let c = state.lookup_check(step.max(1));
             json!({"ok": true, "points": c.points, "hits": c.hits, "passed": c.passed, "misplaced": c.misplaced, "differ": c.wrong.len(), "wrong": c.wrong.iter().take(5).collect::<Vec<_>>()})
+        }
+        Request::TestLock { event } => {
+            let event = match event.as_str() {
+                "sleep" => crate::lock::Event::Sleep,
+                "away" => crate::lock::Event::Away,
+                "front" => crate::lock::Event::Front,
+                _ => return (json!({"ok": false, "error": "event is sleep, away or front"}), None),
+            };
+            state.lock_on(event, "the check");
+            json!({"ok": true, "lock": state.lock.report()})
         }
         Request::TestQuietOver => {
             state.mode_quiet_over();
@@ -1335,8 +1371,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             match w.as_ref().and_then(|w| w.toplevel()).map(|t| t.wl_surface().clone()) {
                 Some(s) => {
                     let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-                    let kb = state.seat.get_keyboard().unwrap();
-                    kb.set_focus(state, Some(s), serial);
+                    state.give_keyboard(Some(s), serial);
                     json!({"ok": true})
                 }
                 None => json!({"ok": false, "error": "no such window"}),

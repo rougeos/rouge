@@ -281,6 +281,12 @@ impl Leaving {
         !self.gone.is_empty() && self.held.is_none()
     }
 
+    /// The screen is locked (lock.rs): none is seen any more, now or after it.
+    pub fn forget(&mut self) {
+        self.gone.clear();
+        self.shown.clear();
+    }
+
     /// Each as it is now, and those that have ended let go.
     fn look_now(&mut self) {
         let (now, held) = (Instant::now(), self.held);
