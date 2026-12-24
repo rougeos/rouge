@@ -104,8 +104,12 @@ const Room = tiwi.view`
   inset-4
 `;
 
-// Apart from the panel, whose own motion is the change of size.
+// Apart from the panel, whose own motion is the change of size, and which cuts what it draws outside
+// its corners, a shadow too.
 const Entrance = tiwi(Column)`
+  rounded-window
+  corner-continuous
+  shadow-dialog
   motion-state
   enter-scale-75
 `;
@@ -117,7 +121,6 @@ const Panel = tiwi(Column)`
   text-primary
   ring-[0.5px]
   ring-line-2
-  shadow-dialog
   motion-resize
 
   ${{
