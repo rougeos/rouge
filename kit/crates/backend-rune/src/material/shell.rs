@@ -223,7 +223,7 @@ pub(crate) fn report() -> serde_json::Value {
         let Some(s) = s.as_ref() else { return serde_json::Value::Null };
         let of = |(slot, p): (&Slot, &Placed)| {
             let fill = p.told.fill().map(|f| format!("#{f:08x}"));
-            Some((crate::shell::name_of(*slot)?, serde_json::json!({ "rects": p.told.rects(), "drawn": s.link.draws(), "late": p.told.late, "fill": fill })))
+            Some((crate::shell::name_of(*slot)?, serde_json::json!({ "rects": p.told.rects(), "drawn": s.link.draws(), "late": p.told.late, "fill": fill, "surface": p.number })))
         };
         serde_json::Value::Object(s.told.iter().filter(|(_, p)| p.is_there()).filter_map(of).collect())
     })
