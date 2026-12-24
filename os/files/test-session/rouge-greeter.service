@@ -1,0 +1,38 @@
+# TEST IMAGE ONLY (task T1306): the sign-in screen, on terminal 1. Started by
+# rouge-screen (never at boot by itself). The unit is meant for the product
+# image (T074).
+[Unit]
+Description=Sign-in screen
+After=systemd-user-sessions.service rouge-accounts.service systemd-logind.service getty@tty1.service
+Conflicts=getty@tty1.service
+# There is nothing else to sign in with: it is started again for as long as it
+# ends, at once and then in pauses that grow to 10 s.
+StartLimitIntervalSec=0
+
+[Service]
+User=rouge-greeter
+PAMName=rouge-greeter
+TTYPath=/dev/tty1
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rouge-greeter
+RuntimeDirectory=rouge-greeter
+RuntimeDirectoryMode=0700
+Environment=HOME=/run/rouge-greeter XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=greeter XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge XDG_SEAT=seat0 XDG_VTNR=1
+Environment=XCURSOR_THEME=rouge XCURSOR_SIZE=24
+CapabilityBoundingSet=
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+
+Type=notify
+NotifyAccess=main
+# Stand-in until the compositor has its greeter mode: locked, with no shell.
+ExecStart=/usr/libexec/rouge-compositor --start locked --no-shell-folders --cursor-theme /usr/share/icons/rouge
+Restart=always
+RestartSec=200ms
+RestartSteps=5
+RestartMaxDelaySec=10
+TimeoutStartSec=10
+TimeoutStartFailureMode=kill
+TimeoutStopSec=5

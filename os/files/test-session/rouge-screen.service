@@ -1,0 +1,15 @@
+# TEST IMAGE ONLY (task T1306): a graphics card is there (70-rouge-screen.rules).
+[Unit]
+Description=Put the sign-in screen on the screen
+After=systemd-user-sessions.service rouge-accounts.service systemd-logind.service
+
+[Service]
+Type=oneshot
+# Once a start: a card's "change" events, which logind sends as sessions come
+# and go, would start it again.
+RemainAfterExit=yes
+ExecStart=/usr/libexec/rouge-test/session/rouge-screen
+TimeoutStartSec=40
+# As every rouge-* service of the system (os/docs/service.md, T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

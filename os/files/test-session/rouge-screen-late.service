@@ -1,0 +1,12 @@
+# TEST IMAGE ONLY (task T1306): no graphics card may have come (rouge-screen.timer).
+[Unit]
+Description=Put the sign-in screen on the screen (late)
+After=systemd-user-sessions.service rouge-accounts.service systemd-logind.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rouge-test/session/rouge-screen --late
+TimeoutStartSec=40
+# As every rouge-* service of the system (os/docs/service.md, T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

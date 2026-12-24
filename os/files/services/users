@@ -53,6 +53,7 @@ reserved rouge-hostname-save
 reserved rouge-machine
 reserved rouge-marker
 reserved rouge-mtest
+reserved rouge-screen
 reserved rouge-session
 reserved rouge-shell
 reserved rouge-signin

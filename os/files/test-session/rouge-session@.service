@@ -23,8 +23,8 @@ After=getty@tty8.service
 AssertPathIsMountPoint=/home/%i
 # Terminal 1 comes forward when the session has ended, for good or ill, and
 # never between two restarts (RestartMode=direct below).
-OnSuccess=rouge-session-front.service
-OnFailure=rouge-session-front.service
+OnSuccess=rouge-screen@%i.service
+OnFailure=rouge-screen@%i.service
 # Three starts within 90 seconds, the first included; the fourth is refused.
 # A start that hangs is killed after 15 s and session-down may take 10 s more,
 # so three of them, with RestartSec=, take up to 78 s and reach the limit too.
@@ -71,7 +71,6 @@ LoadCredential=permit:/run/rouge-session/%i.permit
 SetCredential=permit:none
 # The screen shows the session's terminal, so logind makes the session the
 # active one (root, before PAM; chvt from kbd).
-ExecStartPre=+/usr/bin/chvt 8
 # --start open: a test session starts unlocked. The product's line has no such
 # word, and starts locked but for the permission (T1360).
 ExecStart=/usr/libexec/rouge-compositor --control --start open --cursor-theme /usr/share/icons/rouge

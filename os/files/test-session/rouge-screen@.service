@@ -1,0 +1,14 @@
+# TEST IMAGE ONLY (task T1306): the session of %i has left the screen.
+[Unit]
+Description=Show the sign-in screen after the session of %i
+After=systemd-user-sessions.service rouge-accounts.service systemd-logind.service
+# Every leaving session is answered, however close together.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rouge-test/session/rouge-screen %i
+TimeoutStartSec=40
+# As every rouge-* service of the system (os/docs/service.md, T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

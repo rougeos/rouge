@@ -1,0 +1,7 @@
+# The session of the sign-in screen (task T1306), opened by rouge-greeter.service
+# through PAMName=: a login session on the seat, so that its compositor gets the
+# screen and the input devices. No password is asked: there is no auth line,
+# and nothing but the unit uses this file.
+account  required  pam_permit.so
+session  required  pam_loginuid.so
+session  optional  pam_systemd.so

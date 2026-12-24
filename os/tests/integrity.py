@@ -2364,7 +2364,7 @@ except (ValueError, KeyError, TypeError):
             f"echo manager_session=$({mgr} systemctl --user show-environment 2>/dev/null | sed -n 's/^XDG_SESSION_ID=//p'); "
             f"echo manager_pid=$(systemctl show -P MainPID user@{uid}.service); "
             f"echo canary=$({mgr} systemctl --user show -P MainPID g5-canary.service 2>/dev/null); "
-            f"echo front_runs=$(journalctl -b -u rouge-session-front.service -o cat --no-pager | grep -c '^Finished'); "
+            f"echo front_runs=$(journalctl -b -u rouge-screen@{user}.service -o cat --no-pager | grep -c '^Finished'); "
             f"echo permit_file=$([ -e /run/rouge-session/{user}.permit ] && echo yes || echo no); "
             f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
             f"pid=$(pgrep -u {uid} -f '^{ours}' | head -1); echo comp_pid=$pid; "

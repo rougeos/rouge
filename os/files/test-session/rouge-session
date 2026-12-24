@@ -185,6 +185,8 @@ cmd_start() {
     sleep 0.5; i=$((i + 1))
   done
   [ "$st" = active ] || die "the compositor did not report ready in 60 s"
+  # The unit starts it behind whatever is in front: brought forward once ready.
+  loginctl activate "$(loginctl show-user "$uid" -p Display --value)" || die "cannot bring the session forward"
   cmd_status
 }
 

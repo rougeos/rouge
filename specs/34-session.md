@@ -25,14 +25,14 @@ No new privileged program: the only root parts are systemd, logind and PAM, as t
 
 - `User=%i`, `PAMName=rouge-signin`. systemd runs PAM's `account` and `session` stacks, not `auth`: the password was already checked when the folder was opened. `rouge-signin`'s account stack asks the account service whether the account exists; its session stack sets the folder's variables (spec 04 section 9.3), the keyring and limits, and `pam_systemd` registers the session with logind.
 - `TTYPath=/dev/tty8` with `StandardInput=null`: PAM is told the terminal, so logind puts the session on seat0, virtual terminal 8, and the compositor holds no terminal that could hang up on it. No `TTYReset=`, `TTYVHangup=` or `TTYVTDisallocate=`: systemd applies them before every command of a unit, the ones after READY included. `Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge` (read by `pam_systemd`; `XDG_CURRENT_DESKTOP` also picks the portals' backends), and the cursor theme for the compositor's children.
-- `ExecStartPre=+chvt 8`: the terminal on screen is the session's, so logind makes it the active session.
+- The unit does not bring itself to the front: whoever starts it does, once it is ready (`rouge-session start`, TEST image), so that it can get ready behind the sign-in screen (T1306). A restart after a crash finds its terminal in front already.
 - `ExecStart=` is the compositor. It runs as the user in the session's scope, and it is the session's leader: what the system gives a session's leader alone reaches it with no program in between.
 - `Type=notify`, `NotifyAccess=main`: the unit is up when the compositor says `READY=1`.
 - **Nothing of the person's service manager reaches the compositor's environment.** It has what the unit and PAM give. Any program of the person can change their manager's environment; none can change this unit's.
 - `ExecStartPost=+session-up`, as root, after every `READY=1`: the person's manager gets `XDG_SESSION_ID`, `XDG_SEAT`, `XDG_VTNR`, `XDG_SESSION_TYPE`, `XDG_SESSION_CLASS`, `XDG_SESSION_DESKTOP` and `XDG_CURRENT_DESKTOP`; the session's scope gets `CPUWeight=1000` (below); the marker is started (section 3). It reaches the manager as the person (`setpriv`), not with `--machine`, which opens a PAM session of its own.
 - `ExecStop=+session-down USER stop`, as root, at a stop, before the compositor is signalled: `graphical-session.target` stopped and waited for, so that the apps and the desktop's helpers end while their compositor is still there. It waits at most 8 s. After a crash it is not run; where the compositor ended by itself it does nothing.
 - `ExecStopPost=+session-down`, as root, after every end of the compositor: the target stopped again if it is still up (a crash), the dead sockets removed, the variables taken out. Where the wait of `ExecStop=` ran out, the target is not waited for a second time.
-- `Restart=on-failure`, `RestartSec=1`, `RestartMode=direct`: a restart is not an end of the unit. `OnSuccess=` and `OnFailure=` start `rouge-session-front.service`, which shows terminal 1, only when the session has ended.
+- `Restart=on-failure`, `RestartSec=1`, `RestartMode=direct`: a restart is not an end of the unit. `OnSuccess=` and `OnFailure=` start `rouge-screen@USER.service` (section 2.1), only when the session has ended.
 - `RestartPreventExitStatus=69`: with no seat, a compositor exits 69 and is not started again.
 - `StartLimitBurst=3` within 90 s; `TimeoutStartSec=15` with `TimeoutStartFailureMode=kill`, so that three starts that hang, each with up to 10 s of `session-down`, take 78 s at most and reach the limit too; `TimeoutStopSec=10`.
 - `CapabilityBoundingSet=`, empty: the compositor and what it starts hold no capability, as they held none in the person's manager, and a program there gains none from a set-user-id bit. `pam_systemd` gives a PAM session `CAP_WAKE_ALARM`, and an app in the person's manager may not look at a process that has more than it: Files refused the launcher's request to open (found by G7).
@@ -45,6 +45,11 @@ No new privileged program: the only root parts are systemd, logind and PAM, as t
 **Logind, for the whole machine** (`logind.conf.d/50-rouge-session.conf`). `KillUserProcesses=yes`: what a session leaves ends with it, a crashed compositor's children first. `UserStopDelaySec=60`: the person's service manager, and every app under it, stays through a moment with no login session, which every restart of the compositor is; the default of 10 s is less than a slow restart can take. A sign-out ends the manager itself.
 
 Virtual terminal 8: above logind's automatic gettys (1 to 6) and the graphics test tool's 7 (`rouge-test-graphics`, which still starts anvil as root for the driver tests and is unchanged).
+
+### 2.1 What is on the screen when no session is (T1306, being built)
+
+One script, `rouge-screen`, holds the rules, as three units: at the announcement of a graphics card (a udev rule; once a start), 10 s after the start (a timer), and when a person's session leaves (`rouge-screen@USER.service`). It never comes over the session of another person, a text login included. It starts `rouge-greeter.service` (the sign-in screen, terminal 1) and brings it forward; where none is wanted, or it is not up after 20 s, the text login of terminal 1, which otherwise does not start. With no card after 10 s it first loads `simpledrm`, which the kernel does not load by itself, so that a computer whose card has no driver gets a screen. The test image keeps the sign-in screen off (`/run/rouge-greeter.off`) until the rest of T1306 is there.
+
 
 ## 3. The compositor: the contract
 
