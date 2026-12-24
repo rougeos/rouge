@@ -472,11 +472,11 @@ impl Comp {
             self.frames.damaged_px += *px;
         }
         let result = result.map(|(d, st)| (d.is_some(), st));
+        let seq = h.seq;
         // What a pass costs, where it has a refresh to make (pace.rs).
         if flip.is_some() && matches!(result, Ok((true, _))) {
             self.pass_took(t, None);
         }
-        let seq = h.seq;
         if let Some(why) = spared {
             self.frame_spared(&why);
         }
