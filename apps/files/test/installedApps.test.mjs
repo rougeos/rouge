@@ -18,6 +18,7 @@ const bundle = join(dir, "apps.mjs");
 await build({
   stdin: {
     contents: `export { useInstalledApps } from "./src/useInstalledApps.ts";
+      export { removalSession } from "./src/appRemoval.ts";
       export { apps } from "@rouge-kit/system";`,
     resolveDir: app,
   },
@@ -29,7 +30,7 @@ await build({
 });
 globalThis.__kitHost = {};
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { apps, useInstalledApps } = await import(pathToFileURL(bundle).href);
+const { apps, useInstalledApps, removalSession } = await import(pathToFileURL(bundle).href);
 const alpha = ["org.example.Alpha", "Maps", 1, 0, "maps.png", "one"];
 const beta = ["org.example.Beta", "Maps", 1];
 const image = ["org.example.System", "System", 3];
@@ -63,23 +64,26 @@ async function browser(t, removal) {
       return promise;
     },
   };
-  let current, view;
-  function Read() {
-    current = useInstalledApps(removal);
-    return null;
+  async function mount(binding = removal) {
+    let current, view;
+    function Read() {
+      current = useInstalledApps(binding);
+      return null;
+    }
+    await act(() => { view = create(createElement(Read)); });
+    const close = () => act(() => { view?.unmount(); view = undefined; });
+    t.after(close);
+    return {
+      get current() { return current; },
+      calls, close, mount,
+      list: (...rows) => act(() => publish(rows)),
+      publish,
+      unavailable: () => act(() => unavailable()),
+      replace: next => act(() => { binding = next; view.update(createElement(Read)); }),
+      start: index => act(() => { void current.start(current.rows.value[index]); }),
+    };
   }
-  await act(() => { view = create(createElement(Read)); });
-  const close = () => act(() => { view?.unmount(); view = undefined; });
-  t.after(close);
-  return {
-    get current() { return current; },
-    calls, close,
-    replace: next => act(() => { removal = next; view.update(createElement(Read)); }),
-    list: (...rows) => act(() => publish(rows)),
-    publish,
-    unavailable: () => act(() => unavailable()),
-    start: index => act(() => { void current.start(current.rows.value[index]); }),
-  };
+  return mount();
 }
 
 test("image first, aliases, unlisted entries, namesakes and changed icons use the canonical id", async t => {
@@ -212,20 +216,20 @@ const account = (...apps) => ({
   kind: "done", value: appsService.list.read({ apps, sources: [], image_apps: "known" }),
 });
 
-function inventory() {
+function inventory(receive = async () => "refused") {
   const reads = [];
   const sends = [];
-  const removal = {
-    read(signal) {
+  const removal = removalSession(
+    signal => {
       const pending = Promise.withResolvers();
       reads.push({ ...pending, signal });
       return pending.promise;
     },
-    async send(target, choice) {
+    (target, choice) => {
       sends.push({ target, choice });
-      return "refused";
+      return receive(target, choice);
     },
-  };
+  );
   function answer(request, result = account(record)) {
     const pending = request();
     reads.at(-1).resolve(result);
@@ -386,4 +390,81 @@ test("a stale selection before render still retires the previous question and pe
   assert.equal(await question.confirm("delete"), "closed");
   assert.equal(await request(), undefined);
   assert.deepEqual(sends, []);
+});
+
+test("a removal closes other windows' questions and retires reads until reconciliation", async t => {
+  const receipt = Promise.withResolvers();
+  const done = Promise.withResolvers();
+  const { removal, reads, sends, answer } = inventory(async () => {
+    await receipt.promise;
+    return done.promise;
+  });
+  const first = await browser(t, removal);
+  const second = await first.mount();
+  await first.list(alpha);
+  const one = first.current.select(first.current.rows.value[0]);
+  const two = second.current.select(second.current.rows.value[0]);
+  const keep = await answer(one);
+  const erase = await answer(two);
+  const late = two();
+  const held = reads.at(-1);
+  const pending = keep.confirm("keep");
+  assert.equal(erase.isOpen, false);
+  assert.equal(await erase.confirm("delete"), "closed");
+  assert(held.signal.aborted);
+  receipt.resolve();
+  await first.close();
+  assert.equal(await two(), undefined);
+  assert.equal(reads.length, 3);
+  assert.equal(sends.length, 1);
+  done.resolve("changed");
+  assert.equal(await pending, "changed");
+  assert.equal(await erase.confirm("delete"), "closed");
+  assert.equal(await answer(two, { kind: "notSent", reason: "noService" }), undefined);
+  const replacement = two();
+  const freshRead = reads.at(-1);
+  held.resolve(account(record));
+  assert.equal(await late, undefined);
+  assert.equal(await two(), undefined);
+  assert.equal(reads.length, 5);
+  freshRead.resolve(account({ ...record, installation: "replacement" }));
+  const fresh = await replacement;
+  assert.equal(fresh.defaultChoice, "keep");
+  assert.equal(await fresh.confirm("delete"), "changed");
+  assert.deepEqual(sends.map(({ target, choice }) => [target.installations, choice]),
+    [[["first"], "keep"], [["replacement"], "delete"]]);
+});
+
+test("a lost reply cannot repeat a choice or block an unrelated app with the same name", async t => {
+  const lost = Promise.withResolvers();
+  const { removal, reads, sends, answer } = inventory(async target =>
+    target.id === alpha[0] ? lost.promise : "completed");
+  const first = await browser(t, removal);
+  const second = await first.mount();
+  await first.list(alpha, beta);
+  const ask = view => view.current.select(view.current.rows.value[0]);
+  const erase = await answer(ask(first));
+  const other = ask(second);
+  const late = other();
+  const held = reads.at(-1);
+  const pending = erase.confirm("delete");
+  held.resolve(account(record));
+  assert.equal(await late, undefined);
+  assert.equal(await other(), undefined);
+  const again = ask(second);
+  assert.equal(await again(), undefined);
+  assert.equal(reads.length, 2);
+  const independent = first.current.select(first.current.rows.value[1]);
+  const question = await answer(independent, account({ ...record, id: beta[0] }));
+  assert.equal(await question.confirm("keep"), "completed");
+  assert.equal(await again(), undefined);
+  lost.reject(new Error("no confirmed result"));
+  assert.equal(await pending, "unknown");
+  assert.equal(await erase.confirm("keep"), "closed");
+  assert.deepEqual(sends.map(({ target, choice }) => [target.id, choice]),
+    [[alpha[0], "delete"], [beta[0], "keep"]]);
+  assert.equal(reads.length, 3);
+  const fresh = await answer(again);
+  assert.equal(fresh.isOpen, true);
+  assert.equal(sends.length, 2);
 });

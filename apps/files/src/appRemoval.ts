@@ -1,4 +1,4 @@
-import { installationsOf, type InstalledApp } from "@rouge-kit/system";
+import { installationsOf, type InstalledApp, type InstalledApps, type ServiceResult } from "@rouge-kit/system";
 
 // The selected Files entry with facts from Kit's installed apps list. Until
 // the platform supplies installation evidence, neither choice is available.
@@ -18,11 +18,75 @@ interface RemovalTarget {
 }
 
 type Choice = "keep" | "delete";
-type Reply = "accepted" | "changed" | "refused" | "unknown";
+type Reply = "completed" | "changed" | "refused" | "unknown";
+type Send = (target: RemovalTarget, choice: Choice) => Promise<Reply>;
+
+// Inject one owner into all Files windows. The sender must follow a receipt
+// through reconciliation, even when the initiating window has gone away.
+export function removalSession(
+  read: (signal: AbortSignal) => Promise<ServiceResult<InstalledApps>>,
+  sendAndReconcile: Send,
+) {
+  const pending = new Set<string>();
+  const visits = new Set<(id: string) => void>();
+
+  async function send(target: RemovalTarget, choice: Choice): Promise<Reply> {
+    if (pending.has(target.id)) return "refused";
+    pending.add(target.id);
+    try {
+      for (const invalidate of visits) invalidate(target.id);
+      return await sendAndReconcile(target, choice);
+    } finally {
+      pending.delete(target.id);
+    }
+  }
+
+  function select(id: string) {
+    const model = appRemoval(send);
+    let reading: AbortController | undefined;
+
+    function invalidate(changed: string) {
+      if (changed !== id) return;
+      model.observe(undefined);
+      reading?.abort();
+      reading = undefined;
+    }
+
+    function retire() {
+      visits.delete(invalidate);
+      invalidate(id);
+    }
+
+    async function request() {
+      if (!visits.has(invalidate) || pending.has(id) || reading) return;
+      const controller = new AbortController();
+      reading = controller;
+      const accept = model.beginList();
+      let result: ServiceResult<InstalledApps>;
+      try {
+        result = await read(controller.signal);
+      } catch {
+        accept(undefined);
+        return;
+      } finally {
+        if (reading === controller) reading = undefined;
+      }
+      if (controller.signal.aborted) return;
+      const app = result.kind === "done" && result.value.apps.find(item => item.id === id);
+      accept(app ? { ...app, isInstalled: true, isSystemApp: false } : undefined);
+      return model.ask();
+    }
+
+    visits.add(invalidate);
+    return { id, retire, request };
+  }
+
+  return { select };
+}
 
 // A recipient must compare this target with all current installations at
 // delivery. A reinstall can happen entirely between two readings in Files.
-export function appRemoval(send: (target: RemovalTarget, choice: Choice) => Promise<Reply>) {
+export function appRemoval(send: Send) {
   let selected: ReturnType<typeof candidate>;
   let close: (() => void) | undefined;
   let waiting: "reply" | "list" | undefined;
