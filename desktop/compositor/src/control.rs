@@ -320,6 +320,9 @@ enum Request {
     /// The places kept, the sessions in use and their windows, and whether a
     /// write is due (sessions.rs).
     TestPlaces,
+    /// The session comes to the front for the first time, if it started behind
+    /// another (`ROUGE_COMPOSITOR_TEST_BEHIND`; restore.rs).
+    TestFront { shift: bool },
     /// Where apps are looked up from now on (awake.rs, `Places`), and the
     /// control group each program that connects is taken to be in.
     TestUnits { entries: std::path::PathBuf, group: Option<String> },
@@ -1095,6 +1098,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestKeysHeld { .. }
             | Request::TestIdle
             | Request::TestPlaces
+            | Request::TestFront { .. }
             | Request::TestUnits { .. }
             | Request::TestTokens
             | Request::TestHandles
@@ -1150,6 +1154,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             v["restore"] = state.restore_report();
             v["ok"] = json!(true);
             v
+        }
+        Request::TestFront { shift } => {
+            state.restore.test_shift = shift;
+            state.restore_in_front();
+            json!({"ok": true})
         }
         Request::TestUnits { entries, group } => {
             state.awake.places = crate::awake::Places { entries, group };
