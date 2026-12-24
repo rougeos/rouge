@@ -22,3 +22,4 @@ config:
   install-commands:
   - install -Dm644 10-rouge.conf "%{install-root}%{indep-libdir}/NetworkManager/conf.d/10-rouge.conf"
   - install -Dm644 50-rouge-network.conf "%{install-root}%{indep-libdir}/systemd/system/NetworkManager.service.d/50-rouge-network.conf"
+  - install -Dm644 50-rouge-clock.conf "%{install-root}%{indep-libdir}/systemd/timesyncd.conf.d/50-rouge-clock.conf"

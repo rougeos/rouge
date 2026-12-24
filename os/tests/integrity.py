@@ -1032,8 +1032,10 @@ NET_STATE = "; ".join([
     "set -- $(ls -d /sys/class/net/*/phy80211 2>/dev/null | cut -d/ -f5 | sort)",
     'echo "area $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)"',
     'echo "service $(systemctl show -P ActiveState NetworkManager.service) $(systemctl show -P Result NetworkManager.service)"',
-    'echo "wifi $(nmcli -g GENERAL.STATE,GENERAL.CONNECTION device show $1 2>&1 | tr "\\n" " ")"',
-    'echo "heard $(wpa_cli -p /run/rouge-test-ap -i $2 all_sta 2>/dev/null | grep -c "^$(cat /sys/class/net/$1/address)$")"',
+    # Without the radios (the first start) neither is asked: wpa_cli with no
+    # interface waits for commands.
+    'echo "wifi $([ -z "$1" ] || nmcli -g GENERAL.STATE,GENERAL.CONNECTION device show $1 2>&1 | tr "\\n" " ")"',
+    'echo "heard $([ -z "$2" ] || wpa_cli -p /run/rouge-test-ap -i $2 all_sta 2>/dev/null | grep -c "^$(cat /sys/class/net/$1/address)$")"',
     'echo "address $(cat /sys/class/net/$1/address 2>/dev/null)"',
     f'echo "folder $(stat -c %a:%U {NET_KEPT} 2>&1) $(findmnt -nro FSTYPE -T {NET_KEPT} 2>&1)"',
     f'echo "saved $(cd {NET_KEPT} && stat -c %a:%U:%n * 2>/dev/null | tr "\\n" " ")"',
@@ -4143,7 +4145,9 @@ def t_play():
         checks13["the login service refuses another account"] = bool(f13.get("login-other")) and f13.get("after-other") == "0"
         ev13.append(o)
 
-        # G16: a network saved for the computer, asked for by this user.
+        # G16: a network saved for the computer, asked for by this user, from
+        # a service of their own manager, as an app of theirs would.
+        ask = f"{mgr} systemd-run --user --quiet --collect --pipe --wait --"
         word = "wrong horse battery staple"
         show = "nmcli -s -g 802-11-wireless-security.psk connection show rouge-test-word"
         call = "busctl call org.freedesktop.NetworkManager $p org.freedesktop.NetworkManager.Settings.Connection"
@@ -4153,12 +4157,12 @@ def t_play():
             "p=$(busctl call org.freedesktop.NetworkManager /org/freedesktop/NetworkManager/Settings org.freedesktop.NetworkManager.Settings "
             "GetConnectionByUuid s \"$(nmcli -g connection.uuid connection show rouge-test-word)\" | cut -d'\"' -f2); echo \"path $p\"; "
             f"echo \"root-reads $({show} 2>&1)\"; "
-            f"echo \"sees $({mgr} nmcli -g NAME connection show 2>&1 | grep -cx rouge-test-word)\"; "
-            f"echo \"rights $({mgr} nmcli -t -f PERMISSION,VALUE general permissions 2>&1 | grep -E 'network-control|modify.system' | tr '\\n' ' ')\"; "
-            f"echo \"shown $({mgr} {show} 2>&1 | tr '\\n' ' ')\"; "
-            f"echo \"asks $({mgr} {call} GetSecrets s 802-11-wireless-security 2>&1)\"; "
-            f"echo \"deletes $({mgr} {call} Delete 2>&1)\"; "
-            f"echo \"file $({mgr} sh -c 'cat {NET_KEPT}/rouge-test-word.nmconnection' 2>&1)\"; "
+            f"echo \"sees $({ask} nmcli -g NAME connection show 2>&1 | grep -cx rouge-test-word)\"; "
+            f"echo \"rights $({ask} nmcli -t -f PERMISSION,VALUE general permissions 2>&1 | grep -E 'network-control|modify.system' | tr '\\n' ' ')\"; "
+            f"echo \"shown $({ask} {show} 2>&1 | tr '\\n' ' ')\"; "
+            f"echo \"asks $({ask} {call} GetSecrets s 802-11-wireless-security 2>&1)\"; "
+            f"echo \"deletes $({ask} {call} Delete 2>&1)\"; "
+            f"echo \"file $({ask} sh -c 'cat {NET_KEPT}/rouge-test-word.nmconnection' 2>&1)\"; "
             f"echo \"still $(nmcli -g NAME connection show | grep -cx rouge-test-word) $(test -s {NET_KEPT}/rouge-test-word.nmconnection && echo kept)\"; "
             "nmcli connection delete rouge-test-word >/dev/null 2>&1", timeout=90)
         f16 = esp_fields(o)
