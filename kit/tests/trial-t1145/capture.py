@@ -37,9 +37,11 @@ def app(name, work):
     if name == "files":
         home = os.path.join(work, "home")
         os.makedirs(os.path.join(home, "user"))
+        data = os.path.join(home, "apps", "files", "data")
+        os.makedirs(data)
         for i in range(3000):
             open(os.path.join(home, "user", f"Document {i:04}.txt"), "w").close()
-        env |= {"HOME": home}
+        env |= {"HOME": home, "XDG_DATA_HOME": data}
     a = App(bundle=bundle, cwd=folder, size="1000x700", env=env)
     try:
         a.wait_first_frame()

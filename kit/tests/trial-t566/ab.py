@@ -92,9 +92,11 @@ def app_env(name, work):
     if name == "files":
         home = os.path.join(work, "home")
         os.makedirs(os.path.join(home, "user"))
+        data = os.path.join(home, "apps", "files", "data")
+        os.makedirs(data)
         for i in range(3000):
             open(os.path.join(home, "user", f"Document {i:04}.txt"), "w").close()
-        return {"HOME": home}
+        return {"HOME": home, "XDG_DATA_HOME": data}
     d = os.path.join(work, "tasks")
     shutil.copytree(os.path.join(REPO, "tasks"), d)
     for f in os.listdir(d):  # in a group that is open, so that there is a list to scroll
@@ -136,7 +138,10 @@ if args.mem:
         env = app_env(name, work)
         for i in range(args.mem):
             for side in ("before", "after") if i % 2 else ("after", "before"):
-                got.setdefault(name, {}).setdefault(side, []).append(memory(side, name, env))
+                try:
+                    got.setdefault(name, {}).setdefault(side, []).append(memory(side, name, env))
+                except Exception as e:
+                    print(name, side, "failed:", str(e)[-600:])
 json.dump(got, open(args.out, "w"))
 shutil.rmtree(work, ignore_errors=True)
 
