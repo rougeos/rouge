@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:02Z
+updated: 2026-12-24T07:21Z
 parent: T1135
 ---
 
@@ -39,3 +39,6 @@ Found while reading T1135's change.
   - the words on giving up and on the bound of a sign-out are made true;
   - HC7 counts every reply, has time limits, and gets a sign-out while wrong passwords are being checked.
 - 2026-12-24T07:02Z Review round in one signed commit, not pushed. Unit tests 145 pass. HC7 by hand: passes; without the move to the front the sign-out takes 8.4 s (1.9 s with it). Waits for T783 and T1117 on main.
+- 2026-12-24T07:15Z The changes after the outside readings (75a921b8e) are read and accepted.
+  - Next: T783 and T1117 land first, then a merge, one push and one full run. The 8 s limit for a sign-in beside many wrong passwords is judged there for the first time on a hosted runner.
+- 2026-12-24T07:21Z The lock and sign-in screens' page (T1276) is agreed from the base's side. What follows this task: T1305 (a request that only checks a password), then T1306 and T1307.

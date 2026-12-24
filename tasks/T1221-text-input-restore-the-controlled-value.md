@@ -1,11 +1,11 @@
 ---
 id: T1221
 title: Text input — Restore the controlled value after a rejected edit throws
-status: in-progress
+status: done
 owner: t1217-selection-refused
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T04:30Z
+updated: 2026-12-24T07:44Z
 parent: T1218
 ---
 
@@ -17,8 +17,8 @@ In Files T1218, a second SQLite writer prevented Search from clearing the select
 
 ## Done when
 
-- [ ] Check the value sent to the host after synchronous failures in either change callback. Keep the exception report, newest sequence and accepted edits intact. Include a case without a previous timer.
-- [ ] Coordinate with Apps to repeat the Files case. Check the shared control and preserve the behavior of uncontrolled inputs.
+- [x] Check the value sent to the host after synchronous failures in either change callback. Keep the exception report, newest sequence and accepted edits intact. Include a case without a previous timer.
+- [x] Coordinate with Apps to repeat the Files case. Check the shared control and preserve the behavior of uncontrolled inputs.
 
 ## Log
 
@@ -33,3 +33,10 @@ In Files T1218, a second SQLite writer prevented Search from clearing the select
 - 2026-12-24T04:29Z Apps repeated T1218 with Files 1c040cbc1. Four failures before the change, eight of eight passed on fd015aaef. The recording host received “wo” with the latest sequence at each refusal and Files kept its selection and matching rows. Native drawing and the caret were outside this trial.
 - 2026-12-24T04:29Z Read by the coordinator at fd015aaef and accepted; Apps' replay passes 8 of 8. Lands with the next tree.
 - 2026-12-24T04:30Z The two fixes together also passed all 23 Files replays. T1217 covers controlled selection after a refused row change. T1221 covers the field after a refused edit.
+- 2026-12-24T07:44Z checked: Check the value sent to the host after synchronous failures in either change callback. Keep the exception report, newest sequence and accepted edits intact. Include a case without a previous timer.
+- 2026-12-24T07:44Z checked: Coordinate with Apps to repeat the Files case. Check the shared control and preserve the behavior of uncontrolled inputs.
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in 50678e331; the apps side's replay 8 of 8; kit run 51534947132 and desktop run 51534951840, read job by job.

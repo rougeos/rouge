@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T06:34Z
+updated: 2026-12-24T07:44Z
 parent: T146
 ---
 
@@ -135,3 +135,4 @@ The software painter never had it. On our desktop the blur behind a window is th
   - The first frame's wait is on T1046, with the renderer's own first blur. The shader goes on T465's list for the renderer's next move.
   - The two programs for the test PC are deleted. The worktrees stay until pin j is on main.
   - The notes of the reading on the card are in fe4d874fc and b0603796d, which the joint branches pushed so far do not have. The coordinator knows.
+- 2026-12-24T07:44Z On main in 5d0c820cd and with the renderer's pin fab519eed; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the canvas page of T1116, which waits for the owner.

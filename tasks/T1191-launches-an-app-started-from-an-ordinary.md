@@ -1,11 +1,11 @@
 ---
 id: T1191
 title: Launches: an app started from an ordinary window comes forward, and shows as opening
-status: in-progress
+status: done
 owner: t1191-launch-token
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T06:47Z
+updated: 2026-12-24T07:44Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ To settle: `openFile` finds the app only after it has read the file, while the t
 - [x] The renderer has a call that asks for a launch token for the last press or key in an ordinary window, with an app's id where one is known; it answers once, and with none where the compositor gives none (a proposed patch with its note, on the pin of the day)
 - [x] startApp, openFile, openFileWith, openFiles, openSettings and launchEnvironment use it from an ordinary window; a surface of the shell keeps its own way
 - [x] The part launch-token has the same cases from a window as from the bar, each seen to fail with the call taken out
-- [ ] Nothing changes on macOS and under a compositor without the protocol, and no token is written to a log
+- [x] Nothing changes on macOS and under a compositor without the protocol, and no token is written to a log
 - [x] kit/docs/changes.md has its entry, and docs/app-structure.md and the compositor's docs/activation.md no longer say that a window has none
 
 ## Log
@@ -51,3 +51,9 @@ To settle: `openFile` finds the app only after it has read the file, while the t
   - openFileWith, openFiles and openSettings from a window share startApp's and openFile's way and have no window case of their own.
 - 2026-12-24T05:07Z Accepted by the coordinator at 41a9eb11d. It joins the next tree after T662's steps 2 and 3.
 - 2026-12-24T06:47Z Nothing under way from this agent: accepted by the coordinator at 41a9eb11d, which lands it (#9498).
+- 2026-12-24T07:44Z checked: Nothing changes on macOS and under a compositor without the protocol, and no token is written to a log
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in c5352dd98; kit run 51534947132 and desktop run 51534951840, read job by job, macOS compiled and run. By reading only: a compositor without the protocol gives no token.

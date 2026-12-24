@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T07:00Z
+updated: 2026-12-24T07:13Z
 parent: T1107
 ---
 
@@ -107,3 +107,12 @@ T1107 keeps its own two tests of the cause. This task is the net under all the o
   - With the real service in the build machine: 0.4 s, nothing cut or moved; with the old budget 2.8 s, two blocks moved for nothing
   - GB6 is the test for it in the image, not run yet; spec 26 section 10 has the sentence about slow requests
 - 2026-12-24T07:00Z The wipe's change is read and accepted (6646ac6e2): deleting a signed-in account gives nothing back first. In the trial 0.4 s, where it took 2.8. Test GB6.
+- 2026-12-24T07:11Z Two local commits after the wipe's, not pushed: aa0a15086 and d98b96841.
+  - A shut-down or a restart gives each folder 2 s to give room back, not 10. With the real service and an emptied folder of 12 GB: everyone signed out in 1.9 to 2.2 s, the rest given back at the next sign-out, every file whole.
+  - From the outside readings: the error of two system calls is read right after the call; signout-all names the steps of the sign-out that took longest; the comparison of the journal with the log reads again before a difference counts; CT7 expects the journal to name its slow wipe.
+  - 146 unit tests and 81 harness tests pass. CT7 and the comparison on a real machine need a run.
+  - Waits for T783 on main.
+- 2026-12-24T07:13Z Both outside readings are judged against the code, and the changes that came of them (aa0a15086, d98b96841) are read and accepted.
+  - One real fault, found by both: a failed system call inside a timed step could report the error of a later call. It is read inside the step now.
+  - At a restart or a shut-down each folder has 2 s to give room back, not 10.
+  - Next: after T783 is on main, a merge, one push and one full run.

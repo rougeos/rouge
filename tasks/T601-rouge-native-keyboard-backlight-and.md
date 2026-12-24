@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T06:13Z
+updated: 2026-12-24T07:22Z
 ---
 
 ## Goal
@@ -164,3 +164,4 @@ Lean: 1
   - Socket permissions verified: /run/user/1000/rouge-power (uid=1000 mode=700), power (uid=1000 mode=600).
   - GetState as dev returned display.available=true, keyboard.available=true, auto_brightness_capable=true, auto_brightness=true, keyboard_idle_timeout_sec=30, sensor_state='no_data' (awaiting T474 ALS calibration). Root caller refused with com.rougeos.Power.NotAllowed.
   - Real hardware StepBrightness verified with zero privileges via logind.Session.SetBrightness: apple-panel-bl moved 140 -> 98 -> 140 (2333 -> 3333 bps); kbd_backlight moved 0 -> 51 -> 0 (2000 -> 0 bps).
+- 2026-12-24T07:22Z Booted-image test G17 (os/tests/power-guest.py, integrity graphics) passed 5/5 checks in 4 s (CI run 51526930055, d1dcb9f8d) and merged onto main at 8f77e58c7. Cleaned up mac/t601-g17-power-test, worktree, and branch Actions caches.

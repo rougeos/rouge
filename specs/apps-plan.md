@@ -24,6 +24,10 @@ T1269 checks how existing grids describe their cells to screen readers, which me
 
 In T1272 check Files, Settings and the Store together against the same proposed service changes before the shared build. Include an incomplete system inventory and a loss of connection.
 
+T1314 checks Files and Store when both act on the same app. Follow each job separately and check the replacement installation after a lost answer.
+
+T1320 checks the three apps together before the next Kit build. Include the newer Store reconnect behavior and verify the shared Settings dependency only needs to land once.
+
 T1246 moves the Files and Settings checks to Kit’s shared test helpers (T1037). Check that neither app needs to load the component test suite.
 
 In T1134 keep looking for an unreadable folder while letting the window rest between changes. T1086 found that repeating the same error every two seconds kept Files from releasing idle memory.
@@ -162,10 +166,12 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1207 asks what to offer if Files can read a folder but cannot save a new window. T1208 tries a temporary window in isolation and checks that stored windows and running transfers stay independent.
    - T891 opens the window database in the app’s own data folder (D513). Keep the existing state for the shipped ID and check a separate installation under a trial ID (Kit T883).
    - T1238 checks those two launches through the system launcher and then from the installed packages. Both should open the same Home while keeping their windows separate.
+   - T1311 checks which parts of the installed comparison can run in an isolated arm64 VM. OS T1240 builds both images but runs the comparison only on x86_64.
    - T903 follows a selection from the Linux Files entry point into that database. Measure the cost of checking item identity through Kit T794, including large selections. Keep ordinary launches fresh until the desktop supplies a window key (T423, T426).
    - In T1113 review how Kit’s proposed restart and Force Quit behavior (T426, T662) interacts with Files window keys, the background process and unfinished work.
    - T1229 checks when Files names the initial window. Kit’s revised restore proposal reads its identity from the first frame. T1214 can supply it on a later frame.
    - In T1232 bring two named browsers back in one render with generated folders. Keep their selection and size independent and leave unrequested rows alone. Coordinate the launch change with Kit T426 step 2.
+   - T1322 gives a visible Files window its ID on the first frame, as the accepted T426 design requires. A rejected folder must not create a saved window.
    - Keep thumbnails across sign-outs in the app’s cache, excluded from history and backups (T682, D513). Use memory alone for real images until OS T756 and Kit T757 establish the excluded location. T759 verified that the window database can reopen without a usable cache. In T758, reusing 60 generated thumbnails helped at 5 ms of simulated decoding per image and cost time at zero delay. Ask Kit for checked pixels from one decode (T768) and measure real images before choosing the format or budget.
    - T934 measured first and repeat visits with the image helper. A large grid thumbnail used 36 times the pixels of a list thumbnail. In T938 measure what survives a return to the list after scrolling in the grid, then take the budget and sharing options to the owner.
    - Resolve thumbnail retention in T939 before enabling disk writes. Keep checking the original on every reuse, even if the thumbnail outlives it.
@@ -273,6 +279,9 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T1279 reads the automatic update setting from the Store’s existing subscription. The Updates page needs to know when Settings changes the switch even if every job stays the same.
   - T1281 checks the open Store page after an automatic update or a removal requested elsewhere. A job can finish while the person is reading the old permissions.
   - T1286 refreshes the affected page from local records. After a disconnect the service can return the same jobs even though the installed version has changed.
+  - T1310 checks whether someone can cancel while a runtime lookup stalls, including after changing pages. A failure can concern a different source from the one supplying the app.
+  - In T1316 reopen Store while a job is running or after its result has disappeared. Check the first inventory and job readings in either order. Never infer a right to cancel from a matching name.
+  - T1318 retires a stale Install offer when the first job reading was lost and the job is gone by the time Store reconnects. Recheck local state if installation wins a race with the press.
   - T889 measures offline browsing and search from each source’s AppStream catalog. Keep the selected source and app together through a refresh. Ask for build details when the person opens the app page.
   - T979 checks that the description and pictures on an open page belong to the branch the service now offers, even when a refresh replaces the catalog at the same location.
   - T987 keeps the other branches available for an exact lookup on the app page while showing one search result per source and app. Retire the old listings when the inventory changes.
@@ -317,6 +326,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - In T1040 a folder name from Storage opened the wrong folder. Ask OS T803 for the exact entry and Kit T1041 for the result from Files. T1042 tries selecting the measured file when a search would hide it. Check Back and restore, and keep the existing window intact on refusal (D504).
 - Settings (T498) connects battery and power status to the layout Kit is designing in T372. T793 covers a subscription race when the pane reopens. T852 adds the automatic app updates setting from the OS service. It includes the Store itself.
   - With Kit T1137, show one Automatic brightness switch for display and keyboard where the power service offers it (T601). The service remembers each person’s manual keyboard level. Turning off automatic adjustment leaves the brightness keys and idle dimming working.
+  - T1319 connects that switch to the shared Kit hooks. Keep a failed read separate from a saved Off setting, and only offer a change on supported hardware.
   - T1260 connects the Settings controller to Watch and SetUpdates from Kit T1254. Use the confirmed value, including after a lost reply, and share a subscription between Settings windows.
 - Onboarding (T497) derives the next question from saved answers and explicit skips. Show the entire first run, starting with Welcome and accessibility. Try the lock screen’s Sand background in gold. Hand off from the system to personal setup at first sign-in (T864, D528). Coordinate computer settings with OS T863.
   - Try restarting the personal setup in T964. Derive what remains after a partial answer, a deliberate skip, going back or a settings change. Use generated accounts and leave the first sign-in boundary open.

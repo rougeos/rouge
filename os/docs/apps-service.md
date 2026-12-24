@@ -33,8 +33,6 @@ From a terminal of a development image:
 varlinkctl call "unix:$XDG_RUNTIME_DIR/rouge-apps/apps" com.rougeos.Apps.List '{}'
 ```
 
-The service's first name was `io.rouge.Apps`. For now it answers that name too, with the errors under it, until every program in the image asks by the new one (T534). New code uses `com.rougeos.Apps`.
-
 **Who may call:** programs of the person that run outside a sandbox. A sandboxed app does not see the socket, and is refused if it reaches it. The App Store as a sandboxed app gets its own line later (T516).
 
 **Limits**
