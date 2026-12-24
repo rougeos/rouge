@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { storageReport } from "../src/storageReport.ts";
+import { appStorage, storageReport } from "../src/storageReport.ts";
 
 // T802's decimal GB example. All sizes and names are invented.
 const GB = 1_000_000_000;
@@ -297,4 +297,60 @@ test("missing size, incomplete inventory and incomplete data are independent", (
   const partialZero = read({ inventory: partial([{ ...local, estimate: 0 }]) });
   assert.equal(partialZero.programs.account.estimate, undefined);
   assert.equal(partialZero.programs.account.copies[0].estimate, 0);
+});
+
+const reading = {
+  account: { appData: 25, reclaimableCache: 3 },
+  programs: { account: group([local]), image: group([image]) },
+  apps: whole({ rows: [{ id, name: "Painter", data: 19, cache: 4, temporary: 2 }], unmatched: 0 }),
+  sharedRuntimes: 10,
+};
+
+test("an independent app reading survives a missing or smaller disk reading", () => {
+  const result = appStorage(reading);
+  assert.equal(result.appData, 25);
+  assert.equal(result.apps[0].bytes, 25);
+  assert.equal(result.programs.account.estimate, 40);
+  assert.equal(result.programs.image.estimate, 90);
+  assert.equal(result.sharedRuntimes, 10);
+  assert.equal(result.reclaimableCache, 3);
+  assert.deepEqual(result.split, { active: 25, retained: 0, unmatched: 0 });
+  const small = { ...sample, ...reading, account: { ...reading.account, capacity: 100, free: 80 } };
+  assert.equal(storageReport(small).account.appData, undefined);
+  assert.deepEqual(appStorage(small), result);
+  assert.equal(appStorage(undefined), undefined);
+});
+
+test("only two complete inventories can establish that data was retained", () => {
+  const removed = { ...reading, programs: { account: group([]), image: group([]) } };
+  for (const place of ["account", "image"]) {
+    const programs = { ...removed.programs, [place]: { inventory: partial([]) } };
+    const uncertain = appStorage({ ...removed, programs });
+    assert.equal(uncertain.apps[0].status, "unmatched");
+    assert.equal(uncertain.split.retained, undefined);
+    assert.equal(uncertain.reclaimableCache, undefined);
+  }
+  assert.deepEqual(appStorage(removed).split, { active: 0, retained: 25, unmatched: 0 });
+  assert.deepEqual(appStorage(reading).split, { active: 25, retained: 0, unmatched: 0 });
+});
+
+test("unknown app measurements leave independent estimates intact and zero stays measurable", () => {
+  const missing = appStorage({ ...reading, account: undefined, sharedRuntimes: unavailable });
+  assert.equal(missing.appData, undefined);
+  assert.equal(missing.apps[0].bytes, 25);
+  assert.equal(missing.split, undefined);
+  assert.equal(missing.sharedRuntimes, undefined);
+  assert.equal(missing.programs.account.estimate, 40);
+  const empty = appStorage({
+    ...reading, account: { appData: 0, reclaimableCache: 0 },
+    apps: whole({ rows: [], unmatched: 0 }), sharedRuntimes: 0,
+  });
+  assert.equal(empty.appData, 0);
+  assert.equal(empty.sharedRuntimes, 0);
+  assert.equal(empty.reclaimableCache, 0);
+  assert.deepEqual(empty.split, { active: 0, retained: 0, unmatched: 0 });
+  const incomplete = appStorage({ ...reading, apps: unavailable });
+  assert.equal(incomplete.appData, 25);
+  assert.equal(incomplete.detailReason, unavailable.reason);
+  assert.equal(incomplete.reclaimableCache, undefined);
 });
