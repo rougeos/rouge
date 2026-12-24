@@ -3255,7 +3255,10 @@ def windows_come_back(renderer, target, work):
     in which order the desktop's program is to start their apps, where each window
     goes, who has the keyboard, what is set aside after a fault (guard.rs) or with
     Shift held, and what an end keeps, whoever tells it (ending.rs, login.rs).
-    Where time matters it runs 20 times as fast (3 s are 150 ms)."""
+    Where time matters it runs 20 times as fast (3 s are 150 ms). Nothing of it
+    depends on the renderer."""
+    if renderer != "pixman":
+        return
     rt = os.path.join(work, renderer + "-windows-back")
     kept, entries, folder, tools, creds = (os.path.join(rt, d) for d in ("state", "entries", "shell.d", "bin", "creds"))
     for d in (rt, kept, entries, folder, tools, creds):
@@ -3457,7 +3460,6 @@ def windows_come_back(renderer, target, work):
         ran("s drop tool")
         for p, w in ((film, "d"), (film, "x"), (term, "t2"), (other, "o"), (ran, "r")):
             p(f"s close {w}")
-        front("f2")
         was = {w: at(w) for w in ("m1", "m2", "t1", "f1", "f2")}
         order = shown()
         text = open(record).read()
@@ -3513,6 +3515,18 @@ def windows_come_back(renderer, target, work):
         says(comes(([FILM], [FILM, TERM, MANY])) == ([FILM], [FILM, TERM, MANY]), f"the next time what was open comes back, and the offer is there: {told()}")
         end()
 
+        fills()
+        begin()
+        film = starts(FILM)
+        film(f"s get one {ids[FILM]} 3")
+        film("s open f1 " + OPEN + "one")
+        comes(([TERM, MANY], []))
+        settled()
+        end(kill=True)
+        begin()
+        says(told() == ([], [FILM, TERM, MANY]), f"nor after one with some of them back: {told()}")
+        end()
+
         # The offer, taken and dismissed.
         fills()
         begin()
@@ -3544,6 +3558,18 @@ def windows_come_back(renderer, target, work):
             begin(shift=shift, permit=permit)
             says(comes(want, 2) == want, f"{what}: {told()}")
             end()
+
+        fills()
+        begin(shift=True, permit=GOOD)
+        film = app(FILM)
+        film(f"s get one {ids[FILM]} 1")
+        film("s open f1 " + OPEN + "one")
+        say("open")
+        r = comes(([FILM], []))
+        say("started", id=FILM)
+        r = r, film(f"s waiting {ids[FILM]}"), film("s open f2 " + OPEN + "two"), at("f2"), comes(([TERM, MANY], []))
+        says(r == (([FILM], []), "two done", KNOWN, was["f2"], ([TERM, MANY], [])), f"with Shift held, one opened, and then the offer taken: it is asked for the rest of its windows: {r}")
+        end()
 
         # A disk that takes its time.
         fills()

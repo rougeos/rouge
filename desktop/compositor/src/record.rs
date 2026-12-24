@@ -391,7 +391,11 @@ impl Record {
 
     /// In the place of a state given before that waits still.
     pub fn write(&self, kept: Kept) {
-        self.0.set(|s| s.next = Some(kept).filter(|_| !s.is_theirs));
+        self.0.set(|s| {
+            if !s.is_theirs {
+                s.next = Some(kept);
+            }
+        });
     }
 
     /// After a state that waits.
@@ -622,7 +626,7 @@ pub mod tests {
         }
         assert_eq!(record.0.slot().next, Some(kept(&["three"])));
         record.0.set(|s| s.is_over = true);
-        writes(&dir.0, &record.0, &|| ());
+        writes(&dir.0, &record.0, Slow::default(), &|| ());
         assert_eq!(there(&dir), Some(kept(&["three"])));
     }
 
