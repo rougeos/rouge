@@ -91,16 +91,20 @@ shares no build with the renderer.
     | `libQt6Quick.so*` without Widgets | Qt Quick | 1 (it drops the first three frames of each stroke, so 100 points move it 88) |
     | `libxul.so` | Firefox | 4 |
     | `chrome_100_percent.pak` | Chromium, Electron | 12 |
-    | both Qt libraries and `libQt6QuickControls2.so*` or `libQt6WebEngineCore.so*`; `libcef.so` (our own web views); or none of these | unknown | 1: nothing is changed |
+    | `libqqc2desktopstyleplugin.so` (KDE's desktop style for Quick's controls) | Qt Quick in KDE's style | 1, with the wheel's angle beside the distance: 2 for each point (`axis_value120`) |
+    | `libQt6WebEngineCore.so*` without that style | Qt's web pages | 6 |
+    | both Qt libraries and `libQt6QuickControls2.so*` without the two above; `libcef.so` (our own web views); or none of these | unknown | 1: nothing is changed |
 
     - The mark is the file's name, never its folder or the app's name. A browser that also maps GTK
       is the browser.
     - KDE's style for widgets, Breeze, asks for Quick's library, so KDE's apps of widgets map both.
-      Quick's controls tell a program written in QML from them, and the web engine's library one that
-      shows web pages. Some of these apps move their content by a multiple of their own: with the 6,
-      Kate goes 0.7 of the distance, Dolphin 1.4, Okular and Gwenview twice it (4, 8, 12 and 13 times
-      without). A QML app of KDE's and Qt's web pages stay unknown and go 6 times as far
-      ([docs/toolkits.md](docs/toolkits.md), "KDE's apps").
+      Quick's controls tell a program written in QML from them. Some apps of widgets move their
+      content by a multiple of their own: with the 6, Kate goes 0.7 of the distance, Dolphin 1.4,
+      Okular and Gwenview twice it (4, 8, 12 and 13 times without).
+    - KDE's scroll views in QML read the wheel's angle and bare lists the distance, so both are sent
+      ([docs/toolkits.md](docs/toolkits.md), "Programs in QML"). Each stop to such a client follows
+      eight frames of half a point, forward and back in turn, 16 ms apart in their stamps:
+      without them a cut glide runs on by 800 points.
     - GTK 3 does not count beside `libdecor*` or `libSDL*`: libdecor maps it to draw a title bar for a
       program that draws its own content (SDL's do). That program is unknown.
     - It is read from `/proc/PID/maps` once for a client, before its first window's first configure,
@@ -371,7 +375,8 @@ shares no build with the renderer.
     its shadow and its corners, GTK drawing only the content.
   - Presentation time reports the page flip's time from the kernel (vsync, hardware clock); on the
     headless output it reports the time the frame was drawn.
-  - A popup's grab is given only for the client's own recent key press or click, on a popup
+  - A popup's grab is given only for the client's own recent key press or click (GTK names a
+    key's release: it counts while its press does; a button's release never), on a popup
     whose root is shown; a refused grab dismisses the popup (`popup_done`).
   - A window's popup is kept within the usable area, the output less what the shell's pieces
     reserve (the bar, a dock), as windows are placed: a menu that would reach under the bar
@@ -1097,6 +1102,15 @@ shares no build with the renderer.
   says: task T382);
   otherwise the arrow is drawn. A picture from our cursor theme is drawn as our cursor of that
   kind (task T106, docs/cursors.md); the cursor debug mark shows which way each was taken.
+- **What is dragged** (T1393, `src/drag.rs`): the picture an app gives its drag
+  (`wl_data_device.start_drag`'s icon) is drawn under the pointer and over everything else, from the
+  drag's start to its end. Its top left is at the pointer, moved by the app's `wl_surface.offset`
+  at each commit from then on. It is at the screen's scale and the app's own factor, takes no input,
+  and is told it is shown as any surface is. It may have subsurfaces, within a cursor's two bounds
+  (32 surfaces, 1024 points from the pointer); past them none of it is drawn. Its size has no bound:
+  it is there only while the button is held. An app that destroys its data source has cancelled the
+  drag (what a toolkit does at Escape), and the pointer's grab is ended; the screen's lock ends it
+  too. Checked by `drag_picture`.
 - **The session's side.**
   - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
     the compositor first listens on its socket. Then it runs `systemctl --user set-environment

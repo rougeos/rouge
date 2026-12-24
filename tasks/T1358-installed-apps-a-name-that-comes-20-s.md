@@ -1,11 +1,11 @@
 ---
 id: T1358
 title: Installed apps: a name that comes 20 s late while a folder is written to without end
-status: in-progress
+status: done
 owner: t1358-names-late
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:02Z
+updated: 2026-12-24T18:41Z
 parent: T1022
 ---
 
@@ -50,3 +50,8 @@ What to find out: whether the name was really that late, or never came and 20 s 
 - 2026-12-24T18:02Z checked: If the reader is at fault it is repaired; if the check is, its bound is argued
 - 2026-12-24T18:02Z checked: The check passes 100 times in a row on both processors, beside the other helper checks
 - 2026-12-24T18:02Z checked: Without the repair the same rounds are red
+- 2026-12-24T18:41Z done
+
+## Result
+
+On main in 2152eddce: the check was at fault, not the reader: it asked for a name that had been told a moment before; kit run 51640389189 on arm64 and macOS, desktop run 51640394019 on both processor types, and desktop run 51643588724 on the tree that landed, read job by job (the kit run's x86_64 jobs were still running then).

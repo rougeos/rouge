@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-24T09:30Z
+updated: 2026-12-24T20:23Z
 parent: T1306
 ---
 
@@ -75,3 +75,13 @@ What the desktop sees stays the same but for one thing: after a crash the login 
 - 2026-12-24T09:28Z Both readings' points are made locally and tried in the VM (not pushed).
   - Found while trying: the permission file does not reach the compositor in the pushed unit, because OpenFile= does not expand the user's name in its path. The choice of fix is with the coordinator.
 - 2026-12-24T09:30Z The permission to open is now the unit's credential 'permit', 'none' when there is no file: tried in the VM (first start, after a kill, a start with no file). Waiting for run 51552035649 to end, then one push.
+- 2026-12-24T18:32Z Causes of the red graphics job, found in the VM:
+  - G5 (j): the permission file's path was not expanded. Now the unit's credential.
+  - G8 and the stop: the compositor was stopped before the session's target, so Files ended on a lost display and counted as failed. The unit now takes the target down first (ExecStop=).
+  - G8 to G17: the test made a link in a folder it no longer made.
+  - G7's launcher step: a PAM session gets CAP_WAKE_ALARM; Files, in the person's manager, may then not look at the process that asks it to open, and refuses. The unit now removes it (CapabilityBoundingSet=), and G3 checks that the session's processes hold no capability.
+- 2026-12-24T18:57Z Waiting for the arm64 image of main's run 51640776557 (the new desktop pin), to run G3 and G7 to G19 on it before the push.
+- 2026-12-24T19:39Z Where it stands: the causes are fixed and committed on the branch, not pushed. G3 and G5 pass on the older image but for the two GTK text-size checks, which it predates; G8 to G13, G15 and G17 pass. G7, G14, G18 and G19 are to be judged on main's image of the new pin, expected about 20:00Z.
+- 2026-12-24T20:18Z In the VM on main's image of the new pin, with the branch laid over it: G7 to G19 pass, the launcher step 10 times in a row. G3 to G5 running.
+- 2026-12-24T20:22Z G3 to G5 and G7 to G19 green in the VM on main's new image (one G3 check counts the unit file that only main's image still has). Pushed e4cdea43d, full run 51660795163 started.
+- 2026-12-24T20:23Z The OS coordinator stopped run 51660795163 a minute after its start: main saves the new kernel within minutes, and the same run started after that takes it ready-made instead of building it for an hour and a half. It is started again, unchanged, as soon as main has it.

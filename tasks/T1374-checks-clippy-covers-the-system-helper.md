@@ -1,11 +1,11 @@
 ---
 id: T1374
 title: Checks: clippy covers the system helper too
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1374-helper-clippy
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T09:51Z
+updated: 2026-12-24T19:50Z
 parent: T1346
 ---
 
@@ -20,3 +20,15 @@ The helper is held to the same rule as the rest, so that a finding shows on the 
 
 - [ ] The four findings are gone, with no change of behavior.
 - [ ] The workflow's clippy stage covers kit/system on arm64, with its time told, and is seen to fail for a finding put in.
+
+## Log
+
+- 2026-12-24T19:35Z assigned: t1374-helper-clippy
+- 2026-12-24T19:35Z started
+- 2026-12-24T19:36Z Branch kit/t1374-helper-clippy from origin/kit/joint-m2. First hosted job (gh-51654109384): clippy on kit/system, cold and warm.
+- 2026-12-24T19:45Z Four findings repaired (6990d22a0) and a stage clippy-system added to the debug job (0646e8e4d); the plan now runs that job for a change to the helper too.
+  - units.rs got an allow: clippy's suggested fix would compare a JSON object with a string, never equal.
+  - Hosted job gh-51654514564: debug stages all exit 0 (clippy-system 10 s), helper checks 471 PASS, 0 FAIL.
+  - Next: a finding put back, seen in a kit run.
+- 2026-12-24T19:50Z Seen to fail in kit run 51655439999: the sound.rs finding put back turned debug check (arm64) red (2m58s), and ci status showed 'FAIL clippy kit/system/helper/src/sound.rs:190:38 ...'.
+  - Taken out again; the whole kit run is started on the last head.

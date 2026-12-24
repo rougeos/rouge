@@ -428,7 +428,7 @@ def cmd_start(args):
            "-netdev", f"user,id=n0,hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22", "-device", "virtio-net-pci,netdev=n0",
            "-chardev", f"socket,id=chrtpm,path={TPM}/sock", "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
            # ppi=off: with the TPM physical-presence interface on, QEMU 11.1
-           # aborts under HVF (HV_BAD_ARGUMENT); as in os/tools/boot-qemu.
+           # aborts under HVF (HV_BAD_ARGUMENT).
            "-device", "tpm-tis-device,tpmdev=tpm0,ppi=off",
            "-device", "virtio-gpu-pci,xres=1280,yres=800",
            "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",

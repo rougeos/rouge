@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:07Z
+updated: 2026-12-24T18:47Z
 blocked: Waits for the OS side's trial of the folder's loop device with direct I/O (T1482). If it stays as it is, Kit says plainly that its counts in Home are of what is in memory.
 parent: T1471
 ---
@@ -27,3 +27,8 @@ Of 225 timer ticks, 176 measured zero and 49 had too little information for a ra
   - Our count is true on an ordinary disk (T847, T914): exFAT and ext4 at 5 and 20 MB a second, and it stands still for at most 0.41 s there. A slow disk behind such a device was never measured, only fast btrfs.
   - Handed to the OS side as T1482. Nothing to change in Files: no rate can be told honestly from these counts.
 - 2026-12-24T18:07Z blocked: Waits for the OS side's trial of the folder's loop device with direct I/O (T1482). If it stays as it is, Kit says plainly that its counts in Home are of what is in memory.
+- 2026-12-24T18:47Z Kit coordinator: the OS side has measured and decided (T1482): a person's folder gets direct I/O, built after T1305.
+  - From then on a copy's count is of what is on the disk. On a disk held to 10 MB a second, 128 MiB are told as done after 12.7 s, not after 0.26 s; the whole job takes 13 s either way.
+  - It is still no promise that the bytes survive a power cut: only fsync or syncfs says that.
+  - First reads of many small files one after another get slower (6,000 files of 16 KiB on a hosted computer: 0.4 s becomes 1.5; four at a time 0.24 becomes 0.42). To check here: which of our parts read many small files in a row.
+  - Left when it is in an image: the copy in Files on a slow disk, its count and its Stop.

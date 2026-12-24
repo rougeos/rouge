@@ -14,14 +14,14 @@ It asks GitHub for nothing by itself: all agents read one answer, the hundred ne
 
 ## Getting a run on a work branch
 
-`base.yml` runs on pushes to `main` and on pull requests. A work branch (`base/<name>`) that needs builds adds its own name to `on.push.branches` in `base.yml`, **on that branch only**:
+`base.yml` runs on pushes to `main`, on pushes to a work branch (`base/<name>`) and on pull requests; `accounts-root.yml` runs on the same pushes when they change `os/accounts`. A branch adds nothing to a workflow to get its runs (until 2026-12-24 each added its own name to the push trigger, which was the largest single source of merge conflicts, task T1389).
 
-```yaml
-  push:
-    branches: [main, base/<name>]
-```
+**So a push to any `base/` branch whose head commit names no job runs everything.** Agents push once, when the work is ready, and otherwise say what they want:
 
-The line is taken out again when the branch is merged. A new push to the branch cancels the branch's run in progress, tests included, so push once per round, or mark a commit that needs no build `[skip ci]`. A cancelled run can leave an empty or partial cache entry behind: check the branch's entries after one (`gh api 'repos/rougeos/rouge/actions/caches?ref=refs/heads/base/<name>'`). On `main` a run in progress is never cancelled, and since 2026-12-21 runs there go one at a time with at most one waiting: a push that arrives during a run waits for it, and a newer push replaces the one that waits (GitHub shows the replaced run as cancelled; the run that follows covers its changes). A push that changes only Markdown under `os/` starts no run, on any branch. The reasons and the measurement are in the workflow, above its `concurrency:` block.
+- A commit that needs no build carries `[skip ci]` in its message.
+- A push that needs only some jobs names them in its head commit's message ("Naming the jobs a push wants", below).
+
+A new push to the branch cancels the branch's run in progress, tests included. A cancelled run can leave an empty or partial cache entry behind: check the branch's entries after one (`gh api 'repos/rougeos/rouge/actions/caches?ref=refs/heads/base/<name>'`). On `main` a run in progress is never cancelled, and since 2026-12-21 runs there go one at a time with at most one waiting: a push that arrives during a run waits for it, and a newer push replaces the one that waits (GitHub shows the replaced run as cancelled; the run that follows covers its changes). A push that changes only Markdown under `os/` starts no run, on any branch. The reasons and the measurement are in the workflow, above its `concurrency:` block.
 
 A branch's runs restore `main`'s cache entries and save their own (below); a branch never saves a second copy of the freedesktop-sdk artifacts that `main` already holds.
 
@@ -89,12 +89,13 @@ After a base run's build, `accounts.yml` runs five jobs side by side, each booti
 | --- | --- | --- |
 | `O` | O, FP | 24.4 min (base run 50960151244) |
 | `short-1` | P-power, A, F4 (with `--short`) | 21.6 min (base run 50953214811) |
-| `short-2` | B-power, F, B-frontend | 22.7 min (base run 50960151244) |
+| `short-2` | B-power, F, B-frontend, AD | 22.7 min (base run 50960151244) |
 | `short-3` | P-kill, CDE, B-restart, SV | 24.6 min (base run 50960151244) |
 | `CT` | CT, the containers (task T215); HC, the hard conditions (task T1117) | CT alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min); HC alone: 173 s, two boots included (run 51475495138) |
+| `CT` too | TR, the two layouts of a folder (task T783): TR1 to TR3 and F21 | |
 | `CT` too | GB, what a sign-out gives back (task T617): four boots or more, one for each power cut | 327 s, four boots included (base run 51506429826) |
 
-With `mode=full`, `O` also runs F4, SV, CT, HC and GB. `parts=["CT"]` runs the containers, the hard conditions and GB, `parts=["HC"]` or `parts=["GB"]` one of them alone. The verdict requires a result for each of CT1 to CT9, HC1 to HC7 and GB1 to GB7 whenever they ran, since they write no stress line.
+With `mode=full`, `O` also runs F4, SV, CT, GB, AD, HC and TR. `parts=["CT"]` runs the containers, the hard conditions, GB and TR, `parts=["HC"]` or `parts=["GB"]` one of them alone. The verdict requires a result for each of CT1 to CT9, HC1 to HC7, TR1 to TR3, F21 and GB1 to GB7 whenever they ran, since they write no stress line.
 
 ### No request may become slow
 

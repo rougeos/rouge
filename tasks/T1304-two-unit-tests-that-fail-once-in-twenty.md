@@ -1,11 +1,11 @@
 ---
 id: T1304
 title: Two unit tests that fail once in twenty on a busy computer
-status: in-progress
+status: done
 owner: t1304-flaky-tests
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:02Z
+updated: 2026-12-24T18:41Z
 ---
 
 ## Goal
@@ -17,8 +17,8 @@ Two unit tests failed once each in the repeats of T1247, on computers with 2 and
 
 ## Done when
 
-- [ ] The cause of each is shown, and is said to be in the test or in the code
-- [ ] Each passes 100 times in a row on 2 processors with other work beside it, and still fails when its own fault is put back
+- [x] The cause of each is shown, and is said to be in the test or in the code
+- [x] Each passes 100 times in a row on 2 processors with other work beside it, and still fails when its own fault is put back
 
 ## Log
 
@@ -52,3 +52,10 @@ Two unit tests failed once each in the repeats of T1247, on computers with 2 and
   - x86_64 (gh-51563285101): the same, 200 rounds each.
   - The look at a 12-thread program: 17 to 105 us (arm64), 31 to 201 us (x86_64).
   - The load did not bring the third cause out this time, also without the rule. Report sent to the coordinator.
+- 2026-12-24T18:41Z checked: The cause of each is shown, and is said to be in the test or in the code
+- 2026-12-24T18:41Z checked: Each passes 100 times in a row on 2 processors with other work beside it, and still fails when its own fault is put back
+- 2026-12-24T18:41Z done
+
+## Result
+
+On main in 6b868d1a0: the cause was in the code, not in the tests. An app that crashed holds its name while it writes out its memory, and a second start took it for one that lives and does not answer; kit run 51640389189 on arm64 and macOS, desktop run 51640394019 on both processor types, and desktop run 51643588724 on the tree that landed, read job by job (the kit run's x86_64 jobs were still running then).

@@ -13,6 +13,10 @@ const IS_STRIP = !!process.env.PRESENTED_STRIP;
 /** One after the other, by the number of the change: presented.py has the same list. */
 const COLORS = ["red", "green", "blue", "yellow"] as const;
 
+//
+// Style.
+//
+
 const Page = tiwi.view`
   w-full
   h-full
@@ -31,6 +35,10 @@ const Strip = tiwi.view`
   w-full
   h-[60px]
 `;
+
+//
+// Component.
+//
 
 const app: { change: () => void } = { change: () => {} };
 let changes = 0;
