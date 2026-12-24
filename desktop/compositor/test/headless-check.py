@@ -13349,6 +13349,22 @@ def glides(renderer, target, work):
         with open(path) as f:
             return lift, [json.loads(l) for l in f][1:]
 
+    def slowed(events):
+        """A log of a client of KDE's desktop style without what goes before
+        each of its stops: six frames of half a point, 16 ms apart, the stop
+        16 ms after the last. The stop is given the first one's time, so that
+        what follows reads as for any app; a stop without them keeps its own."""
+        out = []
+        for e in events:
+            if e["k"] == "scroll" and "stop" in e:
+                before = [x for x in out if x["k"] == "scroll"][-6:]
+                times = [x["t"] for x in before] + [e["t"]]
+                if len(before) == 6 and all(abs(x.get("dy", 0)) == 0.5 for x in before) and all(15000 <= b - a <= 17000 for a, b in zip(times, times[1:])):
+                    out = [x for x in out if not any(x is y for y in before)]
+                    e = dict(e, t=times[0], slowed=True)
+            out.append(e)
+        return out
+
     def after(events, lift):
         """The glide of a log: its steps (seconds after the lift, content's
         points so far) and the times of its stops."""
@@ -13374,10 +13390,16 @@ def glides(renderer, target, work):
     try:
         ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
         for mark, factor, rests in ((None, 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
-                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True)):
+                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True), ("libqqc2desktopstyleplugin.so", 1, True)):
             p, w = app(mark)
             who = w["toolkit"]
-            lift, ev = rec(p, lambda lift: None)
+
+            def read(what):
+                lift, ev = rec(p, what)
+                return lift, slowed(ev) if who == "qt-kde" else ev
+            lift, ev = read(lambda lift: None)
+            if who == "qt-kde":
+                check(sum("slowed" in e for e in ev) == 1, f"{name}: {who}: six slow frames go before the stop: {[e for e in ev if e['k'] == 'scroll'][-9:]}")
             steps, stops = after(ev, lift)
             if not mark:
                 check(steps == [] and len(stops) == 1 and stops[0] <= 0.002, f"{name}: {who}: its stop at the lift and nothing after it: {steps[:3]} {stops}")
@@ -13398,7 +13420,9 @@ def glides(renderer, target, work):
                 ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
                 until(lift, 0.8)
                 ask(ctl, {"cmd": "test_hold", "phase": "end"})
-            lift, ev = rec(p, touch)
+            lift, ev = read(touch)
+            if who == "qt-kde":
+                check(sum("slowed" in e for e in ev) == 1, f"{name}: {who}: and before the stop of fingers put down")
             steps, stops = after(ev, lift)
             hold = next(((e["t"] - lift) / 1e6 for e in ev if e["k"] == "hold"), 9.0)
             far = steps[-1][1] * factor
@@ -13414,6 +13438,13 @@ def glides(renderer, target, work):
                 steps, stops = after(ev, lift)
                 check(steps[-1][0] < 0.35 and stops == [] and not any(e["k"] == "hold" for e in ev),
                       f"{name}: {who}: the pointer leaves the window: it stands from {steps[-1][0] * 1000:.0f} ms, stops {stops}")
+                point(w)
+            if who == "qt-kde":
+                lift, ev = read(lambda lift: (until(lift, 0.2), point(w, -40, 100)))
+                steps, stops = after(ev, lift)
+                order = [k for k in kinds(ev, lift) if k != "scroll-change"]
+                check(sum("slowed" in e for e in ev) == 1 and order[:2] == ["scroll-end", "hold-begin"] and len(stops) == 1,
+                      f"{name}: {who}: the pointer leaves the window: the slow frames and the stop before it has gone: {order}")
                 point(w)
             p.close()
             wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
