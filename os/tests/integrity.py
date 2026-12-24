@@ -5693,6 +5693,62 @@ def t_leave():
            f"before:\n{before}\nafter:\n{after}")
 
 
+def t_leave_service():
+    """LV2: the service rouge-leave on the image, called by the programs of
+    two people at one screen (task T878, os/tests/leave-service-guest.sh)."""
+    guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "leave-service-guest.sh")
+    d = overlay("LV2")
+    with vm(d, "LV2") as v:
+        v.login(300)
+        push_file(v, guest, "/run/lv2.sh")
+        _, calls = v.run("bash /run/lv2.sh calls 2>&1", timeout=600)
+        mark = v.mark()
+        v.send("\nbash /run/lv2.sh restart\n")
+        up = relogin(v, mark, timeout=600)
+        after = f"no login after the restart\n{tail(v)}"
+        if up:
+            push_file(v, guest, "/run/lv2.sh")
+            _, after = v.run("bash /run/lv2.sh after 2>&1", timeout=120)
+            v.poweroff()
+    c, a = esp_fields(calls), esp_fields(after)
+    no = r"[01]\.\d NotAllowed {}(; .*)?"
+    others = re.escape('OthersSignedIn {"people":[{"name":"bob","lines":[{"who":"Files","why":"Copying 214 photos"}]}]}')
+    held = re.escape('Held {"lines":[{"who":"firmware","why":"Being written"}]}')
+    # What each line has to be, whole. The seconds are the design's: at once,
+    # within a second of the login service taking it back (5 s), 45 s.
+    want = {
+        "signin-ann": "0", "signin-bob": "0", "sessions": "ann bob",
+        "root": no, "service": no, "behind": no, "behind-signout": no, "sandbox": no,
+        "others": r"[01]\.\d " + others, "held": r"[01]\.\d " + held,
+        "refused": r'[01]\.\d Failed {"reason":"refused"}',
+        "taken-back": r'0\.\d begun; [456]\.\d Failed {"reason":"takenBack"}',
+        "unit-by-ann": "[1-9][0-9]*", "unit-stop": "[1-9][0-9]*", "unit-other": "[1-9][0-9]*",
+        "signout-fails": r'0\.\d begun; [0-4]\.\d Failed {"reason":"signOutFailed"}',
+        "signout-hangs": r'0\.\d begun; 4[56]\.\d Failed {"reason":"notYet"}',
+        "signout-later": "closed", "signin-again": "0", "signin-during": r"0 \d+ ms", "signout-unit": "success", "gone": "0", "last-word": r"rouge-leave: uid \d+: SignOut", "big": "whole",
+        "service-is": "active 0 .*",
+    }
+    wrong = [f"{k}: {c.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, c.get(k) or "")]
+    closed = a.get("closed") or ""
+    try:
+        first, last = int(a.get("leave-stopped-ms") or -1), int(a.get("folders-closed-ms") or -1)
+    except ValueError:
+        first = last = -1
+    good = (up and a.get("taken") == "1" and re.search(r'"signed_out":\["(ann","bob|bob","ann)"\]', closed) is not None
+            and '"data_may_be_lost":false' in closed and 0 < first <= 3000 and 0 < last <= 20000)
+    record("LV2", "One call to sign out or restart, for the person at the screen alone, says when it did not work",
+           "Ann is at the screen, Bob signed in behind her with a line that he is copying. rouge-leave answers NotAllowed "
+           "to root, a system service, Bob and a sandboxed app of Ann's. To Ann it names Bob and his line, and a line of "
+           "the system's; says at once that a masked restart is refused, within 7 s that the login service took one back, "
+           "within 5 s that the sign-out's unit failed, and after 45 s that a sign-out with an account service that "
+           "does not move has not happened yet (and it does, once the service moves). A person may not start that unit, "
+           "nor its own user stop it or start another. A sign-out ends her session and keeps 100 MB just written, and a "
+           "sign-in that comes during it waits and succeeds. A restart although Bob is signed in stops rouge-leave "
+           "within 3 s and closes both folders within 20 s, with nothing lost", not wrong and good,
+           "\n".join(["not as wanted: " + w for w in wrong] or ["every call as wanted"])
+           + f"\nafter the restart: rouge-leave stopped {first} ms and both folders closed {last} ms after it\ncalls:\n{calls}\nafter:\n{after}")
+
+
 def t_keeper_dump():
     """MS3: a keeper of the machine's secret that crashes while it holds
     what it would answer leaves no core dump when machine-secret started it
@@ -6652,6 +6708,7 @@ TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
 TESTS["LV1"] = t_leave  # a restart while a person is signed in and working (task T878)
+TESTS["LV2"] = t_leave_service  # the service rouge-leave, called by two people at one screen (task T878)
 TESTS["MS3"] = t_keeper_dump  # a keeper that crashes leaves no core dump (task T362)
 TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its migration (task T260)
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)

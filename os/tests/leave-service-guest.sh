@@ -1,0 +1,128 @@
+#!/bin/bash
+# Inside the TEST image, as root (integrity test LV2, task T878): the service
+# rouge-leave, called by the programs of two people at one screen, Ann in
+# front and Bob behind her.
+#   calls   every call that ends without a restart, then a sign-out, a
+#           sign-in while it is under way, and Ann back at the screen
+#   restart Ann restarts the computer although Bob is signed in
+#   after   (at the next start) what the start before says, both folders
+# Each line of output is a name and what was seen; os/tests/integrity.py
+# (t_leave_service) says what it has to be.
+pw=lv2-password; L=/run/systemd/io.systemd.Login
+export SYSTEMD_PAGER=cat
+cat > /run/lv2-client.py <<'E2'
+"""METHOD [true|false]: the replies in short, each with the second it came at, on one line."""
+import json, socket, sys, time
+t = time.monotonic(); s = socket.socket(socket.AF_UNIX); out = []
+def say(what): out.append(f"{time.monotonic() - t:.1f} {what}")
+try:
+    s.connect("/run/rouge-leave/socket")
+    c = {"method": "org.rouge.Leave." + sys.argv[1], "more": True}
+    if len(sys.argv) > 2: c["parameters"] = {"evenWithOthers": sys.argv[2] == "true"}
+    s.sendall(json.dumps(c).encode() + b"\0"); buf = b""
+    while b := s.recv(65536):
+        buf += b
+        while b"\0" in buf:
+            m, buf = buf.split(b"\0", 1); m = json.loads(m)
+            say("begun" if m.get("continues") else m["error"].rsplit(".", 1)[-1] + " " + json.dumps(m["parameters"], separators=(",", ":")))
+except OSError as e: say(f"ended ({e.strerror})")
+print("; ".join(out))
+E2
+cat > /run/lv2-loop <<'E2'
+#!/bin/bash
+# a program inside a person's session: runs what it is given
+while true; do read -r c < "/run/lv2/ask-$1"; bash -c "$c" > "/run/lv2/out-$1" 2>&1; echo >> "/run/lv2/done-$1"; done
+E2
+chmod 755 /run/lv2-loop
+c="python3 -I /run/lv2-client.py"
+# as PERSON COMMAND: inside their session, until it has ended (60 s at most)
+as() {
+    local n; n=$(wc -l < "/run/lv2/done-$1"); : > "/run/lv2/out-$1"; echo "$2" > "/run/lv2/ask-$1"
+    for _ in $(seq 300); do [ "$(wc -l < "/run/lv2/done-$1")" -gt "$n" ] && break; sleep 0.2; done
+    cat "/run/lv2/out-$1"
+}
+# session PERSON VT: in front, as after switching to that person
+session() {
+    systemd-run -q --collect --unit="lv2-$1" -p User="$1" -p PAMName=rouge-signin -E XDG_SESSION_CLASS=user -E XDG_SESSION_TYPE=tty \
+        -E XDG_SEAT=seat0 -E XDG_VTNR="$2" /run/lv2-loop "$1"
+    for _ in $(seq 100); do systemctl -q is-active "user@$(id -u "$1").service" && break; sleep 0.2; done
+    chvt "$2"; sleep 1
+}
+drop() { mkdir -p "/run/systemd/system/$1.d"; printf '[Service]\n%s\n' "$2" > "/run/systemd/system/$1.d/99-lv2.conf"; systemctl daemon-reload; }
+undrop() { rm -r "/run/systemd/system/$1.d"; systemctl daemon-reload; }
+case "$1" in
+calls)
+    mkdir -p /run/lv2
+    for u in ann bob; do
+        NEWPASSWORD=$pw rouge-accounts create $u --size 1G >/dev/null; PASSWORD=$pw rouge-accounts signin $u >/dev/null; echo "signin-$u $?"
+        mkfifo -m 666 /run/lv2/ask-$u; for f in out done; do install -m 666 /dev/null /run/lv2/$f-$u; done
+    done
+    session bob 8; session ann 9
+    echo "sessions $(loginctl list-sessions --no-legend | awk '$4 == "seat0" {print $3}' | sort | tr '\n' ' ')"
+    as bob "systemd-inhibit --what=shutdown --mode=block --who=Files '--why=Copying 214 photos' sleep 9999 >/dev/null 2>&1 &"
+    as ann "systemd-inhibit --what=shutdown --mode=block --who=Notes '--why=Not saved' sleep 9999 >/dev/null 2>&1 &"; sleep 1
+    echo "root $($c Restart true)"
+    echo "service $(systemd-run -q --wait --pipe --uid=rouge-example $c Restart true 2>&1)"
+    echo "behind $(as bob "$c Restart true")"
+    echo "behind-signout $(as bob "$c SignOut")"
+    # Both signs of a Flatpak app: its scope's name, and the mount.
+    cat > /run/lv2-box <<'E2'
+#!/bin/bash
+printf '[Application]\nname=org.example.Fake\n' > /tmp/lv2-info
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+exec systemd-run -q --user --scope --unit=app-flatpak-org.example.Fake-1 bwrap --tmpfs / --ro-bind /usr /usr --ro-bind /etc /etc \
+    --ro-bind /run /run --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev \
+    --ro-bind /tmp/lv2-info /.flatpak-info "$@"
+E2
+    chmod 755 /run/lv2-box
+    echo "sandbox $(as ann "/run/lv2-box $c Restart true")"
+    echo "others $(as ann "$c Restart false")"
+    systemd-run -q --collect --unit=lv2-line systemd-inhibit --what=shutdown --mode=block --who=firmware "--why=Being written" sleep infinity; sleep 1
+    echo "held $(as ann "$c ShutDown true")"
+    systemctl stop lv2-line
+    systemctl mask --runtime -q reboot.target; echo "refused $(as ann "$c Restart true")"; systemctl unmask --runtime -q reboot.target
+    systemd-run -q --collect --unit=lv2-slow systemd-inhibit --what=shutdown --mode=delay --who=slow --why=slow sleep infinity; sleep 1
+    (sleep 2; systemctl mask --runtime -q reboot.target) & echo "taken-back $(as ann "$c Restart true")"; wait
+    systemctl unmask --runtime -q reboot.target; systemctl stop lv2-slow
+    # The base's unit, refused to a person and to the service's own user for anything but a start.
+    echo "unit-by-ann $(as ann 'systemctl --no-ask-password start rouge-leave-signout@bob.service >/dev/null 2>&1; echo $?')"
+    echo "unit-stop $(systemd-run -q --wait --pipe --uid=rouge-leave systemctl --no-ask-password stop rouge-leave-signout@bob.service >/dev/null 2>&1; echo $?)"
+    echo "unit-other $(systemd-run -q --wait --pipe --uid=rouge-leave systemctl --no-ask-password start rouge-example.service >/dev/null 2>&1; echo $?)"
+    drop rouge-leave-signout@.service $'ExecStart=\nExecStart=/usr/bin/false'
+    echo "signout-fails $(as ann "$c SignOut")"
+    undrop rouge-leave-signout@.service
+    # An account service that does not move: said after 45 s, and it still happens.
+    systemctl kill -s STOP --kill-whom=main rouge-accounts.service
+    echo "signout-hangs $(as ann "$c SignOut")"
+    systemctl kill -s CONT --kill-whom=main rouge-accounts.service
+    for _ in $(seq 150); do mountpoint -q /home/ann || break; sleep 0.2; done
+    echo "signout-later $(mountpoint -q /home/ann && echo open || echo closed)"
+    PASSWORD=$pw rouge-accounts signin ann >/dev/null; echo "signin-again $?"; session ann 9
+    # A sign-out that works, and a sign-in that comes while it is under way.
+    as ann "head -c 100M /dev/urandom > /home/ann/user/big; sha256sum < /home/ann/user/big > /home/ann/user/big.sum" >/dev/null
+    : > /run/lv2/out-ann; t0=$(date +%s%3N); echo "$c SignOut" > /run/lv2/ask-ann
+    for _ in $(seq 100); do [ "$(systemctl show -P ActiveState rouge-leave-signout@ann.service)" = activating ] && break; sleep 0.05; done
+    PASSWORD=$pw rouge-accounts signin ann >/dev/null; echo "signin-during $? $(($(date +%s%3N) - t0)) ms"
+    echo "signout-unit $(systemctl show -P Result rouge-leave-signout@ann.service)"
+    old() { loginctl list-sessions --no-legend | awk '$3 == "ann" && $4 == "seat0"' | wc -l; }
+    for _ in $(seq 50); do [ "$(old)" = 0 ] && break; sleep 0.1; done; echo "gone $(old)"
+    echo "last-word $(journalctl -b -o cat --no-pager -t rouge-leave | tail -1)"
+    echo "big $([ "$(sha256sum < /home/ann/user/big)" = "$(cat /home/ann/user/big.sum)" ] && echo whole || echo NOT)"
+    session ann 9
+    echo "service-is $(systemctl show rouge-leave.service -P ActiveState -P NRestarts -P TasksCurrent -P MemoryPeak | tr '\n' ' ')"
+    echo "score $(systemd-analyze security rouge-leave.service --no-pager | tail -1)"
+    journalctl -b -o cat --no-pager -u rouge-leave.service -u 'rouge-leave-signout@*' | tail -60
+    ;;
+restart)
+    logger -t lv2 "asked $(date +%s%3N)"
+    : > /run/lv2/out-ann; echo "$c Restart true | tee /home/ann/user/last" > /run/lv2/ask-ann
+    ;;
+after)
+    j() { journalctl -b -1 -o cat --no-pager "$@"; }
+    echo "taken $(j -u rouge-leave.service | grep -c 'Restart is taken, past the lines')"
+    echo "closed $(j -u rouge-accounts.service | grep -o '{.*"signed_out".*}' | tail -1)"
+    asked=$(j -t lv2 | awk '/^asked/{t=$2} END{print t}')
+    echo "leave-stopped-ms $(journalctl -b -1 -o short-unix --no-pager -u rouge-leave.service | awk -v a="$asked" '/Stopping |Stopped /{t=$1} END{printf "%d", t * 1000 - a}')"
+    echo "folders-closed-ms $(journalctl -b -1 -o short-unix --no-pager -u rouge-accounts.service | awk -v a="$asked" '/Stopped /{t=$1} END{printf "%d", t * 1000 - a}')"
+    ;;
+esac

@@ -50,6 +50,10 @@ depends:
 # light or dark, the accent and the fonts. TEST/dev image only, with the
 # desktop (os/files/product-absent).
 - services/portal/portal.bst
+# One call to sign out, restart or shut down (task T878), with what the base
+# lets it do (rouge/leave-rights.bst): TEST/dev image only until both outside
+# readings are done and the desktop calls it (os/files/product-absent).
+- services/leave/leave.bst
 # The framework's native module and fonts (task T257, stage 1), built
 # without the renderer's spell checking (the owner's open licence question):
 # TEST/dev image only, never in a product image (the lint job checks).

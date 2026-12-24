@@ -1,0 +1,22 @@
+// What the user rouge-leave may do beyond nothing (T878). It is given here,
+// by the base, so that the service cannot widen it.
+//
+// Restart and power off, with others signed in and past a line that keeps
+// the computer from stopping: rouge-leave asks about both before
+// (os/services/leave/src/rule.rs). And start the one unit that signs a
+// person out: not stop it, not restart it, not start another.
+//
+// The login service has no separate right for a restart through kexec or of
+// the programs alone, so those are open to this user too; it asks for
+// neither. Halt and sleep are not.
+//
+// Everything else is refused, whatever a later rule says.
+polkit.addRule(function(action, subject) {
+    if (subject.user != "rouge-leave") return polkit.Result.NOT_HANDLED;
+    if (/^org\.freedesktop\.login1\.(power-off|reboot)(-multiple-sessions|-ignore-inhibit)?$/.test(action.id))
+        return polkit.Result.YES;
+    if (action.id == "org.freedesktop.systemd1.manage-units" && action.lookup("verb") == "start" &&
+        /^rouge-leave-signout@[a-z_][a-z0-9_-]{0,30}\.service$/.test(action.lookup("unit") || ""))
+        return polkit.Result.YES;
+    return polkit.Result.NO;
+});

@@ -1,0 +1,10 @@
+# Where the elements of the service rouge-leave may install files, checked
+# by os/tools/service-check within its own outer bound. What gives this
+# service its rights is not among them: that is the base's
+# (os/elements/rouge/leave-rights.bst).
+usr/libexec/rouge-leave/rouge-leave
+usr/lib/systemd/system/rouge-leave.service
+usr/lib/systemd/system/rouge-leave.socket
+usr/lib/systemd/system/sockets.target.wants/rouge-leave.socket
+usr/lib/sysusers.d/rouge-leave.conf
+usr/share/licenses/rouge-leave/**

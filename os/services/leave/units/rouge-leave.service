@@ -1,0 +1,66 @@
+# One call to sign out, restart or shut down, for the person at the screen
+# (os/services/leave/README.md). The skeleton's unit (os/docs/service.md),
+# without a state folder: it keeps nothing.
+[Unit]
+Description=Sign out, restart and shut down
+Requires=rouge-leave.socket
+After=rouge-leave.socket
+# No order on the login service or the bus: it asks them when it is called,
+# and says so when they do not answer.
+# Without this line, five quick failures leave the service and its socket
+# down until the next start of the machine.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/rouge-leave/rouge-leave
+# Its own system user, with a fixed number (os/files/services/users). What
+# this user may do beyond nothing is in os/files/leave-rights.
+User=rouge-leave
+Group=rouge-leave
+UMask=0077
+# No capability at all.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+# The file system: read-only; no users' folders; a /tmp of its own; no
+# devices.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+# No network, no other IPC, no keyrings of others. It reaches the login
+# service and the system bus by their Unix sockets.
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+# The kernel's knobs, modules, logs, clock, host name, control groups.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# Only processes in /proc. Not ProtectProc=invisible: the caller check reads
+# the caller's /proc/PID/cgroup, which that hides.
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# Its numbers: 21 threads, made at the start (the accepting one, and PER_UID
+# + TOTAL = 4 + 16 that serve), and at most one program for each that serves
+# (systemctl or busctl).
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=41
+Restart=on-failure
+RestartSec=1

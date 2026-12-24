@@ -9,6 +9,8 @@ services/example/example.bst  # the skeleton of a service (T213): TEST/dev image
 services/apps/apps.bst  # the App Store's service (T807): TEST/dev image only until the App Store is in the product; both outside readings are done
 services/audio-dsp/audio-dsp.bst  # speaker protection service (T316, T324 C1a): TEST/dev image only until reviewed and binary size weighed
 services/portal/portal.bst  # the desktop's portal backend (T341): TEST/dev image only, with the desktop it answers for
+services/leave/leave.bst  # sign out, restart, shut down (T878): TEST/dev image only until both outside readings are done and the desktop calls it
+rouge/leave-rights.bst    # what the base lets rouge-leave do (T878): only with the service
 kit/launcher.bst      # the framework's launcher and the desktop's program (T257, T809): TEST/dev image only for now
 kit/system.bst        # the framework's helper for system values, kit-system (T571): TEST/dev image only, with the framework
 rouge/picture-helper.bst  # the picture helper (T675): TEST/dev image only for now, with the framework and Files, which use it

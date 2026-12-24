@@ -1,0 +1,25 @@
+# Signs one person out: ends their programs, writes everything to the disk
+# and closes their folder, all of it in the account service (spec 26). The
+# instance is the account's name.
+#
+# Started by rouge-leave, which has the right to start this and nothing
+# else (60-rouge-leave.rules beside this file). A unit of the system's own,
+# so that it goes on when the person's session, which asked for it, ends.
+[Unit]
+Description=Sign out %i
+Requires=rouge-accounts.service
+After=rouge-accounts.service
+
+[Service]
+Type=oneshot
+# %i and not %I: a name may hold a "-", which %I would turn into a "/".
+ExecStart=/usr/bin/rouge-accounts signout %i
+# It only waits: the account service gives up a stuck write after 120 s and
+# closes the folder then. Ended here, the closing goes on.
+TimeoutStartSec=5min
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX

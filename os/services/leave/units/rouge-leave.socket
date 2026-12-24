@@ -1,0 +1,15 @@
+# The socket of rouge-leave (os/services/leave/README.md). Open to every
+# local process: the service checks each caller (rouge-peer) before it reads
+# anything, and then whether that person is the one at the screen.
+[Unit]
+Description=Sign out, restart and shut down (socket)
+
+[Socket]
+ListenStream=/run/rouge-leave/socket
+SocketMode=0666
+DirectoryMode=0755
+# One service for all connections; it threads them itself.
+Accept=no
+
+[Install]
+WantedBy=sockets.target
