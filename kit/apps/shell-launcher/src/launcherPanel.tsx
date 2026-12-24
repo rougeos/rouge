@@ -197,7 +197,8 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
 
   return (
     <Layout role="none">
-      <Plate isWindowMaterial role="dialog" aria-label={t`Launcher`} takesPointer testID={testID}>
+      {/* A press in the panel leaves the field its focus, which it loses only with the keyboard. */}
+      <Plate isWindowMaterial isFloatingPanel role="dialog" aria-label={t`Launcher`} takesPointer testID={testID}>
         <LauncherField
           text={text}
           keys={isTyped ? LIST_KEYS : ALL_KEYS}
