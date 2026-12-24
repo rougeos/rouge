@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T09:13Z
+updated: 2026-12-24T10:17Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -190,3 +190,4 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-24T06:51Z The T931 read check now passes on a repaired x86_64 lab image. One installed app matched its permission report. This is the original reader under the signed-in account. Keep the newer update service and the Store window checks separate.
 - 2026-12-24T09:13Z T1350 reviewed the existing catalog draft. It assumes automatic installation and maps every blocked operation to a signature failure. Use the confirmed Watch setting and actual reason.
   - Represent the offered build, the job and a running older build separately. After removing the account copy, check the image inventory before calling the app absent.
+- 2026-12-24T10:17Z T1382 found a fresh offer may report no matching listing even when an older local catalog has one. In the live page, give current offer fields precedence and withhold conflicting detail and artwork. A missing name alone does not establish a mismatch.

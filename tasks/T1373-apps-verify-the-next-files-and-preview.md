@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:08Z
-blocked: Waiting for Kit’s next joint build on both Linux targets and comparison with main. The combined local candidate is 63d4df3ed.
+updated: 2026-12-24T10:11Z
+blocked: Awaiting Kit jobs on 1bd7fb761 and comparison with main. Desktop check 10:26 UTC, framework check 11:04 UTC.
 parent: T118
 ---
 
@@ -31,3 +31,6 @@ Check for changes to the tested sources as Kit brings them together. Keep the re
 - 2026-12-24T09:54Z checked: Compare each signed change with the Kit candidate. Exercise the affected controllers on Linux arm64 in combination and confirm that the picture placement and launch records remain intact.
 - 2026-12-24T09:54Z blocked: Waiting for Kit’s next joint build on both Linux targets and comparison with main. The combined local candidate is 63d4df3ed.
 - 2026-12-24T10:08Z Compared the next Kit draft a10c4fee7 with the reviewed 63d4df3ed. Apps is unchanged, and the launcher setup now matches main at 076c9059f. The Kit changes in packages are new text checks and the T1371 unit name correction.
+- 2026-12-24T10:11Z The joint build is running on 1bd7fb761, from 10:09 UTC. Apps matches the first candidate. The latest change only corrects how a Kit window test treats a requested size.
+  - Desktop 51562476324 is due for a check at 10:26 UTC and framework 51562471688 at 11:04 UTC. These allow seven and 45 minutes respectively, each with ten extra minutes.
+- 2026-12-24T10:11Z blocked: Awaiting Kit jobs on 1bd7fb761 and comparison with main. Desktop check 10:26 UTC, framework check 11:04 UTC.

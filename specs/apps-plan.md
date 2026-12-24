@@ -35,6 +35,7 @@ T1320 checks the three apps together before the next Kit build. Include the newe
 T1354 checks the shared Store actions and Files commands together for the following build. Read the individual jobs on both Linux targets and keep the disposable Store test when bringing in main.
 
 T1373 verifies the five Files and Preview changes with Kit window restoration. Check that the launcher repair and every app change from the preceding build carry through.
+T1383 checks which completed Apps work folders can go under the shared T1275 rules. Keep live previews and unmerged work intact.
 
 T1246 moves the Files and Settings checks to Kit’s shared test helpers (T1037). Check that neither app needs to load the component test suite.
 
@@ -309,6 +310,8 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T1273 updates the selected app across its installed branches. Check whether a running version will change at the next launch.
   - T1372 follows the installed and running versions while the last old copy quits and a new one starts. Check whether the Store still tells the person to restart.
   - In T1375 recheck the installed version when someone returns to a page that last reported a pending restart. Use local information and preserve the job’s original result.
+  - T1382 measures the local catalog and icon reads that accompany an inventory change. Compare routine visits with restart, job completion and replacement of the source.
+  - T1385 compares preparing each listing for search once with preparing earlier sources again as later ones arrive. Keep each inventory reading and locale separate.
   - In T1274 prepare a read-only check of the Store and Settings on an image with T516. Compare their first readings and later changes. Keep T931 available for the earlier image.
   - T1330 takes the read-only Store and Settings comparison to the image with the new service. Check the installed list and update setting without starting a job.
   - In T1349 run one install, update and removal through the Store controller and Kit client against the image test’s local app. Rehearse with recorded replies before the disposable test in OS T1335.
@@ -361,6 +364,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - In T1129 check incomplete readings of Other People. Keep an unknown amount distinct from zero, and keep the previous administrator’s detail out of an ordinary account’s answer.
   - T1378 reviews the proposed account figures with OS before implementation. Check what a person can use, what the disk holds and what happens to a previous reading when access changes.
   - Kit T1379 supplies the account reading. T1380 compares the proposal with Settings, including two unowned folders, incomplete totals and a change of role. Keep shared unused space separate from free space.
+  - T1384 calculates the disk breakdown and the amount writable now. Check each state of the account list, loss of access and figures that cannot add up. Leave live reporting to Kit T1379.
   - In T1097 follow the same app through removal, retained data and reinstall. Compare a late program list with current storage readings before labeling data as retained.
   - T1243 checks Large Files against sparse files, hard links, clones and snapshots on disk. Find what Settings can say about shared space without promising how much a deletion would free.
   - In T1270 try the measured files in Settings with a separate identifier for each name. Keep logical sizes and shared disk usage separate from the account total.
