@@ -21,6 +21,13 @@ MANIFEST = json.loads((APP / "package.json").read_text())
 SIZE = MANIFEST["kit"]["size"]
 
 
+def launch_env(root):
+    home = Path(root).resolve()
+    data = home / "apps" / MANIFEST["kit"]["id"] / "data"
+    data.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return {"HOME": str(home), "XDG_DATA_HOME": str(data)}
+
+
 def check_size(app, name):
     rect = window_rect(app.p.pid)
     check(name, rect and [rect["width"], rect["height"]] == SIZE, rect)
@@ -169,7 +176,7 @@ def main():
             (home / name).touch()
         app = App(bundle=str(APP / args[args.index("--bundle") + 1]), cwd=APP, size=None,
                   args=args[args.index("--bundle") + 2:],
-                  env={"HOME": root, "KIT_WATCH_DRAWN": "files-table-*"})
+                  env={**launch_env(root), "KIT_WATCH_DRAWN": "files-table-*"})
         try:
             exercise(app, home)
         finally:

@@ -16,13 +16,24 @@ const several = { kind: "open", picks: "files", allowsSeveral: true };
 const folder = { kind: "open", picks: "folders", allowsSeveral: false };
 const save = { kind: "save", name: "Draft.txt" };
 
-function withoutWatch(t) {
-  t.mock.method(native, "watch", () => { throw new Error("watch unavailable"); });
+function mockWatch(t, watch) {
+  t.mock.method(native, "watch", watch);
   syncBuiltinESMExports();
   t.after(() => {
     t.mock.restoreAll();
     syncBuiltinESMExports();
   });
+}
+
+function withoutWatch(t) {
+  mockWatch(t, () => { throw new Error("watch unavailable"); });
+}
+
+// macOS can report fixture creation after the first listing. That retires
+// a preview row or a pending identity read during an otherwise valid choice.
+// Keep the watch registered so resubscribing does not force another read.
+function quietWatch(t) {
+  mockWatch(t, () => ({ close() {}, on() {} }));
 }
 
 async function fixture(t) {
@@ -310,6 +321,7 @@ for (const change of ["selection", "listing"]) {
 }
 
 test("Open accepts 1,000 files and leaves 1,001 selected without confirming a subset", async t => {
+  quietWatch(t);
   const { cache, home } = await fixture(t);
   const names = Array.from({ length: 1_001 }, (_, i) => "item-" + (1_000 - i));
   for (const name of names) await writeFile(join(home, name), "");
@@ -324,11 +336,13 @@ test("Open accepts 1,000 files and leaves 1,001 selected without confirming a su
   const selected = names.slice(1);
   files.update(shown, { selected });
   await files.confirm(files.get());
+  assert.equal(files.get(), undefined);
   assert.deepEqual(await files.result, { kind: "confirmed", targets: selected });
   assert.equal(prepare.mock.callCount(), 1);
 });
 
 test("Open choice reports the limit only for a current list of distinct visible files", async t => {
+  quietWatch(t);
   const { cache, home } = await fixture(t);
   const files = Array.from({ length: 1000 }, (_, i) => `item-${i}.png`);
   for (const file of files) await writeFile(join(home, file), "");
@@ -356,6 +370,7 @@ test("Open choice reports the limit only for a current list of distinct visible 
   const narrowed = request.get();
   assert.deepEqual(request.openChoice(narrowed), { kind: "eligible" });
   await request.confirm(narrowed);
+  assert.equal(request.get(), undefined);
   assert.deepEqual(await request.result, { kind: "confirmed", targets: files, filter: 0 });
 });
 
@@ -365,6 +380,7 @@ const filters = [
 ];
 
 test("one match covers both menu indexes, switching keeps only visible choices in their original order", async t => {
+  quietWatch(t);
   const { cache, home } = await fixture(t);
   await writeFile(join(home, "a.png"), "");
   await writeFile(join(home, "b.png"), "");
@@ -394,6 +410,7 @@ test("one match covers both menu indexes, switching keeps only visible choices i
   assert.equal(request.get(), second);
   assert.equal(match.mock.callCount(), 1);
   await request.confirm(second);
+  assert.equal(request.get(), undefined);
   assert.deepEqual(await answer, { kind: "confirmed", targets: ["b.png", "a.png"], filter: 1 });
 });
 
@@ -820,6 +837,113 @@ const parentProof = { kind: "identified", identity: Uint8Array.of(1) };
 const missing = { kind: "missing" };
 const draftProof = { directory: parentProof, entries: [missing] };
 
+async function transferChooser(t, item) {
+  const { cache } = await fixture(t);
+  await cache.preload("");
+  const listing = cache.get("");
+  const source = { path: "", listing, entries: listing.entries.filter(entry => entry.kind === "file") };
+  const service = fileRequests({
+    cache,
+    requestDialog: (choice, signal, check) => dialogRequest(cache, choice, signal, undefined, {
+      identify: async () => ({ directory: parentProof, entries: [item] }), check,
+    }),
+  });
+  return { cache, service, source };
+}
+
+for (const operation of ["copy", "move"]) {
+  test("only one accepted folder starts a " + operation + " with the original selection and identity", async t => {
+    quietWatch(t);
+    const item = { kind: "identified", identity: Uint8Array.of(2) };
+    const { cache, service, source } = await transferChooser(t, item);
+    const caller = new AbortController();
+    const start = t.mock.method(cache, operation === "copy" ? "startCopies" : "startMoves",
+      async () => ({ kind: "queued", ids: ["one"] }));
+    const [file] = source.entries;
+    const result = service.transfer({ id: "local" }, operation, source, caller.signal);
+    source.entries.length = 0;
+    const request = service.dialog("local");
+    const shown = request.update(await listed(request), { selected: ["Work"] });
+    request.subscribe(() => {
+      if (!request.get()) {
+        assert.equal(start.mock.callCount(), 0);
+        item.identity.fill(3);
+      }
+    });
+    await Promise.all([request.confirm(shown), request.confirm(shown)]);
+    await request.confirm(shown);
+    assert.equal(request.get(), undefined);
+    assert.deepEqual(await result, { kind: "queued", ids: ["one"] });
+    assert.equal(start.mock.callCount(), 1);
+    const [original, destination, signal] = start.mock.calls[0].arguments;
+    assert.equal(original.listing, source.listing);
+    assert.equal(original.entries[0], file);
+    assert.equal(destination.path, "Work");
+    assert.equal(destination.listing, cache.get("Work"));
+    assert.deepEqual(destination.chosenIdentity, Uint8Array.of(2));
+    assert.equal(signal, caller.signal);
+  });
+}
+
+test("a missing or unproven destination settles without offering the path alone", async t => {
+  quietWatch(t);
+  for (const item of [missing, { kind: "unavailable", reason: "otherMount" }, { kind: "identified", identity: new Uint8Array() }]) {
+    const { cache, service, source } = await transferChooser(t, item);
+    const start = t.mock.method(cache, "startCopies", assert.fail);
+    const result = service.transfer({ id: "local" }, "copy", source, new AbortController().signal);
+    const request = service.dialog("local");
+    await request.confirm(request.update(await listed(request), { selected: ["Work"] }));
+    assert.equal(request.get(), undefined);
+    assert.deepEqual(await result, { kind: "unsupported" });
+    assert.equal(start.mock.callCount(), 0);
+  }
+});
+
+test("a reused ID and caller loss during destination preparation cannot submit a transfer", async t => {
+  quietWatch(t);
+  const { cache, service, source } = await transferChooser(t, parentProof);
+  const start = t.mock.method(cache, "startMoves", assert.fail);
+  const first = new AbortController();
+  const retired = service.transfer({ id: "local" }, "move", source, first.signal);
+  const previous = service.dialog("local");
+  const old = previous.update(await listed(previous), { selected: ["Work"] });
+  first.abort();
+  const caller = new AbortController();
+  const result = service.transfer({ id: "local" }, "move", source, caller.signal);
+  const request = service.dialog("local");
+  await previous.confirm(old);
+  assert.deepEqual(await retired, { kind: "canceled" });
+  assert.equal(service.dialog("local"), request);
+  const shown = request.update(await listed(request), { selected: ["Work"] });
+  const reading = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const subscribe = cache.subscribe.bind(cache);
+  let release;
+  t.mock.method(cache, "subscribe", (path, notify) => {
+    const stop = subscribe(path, notify);
+    if (path !== "Work") return stop;
+    release = t.mock.fn(stop);
+    return release;
+  });
+  const prepare = cache.prepareForOpen.bind(cache);
+  t.mock.method(cache, "prepareForOpen", async path => {
+    if (path !== "Work") return prepare(path);
+    reading.resolve();
+    await finish.promise;
+  });
+  await request.confirm(shown);
+  assert.equal(request.get(), undefined);
+  assert.equal(await Promise.race([reading.promise, result]), undefined);
+  assert.equal(release.mock.callCount(), 0);
+  caller.abort();
+  assert.equal(release.mock.callCount(), 1);
+  finish.resolve();
+  assert.deepEqual(await result, { kind: "canceled" });
+  assert.equal(release.mock.callCount(), 1);
+  assert.equal(start.mock.callCount(), 0);
+  assert.deepEqual(service.active(), []);
+});
+
 test("Save observes a suggestion when ready, then coalesces typing and flushes before Replace", async t => {
   withoutWatch(t);
   const { cache, home } = await fixture(t);
@@ -999,9 +1123,7 @@ test("a refresh never substitutes new evidence for a changed Save destination", 
 
 for (const change of ["appeared", "replaced", "same listing"]) {
   test("Kit reports a changed Save destination before the watch fires: " + change, async t => {
-    t.mock.method(native, "watch", () => ({ close() {}, on() {} }));
-    syncBuiltinESMExports();
-    t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+    quietWatch(t);
     const { cache, home } = await fixture(t);
     const name = change === "appeared" ? save.name : "photo";
     const target = join(home, name);
@@ -1274,6 +1396,7 @@ test("an approval arriving after a file takes the checked name cannot close Save
 });
 
 test("a selected directory cannot submit or replace a draft in the parent folder", async t => {
+  quietWatch(t);
   const { cache } = await fixture(t);
   const identify = async () => ({ directory: parentProof, entries: [parentProof] });
   const check = t.mock.fn(async () => true);
@@ -1293,10 +1416,12 @@ test("a selected directory cannot submit or replace a draft in the parent folder
   assert.equal(await request.confirm(typed), "askReplace");
   await request.confirm(typed, "replace");
   assert.equal(check.mock.callCount(), 1);
+  assert.equal(request.get(), undefined);
   assert.deepEqual(await request.result, { kind: "confirmed", target: "photo" });
 });
 
 test("Save folder retires an outstanding check and blocks reentrant Save until creation settles", async t => {
+  quietWatch(t);
   const { cache } = await fixture(t);
   const checking = Promise.withResolvers();
   const answer = Promise.withResolvers();
@@ -1311,7 +1436,8 @@ test("Save folder retires an outstanding check and blocks reentrant Save until c
   });
   const shown = await listed(request);
   const pending = request.confirm(shown);
-  const signal = await checking.promise;
+  const signal = await Promise.race([checking.promise, pending]);
+  assert.ok(signal);
   const creating = request.createFolder(shown, "Album");
   assert.ok(signal.aborted);
   assert.equal(await request.createFolder(request.get(), "Duplicate"), false);

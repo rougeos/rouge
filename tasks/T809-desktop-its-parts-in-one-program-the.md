@@ -5,8 +5,8 @@ status: in-progress
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:59Z
-blocked: Nothing to build here now. The image starts the one piece with the desktop's next pin (os-coordinator, launcher.bst in that same commit; main's pin is still 96c35739, from before the program). The memory on the test PC is measured after it. A second part waits for T808's step 2, which is not on main yet.
+updated: 2026-12-24T01:54Z
+blocked: Waits for the launcher (T972), the program's second part, to land with the sixth joint tree. Nothing to build here.
 ---
 
 ## Goal
@@ -21,8 +21,8 @@ It is one unit of the session. If it crashes, the session starts it again and wi
 
 - [x] The menu bar runs from the desktop's one program, with a place where the next part is added in one line
 - [x] Killed while windows are open, it is back in under a second and the windows did not move; checked
-- [ ] The image starts that one unit; agreed with the base system's coordinator
-- [ ] The session's memory measured before and after on the test PC
+- [x] The image starts that one unit; agreed with the base system's coordinator
+- [x] The session's memory measured before and after on the test PC
 
 ## Log
 
@@ -92,3 +92,66 @@ It is one unit of the session. If it crashes, the session starts it again and wi
   - The line is `launcher = com.rougeos.Shell.launcher`. kit-react writes it from the program's declaration (`launcherSurface` in kit/apps/shell/package.json), as it does `feed` and `keys`, so nothing is written by hand.
   - A piece file without that line gives a desktop with no launcher: the compositor then leaves Command-Space to the apps.
   - The compositor's half is in the fifth tree; the part itself is on kit/t972-framework and lands after it.
+- 2026-12-23T23:53Z The memory before, on the test PC with its graphics card, read by the OS coordinator with the script of T323 (main's image of fef56bfad, the desktop running for 6.6 hours). In MB, shared memory shared out:
+  - The desktop: 422, the same in three readings; the card holds 162 more.
+  - Compositor 66, menu bar 111, development strip 106, background 103, painter 32, the system service 1.7.
+  - This is the state before the one program and before the compositor's own wallpaper (T810): the three programs are still separate.
+  - About 70 of each of the three goes to the graphics driver, Node and V8, by the OS coordinator's reading, and one program would pay it once.
+  - Without a card, on the build machine, the same state was 492.
+  - Still missing: the same reading after, once the PC runs an image that starts the one program. It comes with the bar's restart time.
+- 2026-12-24T01:13Z Reading on the test PC (OS): the desktop's memory 7 to 8.5 minutes after its start is 450 MB shared out, against 422 for the image before, which had run 6.6 hours. The one program pays: 142 MB where bar and background were 214. The compositor is 128 where it was 66: its C heap holds 63 MB against 7.5, from the start, not growing. The cause is not known; t430-menubar looks for it.
+- 2026-12-24T01:17Z The bar's restart time on the test PC (read by the OS coordinator, image 1.20261223.4324, its process killed three times, 5 s apart), from the kill to its first picture: 428, 500 and 687 ms.
+  - A single crash costs 0.43 s: about 0.08 s until the compositor sees the end, its own wait of 0.1 s, and about 0.2 s of start.
+  - The wait doubles each time (0.1, 0.2, 0.4 s): the three counted as in a row, though the program had run for 5 s in between.
+  - Its place on the screen is held from the 4th ms on, and the bar is right in the picture after the third.
+- 2026-12-24T01:17Z The compositor's 57 MB more of C heap: looking for the cause, no repair yet.
+  - Known from the two readings: all of it is in the C library's main heap (7,664 kB before, 64,856 after); its other private memory is unchanged.
+  - A lead, not proven: since T810 the wallpaper is made in main memory at the first frame (14,400 kB at 2560x1440), given to the card and freed. After such a free the C library keeps later big blocks in its heap and gives less back. That alone does not explain 57 MB.
+  - Running: both commits (96c357391, 829a62914) in turns on a hosted x86_64 runner with software GL, with the wallpaper off and with a fixed threshold as controls, and a list of every big block and who asked for it (gh-51480932650).
+- 2026-12-24T01:23Z On the lab PC (1.20261223.4324), the menu bar's program killed three times: its first frame is back after 428, 500 and 687 ms. Its place on the screen is held from the 4th ms on.
+  - Of it 68 to 88 ms until the compositor has seen the end, 100, 200 and 400 ms of the compositor's own wait, about 0.2 s of start.
+- 2026-12-24T01:27Z The compositor's C heap, read on software GL (run gh-51481161907, x86_64, both commits, three plain readings each and one with every big block listed).
+  - Our own code keeps one new big thing: the wallpaper's picture, 14 MB at 2560x1440. With a card it is the card's, not main memory.
+  - The C library's part of the lead is real, but small here: once the wallpaper's picture was made and freed, the pictures of three windows (11 MB) go to the heap and stay there after the windows close. With no wallpaper, or with a fixed threshold, the heap does not grow.
+  - Nothing of this comes to 57 MB. What is left is what the card's own driver asks the C library for, which software GL cannot show.
+  - Next: the same reading on the test PC, with a second compositor that has no screen, beside the running one. The command is on trial on a hosted runner first (gh-51482577088).
+- 2026-12-24T01:27Z Correction to the entry before this one, on the windows' 11 MB that "stay after the windows close": most of it was still in use when I read, 2 s after they closed (in use: 57.7 MB with the windows, 54.0 after). One window's picture (3.7 MB) was free and not given back until asked.
+  - So what this run shows is where the blocks go after the wallpaper (into the heap), and only 3.7 MB of freed memory kept. It does not show that kept memory explains the 57 MB.
+- 2026-12-24T01:33Z The reading for the test PC is tried and handed to the OS coordinator: a second compositor with no screen, beside the running one, seven short passes, about two minutes.
+  - On the hosted runner (gh-51482577088) all seven ran, with the same figures as the run before, and nothing was left behind.
+  - Not tried yet: beside a live session, and on a card.
+  - Its limit: with no screen, the buffers a screen needs are not made.
+- 2026-12-24T01:37Z Found: what holds the compositor's extra memory on the test PC. It is the card's driver, not our code (read by the OS coordinator with the script of this task).
+  - When the driver has to compile the compositor's shaders, what it used for that stays in the process until it ends. A compositor with no screen takes 101 MB then, and 47 when the driver finds the shaders in its cache on the disk.
+  - Five of five starts with an empty cache show it, with and without the wallpaper. It is memory in use (55.8 MB in 521 blocks, nearly all asked for by the driver's library), so giving free memory back does not help.
+  - My lead was wrong as the cause: with the C library's threshold fixed, the same start still takes 101 MB.
+  - The session that was read (450 MB) was the first start after an update, with its shaders written that same second. The reading before (422 MB) shows no such growth. So the two do not compare.
+  - Still open: the reading of a second start, which the OS coordinator is taking. It also tells whether the development strip's 34 MB more has the same cause: every program that draws on the card grew in the driver's code and in other private memory. That is a guess until then.
+- 2026-12-24T01:38Z A first look at a second start on the test PC (OS coordinator), only 8 s after it began, so not the figure to compare yet. In MB, against the first start after the update:
+  - Compositor 75 (was 127), development strip 108 (139), the shell's program 112 (110 at the same early look; 142 after seven minutes).
+  - Every program that draws on the card is smaller where the driver had compiled, so the strip's 34 MB more very likely has the same cause.
+  - An image update does not empty the driver's cache: it has been kept since 21 December, and is added to when the driver or our shaders change. So the cost comes once per account at such a change, until the next sign-in.
+  - Both the OS coordinator and I would build nothing for it; the kit coordinator decides. The full reading after ten minutes follows.
+- 2026-12-24T01:38Z Correction to the entry before this one, on the shell's program: 112 MB at the second start against 110 before the restart, so its total is not smaller. Only its C heap is (13 MB, was 27).
+  - The 110 is what the OS coordinator gives as the figure before; the 142 is from the reading seven minutes after the first start. Why it went from 142 to 110 in between is not known to me.
+  - So it is the compositor, the strip, Tasks and Demo whose totals are smaller, not every program.
+- 2026-12-24T01:38Z The kit coordinator has decided: nothing is built for the driver's memory. It lasts one session after a change of the driver or our shaders. The page of this task says it, with the figures, once the second start is read in full.
+  - The shell's 142 and 110 MB are explained (OS coordinator): its process was killed for the restart test between the two readings. 142 was its first start, which had to compile; 110 a later one, with the shaders there. The strip was never started again and stayed at 139 to 142. Nothing was swapped out.
+- 2026-12-24T01:38Z checked: The image starts that one unit; agreed with the base system's coordinator
+- 2026-12-24T01:38Z Item 3 is true: main's image (1.20261223.4324, the desktop at 829a6291c) starts the one program, as one piece file made from its own declaration (os/elements/kit/launcher.bst), as agreed with the OS coordinator.
+  - Seen on the test PC: the reading there shows the one program where the menu bar and the background were two.
+- 2026-12-24T01:38Z blocked: Nothing to build here now. Two things are awaited: the full reading of the session's memory at a second start on the test PC (os-coordinator), and T808's step 2 on main, for the second part.
+- 2026-12-24T01:48Z The memory after, at a second start on the test PC, ten minutes after it began, with the same three apps (OS coordinator): 340 MB for the desktop against 422 before, so 82 less.
+  - The one program is 114 where the menu bar and the background were 214. The strip is 112 (106), the compositor 75 (66), the painter 35 (32).
+  - The strip's 34 MB more at the first start is gone, so that was the driver too.
+  - What it does not show: the reading before was after 6.6 hours, this one after ten minutes. One after some hours is still to come.
+- 2026-12-24T01:48Z checked: The session's memory measured before and after on the test PC
+- 2026-12-24T01:48Z The page of this task says it now, with the figures and the rule not to read the desktop's memory at the first start after an update: kit/t809-memory, 6b865de8d, from main. The header of the reading script says the same. Text and one comment only, no run.
+- 2026-12-24T01:48Z blocked: Nothing to build here now. The page's text waits to be landed (kit/t809-memory, kit coordinator). Then the second part of the program, once T808's step 2 is on main.
+- 2026-12-24T01:53Z The kit coordinator lands the page (6b865de8d) as a document. The task stays open for the program's second part.
+- 2026-12-24T01:53Z blocked: Waits for T808's step 2 on main: then the program's second part is added. Nothing else to build here.
+- 2026-12-24T01:54Z Correction: this task no longer waits for T808. Its second step has been on main since 2026-12-23T20:08Z (f788a470b); my lines since then that said otherwise were out of date.
+  - The program's second part is the launcher (T972). It is written, as one more line in kit/apps/shell/src/main.tsx on kit/t972-framework, and lands with the sixth joint tree.
+  - Left here: once it is on main, see that adding it was one line and that both parts come back after the program is killed; then the task can close.
+- 2026-12-24T01:54Z blocked: Waits for the launcher (T972), the program's second part, to land with the sixth joint tree. Nothing to build here.
+- 2026-12-24T01:54Z Read in the launcher's branch: its part is one line in the program, with two imports, its package among the dependencies, and a small file of 11 lines (onLauncherWanted.ts) that brings it back when its key is pressed.

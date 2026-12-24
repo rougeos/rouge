@@ -1261,22 +1261,87 @@ pub fn strays(user: &str) -> usize {
 }
 
 /// Commit the running transaction of the file system `dir` is on, and wait
-/// for it (BTRFS_IOC_START_SYNC, then WAIT_SYNC): its metadata and
-/// superblocks, no file data (spec 26 section 10, "The shrink's commit").
+/// for it: its metadata and superblocks, no file data (spec 26 section 10,
+/// "The shrink's commit").
+///
+/// btrfs commits in a thread of its own. While that thread still writes the
+/// commit before, it does not hear a request, and then sleeps until its next
+/// regular round, up to 30 s later. The request waits in the kernel meanwhile,
+/// and the caller often holds the space lock (T1107). A further request wakes
+/// the thread. So each has a thread of its own here, and as long as the commit
+/// has not begun, the one under way is waited for and one more request is made.
+///
+/// A request returns once its commit has begun or failed, and all of them have
+/// when this returns: none is left behind on `dir`. One that left in the moment
+/// the commit began can have met the next transaction. It is seen to in the
+/// same way, after the caller's own commit is on the disk.
 pub fn commit(dir: &File) -> Res<()> {
+    std::thread::scope(|s| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ask = || {
+            let tx = tx.clone();
+            let thread = std::thread::Builder::new().name("commit".into());
+            usize::from(thread.spawn_scoped(s, move || tx.send(start_sync(dir))).is_ok())
+        };
+        let (mut out, mut wait, mut done) = (ask(), COMMIT_AGAIN, None);
+        while out > 0 {
+            let answer = rx.recv_timeout(wait).or_else(|_| {
+                // Its error says nothing of the caller's own commit.
+                let _ = wait_sync(dir, 0);
+                rx.try_recv()
+            });
+            match answer {
+                Ok(r) => {
+                    out -= 1;
+                    if done.is_none() {
+                        done = Some(r.and_then(|id| wait_sync(dir, id)));
+                        wait = COMMIT_AGAIN;
+                    }
+                }
+                Err(_) => {
+                    #[cfg(test)]
+                    AGAIN.set(AGAIN.get() + 1);
+                    out += ask();
+                    wait = (wait * 2).min(COMMIT_AGAIN_MOST);
+                }
+            }
+        }
+        // No thread to be had: asked for from this one.
+        done.unwrap_or_else(|| wait_sync(dir, start_sync(dir)?))
+    })
+}
+
+/// How long a commit may take to begin before it is asked for again: twice as
+/// long after each further request, up to `COMMIT_AGAIN_MOST`.
+const COMMIT_AGAIN: Duration = Duration::from_millis(200);
+const COMMIT_AGAIN_MOST: Duration = Duration::from_secs(1);
+
+// The further requests `commit` made for the callers on this thread.
+#[cfg(test)]
+thread_local!(static AGAIN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+/// Ask btrfs's thread to commit the running transaction, and wait until that
+/// has begun (BTRFS_IOC_START_SYNC). Returns the transaction's id, or the last
+/// one committed if none is running.
+fn start_sync(dir: &File) -> Res<u64> {
     const START_SYNC: libc::c_ulong = 0x8008_9418;
-    const WAIT_SYNC: libc::c_ulong = 0x4008_9416;
     let mut id: u64 = 0;
-    // SAFETY: both ioctls take one u64.
-    unsafe {
-        if libc::ioctl(dir.as_raw_fd(), START_SYNC, &mut id) != 0 {
-            return Err(format!("commit: {}", std::io::Error::last_os_error()));
-        }
-        if libc::ioctl(dir.as_raw_fd(), WAIT_SYNC, &id) != 0 {
-            return Err(format!("commit: {}", std::io::Error::last_os_error()));
-        }
+    // SAFETY: the ioctl writes one u64.
+    match unsafe { libc::ioctl(dir.as_raw_fd(), START_SYNC, &mut id) } {
+        0 => Ok(id),
+        _ => Err(format!("commit: {}", std::io::Error::last_os_error())),
     }
-    Ok(())
+}
+
+/// Wait until the transaction `id` is on the disk, or with 0 the newest one
+/// that is being committed, if there is one (BTRFS_IOC_WAIT_SYNC).
+fn wait_sync(dir: &File, id: u64) -> Res<()> {
+    const WAIT_SYNC: libc::c_ulong = 0x4008_9416;
+    // SAFETY: the ioctl reads one u64.
+    match unsafe { libc::ioctl(dir.as_raw_fd(), WAIT_SYNC, &id) } {
+        0 => Ok(()),
+        _ => Err(format!("commit: {}", std::io::Error::last_os_error())),
+    }
 }
 
 // --- the partition and the open folders --------------------------------------
@@ -3196,6 +3261,80 @@ mod root {
         let b = std::fs::read(path).unwrap();
         let chunk: Vec<u8> = (0..M as u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
         b.len() as u64 >= n - n % M && b.chunks(M as usize).all(|c| c == &chunk[..c.len()])
+    }
+
+    /// Leaves btrfs's own thread writing a commit of the partition, with
+    /// something new to commit: a commit asked for now is not heard.
+    fn busy_committing(d: &File) {
+        // The thread sleeps by now, and hears this one request.
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::write(format!("{}/a", folder::IMAGES), "a").unwrap();
+        start_sync(d).unwrap();
+        std::fs::write(format!("{}/b", folder::IMAGES), "b").unwrap();
+    }
+
+    /// What `f` returns, and how many commits it had to ask for again.
+    fn asked_again<T>(f: impl FnOnce() -> T) -> (T, usize) {
+        let before = AGAIN.get();
+        let r = f();
+        (r, AGAIN.get() - before)
+    }
+
+    // T1107: a commit that btrfs's own thread did not hear is asked for
+    // again, and not waited for until that thread's next round (30 s).
+    #[test]
+    #[ignore = "root, private mount namespace, btrfs"]
+    fn a_commit_that_was_not_heard_is_asked_for_again() {
+        let _t = Torn(setup("commit", "2G"));
+        let d = File::open(folder::IMAGES).unwrap();
+        let (mut lost, mut longest) = (0, Duration::ZERO);
+        for _ in 0..50 {
+            busy_committing(&d);
+            let t0 = Instant::now();
+            let (r, again) = asked_again(|| commit(&d));
+            r.unwrap();
+            lost += usize::from(again > 0);
+            longest = longest.max(t0.elapsed());
+            assert!(longest < Duration::from_secs(15), "a commit took {longest:?}");
+        }
+        eprintln!("{lost} of 50 commits were asked for again; the longest took {longest:?}");
+        assert!(lost > 0, "no commit was asked for again: this test shows nothing");
+    }
+
+    // The same as the person meets it: the 5 s pass waits for such a commit
+    // with the space lock held, and an account is made and signed in to.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_creation_and_a_sign_in_beside_a_commit_that_was_not_heard() {
+        let _t = Torn(setup("commit-signin", "6G"));
+        let d = File::open(folder::IMAGES).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let lost = std::thread::scope(|s| {
+            // Ends when `tx` is dropped, by a failed assertion too.
+            let passes = s.spawn(move || {
+                let mut lost = 0;
+                while rx.recv_timeout(Duration::from_millis(100)) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+                    busy_committing(&d);
+                    // The space lock is held over all of it.
+                    lost += asked_again(rebalance).1;
+                }
+                lost
+            });
+            std::thread::sleep(Duration::from_secs(1));
+            let t0 = Instant::now();
+            let vk = create("ann", 1 << 30);
+            let made = t0.elapsed();
+            sign_in("ann", &vk).unwrap();
+            let all = t0.elapsed();
+            drop(tx);
+            let lost = passes.join().unwrap();
+            eprintln!("made in {made:?}, signed in after {all:?}; the passes beside it asked {lost} times again");
+            // One commit that is not heard takes longer than this by itself.
+            assert!(all < Duration::from_secs(30), "made in {made:?}, signed in after {all:?}");
+            lost
+        });
+        assert!(lost > 0, "no pass had to ask again: this test shows nothing");
+        plain(&sign_out("ann"));
     }
 
     // D155, the new Part C in miniature: the partition full (data and

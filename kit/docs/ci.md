@@ -62,7 +62,7 @@ started from the prepared image when there is one.
 | Job | What it runs |
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES=test-hooks`, never in the image's build), `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper (stage `system-helper`: `cargo build --release --locked` in its own workspace, `kit/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the four files to the other jobs |
-| unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are in the helper's only), the system helper's crates against their list of record (`system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the system helper's own check (`system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network), which exists because npm and our checks skip a folder under `apps/*` with no `package.json` while the image's build refuses it, so `main` was green and could not be pinned by the image (T257) |
+| unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), `tests/ci/run_folder_test.py` (importing the checks' library makes no folder on the machine; T1171), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are in the helper's only), the system helper's crates against their list of record (`system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the system helper's own check (`system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network), which exists because npm and our checks skip a folder under `apps/*` with no `package.json` while the image's build refuses it, so `main` was green and could not be pinned by the image (T257) |
 | behaviour-1 to -4 | the behaviour checks in four shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | unit-pictures: pictures | after unit, in the same job and container (T152), in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
@@ -247,7 +247,7 @@ workflow's own token, not the agents' shared budget). Its lists:
 - **macOS** (what the native module for macOS is compiled from): every `.rs` file and every
   `Cargo.toml` under `kit/`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
   `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`;
-  and the files of its menus check (T535): `packages/components/test/overlay_surfaces*.py`,
+  `tests/ci/node-mac` (its Node, T465); and the files of its menus check (T535): `packages/components/test/overlay_surfaces*.py`,
   `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`; and of
   its `scroll-into-view` (T779): `packages/components/test/scroll_into_view.py`, `app/scrollIntoView.tsx`;
   and of its `back-forward` (T548): `packages/components/test/back_forward.py`, `app/backForward.tsx`.
@@ -269,6 +269,11 @@ workflow's own token, not the agents' shared budget). Its lists:
   with an empty cargo home (run 51118089540; where it failed at that pin, as it should, it
   stopped at 43 s, 1m27s a job, run 51070372088): beside the build, so no time to a verdict,
   about 2.3 runner-minutes a run.
+  After it, in the same job, **clippy** (T1089): every crate of the workspace with its tests and
+  tools, a warning as an error, 22 s more on the dependencies just checked (hosted job
+  51460858366). A finding is repaired, or gets an `allow` with its reason beside it. Two things it
+  does not see: `kit-web-cef` and `web-probe`, which would download the web engine and compile a
+  TLS library (330 s), and the code that only macOS compiles.
 
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.
@@ -438,6 +443,7 @@ seconds either way; x86_64 gives the same order):
 | `text-foot` (a press and a drag in the empty foot of a text area; T901, added after the measure) | 17 on a hosted runner | 3 |
 | `soft-hyphens` (a line that ends at a soft hyphen shows a hyphen; T958, added after the measure) | 8 on a hosted runner | 3 |
 | `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
+| `menu-exit` (how a closed menu leaves, and what the next press and key reach; T760, added after the measure) | about 40 in the workflow's arm64 job | 4 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 | `truncate-middle` (a name cut in its middle against every cut that could have been made, and the tooltip that shows it whole; T861, added after the measure) | 13 (run 51375305570) | 3 |
 | `cut-text-layout` (the control that shows a cut name whole changes nothing in the layout around it, in boxes and in popovers; T957, added after the measure) | 8 (job gh-51408042647) | 4 |
@@ -535,12 +541,16 @@ the 20 closes each case is judged on:
 | `list-cycles`, 49 readings on the workflow's runners | 0.3 to 4.3 | 0.2 to 0.8 |
 | `list-cycles`, ten runs on 2 processors and ten on 4 (20261223-090201-dc59) | 0.2 to 0.8 | 0.2 to 0.3 |
 | `list-cycles`, each list's scratch tree kept, three runs | 17.8 to 19.8 | 17.9 to 18.0 |
+| the same fault since a row's elements are small (T566), one run | 4.2 | 3.7 |
 | `cycles`, 49 readings on the workflow's runners | -1.5 to 7.6 | -0.7 to 0.3 |
 | `cycles`, ten runs on 2 processors and ten on 4 | -1.5 to 1.6 | -0.7 to 0.2 |
 | `cycles`, the reconciler keeping removed descendants, three runs | 51.5 to 53.2 | 23.5 to 24.4 |
 
-The room of 2 MB, 100 KB a close, is 2.5 times the worst good reading and 9 times under the smaller
-fault. The private memory keeps a wide room of its own over the same 20 closes, 16 MB: twice the
+The room of 2 MB, 100 KB a close, is 2.5 times the worst good reading and 1.8 times under the smaller
+fault (9 times before T566). So `list-cycles` also counts the scratch trees left, and there may be
+none.
+
+The private memory keeps a wide room of its own over the same 20 closes, 16 MB: twice the
 most seen with nothing kept, it is there for memory mapped outside the allocator and the script
 heap (a buffer a window, for one), which the count of what is in use does not see, from 0.8 MB a
 close. `cycles`' bound over the start and `rest` are still on private memory alone. Both have the
@@ -626,11 +636,12 @@ with a launcher that fails) took 44 s on a hosted arm64 runner (gh-51432755619).
 the compositor.
 
 `several-windows` (T820: an app of several windows, each with a size, a title, the keyboard, menus and
-frames of its own, the app's first closed before the others, and what a further one costs; on sway and
-under our compositor) took 38 s on a hosted arm64 runner (gh-51461068081). There a second and a third
-window had their first frame 25 ms after they were asked for. They took 1 and 3 MB of private memory in
-an app that runs without a window, whose allocator has two pools (37 MB with its first window), and 11
-and 9 MB in one that ends with its last (77 MB). It needs the compositor and is in shard 2.
+frames of its own, the app's first closed before the others; what a window tells of itself, one that
+makes way for another, the window a launch goes to, and what a further one costs; on sway and under our
+compositor) took 38 s on a hosted arm64 runner (gh-51480080273). There a second and a third window had
+their first frame 23 ms after they were asked for, and took 1 and 3 MB of private memory (37 MB with the
+first). It needs the compositor and is in shard 2. What a further window does to the frames of the first
+is `tests/bench/several_windows.sh`'s to say.
 
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
@@ -712,6 +723,11 @@ a release build with the default features, against the pinned renderer, with the
 prints the compiler's `error` lines as FAIL lines (`ci status` shows them); otherwise it prints
 one PASS line with the time and the kind of file made (a Mach-O arm64 library).
 
+Its checks, here and on macOS 27, run on the Node we ship, 26.15.0 (T465): `tests/ci/node-mac` fetches
+it from nodejs.org right after the checkout, holds it to its sha256 and puts it first on PATH, in 5 s.
+The images' own are Node 22 on macOS 15 and 24 on macOS 27. The checks take as long as with those
+(runs 51484563128 and 51486172687, 2026-12-24).
+
 What it covers: everything of ours that is compiled for macOS into the native module (the
 `#[cfg(target_os = "macos")]` code of the backend and the node host, and the renderer's macOS
 code at the pin), and the link against the system frameworks. Then one check runs a window
@@ -734,8 +750,8 @@ A second check runs the menus of T535 there: `os.mac`
 with the module above: its menus in the window (`KIT_SYSTEM_MENUS=0`), then in child panels of
 their own (`KIT_OVERLAY_SURFACES=1` as well), then the system's own, as an app shows them with
 neither set (T624), input posted through the system (`apps/tasks/test/macpointer.swift`,
-compiled by the check with the runner's Xcode). The step runs the workspace's `npm ci` with the
-runner's own Node, installs nothing else, and builds the app's bundle. It presses no point of
+compiled by the check with the runner's Xcode). The step runs the workspace's `npm ci`, installs
+nothing else, and builds the app's bundle. It presses no point of
 the window's own buttons, which lie over the content's top left. Each group of lines runs in an
 app of its own, and one that is UNJUDGED does not stop the others; the press on the desktop comes
 last, since macOS may answer it by moving every window aside. Pictures of the three looks, of our
@@ -753,7 +769,8 @@ anywhere but in the workflow.
 A fourth, `view-size` (T865; `packages/components/test/view_size.py`), is the Linux part's own script:
 the size a component reads of an element (`useViewSize`) as the window is resized and the element is
 moved, hidden and left alone. It goes through the inspect interface, so none of it is UNJUDGED.
-After it, `first-size` (T865; `packages/components/test/first_size.py`): a window that is loading until
+After it, `first-size` (T865; `packages/components/test/first_size.py`; UNJUDGED where the runner is too
+slow for the 150 ms such a window waits, in three starts, T1111): a window that is loading until
 a picture is made at the size of its box has that picture in its first drawn frame.
 
 A fifth, `os.mac.window-stays` (T858; `packages/components/test/window_controls_mac.py`), opens the
@@ -979,7 +996,8 @@ jobs now start from an image that already holds all of that.
   the image, and every later run with the same inputs starts from it.
 - **Changing the set-up:** edit `setup-fedora.sh` (what goes in the image is its `--install`
   part; what every job does, its `--user` part) and push: the branch's first run falls back and
-  publishes the new tag, and the next one uses it. Nothing else is needed. The image holds the
+  publishes the new tag, and the next one uses it. A new version of Node also needs its sha256 for
+  macOS, in `node-mac` beside it; nothing else is needed. The image holds the
   packages as they were on the day it was made: Fedora's updates come in when an input moves.
 - **Moving the base:** `box-base` holds the reference
   `registry.fedoraproject.org/fedora:44@sha256:<digest>`. To move it, replace the digest with the

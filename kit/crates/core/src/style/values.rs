@@ -492,7 +492,11 @@ impl BlurFade {
 
     /// Whether it blurs at all.
     pub fn blurs(self) -> bool {
-        !matches!(self, BlurFade::Points(p) if !(p > 0.0))
+        // Not a number blurs nothing, as 0 does.
+        match self {
+            BlurFade::Points(p) => p > 0.0,
+            _ => true,
+        }
     }
 }
 

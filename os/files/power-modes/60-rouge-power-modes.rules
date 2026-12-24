@@ -1,0 +1,4 @@
+# The firmware's platform profile comes with a driver that udev loads, often
+# after the power modes' daemon has looked for it once, or was not started for
+# want of anything to drive (T899). It looks again; the chosen mode is kept.
+ACTION=="add", SUBSYSTEM=="platform-profile", RUN+="/usr/bin/systemctl --no-block restart power-profiles-daemon.service"
