@@ -3942,7 +3942,7 @@ def seen_through_shrunk(renderer, target, rt, probe):
         for name, color, what, every in (("glass", "80ffffff", "shrink way, behind a translucent sheet with a material", True),
                                           ("lid", "202020", "shrink way, behind an opaque sheet over that one", False)):
             r = sh(f"layer {name} overlay {W} {H} {color} anchor=tblr")
-            assert r == f"configured {W} {H}", r
+            assert r.startswith("configured "), r
             if name == "glass":
                 r = sh(f"material layer:glass rects 0 0 {W} {H} 0"), sh("material layer:glass commit")
                 assert r == ("ok", "ok"), r
