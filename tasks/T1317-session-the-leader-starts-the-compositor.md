@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-24T20:23Z
+updated: 2026-12-24T21:55Z
 parent: T1306
 ---
 
@@ -85,3 +85,10 @@ What the desktop sees stays the same but for one thing: after a crash the login 
 - 2026-12-24T20:18Z In the VM on main's image of the new pin, with the branch laid over it: G7 to G19 pass, the launcher step 10 times in a row. G3 to G5 running.
 - 2026-12-24T20:22Z G3 to G5 and G7 to G19 green in the VM on main's new image (one G3 check counts the unit file that only main's image still has). Pushed e4cdea43d, full run 51660795163 started.
 - 2026-12-24T20:23Z The OS coordinator stopped run 51660795163 a minute after its start: main saves the new kernel within minutes, and the same run started after that takes it ready-made instead of building it for an hour and a half. It is started again, unchanged, as soon as main has it.
+- 2026-12-24T21:46Z Run 51660795163: 241 pass, 6 recorded, 1 fail; G1 to G19 pass (G4 recorded).
+  - The fail is LV3, the session's end alone: it waited 22 s for the person's manager to stop, which now stays 60 s after the last session (50-rouge-session.conf).
+  - The test now waits up to 90 s and passes in the VM. Committed on the branch, not pushed.
+- 2026-12-24T21:55Z Main and the twelfth desktop build merged into the branch locally (not pushed).
+  - The second O12 is now O31.
+  - A target that will not end is waited for once: stopping the unit takes 8.65 s, was 15.7 s.
+  - Left for the full run: the lock checks and the GTK size checks of G3, and G7 to G19 on the new pin.

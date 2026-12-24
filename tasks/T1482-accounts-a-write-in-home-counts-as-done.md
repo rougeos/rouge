@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T18:47Z
+updated: 2026-12-24T22:01Z
 parent: T1474
 ---
 
@@ -50,3 +50,14 @@ Measured by Apps in T1471.
   - The cost: many small files read for the first time, one after another, 1.5 s for 6,000 of them instead of 0.4 on that computer.
   - Built after T1305 has landed, as it is the same function. Before it lands: the power-cut tests with it on, one measurement on our own image with a slow disk, and the small files on the test PC.
   - What it does not promise: a write told as done still needs a sync to survive a power cut.
+- 2026-12-24T21:38Z Building it (branch base/direct-io, not pushed until the coordinator has read it): the folder's loop device with direct I/O and 4096-byte blocks, read back and logged.
+  - Checked by hand on the build machine: a folder made by the program of today's main opens with it, files whole, takes a new key slot; the other way round (a rollback) too.
+  - A new root test: 128 MiB handed on with no flush is all on the partition's disk; without the flag, 0 MiB.
+- 2026-12-24T21:49Z Built and committed on base/direct-io (403ff08e6), not pushed: waiting for the coordinator's reading.
+  - On the build machine: 181 unit tests and all 63 root tests pass.
+  - Not run: the image tests (GB8 with the held disk, GB4 and the other power cuts), which need the workflow.
+- 2026-12-24T21:52Z The coordinator accepted 403ff08e6; pushed base/direct-io for one full run.
+- 2026-12-24T22:01Z The change is read and accepted (403ff08e6), its full run is going, and Gemini has read it. Checked against the kernel's own source: none of its two worst points holds on our kernel.
+  - One point is measured before the merge: how much more room for its own records the disk needs when many small writes go straight to it, on a nearly full disk.
+  - A handful of small repairs to the tests, and a test that the version before can open what this one wrote.
+  - The second outside reading waits for T1487.

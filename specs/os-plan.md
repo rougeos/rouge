@@ -153,7 +153,9 @@ The one after it, Kit's eighth joint tree, 6dd6c9db (T1321), is on `main` since 
 
 The one after that, Kit's tenth joint build, 076c9059, with the ninth inside it (T1335), is on `main` since 2026-12-24. It brings the compositor that gets ready behind another session (T1324), on which the sign-in screen's handover (T1306) is built, apps that open from every launcher (T1315), a compositor that remembers where each named window was, and a test in which the App Store's own code installs, updates and removes an app (T1349). Files' first frame is as fast as the image's before it, on a machine with no graphics card.
 
-Next are Kit's twelfth build, 443b9a1d (T1483), and its thirteenth, 981737e6 (T1496), one after the other. The twelfth has the locked screen's cover, the look of GTK apps switched on (T761) and the reader of the space answer (T1379). With the thirteenth an app opened from the launcher has the keyboard at once and a GTK app's menu stays open.
+The one after that, Kit's twelfth joint build, 443b9a1d, with the eleventh inside it (T1483), is on `main` since 2026-12-24. The compositor on a screen now starts locked, and the locked screen has its cover (T1360); the test and development images say `--start open`, and an image test fails when that option is missing. The larger text of GTK apps is on (T761). Settings can read where the disk's space is, once the account service writes it (T1379, T803). An app that uses its activation token has the keyboard as its window opens, proven with a Flatpak app from the launcher (T1397).
+
+Next is its thirteenth, 981737e6 (T1496): an app opened from the launcher has the keyboard at once, and a GTK app's menu stays open.
 
 With the desktop pin that holds its T609: a sandboxed app is known to the compositor as what it is, by the protocol Flatpak already speaks, and the image test fails if the compositor does not offer it (T699).
 

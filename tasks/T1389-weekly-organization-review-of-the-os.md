@@ -2,10 +2,11 @@
 id: T1389
 title: Weekly organization review of the OS part: week of 2026-12-24
 status: in-progress
-owner: os-organization
+owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T20:27Z
+updated: 2026-12-24T22:07Z
+blocked: No agent is on it. Three stages are on main; the other six are tasks of their own (T1498 to T1503), and each starts between other landings.
 ---
 
 ## Goal
@@ -38,3 +39,5 @@ It covers os/, lab/ and the OS pages in specs/ and agents/. Apps, the desktop an
 - 2026-12-24T19:47Z Proof so far: the push started base by itself (run 51641054134) on a branch named in no workflow; its plan job passed. accounts-root also started, because the branch changes its own workflow file, which is in its paths; cancelled. The lint job waits for a cold image build (main's run is building the same).
 - 2026-12-24T20:26Z Run 51641054134 passed (136 min, the image build was cold): plan and lint (x86_64) green on base/os-tidy at 0dfce38e8, every test job skipped by the word. base/os-tidy is ready for the coordinator. Tasks for the remaining stages are written in build/t1389/tasks.md.
 - 2026-12-24T20:27Z On main: the first three stages, and the repair of the account service's root tests. The other six are tasks T1498 to T1503, each with what proves that it changes no behaviour, placed in the plan. Main's next run runs everything on it.
+- 2026-12-24T22:07Z assigned: os-coordinator
+- 2026-12-24T22:07Z blocked: No agent is on it. Three stages are on main; the other six are tasks of their own (T1498 to T1503), and each starts between other landings.
