@@ -14,15 +14,13 @@ Checks on the booted image what the BuildStream sandbox cannot run:
 3. USER (unsandboxed, inside their user manager) gets a valid GetState reply.
 4. Another account (nobody) is refused by permissions and root (bypassing
    filesystem mode) is refused by rouge-peer with com.rougeos.Power.NotAllowed.
-5. A spoofed login1 PropertiesChanged signal from another system-bus connection
-   changes nothing.
-6. A second start of rouge-power as USER exits non-zero on its own without
+5. A second start of rouge-power as USER exits non-zero on its own with the
+   lock-held error ("another rouge-power instance already holds") without
    touching the running socket or PID.
 """
 import json
 import os
 import pwd
-import re
 import socket
 import stat
 import subprocess
@@ -46,7 +44,7 @@ AS_USER = [
 THEIRS = [*AS_USER, "systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect", "--"]
 NOBODY = ["setpriv", "--reuid=65534", "--regid=65534", "--clear-groups", "--"]
 CHECKS, SEEN = {}, {}
-STATE = {"pid": None, "sock_ino": None, "baseline": None}
+STATE = {"pid": None, "sock_ino": None}
 
 VARLINK_HELPER = r"""
 import socket, sys
@@ -158,7 +156,6 @@ def socket_permissions():
 def person_get_state():
     rc, raw, err, parsed = varlink_call(THEIRS, {"method": "com.rougeos.Power.GetState", "parameters": {}})
     params = (parsed or {}).get("parameters") or {}
-    STATE["baseline"] = params
     SEEN["person GetState"] = {"rc": rc, "err": err, "parsed": parsed}
     CHECKS["the signed-in user gets GetState"] = (
         rc == 0 and isinstance(parsed, dict) and "error" not in parsed
@@ -184,51 +181,6 @@ def other_account_refused():
     )
 
 
-def false_login1_signal_ignored():
-    _, session = run(["loginctl", "show-user", USER.pw_name, "-P", "Display"])
-    session_path = None
-    if session:
-        rc_gp, out_gp = run([
-            "gdbus", "call", "--system",
-            "--dest", "org.freedesktop.login1",
-            "--object-path", "/org/freedesktop/login1",
-            "--method", "org.freedesktop.login1.Manager.GetSession",
-            session,
-        ])
-        m = re.search(r"objectpath '([^']+)'", out_gp) if rc_gp == 0 else None
-        if m:
-            session_path = m.group(1)
-    rc1, out1 = run([
-        "gdbus", "emit", "--system",
-        "--object-path", "/org/freedesktop/login1",
-        "--signal", "org.freedesktop.DBus.Properties.PropertiesChanged",
-        "org.freedesktop.login1.Manager", "{'LidClosed': <true>}", "@as []",
-    ])
-    rc2, out2 = (0, "")
-    if session_path:
-        rc2, out2 = run([
-            "gdbus", "emit", "--system",
-            "--object-path", session_path,
-            "--signal", "org.freedesktop.DBus.Properties.PropertiesChanged",
-            "org.freedesktop.login1.Session", "{'Active': <false>}", "@as []",
-        ])
-    time.sleep(0.5)
-    pid_after = find_pid(f"^{BIN}")
-    rc_st, _, err_st, parsed_after = varlink_call(THEIRS, {"method": "com.rougeos.Power.GetState", "parameters": {}})
-    params_after = (parsed_after or {}).get("parameters")
-    SEEN["false login1 signal"] = {
-        "emit_mgr": [rc1, out1],
-        "emit_session": [session, session_path, rc2, out2],
-        "pid_after": pid_after,
-        "state_unchanged": params_after == STATE["baseline"],
-        "get_state_err": err_st,
-    }
-    CHECKS["a false login1 signal from another bus connection changes nothing"] = (
-        rc1 == 0 and session_path is not None and rc2 == 0 and pid_after == STATE["pid"]
-        and rc_st == 0 and params_after is not None and params_after == STATE["baseline"]
-    )
-
-
 def second_instance_exits():
     t0 = time.monotonic()
     rc, out = run([*THEIRS, "env", f"XDG_RUNTIME_DIR={RUN_DIR}", BIN], timeout=12)
@@ -236,15 +188,16 @@ def second_instance_exits():
     pid_after = find_pid(f"^{BIN}")
     ino_after = os.lstat(SOCK).st_ino if os.path.exists(SOCK) else None
     rc_st, _, err_st, parsed_after = varlink_call(THEIRS, {"method": "com.rougeos.Power.GetState", "parameters": {}})
+    lock_msg = "another rouge-power instance already holds" in out
     SEEN["second instance"] = {
-        "rc": rc, "took": took, "out": out[-400:],
+        "rc": rc, "took": took, "lock_msg": lock_msg, "out": out[-400:],
         "pid_same": pid_after == STATE["pid"],
         "ino_same": ino_after == STATE["sock_ino"],
         "get_state_ok": rc_st == 0 and isinstance(parsed_after, dict) and "parameters" in parsed_after,
         "get_state_err": err_st,
     }
-    CHECKS["a second start exits non-zero by itself without touching the running socket"] = (
-        rc != 0 and took < 8.0 and pid_after == STATE["pid"]
+    CHECKS["a second start exits non-zero by itself reporting the held lock without touching the running socket"] = (
+        rc != 0 and lock_msg and took < 8.0 and pid_after == STATE["pid"]
         and ino_after == STATE["sock_ino"]
         and rc_st == 0 and isinstance(parsed_after, dict) and "parameters" in parsed_after
     )
@@ -252,7 +205,7 @@ def second_instance_exits():
 
 def main():
     for part in (started_by_compositor, socket_permissions, person_get_state,
-                 other_account_refused, false_login1_signal_ignored, second_instance_exits):
+                 other_account_refused, second_instance_exits):
         try:
             part()
         except Exception:

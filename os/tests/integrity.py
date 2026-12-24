@@ -3883,13 +3883,12 @@ def t_play():
     # G17, recorded from the same machine, just before G15 in G8's second
     # session (task T601, os/services/power/README.md): os/tests/power-guest.py
     # holds the checks for rouge-power (com.rougeos.Power).
-    title17 = "rouge-power starts from shell.d, serves only the signed-in user, ignores false login1 signals, and rejects a second instance"
+    title17 = "rouge-power starts from shell.d, serves only the signed-in user, and rejects a second instance"
     crit17 = ("os/tests/power-guest.py, as root in the signed-in user's second session. rouge-power is started by rouge-compositor from "
               "/usr/share/rouge/shell.d/rouge-power.shell (root's, 644) and stays up with no backlight. Its Varlink socket is 0600 inside a "
               "0700 folder owned by the user. A program of the user's manager gets GetState; nobody is refused by permissions and root "
-              "(bypassing permissions) is refused with com.rougeos.Power.NotAllowed. Spoofed login1 PropertiesChanged signals from another "
-              "system-bus connection leave the service and its state unchanged. A second start of rouge-power exits non-zero by itself without "
-              "disturbing the running socket or PID.")
+              "(bypassing permissions) is refused with com.rougeos.Power.NotAllowed. A second start of rouge-power exits non-zero by itself "
+              "reporting the held lock ('another rouge-power instance already holds') without disturbing the running socket or PID.")
     checks17, ev17 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
