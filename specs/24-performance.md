@@ -483,7 +483,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `bootc-fetch-apply-updates.timer` | bootc | Every 8 h, fetches and applies an update **and reboots** | – | unsure: it did not run (its condition `/run/ostree-booted` is false on our composefs boot), but if it ever does, it reboots without asking; the update policy is not decided |
 | `bootc-publish-rhsm-facts.service` | bootc | Publishes facts to Red Hat Subscription Manager | – | not needed: Red Hat specific; skipped by its condition |
 | `ostree-remount.service` | ostree | Remounts an ostree deployment's paths | – | not needed: skipped on our composefs boot (no `ostree=` argument) |
-| `fwupd-refresh.timer` | fwupd | Refreshes firmware metadata from LVFS, hourly with a random delay | – | needed for firmware updates; unsure about contacting LVFS unasked (D138) |
+| `fwupd-refresh.timer` | fwupd | Refreshes firmware metadata from LVFS, daily and after a start, with a random delay (T1508; upstream: hourly) | – | needed for firmware updates; unsure about contacting LVFS unasked (D138) |
 | `mdmonitor` timers | mdadm | RAID checks, only when `mdmonitor` runs | – | harmless |
 | `systemd-sysext`, `systemd-confext` (+ sockets) | systemd | Merge system and configuration extensions | – | unsure: skipped, no extensions; whether we use extensions is not decided |
 | `systemd-pstore.service` | systemd | Saves kernel crash records | – | needed |

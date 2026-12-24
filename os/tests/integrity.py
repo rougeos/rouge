@@ -379,8 +379,8 @@ def t_baseline():
 # S1 (spec 24 section 12): which network-waiting units the boot started. A
 # unit that never left the inactive state has both timestamps at 0; one that
 # left it after the boot finished (the manager's FinishTimestampMonotonic) was
-# started later, by a timer for instance (fwupd-refresh.timer fires within
-# the hour), and is reported but not counted. Template instances
+# started later, by a timer for instance (fwupd-refresh.timer fires after
+# 15 minutes and a delay), and is reported but not counted. Template instances
 # (systemd-networkd-wait-online@eth0.service) are listed only once loaded,
 # which is enough: an instance the boot never loaded never ran.
 NET_WAIT_UNITS = (
