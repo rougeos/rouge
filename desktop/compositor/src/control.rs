@@ -40,7 +40,7 @@
 //!   {"cmd":"set_tint","color":"#ba6047"}  what the materials' fills are
 //!                       tinted by (fill.rs) in place of the wallpaper's
 //!                       color; null for none. Only with test input on
-//!   {"cmd":"leaving"}   the popups that have gone and are still seen
+//!   {"cmd":"leaving"}   the popups and windows that have gone and are still seen
 //!                       (leaving.rs), and what their pictures cost
 //!   {"cmd":"hold_leaving","ms":53}  each of them held as it is that long
 //!                       after it went; null: let run. Only with test input on
@@ -159,7 +159,7 @@ enum Request {
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
-    /// The popups that have gone and are still seen (leaving.rs), and what they cost.
+    /// The popups and windows that have gone and are still seen (leaving.rs), and what they cost.
     Leaving,
     /// Every one drawn as it is `ms` after it went, and held there; null: let run. The check's alone.
     HoldLeaving { ms: Option<u64> },

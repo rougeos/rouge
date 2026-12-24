@@ -89,7 +89,7 @@ smithay::backend::renderer::element::render_elements! {
     Material=crate::blur::MaterialElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
     /// What a surface asked its material to be filled with, tinted (fill.rs).
     Fill=crate::fill::FillElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
-    /// A popup that has gone, as its picture (leaving.rs).
+    /// A popup or a window that has gone, as its picture (leaving.rs).
     Leaving=crate::leaving::LeavingElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
 }
 
@@ -138,8 +138,20 @@ pub struct SceneInput<'a> {
     pub focused: Option<Window>,
     /// The popups that have gone and are still seen (leaving.rs).
     pub gone: &'a [crate::leaving::Gone],
+    /// The windows, the same.
+    pub gone_windows: &'a [crate::leaving::GoneWindow],
     /// The front window is fullscreen, or a dialog over one (mode.rs).
     pub front_full: bool,
+}
+
+/// What a window is drawn with beside its own (`window_framed`).
+pub struct Around<'a> {
+    /// `SceneInput`'s.
+    pub material: bool,
+    pub tint: crate::fill::Tint,
+    pub is_grabbed: bool,
+    pub is_focused: bool,
+    pub gone: &'a [crate::leaving::Gone],
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
@@ -174,6 +186,7 @@ macro_rules! scene_input {
             grabbed: $c.grab_window.as_ref(),
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
             gone: &$c.leaving.gone,
+            gone_windows: &$c.leaving.windows,
             front_full: $c.mode_front_fullscreen(),
         }
     }};
@@ -1441,6 +1454,7 @@ fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut Shrin
     if let Some(px) = pass_px(s) {
         let outer = s.output.current_scale().fractional_scale();
         c.elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        crate::leaving::prepass_pixman(r, &mut c.elems);
         crate::blur::prepass_pixman(r, &mut c.elems, outer, px, &mut cache.blur_pixman);
         outer_filter(r, s, cache, outer, true, false);
     }
@@ -1464,6 +1478,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
             let mut elems = scene(r, s);
             if let Some(px) = pass_px(s) {
                 elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+                crate::leaving::prepass_pixman(r, &mut elems);
                 crate::blur::prepass_pixman(r, &mut elems, s.scale, px, &mut cache.blur_pixman);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
@@ -1502,6 +1517,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
         let mut inner = content(r, s, s.scale);
         let px = (w as i32, h as i32).into();
         inner.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        crate::leaving::prepass_pixman(r, &mut inner);
         crate::blur::prepass_pixman(r, &mut inner, s.scale, px, &mut cache.blur_pixman);
         inner_filter(r, s, cache);
         let (damage, states) = {
@@ -1687,6 +1703,11 @@ where
         }
     }
     for w in s.space.elements().rev() {
+        // What has gone from over it (leaving.rs).
+        if !s.gone_windows.is_empty() {
+            let id = crate::state::win_id(w);
+            crate::leaving::draw_windows(r, &mut out, s.gone_windows, scale, |over| over == Some(id));
+        }
         // Its grips' tint over it, when shown: placed from the output's
         // origin in the pass's pixels (grips_show.rs).
         for (geo, buf) in s.grip_tints.get(&crate::state::win_id(w)).filter(|t| t.at(scale)).map_or(&[][..], |t| &t.pieces[..]) {
@@ -1727,8 +1748,15 @@ where
                 let app = w.toplevel().map(|tl| App::of(tl.wl_surface())).unwrap_or_default();
                 out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
             }
-            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s),
+            Some(f) => {
+                let around = Around { material: s.material, tint: s.tint, is_grabbed: s.grabbed == Some(w), is_focused: s.focused.as_ref() == Some(w), gone: s.gone };
+                window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, &around);
+            }
         }
+    }
+    if !s.gone_windows.is_empty() {
+        let shown: Vec<u64> = s.space.elements().map(crate::state::win_id).collect();
+        crate::leaving::draw_windows(r, &mut out, s.gone_windows, scale, |over| over.is_none_or(|id| !shown.contains(&id)));
     }
     if s.front_full {
         for l in &top {
@@ -1780,7 +1808,7 @@ pub fn popup_px(base: Point<i32, Physical>, from: Point<i32, Logical>, scale: f6
 /// its bar, a stuck window's spinner, its corners, a stuck window's dark layer, its surfaces cut to
 /// its body (or whole), its shadow.
 #[allow(clippy::too_many_arguments)]
-fn window_framed<R>(
+pub fn window_framed<R>(
     r: &mut R,
     out: &mut Vec<OutElem<R>>,
     w: &Window,
@@ -1788,7 +1816,7 @@ fn window_framed<R>(
     rel: Point<i32, Logical>,
     origin: Point<i32, Logical>,
     scale: f64,
-    s: &SceneInput<'_>,
+    s: &Around<'_>,
 ) where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -1796,7 +1824,7 @@ fn window_framed<R>(
     let Some(tl) = w.toplevel() else { return };
     let surface = tl.wl_surface();
     let (material, tint) = (s.material, s.tint);
-    let (grabbed, focused) = (s.grabbed == Some(w), s.focused.as_ref() == Some(w));
+    let (grabbed, focused) = (s.is_grabbed, s.is_focused);
     // (Its popups' too: a popup is of its parent's client.)
     let app = App::of(surface);
     // The window's surfaces' origin on the output, in points, and in
@@ -2289,7 +2317,7 @@ impl Comp {
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
             with_surfaces_surface_tree(s, update);
         }
-        self.popups_shown();
+        self.leaving_shown();
     }
 
     /// A pass begins, before anything of it is composed: now the clients may
@@ -2312,7 +2340,7 @@ impl Comp {
         self.keep_awake_look();
         self.frames_shown();
         self.last_empty_pass = (!drawn).then(Instant::now);
-        // A popup that leaves (leaving.rs): the next frame, at the next
+        // What leaves (leaving.rs): the next frame, at the next
         // refresh (on the screen, once this one's page flip is done).
         if self.leaving.runs() {
             self.schedule_redraw();

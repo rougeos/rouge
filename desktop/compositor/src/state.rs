@@ -404,7 +404,7 @@ pub struct Comp {
     pub material_global: crate::material::MaterialGlobal,
     /// The wallpaper's color, which the materials' fills are tinted by (fill.rs, `set_tint`).
     pub tint: crate::fill::Tint,
-    /// The popups that have gone and are still seen (leaving.rs).
+    /// The popups and the windows that have gone and are still seen (leaving.rs).
     pub leaving: crate::leaving::Leaving,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
@@ -415,7 +415,7 @@ pub struct Comp {
     /// The focused window, for the shell's pieces (feed.rs).
     pub feed: crate::feed::Feed,
     /// Reduced motion: a stuck window's spinner holds one phase (frames.rs),
-    /// and a popup fades in place (leaving.rs).
+    /// and what goes fades in place (leaving.rs).
     /// From `ROUGE_REDUCED_MOTION=1` until the desktop's settings reach the
     /// compositor.
     pub reduced_motion: bool,
@@ -2367,6 +2367,9 @@ impl Comp {
             return;
         }
         self.unmapped.remove(idx);
+        if let Some(t) = window.toplevel() {
+            self.leaving.is_back(t.wl_surface());
+        }
         // Maximized or fullscreen before it mapped: where its mode puts it.
         // A new window is never held back (T299): one too big for the area
         // is shown at once at its top left and asked, once, for the fitted
@@ -2931,6 +2934,7 @@ impl XdgShellHandler for Comp {
         if crate::decorations::kde_wants_server(surface.wl_surface()) {
             surface.with_pending_state(|s| s.decoration_mode = Some(DecorationMode::ServerSide));
         }
+        crate::leaving::watch(surface.wl_surface());
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
@@ -2944,6 +2948,10 @@ impl XdgShellHandler for Comp {
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        // First, while it is as it was shown.
+        if let Some(w) = self.window_for_surface(surface.wl_surface()) {
+            self.window_leaves(&w);
+        }
         self.feed_gone(surface.wl_surface());
         // Its shape goes with the role (a new toplevel on the surface starts
         // without one), and so do a configure held back for it and a

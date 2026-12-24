@@ -18889,16 +18889,8 @@ def fill_wallpaper(renderer, target, work):
             stop(comp, log)
 
 
-def popup_exit(renderer, target, work):
-    """T769: a popup that asked for an exit (rouge_popup_exit_v1) is seen a moment more after it is
-    destroyed, as a picture the compositor keeps (leaving.rs), and is gone in every other way.
-    With the fade held at a moment (`hold_leaving`): at its start the screen is what it was with
-    the popup open, its material and fill included, at scale 1 and 1.5; half way it is half of the
-    popup over what is behind it, at the size the curve gives, about its middle; with reduced
-    motion, in place. Running: about a quarter of a second of frames, then none, and the screen as
-    before the popup. A submenu and its menu; a press and a key during the fade, for what is
-    behind; the window moved, and closed. At once: never asked, and taken back. The bounds, and an
-    exit the protocol has not. The picture's making and a frame's cost are recorded, not judged."""
+def exit_rig(renderer, target, work, step):
+    """What the checks of what leaves (leaving.rs) share: `run_at`, `look` and `apart`."""
     import math
     probe_bin = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
@@ -18914,7 +18906,7 @@ def popup_exit(renderer, target, work):
         """A compositor of its own for `part`, which gets it as an object."""
         global SIZE
         name = f"{renderer} s{scale}{' reduced' if env else ''}"
-        rt = os.path.join(work, f"{renderer}-exit-{part.__name__}-s{scale}")
+        rt = os.path.join(work, f"{renderer}-{step}-{part.__name__}-s{scale}")
         os.mkdir(rt, 0o700)
         sock = os.path.join(rt, "probe.sock")
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -18932,7 +18924,7 @@ def popup_exit(renderer, target, work):
         class On:
             pass
         on = On()
-        on.name, on.ctl, on.scale, on.log = name, ctl, scale, os.path.join(rt, f"{renderer}-exit-s{scale}.log")
+        on.name, on.ctl, on.cenv, on.scale, on.log = name, ctl, cenv, scale, os.path.join(rt, f"{renderer}-exit-s{scale}.log")
 
         def windows():
             return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
@@ -18959,7 +18951,7 @@ def popup_exit(renderer, target, work):
         on.windows, on.new, on.settled = windows, new, settled
         on.told = lambda: ask(ctl, {"cmd": "leaving"})["leaving"]
         on.hold = lambda ms: ask(ctl, {"cmd": "hold_leaving", "ms": ms})
-        on.gone = lambda: bool(wait_for(lambda: not on.told()["leaving"], 3))
+        on.gone = lambda: bool(wait_for(lambda: not on.told()["leaving"] and not on.told()["windows"], 3))
         bg = None
         try:
             bg = ShellProbe(listener)
@@ -18984,6 +18976,21 @@ def popup_exit(renderer, target, work):
                 if d > worst[0]:
                     worst = (d, (i // 4, y))
         return worst
+
+    return run_at, look, apart
+
+
+def popup_exit(renderer, target, work):
+    """T769: a popup that asked for an exit (rouge_popup_exit_v1) is seen a moment more after it is
+    destroyed, as a picture the compositor keeps (leaving.rs), and is gone in every other way.
+    With the fade held at a moment (`hold_leaving`): at its start the screen is what it was with
+    the popup open, its material and fill included, at scale 1 and 1.5; half way it is half of the
+    popup over what is behind it, at the size the curve gives, about its middle; with reduced
+    motion, in place. Running: about a quarter of a second of frames, then none, and the screen as
+    before the popup. A submenu and its menu; a press and a key during the fade, for what is
+    behind; the window moved, and closed. At once: never asked, and taken back. The bounds, and an
+    exit the protocol has not. The picture's making and a frame's cost are recorded, not judged."""
+    run_at, look, apart = exit_rig(renderer, target, work, "exit")
 
     def pictures(on):
         """The start of the fade against the open popup; its end against the screen before it."""
@@ -19230,6 +19237,245 @@ def popup_exit(renderer, target, work):
     run_at(1, halfway)
     run_at(1, in_place, env={"ROUGE_REDUCED_MOTION": "1"})
     run_at(1, ways)
+
+
+def window_exit(renderer, target, work):
+    """T1116: a window that goes is seen a moment more, as a picture the compositor keeps
+    (leaving.rs), whatever its app, and is gone in every other way. With the fade held at its start
+    the screen is what it was with the window open, its frame, corners, shadow, material, fill and
+    popups included, whether the app destroys it or takes its picture away (a terminal's way);
+    partway, it has the curve's share and size, about its middle; with reduced motion, in place.
+    Running: about a quarter of a second of frames, then none, and the screen as before the window.
+    A press and a key during the fade are for what is behind. It keeps its place among the
+    windows, and one that opens meanwhile is in front of it. Its app showing it again ends it. At
+    once: an app that was killed, a window nobody could see, a full-screen one. The bounds, and a
+    hundred windows in a row. With `--pictures`, a window leaving, to look at. The picture's making
+    and a frame's cost are recorded, not judged."""
+    run_at, look, apart = exit_rig(renderer, target, work, "window-exit")
+
+    def dressed(p):
+        """All that a window of ours has: round corners, a shadow, a material, its fill, a popup
+        that reaches out of it."""
+        return [p(c) for c in ("shape radius 18", "shape commit", "material win rects 0 0 420 300 0", "material win fill ffffffcc", "material win commit",
+                               "popup-at 340 200 120 81 22aa22")]
+
+    def start_of(on):
+        """The start of the fade against the open window; its end against the screen before it."""
+        opaque = "4a6a8a" if on.scale == 1 else "4a6a8a fractional"
+        for what, cmd, dress in (("plain", f"toplevel 420 300 {opaque}", None), ("with a server's frame", f"toplevel 420 300 {opaque} server", None),
+                                 ("dressed", "toplevel 420 300 03000000", dressed)):
+            for how in ("close", "unmap"):
+                before = on.settled()
+                p, w = on.new(cmd)
+                bad = [a for a in dress(p) if not a.startswith("ok")] if dress else []
+                shown = on.settled()
+                seen, s0 = apart(before, shown)[0], on.told()["stats"]
+                on.hold(0)
+                if how == "close" and dress:
+                    p("popup-destroy")
+                    shown = on.settled()
+                p(how)
+                held, st = on.settled(), on.told()
+                far = apart(shown, held)
+                check(not bad and seen > 40 and not on.windows() and len(st["windows"]) == 1 and far[0] <= 2,
+                      f"{on.name}: a window {what}, gone by {how}, its fade held at its start: the screen as with it open, {far[0]} apart at most "
+                      f"(at {far[1]}; the window itself {seen}), {st['windows']}, {bad or 'all asked'} (start)")
+                if how == "unmap" and dress:
+                    p("popup-destroy")
+                    far, st = apart(shown, on.settled()), on.told()
+                    check(far[0] <= 2 and st["stats"] == s0 and not st["leaving"] and len(st["windows"]) == 1,
+                          f"{on.name}: its popup destroyed after it: the screen as before, {far}, and no picture of its own: {st['leaving']} (popup)")
+                on.hold(None)
+                ended, after = on.gone(), on.settled()
+                far = apart(before, after)
+                check(ended and far[0] == 0, f"{on.name}: a window {what}, gone by {how}: the fade ended: {ended}, the screen as before the window: {far} (end)")
+                p.close()
+
+    def partway(on, sized=True):
+        """The window's share, and its place."""
+        behind = (0x40, 0x70, 0xa0)
+        for ms in (53, 100):
+            p, w = on.new("toplevel 420 300 dfe6ee")
+            on.settled()
+            on.hold(ms)
+            p("close")
+            rows, st = on.settled(), on.told()["windows"]
+            u = ms / 180
+            strength, size = look(ms) if sized else (1 - u * u * (3 - 2 * u), 1.0)
+            want = tuple(round(a * strength + b * (1 - strength)) for a, b in zip((0xdf, 0xe6, 0xee), behind))
+            mx, my = w["x"] + 210, w["y"] + 150
+            x0, y0, x1, y1 = round(mx - 210 * size), round(my - 150 * size), round(mx + 210 * size), round(my + 150 * size)
+            got = pixel(rows, mx, my)
+            check(len(st) == 1 and abs(st[0]["strength"] - strength) < 0.002 and abs(st[0]["size"] - size) < 0.001 and close(got, want, 3),
+                  f"{on.name}: {ms} ms after it went: {got} in its middle, want {want}; {st}, want {strength:.3f} and {size:.4f} (part)")
+            edges = {"left": ((x0 + 1, my), (x0 - 2, my)), "right": ((x1 - 2, my), (x1 + 1, my)),
+                     "top": ((mx, y0 + 1), (mx, y0 - 2)), "bottom": ((mx, y1 - 2), (mx, y1 + 1))}
+            wrong = {k: (pixel(rows, *i), pixel(rows, *o)) for k, (i, o) in edges.items()
+                     if not close(pixel(rows, *i), want, 3) or not close(pixel(rows, *o), behind, 3)}
+            check(not wrong, f"{on.name}: {ms} ms after it went, from ({x0}, {y0}) to ({x1}, {y1}) and no further: {wrong or 'each edge'} (place)")
+            on.hold(None)
+            on.gone()
+            p.close()
+
+    def in_place(on):
+        partway(on, sized=False)
+
+    def ways(on):
+        """What happens during a fade, and what goes at once."""
+        ctl, name = on.ctl, on.name
+
+        # At its own pace: frames for about a quarter of a second, then none.
+        before = on.settled()
+        p, w = on.new("toplevel 420 300 dfe6ee")
+        on.settled()
+        f0, t0 = frames(ctl), time.monotonic()
+        p("close")
+        n0, ended = len(on.told()["windows"]), on.gone()
+        took = time.monotonic() - t0
+        time.sleep(0.2)
+        f1 = frames(ctl)
+        time.sleep(0.8)
+        f2 = frames(ctl)
+        check(n0 == 1 and ended and 5 <= f1 - f0 <= 24 and f2 == f1,
+              f"{name}: a fade on its own: {f1 - f0} frames, ended in {took * 1000:.0f} ms, then {f2 - f1} frames in 0.8 s (idle)")
+        far = apart(before, on.settled())
+        check(far[0] == 0, f"{name}: after it the screen is as before: {far} (idle)")
+        p.close()
+
+        # Three windows, the middle one gone, then the one in front: each still where it was. A
+        # press and a key there are for the window behind, which has the keyboard at once.
+        a, wa = on.new("toplevel 420 300 aa3333")
+        b, _ = on.new("toplevel 420 300 33aa33")
+        c, wc = on.new("toplevel 420 300 3333aa")
+        shown = on.settled()
+        on.hold(0)
+        b("close")
+        far1, n1 = apart(shown, on.settled()), len(on.told()["windows"])
+        c("close")
+        far2, n2 = apart(shown, on.settled()), len(on.told()["windows"])
+        check((n1, n2) == (1, 2) and far1[0] <= 2 and far2[0] <= 2,
+              f"{name}: of three windows the middle one gone, then the one in front, held at their start: the screen as with all: {far1}, {far2}, {n1} then {n2} leaving (order)")
+        kf = a("kfocus")
+        a("keys-on")
+        x, y = wc["x"] + 200, wc["y"] + 150
+        b0 = a("pointer").split()
+        ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+        b1 = a("pointer").split()
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k = a("keys-on")
+        check(kf == "kfocus main" and int(b1[3]) - int(b0[3]) == 2 and b1[5:7] == [str(x - wa["x"]), str(y - wa["y"])] and k == "keys-on main" and len(on.told()["windows"]) == 2,
+              f"{name}: a press and a key where two windows are still seen: the one's behind ({' '.join(b0)} -> {' '.join(b1)}, {k}; {kf}) (input)")
+        d, wd = on.new("toplevel 420 300 dddd33")
+        ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+        got = pixel(on.settled(), wd["x"] + 210, wd["y"] + 150)
+        check(close(got, (0xdd, 0xdd, 0x33), 2) and len(on.told()["windows"]) == 2, f"{name}: a window that opens meanwhile is in front of them: {got} (order)")
+        for q in (a, b, c, d):
+            q.close()
+        on.hold(None)
+        on.gone()
+
+        # Hidden, and shown again at once: the window, and no picture over it.
+        p, w = on.new("toplevel 420 300 dfe6ee")
+        on.settled()
+        on.hold(0)
+        p("unmap")
+        n0 = len(on.told()["windows"])
+        p("remap")
+        n1, w1 = len(on.told()["windows"]), on.windows()
+        check((n0, n1) == (1, 0) and len(w1) == 1, f"{name}: a window hidden, then shown again: {n0} leaving, then {n1}, {len(w1)} window (back)")
+        on.hold(None)
+
+        # At once: nobody could see it; full screen; its app killed. Each with its reason.
+        def at_once(what, why, go):
+            s0 = on.told()["window_stats"]
+            go()
+            ok = wait_for(lambda: on.told()["window_stats"]["at_once"] > s0["at_once"], 5)
+            st = on.told()
+            check(ok and st["window_stats"]["made"] == s0["made"] and why in (st["window_stats"]["why"] or "") and not st["windows"],
+                  f"{name}: {what}: gone at once: {st['windows']}, {st['window_stats']} (at once)")
+        small = p
+        big, _ = on.new("toplevel 700 500 445566")
+        on.settled()
+        at_once("a window wholly under another", "did not show it", lambda: small("close"))
+        at_once("a client killed", "its app is gone", big.p.kill)
+        full, _ = on.new("toplevel 420 300 667788 fullscreen")
+        on.settled()
+        at_once("a full-screen window", "full screen", lambda: full("close"))
+        for q in (small, big, full):
+            q.close()
+
+        # A window whose buffer can no longer be read, which the CPU painter finds as it makes the
+        # picture: that client is ended, and no one else.
+        p, w = on.new("toplevel 420 300 dfe6ee")
+        on.settled()
+        s0 = on.told()["window_stats"]["made"]
+        p("pool-cut")
+        p("close")
+        made = on.told()["window_stats"]["made"] - s0
+        check(made == (renderer == "gles") and ask(ctl, {"cmd": "info"}).get("ok"),
+              f"{name}: a window gone whose buffer cannot be read any more: {made} picture made, the compositor goes on (unreadable)")
+        p.close()
+        on.gone()
+
+        # The bounds, the fades held so that none ends meanwhile; then a hundred in a row.
+        p = Probe(target, on.cenv)
+        for cmd, want in (("window-flood 10 200 150 cc3333 1", (4, 6, 4 * 30000)), ("window-flood 3 500 400 cc3333 1", (2, 1, 2 * 200000))):
+            on.hold(0)
+            s0 = on.told()["window_stats"]
+            r = p(cmd, timeout=20)
+            st = on.told()
+            got = (st["window_stats"]["made"] - s0["made"], st["window_stats"]["at_once"] - s0["at_once"], st["window_pixels"])
+            check(got == want, f"{name}: {cmd}: {got[0]} pictures of {got[2]} pixels together, {got[1]} windows at once ({st['window_stats']['why']}; {r}); want {want} (bounds)")
+            on.hold(None)
+            on.gone()
+            time.sleep(0.3)  # what was made counts for a quarter of a second
+        s0 = on.told()["window_stats"]
+        r = p("window-flood 10 200 150 cc3333 10", timeout=60)
+        ended, st = on.gone(), on.told()
+        got = (st["window_stats"]["made"] - s0["made"], st["window_stats"]["at_once"] - s0["at_once"])
+        most = 4 * (int(r.split()[1]) // 250 + 1) if r.startswith("ok") else 0
+        check(sum(got) == 100 and got[0] <= most and ended and not st["window_pixels"],
+              f"{name}: a hundred windows in {r[3:]} ms: {got[0]} pictures (at most {most}), {got[1]} at once; none left (bounds)")
+        p.close()
+
+        # What it costs, recorded.
+        p, w = on.new("toplevel 700 500 dfe6ee")
+        on.settled()
+        on.hold(53)
+        p("close")
+        cost = lambda: sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=60)["ms"])[15]  # noqa: E731
+        with_, st = cost(), on.told()
+        on.hold(None)
+        on.gone()
+        print(f"    NOTE {name}: a picture of a window of 700x500 made in {st['window_stats']['last_ms']:.1f} ms; a whole frame with it, partway, {with_:.2f} ms, "
+              f"without {cost():.2f} ms (recorded, not judged)", flush=True)
+        p.close()
+
+    def film(on):
+        """A window leaving over another, at five moments, to look at."""
+        back, _ = on.new("toplevel 560 400 02000000")
+        p, _ = on.new("toplevel 420 300 03000000")
+        dressed(p)
+        p("popup-destroy")
+        on.settled()
+        for ms in (None, 0, 33, 67, 100, 150):
+            if ms is not None:
+                on.hold(ms)
+            if ms == 0:
+                p("close")
+            on.settled()
+            with open(os.path.join(PICTURES[0], f"window-exit-{'open' if ms is None else f'{ms:03}'}-s{on.scale}-{renderer}.png"), "wb") as out:
+                out.write(ask(on.ctl, {"cmd": "picture"}, timeout=30)["png"])
+        on.hold(None)
+        on.gone()
+
+    run_at(1, start_of, painter=True)
+    run_at(1.5, start_of, painter=True)
+    run_at(1, partway)
+    run_at(1, in_place, env={"ROUGE_REDUCED_MOTION": "1"})
+    run_at(1, ways)
+    if PICTURES[0]:
+        run_at(2, film, painter=True)
 
 
 def fills(renderer, target, work):
@@ -20247,7 +20493,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, kept_awake]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, window_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, kept_awake]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

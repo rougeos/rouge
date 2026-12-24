@@ -299,6 +299,10 @@
 //!                                                window opens as one the person asked for: with a token of
 //!                                                its `test_token`. What `start` starts does not have it.)
 //!   extra-gone                                   the last of them goes; answers "extras N"
+//!   close                                        the window goes as an app closes it: its shape, its
+//!                                                decoration, its toplevel, its surface, in one batch
+//!   window-flood N W H RRGGBB TIMES              N windows, shown, then all destroyed in one batch, the
+//!                                                last first; TIMES over: "ok MS", how long it took
 //!   asked off|on                                 its windows from now on open without that token, or with it
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
@@ -2805,6 +2809,55 @@ fn main() {
                     cx.roundtrip();
                 }
                 format!("extras {}", extras.len())
+            }
+            ["close"] => {
+                let wn = win.take().unwrap();
+                // Its material object outlives it, inert (material.rs).
+                cx.state.material_win = None;
+                if let Some(s) = wn.shape {
+                    s.destroy();
+                }
+                if let Some(d) = wn.decoration {
+                    d.destroy();
+                }
+                wn.toplevel.destroy();
+                wn.xdg.destroy();
+                wn.surface.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["window-flood", n, w, h, rgb, times] => {
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let t0 = Instant::now();
+                for _ in 0..times.parse::<usize>().unwrap() {
+                    let mut all = Vec::new();
+                    for _ in 0..n.parse::<usize>().unwrap() {
+                        let surface = cx.compositor.create_surface(&cx.qh, ());
+                        let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                        let toplevel = xdg.get_toplevel(&cx.qh, ());
+                        let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw: Draw::One, fractional: None };
+                        cx.map(&mut wn, false);
+                        all.push(wn);
+                    }
+                    // The last one's frame drawn: each was on the screen before any goes.
+                    let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                    let last = all.last_mut().unwrap();
+                    let before = cx.state.presented + cx.state.discarded;
+                    p.feedback(&last.surface, &cx.qh, ());
+                    cx.draw(last);
+                    last.surface.commit();
+                    let end = Instant::now() + Duration::from_secs(3);
+                    while cx.state.presented + cx.state.discarded == before && Instant::now() < end {
+                        cx.dispatch_for(Duration::from_millis(5));
+                    }
+                    for wn in all.into_iter().rev() {
+                        wn.toplevel.destroy();
+                        wn.xdg.destroy();
+                        wn.surface.destroy();
+                    }
+                    cx.roundtrip();
+                }
+                format!("ok {}", t0.elapsed().as_millis())
             }
             ["asked", how] => {
                 UNASKED.store(*how == "off", std::sync::atomic::Ordering::Relaxed);
