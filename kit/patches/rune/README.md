@@ -2353,6 +2353,19 @@ size.
 - **Tests**: none in the renderer. Behaviour `answering`.
 - **Upstream**: a candidate.
 
+### Linux: a launch from an overlay names the app (T662)
+
+- **What**: `proposed/overlay-token-app-id.patch`, on `5a8a5e42`. `OverlayHandle::activation_token_for(app_id, reply)`
+  asks for a token as `activation_token` does, and tells the compositor which app it is for
+  (`xdg_activation_token_v1.set_app_id`).
+- **Why**: the desktop shows an app as opening from the press on. The compositor knows of the press by the token, and
+  of the app only if the token names it.
+- **With it, in kit**: `backend-rune`'s `launches.rs` names the app of `startApp`, `openFileWith` and `openSettings`.
+  It compiles only with the patch, so it lands with the pin that has it.
+- **Not covered**: a token asked for by an ordinary window, for which the renderer has no call that names the press.
+- **Tests**: none in the renderer. `packages/apps/test/openFile.test.mjs`, and behaviour `launch-token`.
+- **Upstream**: a candidate.
+
 ### Linux: an application's name for assistive clients (T981)
 
 - **What**: `linux-app-name.patch` (the fork's commit `df9f0069`). `rune_a11y::linux::set_app_name(name)`

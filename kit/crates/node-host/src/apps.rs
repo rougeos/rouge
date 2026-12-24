@@ -200,11 +200,12 @@ fn as_paths(paths: &[Uint8Array]) -> Vec<PathBuf> {
 }
 
 /// Has the app that `request` opens come forward for the press that this one is answering. Asked for
-/// at once, while that press is the person's last; its answer comes as the files are looked at.
-fn for_press(request: &Request) {
+/// at once, while that press is the person's last; its answer comes as the files are looked at. `app`:
+/// which one, if the caller says so: the desktop shows it as opening.
+fn for_press(request: &Request, app: Option<&str>) {
     let (tx, rx) = std::sync::mpsc::channel();
     request.for_press(rx);
-    crate::backend().press_token(Box::new(move |token| _ = tx.send(token)));
+    crate::backend().press_token(app, Box::new(move |token| _ = tx.send(token)));
 }
 
 /// JavaScript thread: opens the files at `paths` (absolute), each in the app `with` or in the default
@@ -214,7 +215,7 @@ pub fn open_files<'a>(env: &'a Env, paths: Vec<Uint8Array>, with: Option<String>
     if !request.0.claim(paths.len()) {
         return Err(Error::from_reason("the request was used already, or made for another number of files"));
     }
-    for_press(&request.0);
+    for_press(&request.0, with.as_deref());
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
     let paths = as_paths(&paths);
     on_a_thread(env, move |places| apps::open(&paths, with.as_deref(), places, disks(), deliver, &request).into_iter().map(AppsAnswer::from).collect::<Vec<_>>())
@@ -230,7 +231,7 @@ pub fn open_settings<'a>(env: &'a Env, link: String, request: &OpenRequest) -> R
     if !request.0.claim(1) {
         return Err(Error::from_reason("the request was used already, or not made for one link"));
     }
-    for_press(&request.0);
+    for_press(&request.0, Some(apps::SETTINGS));
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
     on_a_thread(env, move |places| vec![AppsAnswer::from(apps::open_settings(&link, places, disks(), deliver, &request))])
 }
@@ -242,7 +243,7 @@ pub fn start_app<'a>(env: &'a Env, id: String, request: &OpenRequest) -> Result<
     if !request.0.claim(1) {
         return Err(Error::from_reason("the request was used already, or not made for one start"));
     }
-    for_press(&request.0);
+    for_press(&request.0, Some(&id));
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
     on_a_thread(env, move |places| vec![AppsAnswer::from(apps::start(&id, places, disks(), deliver, &request))])
 }
