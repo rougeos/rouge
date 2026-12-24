@@ -33,6 +33,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 ## Shared checks
 
 - T1373 covers Trash, Put Back, conflicting moves, window placement and removal questions (T1355, T1361, T1362, T1367, T1368).
+- In T1408 check existing screens and open designs against the new Kit rules for window placement and right-to-left names.
 - T1388 follows with Store returns, search and artwork (T1375, T1385, T1387), interrupted destination choices (T1381), on-demand Files details (T1391 with T1400), and independent disk and app readings (T1384, T1395). Include T1384 when the Kit reader is available.
 - For each build read both Linux results and compare the app sources on main. Recheck [existing work](apps-review-2026-12-23.md) against [Kit changes](../kit/docs/changes.md). Repeat performance and organization reviews weekly (T717, T718). T1328 covers the 24 December report.
 

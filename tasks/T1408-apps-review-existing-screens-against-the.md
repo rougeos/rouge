@@ -1,0 +1,21 @@
+---
+id: T1408
+title: Apps — Review existing screens against the incoming Kit window and text changes
+status: queued
+owner: Apps review agent
+area: apps
+created: 2026-12-24
+updated: 2026-12-24T10:56Z
+parent: T118
+---
+
+## Goal
+
+T1350 covered the five app folders and the existing preview registrations. Check the same work against the next changes to Kit. T426 changes which window owns restored size and placement. T1363 changes how a short right-to-left name stands beside an icon.
+
+Read the actual source on the working branches. Use the results already available in T1367 and T1371. Leave open design rounds and their pictures alone.
+
+## Done when
+
+- [ ] Review the existing apps and registered previews. Identify which windows need stable IDs or temporary placement and whether the name adjustment makes a local alignment workaround unnecessary. Record concrete file and line references.
+- [ ] Separate required migrations from follow-ups for a design approval. Leave current previews unchanged. If no adjustment is needed, report what was checked and the limit of a source review.
