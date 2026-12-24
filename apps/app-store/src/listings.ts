@@ -113,6 +113,12 @@ export function prepareListings(source: AppSource, architecture: string, entries
       // Look owns the branch and commit. Neither the search row nor the
       // installed copy says which build is offered now.
       const offer = page.offered.value;
+      // Look gives all three fields the same reason for a missing catalog
+      // or entry. A matching entry without a version says "not-given".
+      const { name, developer, version } = offer;
+      if (version.kind === "missing" && (version.reason === "no-catalogue" || version.reason === "not-listed") &&
+          name.kind === "missing" && name.reason === version.reason &&
+          developer.kind === "missing" && developer.reason === version.reason) return undefined;
       return apps.get(offer.id)?.get(offer.branch);
     },
   };
