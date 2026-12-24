@@ -747,6 +747,8 @@ shares no build with the renderer.
     (`FREEZE_OVER_MS`, 4 ms, their median), the picture is kept frozen, moved with the window;
     let go, it is made again in the next frame. Decided in each frame from that frame and the
     picture's own record.
+    The blur is made a row at a time (T1061): a blur of a 980x600 window takes 5 to 7 ms at scale 1
+    on a hosted runner (20 to 25 before), so more windows stay under the 4 ms and are dragged live.
   - A blur is kept and made again only when what is behind it changes where it is read; at rest
     nothing is drawn. Whether it changed is one walk of the elements behind, however many of
     them commit.
