@@ -84,7 +84,7 @@ use crate::blur::{Cache, MaterialDraw, MaterialElement, draw_onto, merge, parts_
 use crate::damage::{App, Counted, share};
 use crate::fill::{FillElement, Tint};
 use crate::frames::Frame;
-use crate::render::{Around, OutElem, OutElems, RoundDraw, popup_from, popup_px, read_back, window_framed};
+use crate::render::{Around, OutElem, OutElems, RoundDraw, popup_from, popup_px, window_framed};
 use crate::state::{Comp, win_id};
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
@@ -121,6 +121,9 @@ const KEPT: Duration = Duration::from_millis(250);
 const PICTURES_MAX: usize = 16;
 /// The same, of windows.
 const WINDOWS_MAX: usize = 4;
+/// The pictures' pixels on pixman: the screen's own order (udev.rs, its first choice), and the only
+/// one that pixman has a fast way to scale smoothly.
+const PIXMAN_ORDER: Fourcc = Fourcc::Argb8888;
 /// A picture of fewer pixels than this is scaled and faded in one on pixman too.
 const STEP_MIN: u64 = 1 << 18;
 
@@ -732,7 +735,7 @@ impl LeavingElement<PixmanTexture> {
             return Ok(());
         }
         r.upscale_filter(TextureFilter::Linear).map_err(|e| format!("{e:?}"))?;
-        let mut image = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(r, Fourcc::Abgr8888, (size.w, size.h).into()).map_err(|e| format!("{e:?}"))?;
+        let mut image = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(r, PIXMAN_ORDER, (size.w, size.h).into()).map_err(|e| format!("{e:?}"))?;
         {
             let mut target = r.bind(&mut image).map_err(|e| format!("{e:?}"))?;
             let mut frame = r.render(&mut target, size, Transform::Normal).map_err(|e| format!("{e:?}"))?;
@@ -858,14 +861,12 @@ pub fn keep_pixman(r: &mut PixmanRenderer, last: &Last<'_>, blur: &Cache<PixmanT
     crate::fill::prepass_pixman(r, &mut elems, last.scale, last.out, &mut Default::default());
     share(&mut elems, last.scale);
     let size: Size<i32, BufferCoords> = (region.size.w, region.size.h).into();
-    let mut image = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(r, Fourcc::Abgr8888, size).map_err(|e| format!("{e:?}"))?;
-    let px = {
+    let mut image = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(r, PIXMAN_ORDER, size).map_err(|e| format!("{e:?}"))?;
+    {
         let mut target = r.bind(&mut image).map_err(|e| format!("{e:?}"))?;
         draw_onto::<PixmanRenderer>(r, &mut target, &elems, region, last.scale, CLEAR)?;
-        read_back(r, &target, region.size)?
-    };
-    let tex = r.import_memory(&px, Fourcc::Abgr8888, size, false).map_err(|e| format!("{e:?}"))?;
-    Ok((Picture::Pixman(tex), region))
+    }
+    Ok((Picture::Pixman(PixmanTexture::from(image)), region))
 }
 
 pub struct ExitGlobal;

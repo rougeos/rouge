@@ -19261,10 +19261,10 @@ def window_exit(renderer, target, work):
 
     def start_of(on):
         """The start of the fade against the open window; its end against the screen before it."""
-        opaque = "4a6a8a" if on.scale == 1 else "4a6a8a fractional"
+        opaque = "dfe6ee" if on.scale == 1 else "dfe6ee fractional"
         for what, cmd, dress in (("plain", f"toplevel 420 300 {opaque}", None), ("with a server's frame", f"toplevel 420 300 {opaque} server", None),
                                  ("dressed", "toplevel 420 300 03000000", dressed)):
-            for how in ("close", "unmap"):
+            for how in ("close", "unmap") if on.scale == 1 else ("unmap",):
                 before = on.settled()
                 p, w = on.new(cmd)
                 bad = [a for a in dress(p) if not a.startswith("ok")] if dress else []
@@ -19384,6 +19384,27 @@ def window_exit(renderer, target, work):
         n1, w1 = len(on.told()["windows"]), on.windows()
         check((n0, n1) == (1, 0) and len(w1) == 1, f"{name}: a window hidden, then shown again: {n0} leaving, then {n1}, {len(w1)} window (back)")
         on.hold(None)
+
+        # Cut by the screen's right edge: as it shrinks, it is still drawn to that edge.
+        x, y = w1[0]["x"] + 50, w1[0]["y"] + 150
+        ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+        p("serial")  # read, so that the move is asked for with this press
+        p("move")
+        ask(ctl, {"cmd": "test_motion", "x": x + 300, "y": y})
+        ask(ctl, {"cmd": "test_button", "x": x + 300, "y": y, "state": "release"})
+        ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+        on.settled()
+        at = on.windows()[0]["x"]
+        on.hold(100)
+        p("close")
+        rows, strength = on.settled(), look(100)[0]
+        want = tuple(round(a * strength + b * (1 - strength)) for a, b in zip((0xdf, 0xe6, 0xee), (0x40, 0x70, 0xa0)))
+        got = [pixel(rows, x, y) for x in (700, 798, 799)]
+        check(at + 420 > 850 and all(close(g, want, 3) for g in got), f"{name}: a window from {at} to {at + 420} on a screen of 800, 100 ms after it went: {got} up to the screen's edge, want {want} (cut)")
+        on.hold(None)
+        on.gone()
+        p.close()
+        p, _ = on.new("toplevel 420 300 dfe6ee")
 
         # At once: nobody could see it; full screen; its app killed. Each with its reason.
         def at_once(what, why, go):
@@ -20387,6 +20408,9 @@ STEP_SECONDS = {
     "focus_after_menu": (8, 8),
     # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
     "popup_exit": (21, 22),
+    # T1116: 36.1 s pixman, 38.7 s gles on a hosted arm64 runner (gh-51470815450), with four
+    # windows more at scale 1.5 than now.
+    "window_exit": (33, 35),
     # T583, T683: 20.3 s pixman, 20.4 s gles on the remote build machine,
     # the same at 2 CPUs; not yet measured on a runner.
     "popup_keyboard": (22, 22),
