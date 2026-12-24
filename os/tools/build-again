@@ -15,6 +15,10 @@ T264; os/docs/ci.md, "The reproducibility check"). Used by repro.yml.
         No entry holds the images, so main's are the archives that its run
         ID uploaded (fetched with GH_TOKEN). OUT/verdicts.json then holds a
         verdict for each key that came out identical.
+    os/tools/build-again twice OUT ARCH ELEMENT...
+        By hand, for an element that a job called different: built two
+        times here and compared the same way. When BST_CACHE holds it
+        already, that artifact stands for the first build.
     os/tools/build-again prove OUT ARCH
         Builds test/build-again-plant.bst twice, which differs each time,
         and fails unless every difference is found and named.
@@ -25,7 +29,8 @@ T264; os/docs/ci.md, "The reproducibility check"). Used by repro.yml.
 
 TREE is the checkout whose elements are built, by default this one: the
 check builds the commit of main's run with the tools of its own commit.
-check and prove need root and podman, as os/tools/own-cache does.
+check, twice and prove need root and podman, as os/tools/own-cache does,
+and BST_CACHE, a folder on a local disk.
 
 What is compared is all that an artifact holds: every file's contents and
 whether it is executable, every link's target, every folder, and the
@@ -297,13 +302,12 @@ def compare(main, again, out):
         elements = json.load(f)
     for key, name in elements:
         a, b, image = theirs.get(key), ours.get(key), os.path.join(out, "main-images", name.replace("/", "-"))
-        # An image's folder is there or not; it is never taken from a cache.
-        there = os.path.isdir(image) if name in IMAGES else a is not None
-        if not there or b is None:
-            result[name] = {"missing": "the new artifact" if there else "main's"}
+        fetched = os.path.isdir(image)
+        if b is None or not (fetched or a):
+            result[name] = {"missing": "the new artifact" if fetched or a else "main's"}
             continue
         lb, hold_b = listing(again, b.files), lambda c: stored(again, c)
-        if name in IMAGES:
+        if fetched:
             la, files = folder_listing(image)
             hold_a, same_public, same_log = files.get, True, False
         else:
@@ -492,7 +496,8 @@ def build_and_compare(tree, arch, out, main_run):
         say(f"{key[:12]} {state:12} {name}")
         if key != keys[name]:
             raise Stop(f"the key of {name} has moved since it was listed")
-    fetch_images(out, arch, [n for n in names if n in IMAGES], main_run)
+    if main_run:
+        fetch_images(out, arch, [n for n in names if n in IMAGES], main_run)
     held = [n for n in names if before[n][0] == "cached"]
     build = [n for n in names if n in held or n in IMAGES]
     if not build:
@@ -530,8 +535,7 @@ def build_and_compare(tree, arch, out, main_run):
         lines, same = report(elements, result, *built(f.read()))
     for name, r in result.items():
         if "logs" in r:
-            theirs = f"run {main_run}" if name in IMAGES else ", ".join(r["logs"][0]) or "no log"
-            say(f"{name}: main's from {theirs}; the new one from {', '.join(r['logs'][1]) or 'no log'}; "
+            say(f"{name}: main's from {', '.join(r['logs'][0]) or f'run {main_run}'}; the new one from {', '.join(r['logs'][1]) or 'no log'}; "
                 f"entries with a date or a mode of their own: {r['dated']}")
     with open(os.path.join(out, "report.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
@@ -561,13 +565,25 @@ def unproven(lines):
     return wrong + [f"named, though it never changes: {x.strip()}" for x in lines if x.startswith(" ") and re.search(NOT_PLANTED, x)]
 
 
-def prove(out, arch):
-    tree = Tree(arch, os.path.dirname(os.path.dirname(HERE)))
+def twice(tree, arch, out, elements):
+    """Builds elements two times; what build_and_compare() says of them,
+    where "main's" is the first build, or what BST_CACHE held."""
     os.makedirs(out, exist_ok=True)
-    run(*tree.bst, "build", PLANT)
-    write(os.path.join(out, "elements.json"), [[k, n] for n, (_, k) in tree.show([PLANT]).items()])
+    run(*tree.bst, "build", *elements)
+    write(os.path.join(out, "elements.json"), [[k, n] for n, (_, k) in tree.show(elements).items()])
     lines, same, ended_well = build_and_compare(tree, arch, out, None)
-    say("\n".join(lines))
+    say("\n".join(shortened(lines)))
+    return lines, same, ended_well
+
+
+def by_hand(out, arch, elements):
+    _, same, ended_well = twice(Tree(arch), arch, out, elements)
+    say(f"main's is here the first build, or what BST_CACHE held; the new one is the second. All differences: {out}/report.txt; both copies: {out}/differing")
+    return 0 if ended_well and len(same) == len(elements) else 1
+
+
+def prove(out, arch):
+    lines, same, ended_well = twice(Tree(arch, os.path.dirname(os.path.dirname(HERE))), arch, out, [PLANT])
     wrong = unproven(lines) + (["the build failed"] if not ended_well else []) + (["called identical"] if same else [])
     for w in wrong:
         say(f"::error::the check does not find what it must: {w}")
@@ -726,20 +742,21 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     for name, positional, options in (
             ("pending", ("out", "group", "arch"), ("entry", "verdicts")), ("check", ("out", "arch"), ("run",)), ("prove", ("out", "arch"), ()),
+            ("twice", ("out", "arch", "elements"), ()),
             ("merge", ("out", "files"), ()), ("compare", ("main", "again", "out"), ()), ("self-test", (), ())):
         command = commands.add_parser(name, add_help=False, usage=parser.usage)
         for p in positional:
-            command.add_argument(p, **({"nargs": "+"} if p == "files" else {}))
+            command.add_argument(p, **({"nargs": "+"} if p in ("files", "elements") else {}))
         for o in options:
             command.add_argument("--" + o, required=o == "run", default="")
     a = parser.parse_args()
     if a.command == "pending" and (a.group == "fdsdk") != bool(a.entry):
         parser.error("--entry goes with the group fdsdk")
-    if a.command in ("check", "prove") and "BST_CACHE" not in os.environ:
+    if a.command in ("check", "prove", "twice") and "BST_CACHE" not in os.environ:
         parser.error("BST_CACHE must be set")
     try:
         return {"pending": lambda: pending(a.out, a.group, a.arch, a.entry, a.verdicts), "check": lambda: check(a.out, a.arch, a.run),
-                "prove": lambda: prove(a.out, a.arch), "merge": lambda: merge(a.out, a.files),
+                "prove": lambda: prove(a.out, a.arch), "twice": lambda: by_hand(a.out, a.arch, a.elements), "merge": lambda: merge(a.out, a.files),
                 "compare": lambda: compare(a.main, a.again, a.out), "self-test": self_test}[a.command]()
     except Stop as e:
         say(f"::error::build-again: {e}")

@@ -24,6 +24,10 @@ on:
         type: choice
         options: [x86_64, aarch64]
         default: x86_64
+      twice:
+        description: 'Only build these elements two times and compare them (one or more, for example kit/node-host.bst)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -35,7 +39,7 @@ defaults:
 
 # One at a time: a run starts from the verdicts of the one before it.
 concurrency:
-  group: repro-${{ github.ref }}
+  group: repro-${{ github.ref }}-${{ inputs.twice }}
   cancel-in-progress: false
 
 env:
@@ -77,14 +81,13 @@ jobs:
       matrix:
         # Minutes of building when nothing has a verdict, on a fast and on
         # the slowest processor seen (os/docs/ci.md): kernel 50 and 95, node
-        # 81 and 130, rust 30 and 55, fdsdk 89 and 150, image 22 and 40. A
-        # job adds about 10 to them. The limits are twice the slowest.
-        include:
-        - {group: kernel, minutes: 200}
-        - {group: node, minutes: 280}
-        - {group: rust, minutes: 140}
-        - {group: fdsdk, minutes: 320}
-        - {group: image, minutes: 140}
+        # 81 and 147, rust 29 and 52, fdsdk 89 and 158, image 23 and 41. The
+        # limits are about twice the slowest. With the input `twice`, one job
+        # for that alone.
+        include: >-
+          ${{ fromJSON(inputs.twice && '[{"group": "twice", "minutes": 330}]' ||
+          '[{"group": "kernel", "minutes": 200}, {"group": "node", "minutes": 300}, {"group": "rust", "minutes": 140},
+          {"group": "fdsdk", "minutes": 330}, {"group": "image", "minutes": 140}]') }}
     runs-on: ${{ inputs.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: ${{ matrix.minutes }}
     env:
@@ -107,7 +110,7 @@ jobs:
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out
     - name: Fetch the verdicts so far
-      if: needs.start.outputs.verdicts != ''
+      if: needs.start.outputs.verdicts != '' && matrix.group != 'twice'
       run: os/tools/ci-get-artifact build-again-verdicts verdicts --run ${{ needs.start.outputs.verdicts }}
     # Before anything is listed: what this entry holds is the group fdsdk.
     - name: Restore freedesktop-sdk's missing artifacts from GitHub's cache
@@ -122,6 +125,7 @@ jobs:
           fdsdk-${{ env.ARCH }}-
     - name: What has no verdict under its present key
       id: list
+      if: matrix.group != 'twice'
       run: |
         sudo -E os/tools/build-again pending out ${{ matrix.group }} "$ARCH" --verdicts verdicts/verdicts.json \
           ${{ matrix.group == 'fdsdk' && '--entry fdsdk-cache' || '' }}
@@ -178,8 +182,16 @@ jobs:
           rm -rf $d
         done
     - name: Built again, and compared with main's
-      if: steps.list.outputs.pending != '0'
+      if: steps.list.outputs.pending != '0' && matrix.group != 'twice'
       run: sudo -E os/tools/build-again check out "$ARCH" --run ${{ needs.start.outputs.run }}
+    # By hand only, and of this commit: what a branch changed is tried here
+    # before it lands.
+    - name: Built two times, and compared
+      if: matrix.group == 'twice'
+      env:
+        TREE: ${{ github.workspace }}
+        ELEMENTS: ${{ inputs.twice }}
+      run: sudo -E os/tools/build-again twice out "$ARCH" $ELEMENTS
     # That the check can still turn red: an element that differs on every
     # build, of this commit and not main's.
     - name: Every planted difference is found
@@ -212,7 +224,7 @@ jobs:
   verdicts:
     name: the verdicts
     needs: [start, again]
-    if: ${{ !cancelled() && needs.start.result == 'success' }}
+    if: ${{ !cancelled() && needs.start.result == 'success' && !inputs.twice }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

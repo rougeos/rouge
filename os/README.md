@@ -62,6 +62,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `boot-qemu` | Boots a raw disk under QEMU with UEFI and a TPM, and waits for a login prompt on the serial console. No workflow or script calls it (`mac-vm` names it in a comment only); spec 08 section 3 still names it for the Mac. |
 | `bst` | Runs BuildStream in freedesktop-sdk's pinned `bst2` container, with `buildstream.conf` (`BST_CACHE`, `BST_RUNTIME`, `BST_IMAGE`). |
 | `bst-fetch-retry` | Runs a BuildStream command again when it failed while fetching sources, three attempts in all by default ([docs/ci.md](docs/ci.md), task T138). |
+| `build-again` | The reproducibility check: builds elements once more and compares each with what `main` ships, the images layer by layer (`pending`, `check`, `prove`, `merge`, `self-test`; `repro.yml`, [docs/ci.md](docs/ci.md), task T264). |
 | `buildstream.conf` | The user configuration for BuildStream runs through `bst`. |
 | `ci-apt-install` | Installs Ubuntu packages in a job on a hosted runner, and leaves a slow package server after a minute for the next one of the runner's list, keeping what it has (task T824). |
 | `ci-apt-update` | `apt-get update` there, from Ubuntu's own package sources only: the other sources set aside, three tries of two minutes at most (tasks T259, T824). `ci-apt-install` calls it. |
@@ -93,12 +94,10 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `make-disk-subvol` | Builds the two-partition layout of D101 (an EFI system partition, and btrfs with `@os`, `@homes` and `@machine`) and installs an image into it with `bootc install to-filesystem`. |
 | `own-cache` | Exports our elements' artifacts at their current keys into a directory for GitHub's cache, and imports one back (`export`, `import`, `export-keys`; [08](../specs/08-base-build.md) section 4.2). |
 | `own-cache.py` | Copies the artifacts with the given strong keys, and every object they reference, from one BuildStream cache to another. Run by `own-cache` inside the `bst2` container. |
-| `own-elements` | The one list of our own elements (`cache`, `kernel`, `node`, `kit`, `kitbuild`, `repro`), read by `base.yml` (what it caches) and `repro.yml` (what it builds twice). A new element of ours is added here; `own-elements check`, run in the lint job, fails when an element file is in no list and is not of a kind left out on purpose (T411). |
+| `own-elements` | The one list of our own elements: what `base.yml` caches (`cache`, `kernel`, `node`, `kit`, `kitbuild`) and the groups `repro.yml` builds again (`again-kernel`, `again-node`, `again-rust`, `again-image`). A new element of ours is added here; `own-elements check`, run in the lint job, fails when an element file is in no cache list or in no group, and is not of a kind left out on purpose (T411, T264). |
 | `pack-oci` | Writes a checked-out OCI layout as a reproducible tar, compressed with zstd on the way for an `OUTFILE.tar.zst`. |
 | `product-absent` | Checks that no product image element depends on an element named in `os/files/product-absent` (`check`, `self-test`; task T257). |
 | `repack-image` | A diagnostic: rewrites an image's single layer through podman. No workflow or script calls it. |
-| `repro-compare` | Compares two repro builds (keys, manifests, artifacts), and writes a summary and diffoscope's reports (`repro.yml`; [08](../specs/08-base-build.md) section 11). |
-| `repro-manifest.py` | Lists every file of a directory, a tar or an OCI layout, with its type, mode, owner, size, time, extended attributes and SHA-256, so that two builds can be compared with `diff`. |
 | `seal-image` | The sealing step: signs systemd-boot, computes the composefs digest, and builds one signed UKI, keeping the source image's layers ([08](../specs/08-base-build.md) section 7.1). |
 | `service-check` | What a service may install, and its user's number, checked ([docs/service.md](docs/service.md), task T213). |
 | `service-check-test` | The self-test of `service-check`: one fault planted in each case; some cases run only as root or on Linux. |
@@ -131,7 +130,7 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 | [lab.yml](../.github/workflows/lab.yml) | Called by `base.yml` on `main` with our kernel, or when `base.yml` is run by hand with `lab-disk` | Seals the TEST image with the lab keys, publishes the lab disk and the `rouge-lab` package. |
 | [dev.yml](../.github/workflows/dev.yml) | Called by `base.yml` once per architecture: on `main` with our kernel (x86_64 after the lab job), or on a work branch whose head commit names `[dev]` | The TEST/dev image `rouge-dev` and its installer disks (D189). On `main` it pushes `rouge-dev:SHA-ARCH`; anywhere else it rehearses against a registry on the runner. On aarch64 it also starts the installer disk to a login (`os/tests/dev-start.py`). `base.yml`'s job `dev tag` then moves `latest` and replaces the Release. |
 | [kernel.yml](../.github/workflows/kernel.yml) | By hand only; a push that changes the kernel already builds it in `base.yml` | Builds our kernel alone, with its wall time and peak disk recorded. |
-| [repro.yml](../.github/workflows/repro.yml) | Pushes to `main` that change its own files; by hand | Builds our elements twice from scratch and compares them, then compares two sealings. |
+| [repro.yml](../.github/workflows/repro.yml) | Once a day on `main`; by hand | The reproducibility check: builds again every element whose present key has no verdict yet, in five jobs, and compares each with what `main`'s last green run ships ([docs/ci.md](docs/ci.md)). |
 | [layers-series.yml](../.github/workflows/layers-series.yml) | By hand only | The finished measurement of [29](../specs/29-image-layers.md) section 13.5 (`layer-series.py`). |
 
 `kit.yml` belongs to the app framework, not to the OS. `reference/fedora-bootc/` is the earlier Fedora image, kept as a comparison baseline only ([its README](../reference/fedora-bootc/README.md)).
@@ -144,7 +143,7 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 - **Images:** `rouge`, `rouge-test`, `rouge-nvidia`, and `rouge-lab` for the lab's package. Exception: their `os-release` variant IDs are `base`, `test` and `nvidia`.
 - **Graphics test tools** go by several names: `os/graphics-test/`, `files/test-graphics/`, `include/graphics-test-sources.yml`, `test/gfx-client.bst`, `rouge-test-graphics`.
 - **Plugins:** `os/plugins/` holds our local plugins; `os/elements/plugins/` holds the junctions to upstream plugin packages.
-- **Tools:** scripts without an extension; Python helpers with `.py`, sometimes beside a script of the same name (`own-cache`, `own-cache.py`). `repro-compare` is Python without the extension.
+- **Tools:** scripts without an extension; Python helpers with `.py`, sometimes beside a script of the same name (`own-cache`, `own-cache.py`). `build-again` is Python without the extension.
 - **Test files:** suites are `<name>.py`. Names mix hyphens (`accounts-guest.py`) and underscores (`integrity_groups.py`, `test_harness.py`).
 - **Test IDs:** a letter, or two, and a number. The same letter means different things in different suites: see the next section.
 
@@ -190,7 +189,6 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 | `dev-start.py` | `dev.yml` | `dev start` (aarch64) | D189, T214 | none: the arm64 installer disk starts to a login with a clean `bootc status`, on the name and digest pushed |
 | `layer-series.py` | `layers-series.yml` | by hand | [29](../specs/29-image-layers.md) 13.5 | a measurement, no pass or fail |
 | (shell in the workflow) | `base.yml` | lint job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 | none: `bootc container lint`, no test files or Nvidia files in `rouge`, Nvidia's licence, crash-log settings, enable links, the font preferences and caches in every image, the desktop entries' MIME cache and visible entries' programs in every image (`os/tools/desktop-entries-check`, T564, T694), the kinds no app opens by a click in every image (`os/tools/not-opened-kinds`, T576) |
-| `repro-compare` | `repro.yml` | `compare` | [08](../specs/08-base-build.md) 11, [21](../specs/21-boot-integrity.md) 6.4 | none: a comparison report |
 
 Helpers in `os/tests/`: `integrity_groups.py` (which group runs which test, and the merge of their results), `verity-repro.py` (pushed into the VM for `V1`), `oci-registry.py` and `make-variant.py` (for `updates.py`). The lab tools `sleep-soak.sh` and `graphics-test.sh` test the real machine and are not run in CI.
 
