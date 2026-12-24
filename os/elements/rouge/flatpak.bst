@@ -17,12 +17,15 @@
 #
 # Adapted from freedesktop-sdk elements/components/flatpak.bst at tag
 # freedesktop-sdk-26.08.6 (MIT License, Copyright the Freedesktop-SDK
-# Developers): the same source, dependencies and options (the system
-# helper and its polkit rules included), built as a manual element with the
-# commands of BuildStream's meson element and freedesktop-sdk's
-# project-wide meson options, so that our project declares no new plugin.
-# Changes: the patches, applied before configuring. At each freedesktop-sdk
-# update, compare with its element and carry the patch to the new version.
+# Developers): the same source, dependencies and options, built as a manual
+# element with the commands of BuildStream's meson element and
+# freedesktop-sdk's project-wide meson options, so that our project declares
+# no new plugin. Changes: the patches, applied before configuring; and no
+# system helper (with its bus name, unit, polkit files and user), so polkit
+# is no dependency: nothing is installed for the whole machine
+# (os/docs/apps.md; os/tools/flatpak-ceiling-lint no-helper checks each
+# image). At each freedesktop-sdk update, compare with its element and carry
+# the patch to the new version.
 kind: manual
 
 build-depends:
@@ -49,7 +52,6 @@ depends:
 - freedesktop-sdk.bst:components/libseccomp.bst
 - freedesktop-sdk.bst:components/libxml2.bst
 - freedesktop-sdk.bst:components/ostree.bst
-- freedesktop-sdk.bst:components/polkit.bst
 - freedesktop-sdk.bst:components/systemd-libs.bst
 - freedesktop-sdk.bst:components/xdg-dbus-proxy.bst
 - freedesktop-sdk.bst:components/xorg-lib-xau.bst
@@ -83,7 +85,7 @@ variables:
     -Ddefault_library=shared
     -Db_lto=true
     -Db_lto_threads=${LTOJOBS}
-  # freedesktop-sdk's options for its flatpak element.
+  # freedesktop-sdk's options for its flatpak element, and the last one ours.
   meson-local: >-
     -Dgtkdoc=disabled
     -Dsystem_bubblewrap=bwrap
@@ -92,6 +94,7 @@ variables:
     -Dselinux_module=disabled
     -Dtests=false
     -Dsystem_dbus_proxy=xdg-dbus-proxy
+    -Dsystem_helper=disabled
 
 config:
   configure-commands:

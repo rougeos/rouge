@@ -6,6 +6,7 @@
     os/tools/flatpak-ceiling-lint folders ROOT
     os/tools/flatpak-ceiling-lint reserved FILE
     os/tools/flatpak-ceiling-lint services FOLDER
+    os/tools/flatpak-ceiling-lint no-helper ROOT
     os/tools/flatpak-ceiling-lint self-test
 
 Reads the ceiling as our Flatpak reads it (the same header, kinds and line
@@ -36,7 +37,13 @@ reads it (patch 0007, reserved_ids_match), and with our own namespace in it.
 "services FOLDER" checks the image's D-Bus session services: each file is
 named after the name it declares. Our Flatpak goes by the files' names to
 know which names the image answers (patch 0007, ceiling_image_answers).
+
+"no-helper ROOT" checks that an image unpacked at ROOT has nothing of
+Flatpak's system helper, which installs for the whole machine: not its
+program, unit, bus name, polkit actions or rule, nor its user
+(os/elements/rouge/flatpak.bst leaves it out).
 """
+import glob
 import os
 import re
 import stat
@@ -247,6 +254,37 @@ def services(folder):
     return 1 if bad else 0
 
 
+def no_helper(root):
+    """Flatpak's system helper is not in the image. Returns the exit status."""
+    mark = re.compile(rb"flatpak-system-helper|org\.freedesktop\.Flatpak")
+    user = re.compile(rb"^(?:[ug]!?\s+)?flatpak[:\s]", re.M)
+    bad = [f"/{p}" for p in ("usr/libexec/flatpak-system-helper",) if os.path.lexists(os.path.join(root, p))]
+    for top, needed in (("usr/lib/systemd/system", True), ("etc/systemd/system", False),
+                        ("usr/share/dbus-1/system-services", True), ("usr/share/dbus-1/system.d", True), ("etc/dbus-1/system.d", False),
+                        ("usr/share/polkit-1/actions", True), ("usr/share/polkit-1/rules.d", False), ("etc/polkit-1/rules.d", False)):
+        seen = 0
+        for folder, _, files in os.walk(os.path.join(root, top)):
+            for name in files:
+                p, seen = os.path.join(folder, name), seen + 1
+                text = b""
+                if os.path.isfile(p):
+                    with open(p, "rb") as f:
+                        text = f.read()
+                if mark.search(name.encode() + b"\n" + text):
+                    bad.append(f"/{os.path.relpath(p, root)}")
+        if needed and not seen:
+            bad.append(f"/{top} has no file: not the folder that was meant")
+    for pattern in ("usr/lib/sysusers.d/*", "etc/sysusers.d/*", "usr/lib/passwd", "etc/passwd", "usr/lib/group", "etc/group"):
+        for p in sorted(glob.glob(os.path.join(root, pattern))):
+            with open(p, "rb") as f:
+                if user.search(f.read()):
+                    bad.append(f"/{os.path.relpath(p, root)} has a user or a group called flatpak")
+    for b in bad:
+        print(f"Flatpak's system helper: {b}", file=sys.stderr)
+    print(f"Flatpak's system helper: {'refused' if bad else 'not in the image'}")
+    return 1 if bad else 0
+
+
 def self_test():
     good = (HEADER + "\n# a comment\nshared network\nsocket wayland\nportal org.freedesktop.portal.FileChooser\n").encode()
     opened = good + b"talk OPEN-ANY\n"
@@ -326,6 +364,28 @@ def self_test():
             got = services(folder)
         bad += got != want
         print(f"self-test: {'ok  ' if got == want else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
+    share, unit = "usr/share/dbus-1/", "usr/lib/systemd/system/one.service"
+    image = {unit: "[Service]\n", share + "system-services/org.example.One.service": "", share + "system.d/org.example.One.conf": "",
+             "usr/share/polkit-1/actions/org.example.policy": "", "usr/lib/sysusers.d/one.conf": "u one 850\n", "etc/passwd": "one:x:850:\n"}
+    for name, files, want in (
+            ("the helper: none", {}, 0), ("the helper: another folder", None, 1),
+            ("the helper: its program", {"usr/libexec/flatpak-system-helper": ""}, 1),
+            ("the helper: its unit", {"usr/lib/systemd/system/flatpak-system-helper.service": ""}, 1),
+            ("the helper: started by another unit", {unit: "[Service]\nExecStart=/usr/libexec/flatpak-system-helper\n"}, 1),
+            ("the helper: its name", {share + "system-services/org.freedesktop.Flatpak.SystemHelper.service": ""}, 1),
+            ("the helper: who may own its name", {share + "system.d/other.conf": '<allow own="org.freedesktop.Flatpak.SystemHelper"/>'}, 1),
+            ("the helper: its actions", {"usr/share/polkit-1/actions/org.freedesktop.Flatpak.policy": ""}, 1),
+            ("the helper: a rule for them", {"etc/polkit-1/rules.d/one.rules": 'action.id == "org.freedesktop.Flatpak.app-install"'}, 1),
+            ("the helper: its user", {"usr/lib/sysusers.d/flatpak.conf": 'u flatpak - "Flatpak system helper" -\n'}, 1),
+            ("the helper: its user, made", {"etc/passwd": "one:x:850:\nflatpak:x:970:\n"}, 1)):
+        with tempfile.TemporaryDirectory() as root:
+            for file, text in ({} if files is None else {**image, **files}).items():
+                os.makedirs(os.path.dirname(os.path.join(root, file)), exist_ok=True)
+                with open(os.path.join(root, file), "w") as f:
+                    f.write(text)
+            got = no_helper(root)
+        bad += got != want
+        print(f"self-test: {'ok  ' if got == want else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
     return 1 if bad else 0
 
 
@@ -336,6 +396,8 @@ def main(argv):
         return folders(argv[2].rstrip("/"))
     if len(argv) == 3 and argv[1] == "services":
         return services(argv[2])
+    if len(argv) == 3 and argv[1] == "no-helper":
+        return no_helper(argv[2])
     if len(argv) == 3 and argv[1] == "reserved":
         with open(argv[2], "rb") as f:
             return reserved(f.read())

@@ -94,13 +94,21 @@ A Flatpak's files are in `~/apps/<id>/` (T756; `FLATPAK_APP_DATA_DIR=~/apps/{id}
 - **An app that its maker renamed.** At the first start under the new id, Flatpak moves the old folder to the new name, `app.toml` included, and leaves a link at the old one. It does so only if the new folder does not exist yet. So the store must not write `app.toml` in the new folder before that start: the app would begin with no data of its own.
 - **A test account from before this change** starts its Flatpaks afresh. Their old files stay in `~/apps/<id>/data/` under `data/`, `config/`, `cache/` and `.local/`, and may be deleted by hand. Nothing moves them. Files' database does not move.
 
+## Nothing is installed for the whole machine
+
+A Flatpak is installed in a person's account (`~/config/flatpak`) and nowhere else. Flatpak's system helper, which installs for the whole machine, is not in the image: not its program, its unit, its bus name, its polkit actions and rule, nor its user. `os/elements/rouge/flatpak.bst` leaves it out, and `os/tools/flatpak-ceiling-lint no-helper` checks each image.
+
+- **`flatpak install <app>`** goes to the account.
+- **With `--system`** it ends in an error, for an administrator too: "No remote refs found", or "Permission denied" for a file. Test `F2` of `os/tests/accounts.py` checks it.
+- **`/var/lib/flatpak`** holds the image's overrides, which our Flatpak applies to every account's apps (D108). It is in memory, and new at every start.
+
 ## The ids kept for the image's own apps
 
 An app installed as a Flatpak may not take an id of ours (T527, D227; the task is open, and its review is not finished). The list is `/usr/share/rouge/flatpak/reserved-ids` (`os/files/flatpak/reserved-ids`), in every image: one name a line, today `com.rougeos`, which stands for itself and every name under it. Our Flatpak holds to it (`os/patches/flatpak/0007`).
 
 - **Where they come from.** An app, a platform or an extension under such an id is started only from the Flatpak installation the image carries, `/usr/share/rouge/flatpak/core`. That path is compiled in: no variable and no file in `/etc/flatpak/installations.d` moves it. The image has no such installation yet (T515), so today nothing under `com.rougeos` runs as a Flatpak.
 - **With what.** The app's platform, and the extensions of both, are looked for in that installation alone. `--app-path`, `--app-fd`, `--usr-path`, `--usr-fd` and the portal's forms of them are refused, an empty `/app` included.
-- **Installing.** Nothing under such an id is installed or updated anywhere else. It is refused as soon as the id is known, whether it comes from a source, a `.flatpakref`, a bundle, an image or a call to Flatpak's system helper: before a source is added, and before it is downloaded.
+- **Installing.** Nothing under such an id is installed or updated anywhere else. It is refused as soon as the id is known, whether it comes from a source, a `.flatpakref`, a bundle or an image: before a source is added, and before it is downloaded.
 - **A new name.** A source can say that an app has a new name, and Flatpak then installs that one in its place and moves the data to it. It does neither for an id of ours, and downloads nothing: `~/apps/<id>/` stays with the image's app. Nor does an exported desktop file say that its app was renamed from one of ours (`X-Flatpak-RenamedFrom`). A former id that is not a valid name is refused.
 - **What the person reads.** "com.rougeos.Notes is part of the system, and this is another copy of it, which was not started." A step at sign-in that removes the other copy is T515's, and is not built yet.
 - **If the list cannot be read,** every id counts as kept, so that only the image's apps start. It is read as strictly as the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md), "The files"), and a list with no name in it is a fault. `os/tools/flatpak-ceiling-lint reserved` checks it in each image.

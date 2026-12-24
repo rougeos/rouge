@@ -295,6 +295,15 @@ def install(user):
     rc, res["deploy"] = sh(f"ls -d {home}/config/flatpak/app/{APP}/*/stable/active/files "
                            f"{home}/config/flatpak/runtime/{RUNTIME}/*/1/active/files; "
                            f"du -sb {home}/config/flatpak | cut -f1; ls -A {home}/config/cache")
+    # For the whole machine: Flatpak's helper for that is not in the image, so
+    # no one answers to its name, and a person's own Flatpak may not write there.
+    call = ("gdbus call --system --timeout 20 --dest org.freedesktop.Flatpak.SystemHelper --object-path /org/freedesktop/Flatpak/SystemHelper "
+            "--method org.freedesktop.DBus.Peer.Ping 2>&1")
+    res["helper"] = {"root": sh(call), "person": as_user(user, call)}
+    res["bundle"] = sh(f"flatpak build-bundle {WORK}/repo-dir/repo {WORK}/whole.flatpak {APP} stable && chmod a+r {WORK}/whole.flatpak")[0]
+    res["whole_machine"] = [as_user(user, f"timeout 60 flatpak {c} 2>&1") for c in (
+        f"remote-add --system --gpg-import={WORK}/repo-dir/key.gpg rouge-test file://{WORK}/repo-dir/repo",
+        f"install --system -y --noninteractive {WORK}/whole.flatpak", f"install --system -y --noninteractive rouge-test {APP}")]
     rc, out = sh("find /var/lib/flatpak -mindepth 1 -printf '%p %y %l\\n'")
     res["system_installation"] = sorted(l.strip() for l in out.splitlines())
     res["var_tmp_flatpak_cache"] = glob.glob("/var/tmp/flatpak-cache-*")
@@ -1098,15 +1107,8 @@ def kept(user):
                 f"GPGKey={sh(f'base64 -w0 {WORK}/repo-dir/key.gpg')[1]}\n")
     os.chmod(f"{WORK}/kept.flatpakref", 0o644)
     res["install"]["ref_file"] = as_user(user, f"flatpak install --user -y --noninteractive {WORK}/kept.flatpakref 2>&1")
-    # The system's helper, called for the machine's installation by itself.
-    former = {"kept": KEPT_OLD, "no_name": f"org.rouge.Test/../{KEPT_OLD}"}
-
-    def helper(ref, *names):
-        return sh("gdbus call --system --timeout 60 --dest org.freedesktop.Flatpak.SystemHelper --object-path /org/freedesktop/Flatpak/SystemHelper "
-                  "--method org.freedesktop.Flatpak.SystemHelper.Deploy \"b''\" 0 "
-                  f"app/{ref}/{arch}/stable rouge-test '@as []' \"@as {list(names)}\" '' 2>&1")
-    res["helper"] = {"app": helper(KEPT), **{k: helper(RENAMED, v) for k, v in former.items()}}
     # An app that says it was called so, by the library.
+    former = {"kept": KEPT_OLD, "no_name": f"org.rouge.Test/../{KEPT_OLD}"}
     with open(f"{WORK}/kept-former.py", "w") as f:
         f.write(KEPT_FORMER)
     os.chmod(f"{WORK}/kept-former.py", 0o644)

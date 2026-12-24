@@ -1700,7 +1700,7 @@ def judge_kept(ke):
     account, plain = ("account",) * 4, ("image", "image", "none", "none")
     installs = ke.get("install") or {}
     unread = ke.get("unreadable") or {}
-    follow, former, helper = ke.get("follow") or {}, ke.get("former") or {}, ke.get("helper") or {}
+    follow, former = ke.get("follow") or {}, ke.get("former") or {}
     place, no_name = "cannot be installed in the place of com.rougeos.test.KeptOld", "'org.rouge.Test/../com.rougeos.test.KeptOld' is not a valid name"
     return {
         "the image's list": re.fullmatch(r"root 644\nrouge-reserved-ids 1\n+com\.rougeos", ke.get("list", "")) is not None,
@@ -1726,8 +1726,6 @@ def judge_kept(ke):
             and follow["other_list"] == {"rc": 0, "kept": False, "followed": True}) if len(follow) == 6 else follow,
         "a former name that is no name is refused": (
             no_name in former.get("no_name", "") and ke.get("no_name") == {"written": True, "rc": 0, "kept": True, "followed": False}),
-        "nor by the system's helper": len(helper) == 3 and all(
-            rc != 0 and text in out for (rc, out), text in zip(helper.values(), (kept + " cannot be installed: " + stranger, place, no_name))),
         "the image's starts beside an account's copy, which does not": (
             (ke.get("image_install") or [1])[0] == 0 and no(other_copy, "both", "account") and who("both", "image") == plain),
         "a branch that the image does not have is named": (
@@ -1976,6 +1974,10 @@ def part_fp():
                       or re.fullmatch(r"/var/lib/flatpak/overrides/([A-Za-z0-9._-]+) l /usr/share/rouge/flatpak/overrides/\1", l)
                       for l in sys_have)
               and i.get("var_tmp_flatpak_cache") == [])
+    # Refused each time, and not by the time limit (124).
+    whole, calls = i.get("whole_machine") or [], i.get("helper") or {}
+    whole_ok = (i.get("bundle") == 0 and len(whole) == 3 and all(rc not in (0, 124) and "rror: " in out for rc, out in whole)
+                and len(calls) == 2 and all(rc != 0 and "ServiceUnknown" in out for rc, out in calls.values()))
     lks = r.get("leaks", {})
     leak_ok = lk == [] and lks.get("inside_count", 0) > 0 and lks.get("inside_outside_home") == []
     o_inst = (o.get("installation") or [1, ""])[1]
@@ -1989,13 +1991,15 @@ def part_fp():
            "outside the folder, nothing new or changed in /etc, /var, /tmp, /run or /home (the user's runtime "
            "directory, which is memory, and the system's own logs and state excepted; a directory in which an entry "
            "was only made and removed is listed, not judged), the system installation "
-           "holds only links to the image's overrides and no /var/tmp/flatpak-cache-*; every path written since "
+           "holds only links to the image's overrides and no /var/tmp/flatpak-cache-*; nothing is installed for the "
+           "whole machine (nobody answers to the name of Flatpak's system helper, and a source, a bundle and an app "
+           "given to it by the user end in an error); every path written since "
            "the marker (install, runs, data) is inside the user's folder; the second user's own installation (in "
            "their own folder) holds and lists nothing, their remotes do not include the first user's, and they "
            "cannot read the first user's folder",
-           inst_ok and root_ok and sys_ok and leak_ok and other_ok,
-           f"install {inst_ok}, root {root_ok}, system installation {sys_ok}, nothing outside {leak_ok}, "
-           f"other user {other_ok}\nwritten outside the folder: {lk}\n"
+           inst_ok and root_ok and sys_ok and whole_ok and leak_ok and other_ok,
+           f"install {inst_ok}, root {root_ok}, system installation {sys_ok}, not for the whole machine {whole_ok}, "
+           f"nothing outside {leak_ok}, other user {other_ok}\nwritten outside the folder: {lk}\n"
            f"written inside the folder since the marker: {lks.get('inside_count')} paths, under {lks.get('inside_tops')}\n"
            f"searched outside: {lks.get('roots')}\n"
            f"directories only touched (an entry made and removed; recorded, not judged): "
@@ -2215,7 +2219,7 @@ def part_fp():
            "in an account, and leave nothing there. Three that came in under another list do not start: by the command, by Flatpak's library, by the "
            "Flatpak portal (asked by a copy that was running), or with a grant file; none is updated; and an app of "
            "another name starts as before. An app that a source names as the new name of one of them is not installed "
-           "in its place nor downloaded, and one that was gets none of its data; a former name that is no name is refused; the system's helper refuses the same. With a stand-in for the image's installation at its path, the image's app "
+           "in its place nor downloaded, and one that was gets none of its data; a former name that is no name is refused. With a stand-in for the image's installation at its path, the image's app "
            "starts while an account's copy beside it is refused as another copy of it, and one of a branch that the image "
            "does not have is named with its branch; it takes its platform and the "
            "extensions of both from there and none of the account's, by markers in the files of each; another folder "

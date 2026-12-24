@@ -12,8 +12,8 @@ and from nowhere else:
   empty /app;
 - it is put in no other installation. That is asked as soon as the ref is
   known, before a source is added or anything is downloaded, whether it
-  comes from a source, a .flatpakref, a bundle, an image or a call to the
-  system helper; and again where it is put in place;
+  comes from a source, a .flatpakref, a bundle or an image; and again where
+  it is put in place;
 - no other app follows one of them as its new name: it is not installed in
   its place, a start moves no data from it, and no desktop file exported
   says that it was renamed from one. A former id that is no valid name is
@@ -1091,20 +1091,3 @@ index 98ed559..ad4dcbd 100644
        metadata_label = flatpak_image_source_get_metadata (image_source);
        if (metadata_label == NULL)
          return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA,
-diff --git a/system-helper/flatpak-system-helper.c b/system-helper/flatpak-system-helper.c
-index 1d29c92..e1d4a5a 100644
---- a/system-helper/flatpak-system-helper.c
-+++ b/system-helper/flatpak-system-helper.c
-@@ -396,6 +396,12 @@ handle_deploy (FlatpakSystemHelper   *object,
-       return G_DBUS_METHOD_INVOCATION_HANDLED;
-     }
- 
-+  if (!flatpak_dir_check_may_deploy (system, ref, arg_previous_ids, &error))
-+    {
-+      g_dbus_method_invocation_return_gerror (invocation, error);
-+      return G_DBUS_METHOD_INVOCATION_HANDLED;
-+    }
-+
-   if (!flatpak_is_valid_remote_name (arg_origin, -1, &error))
-     {
-       g_dbus_method_invocation_return_gerror (invocation, error);
