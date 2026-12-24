@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 
 use crate::{NodeId, ROOT};
 use crate::record::{ReadRecords, Reader, Record};
-use crate::styles::{Drawing, StyleTable};
+use crate::styles::{ClassList, Drawing, StyleTable};
 use crate::system_menu::SystemMenu;
 
 /// The kinds of node. A `Raw` node is a bare run of text inside a `Text` (what React calls a
@@ -102,9 +102,10 @@ impl Kind {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Op {
     /// Create a detached node.
-    Create { id: NodeId, kind: Kind, props: Map<String, Value> },
-    /// Change props; a `null` value removes the prop.
-    Patch { id: NodeId, changes: Map<String, Value> },
+    Create { id: NodeId, kind: Kind, props: Map<String, Value>, classes: Option<Arc<ClassList>> },
+    /// Change props; a `null` value removes the prop. `classes` is there when they change: the new
+    /// ones, or none.
+    Patch { id: NodeId, changes: Map<String, Value>, classes: Option<Option<Arc<ClassList>>> },
     /// Set a raw text node's text.
     Text { id: NodeId, text: String },
     /// Set a text input's value, unless the user has edited it since the edit numbered `ack`.
@@ -428,13 +429,13 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "c" => {
                 let kind = a.get(2).and_then(Value::as_str).unwrap_or("");
                 let mut props = obj_at(a, 3);
-                styles.expand(&mut props)?;
-                Op::Create { id: id_at(a, 1)?, kind: Kind::parse(kind).ok_or_else(|| format!("bad kind {kind:?}"))?, props }
+                let classes = styles.expand(&mut props)?.flatten();
+                Op::Create { id: id_at(a, 1)?, kind: Kind::parse(kind).ok_or_else(|| format!("bad kind {kind:?}"))?, props, classes }
             }
             "u" => {
                 let mut changes = obj_at(a, 2);
-                styles.expand(&mut changes)?;
-                Op::Patch { id: id_at(a, 1)?, changes }
+                let classes = styles.expand(&mut changes)?;
+                Op::Patch { id: id_at(a, 1)?, changes, classes }
             }
             "t" => Op::Text { id: id_at(a, 1)?, text: str_at(a, 2) },
             "v" => Op::Value { id: id_at(a, 1)?, value: str_at(a, 2), ack: u64_at(a, 3) },
@@ -474,12 +475,20 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
 /// not written.
 pub fn encode_batch(b: &Batch) -> String {
     use serde_json::json;
+    let inline = |props: &Map<String, Value>, classes: Option<Value>| {
+        let mut props = props.clone();
+        props.extend(classes.map(|tw| ("tw".to_string(), tw)));
+        props
+    };
+    let sent = |list: &Arc<ClassList>| Value::clone(&list.sent);
     let ops: Vec<Value> = b
         .ops
         .iter()
         .map(|op| match op {
-            Op::Create { id, kind, props } => json!(["c", id, kind.name(), props]),
-            Op::Patch { id, changes } => json!(["u", id, changes]),
+            Op::Create { id, kind, props, classes } => json!(["c", id, kind.name(), inline(props, classes.as_ref().map(sent))]),
+            Op::Patch { id, changes, classes } => {
+                json!(["u", id, inline(changes, classes.as_ref().map(|c| c.as_ref().map(sent).unwrap_or_default()))])
+            }
             Op::Text { id, text } => json!(["t", id, text]),
             Op::Value { id, value, ack } => json!(["v", id, value, ack]),
             Op::Insert { parent, child, before } => json!(["a", parent, child, before]),

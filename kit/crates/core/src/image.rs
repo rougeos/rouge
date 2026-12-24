@@ -569,7 +569,7 @@ mod tests {
         let id = a.id;
         let element: Image = serde_json::from_value(serde_json::json!({"source": {"pixels": id}})).unwrap();
         let ops = [
-            Op::Create { id: 1, kind: crate::protocol::Kind::Image, props: serde_json::from_value(serde_json::json!({"image": {"source": {"pixels": id}}})).unwrap() },
+            Op::Create { id: 1, kind: crate::protocol::Kind::Image, props: serde_json::from_value(serde_json::json!({"image": {"source": {"pixels": id}}})).unwrap(), classes: None },
             Op::Records { id: 2, start: 0, delete: 0, drawings: vec![], records: vec![serde_json::json!({"k": 1, "p": {"pixels": id}, "n": {"pixels": "no"}}).into(), serde_json::json!({"k": 2, "p": null}).into()] },
             Op::Text { id: 3, text: "none".into() },
         ];

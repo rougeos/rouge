@@ -25,9 +25,9 @@ fn decodes_every_op() {
     assert_eq!(b.seq, 12);
     assert!(b.notify);
     assert_eq!(b.ops.len(), 11);
-    assert!(matches!(&b.ops[0], Op::Create { id: 7, kind: Kind::View, props } if props["id"] == "a"));
+    assert!(matches!(&b.ops[0], Op::Create { id: 7, kind: Kind::View, props, .. } if props["id"] == "a"));
     assert!(matches!(&b.ops[1], Op::Create { id: 8, kind: Kind::Raw, .. }));
-    assert!(matches!(&b.ops[2], Op::Patch { id: 7, changes } if changes["role"].is_null()));
+    assert!(matches!(&b.ops[2], Op::Patch { id: 7, changes, .. } if changes["role"].is_null()));
     assert_eq!(b.ops[3], Op::Text { id: 8, text: "there".into() });
     assert_eq!(b.ops[4], Op::Value { id: 9, value: "abc".into(), ack: 3 });
     assert_eq!(b.ops[5], Op::Insert { parent: 0, child: 7, before: 0 });
@@ -44,7 +44,7 @@ fn round_trips_through_the_encoder() {
         notify: false,
         animate: true,
         ops: vec![
-            Op::Create { id: 1, kind: Kind::Input, props: json!({"placeholder": "x"}).as_object().unwrap().clone() },
+            Op::Create { id: 1, kind: Kind::Input, props: json!({"placeholder": "x"}).as_object().unwrap().clone(), classes: None },
             Op::Value { id: 1, value: "é✓".into(), ack: 0 },
             Op::Insert { parent: 0, child: 1, before: 0 },
             Op::ScrollTo { id: 1, x: 0.0, y: 4.0 },
