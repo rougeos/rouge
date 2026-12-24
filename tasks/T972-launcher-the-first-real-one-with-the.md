@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T07:20Z
+updated: 2026-12-24T07:46Z
 ---
 
 ## Goal
@@ -170,3 +170,17 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
   - The store reads them while nothing shown waits, two at a time, each once, and stops at 16 MB. 19 unit tests pass; each of 13 rules taken away makes one fail.
   - The base's picture helper cannot run on a hosted runner: user namespaces are refused there (gh-51533687913). The launcher's check has a stand-in in its place. The real one's processor time becomes a row of the lab script's table.
   - Two hosted jobs run now: the launcher's check with five faults put in, and the lab script with a search for the cause of the late single times.
+- 2026-12-24T07:23Z What reading all icons ahead costs, with the base's own picture helper: one run on the test PC (24 processors, idle), by the OS coordinator.
+  - 40 apps: 0.28 s of one processor for PNGs, 0.45 s for SVGs. The limit set for this was 2 s.
+  - 500 apps: 4.4 s, over 2.0 s by the clock.
+  - Not measured on the laptop, whose processor is slower.
+- 2026-12-24T07:35Z The launcher's check of its icons, on a hosted runner (gh-51534890473, arm64): it passes, four times of four, with 60 apps and a stand-in for the picture helper that takes 100 ms.
+  - At rest each icon is read once, the shown page's first, two at a time; then nothing runs.
+  - The first picture of a letter's results has every icon, for 22 results that no page had shown.
+  - A new app has only its own icon read. While the panel is open nothing is read for what it does not show.
+  - With the reading ahead taken out it fails: none of the 22 has its icon. Three other faults are seen too.
+  - The run ended as failed because one fault of mine was not put in (its text is there twice). That one runs again now, with a sixth.
+- 2026-12-24T07:46Z A gap in the launcher's check, found by the fault that was put in a second time (gh-51537257908): it did not see icons being read for apps that are not shown while the panel is open.
+  - The cause: the panel was opened before that reading had begun, so there was nothing to stop. The product's own code was right.
+  - Repaired (9a3d36e5f): the panel is opened twice, before the reading and in the middle of it. It runs now with three faults.
+  - The lab script's own trial passes whole (gh-51534908206). The search for the late single times did not run in that job, by a mistake in my script; it runs again in two jobs.

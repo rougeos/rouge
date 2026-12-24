@@ -5,7 +5,7 @@ status: in-progress
 owner: t1276-lock-signin
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T07:21Z
+updated: 2026-12-24T07:41Z
 ---
 
 ## Goal
@@ -37,3 +37,14 @@ The answer to the sign-out is still read when it comes, for a failure is said th
   - Five questions for the owner are at the end of the page. Nothing was built or run.
 - 2026-12-24T07:18Z Reported to kit-coordinator: the page at 4fc530f54. Four points wait for os-coordinator's answer.
 - 2026-12-24T07:21Z The design page stands: kit/t1276-lock-page, 4fc530f54. The compositor holds the lock and takes the password; a program of its own draws the screens; signing in is a session of its own. Read by the coordinator; both outside readers have it now. After them the owner's five questions, then the steps.
+- 2026-12-24T07:21Z The base's side of the page is agreed, all points. Its tasks: T1305, T1306, T1307 and T1308.
+- 2026-12-24T07:22Z os-coordinator agreed to the last four points; the page has them, at dd79a8f4d. Their tasks: T1305, T1306 (after the trial, step 0), T1307, T1308.
+  - Waiting for the coordinator: the outside readings, the owner's questions, and whether to write the trial.
+- 2026-12-24T07:25Z The coordinator accepted the page's shape. Two things to do: every compositor starts locked, with no note (section 4 is rewritten), and step 0, the trial of getting ready behind another session, as one file run by hand.
+- 2026-12-24T07:32Z Both outside readings of the design page are in. Both keep its shape.
+  - Taken: every start of the compositor is locked, no saved note; a full table of states and events; a late answer opens nothing; the sign-in screen stays until the desktop was really shown; plainer forms when something fails.
+  - Seven points go to the OS coordinator, first among them who may ask for a password check.
+- 2026-12-24T07:33Z Both outside readings came back with the coordinator's decisions on them. Order: the file of step 0 first, then the page.
+- 2026-12-24T07:37Z Settled with the OS coordinator: a small program of ours starts the compositor and hands it the connection for password checks, so no other program can ask; one count for signing in and unlocking; waits run on the clock since start-up; a terminal for each session. The page takes these in after the trial's file is written.
+- 2026-12-24T07:38Z Step 0's file runs on a hosted runner, on a virtual card and on the runner's own. First finding: the second compositor is ready in about 0.14 s, but its terminal comes to the front when it starts, before it is ready. Looking for who switches.
+- 2026-12-24T07:41Z Step 0, the main finding, on two cards of a hosted runner with the image's own version of the seat library (0.9.3): our compositor does NOT get ready behind another session today. At its start it asks the card to test its first setting, the card refuses because the session is not in front (permission denied), and it ends. With the older library (0.8.0) it brought its own terminal to the front at the start, which hid this.

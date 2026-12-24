@@ -1,11 +1,11 @@
 ---
 id: T949
 title: Windows — Report when a chooser first appears and how it gains focus
-status: in-progress
+status: done
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T07:11Z
+updated: 2026-12-24T07:44Z
 parent: T664
 ---
 
@@ -109,3 +109,8 @@ Two dialogs may live beside a Files browser. The browser can paint first. A call
   - A Linux run of the same question window follows, as its size in the test app is now the one it has.
 - 2026-12-24T07:06Z The check on macOS repaired and in the next tree (7ecf14c7d). It looked for the question by a size that the window never had. Read in the trial 51530000443: three rounds of all eight lines pass, and with the half second taken out of the framework the two lines on it fail and the last one still runs.
 - 2026-12-24T07:11Z The Linux run of the changed test app is green too: may-confirm 21 of 21, twice (gh-51532716307, arm64). The repair is in the next tree (7ecf14c7d). Not tried: macOS 27.
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in 390e3c941 and 93cf98fbf: a dialog confirms nothing by a press that was meant for something else; kit run 51534947132 and desktop run 51534951840, read job by job, macOS among them.

@@ -1,11 +1,11 @@
 ---
 id: T1262
 title: Desktop: the brightness keys move the light and show the overlay
-status: in-progress
+status: done
 owner: t1262-brightness-keys
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T06:33Z
+updated: 2026-12-24T07:44Z
 ---
 
 ## Goal
@@ -20,11 +20,11 @@ The owner, 2026-12-24, on T601: "we'll have a setting to disable automatic brigh
 
 ## Done when
 
-- [ ] Each of the four keys moves its light by one of 16 steps through the service, held keys included, and the overlay shows the level that the service answers.
-- [ ] On a computer without that light, or without the service, a key shows nothing and nothing waits.
-- [ ] A change that automatic brightness makes shows no overlay.
-- [ ] Checked against the real service with an invented light, on both processors, with T1137's switch read and set in the same check.
-- [ ] Pictures of both overlays, light and dark wallpaper, looked at by the coordinator.
+- [x] Each of the four keys moves its light by one of 16 steps through the service, held keys included, and the overlay shows the level that the service answers.
+- [x] On a computer without that light, or without the service, a key shows nothing and nothing waits.
+- [x] A change that automatic brightness makes shows no overlay.
+- [x] Checked against the real service with an invented light, on both processors, with T1137's switch read and set in the same check.
+- [x] Pictures of both overlays, light and dark wallpaper, looked at by the coordinator.
 
 ## Log
 
@@ -38,3 +38,13 @@ The owner, 2026-12-24, on T601: "we'll have a setting to disable automatic brigh
   - No full kit run was started.
 - 2026-12-24T06:33Z Accepted at 6880727c5 and merged into the next tree (222f51d93), without the trial's box commits. Read by the coordinator: the code, the checks and four of the pictures. 28 checks of the menu bar pass on both processors, and the real power service was tried on both.
   - What the keys do while the screen is locked is settled with the lock screen (T1276): there is none yet. No further work here; the task closes with the landing.
+- 2026-12-24T07:44Z checked: Each of the four keys moves its light by one of 16 steps through the service, held keys included, and the overlay shows the level that the service answers.
+- 2026-12-24T07:44Z checked: On a computer without that light, or without the service, a key shows nothing and nothing waits.
+- 2026-12-24T07:44Z checked: A change that automatic brightness makes shows no overlay.
+- 2026-12-24T07:44Z checked: Checked against the real service with an invented light, on both processors, with T1137's switch read and set in the same check.
+- 2026-12-24T07:44Z checked: Pictures of both overlays, light and dark wallpaper, looked at by the coordinator.
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in 057e8c85b; kit run 51534947132 and desktop run 51534951840, read job by job. Real keys on the laptop are on its list; a keyboard light that goes out by itself was not tried.

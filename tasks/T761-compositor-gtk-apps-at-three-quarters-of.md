@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T07:03Z
+updated: 2026-12-24T07:44Z
 blocked: The look at an image that has T1188 and this part. The base needs install lines for rouge-gtk-style and its unit, and the portal's pin moved: both are with the base system's coordinator (T1296's thread of messages). Nothing is being built here meanwhile.
 preview: page GTK apps at our size
 ---
@@ -211,3 +211,4 @@ Lean: 1
   - a list of our three names gives our Thai and Korean in GTK 4, GTK 3 and Qt, but Firefox takes it as an unknown name and loses Inter
   - Qt takes no font from the portal: KCalc is the same picture under all three names
 - 2026-12-24T07:03Z blocked: The look at an image that has T1188 and this part. The base needs install lines for rouge-gtk-style and its unit, and the portal's pin moved: both are with the base system's coordinator (T1296's thread of messages). Nothing is being built here meanwhile.
+- 2026-12-24T07:44Z The writer of the two files and its unit are on main in 58691c981, D243 with them; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the look at an image, then one word turns it on.

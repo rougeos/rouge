@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T07:13Z
+updated: 2026-12-24T07:44Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -143,3 +143,18 @@ Lean: 1
   - Each gets a check that fails today. Step 1 goes into the tree after the next one.
 - 2026-12-24T07:13Z Step 1's eleven repairs: written and compiled; ten other steps of the compositor's check pass with them. Of windows_return the case of a window that is hidden and shown again failed, by the probe, which did not say the title again; repaired (a2a369556) and running again.
   - Step 2, meanwhile: its tests, its behaviour part (window-names), what an app writes, and the renderer's change as a proposed patch are written on kit/t426-names, with step 1's repairs merged in (fe58105ea). Its first build is under way; nothing of it has run yet.
+- 2026-12-24T07:27Z Step 2 compiled and ran for the first time, against the renderer with the proposed patch (gh-51533703256): the part window-names 18 PASS, the package's node tests 6 PASS. The job as a whole failed: the interface list has 294 fields where the code has 295, and the unit tests stopped there, so the core's tree tests have not run yet.
+  - Two of the 18 could have passed without the window having been moved at all; they judge the move now (7e1dad968), and the run is under way again.
+  - Not shown yet: that each of these checks fails without what it is for.
+  - Step 1's repairs (a2a369556): 324 unit tests and 141 checks of windows_return pass. Faults 14 to 26 are each caught; 1 to 13 are running, and so is the new check on the sources from before the repairs.
+- 2026-12-24T07:32Z Step 1's repairs: of the 26 faults put in, 24 are caught by a named check and 2 were caught by nothing (gh-51534306605, gh-51534322738).
+  - A window with a name over 128 bytes that the session does not hold (repair 1): the check did not try a second window by that name.
+  - An open window's place that goes for want of room (repair 3), where the session says which are open: with one window open its place is back at the next write, and nothing showed. The places' own unit test did catch it.
+  - Both have a case with a real client now (14bdbabf0), which is running with those two faults. The repairs themselves are unchanged.
+  - The new check on the sources from before the repairs stopped early: it fails there for repair 2, and had reached no other. A run that goes on past each such place is under way.
+- 2026-12-24T07:43Z Step 1's repairs: all 26 faults are caught by a named check now, after two cases more (gh-51534306605, gh-51534322738, gh-51536777979).
+  - The new check on the sources from before the repairs (gh-51537472633): all 65 of its judging places were reached there, and 24 fail; two of those only because the probe had gone. Repairs 1 to 10 each have at least one that fails there.
+  - Repair 11, the file, had only plain tests, which do not compile against the old sources. Two cases with the real compositor are written for it (565edd7a4), not run yet.
+  - The desktop workflow runs on a7b25bf87.
+  - Step 2: the second run is green (gh-51536048634): window-names 18 PASS, 638 unit tests, 6 node tests, against the renderer with the proposed patch. Its faults are running.
+- 2026-12-24T07:44Z The accepted page is on main in 734413ee0.
