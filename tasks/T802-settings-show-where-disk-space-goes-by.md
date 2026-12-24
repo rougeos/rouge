@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:34Z
+updated: 2026-12-24T02:16Z
 blocked: Waiting for the owner’s review of iteration 2.
 waiting: the owner
 parent: T498
@@ -102,3 +102,4 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - Only administrators see individual account totals. Everyone else sees a combined total for other users.
   - The existing Storage with account totals sample is the administrator view. Storage shows the combined amount. Neither presentation opens another account.
 - 2026-12-24T00:34Z The trial in T1129 shows why both the group total and each administrator row need to distinguish a complete number, a lower bound and a missing reading. Do not present a partial zero as a complete zero. Keep the current design round unchanged until feedback.
+- 2026-12-24T02:16Z T1082 is considering a separate private Home for each app. Its contents can include user documents and app settings. If adopted, measure it once within the app’s account storage and include it in retained data. Do not infer a document count from directory names.

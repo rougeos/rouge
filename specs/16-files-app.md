@@ -44,7 +44,18 @@ T659 starts with attaching a picture. Check the dialog above the caller with Fil
 
 **Open in [Q529](open-questions.md) (T1082).** An app can save in its own sandbox without ever asking Files. OS reproduced the hosted trial (T935) on the arm64 test image in T1071. In gedit 51.1’s own dialog, saving to the default Home appeared successful. After two normal exits and a forced stop, only the names remained in Recent. A document saved under `user/Documents` through the same dialog survived.
 
-Should Files offer a way to recover these documents after the app closes, or should saving to a temporary home fail visibly? Preserving private files would also affect how Settings reports storage and what removing the app can erase (T771).
+KWrite and LibreOffice also lost documents saved in their temporary Home on normal exit. OS tried two alternatives with a stand-in for the sandbox launcher on the arm64 image. Neither gave an app more access to the person’s Home.
+
+| Trial | Documents in gedit, KWrite and LibreOffice | App compatibility |
+| --- | --- | --- |
+| Keep a private Home on disk | All three documents survived. | All six apps started. GIMP retained its settings. |
+| Refuse writes at the top of the temporary Home | All three apps reported the failed save and kept the text open. | GIMP could not start. |
+
+After a brief first launch, the private Home held 313 KB of GIMP settings. The other five apps left only empty folders once test documents were excluded. These figures measure file contents. Directory overhead and growth over time remain unknown.
+
+The LibreOffice test used a launch workaround (T1138). With gedit, removing the app and retaining its data kept the document through reinstall. Erasing the data deleted it.
+
+The choice remains open. A persistent private Home can contain both documents and files the app intended to discard. Files cannot label every file reliably. In that design, Files would warn that erasing app data can delete documents and let people inspect and copy files out first (T771). Settings would count the folder once in the app’s storage, including when the data remains after removal (T802).
 
 Kit handles routing and the parent window (T340, T625, T664). OS wires the service into the image (T341). In Files (T659), measure time to the first usable listing, memory and cancellation while another window is busy. If the caller cancels before the dialog appears, suppress the window. Ignore a late confirmation for a request that has ended.
 

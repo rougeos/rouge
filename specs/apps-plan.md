@@ -20,7 +20,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
 
 1. **Files first, including Quick Look (T118, T117).** Opening a folder and opening a new window should feel instant. The owner put Quick Look ahead of the standalone Preview app on 2026-12-23.
    - **First in Files now, Open and Save for other apps (T659).** T1069 connects the public Kit requests to the Files chooser. Enable the desktop route only with a working responder.
-   - Protect documents saved through an app’s own dialog (T1082). In the hosted trial (T935) and on the arm64 test image (T1071), gedit lost documents saved to its temporary Home even on normal exit. On the image, saving under `user/Documents` kept the document. OS is measuring storage and app compatibility while the choice is open.
+   - Protect documents saved through an app’s own dialog (T1082). On the arm64 image, gedit, KWrite and LibreOffice lost documents saved to a temporary Home even on normal exit. OS tried a private Home on disk in T1071. If the owner chooses it, include those files in storage totals (T802) and let people inspect and copy them out before erasing app data (T771).
    - In T1091 rebuild Files and check the other existing app bundles against the framework interface Kit now requires at launch (T427).
    - T704 measured a 26% increase in the time to the first frame of Files on the image. In T1093 compare the two sets of 40 launches, locate the delay and check which launch changes the measurement covers.
 2. **Build the first read-only Files window in `apps/files/`.** Kit landed the root workspace and [generator](../kit/docs/making-an-app.md) in T244. Review the existing design with the owner before visual verification.

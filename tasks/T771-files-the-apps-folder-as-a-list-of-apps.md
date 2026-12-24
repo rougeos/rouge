@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:52Z
+updated: 2026-12-24T02:16Z
 blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
@@ -117,3 +117,4 @@ What the base brings, and points for the design (from the OS coordinator):
   - Scoped Files types passed. Drew installed and retained examples in light and dark at 980 × 600 and 680 × 360. The message fits on two lines. Sent for Apps review. The registered preview and owner wait are unchanged.
 - 2026-12-23T23:51Z The reviewed Show App Data warning is now in local signed preview revision e6e927e4f5f63b480f147d677c7ca9403b6d0ead on b86304bbc. Verified the signature, exact three-file patch and both unchanged Kit overlays. No workflow, window or push. Owner review remains pending.
 - 2026-12-23T23:52Z blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.
+- 2026-12-24T02:16Z T1071 confirmed that removing gedit with the trial private Home retained kept the document for reinstall. Erasing its data erased the saved document too. If the owner chooses persistence in T1082, include documents in the warning and offer inspection and copy out before confirming erasure. No change to the current preview.
