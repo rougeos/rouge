@@ -273,9 +273,10 @@ not only one its windows have; 2 for an app of the image; 4 for one that a list 
    where our sessions put them, and Flatpak's own place), then the system's Flatpak apps
    (`$FLATPAK_SYSTEM_DIR`, else `/var/lib/flatpak`).
 
-- **Flatpak's folders are looked for by the helper itself.** A program of the session has them in
-  `XDG_DATA_DIRS`, but the compositor starts the shell's pieces without that variable, and the menu
-  bar is one.
+- **Flatpak's folders need no variable.** A program of the session has them in `XDG_DATA_DIRS`, but the
+  compositor starts the shell's pieces without that variable, and the menu bar is one.
+- **What is listed can be started:** the rule for these folders is one file,
+  `../crates/core/src/app_folders.rs`, compiled into the helper and into what starts an app.
 - **An id the image names keeps the image's name.** Any process of the person can write an entry in
   the person's folder, and by the specification's order that one would come first.
 - **An entry** is an app's (`Type=Application`) and has a name. Its id is its file's name, with a
