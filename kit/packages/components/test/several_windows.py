@@ -549,7 +549,7 @@ def dialog(work, side):
 
 def material(work, side):
     at = f"several.{side.name}.material"
-    s = Several(work, side, "material", ids="a,b")
+    s = Several(work, side, "material", ids="a,b", env={"SEVERAL_LAYOUT": "unified"})
 
     def told(id):
         m = s.a.inspect.call("window", surface=id).get("material") or {}

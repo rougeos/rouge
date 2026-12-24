@@ -14,6 +14,7 @@
 // launch, a quit asked, and `closing`.
 //
 // SEVERAL_IDS are the windows of a visible start (none by default: the first `set` opens the first).
+// SEVERAL_LAYOUT=unified: each frame is the material of its window.
 import { appendFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { useContext, useEffect, useLayoutEffect, useState, type FC } from "react";
@@ -29,6 +30,7 @@ import { tiwi } from "@rouge-kit/style";
 
 const OUT = process.env.SEVERAL_OUT ?? "";
 const SOCK = process.env.SEVERAL_SOCK ?? "";
+const LAYOUT = process.env.SEVERAL_LAYOUT === "unified" ? "unified" : "divided";
 const START = (process.env.SEVERAL_IDS ?? "").split(",").filter(Boolean);
 /** Each its own, so that one window's cannot pass for another's (several_windows.py has them too). */
 const SIZES: Record<string, WindowSize> = { a: { width: 420, height: 300 }, b: { width: 520, height: 360 }, c: { width: 460, height: 330 } };
@@ -109,7 +111,7 @@ const One: FC<OneProps> = props => {
     <Window id={id} title={title} initialSize={SIZES[id]} minSize={MINIMUMS[id]}
       onClose={() => { note({ event: "window-closed", id }); onClose(); }}
       onResizeEnd={(size) => note({ event: "resized", id, size: [size.width, size.height] })}>
-      <WindowFrame title={title} isAppWindow testID={`frame-${id}`}>
+      <WindowFrame title={title} isAppWindow layout={LAYOUT} testID={`frame-${id}`}>
         <Content id={id} />
       </WindowFrame>
     </Window>
