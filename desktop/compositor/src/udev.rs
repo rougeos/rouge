@@ -64,7 +64,7 @@ use smithay::{
     output::Mode,
     reexports::{
         calloop::{
-            LoopHandle, RegistrationToken,
+            EventLoop, LoopHandle, RegistrationToken,
             timer::{TimeoutAction, Timer},
         },
         drm::control::{Device as _, ModeTypeFlags, ResourceHandles, connector, crtc},
@@ -509,9 +509,46 @@ fn card_with_screen(cards: &[PathBuf]) -> Option<PathBuf> {
         .cloned()
 }
 
+/// How long a start waits for a card where the seat has none. A driver takes
+/// its time from taking the firmware's card away to bringing its own, and
+/// three starts that end at once leave the unit failed.
+const CARD_COMES: Duration = Duration::from_secs(10);
+
+/// The seat's cards, waited for where there is none (none still when the
+/// time is up). None: we were ordered to end while we waited.
+fn wait_for_cards(seat: &str) -> Result<Option<Vec<PathBuf>>, String> {
+    let look = || all_gpus(seat).unwrap_or_default();
+    let cards = look();
+    if !cards.is_empty() {
+        return Ok(Some(cards));
+    }
+    // A loop of its own, the compositor's not running yet: udev's word, and
+    // the signals, which are blocked and would wait unread otherwise.
+    let mut wait: EventLoop<'static, bool> = EventLoop::try_new().map_err(|e| e.to_string())?;
+    crate::session::on_signals(&wait.handle(), true, |ordered, sig| *ordered |= sig != libc::SIGHUP).map_err(|e| format!("signals: {e}"))?;
+    let watch = UdevBackend::new(seat).map_err(|e| format!("udev: {e}"))?;
+    wait.handle().insert_source(watch, |_, _, _| {}).map_err(|e| format!("udev events: {e}"))?;
+    tracing::info!("no graphics card yet: waiting {CARD_COMES:?} at most for one");
+    let until = Instant::now() + CARD_COMES;
+    let mut ordered = false;
+    loop {
+        // Looked at with the watch there, so that none comes unseen.
+        let cards = look();
+        let left = until.saturating_duration_since(Instant::now());
+        if ordered {
+            return Ok(None);
+        }
+        if !cards.is_empty() || left.is_zero() {
+            return Ok(Some(cards));
+        }
+        wait.dispatch(left, &mut ordered).map_err(|e| format!("waiting for a card: {e}"))?;
+    }
+}
+
 /// Take the seat from logind, open the screen's card and pick its first
-/// connected connector at its preferred mode.
-pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, crate::Failure> {
+/// connected connector at its preferred mode. None: we were ordered to end
+/// while we waited for a card.
+pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<UdevOpen>, crate::Failure> {
     let (mut session, session_notifier) = LibSeatSession::new().map_err(|e| crate::Failure {
         code: crate::EXIT_NO_SEAT,
         msg: format!("cannot take the seat from logind through libseat: {e}"),
@@ -520,7 +557,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
     let path = match device {
         Some(p) => p.to_path_buf(),
         None => {
-            let cards = all_gpus(&seat).unwrap_or_default();
+            let Some(cards) = wait_for_cards(&seat)? else { return Ok(None) };
             card_with_screen(&cards)
                 .or_else(|| primary_gpu(&seat).ok().flatten())
                 .or_else(|| cards.first().cloned())
@@ -618,7 +655,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
         tracing::info!(renderer = %renderer_desc, "another session is in front: the renderer is made; the screen is set up and the input devices are opened when ours comes to the front");
     }
 
-    Ok(UdevOpen {
+    Ok(Some(UdevOpen {
         session,
         session_notifier,
         drm,
@@ -632,7 +669,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
         mode: Mode::from(drm_mode),
         connector_name,
         panel,
-    })
+    }))
 }
 
 impl UdevOpen {
@@ -1363,10 +1400,6 @@ mod tests {
         t + Duration::from_millis(ms)
     }
 
-    /// T443: a frame in flight when the pause comes is dropped with it, so
-    /// that after the return nothing waits for its completion, and the
-    /// first frame after the return is reported once, when it has been on
-    /// the screen.
     /// Only the removal of the card we opened ends us.
     #[test]
     fn only_our_own_card_going_takes_it_away() {
@@ -1379,6 +1412,10 @@ mod tests {
         assert!(!takes_away(&UdevEvent::Changed { device_id: ours }, ours));
     }
 
+    /// T443: a frame in flight when the pause comes is dropped with it, so
+    /// that after the return nothing waits for its completion, and the
+    /// first frame after the return is reported once, when it has been on
+    /// the screen.
     #[test]
     fn a_frame_in_flight_is_dropped_with_the_pause() {
         let t = Instant::now();

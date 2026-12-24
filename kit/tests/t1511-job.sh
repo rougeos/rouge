@@ -20,9 +20,21 @@ build() { # build NAME: the compositor from the sources as they are now
 }
 cp "$udev" "$out/../udev.rs.new"
 build new
-git fetch -q --depth 20 origin kit/t1511-card-gone
-git -C "$top" show "$BASE:desktop/compositor/src/udev.rs" >"$udev" || say "NO OLD udev.rs"
-build old
+cargo build -q --locked --profile checked --bins --examples >"$out/examples.log" 2>&1 || say "EXAMPLES FAILED"
+cargo test -q --locked --profile checked --bins >"$out/test.log" 2>&1; say "unit tests, exit $?"
+grep -E 'test result|panicked|FAILED' "$out/test.log" | tee -a "$out/verdict.txt"
+rustup component add clippy >/dev/null 2>&1
+cargo clippy --locked --release --all-targets -- -D warnings >"$out/clippy.log" 2>&1; say "clippy, exit $?"
+python3 -I test/headless-check.py --renderer pixman --only run,session_ready --target target/checked >"$out/headless.log" 2>&1; say "headless steps run,session_ready, exit $?"
+tail -1 "$out/headless.log" | tee -a "$out/verdict.txt"
+# The faults: no wait; a wait that does not hear the order to end.
+sed -i 's/const CARD_COMES: Duration = Duration::from_secs(10);/const CARD_COMES: Duration = Duration::ZERO;/' "$udev"
+git diff --quiet "$udev" && say "THE FAULT nowait DID NOT GO IN"
+build nowait
+cp "$out/../udev.rs.new" "$udev"
+sed -i '/crate::session::on_signals(&wait.handle()/d' "$udev"
+git diff --quiet "$udev" && say "THE FAULT deaf DID NOT GO IN"
+build deaf
 cp "$out/../udev.rs.new" "$udev"
 cd "$top"
 
@@ -38,12 +50,12 @@ echo 1 | sudo tee "$d/enabled" >/dev/null; sleep 2
 card() { comm -13 <(echo "$before" | sort) <(ls /dev/dri/card* | sort) | head -1; }
 say "kernel $(uname -r), virtual card $(card)"
 t=$top/desktop/compositor/test/handover/handover-trial.py
-for bin in old new; do
+for bin in new nowait deaf; do
   say "the trial with the $bin compositor"
   sudo install -Dm755 "$out/../bin-$bin" /usr/libexec/rouge-compositor
   sudo timeout 280 python3 -I "$t" --gone "$d" --card "$(card)" >"$out/trial-$bin.txt" 2>&1; say "exit $?"
   cat "$out/trial-$bin.txt"
-  grep -E '^The card goes|it ended|IT DID NOT END|started again|PAUSED|is paused|FAILED|rounds failed' "$out/trial-$bin.txt" >>"$out/verdict.txt"
+  grep -E '^The card goes|^A start|it ended|IT DID NOT|started again|PAUSED|is paused|FAILED|rounds failed|NOT TRIED|NOT READY|READY [0-9]|order to end' "$out/trial-$bin.txt" >>"$out/verdict.txt"
 done
 
 sudo dmesg | grep -iE 'vkms|drm|BUG|WARNING|Oops' | tail -20 >"$out/dmesg.txt"
