@@ -39,7 +39,11 @@ use smithay::{
     },
     input::pointer::{CursorImageStatus, CursorImageSurfaceData},
     output::Output,
-    reexports::calloop::timer::{TimeoutAction, Timer},
+    reexports::calloop::{
+        Interest, Mode, PostAction,
+        generic::Generic,
+        timer::{TimeoutAction, Timer},
+    },
     utils::{Buffer as BufferCoords, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
     wayland::shell::wlr_layer::Layer,
     wayland::compositor::{SurfaceAttributes, SurfaceData, with_states},
@@ -2221,6 +2225,14 @@ pub struct FrameLog {
     /// Frames whose draw failed on one element and that were drawn again at
     /// once without it (`draw_sparing`, T588).
     pub spared: u64,
+    /// Pictures shown whose pass had waited for what the clients draw in answer to the refresh
+    /// before, and those of them that came a refresh too late (pace.rs, T1390).
+    pub waited: u64,
+    pub late: u64,
+    /// Wake-ups for a pass that waited.
+    pub pace_wakes: u64,
+    /// The last passes that drew, the card's work included: [ms since start, µs].
+    pub whole: VecDeque<[f64; 2]>,
 }
 
 impl FrameLog {
@@ -2348,12 +2360,13 @@ impl Comp {
         if self.render_failures <= 3 || self.render_failures.is_power_of_two() {
             tracing::error!("frame not drawn ({} in a row): {why}", self.render_failures);
         }
+        self.pace.drew_nothing();
         self.dirty = true;
         let delay = (self.frame_duration() * (1u32 << self.render_failures.min(6))).min(Duration::from_secs(1));
         if !self.render_after(delay) {
             tracing::error!("cannot schedule a retry: the next event draws");
         }
-        self.after_pass();
+        self.after_pass(false);
     }
 
     pub fn has_window(&self) -> bool {
@@ -2387,12 +2400,88 @@ impl Comp {
         self.popups_shown();
     }
 
-    /// A pass begins, before anything of it is composed: now the clients may
-    /// draw their next frame, while we draw this one. So no client waits for
-    /// our drawing, and none is told by its callback how long that took (a
-    /// blur behind another's window). A client that commits without damage
-    /// cannot make us spin by it: passes that draw nothing are at most one a
-    /// refresh (`render`).
+    /// A pass is asked for: whether it draws now. Else it is asked for again when it is to
+    /// (pace.rs). The first in a refresh tells the clients that they may draw, drawn now or not.
+    pub fn pass_draws(&mut self) -> bool {
+        // Before all else: what asks for another frame meanwhile (a glide's step, the painter's
+        // new set, taken up as the pieces shown change) is not undone (T867).
+        self.dirty = false;
+        let turn = self.pace.turn(Instant::now(), self.frame_duration());
+        if turn.tell {
+            self.before_frame();
+        }
+        let Some(at) = turn.wait_until else { return true };
+        if !self.pace_timer {
+            // Its own timer: one for a later time (`render_after`) does not stand in its way.
+            self.pace_timer = self
+                .handle
+                .insert_source(Timer::from_deadline(at), |_, _, state| {
+                    state.pace_timer = false;
+                    state.frames.pace_wakes += 1;
+                    if state.dirty {
+                        state.render();
+                    }
+                    TimeoutAction::Drop
+                })
+                .is_ok();
+        }
+        // (Without a timer it draws at once.)
+        if self.pace_timer {
+            self.dirty = true;
+        }
+        !self.pace_timer
+    }
+
+    /// How long the pass that began at `began` took, the card's work included: known as the card
+    /// signals its fence, or now without one.
+    pub fn pass_took(&mut self, began: Instant, fence: Option<std::os::fd::OwnedFd>) {
+        let is_told = fence.is_some_and(|fd| {
+            let done = Generic::new(fd, Interest::READ, Mode::OneShot);
+            let added = self.handle.insert_source(done, move |_, _, state| {
+                state.pass_done(began);
+                Ok(PostAction::Remove)
+            });
+            added.is_ok()
+        });
+        if !is_told {
+            self.pass_done(began);
+        }
+    }
+
+    fn pass_done(&mut self, began: Instant) {
+        let took = began.elapsed();
+        self.pace.took(Instant::now(), took);
+        if self.frames.whole.len() == 64 {
+            self.frames.whole.pop_front();
+        }
+        let at = self.ms_since_start();
+        self.frames.whole.push_back([at, took.as_micros() as f64]);
+    }
+
+    /// A picture came to the screen at `at`, by the screen's own clock or not: the next pass, or,
+    /// with nothing to draw yet, the clients are told that they may.
+    pub fn refreshed(&mut self, at: Instant, is_by_clock: bool) {
+        let frame = self.frame_duration();
+        if self.pace.shown(at, is_by_clock, frame) && self.pace.late.is_power_of_two() {
+            tracing::info!(
+                "a picture came a refresh late for having waited for the clients: passes draw at once for a while ({} of {} since start)",
+                self.pace.late,
+                self.pace.waited
+            );
+        }
+        (self.frames.waited, self.frames.late) = (self.pace.waited, self.pace.late);
+        if self.dirty {
+            self.render();
+        } else if self.pace.tells(Instant::now(), frame) {
+            self.before_frame();
+        }
+    }
+
+    /// Before anything of a pass is composed, and at the refresh where the pass waits (pace.rs):
+    /// now the clients may draw their next frame, while we draw this one. So no client waits for
+    /// our drawing, and none is told by its callback how long that took (a blur behind another's
+    /// window). A client that commits without damage cannot make us spin by it: passes that draw
+    /// nothing are at most one a refresh (`render`).
     pub fn before_frame(&mut self) {
         self.pass_began = self.clock.now();
         // (Its step before the callbacks: the app draws it in that frame.)
@@ -2402,6 +2491,9 @@ impl Comp {
 
     /// After a frame, drawn or with nothing to draw.
     pub fn after_frame(&mut self, drawn: bool) {
+        if !drawn {
+            self.pace.drew_nothing();
+        }
         self.glide_next(drawn);
         self.render_failures = 0;
         self.keep_awake_look();
@@ -2413,13 +2505,14 @@ impl Comp {
         if self.leaving.runs() || self.lock.moves() {
             self.schedule_redraw();
         }
-        self.after_pass();
+        self.after_pass(drawn);
     }
 
     /// A surface that this pass uncovered was not among those shown when the
     /// pass began: its callbacks go out a refresh after that, if no other
-    /// pass sends them before.
-    fn after_pass(&mut self) {
+    /// pass sends them before. (Not where the frame just queued sends them as it is shown:
+    /// pace.rs.)
+    fn after_pass(&mut self, drawn: bool) {
         let output = self.output.clone();
         let mut owed = false;
         let mut look = |surface: &WlSurface, states: &SurfaceData| {
@@ -2432,7 +2525,7 @@ impl Comp {
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut look);
         }
-        if owed {
+        if owed && !(drawn && self.pace.flip_tells()) {
             let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.pass_began.into());
             self.arm_overdue((self.start.elapsed() + self.frame_duration()).saturating_sub(ago));
         }

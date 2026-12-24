@@ -3185,25 +3185,79 @@ def callback_times(renderer, target, work):
 
 def late_pass(renderer, target, work):
     """T1390: an app that draws in answer to a refresh is on the screen at the
-    next one, also beside a window that moves. With the screen's refreshes of
-    its own (ROUGE_COMPOSITOR_TEST_FLIPS): a frame is shown at the refresh
-    after its pass, and said to be shown then."""
+    next one, also beside a window that moves: the compositor's pass waits for
+    it. With the screen's refreshes of its own (ROUGE_COMPOSITOR_TEST_FLIPS):
+    a frame is shown at the refresh after its pass, and said to be shown then.
+    A pass that is too late for having waited brings the early start back, and
+    at rest nothing is drawn or woken."""
     rt = os.path.join(work, renderer + "-late-pass")
     os.mkdir(rt, 0o700)
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-late-pass", {"ROUGE_COMPOSITOR_TEST_FLIPS": "1"})
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-late-pass",
+                                 {"ROUGE_COMPOSITOR_TEST_FLIPS": "1", "ROUGE_COMPOSITOR_TEST_INPUT": "1"})
     moving, a = None, None
+    frames = lambda: ask(ctl, {"cmd": "frames"})["frames"]
+    middle = lambda v: sorted(v)[len(v) // 2]
+
+    def paced(ms):
+        """The client answers each callback in 4 ms for `ms`: for each frame,
+        how long after its callback it was shown; and how long after the frame
+        before was shown it got that callback."""
+        got = json.loads(a(f"pace {ms} 4", 30))
+        return ([shown - told for told, shown in zip(got["told"][1:], got["shown"][1:])],
+                [told - shown for told, shown in zip(got["told"][1:], got["shown"])])
+
+    def missed(ms, before=None):
+        """While the client paces, or since `before`: pictures whose pass had
+        waited, and those of them that were too late."""
+        before = before or frames()
+        paced(ms)
+        now = frames()
+        return now["waited"] - before["waited"], now["late"] - before["late"]
+
+    def draw_for(ms):
+        ask(ctl, {"cmd": "test_draw_time", "ms": ms})
+
     try:
         moving = subprocess.Popen([os.path.join(target, "examples", "test-client"), "64", "64", "336699", "moving", "animate"],
                                   env=cenv, stdout=subprocess.DEVNULL)
         wait_for(lambda: any(w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]))
         a = Probe(target, cenv)
         a("toplevel 200 150 3355aa")
-        got = json.loads(a("pace 3000 4", 15))
-        after = sorted(shown - told for told, shown in zip(got["told"][1:], got["shown"][1:]))
-        half, late = after[len(after) // 2], sum(d > 25 for d in after)
+        after, told = paced(3000)
+        half, late = middle(after), sum(d > 25 for d in after)
         check(len(after) >= 60 and half < 25,
               f"{renderer}: beside a window that moves, an app that answers in 4 ms is on the screen at the next refresh: "
               f"{half:.1f} ms after its callback, the middle of {len(after)} frames, {late} later than a refresh and a half (T1390)")
+        check(middle(told) < 5, f"{renderer}: and hears of each refresh when it is one: {middle(told):.1f} ms after the last frame was shown (T1390)")
+        # A pass that is suddenly long, and every one after it.
+        before = frames()
+        draw_for(6)
+        waited, late = missed(500, before)
+        check(late == 1 and waited <= 3,
+              f"{renderer}: a pass suddenly 6 ms long is too late once, and the passes after it draw at once: "
+              f"{late} too late, {waited} that had waited (T1390)")
+        time.sleep(1.2)
+        waited, late = missed(1500)
+        check(waited >= 30 and late <= 2,
+              f"{renderer}: after a second they wait again, by what a pass now takes: {waited} that had waited, {late} too late (T1390)")
+        # A computer whose every pass takes most of a refresh: no waiting.
+        draw_for(14)
+        missed(500)
+        waited, late = missed(1000)
+        check(waited == 0 and late == 0,
+              f"{renderer}: where a pass takes 14 ms no pass waits: {waited} that had, {late} too late (T1390)")
+        draw_for(0)
+        moving.terminate()
+        moving.wait(5)
+        time.sleep(0.5)
+        keys = ("drawn", "empty", "pace_wakes", "overdue_wakes")
+        before = frames()
+        time.sleep(1.0)
+        now = frames()
+        rose = {k: now[k] - before[k] for k in keys if now[k] != before[k]}
+        check(before["pace_wakes"] > 0 and not rose,
+              f"{renderer}: at rest nothing is drawn or woken for a second: {rose or 'nothing'}, "
+              f"after {before['pace_wakes']} wake-ups of passes that waited (T1390)")
     finally:
         if moving:
             moving.terminate()
@@ -22608,7 +22662,7 @@ STEP_SECONDS = {
     "buffers_held": (8, 8),
     "sandboxed": (3, 3), "copied_types": (2, 2),
     "callback_times": (4, 4),
-    "late_pass": (5, 5),
+    "late_pass": (16, 16),
     # T764: 15.8 s with each renderer on the remote build machine (7 s of it
     # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
     "nobody_there": (17, 17),

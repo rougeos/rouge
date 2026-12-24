@@ -167,6 +167,13 @@ impl Backend {
         shrink.blur_pixman.freeze = freeze;
     }
 
+    /// The check's (headless): each pass takes `ms` longer from now on.
+    pub fn set_draw_time(&mut self, ms: u64) {
+        if let Backend::Headless(h) = self {
+            h.draw_time = Duration::from_millis(ms);
+        }
+    }
+
     /// The check's: every blur fails (blur.rs, `Cache::fail`).
     pub fn set_material_fail(&mut self, fail: bool) {
         let shrink = match self {
@@ -410,9 +417,10 @@ impl Comp {
             }
             return;
         }
-        self.dirty = false;
+        if !self.pass_draws() {
+            return;
+        }
         let t = Instant::now();
-        self.before_frame();
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
         let Backend::Headless(h) = &mut self.backend else { return };
@@ -464,6 +472,10 @@ impl Comp {
             self.frames.damaged_px += *px;
         }
         let result = result.map(|(d, st)| (d.is_some(), st));
+        // What a pass costs, where it has a refresh to make (pace.rs).
+        if flip.is_some() && matches!(result, Ok((true, _))) {
+            self.pass_took(t, None);
+        }
         let seq = h.seq;
         if let Some(why) = spared {
             self.frame_spared(&why);
@@ -526,9 +538,7 @@ impl Comp {
         fb.presented(time, Refresh::fixed(self.frame_duration()), seq, flags);
         self.launcher.on_screen(time.into());
         self.lock.on_screen();
-        if self.dirty {
-            self.render();
-        }
+        self.refreshed(at, true);
     }
 
     /// The check's timing (test input only, headless): `n` frames of the
