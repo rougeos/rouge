@@ -49,6 +49,9 @@ build() {
   t=$(( $(date +%s) - t ))
   if [ "$code" = 0 ]; then
     say "PASS macos.native-module: built in $((t / 60))m$((t % 60))s"
+    # What it was built from, written where it was built (dev/addon-inputs), so that a checkout can
+    # tell whether it is its own. Never for a patched renderer, which no stamp names.
+    [ ${#patches[@]} -gt 0 ] || "$kit/apps/canvas/dev/addon-inputs" stamp "$root" "$kit/target/release/libkit_node_host.d" "$addon"
   else
     grep -E '^error' -A 12 "$logs/macos.log" | head -80 || true
     say "FAIL macos.native-module: does not build (exit $code, after $((t / 60))m$((t % 60))s)"
@@ -87,6 +90,7 @@ check() {
 
 keep_files() {
   mkdir -p "$1"; cp "$addon" "$1/"
+  [ ! -f "$addon.inputs" ] || cp "$addon.inputs" "$1/"
   local f; cd "$root"
   for f in ${keep[@]+"${keep[@]}"}; do cp "$f" "$1/"; done
   (cd "$1" && shasum -a 256 ./*)
