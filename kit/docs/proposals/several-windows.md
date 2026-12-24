@@ -207,10 +207,18 @@ gh-51427645867).
 - **A second app instead** would cost a whole process with its JavaScript, about 135 MB for a part of
   the desktop ([several-surfaces.md](several-surfaces.md)).
 
-Two things this does not say:
+**Read again in an app, once it was built (M)**, on a hosted machine with no graphics card:
 
-- **What our own part adds**: the tree, React and the menus of each window. The checks of section 7
-  read it in an app.
+- A second and a third window take 1 and 3 MB more, with the tree, React and the menus of each, and are on
+  the screen 23 ms after they are asked for (gh-51480080273, the part `several-windows`).
+- The first window keeps its frames: 62 a second and 16.1 ms at worst, alone, beside a second at rest, and
+  with a second and a third in which a large square turns. The program's use of a processor goes from 5 to
+  10 and 15 percent (gh-51487179841, `tests/bench/several_windows.sh`).
+- 300 windows that come and go leave 1 kB each in the allocator, and no thread and no open file (the same
+  run).
+
+What this does not say:
+
 - **What a window costs on a graphics card.** The renderer makes a graphics device for each window
   unless one was made ahead (R), and the machine of the trial has no card to read that on. It is read
   on the test PC as soon as an app can show two windows, with what a second window does to the frames of

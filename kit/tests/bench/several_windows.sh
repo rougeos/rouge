@@ -9,6 +9,8 @@
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$kit"
+# As the script that starts an installed app has it (os/files/kit-launcher/kit-react).
+export MALLOC_ARENA_MAX=${MALLOC_ARENA_MAX:-2}
 build() { # FOLDER: the app and its declaration in it.
   (cd packages/components/test/perf && node "$kit/packages/cli/node/cli.mjs" build --entry severalWindowsCost.tsx --css ../app/app.css --out "$1/app.mjs")
   cat >"$1/package.json" <<'J'
@@ -25,7 +27,7 @@ if [ "${1:-}" = --pack ]; then
     --external:./build.mjs --log-level=warning --outfile="$work/several-windows/kit-react.mjs"
   cp "$module" "$work/several-windows/kit_node_host.node"
   git rev-parse HEAD >"$work/several-windows/commit"
-  printf '%s\n' '#!/bin/sh' 'cd "$(dirname "$0")" && KIT_ADDON=$PWD/kit_node_host.node exec node kit-react.mjs start --bundle app.mjs' >"$work/several-windows/run.sh"
+  printf '%s\n' '#!/bin/sh' 'cd "$(dirname "$0")" && MALLOC_ARENA_MAX=${MALLOC_ARENA_MAX:-2} KIT_ADDON=$PWD/kit_node_host.node exec node kit-react.mjs start --bundle app.mjs' >"$work/several-windows/run.sh"
   tar -cf "$out" -C "$work" several-windows
   ls -l "$out"
   exit
