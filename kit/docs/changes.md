@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A row far down a list says its true place to a screen reader** (T1121; [lists.md](lists.md), "A row's
+  place, for assistive technology"): "row 18 of 40", though only the rows near the view exist. Nothing to
+  change where a row of a `TemplateList` is one `row`, `option`, `treeitem`, `listitem` or `article`.
+  - Rows that are no items, such as headings between them, are left out of the count with `countedField`: the
+    name of a record field that is `true` for the rows that count. `Sidebar` does so by itself.
+  - On macOS VoiceOver's cursor walks a long list, table and sidebar to the last row and back, and a table's
+    header is no longer its first row.
+  - For that a `List` is an outline to macOS, as the system's own lists are. The inspect tree on a Mac says so:
+    `tree` and `treeitem`. A check there that looks for `listbox` or `option` in a list has to follow. A row
+    says its `aria-label` alone, as before. On Linux nothing changes.
 - **Note. On macOS, VoiceOver says the row that the arrow keys select in a list, a table and a sidebar** (T1084),
   and its press on a table's cell selects the row. Nothing to change in an app.
   - Give each row its name as before. A row's icon without a name of its own is not read on macOS.
