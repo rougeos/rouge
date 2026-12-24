@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), the blur of what is behind a layer that fades or moves (`backdrop-blur-behind-layers.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), the blur of what is behind a layer that fades or moves (`backdrop-blur-behind-layers.patch`; its note is below), one ring around a link that wraps (`text-rings-one-shape.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -1348,6 +1348,33 @@ that fades or moves", below, is its successor, written anew (T1123).
 - **In the pin** since 2026-12-21: 64c5dbfc (tag pin-2026-12-21b), on 51400f37. The tag
   pin-2026-12-21a points at the earlier tip, 51400f37, not at this commit (a tagging slip, left
   as pushed): do not use it.
+
+### Text: one ring around a range that wraps
+
+- **What**: `El::ring_one_shape()`, an opt-in setting on a text. With it, the ring of a link (hover,
+  press, keyboard focus) and of `El::span_ring` over a range that wraps is one outline around the
+  line boxes, not one ring a line. Where the boxes of two neighboring lines meet, the stretch of
+  edge they share is left out; outer corners keep their radius (less where the step is shorter)
+  and inner ones are square. Boxes that overlap are cut at the middle of the overlap, so that a
+  half-transparent ring is never painted twice. Two boxes that share no more than two ring widths
+  sideways, or have a gap between them, keep two rings. A box that joins no other is drawn as
+  before, and each range has its own outline. One pass over a text's decorations
+  (`one_shape_ring` in `runtime/paint/content/text/deco.rs`), drawn with the per-side ring widths
+  and per-corner radii the painter has; no new primitive. A `span_ring` range on such a text is
+  ringed by the links' own path, with no background span of the caller's, so that a ring drawn
+  by a caller (a preview's forced focus) has the boxes a focused link has: before, it was a
+  span's background box, a pixel or two lower and taller. About 150 lines there, and one flag
+  beside `no_drag_selection` in the text's storage and its comparisons.
+- **Why**: a link that wrapped had two rings that touched (T284; the owner: "would it be tricky to
+  merge the area when there's overlap so that it's just one big area?").
+- **Cost**: a text without the setting reads one flag. It is stored where the text's links already
+  allocate, so it adds nothing for them.
+- **Used by**: `kit-backend-rune` (`paragraph.rs`), for a paragraph with a ringed link.
+- **Limit**: rows of a text grid (`runtime/paint/grid.rs`) are not joined; kit draws no link there.
+- **Tests**: none in the renderer. In the framework: the canvas entry "Text: inline runs".
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer.
+- **Status**: proposed, not in the pin. Written against `pin-next-j` (`39db39f1`); applies to
+  `44833b14` too. Kit's call does not compile until a pin carries it.
 
 ### Scrolling: one path for every view, and when a lift glides
 

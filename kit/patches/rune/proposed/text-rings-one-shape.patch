@@ -77,7 +77,7 @@ index 5d372342..2c05d353 100644
          || a.isolates_slice() != b.isolates_slice()
      {
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs b/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs
-index 397a74b3..c1332bdb 100644
+index 397a74b3..6af76bb8 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs
 +++ b/crates/rune-runtime-paint/src/runtime/paint/content/text/deco.rs
 @@ -27,6 +27,126 @@ fn inline_image_rect(at: [f32; 2], glide: [f32; 2], drawn: [f32; 2], size: [f32;
@@ -207,24 +207,59 @@ index 397a74b3..c1332bdb 100644
  #[allow(clippy::too_many_arguments)]
  fn place_inline_image(
      images: &mut crate::pixels::ImageAtlas, paint: &mut paint_state::PaintState, instances: &mut Vec<Instance>,
-@@ -404,6 +524,23 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
+@@ -99,7 +219,7 @@ fn place_inline_image(
+ impl PaintContentTextDecoCoreExt for RuntimeCore {
+     #[inline]
+     fn deco_needs_sort(spec: &crate::el::TextSpec) -> bool {
+-        !spec.cold.rings.is_empty()
++        (!spec.cold.rings.is_empty() && !spec.cold.ring_one_shape)
+             || spec.cold.highlights.iter().any(|h| h.ring.is_some())
+             || spec.cold.pills.iter().any(|p| p.ring.is_some())
+             || spec.cold.span_boxes.iter().any(|b| b.style.border_ring().is_some())
+@@ -133,6 +253,23 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
+         let has_pills = !spec.cold.pills.is_empty();
+         let has_span_boxes = !spec.cold.span_boxes.is_empty();
+         let has_rings = !spec.cold.rings.is_empty();
++        // With `El::ring_one_shape`, an `El::span_ring` range is ringed by the links' own path, so
++        // that it has the very boxes a focused link has.
++        let one_shape = spec.cold.ring_one_shape;
++        let joined_fx;
++        let link_fx = if one_shape && has_rings {
++            let drawn_rings = n.elided.map(|e| e.rings(&spec.cold.rings));
++            let mut items = link_fx.0.clone();
++            for &(a, b, c, w) in drawn_rings.as_deref().unwrap_or(&spec.cold.rings) {
++                if !items.iter().any(|&(x, y, p, _, _)| x == a && y == b && p.ring.is_some()) {
++                    items.push((a, b, crate::text::LinkPaint::new().ring(c, w), 2.0, false));
++                }
++            }
++            joined_fx = links::LinkFx(items);
++            &joined_fx
++        } else {
++            link_fx
++        };
+         let needs_span_decos = !spec.spans.is_empty()
+             && !spec.spans.proof().is_paint_only()
+             && !flow.span_proof().is_some_and(crate::text::SpanProof::is_paint_only);
+@@ -175,8 +312,9 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
+                     let drawn_spans = n.elided.map(|e| e.spans(spans_here));
+                     let spans = drawn_spans.as_deref().unwrap_or(spans_here);
+                     let drawn_rings = n.elided.map(|e| e.rings(&spec.cold.rings));
++                    let span_rings = if one_shape { &[][..] } else { drawn_rings.as_deref().unwrap_or(&spec.cold.rings) };
+                     self.text.decorations_with_rings_in_lines(
+-                        layout, lines.clone(), spans, drawn_rings.as_deref().unwrap_or(&spec.cold.rings),
++                        layout, lines.clone(), spans, span_rings,
+                         spec.cold.span_radius, s, d_origin, &mut self.paint.deco_scratch,
+                     );
+                     if let Some(m) = meta.as_mut() {
+@@ -404,6 +542,14 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
                  }
              }
          }
-+        if spec.cold.ring_one_shape {
-+            // Each ringed range once: a link may be both focused and ringed by `El::span_ring`.
-+            let mut ringed: Vec<(u32, u32, Color, f32)> = link_fx.0.iter()
-+                .filter_map(|&(a, b, p, _, _)| p.ring.map(|(c, w)| (a, b, c, w * s)))
-+                .collect();
-+            let drawn_rings = n.elided.map(|e| e.rings(&spec.cold.rings));
-+            for &(a, b, c, w) in drawn_rings.as_deref().unwrap_or(&spec.cold.rings) {
-+                let ring = (a, b, c, w * s);
-+                if !ringed.contains(&ring) {
-+                    ringed.push(ring);
++        if one_shape {
++            for &(a, b, p, _, _) in &link_fx.0 {
++                if let Some((c, w)) = p.ring {
++                    one_shape_ring(&mut self.paint.deco_scratch, a..b, (c, w * s));
 +                }
-+            }
-+            for (a, b, c, w) in ringed {
-+                one_shape_ring(&mut self.paint.deco_scratch, a..b, (c, w));
 +            }
 +            if let Some(m) = meta.as_mut() { m.resize(self.paint.deco_scratch.len(), ("span_background", None)); }
 +        }
