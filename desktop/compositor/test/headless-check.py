@@ -3225,11 +3225,16 @@ def late_pass(renderer, target, work):
         return wait_for(lambda: (frames()["wait_us"] or 0) >= 8000, 15)
 
     try:
-        moving = subprocess.Popen([os.path.join(target, "examples", "test-client"), "64", "64", "336699", "moving", "animate"],
+        # (Larger than the client's window, which is placed over its middle.)
+        moving = subprocess.Popen([os.path.join(target, "examples", "test-client"), "600", "400", "336699", "moving", "animate"],
                                   env=cenv, stdout=subprocess.DEVNULL)
         wait_for(lambda: any(w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]))
         a = Probe(target, cenv)
         a("toplevel 200 150 3355aa")
+        drawn = frames()["drawn"]
+        time.sleep(0.5)
+        drawn = frames()["drawn"] - drawn
+        check(drawn >= 20, f"{renderer}: the other window moves, not covered: {drawn} frames in half a second (T1390)")
         check(passes_wait(), f"{renderer}: with the start's passes forgotten, a pass waits 8 ms or more after a refresh: {frames()['wait_us']} us (T1390)")
         after, told, unshown = paced(3000)
         f = frames()
