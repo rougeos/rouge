@@ -298,7 +298,8 @@ enum Request {
     /// What keeps count of an unused machine (idle.rs): `wakes`, how often
     /// its timer woke us; `asked`, the requests there are; `awake`, whether
     /// something keeps the screen on; `keepers`, the surfaces that ask and are
-    /// counted; `stops`, the apps the person stopped (awake.rs).
+    /// counted; `asks`, the objects that ask for an app through the portal;
+    /// `stops`, the apps the person stopped (awake.rs).
     TestIdle,
     /// Where apps are looked up from now on (awake.rs, `Places`), and the
     /// control group each program that connects is taken to be in.
@@ -1100,8 +1101,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestIdle => {
             let (wakes, asked, awake) = state.idle.report();
-            let (keepers, stops) = state.awake.report();
-            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "stops": stops})
+            let (keepers, asks, stops) = state.awake.report();
+            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "asks": asks, "stops": stops})
         }
         Request::TestUnits { entries, group } => {
             state.awake.places = crate::awake::Places { entries, group };
