@@ -37,6 +37,11 @@ OUTPUT_MARKS = ("CACHEDIR.TAG", ".rustc_info.json")
 IN_PROGRESS = ("rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG")
 TASK_IN_NAME = re.compile(r"(?<![a-z0-9])t(\d{2,5})(?!\d)", re.IGNORECASE)
 AREA_OF_PREFIX = (("kit/", "kit"), ("apps", "apps"), ("base/", "os"), ("os/", "os"), ("mac/", "mac"))
+RECENT_HOURS = 3
+# How deep links from one worktree into another are looked for, and what is not entered. A link
+# that is itself named so (a shared node_modules) is still seen.
+LINK_DEPTH = 4
+NOT_ENTERED = {"node_modules", "target", ".git"}
 ORDER = {"can go": 0, "ask": 1, "keep": 2}
 
 ENV = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
@@ -104,6 +109,7 @@ class Facts:
         self.kept = self.read(self.keep_file, [])
         self.unlanded = self.read(self.unlanded_commits, None)
         self.main_blobs = self.read(self.main_versions, set()) if self.unlanded else set()
+        self.links = self.read(self.links_between, {})
 
     def read(self, how, otherwise):
         try:
@@ -166,6 +172,33 @@ class Facts:
             path, _, reason = line.partition(" #")
             kept.append((os.path.normpath(os.path.join(self.main, path.strip())), reason.strip()))
         return kept
+
+    def links_between(self):
+        """{worktree: the other worktrees that hold a symbolic link into it}."""
+        roots = {r["path"] for r in self.rows}
+        deepest_first = sorted(roots, key=len, reverse=True)
+
+        def targets(folder, depth):
+            try:
+                with os.scandir(folder) as listing:
+                    entries = list(listing)
+            except FileNotFoundError:
+                return
+            for entry in entries:
+                if entry.is_symlink():
+                    yield os.path.realpath(entry.path)
+                elif (depth > 1 and entry.is_dir(follow_symlinks=False) and entry.name not in NOT_ENTERED
+                      and entry.path not in roots):
+                    yield from targets(entry.path, depth - 1)
+
+        found = {}
+        with concurrent.futures.ThreadPoolExecutor(8) as pool:
+            for source, into in pool.map(lambda root: (root, list(targets(root, LINK_DEPTH))), roots):
+                for target in into:
+                    hit = next((r for r in deepest_first if within(target, r)), None)
+                    if hit and hit != source:
+                        found.setdefault(hit, set()).add(source)
+        return found
 
     def unlanded_commits(self):
         """{commit: parents} of the worktrees' commits that no branch of origin holds."""
@@ -348,10 +381,17 @@ def judge(row, facts):
     except (Unreadable, OSError) as e:
         ask("unread", f"cannot be read: {e}")
 
-    verdict = max((r[0] for r in reasons), key=ORDER.get, default="can go")
     if len(used) == 1 and os.path.isdir(path):
         used.append(os.path.getmtime(path))
     idle = round((time.time() - max(used)) / 3600, 1) if max(used) else None
+    # An agent working here with `git -C` shows neither as registered nor to lsof.
+    if idle is not None and idle < RECENT_HOURS and path != facts.main:
+        ask("recent", f"it was used {idle} h ago")
+    linking = sorted(os.path.relpath(source, facts.main) for source in facts.links.get(path, ()))
+    if linking and path != facts.main:
+        ask("linked", f"a link into it is held by {some(linking)}")
+
+    verdict = max((r[0] for r in reasons), key=ORDER.get, default="can go")
     area = next((t["area"] for t in tasks if t["area"]), None)
     if area is None:
         area = next((a for prefix, a in AREA_OF_PREFIX if (row["branch"] or "").startswith(prefix)), "unknown")

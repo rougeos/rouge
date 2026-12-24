@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -75,7 +76,15 @@ class FoldersTest(unittest.TestCase):
         self.put(os.path.join(self.main, "tasks", f"T{number:03d}-x.md"),
                  f"---\nid: T{number:03d}\nstatus: {status}\narea: kit\n{more}---\n\n## Goal\n\nx\n")
 
-    def tool(self, *args):
+    def tool(self, *args, age=True):
+        """Run the tool; unless age is False, every worktree was last used long ago."""
+        admin = os.path.join(self.main, ".git", "worktrees")
+        if age and os.path.isdir(admin):
+            then = time.time() - 5 * 3600
+            for name in os.listdir(admin):
+                for part in ("HEAD", "logs/HEAD", "index"):
+                    if os.path.exists(os.path.join(admin, name, part)):
+                        os.utime(os.path.join(admin, name, part), (then, then))
         return subprocess.run([sys.executable, TOOL, *args], cwd=self.main, env=self.env,
                               capture_output=True, text=True)
 
@@ -306,6 +315,22 @@ class FoldersTest(unittest.TestCase):
         self.add("build/worktrees/a", "apps-x")
         r = json.loads(self.tool("list", "--json", "--area", "kit").stdout)
         self.assertEqual([f["name"] for f in r["folders"]], ["build/worktrees/k"])
+
+    def test_used_in_the_last_three_hours(self):
+        path = self.add()
+        r = self.tool("list", "--json", age=False)
+        found = next(f for f in json.loads(r.stdout)["folders"] if f["path"] == path)
+        self.assertEqual((found["verdict"], [x["code"] for x in found["reasons"]]), ("ask", ["recent"]))
+        self.assertIn("used 0.0 h ago", found["reasons"][0]["text"])
+
+    def test_a_link_from_another_worktree(self):
+        path = self.add()
+        other = self.add("build/worktrees/trial")
+        os.makedirs(os.path.join(path, "node_modules"))
+        os.symlink(os.path.join(path, "node_modules"), os.path.join(other, "node_modules"))
+        found = self.expect(path, "ask", "linked")
+        self.assertIn("build/worktrees/trial", found["reasons"][0]["text"])
+        self.refused(path, "a link into it")
 
     # ------------------------------------------------------------ remove
 
