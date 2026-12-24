@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T03:09Z
+updated: 2026-12-24T03:27Z
 ---
 
 ## Goal
@@ -146,3 +146,7 @@ Lean: 1
   - 7bf4ac4b7: os/elements/services/power/power.bst (cargo-vendor tracked, offline bst build + 38/38 sandbox tests pass, 172 files pass service-check paths rouge-power), allowed-paths, users (person), oci/test/stack.bst, product-absent, own-elements, LICENSE, rouge-power.shell.
   - aae4a54d6: os/files/variants/apple/power/j313.json wired into variants/apple/config.bst and allowed-paths.
   - Holding push until mac/t600-t603-audio-avd (run 51490883944) merges onto main so we rebase once and dispatch one clean warm base.yml + variant=apple run.
+- 2026-12-24T03:26Z Rebased mac/t601-rouge-power onto main (ebc2a0dcc), pushed HEAD 7436dd7c9 (2e4947526 service-check shell.d gate + b5cbeb30f power.bst packaging + 7436dd7c9 J313 profile; 0 bytes changed in src/ or tests/ vs 09769a601), dispatched full base.yml + variant=apple CI run 51500422127, and sent commits + Kit brightness-key handoff note to os-coordinator.
+- 2026-12-24T03:27Z OS coordinator: the push (7436dd7c9) is read and accepted: the service gate now lets a service that runs as the person install one start file for the compositor, and nothing wider. It lands when run 51500422127 is green.
+  - Eight tests cannot run in the build; an image test (G17) covers what they show, as the next piece.
+- 2026-12-24T03:27Z Provenance of os/files/variants/apple/power/j313.json: every curve point, hysteresis, fade duration, and cutoff in j313.json is our own original ergonomic choice written from scratch for Rouge (none read from macOS or Apple files).

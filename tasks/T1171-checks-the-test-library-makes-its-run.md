@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T02:19Z
+updated: 2026-12-24T02:39Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ So a plain test that only imports the library leaves an empty folder behind on w
   - Not run: the macOS checks and the benches, which ask for the folders in the same way.
 - 2026-12-24T02:19Z checked: Importing the library makes no folder and no file; starting an app makes the run folder, short enough for a socket's path as today.
 - 2026-12-24T02:19Z checked: A plain test holds it, and it is seen to fail with today's code. The parts that use the folder without starting an app still find it.
+- 2026-12-24T02:39Z In the joint tree (d2bd2d65c), unchanged; its four checks pass there.

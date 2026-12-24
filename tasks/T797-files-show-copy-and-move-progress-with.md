@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T01:43Z
+updated: 2026-12-24T03:37Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t1153-files-progress: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact
@@ -88,3 +88,4 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-24T01:43Z preview: canvas kit/t1153-files-progress: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact
 - 2026-12-24T01:43Z Reviewed and registered iteration 3 at 6c1aa5d18. The separate archive reads 41 MB/s, the group reads 123.5 MB/s and the full strip reads 164.5 MB/s. The empty file has no rate. Corrected a clipped unit in the group.
   - The comparison shows the last window after closing the browser, plus a compact sample. At 680 × 360 the popped-out window can cover the group title. Its own speed, Rejoin and the bottom strip remain visible. Offscreen drawings used controlled states. Native window behavior and physical input are still open.
+- 2026-12-24T03:37Z A short copy can run out of space before the first speed sample. T1203 measured 1 MiB written and then discarded. Keep the destination error visible without showing a completed byte count or a speed for that failed operation. Only Retry starts a new attempt.

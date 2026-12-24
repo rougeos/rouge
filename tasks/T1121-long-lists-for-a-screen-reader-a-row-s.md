@@ -5,7 +5,8 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:38Z
+updated: 2026-12-24T03:28Z
+blocked: Accepted. Closes when the joint tree kit/joint-g1 lands.
 ---
 
 ## Goal
@@ -142,3 +143,6 @@ The plain arrow keys do go on past the edge: they move the selection, and the li
   - Linux (gh-51488180303, on b6fc27c4c): 340 PASS, 0 FAIL over the reader checks, tables, lists and the main part; the core's unit tests pass; the two stored trees are unchanged.
   - Not verified: a real screen reader on Linux (tried next, under T1122), the renderer's own tests (written, never compiled here), a Mac with an x86 processor.
 - 2026-12-24T02:38Z Received by the kit coordinator (2026-12-24, #9186): both pieces land together, b6fc27c4c, in the seventh tree. The two new patches are read before they go on the renderer's next pin.
+- 2026-12-24T03:17Z blocked: Finished. Waits for the kit coordinator's reading of its renderer patches, and for the pin that carries them.
+- 2026-12-24T03:28Z Accepted by the kit coordinator (2026-12-24, #9296): in the joint tree kit/joint-g1, with its patches in the pin. The task closes when that tree lands.
+- 2026-12-24T03:28Z blocked: Accepted. Closes when the joint tree kit/joint-g1 lands.

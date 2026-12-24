@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T03:21Z
+updated: 2026-12-24T03:25Z
 blocked: Waiting for how the change to the program is carried (the owner's call)
 waiting: the owner
 ---
@@ -71,3 +71,6 @@ I recommend the small fork. It is what you chose for the Mac's kernel, and the c
   - G15 has the new step: it fails with 0.30 and with 1fded7c, and passes with the change.
   - Unit, udev rule, G15 and the page are committed locally on base/power-class. The element's pin waits for how the change is carried.
 - 2026-12-24T03:21Z blocked: Waiting for how the change to the program is carried (the owner's call)
+- 2026-12-24T03:25Z OS coordinator: the change to the program, our unit, the rule and G15's new part are read whole and accepted. Nothing is pushed.
+  - A computer gets the modes it really has: two where its profile has two, three where it has three.
+  - What is left takes one step after the owner's answer: the fork, the element's pin, one full run.

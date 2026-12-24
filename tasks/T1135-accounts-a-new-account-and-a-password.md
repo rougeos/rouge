@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T03:02Z
+updated: 2026-12-24T03:57Z
 parent: T1117
 ---
 
@@ -28,8 +28,8 @@ The way: the numbers are written down once, in place of being measured at every 
 - [x] The numbers of a password's key derivation are fixed in the code, with the reason for them and what they cost on the lab PC and on hosted runners
 - [ ] On the lab PC a new account takes under 3 s and a password change under 4 s; on a hosted runner, whose processors are slower, under 5 s and 6 s; of two at once there, both under 15 s
 - [x] A folder made before opens as before, and gets the new numbers at its next password change
-- [ ] The limits of T1117 for two at once come down: a creation from 20 s to 10 s, a password change from 20 s to 15 s; a sign-in gets one of its own, 8 s
-- [ ] Both outside readings are done and judged, and the accounts tests are green
+- [x] The limits of T1117 for two at once come down: a creation from 20 s to 10 s, a password change from 20 s to 15 s; a sign-in gets one of its own, 8 s
+- [x] Both outside readings are done and judged, and the accounts tests are green
 
 ## Log
 
@@ -112,3 +112,11 @@ The way: the numbers are written down once, in place of being measured at every 
   - Two people at once wait for each other: up to 15.2 s for a password change, seen in 4 of main's last 11 runs, and 10.6 s for the second of two new accounts.
   - The way: the numbers are written down once, in place of being measured at every password, and protect a folder no less than today.
 - 2026-12-24T03:02Z reworded item 4 of 'Done when'; it was: The limits of T1117 for two at once come down from 20 s to 15 s
+- 2026-12-24T03:57Z The full run is green: 51496666633 on 459a9fa38, every job. Accounts: 100 results pass, 2 are only recorded, as on main. The unit tests ran in both images' builds, x86_64 and aarch64: 124 pass, none skipped for a missing library.
+  - Slowest times, on three kinds of hosted processor: a creation 4.6 s, a password change 6.1 s, a sign-in 2.3 s. The first two were beside heavy writing; without it a creation took at most 3.8 s and a password change 5.4 s.
+  - Two accounts at once: a creation 7.3 s (limit 10), a password change 9.7 s (limit 15), a sign-in 3.5 s (limit 8).
+  - A creation right after another commit took 3.7 s. On an image without T1107 it was refused after 30 s.
+  - Still open in item 2: the lab PC, which the coordinator times after the landing, and the hosted 6 s for a password change, passed by 0.1 s beside heavy writing.
+  - Main as of today merges without a conflict, and on the merged tree 131 unit tests and 75 tests of the harness pass.
+- 2026-12-24T03:57Z checked: The limits of T1117 for two at once come down: a creation from 20 s to 10 s, a password change from 20 s to 15 s; a sign-in gets one of its own, 8 s
+- 2026-12-24T03:57Z checked: Both outside readings are done and judged, and the accounts tests are green

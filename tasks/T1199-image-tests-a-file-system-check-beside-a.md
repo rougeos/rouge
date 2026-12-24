@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T03:15Z
+updated: 2026-12-24T03:34Z
 parent: T262
 ---
 
@@ -31,3 +31,5 @@ The test tells that case from a real fault, and keeps all that was said.
   - It goes to main with the next landing.
 - 2026-12-24T03:15Z Corrected: T527's agent made the other harmless case by hand: a power cut between the writes of the superblock's two copies leaves one of them a commit behind until the next commit. The test now accepts one commit of difference in either direction, and only when a second scrub, after a commit, is clean. Two commits or more, a wrong checksum, or anything else fails.
   - Which of the two it was in the failed run is not known.
+- 2026-12-24T03:24Z OS coordinator: on main (349b9c37b). It is judged by main's next full run.
+- 2026-12-24T03:34Z OS coordinator: the same test passed on the second attempt of run 51489536684, with nothing changed, as a harmless race would. What scrub had found was not kept in the first attempt; from now on it is.
