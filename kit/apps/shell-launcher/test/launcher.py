@@ -15,6 +15,10 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
 - an app that cannot start: the panel comes back to say so, once; if something was typed meanwhile it
   stays away, and says so at the next opening;
 - at another scale, where the screen is lower than it, the panel is right in its first picture;
+- with 60 apps, their icons are read before anyone looks: once each, the shown page's first, the others
+  only while the panel is away; then nothing more runs. So the first picture of a letter's results has
+  every icon, also of apps that no page has shown. The base's picture helper cannot run in a container,
+  so a program that takes 100 ms for a picture is in its place in the bundle (tests/bench/launcher_lab.py measures with the real one);
 - with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
   again; the program is ended once for it, not again, and the menu bar stays.
 
@@ -28,6 +32,20 @@ image's. Linux:
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import glob, json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
+
+# In the picture helper's place (os/docs/picture-helper.md, protocol 1): the file says of which color its
+# picture is. Each reading is noted: the file's name, the side, when it began and when it ended.
+STAND_IN = """#!{python}
+import json, os, sys, time
+began = time.time()
+icon = json.loads(os.pread(0, 4096, 0))
+side = int(sys.argv[sys.argv.index("--fit") + 1].split("x")[0])
+time.sleep(0.1)
+head = {{"protocol": 1, "kind": "png", "original": {{"width": 128, "height": 128, "unit": "pixels"}}, "pages": 1, "page": 1, "width": side, "height": side, "color": "srgb"}}
+sys.stdout.buffer.write(json.dumps(head, separators=(",", ":")).encode() + b"\\n" + bytes([*icon["color"], 255]) * side * side)
+sys.stdout.buffer.flush()
+os.write(os.open({noted!r}, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), (json.dumps([icon["name"], side, began, time.time()]) + "\\n").encode())
+"""
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -427,6 +445,105 @@ def as_it_ships():
         d.stop("ships")
 
 
+def icons_are_there():
+    """With every app's icon read while the panel is away."""
+    work = tempfile.mkdtemp(prefix="kit-launcher-icons-", dir="/tmp")
+    program, noted = os.path.join(work, "picture-helper"), os.path.join(work, "noted")
+    with open(program, "w") as f:
+        f.write(STAND_IN.format(python=sys.executable, noted=noted))
+    os.chmod(program, 0o700)
+    text, helper = open(BUNDLE).read(), "/usr/libexec/rouge/picture-helper"
+    bundle = os.path.join(SHELL, "dist", "icons.mjs")
+    with open(bundle, "w") as f:
+        f.write(text.replace(helper, program))
+    colors = {}
+
+    def add(d, i):
+        """An app, and the color of its icon: no two next to each other have the same."""
+        word, kind = "Clock Code Color Disk Font Game Mail Map Music Paint Photo Sound Task Text Video Web".split()[i % 16], ("Editor", "Manager", "Player", "Tools")[i // 16]
+        id = f"org.example.App{i}"
+        colors[id] = [40 + 37 * i % 200, 40 + 91 * i % 200, 40 + 53 * i % 200]
+        icon = d.at(f"{id}.png")
+        with open(icon, "w") as f:
+            json.dump({"name": id, "color": colors[id]}, f)
+        d.install(id, f"{word} {kind}", icon=icon)
+
+    def reads(side=48):
+        """Those that ended at that side."""
+        return [n for n in map(json.loads, open(noted) if os.path.exists(noted) else []) if n[1] == side]
+
+    d = Desktop(bundle, prepare=lambda d: [add(d, i) for i in range(60)])
+    try:
+        ready = wait_for(lambda: d.now()["ready"], 40, 0.01)
+        ready_at = time.time()
+        page = [id for id in d.listed()[0] if id in colors] if wait_for(lambda: len(d.listed()[0]) == 20, 8, 0.02) else []
+        all_read = wait_for(lambda: len(reads()) >= 60, 30)
+        time.sleep(1)
+        done, from_ = reads(), time.time()
+        frames = lambda: [ask(d.ctl, {"cmd": "frames"})["frames"]["drawn"], d.app.frames()]
+        before = frames()
+        time.sleep(2)
+        after, ticks = frames(), int(time.time() // 60) - int((from_ - 1) // 60)
+        ahead = [n for n in done if n[0] not in page]
+        shown = [n for n in done if n[0] in page]
+        at_once = max(sum(a[2] <= b[2] < a[3] for a in done) for b in done) if done else 0
+        check("launcher.icons.read-ahead-once-each", bool(ready and all_read) and text.count(helper) == 1 and sorted(n[0] for n in done) == sorted(colors) and len(page) == 17
+              and min(n[2] for n in ahead) >= max(ready_at, *(n[3] for n in shown)) - 0.05 and at_once <= 2,
+              {"apps": len(colors), "read": len(done), "on_the_page": len(page), "at_once": at_once,
+               "first_ahead_after_ready_ms": round((min((n[2] for n in ahead), default=0) - ready_at) * 1000), "last_shown_after_ready_ms": round((max((n[3] for n in shown), default=0) - ready_at) * 1000)})
+        check("launcher.icons.then-nothing-runs", reads() == done and all(0 <= a - b <= ticks for a, b in zip(after, before)),
+              {"read_meanwhile": len(reads()) - len(done), "screen_and_app_frames": [before, after], "minutes_begun": ticks})
+
+        # The first picture that has a letter's results. Under the field: a small part of the names, which is
+        # quick to ask for again and again, then at once where the icons are.
+        saw = {}
+        for letter in "mwpv":
+            d.is_ready()
+            d.chord()
+            time.sleep(0.3)
+            part = lambda x, w: ask(d.ctl, {"cmd": "picture", "rect": [x, 246, w, 256]})["png"]
+            empty = part(368, 60)
+            d.key(CODES[letter])
+            wait_for(lambda: part(368, 60) != empty, 3, 0.002)
+            rows = png_rows(part(343, 8))
+            time.sleep(0.2)
+            ids = d.listed()[0]
+            saw[letter] = {"found": len(ids), "never_shown_before": sum(id not in page for id in ids), "with_its_icon": sum(near(pixel(rows, 4, 16 + 32 * i), colors.get(id, [0, 0, 0]), 3) for i, id in enumerate(ids))}
+            d.chord()
+            d.is_closed()
+        time.sleep(0.5)
+        check("launcher.icons.in-the-first-picture-of-the-results", all(s["never_shown_before"] == s["found"] == s["with_its_icon"] > 2 for s in saw.values()) and reads() == done, {**saw, "read_meanwhile": len(reads()) - len(done)})
+
+        add(d, 60)
+        one_more = wait_for(lambda: len(reads()) > 60, 10)
+        time.sleep(1)
+        check("launcher.icons.only-the-new-app-s", bool(one_more) and [n[0] for n in reads()[60:]] == ["org.example.App60"], {"read": [n[0] for n in reads()[60:]]})
+
+        # Another scale, so all of them anew. Twice the panel is opened before they are: once the program is at
+        # that scale and waits with those ahead, and once the first of these is read. Both times only what it
+        # shows is read while it is open.
+        others = lambda since=0: [n[0] for n in reads(60) if n[2] > since and n[0] not in page]
+        ask(d.ctl, {"cmd": "set_scale", "scale": 1.25})
+        saw = {}
+        for when, seconds in (("before", 2), ("amid", 1)):
+            d.is_ready()
+            begun = wait_for(others if when == "amid" else lambda: reads(60), 5, 0.005)
+            d.chord()
+            opened = wait_for(lambda: d.now()["open"], 3, 0.005)
+            # What had begun by then may end.
+            since = time.time() + 0.15
+            time.sleep(seconds)
+            saw[when] = {"open": bool(opened and begun), "read_by_then": len(reads(60)), "begun_for_others": others(since)}
+            d.chord()
+        all_anew = wait_for(lambda: len(reads(60)) >= 61, 20)
+        time.sleep(1)
+        check("launcher.icons.none-ahead-while-it-is-open", bool(all_anew) and all(s["open"] and s["begun_for_others"] == [] for s in saw.values()) and saw["before"]["read_by_then"] == len(page) < saw["amid"]["read_by_then"] < 61
+              and sorted(n[0] for n in reads(60)) == sorted(colors) and len(reads()) == 61, {**saw, "read_at_last": len(reads(60)), "at_the_scale_before": len(reads())})
+    finally:
+        d.stop("icons")
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def broken_for_good():
     state = os.path.join(tempfile.mkdtemp(prefix="kit-launcher-state-", dir="/tmp"), "state.json")
     with open(state, "w") as f:
@@ -480,6 +597,7 @@ def main():
         check("launcher.system-helper", False, "no system helper, so there are no apps to list: none at " + ", ".join(HELPERS))
         return len(failures)
     as_it_ships()
+    icons_are_there()
     broken_for_good()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)

@@ -38,6 +38,7 @@
 //! of a shrink at sign-out or during a rebalance), `ROUGE_ACCOUNTS_TICK_MS`
 //! (how often the partition is looked at).
 
+use crate::slow::timed;
 use crate::steps::Res;
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -914,16 +915,21 @@ pub fn allocate_while(f: &File, from: u64, to: u64, stop: &dyn Fn() -> bool) -> 
     // Nothing allocated: nothing to make durable, and no sync (review 6,
     // item 4).
     if n > 0 {
-        f.sync_all().map_err(|e| format!("fsync the image: {e}"))?;
+        timed(SETTING_ASIDE, || f.sync_all()).map_err(|e| format!("fsync the image: {e}"))?;
     }
     Ok((n, reached))
 }
 
+/// The step in which a request allocates.
+const SETTING_ASIDE: &str = "setting space aside";
+
 fn fallocate(f: &File, at: u64, len: u64) -> std::io::Result<()> {
-    // SAFETY: fallocate on an open descriptor; mode 0 allocates.
-    if unsafe { libc::fallocate(f.as_raw_fd(), 0, at as libc::off_t, len as libc::off_t) } != 0 {
-        return Err(std::io::Error::last_os_error());
-    }
+    // SAFETY: fallocate on an open descriptor; mode 0 allocates. Its error is
+    // read inside the step, whose end makes calls of its own.
+    timed(SETTING_ASIDE, || match unsafe { libc::fallocate(f.as_raw_fd(), 0, at as libc::off_t, len as libc::off_t) } {
+        0 => Ok(()),
+        _ => Err(std::io::Error::last_os_error()),
+    })?;
     CHANGES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     Ok(())
 }
@@ -1320,7 +1326,8 @@ pub fn fake_op_at(point: Option<&str>) {
 /// and counts in `strays(user)`. No thread is made: the program's error
 /// output (a line or two) is read once it has ended, without waiting.
 pub fn resize(user: &str, dir: &File, size: u64, budget: Duration, stop: &dyn Fn() -> bool) -> Res<()> {
-    btrfs(user, dir, &["filesystem", "resize", &format!("1:{size}")], &format!("resize to {} MiB", size >> 20), budget, stop)
+    let args = ["filesystem", "resize", &format!("1:{size}")];
+    timed("resizing a folder", || btrfs(user, dir, &args, &format!("resize to {} MiB", size >> 20), budget, stop))
 }
 
 /// The `btrfs` program with `args` and then the file system (as `resize`
@@ -1424,7 +1431,7 @@ pub fn strays(user: &str) -> usize {
 /// the commit began can have met the next transaction. It is seen to in the
 /// same way, after the caller's own commit is on the disk.
 pub fn commit(dir: &File) -> Res<()> {
-    std::thread::scope(|s| {
+    timed("committing", || std::thread::scope(|s| {
         let (tx, rx) = std::sync::mpsc::channel();
         let ask = || {
             let tx = tx.clone();
@@ -1456,7 +1463,7 @@ pub fn commit(dir: &File) -> Res<()> {
         }
         // No thread to be had: asked for from this one.
         done.unwrap_or_else(|| wait_sync(dir, start_sync(dir)?))
-    })
+    }))
 }
 
 /// How long a commit may take to begin before it is asked for again: twice as
@@ -1701,15 +1708,16 @@ pub fn folder_lock(user: &str) -> Arc<Mutex<()>> {
 
 /// `m`, waited for at most `wait` (zero: tried once).
 pub fn try_lock_for(m: &Mutex<()>, wait: Duration) -> Option<MutexGuard<'_, ()>> {
+    let step = if std::ptr::eq(m, &SPACE) { "waiting for the space lock" } else { "waiting for the folder's lock" };
     let t0 = Instant::now();
-    loop {
+    timed(step, || loop {
         match m.try_lock() {
             Ok(g) => return Some(g),
             Err(TryLockError::Poisoned(e)) => return Some(e.into_inner()),
             Err(TryLockError::WouldBlock) if t0.elapsed() < wait => std::thread::sleep(Duration::from_millis(10)),
             Err(TryLockError::WouldBlock) => return None,
         }
-    }
+    })
 }
 
 /// The state mutex: held only for moments, never across a resize, a
@@ -2564,11 +2572,12 @@ fn check_rule(user: &str, image: &File, size: u64) -> Res<()> {
 ///    fails (`folder::OWN_STEP`) and nothing is unmounted;
 /// 3. the close (`folder::close_with`, the one close protocol): its flush,
 ///    bounded by the same ceiling;
-/// 4. only if the flush completed, the folder was watched and the ceiling
-///    has not passed: what the folder holds is given back (`give_back`: the
-///    punch only after a shrink of its own that succeeded, its commit, the
-///    size read back, and no exclusive operation under way), through the
-///    folder's own descriptor; no trim (rule 1);
+/// 4. only if the flush completed, the folder was watched and there is time
+///    (`budget`, none for a wipe, and what is left of the ceiling): what the
+///    folder holds is given back (`give_back`: the punch only after a shrink
+///    of its own that succeeded, its commit, the size read back, and no
+///    exclusive operation under way), through the folder's own descriptor; no
+///    trim (rule 1);
 /// 5. that descriptor is dropped: nothing of the service is on the mount;
 /// 6. `before_unmount` (the test hook; it never fails otherwise: if it
 ///    does, the close stops before anything is unmounted), then the rest of
@@ -2596,7 +2605,7 @@ pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> R
         } else if o.as_ref().is_some_and(|o| o.has_failed()) {
             Some("the storage of its image is failing")
         } else if left < Duration::from_millis(100) {
-            Some("no time was left before the ceiling")
+            Some("there was no time for it")
         } else {
             None
         };
@@ -2629,6 +2638,9 @@ pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> R
     (v, c)
 }
 
+/// `give_back`'s reason when a cut was not begun: too little time was left.
+pub const OUT_OF_TIME: &str = "out of time";
+
 /// What a sign-out gives back (D404, T617), its person's programs ended and
 /// everything flushed. First the empty end of the file system, with one
 /// resize that moves nothing: always. Then, only where the room goes to
@@ -2646,7 +2658,6 @@ pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> R
 /// file system could not be read, or a step after a resize that worked did not;
 /// then nothing more is asked.
 fn give_back(user: &str, o: &Open, budget: Duration, v: &mut serde_json::Value) -> Res<()> {
-    const OUT_OF_TIME: &str = "out of time";
     let t0 = Instant::now();
     let (dir, never) = (&o.dir, || false);
     // One cut to `to`, never a growth, if there is still `needs` for it with
@@ -2773,6 +2784,12 @@ const ROOM_WANTED_FOR: Duration = Duration::from_secs(12 * 3600);
 /// How long a sign-out waits at most for btrfs to remove the chunks that
 /// files deleted just before left empty (none: no wait).
 const EMPTY_WAIT: Duration = Duration::from_secs(1);
+
+/// The most time each folder has to give room back when everyone is signed out
+/// at once, at a shut-down or a restart, where a person waits for the machine:
+/// each move is given back as it ends, so what is not reached waits for the
+/// next sign-out, and nothing is lost.
+pub const SIGNOUT_ALL_BUDGET: Duration = Duration::from_secs(2);
 
 /// Kept free in a folder cut at sign-out, above what it uses, at least.
 pub const SIGNOUT_MARGIN: u64 = 128 << 20;
@@ -3924,7 +3941,7 @@ mod root {
             };
             let top = folder::mount_top(user)?;
             let s = after_mount(user, &plan, dev.image(), &top.to_string_lossy());
-            let a = s.and_then(|_| folder::attach(user));
+            let a = s.and_then(|_| folder::attach(user, None));
             folder::unmount_top(user)?;
             a?;
             let path = format!("{}/user", folder::home_of(user));

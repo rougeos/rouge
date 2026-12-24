@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T07:19Z
+updated: 2026-12-24T09:13Z
 blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
@@ -130,3 +130,5 @@ What the base brings, and points for the design (from the OS coordinator):
   - The approved surface will need a stable reader, synchronous selection changes and a service that verifies all installation IDs again. No data erasure until OS T770.
 - 2026-12-24T06:48Z The updated lookup in Kit T1284 found the expected entries across five generated environments. A held Files desktop row was refused after replacement. This does not prove an app is uninstalled when a row is missing. Installed starts remain to be checked.
 - 2026-12-24T07:19Z T1300 found a retained Start or Cancel callback can still run if called directly after window close and before React cleanup. A queued reply did not cause this. Check the browser lifetime when connecting the table to Start. Leave submitted launches alone.
+- 2026-12-24T09:13Z T1350 checked seven installation readings. Only a complete, unambiguous account copy allowed the Files question. A missing row or partial listing cannot prove removal.
+  - For installed app icons the table accepts the pictures map from the shared Kit reader. Keep catalog art separate.

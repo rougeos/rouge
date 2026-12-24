@@ -488,8 +488,9 @@ decoder is there (T675). Until then nothing listens, and `player.artwork` is a s
 What its unit must hold is in the design, "One run for one picture". Two things about it are easy to
 undo by mistake:
 
-- **Four hardening lines are left out on purpose:** `RestrictNamespaces` and `SystemCallFilter`, since
-  the decoder makes namespaces for its own sandbox, and `PrivateTmp` and the `Protect` ones, since
+- **Some hardening lines are left out on purpose:** `RestrictNamespaces` and a `SystemCallFilter` that
+  refuses whole kinds of calls, since the decoder makes namespaces for its own sandbox (the unit has
+  one narrow filter, `~@aio`), and `PrivateTmp` and the `Protect` ones, since
   they put the program in a user namespace from which it cannot read who the player is.
 - **`OOMPolicy=continue`:** the decoder counts against the unit's memory, and when the kernel ends it
   for that, the program must live to answer `none`.

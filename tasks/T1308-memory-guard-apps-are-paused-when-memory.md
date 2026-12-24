@@ -1,11 +1,11 @@
 ---
 id: T1308
 title: Memory guard: apps are paused when memory runs out, and the person chooses
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:21Z
+updated: 2026-12-24T09:39Z
 parent: T114
 ---
 
@@ -26,3 +26,16 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - [ ] Agents and dev environments are paused and listed by name with the apps
 - [ ] The limits come from a measurement on machines of 8, 16 and 32 GB, and are in spec 32
 - [ ] The old settings that end an app stay only behind the guard, as the last step before the kernel's own
+
+## Log
+
+- 2026-12-24T08:24Z assigned: t1308-guard
+- 2026-12-24T08:24Z started
+- 2026-12-24T08:25Z Reading done. Waiting for a VM turn: T1313 and T1317 are making theirs. Writing the trial scripts meanwhile.
+- 2026-12-24T08:29Z Trial scripts written (guard prototype, fast filler, compositor latency meter). Image: T1313's kept aarch64 one (main 4f9997b2), APFS clone. Still waiting for the VM turn.
+- 2026-12-24T08:50Z VM disk made (main 4f9997b2, kernel 7.4.0). Waiting for another agent's VM to end before starting mine.
+- 2026-12-24T08:59Z Still waiting for the VM turn (T1317's VM up, T1313/T1238 and T1321 runs around it).
+- 2026-12-24T09:11Z My VM is up (4 GiB, 4 processors). Trials start.
+- 2026-12-24T09:25Z 4 GiB, observe: a heavy load of 1.4x memory beside the desktop already makes oomd end a healthy app today. Candidate rule: room (free + what zram can still take) under 1 GiB, or full stall over 25% for 20 s. Now running with the freeze.
+- 2026-12-24T09:34Z Freeze works (5-90 ms, password check 4.6-5.0 s passes, latency under 80 ms). Found: after the pause, oomd's 90% swap rule still ends a paused app during the password check. Testing with the rule moved later.
+- 2026-12-24T09:39Z Serious: after app.slice stayed frozen with a service launch into it, the user manager stopped answering and the session ended. Checking this on purpose next.

@@ -647,9 +647,13 @@ def beside(user, step):
     home, report = f"{u.home}/user", f"/run/user/{pwd.getpwnam(user).pw_uid}/dl5.json"
 
     def places(app):
-        """Where its windows are; None when the windows could not be read."""
+        """Where its windows are; None when the windows could not be read, or
+        one of its has no place yet: it is listed before its first picture."""
         seen = u.windows("x", "y", "width", "height")
-        return None if seen is None else [w[1:] for w in seen if w[0] == app]
+        if seen is None:
+            return None
+        own = [w[1:] for w in seen if w[0] == app]
+        return None if any(None in place for place in own) else own
 
     def wait(ready, seconds=60):
         """Whether `ready` held in that time. It is not asked again once it

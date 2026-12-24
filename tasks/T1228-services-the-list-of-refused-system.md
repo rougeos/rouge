@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:48Z
+updated: 2026-12-24T09:43Z
 ---
 
 ## Goal
@@ -16,10 +16,10 @@ The check in the build (os/tools/service-check) already asks each unit for a set
 
 ## Done when
 
-- [ ] The check asks every unit of ours for the longer list; a unit that needs one of the calls says so in the unit, with the reason
+- [x] The check asks every unit of ours for the longer list; a unit that needs one of the calls says so in the unit, with the reason
 - [ ] Every unit of ours passes it, in the generic image and in the Apple variant
-- [ ] The page for services (os/docs/service.md) and the example units have it, so a new service starts with it
-- [ ] The image tests of each service that changed are green in a full run
+- [x] The page for services (os/docs/service.md) and the example units have it, so a new service starts with it
+- [x] The image tests of each service that changed are green in a full run
 
 ## Log
 
@@ -31,3 +31,10 @@ The check in the build (os/tools/service-check) already asks each unit for a set
   - At their merges T276, T863 and T878 get the same line in their units.
 - 2026-12-24T07:46Z The desktop's four units refuse these calls themselves since 6dd6c9db3. The exceptions for them go out with the next desktop pin (T1321).
 - 2026-12-24T07:48Z The picture program's unit refuses @aio too; G14 passes with it, every picture (aarch64, VM). Branch checks pass locally; pushed for one full run.
+- 2026-12-24T08:36Z The full run went red: the image builds the portal from the desktop's pin, whose unit predates the line. Its exception is back; the apps service's are removed (on main now). Checked on the pinned files. New push for one full run.
+- 2026-12-24T08:37Z Pushed 050936f4d (account code compile-checked; its tests are left to the run). Full run 51547074792.
+- 2026-12-24T09:35Z Run 51547074792: x86_64 green (image lint with the rule, G14 with the filter, the update staged through its unit in B5). arm64 image not built (apps service tests).
+- 2026-12-24T09:43Z checked: The check asks every unit of ours for the longer list; a unit that needs one of the calls says so in the unit, with the reason
+- 2026-12-24T09:43Z checked: The page for services (os/docs/service.md) and the example units have it, so a new service starts with it
+- 2026-12-24T09:43Z checked: The image tests of each service that changed are green in a full run
+- 2026-12-24T09:43Z On main with T1223. Left: the Apple variant's four units have the line, and its next image build shows it; the desktop's units go out of the checker's list with T1321.

@@ -5,7 +5,7 @@ status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:05Z
+updated: 2026-12-24T08:17Z
 parent: T632
 ---
 
@@ -37,6 +37,8 @@ Keep the caller that expects an answer distinct from a launcher that returns imm
 - 2026-12-24T08:04Z checked: Give Kit and OS the smallest remaining case for a real launcher. Distinguish observations with the actual code from predictions and do not change the scope of accepted folders.
 - 2026-12-24T08:05Z I replayed both revisions and read the results. All seven browser cases and eight controlled caller cases passed per revision. Sent OS and Kit the mixed-folder check for a waiting caller. The two-valid-folder limitation was already recorded in T632.
 - 2026-12-24T08:05Z done
+- 2026-12-24T08:17Z Kit confirmed the GLib caller result on Linux in T1315. Without bus activation, a request outside Home appeared successful. Files therefore retains its existing bus activation and D504 refusal.
+  - The short-lived gio launch caller remains a limitation. The exit code of xdg-open alone also cannot prove a folder opened.
 
 ## Result
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1247-helper-checks
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T07:19Z
+updated: 2026-12-24T08:19Z
 ---
 
 ## Goal
@@ -38,3 +38,7 @@ The behaviour shards take 15 to 15.6 minutes, so they decide the verdict next. A
 - 2026-12-24T07:19Z Accepted: the five parts of the helper's checks side by side. Not taken: the whole stage beside the other unit stages (2 of 20 rounds red, no time won while the behaviour shards are longer).
   - A sixth behaviour shard: yes. 766 s a shard instead of 912, about two and a half minutes off a verdict, for one more job a run.
 - 2026-12-24T07:19Z Coordinator: yes to the sixth shard, stage stays where it is. Waiting for its word that the eighth tree is on main; then merge main, shards.py even 6 --write, kit.yml matrix, docs, send the head for review, then one full run. Head now b7d0b1ebd. Watchers ended.
+- 2026-12-24T07:47Z Merged main (6dd6c9db3) as 0c1f1a03f; its units.py is a sixth part side by side. Proving that again on hosted runners, and waiting for main's run 51538600126 before shards.py even 6.
+- 2026-12-24T08:18Z Sixth shard committed and pushed (parts' times of runs 51534947132 and 51538600126). Six parts side by side proved again: 20/20 rounds arm64, 8/8 x86_64, 420 lines. Sent the head and kit.yml's difference for review before the full run.
+- 2026-12-24T08:19Z Read whole by the coordinator at c34edfeb7 and accepted. A family of checks that hangs, ends early or passes nothing is a failure, and each one's lines are printed whole. The full run may start; the OS coordinator reads kit.yml's difference before it lands.
+- 2026-12-24T08:19Z Coordinator accepted c34edfeb7. Full run started on arm64 and x86_64.

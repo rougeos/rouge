@@ -389,9 +389,8 @@ export class FilesWindows {
       .map(row => row.window_key);
   }
 
-  create(path = ""): string {
+  create(path = "", key = randomUUID()): string {
     validate(path, [], "ascending");
-    const key = randomUUID();
     this.write("INSERT INTO open_windows (window_key, path, selected, direction) VALUES (?, ?, '[]', 'ascending')",
       [key, storedPath(path)]);
     return key;
