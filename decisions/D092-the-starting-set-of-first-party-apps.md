@@ -6,7 +6,7 @@ date: 2026-12-17
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D500, D502]
+refined_by: [D500, D502, D511]
 specs:
   - specs/17-first-party-apps.md
 ---

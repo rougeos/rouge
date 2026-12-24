@@ -1,6 +1,6 @@
 ---
 id: D198
-title: An account's subordinate IDs come from a fixed rule on its ID, and nothing is stored
+title: An account's subordinate IDs, for its rootless containers, come from a fixed rule on its ID and are stored nowhere; 1,023 accounts on a machine
 status: decided
 date: 2026-12-22
 decided_by: orchestrator
@@ -13,7 +13,7 @@ specs:
   - specs/26-account-service.md
 ---
 
-# D198: An account's subordinate IDs come from a fixed rule on its ID
+# D198: An account's subordinate IDs, for its rootless containers, come from a fixed rule on its ID and are stored nowhere; 1,023 accounts on a machine
 
 An account whose user ID is `n` has the 65,536 user IDs, and the same 65,536 group IDs, that start at `0x70000000 + (n - 1000) * 0x40000`. The account service writes them to `/etc/subuid` and `/etc/subgid` at its start and after every change to the accounts. Nothing is stored: the range is a function of the account's ID.
 

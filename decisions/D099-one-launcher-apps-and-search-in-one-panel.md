@@ -1,6 +1,6 @@
 ---
 id: D99
-title: One launcher: the app grid and the quick search in a single panel
+title: "One launcher: the app grid and the quick search in a single panel"
 status: decided
 date: 2026-12-18
 decided_by: owner

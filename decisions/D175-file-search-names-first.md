@@ -1,6 +1,6 @@
 ---
 id: D175
-title: File search in the quick launcher: names first, contents later, and a result never changes under the user's hand
+title: "File search in the quick launcher: names first, contents later, and a result never changes under the user's hand"
 status: decided
 date: 2026-12-18
 decided_by: owner

@@ -1,0 +1,28 @@
+# The index of the decision records (decisions/README.md) against the records: tools/decisions (T1132).
+# In a workflow of its own, so that a missing row never turns another part's run red. Most records land
+# with [skip ci], which starts nothing: the same command is run by hand before a record is committed.
+name: decisions
+
+on:
+  push:
+    paths: [decisions/**, tools/decisions, .github/workflows/decisions.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: decisions-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  index:
+    name: index
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Each record has its row, and its header is YAML
+      run: python3 tools/decisions

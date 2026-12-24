@@ -6,7 +6,7 @@ date: 2026-12-23
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D521]
+refined_by: [D236, D521]
 refines: [D508]
 specs:
   - specs/16-files-app.md

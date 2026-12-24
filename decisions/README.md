@@ -8,7 +8,10 @@ Rouge is run by its owner, who makes the product decisions, working with AI agen
 
 - **owner:** the owner decided, often after an analysis in the specs;
 - **owner on the orchestrator's proposal:** the owner accepted a specific proposal;
-- **orchestrator:** a working rule or plan set by the orchestrator within what the owner had approved.
+- **orchestrator:** a working rule or plan set by the orchestrator within what the owner had approved;
+- **kit coordinator**, or another area's coordinator: a design within that area, settled by the agent that coordinates it. The owner may change it.
+
+Where the owner chose among a coordinator's proposals, or gave the direction and left the mechanism to a coordinator, the record says that in the same field.
 
 The analysis behind most decisions lives in the specs, in [../specs/](../specs/README.md). The records point to them rather than repeat them. The one-line list of every decision and every open question is [../specs/open-questions.md](../specs/open-questions.md); the IDs here are the IDs there. Open questions are referred to by their ID (Q4, Q12 and so on) and are listed in that file.
 
@@ -24,13 +27,18 @@ Each file starts with a YAML front matter block:
 | --- | --- |
 | `id` | The decision's ID, as in `open-questions.md` |
 | `title` | A one-line statement of the decision |
-| `status` | `decided` (in force), `refined` (in force, but narrowed or made precise by a later decision) or `superseded` (replaced by a later decision) |
+| `status` | `decided` (in force), `refined` (in force, but narrowed by a later decision) or `superseded` (replaced by a later decision) |
 | `date` | When it was decided |
-| `decided_by` | `owner`, `orchestrator`, or `owner on the orchestrator's proposal` |
+| `decided_by` | `owner`, `owner on the orchestrator's proposal`, `orchestrator`, `kit coordinator` (or another area's), or a few words where it was shared |
 | `supersedes` | IDs this decision replaces |
 | `superseded_by` | IDs that replace it |
-| `refined_by` | IDs that narrow or complete it |
+| `refined_by` | IDs of later decisions that narrow it or make it more precise |
+| `refines` | IDs of earlier decisions that this one narrows or makes more precise |
 | `specs` | The spec files that hold the detail, from the repository root |
+
+A record stays `decided` while it holds: `refined_by` names what was made more precise later, and `refined` is for a decision that was narrowed.
+
+A text with a colon in it, or one that begins with a quotation mark, goes in quotation marks, so that the block stays valid YAML.
 
 The body follows the same order in every record:
 
@@ -46,6 +54,10 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 
 ## Index
 
+Each group is in the order of the IDs. A row is the title, the state and the date of the record's own header.
+
+Run `python3 tools/decisions` before you commit a record. It names each record whose row is missing or differs, prints the row to paste, and names each header that is not valid YAML. Most records land with `[skip ci]`, which no workflow sees; a push without it that changes this folder is checked by the workflow `decisions`.
+
 ### Project and process
 
 | ID | Title | Status | Date |
@@ -60,7 +72,18 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D16](D016-who-commits.md) | The orchestrator commits; delegated agents do not | refined | 2026-12-10 |
 | [D17](D017-local-build-machine.md) | Local builds and boot tests run on the development Mac for now | decided | 2026-12-10 |
 | [D29](D029-work-branches.md) | Delegated agents may push to a named work branch | decided | 2026-12-10 |
+| [D73](D073-one-repository-for-now.md) | One repository for the OS, the shell and the framework, for now | decided | 2026-12-15 |
+| [D77](D077-a-task-board.md) | A task board, one Markdown file per task that agents keep current, and an app built with our framework to watch them | decided | 2026-12-16 |
+| [D78](D078-the-task-board-routes-work.md) | The task board routes work, by area to a coordinator, and to the owner's inbox when a task waits on them | decided | 2026-12-16 |
+| [D79](D079-kit-checks-on-github-actions-asynchronously.md) | The framework's full checks run on GitHub Actions, on standard runners, and nobody waits for them | decided | 2026-12-16 |
 | [D122](D122-mit-license.md) | The license is MIT, for now | decided | 2026-12-11 |
+| [D139](D139-open-source-product-standard.md) | Open source, held to the standard of a commercial product; cloud services may be closed | decided | 2026-12-14 |
+| [D162](D162-github-team-plan-and-50-gb-cache.md) | The GitHub organization is on the Team plan, with a 50 GB build cache | decided | 2026-12-17 |
+| [D163](D163-continuous-improvement-agents.md) | Continuous improvement agents that stress-test the desktop and report bugs | decided | 2026-12-17 |
+| [D167](D167-order-of-the-next-os-work.md) | The order of the next OS work: graphics, Flatpak apps, snapshots, the installer, hardening alongside | decided | 2026-12-17 |
+| [D194](D194-versions-follow-the-reference-apps-scheme.md) | Versions follow the reference app's scheme, 1.<UTC date>.<N>, with the date and N taken from the commit | decided | 2026-12-21 |
+| [D221](D221-attribution-licensed-data-with-notices.md) | Three sets of data under Creative Commons Attribution licences go in the repository, each with a notice; the product will show the notices | decided | 2026-12-22 |
+| [D401](D401-github-enterprise-plan.md) | The GitHub organization is on the Enterprise plan, for 500 jobs at once | decided | 2026-12-22 |
 
 ### Base and build
 
@@ -83,11 +106,46 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D106](D106-secure-boot-encouraged.md) | Secure Boot is strongly encouraged, not mandatory | decided | 2026-12-11 |
 | [D107](D107-separate-debug-key.md) | Debug builds are signed with a separate key that product machines never trust | decided | 2026-12-11 |
 | [D109](D109-stay-on-from-source-base.md) | The from-source base stays, with some exit criteria not yet met | decided | 2026-12-11 |
-| [D117](D117-first-hardware.md) | First real hardware: two Apple Silicon Macs, a Framework 13 and probably an Alienware desktop | refined | 2026-12-11 |
-| [D119](D119-sleep-and-power.md) | Sleep and power management on laptops are paramount | decided | 2026-12-11 |
 | [D121](D121-signing-keys.md) | Signing starts with a key held as a GitHub secret; machines trust two keys so keys can be rotated | refined | 2026-12-11 |
 | [D123](D123-keep-systemd.md) | systemd stays as the init and service manager, behind our own interfaces | decided | 2026-12-11 |
 | [D125](D125-second-key-offline.md) | The second trusted signing key is generated and kept offline by the owner | decided | 2026-12-11 |
+| [D132](D132-performance-like-cachyos.md) | Performance tuning takes inspiration from CachyOS | decided | 2026-12-12 |
+| [D133](D133-lab-test-keys.md) | Lab machines trust one long-lived test key; the real keys wait for the signing job | decided | 2026-12-14 |
+| [D138](D138-telemetry-and-error-reporting.md) | Rouge will have telemetry and error reporting | decided | 2026-12-14 |
+| [D140](D140-fast-start-no-performance-left.md) | The OS starts as quickly as possible and leaves no performance on the table | decided | 2026-12-15 |
+| [D141](D141-own-layer-cutting-tool.md) | The image is cut into layers by our own tool, inspired by chunkah | decided | 2026-12-15 |
+| [D142](D142-base-and-nvidia-images.md) | A base image and an Nvidia image, built and released together; small hardware differences by detection in every image | decided | 2026-12-15 |
+| [D156](D156-nvidia-files-in-published-images.md) | Nvidia's proprietary driver files may be included in the images we publish | decided | 2026-12-16 |
+| [D157](D157-restart-after-kernel-stop.md) | After a kernel stop the product restarts by itself and keeps a record of what happened | decided | 2026-12-16 |
+| [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
+| [D176](D176-one-aarch64-image-4k-disk-formats.md) | One aarch64 image for 4 KiB and 16 KiB page kernels; disk formats use 4 KiB blocks everywhere | decided | 2026-12-19 |
+| [D178](D178-nothing-from-outside-the-signed-image.md) | Product images take no credentials, add-ons or extension images from outside the signed image | decided | 2026-12-19 |
+| [D179](D179-published-javascript-packages-as-sources.md) | A published JavaScript package may be a build input when it is text, pinned by hash, and holds no machine code | decided | 2026-12-19 |
+| [D180](D180-machine-id-without-a-tpm.md) | Without a TPM, the machine ID is a random ID kept on the machine's own subvolume | decided | 2026-12-19 |
+| [D181](D181-machine-secret-seam.md) | The machine's secret comes through one seam, with one program per kind of keeper | decided | 2026-12-19 |
+| [D185](D185-after-going-back-the-version-left-is-set-aside.md) | After a rollback, the version left is never taken automatically again; it is still offered with a warning, the failure is reported, and automatic updates resume with a later version | decided | 2026-12-21 |
+| [D188](D188-no-security-chip-the-product-refuses-a-variant-installs.md) | Without a security chip the product image refuses to install; a separate, harder-to-find variant installs with a passphrase at start or with no protection | decided | 2026-12-21 |
+| [D189](D189-the-dev-image-is-published-as-rouge-dev.md) | The TEST/dev image is published for anyone as rouge-dev, for both architectures, with its installer disk in a rolling release | decided | 2026-12-21 |
+
+### Hardware and power
+
+| ID | Title | Status | Date |
+| --- | --- | --- | --- |
+| [D117](D117-first-hardware.md) | First real hardware: two Apple Silicon Macs, a Framework 13 and probably an Alienware desktop | refined | 2026-12-11 |
+| [D119](D119-sleep-and-power.md) | Sleep and power management on laptops are paramount | decided | 2026-12-11 |
+| [D130](D130-framework-13-sleep-reference.md) | The Framework 13 is the reference machine for sleep, for now; the board is the Intel Core Ultra X7 358H | decided | 2026-12-11 |
+| [D135](D135-sleep-choices.md) | Sleep and power: the targets, the key in memory during sleep, a closed lid sleeps, power fixes in our kernel | decided | 2026-12-14 |
+| [D136](D136-certified-for-rouge.md) | There will be a "certified for Rouge" programme for hardware | decided | 2026-12-14 |
+| [D137](D137-hardware-profiles.md) | One image, with a profile per machine, instead of an image per hardware configuration | refined | 2026-12-14 |
+| [D165](D165-disk-swap-and-hibernation.md) | Rouge will have swap on disk and hibernation | decided | 2026-12-17 |
+| [D166](D166-three-sleep-rules.md) | Three sleep rules from the lab desktop: a wake list, back to sleep after an idle wake, a mark before each sleep | decided | 2026-12-17 |
+| [D177](D177-hardware-variants-in-our-tree.md) | A hardware variant is a build option of our image, with its element files in our tree and its sources in its own project | decided | 2026-12-19 |
+| [D186](D186-hardware-variants-the-owners-calls.md) | Hardware variants: the Mac project's kernel sources become public, its coordinator owns its folders here, Apple's firmware is taken from the Mac at install, and a variant is sealed with the product's keys | decided | 2026-12-21 |
+| [D187](D187-two-arm64-kernels.md) | Two arm64 kernels: ours for arm64 machines in general, the Mac project's for Macs; a Mac image for development may be published on the hardware project's own start tests | decided | 2026-12-21 |
+| [D192](D192-sound-tuned-per-hardware.md) | Sound is to be tuned for each hardware model, with signal processing that gets more out of its speakers | decided | 2026-12-21 |
+| [D193](D193-the-mac-work-lives-in-this-repository.md) | The Mac hardware work lives in this repository, its kernel patches in a folder under the GPL; notes on Apple's interfaces stay in a private repository | refined | 2026-12-21 |
+| [D195](D195-the-mac-kernel-lives-in-a-fork-of-our-own.md) | The Mac variant's kernel lives in a fork of our own, with our patches as commits there; this repository stays MIT only | decided | 2026-12-21 |
+| [D405](D405-only-the-protection-service-unlocks-the-speakers.md) | On the Mac variant only the sound protection service may unlock the speakers, by a small check in our kernel fork | decided | 2026-12-23 |
 
 ### Users, files and state
 
@@ -105,8 +163,17 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D111](D111-account-cards.md) | Account cards are kept at machine level, readable before sign-in | decided | 2026-12-11 |
 | [D112](D112-administration.md) | Administrators manage the machine; each user can wipe their own account; only an administrator can factory-reset | refined | 2026-12-11 |
 | [D113](D113-before-sign-in.md) | Before anyone signs in, only time sync and OS updates run | decided | 2026-12-11 |
-| [D114](D114-homed-behind-our-front-end.md) | Accounts build on systemd-homed behind our own front end, if it passes a stress test | superseded by D134 | 2026-12-11 |
+| [D114](D114-homed-behind-our-front-end.md) | Accounts build on systemd-homed behind our own front end, if it passes a stress test | superseded | 2026-12-11 |
 | [D120](D120-tpm-bound-user-folders.md) | Each user's folder key is bound to the TPM as well as the password, with a recovery key | decided | 2026-12-11 |
+| [D128](D128-wipe-own-account.md) | Wiping one's own account removes it and all its data | refined | 2026-12-11 |
+| [D131](D131-last-administrator.md) | The last administrator cannot wipe their own account; a machine no administrator can open is reinstalled; wiping leaves backups alone | decided | 2026-12-11 |
+| [D134](D134-own-account-service.md) | We own the account service end to end; systemd-homed is replaced | decided | 2026-12-14 |
+| [D155](D155-folders-sized-to-set-aside-space.md) | A user's folder is never larger than the disk space set aside for it | decided | 2026-12-16 |
+| [D158](D158-no-cross-user-data-access.md) | No access to another user's data | decided | 2026-12-16 |
+| [D169](D169-great-built-in-smb.md) | Great, bulletproof SMB support built into the OS | decided | 2026-12-17 |
+| [D198](D198-subordinate-ids-from-a-fixed-rule.md) | An account's subordinate IDs, for its rootless containers, come from a fixed rule on its ID and are stored nowhere; 1,023 accounts on a machine | decided | 2026-12-22 |
+| [D404](D404-a-folders-shrink-is-made-cheap-and-leaves-the-sign-out.md) | A folder's resizing is kept and made cheap, the giving back leaves the sign-out, and the limit by quota keeps being tested | decided | 2026-12-23 |
+| [D407](D407-the-standard-folders-of-a-person.md) | A new account has Documents, Downloads and Projects, with capitalized English names on disk | decided | 2026-12-23 |
 
 ### Apps
 
@@ -121,44 +188,41 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D118](D118-x11-through-xwayland.md) | X11 apps are allowed through an optional XWayland in a separate process | decided | 2026-12-11 |
 | [D124](D124-all-of-flathub.md) | The app catalog includes all of Flathub | refined | 2026-12-11 |
 | [D127](D127-flathub-direct-first.md) | Flathub is added through its own servers at first, beside our own registry | decided | 2026-12-11 |
-| [D128](D128-wipe-own-account.md) | Wiping one's own account removes it and all its data | refined | 2026-12-11 |
-| [D129](D129-agent-identity-and-tokens-deferred.md) | No separate GitHub identity for agents and no hardware tokens for now; the first keys are provisional | decided | 2026-12-11 |
-| [D130](D130-framework-13-sleep-reference.md) | The Framework 13 is the reference machine for sleep, for now; the board is the Intel Core Ultra X7 358H | decided | 2026-12-11 |
-| [D131](D131-last-administrator.md) | The last administrator cannot wipe their own account; a machine no administrator can open is reinstalled; wiping leaves backups alone | decided | 2026-12-11 |
-| [D132](D132-performance-like-cachyos.md) | Performance tuning takes inspiration from CachyOS | decided | 2026-12-12 |
-| [D133](D133-lab-test-keys.md) | Lab machines trust one long-lived test key; the real keys wait for the signing job | decided | 2026-12-14 |
-| [D134](D134-own-account-service.md) | We own the account service end to end; systemd-homed is replaced | decided | 2026-12-14 |
-| [D135](D135-sleep-choices.md) | Sleep and power: targets accepted, key in memory during sleep, a closed lid sleeps, power fixes in our kernel | decided | 2026-12-14 |
-| [D136](D136-certified-for-rouge.md) | There will be a "certified for Rouge" programme for hardware | decided | 2026-12-14 |
-| [D137](D137-hardware-profiles.md) | One image, with a profile per machine, instead of an image per hardware configuration | refined by D142 | 2026-12-14 |
-| [D138](D138-telemetry-and-error-reporting.md) | Rouge will have telemetry and error reporting | decided | 2026-12-14 |
-| [D139](D139-open-source-product-standard.md) | Open source, held to the standard of a commercial product; cloud services may be closed | decided | 2026-12-14 |
-| [D140](D140-fast-start-no-performance-left.md) | The OS starts as quickly as possible and leaves no performance on the table | decided | 2026-12-15 |
-| [D141](D141-own-layer-cutting-tool.md) | The image is cut into layers by our own tool, inspired by chunkah | refined | 2026-12-15 |
-| [D142](D142-base-and-nvidia-images.md) | A base image and an Nvidia image, built and released together; small hardware differences by detection in every image | decided | 2026-12-15 |
 | [D143](D143-one-permission-dialog-at-first-launch.md) | An app asks for its permissions once, in one dialog at first launch | decided | 2026-12-15 |
 | [D144](D144-verified-program.md) | A "verified" program in our own Flatpak registry, shown in the store and in the permission dialog | decided | 2026-12-15 |
 | [D145](D145-drm-media-playback.md) | Full DRM support for media playback; the target is full Netflix support in the browser | decided | 2026-12-15 |
-| [D146](D146-built-in-local-dictation.md) | Dictation is built into the OS and runs on a local model | decided | 2026-12-15 |
-| [D147](D147-systemwide-emoji-picker.md) | A system-wide emoji picker that works in every text field | decided | 2026-12-15 |
-| [D148](D148-autofill-and-password-manager.md) | Autofill: one-time codes from the messaging app, an API for third-party password managers, and our own password manager | decided | 2026-12-15 |
 | [D149](D149-cloud-sync-for-apps.md) | Cloud services for apps to sync their data, in the manner of iCloud sync | decided | 2026-12-15 |
 | [D150](D150-self-hosted-server.md) | A self-hosted server for people who want the cloud services without going through us | decided | 2026-12-15 |
-| [D151](D151-global-menus.md) | Global, macOS-style menus for apps, by supporting the proposed desktop protocol early | decided | 2026-12-15 |
-| [D152](D152-built-in-multiplexing-terminal.md) | A built-in multiplexing terminal, in the manner of Rex | decided | 2026-12-15 |
 | [D153](D153-payment-services-for-apps.md) | Payment services for apps, without a 30% cut | decided | 2026-12-15 |
-| [D154](D154-localization.md) | Localization across many languages | decided | 2026-12-15 |
-| [D155](D155-folders-sized-to-set-aside-space.md) | A user's folder is never larger than the disk space set aside for it | decided | 2026-12-16 |
-| [D156](D156-nvidia-files-in-published-images.md) | Nvidia's proprietary driver files may be included in the images we publish | decided | 2026-12-16 |
-| [D157](D157-restart-after-kernel-stop.md) | After a kernel stop the product restarts by itself and keeps a record of what happened | decided | 2026-12-16 |
-| [D158](D158-no-cross-user-data-access.md) | No access to another user's data | decided | 2026-12-16 |
+| [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
+| [D164](D164-chatgpt-and-claude-desktop-apps.md) | The ChatGPT and Claude desktop apps run on Rouge; the project makes a Flatpak where the vendor has none | decided | 2026-12-17 |
+| [D170](D170-seamless-app-updates.md) | Apps that restore their exact state can be updated in the background, behind a picture of their window | decided | 2026-12-18 |
+| [D183](D183-an-apps-name-only-restricts.md) | A service trusts an app's identity only to restrict, never to grant; an unsandboxed program is the person | decided | 2026-12-21 |
+| [D184](D184-app-permissions-start-from-block-everything.md) | An app's permissions start from "block everything"; each one is audited and kept, changed or removed | decided | 2026-12-21 |
+| [D190](D190-app-permissions-first-rulings.md) | App permissions, the first rulings: no way out of the sandbox, the graphics card and sound playback given, recording, notifications and the user folder on a yes, nothing exposed that need not be | decided | 2026-12-21 |
+| [D191](D191-core-apps-start-in-the-image-as-flatpaks.md) | Our core apps start in the image as Flatpaks; the newer of the image's copy and an account's own copy is the one that runs | decided | 2026-12-21 |
+| [D196](D196-app-permissions-second-rulings.md) | App permissions, the second rulings: a short list of bus names that we serve, one X server per X11 app, the per-app secret store, the appearance settings given, and switches that start by where the app comes from | decided | 2026-12-21 |
+| [D199](D199-virtual-input-devices-stay-with-their-app.md) | An app allowed input devices may create virtual ones; they stay with the app that made them; no separate line in the first-launch dialog | decided | 2026-12-22 |
 | [D203](D203-how-our-apps-are-built-and-delivered.md) | Our apps live in this repository; installed apps share one framework Flatpak; the desktop, Settings and Files ship in the OS image | decided | 2026-12-21 |
-| [D204](D204-an-app-may-give-a-reason-for-each-permission.md) | An app may give a reason for each permission, and the first-launch dialog shows it | decided | 2026-12-21 |
+| [D204](D204-an-app-may-give-a-reason-for-each-permission.md) | An app may give a reason for each permission it asks for, and the first-launch dialog shows it | decided | 2026-12-21 |
+| [D227](D227-app-ids-under-com-rougeos.md) | Our apps' ids live under com.rougeos, for now | decided | 2026-12-22 |
+| [D234](D234-an-app-invites-to-a-page-of-settings.md) | Any installed app may open Settings at a page, on a press by the person, and changes nothing itself | decided | 2026-12-23 |
+| [D239](D239-a-file-given-to-an-app.md) | An app reads and saves the file a person gives it; one that only shows files gets reading only | decided | 2026-12-23 |
+| [D240](D240-what-every-app-may-do-on-the-desktop.md) | What every app may do on the desktop without asking | decided | 2026-12-23 |
+| [D241](D241-an-app-keeps-the-screen-on.md) | An app may keep the screen on while its window can be seen, and the menu bar shows which one does | decided | 2026-12-23 |
+| [D402](D402-first-party-apps-shared-framework-own-platform.md) | First-party apps share the stock platform and one framework extension, the platform is hosted by us too, and the first signing key is a workflow secret with a second signature | decided | 2026-12-22 |
+| [D403](D403-older-account-copy-deleted-at-sign-in.md) | An account's copy of a core app that is not newer than the image's is deleted at sign-in; Flatpak is not changed | decided | 2026-12-22 |
+| [D406](D406-app-source-native-format-keys-in-the-image.md) | First-party apps are served in Flatpak's native format as plain files on Cloudflare, and the keys that machines trust live in the OS image only | decided | 2026-12-23 |
+| [D408](D408-player-names-an-app-declares.md) | A media app may use the player names its own package declares | decided | 2026-12-23 |
+| [D410](D410-the-store-installs-without-a-system-question.md) | The App Store installs an app without a question from the system, which checks that the request comes from our signed store | decided | 2026-12-23 |
+| [D412](D412-vpn-apps-in-the-sandbox.md) | VPN apps such as Tailscale run as sandboxed apps, through an interface of the system | decided | 2026-12-23 |
 
 ### App state and integrations
 
 | ID | Title | Status | Date |
 | --- | --- | --- | --- |
+| [D152](D152-built-in-multiplexing-terminal.md) | A built-in multiplexing terminal, in the manner of Rex | decided | 2026-12-15 |
+| [D168](D168-quick-look-and-preview.md) | Equivalents of Quick Look and Preview | decided | 2026-12-17 |
 | [D500](D500-account-providers-and-protocol-adapters.md) | Account packages and reusable protocol adapters | decided | 2026-12-21 |
 | [D501](D501-restoring-work-in-apps.md) | Restore apps, windows and unfinished work on restart | decided | 2026-12-21 |
 | [D502](D502-terminal-and-development-images.md) | Terminal and the boundary between development and product images | decided | 2026-12-22 |
@@ -178,12 +242,14 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D516](D516-private-home-trash.md) | Keep discarded items private from apps with general Home access | decided | 2026-12-23 |
 | [D517](D517-restoring-files-selection.md) | Restore a selection only for the same item at the same location | decided | 2026-12-23 |
 | [D518](D518-files-transfer-speeds.md) | Show transfer speeds in Files | decided | 2026-12-23 |
-| [D519](D519-settings-storage.md) | Explain disk usage in Settings | decided | 2026-12-23 |
+| [D519](D519-settings-storage.md) | Explain disk usage in Settings | refined | 2026-12-23 |
 | [D520](D520-files-app-removal.md) | Ask what to keep when an app goes to Trash | decided | 2026-12-23 |
 | [D521](D521-file-dialog-portal.md) | The shared desktop portal service handles Open and Save requests | decided | 2026-12-23 |
 | [D522](D522-preview-image-scale.md) | Preview uses one screen point per image pixel at 100% | decided | 2026-12-23 |
 | [D523](D523-task-manager-delivery.md) | Ship Task Manager with the desktop | decided | 2026-12-23 |
 | [D524](D524-files-transfer-lifetime.md) | Keep unfinished transfers visible in Files | decided | 2026-12-23 |
+| [D525](D525-show-app-data.md) | Confirm before showing app data in Files | decided | 2026-12-23 |
+| [D526](D526-storage-by-account.md) | Who can see storage totals by account | decided | 2026-12-24 |
 | [D527](D527-confirm-extension-changes.md) | Confirm a filename extension change in Files | decided | 2026-12-24 |
 
 ### Agents and safety
@@ -199,6 +265,9 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D39](D039-history-covers-everything.md) | History covers the whole user folder | refined | 2026-12-10 |
 | [D115](D115-snapshot-schedule.md) | For now, a snapshot every 15 minutes, kept for 14 days | refined | 2026-12-11 |
 | [D126](D126-snapshot-retention-tiers.md) | Snapshot retention is tiered by age, shorter locally and longer on a backup destination | decided | 2026-12-11 |
+| [D129](D129-agent-identity-and-tokens-deferred.md) | No separate GitHub identity for agents and no hardware tokens for now; the first keys are provisional | decided | 2026-12-11 |
+| [D400](D400-containers-first-choices.md) | Containers are for dev environments first, per person, with Docker's tools working, and no terminal on the desktop is assumed | decided | 2026-12-22 |
+| [D409](D409-apps-and-dev-environments.md) | An app is linked to a dev environment by being given that environment's own container engine | decided | 2026-12-23 |
 
 ### Backup
 
@@ -209,7 +278,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 
 ### Desktop
 
-Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D46 is a working rule for the owner's machine, recorded in `AGENTS.md`, and has no record.
+Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 to D299. D46 is a working rule for the owner's machine, recorded in `AGENTS.md`, and has no record.
 
 | ID | Title | Status | Date |
 | --- | --- | --- | --- |
@@ -243,17 +312,13 @@ Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D
 | [D68](D068-lucide-with-our-own-filled-twins.md) | The icon set is Lucide, with filled twins and overrides we draw ourselves, for now | decided | 2026-12-15 |
 | [D69](D069-a-chromium-web-view-in-the-framework-and-a-browser-built-on-it.md) | The framework ships a Chromium-based web view, and our browser is built on it | decided | 2026-12-15 |
 | [D70](D070-consistency-before-responsiveness.md) | A synchronous design that sometimes slows down, over an asynchronous one that can be inconsistent | decided | 2026-12-15 |
-| [D71](D071-app-javascript-on-the-interface-thread-for-now.md) | The app's JavaScript runs on the interface thread, for now | superseded by D76 | 2026-12-15 |
+| [D71](D071-app-javascript-on-the-interface-thread-for-now.md) | The app's JavaScript runs on the interface thread, for now | superseded | 2026-12-15 |
 | [D72](D072-a-stuck-app-shows-its-last-frame-under-a-loader.md) | A window whose app is not answering shows its last frame under a loader | decided | 2026-12-15 |
-| [D73](D073-one-repository-for-now.md) | One repository for the OS, the shell and the framework, for now | decided | 2026-12-15 |
 | [D74](D074-our-own-look-on-every-platform-for-now.md) | An app built with the framework keeps our look on every platform, for now | decided | 2026-12-15 |
 | [D75](D075-localization-is-a-design-goal-of-the-app-framework.md) | Localization is a design goal of the app framework | decided | 2026-12-15 |
 | [D76](D076-app-javascript-on-a-worker-updates-in-one-pass.md) | The app's JavaScript may run on a worker, as long as an update reaches the interface in one pass | decided | 2026-12-16 |
-| [D77](D077-a-task-board.md) | A task board, one Markdown file per task that agents keep current, and an app built with our framework to watch them | decided | 2026-12-16 |
-| [D78](D078-the-task-board-routes-work.md) | The task board routes work, by area to a coordinator, and to the owner's inbox when a task waits on them | decided | 2026-12-16 |
-| [D79](D079-kit-checks-on-github-actions-asynchronously.md) | The framework's full checks run on GitHub Actions, on standard runners, and nobody waits for them | decided | 2026-12-16 |
-| [D80](D080-a-global-menu-bar-and-a-dock.md) | The desktop starts with a Mac layout: a global menu bar at the top of the screen and a dock at the bottom, with window controls at the top start | decided | 2026-12-17 |
-| [D81](D081-two-lists-chosen-case-by-case.md) | Both lists stay, the React list and the template list, chosen case by case from documented trade-offs | decided | 2026-12-17 |
+| [D80](D080-a-global-menu-bar-and-a-dock.md) | The desktop starts with a Mac layout, a global menu bar at the top of the screen and a dock at the bottom, with window controls at the top start | decided | 2026-12-17 |
+| [D81](D081-two-lists-chosen-case-by-case.md) | Both lists stay, the React list and the template list, and an app chooses between them case by case from documented trade-offs | decided | 2026-12-17 |
 | [D82](D082-react-development-build-in-development-production-build-in-releases.md) | React's development build while developing, its production build in released apps; no mode in between | decided | 2026-12-17 |
 | [D83](D083-cursors-are-vector-drawings-the-compositor-draws.md) | Cursors are vector drawings that the compositor draws; apps choose a kind, and supply a picture only when it is not a standard cursor | decided | 2026-12-17 |
 | [D84](D084-the-way-back-to-the-desktop-always-works.md) | The way back to the desktop always works; no app can keep the user stuck | decided | 2026-12-17 |
@@ -272,6 +337,19 @@ Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D
 | [D97](D097-the-fonts-are-committed-to-the-repository.md) | The framework's font files are committed to the repository | decided | 2026-12-18 |
 | [D98](D098-text-lines-as-tall-as-macos.md) | A line of text is as tall as macOS makes it for the same font and size | decided | 2026-12-18 |
 | [D99](D099-one-launcher-apps-and-search-in-one-panel.md) | One launcher: the app grid and the quick search in a single panel | decided | 2026-12-18 |
+| [D146](D146-built-in-local-dictation.md) | Dictation is built into the OS and runs on a local model | decided | 2026-12-15 |
+| [D147](D147-systemwide-emoji-picker.md) | A system-wide emoji picker that works in every text field | decided | 2026-12-15 |
+| [D148](D148-autofill-and-password-manager.md) | Autofill: one-time codes from the messaging app, an API for third-party password managers, and our own password manager | decided | 2026-12-15 |
+| [D151](D151-global-menus.md) | Global, macOS-style menus for apps, by supporting the proposed desktop protocol early | decided | 2026-12-15 |
+| [D154](D154-localization.md) | Localization across many languages | decided | 2026-12-15 |
+| [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
+| [D171](D171-monitors-do-not-flash-on-hotplug.md) | Connected monitors do not flash when another one is plugged in | decided | 2026-12-18 |
+| [D172](D172-window-layout-principles.md) | Window layouts are remembered per monitor, a window is never fully off screen, with snapping and a tiling mode; principles first | decided | 2026-12-18 |
+| [D173](D173-how-the-guarantees-are-kept-eight-choices.md) | How the system keeps the guarantees to the user: eight choices (devices by permission, an automatic restart of a stalled desktop, a dialog when memory runs out, and five more) | decided | 2026-12-18 |
+| [D174](D174-quick-launcher-with-fast-search.md) | A quick launcher with very fast search: apps first, then files through an index service, with arithmetic and unit conversion | decided | 2026-12-18 |
+| [D175](D175-file-search-names-first.md) | File search in the quick launcher: names first, contents later, and a result never changes under the user's hand | decided | 2026-12-18 |
+| [D182](D182-the-compositor-and-our-interface-come-first.md) | The compositor and our own interface always come first for the machine's time; a game mode may be needed | decided | 2026-12-21 |
+| [D197](D197-out-of-memory-nothing-ended-without-an-answer.md) | When memory runs out, agents and development environments are paused and listed with the apps, and everything stays paused until the person answers | decided | 2026-12-21 |
 | [D200](D200-trackpad-and-scrolling-owned-by-the-compositor.md) | Trackpad feel and scrolling are the compositor's, the same for every app | decided | 2026-12-21 |
 | [D201](D201-controls-to-build-first.md) | Which controls the library gains first, from the inventory against SwiftUI | decided | 2026-12-21 |
 | [D202](D202-stuck-windows-minimize-and-not-answering.md) | Moving a stuck window, minimize before the dock, and what a window that is not answering looks like | decided | 2026-12-21 |
@@ -280,60 +358,29 @@ Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D
 | [D207](D207-notifications-top-end-and-a-column-on-black.md) | Notifications at the top end, kept in a column on the black, their controls shown on hover | decided | 2026-12-21 |
 | [D208](D208-display-scales-offered-default-and-x11-switch.md) | The display scales offered, the default from the screen's density, and a per-app switch for X11 apps; exact drawing and drawing at 2 and shrinking are both kept to compare | decided | 2026-12-21 |
 | [D209](D209-an-apps-logic-lives-in-controller-hooks.md) | An app's logic lives in controller hooks that the canvas can replace with fakes, keeping all of the interface's logic | decided | 2026-12-21 |
-| [D210](D210-status-items-classic-plus-a-control-center.md) | The menu bar's status items: classic items with their own menus, plus a Control Center | decided | 2026-12-21 |
+| [D210](D210-status-items-classic-plus-a-control-center.md) | The menu bar's status items, classic items with their own menus, plus a Control Center | decided | 2026-12-21 |
 | [D211](D211-the-mpl-spell-checker-ships-unchanged-for-now.md) | The spell checker under MPL-2.0 ships unchanged in the framework's module for now, and is replaced by our own later | decided | 2026-12-21 |
 | [D212](D212-pressable-controls-take-what-a-parent-gives.md) | Pressable controls take what a parent injects through one context; the one spread in the library | decided | 2026-12-21 |
 | [D213](D213-the-first-click-acts-as-macos-does-today.md) | The first click on an inactive window acts, as macOS does today, except placing the caret in text, web content, terminals and destructive buttons, which only bring the window forward | decided | 2026-12-21 |
-| [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
-| [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
-| [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
-| [D162](D162-github-team-plan-and-50-gb-cache.md) | The GitHub organization is on the Team plan (60 jobs at once), with a 50 GB build cache | decided | 2026-12-17 |
-| [D163](D163-continuous-improvement-agents.md) | Continuous improvement agents that stress-test the desktop and open bug reports | decided | 2026-12-17 |
-| [D164](D164-chatgpt-and-claude-desktop-apps.md) | The ChatGPT and Claude desktop apps run on Rouge; the project makes a Flatpak where the vendor has none | decided | 2026-12-17 |
-| [D165](D165-disk-swap-and-hibernation.md) | Rouge will have swap on disk and hibernation | decided | 2026-12-17 |
-| [D166](D166-three-sleep-rules.md) | Three sleep rules: a wake list, back to sleep after an idle wake, a mark before each sleep | decided | 2026-12-17 |
-| [D167](D167-order-of-the-next-os-work.md) | The order of the next OS work: graphics, Flatpak apps, snapshots, the installer, hardening alongside | decided | 2026-12-17 |
-| [D168](D168-quick-look-and-preview.md) | Equivalents of Quick Look and Preview | decided | 2026-12-17 |
-| [D169](D169-great-built-in-smb.md) | Great, bulletproof SMB support built into the OS | decided | 2026-12-17 |
-| [D170](D170-seamless-app-updates.md) | Apps that restore their exact state can be updated in the background, behind a picture of their window | decided | 2026-12-18 |
-| [D171](D171-monitors-do-not-flash-on-hotplug.md) | Connected monitors do not flash when another one is plugged in | decided | 2026-12-18 |
-| [D172](D172-window-layout-principles.md) | Window layouts remembered per monitor, never off screen, snapping, a tiling mode; principles first | decided | 2026-12-18 |
-| [D173](D173-how-the-guarantees-are-kept-eight-choices.md) | How the guarantees D84 to D88 are kept: eight choices (devices by permission, automatic restart of a stalled desktop, a dialog when memory runs out, and five more) | decided | 2026-12-18 |
-| [D174](D174-quick-launcher-with-fast-search.md) | A quick launcher with very fast search: apps first, then files through an index service, with arithmetic and unit conversion | decided | 2026-12-18 |
-| [D175](D175-file-search-names-first.md) | File search in the quick launcher: names first, contents later, and a result never changes under the user's hand | decided | 2026-12-18 |
-| [D176](D176-one-aarch64-image-4k-disk-formats.md) | One aarch64 image for 4 KiB and 16 KiB page kernels; disk formats use 4 KiB blocks everywhere | decided | 2026-12-19 |
-| [D177](D177-hardware-variants-in-our-tree.md) | A hardware variant is a build option of our image, with its element files in our tree and its sources in its own project | decided | 2026-12-19 |
-| [D178](D178-nothing-from-outside-the-signed-image.md) | Product images take no credentials, add-ons or extension images from outside the signed image | decided | 2026-12-19 |
-| [D179](D179-published-javascript-packages-as-sources.md) | A published JavaScript package may be a build input when it is text, pinned by hash, and holds no machine code | decided | 2026-12-19 |
-| [D180](D180-machine-id-without-a-tpm.md) | Without a TPM, the machine ID is a random ID kept on the machine's own subvolume | decided | 2026-12-19 |
-| [D181](D181-machine-secret-seam.md) | The machine's secret comes through one seam, with one program per kind of keeper | decided | 2026-12-19 |
-| [D182](D182-the-compositor-and-our-interface-come-first.md) | The compositor and our own interface always come first for the machine's time; a game mode may be needed | decided | 2026-12-21 |
-| [D183](D183-an-apps-name-only-restricts.md) | A service trusts an app's identity only to restrict, never to grant; an unsandboxed program is the person | decided | 2026-12-21 |
-| [D184](D184-app-permissions-start-from-block-everything.md) | An app's permissions start from "block everything"; each one is audited and kept, changed or removed | decided | 2026-12-21 |
-| [D185](D185-after-going-back-the-version-left-is-set-aside.md) | After a rollback, the version left is never taken automatically again; it is still offered with a warning, the failure is reported, and automatic updates resume with a later version | decided | 2026-12-21 |
-| [D186](D186-hardware-variants-the-owners-calls.md) | Hardware variants: the Mac project's kernel sources become public, its coordinator owns its folders here, Apple's firmware is taken from the Mac at install, and a variant is sealed with the product's keys | decided | 2026-12-21 |
-| [D187](D187-two-arm64-kernels.md) | Two arm64 kernels: ours for arm64 machines in general, the Mac project's for Macs; a Mac image for development may be published on the hardware project's own start tests | decided | 2026-12-21 |
-| [D188](D188-no-security-chip-the-product-refuses-a-variant-installs.md) | Without a security chip the product image refuses to install; a separate, harder-to-find variant installs with a passphrase at start or with no protection | decided | 2026-12-21 |
-| [D189](D189-the-dev-image-is-published-as-rouge-dev.md) | The TEST/dev image is published for anyone as rouge-dev, for both architectures, with its installer disk in a rolling release | decided | 2026-12-21 |
-| [D190](D190-app-permissions-first-rulings.md) | App permissions, the first rulings: no way out of the sandbox, the graphics card and sound playback given, recording, notifications and the user folder on a yes, nothing exposed that need not be | decided | 2026-12-21 |
-| [D191](D191-core-apps-start-in-the-image-as-flatpaks.md) | Our core apps start in the image as Flatpaks; the newer of the image's copy and an account's own copy is the one that runs | decided | 2026-12-21 |
-| [D192](D192-sound-tuned-per-hardware.md) | Sound is to be tuned for each hardware model, with signal processing that gets more out of its speakers | decided | 2026-12-21 |
-| [D193](D193-the-mac-work-lives-in-this-repository.md) | The Mac hardware work lives in this repository, its kernel patches in a folder under the GPL; notes on Apple's interfaces stay in a private repository | decided | 2026-12-21 |
-| [D194](D194-versions-follow-the-reference-apps-scheme.md) | Versions follow the reference app's scheme, 1.<UTC date>.<N>, with the date and N taken from the commit | decided | 2026-12-21 |
-| [D195](D195-the-mac-kernel-lives-in-a-fork-of-our-own.md) | The Mac variant's kernel lives in a fork of our own, with our patches as commits there; this repository stays MIT only | decided | 2026-12-21 |
-| [D196](D196-app-permissions-second-rulings.md) | App permissions, the second rulings: a short list of bus names that we serve, one X server per X11 app, the per-app secret store, the appearance settings given, switches that start by where the app comes from | decided | 2026-12-21 |
-| [D197](D197-out-of-memory-nothing-ended-without-an-answer.md) | When memory runs out, agents and development environments are paused and listed with the apps, and everything stays paused until the person answers | decided | 2026-12-21 |
-| [D198](D198-subordinate-ids-from-a-fixed-rule.md) | An account's subordinate IDs, for its rootless containers, come from a fixed rule on its ID and are stored nowhere; 1,023 accounts on a machine | decided | 2026-12-22 |
-| [D199](D199-virtual-input-devices-stay-with-their-app.md) | An app allowed input devices may create virtual ones; they stay with the app that made them; no separate line in the first-launch dialog | decided | 2026-12-22 |
-| [D400](D400-containers-first-choices.md) | Containers are for dev environments first, per person, with Docker's tools working, and no terminal on the desktop is assumed | decided | 2026-12-22 |
-| [D401](D401-github-enterprise-plan.md) | The GitHub organization is on the Enterprise plan, for 500 jobs at once | decided | 2026-12-22 |
-| [D402](D402-first-party-apps-shared-framework-own-platform.md) | First-party apps share the stock platform and one framework extension, the platform is hosted by us too, and the first signing key is a workflow secret with a second signature | decided | 2026-12-22 |
-| [D403](D403-older-account-copy-deleted-at-sign-in.md) | An account's copy of a core app that is not newer than the image's is deleted at sign-in; Flatpak is not changed | decided | 2026-12-22 |
-| [D404](D404-a-folders-shrink-is-made-cheap-and-leaves-the-sign-out.md) | A folder's resizing is kept and made cheap, the giving back leaves the sign-out, and the limit by quota keeps being tested | decided | 2026-12-23 |
-| [D405](D405-only-the-protection-service-unlocks-the-speakers.md) | On the Mac variant only the sound protection service may unlock the speakers, by a small check in our kernel fork | decided | 2026-12-23 |
-| [D406](D406-app-source-native-format-keys-in-the-image.md) | First-party apps are served in Flatpak's native format as plain files on Cloudflare, and the keys that machines trust live in the OS image only | decided | 2026-12-23 |
-| [D407](D407-the-standard-folders-of-a-person.md) | A new account has Documents, Downloads and Projects, with capitalized English names on disk | decided | 2026-12-23 |
-| [D408](D408-player-names-an-app-declares.md) | A media app may use the player names its own package declares | decided | 2026-12-23 |
-| [D409](D409-apps-and-dev-environments.md) | An app is linked to a dev environment by being given that environment's own container engine | decided | 2026-12-23 |
-| [D410](D410-the-store-installs-without-a-system-question.md) | The App Store installs an app without a question from the system, which checks that the request comes from our signed store | decided | 2026-12-23 |
-| [D412](D412-vpn-apps-in-the-sandbox.md) | VPN apps such as Tailscale run as sandboxed apps, through an interface of the system | decided | 2026-12-23 |
+| [D214](D214-a-standard-blur-cross-fade-for-content-that-changes.md) | Content that changes in place cross-fades with a blur, through one standard control (CrossFade); the blur fade is the framework's standard fade | decided | 2026-12-21 |
+| [D215](D215-the-renderer-s-upstream-is-followed-behind-a-gate.md) | The renderer's upstream is followed behind a gate; the pin moves every two to four weeks, not weekly | decided | 2026-12-21 |
+| [D216](D216-autocorrect-for-typing-slips-with-one-spelling-prop.md) | Text fields correct typing slips when the correction is near certain; one `spelling` prop; Apple's correction on macOS | decided | 2026-12-21 |
+| [D217](D217-localization-message-syntax-ids-values.md) | Localization's first four choices: MessageFormat 2, ids generated from the English, named values only, and a message value from t | decided | 2026-12-21 |
+| [D218](D218-pixel-cursors-get-our-real-cursors-recognized.md) | A program that sends a cursor as pixels gets our real cursors as a bitmap theme, and the compositor recognizes them and draws the vector one | decided | 2026-12-21 |
+| [D219](D219-an-app-gets-one-bounded-last-moment.md) | An app gets one bounded last moment as its process ends, and must be correct without it | decided | 2026-12-22 |
+| [D220](D220-the-command-system-shortcuts-apart-conflicts-throw-in-development-camelcase-ids.md) | The command system's three choices: shortcuts in a table apart, two handlers throw in development, ids are dotted with camelCase parts | decided | 2026-12-22 |
+| [D222](D222-the-touchpad-is-read-by-our-own-library.md) | The touchpad is read by our own library from raw contacts, built in eight stages; other toolkits' scroll distance is to be made the same; tap to click is on by default | decided | 2026-12-22 |
+| [D223](D223-other-toolkits-apps-take-our-settings-and-colors.md) | Other toolkits' apps take our settings everywhere and, behind a switch that starts off, our colors in libadwaita apps; their size beside ours matters more than their look | decided | 2026-12-22 |
+| [D224](D224-hybrid-apps-later.md) | Hybrid apps are not built for now; an app is all TSX or all Rust | decided | 2026-12-22 |
+| [D225](D225-an-app-may-outlive-its-last-window.md) | An app may outlive its last window, and a launch reaches the running app; any other app ends with its last window unless it shows a status icon | decided | 2026-12-22 |
+| [D226](D226-one-material-for-chrome-and-popups.md) | One translucent material for menus, bars, sidebars, window chrome, the menu bar and the dock; the window's content area in dark gets a darker color of its own | decided | 2026-12-22 |
+| [D228](D228-system-values-through-a-helper.md) | A TSX app reads system values from typed sources, fed by a helper process of ours | decided | 2026-12-22 |
+| [D229](D229-motion-standard.md) | The standard motion is a set of springs with no bounce, one per purpose; the switch keeps its own | decided | 2026-12-23 |
+| [D230](D230-no-window-opens-blank.md) | No window of ours opens blank; until an app has content, nothing is shown, however long | decided | 2026-12-23 |
+| [D231](D231-the-macs-own-menus-on-a-mac.md) | On a Mac, our apps use the Mac's own menus | decided | 2026-12-23 |
+| [D232](D232-rouge-system-the-interface-font.md) | The interface font is one name, Rouge System: Inter, then Inter Thai, then Pretendard for Korean, then Noto for everything else | decided | 2026-12-23 |
+| [D233](D233-draggable-with-declared-constraints.md) | An element is made draggable by starting from Draggable, with an ordered list of declared constraints | decided | 2026-12-23 |
+| [D235](D235-gtk-apps-at-three-quarters.md) | GTK apps are shown by the compositor at three quarters of their size, with their font raised so that text keeps the system's size | decided | 2026-12-23 |
+| [D236](D236-the-desktops-parts-are-one-program.md) | The desktop's parts are one program, and Files is an app of its own | decided | 2026-12-23 |
+| [D237](D237-apps-call-our-services-through-one-client.md) | Apps call our own services through one typed client in the framework | decided | 2026-12-23 |
+| [D238](D238-window-edge-and-wallpaper-tint.md) | Every window has a double line at its edge, and its chrome takes a tint of the wallpaper | decided | 2026-12-23 |

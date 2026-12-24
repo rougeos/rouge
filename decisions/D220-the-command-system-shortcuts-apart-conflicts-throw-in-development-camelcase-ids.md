@@ -1,6 +1,6 @@
 ---
 id: D220
-title: The command system's three choices: shortcuts in a table apart, two handlers throw in development, ids are dotted with camelCase parts
+title: "The command system's three choices: shortcuts in a table apart, two handlers throw in development, ids are dotted with camelCase parts"
 status: decided
 date: 2026-12-22
 decided_by: owner

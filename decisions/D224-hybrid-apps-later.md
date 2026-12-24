@@ -6,7 +6,7 @@ date: 2026-12-22
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D228]
 refines: [D58]
 specs:
   - kit/docs/proposals/hybrid-components.md

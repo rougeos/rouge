@@ -1,12 +1,12 @@
 ---
 id: D190
-title: App permissions, the first rulings: no way out of the sandbox, the graphics card and sound playback given, recording, notifications and the user folder on a yes, nothing exposed that need not be
+title: "App permissions, the first rulings: no way out of the sandbox, the graphics card and sound playback given, recording, notifications and the user folder on a yes, nothing exposed that need not be"
 status: decided
 date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D196, D408]
+refined_by: [D196, D199, D408]
 refines: [D184]
 specs:
   - specs/03-app-model.md

@@ -1,6 +1,6 @@
 ---
 id: D199
-title: An app may create virtual input devices, and they stay with the app that made them; no separate line in the first-launch dialog
+title: An app allowed input devices may create virtual ones; they stay with the app that made them; no separate line in the first-launch dialog
 status: decided
 date: 2026-12-22
 decided_by: owner
@@ -12,7 +12,7 @@ specs:
   - specs/32-guarantees-base-system.md
 ---
 
-# D199: Virtual input devices stay with the app that made them
+# D199: An app allowed input devices may create virtual ones; they stay with the app that made them; no separate line in the first-launch dialog
 
 An app that is allowed input devices may also create virtual ones (a virtual controller, as a game launcher's controller support does). What it creates reaches that app and the programs in its sandbox, and never the rest of the desktop. There is no separate permission line for it in the first-launch dialog.
 
