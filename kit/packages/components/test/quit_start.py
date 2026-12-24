@@ -61,9 +61,10 @@ def main():
     written(os.path.join(work, "image", "applications", SETTINGS["id"] + ".desktop"),
             entry + "DBusActivatable=true\nMimeType=x-scheme-handler/rouge-settings;\n")
     written(os.path.join(work, "units", f"app-{SETTINGS['id']}.service"), "")
-    image = {"KIT_TEST_IMAGE_UNITS": os.path.join(work, "units"), "KIT_TEST_OWNER_UNCHECKED": "1"}
+    # The image's share is this folder, so its file kinds are too.
+    written(os.path.join(work, "image", "mime", "globs2"), "50:text/plain:*.txt\n")
+    image = {"KIT_TEST_MIME_DIR": os.path.join(work, "image", "mime"), "KIT_TEST_IMAGE_UNITS": os.path.join(work, "units"), "KIT_TEST_OWNER_UNCHECKED": "1"}
     starting = {**image, "KIT_TEST_IMAGE_SHARE": os.path.join(work, "image"), "KIT_TEST_USER_MANAGER": "0",
-                "KIT_TEST_MIME_DIR": "/usr/share/mime",
                 "XDG_DATA_HOME": os.path.join(work, "data"), "XDG_CONFIG_HOME": os.path.join(work, "config"),
                 "SHELL_TEST_APP": written(os.path.join(work, "named-app"), APP["id"]),
                 "SHELL_TEST_FILE": written(os.path.join(work, "named-file"), text_file)}
@@ -83,7 +84,7 @@ def main():
         return a.p.poll(), round(time.monotonic() - since, 2) if since else None
 
     try:
-        app = Early(work, "app", APP, {"LIFETIME_HOLD_MS": "0"}, by_bus=False)
+        app = Early(work, "app", APP, {"LIFETIME_HOLD_MS": "0", **image}, by_bus=False)
         settings = Early(work, "settings", SETTINGS, {"LIFETIME_HOLD_MS": "0", "KIT_TEST_OWN_UNIT": "1", **image}, by_bus=False)
         ready = wait_for(lambda: len(app.events("launch")) == 1 and len(settings.events("launch")) == 1, 30)
         check("quit-start.ready", ready, {"app": read(app.err_path)[-1500:], "settings": read(settings.err_path)[-1500:]})
