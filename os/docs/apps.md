@@ -35,7 +35,7 @@ Copy `os/elements/apps/files.bst`. What it does, in order:
    | --- | --- |
    | `/usr/lib/rouge/apps/<name>/package.json`, `dist/app.mjs` | the app; the launcher takes only a folder directly under `/usr/lib/rouge/apps` |
    | `/usr/lib/rouge/apps/<name>/app-id` | the declaration's id, one line, written by the element: with it the launcher gives the app [its own folders](#the-folders-of-an-app). A piece of the desktop's shell has none |
-   | `/usr/share/applications/<id>.desktop` | the command: `DBusActivatable=true`, so a launcher that knows the interface calls the app on the bus |
+   | `/usr/share/applications/<id>.desktop` | the command: `X-Rouge-OnBus=true`, by which our launcher calls the app on the bus. Every other launcher runs `Exec`, since one that ends at once cannot be identified by the app (T1315). An app with `kit.opensWithin` says `DBusActivatable=true` too, so that its caller hears a refusal (D504) |
    | `/usr/share/dbus-1/services/<id>.service` | the command: the bus starts the app through the user manager (`SystemdService=`), never by itself (`Exec=/bin/false`) |
    | `/usr/lib/systemd/user/app-<id>.service` | the command: the unit, in `app.slice`, named as spec 32 names an app's unit; for an app that runs without a window, started `--windowless`, restarted after a crash, ordered after `graphical-session.target` and stopped with it |
 

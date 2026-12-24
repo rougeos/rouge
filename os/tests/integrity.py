@@ -3136,9 +3136,9 @@ echo "left=$(ls -A "$T" | grep -c '^app-org[.]example[.]')"
 G8_ROWS = r"""import { DatabaseSync } from "node:sqlite";
 try {
   const db = new DatabaseSync(process.argv[2], { readOnly: true });
-  const rows = db.prepare("SELECT window_key AS key, path FROM open_windows ORDER BY rowid").all();
+  const rows = db.prepare("SELECT window_key AS key, path, selected FROM open_windows ORDER BY rowid").all();
   db.close();
-  console.log(JSON.stringify({ ok: true, rows: rows.map(r => ({ key: String(r.key), path: String(r.path) })) }));
+  console.log(JSON.stringify({ ok: true, rows: rows.map(r => ({ key: String(r.key), path: String(r.path), selected: String(r.selected) })) }));
 } catch (e) {
   console.log(JSON.stringify({ ok: false, error: String((e && e.message) || e).slice(0, 300) }));
 }
@@ -3849,7 +3849,10 @@ def t_play():
              "with the same main process owning the name, the only one running Files, and its restart count unchanged; "
              "and Files' database ($HOME/apps/com.rougeos.Files/data/windows.sqlite, table open_windows, read-only with "
              "Node's SQLite as the user) holds exactly one row it did not hold before, whose path is g8-open-<hex>. "
-             "The window's title is recorded, not judged. Temporary folders (T657), in the first session before the "
+             "The window's title is recorded, not judged. With that window there (T1326), one Open over the bus, by gdbus, "
+             "of another new folder of Home and /usr together is answered com.rougeos.Launch.NotInHome, and 10 s later the "
+             "same window, process and saved rows (path and selection) are there; an Open of that folder alone then succeeds, "
+             "and the same window's row has its path. Temporary folders (T657), in the first session before the "
              "launches: the main process of every active app-*.service of the user (Files', the demo's, a "
              "transient one whose name holds an escaped '-', and one that this one starts with systemd-run) has TMPDIR "
              "$XDG_RUNTIME_DIR/app-tmp/<its own unit's name without .service>, or for Files and the demo, which the image "
@@ -5343,6 +5346,39 @@ def t_play():
                    f"--- before the open: {f_2b}; saved windows {rows_before}\n--- gio open /home/{u}/user/{child} "
                    f"(rc {rc_o2})\n{o_o2}\n--- then: {f_o2}; saved windows {rows_after}; new {new_rows}; "
                    f"the window's title (recorded) {titles}")
+
+        # T1326: one Open with a folder in Home and one outside it, while the
+        # window is there, is refused as a whole; then a valid folder alone is
+        # taken, by the same window. gdbus waits, and names the error.
+        child2 = f"g8-open-{os.urandom(4).hex()}"
+        rc_d2, o_d2 = rcrun(f"{mgr} mkdir /home/{u}/user/{child2}", timeout=60, lines=3)
+
+        def open_call(*paths):
+            uris = ",".join(f"'file://{p}'" for p in paths)
+            return rcrun(f"{mgr} gdbus call --session --timeout 10 --dest com.rougeos.Files "
+                         f"--object-path /com/rougeos/Files --method org.freedesktop.Application.Open "
+                         f"\"[{uris}]\" '@a{{sv}} {{}}'", timeout=60, lines=4)
+        was, f_was = rows(), files_state()
+        rc_o3, o_o3 = open_call(f"/home/{u}/user/{child2}", "/usr")
+        time.sleep(10)
+        still, f_still = rows(), files_state()
+        checks8["one Open of a folder in Home and one outside: NotInHome, the same window, folder and selection"] = (
+            rc_d2 == 0 and rc_o3 != 0 and "com.rougeos.Launch.NotInHome" in o_o3
+            and was.get("ok") is True and still == was and f_was["windows_ok"] and f_still["windows_ok"]
+            and len(f_was["windows"]) == 1 and f_still["windows"] == f_was["windows"] and same_2(f_still))
+        rc_o4, o_o4 = open_call(f"/home/{u}/user/{child2}")
+        end, now, f_now = time.time() + 30, {}, {}
+        while time.time() < end:
+            now, f_now = rows(), files_state()
+            if any(r.get("path") == child2 for r in now.get("rows", [])):
+                break
+            time.sleep(2)
+        checks8["then that folder alone is taken, by the same window"] = (
+            rc_o4 == 0 and f_now["windows"] == f_was["windows"] and same_2(f_now)
+            and [r.get("path") for r in now.get("rows", [])].count(child2) == 1
+            and len(now.get("rows", [])) == len(was.get("rows", [])))
+        ev8.append(f"--- Open of {child2} and /usr (rc {rc_o3})\n{o_o3}\n--- saved before {was}, after {still}; {f_still}\n"
+                   f"--- Open of {child2} alone (rc {rc_o4})\n{o_o4}\n--- then: {now}; {f_now}")
 
         # G10 (T591), Files not running: its unit stopped, the name with no
         # owner; the sandboxed call makes the bus start the unit, and is
