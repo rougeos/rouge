@@ -13,7 +13,8 @@
 //!   (`name_in_use`), and so is adding one that is known: an app restores by
 //!   name, and adds what is new. A window can be restored until its first
 //!   commit. (That one is given the name it has already is no error: nothing
-//!   changes.)
+//!   changes.) Its name is free again as it goes, or as its session object does:
+//!   what is kept is then where it was at that moment, whatever becomes of it.
 //! - **A session in use** has every window that was added to it, and so what the
 //!   app holds of one does nothing once its session has ended or was taken over.
 //!   Its list has no bound of its own: each is a window that exists, which costs
@@ -352,7 +353,7 @@ impl Comp {
         }
     }
 
-    /// A window's toplevel is gone: its name is free.
+    /// A window's toplevel, or its session object, is gone: its name is free.
     pub fn session_window_gone(&mut self, w: &Window) {
         self.session_window_leaves(w);
         let named = with(w, |s| (s.returning.take(), s.named.take()).1).flatten();
@@ -360,6 +361,15 @@ impl Comp {
             && let Some(live) = self.sessions.live.get_mut(&session)
         {
             live.windows.remove(&name);
+        }
+    }
+
+    /// A window's session object is gone: the window stays as it is, its place is
+    /// kept as it is now, and its name is free.
+    fn window_unnamed(&mut self, toplevel: Option<&ToplevelSurface>, object: &XdgToplevelSessionV1) {
+        let Some(w) = toplevel.and_then(|t| self.window_for_surface(t.wl_surface())) else { return };
+        if with(&w, |s| s.named.as_ref().is_some_and(|n| n.object == *object)) == Some(true) {
+            self.session_window_gone(&w);
         }
     }
 
@@ -549,5 +559,9 @@ impl Dispatch2<XdgToplevelSessionV1, Comp> for Toplevel {
         if let Some(session) = state.window_renamed(self.0.as_ref(), res, name) {
             session.post_error(ses::Error::NameInUse, "the session has a toplevel of that name");
         }
+    }
+
+    fn destroyed(&self, state: &mut Comp, _: ClientId, res: &XdgToplevelSessionV1) {
+        state.window_unnamed(self.0.as_ref(), res);
     }
 }

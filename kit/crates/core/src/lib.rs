@@ -14,6 +14,7 @@ macro_rules! eprintln {
     ($($part:tt)*) => { crate::lines::say(::std::format_args!($($part)*)) };
 }
 
+pub mod app_data;
 pub mod app_folders;
 pub mod apps;
 pub mod backend;

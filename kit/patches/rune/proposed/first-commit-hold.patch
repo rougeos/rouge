@@ -1,0 +1,265 @@
+diff --git a/crates/rune-host/src/app/handle.rs b/crates/rune-host/src/app/handle.rs
+index 01910e120e..477625eb59 100644
+--- a/crates/rune-host/src/app/handle.rs
++++ b/crates/rune-host/src/app/handle.rs
+@@ -113,6 +113,13 @@ impl<S: 'static> AppHandle<S> {
+         self.shared.core.activation_token(press, app_id.map(str::to_owned), Box::new(reply));
+     }
+ 
++    /// Makes the window's held first commit (`App::hold_first_commit`), after a parent asked for
++    /// with it ([`set_transient_for`](Self::set_transient_for)). A release of the first present
++    /// ([`release_first_present`](Self::release_first_present)) makes it too. With no window it does
++    /// nothing: the next one made is held. Applied on the window's thread after the current handler.
++    #[inline]
++    pub fn release_first_commit(&self) { self.shared.core.release_first_commit(); }
++
+     /// Lets the window's held first present go (`App::hold_first_present`): its next frame is
+     /// drawn and shown. With no window, the next one made is not held. Applied on the window's
+     /// thread after the current handler.
+diff --git a/crates/rune-host/src/app/requests.rs b/crates/rune-host/src/app/requests.rs
+index 98c2ba71cc..d544849716 100644
+--- a/crates/rune-host/src/app/requests.rs
++++ b/crates/rune-host/src/app/requests.rs
+@@ -164,6 +164,8 @@ impl Drop for LaunchReply {
+     pub quit: Option<crate::quit::After>,
+     /// Consent-gated quit, relaunch, update handoff, or cancel queued via `AppHandle`.
+     pub quit_consent: Option<HandleQuitConsent>,
++    /// `AppHandle::release_first_commit`: the window's held first commit is made.
++    pub release_first_commit: bool,
+     /// `AppHandle::release_first_present`: the window's held first present may go.
+     pub release_first_present: bool,
+     /// The size the released window takes first (`AppHandle::release_first_present_fitted`).
+@@ -275,6 +277,9 @@ impl Drop for SharedCoreId {
+     #[cfg_attr(not(any(target_arch = "wasm32", test, feature = "test-hooks")), allow(dead_code))]
+     release_surface_buffers: AtomicBool,
+     #[doc(hidden)] pub window_error: Mutex<Option<String>>,
++    /// `App::hold_first_commit`: on Wayland, each native window's first commit waits for
++    /// `AppHandle::release_first_commit`.
++    hold_first_commit: AtomicBool,
+     /// `App::hold_first_present`: each native window's first present waits for
+     /// `AppHandle::release_first_present`, or for the bound when one is given.
+     hold_first_present: Mutex<Option<Option<std::time::Duration>>>,
+@@ -480,6 +485,20 @@ impl SharedCore {
+         self.request(|q| { q.window = Some(WindowRequest::Close); q.cancel_minimize(); });
+     }
+ 
++    #[doc(hidden)] pub fn set_hold_first_commit(&self, held: bool) {
++        self.hold_first_commit.store(held, Ordering::Release);
++    }
++
++    /// Whether a window made now leaves its first commit to `release_first_commit`.
++    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(dead_code))]
++    #[doc(hidden)] pub fn first_commit_hold_wanted(&self) -> bool {
++        self.hold_first_commit.load(Ordering::Acquire)
++    }
++
++    #[doc(hidden)] pub fn release_first_commit(&self) {
++        self.request(|q| q.release_first_commit = true);
++    }
++
+     #[doc(hidden)] pub fn set_hold_first_present(&self, bound: Option<std::time::Duration>) {
+         *crate::sync::lock_unpoisoned(&self.hold_first_present) = Some(bound);
+     }
+diff --git a/crates/rune-host/src/app/requests/shared.rs b/crates/rune-host/src/app/requests/shared.rs
+index 586c684142..e3b6b5a4b8 100644
+--- a/crates/rune-host/src/app/requests/shared.rs
++++ b/crates/rune-host/src/app/requests/shared.rs
+@@ -566,6 +566,7 @@ impl WindowRequests {
+             || self.logical_position.is_some()
+             || self.place.is_some()
+             || self.app_hide.is_some()
++            || self.release_first_commit
+             || self.release_first_present
+             || self.held_present_fit.is_some()
+             || self.transient.is_some()
+diff --git a/crates/rune-host/src/app/run.rs b/crates/rune-host/src/app/run.rs
+index f2a6da0b1d..bd5ecd4589 100644
+--- a/crates/rune-host/src/app/run.rs
++++ b/crates/rune-host/src/app/run.rs
+@@ -275,6 +275,18 @@ impl<S: 'static> App<S> {
+         self
+     }
+ 
++    /// On Wayland, each native window this app opens makes the first commit of its surface only at
++    /// [`AppHandle::release_first_commit`](crate::AppHandle::release_first_commit). With that commit
++    /// the compositor is asked for the window's first size, and some of what can be said of a window
++    /// has to be said before it: the name it had in an earlier run, for one, by which the compositor
++    /// puts it back where it was (`xdg-session-management`). The window is there from its making, so
++    /// [`App::on_window`](crate::App::on_window) hands it out, and until its first commit it shows
++    /// nothing. Nothing changes on other platforms.
++    pub fn hold_first_commit(self, held: bool) -> Self {
++        self.shared.core.set_hold_first_commit(held);
++        self
++    }
++
+     /// Releases this window's GPU device, renderer, and swap-chain surface once the window stays
+     /// minimized for `after`, while keeping the native window, node tree, focus, scroll state,
+     /// and timers intact. Restoring the window recreates the GPU device and surface automatically
+diff --git a/crates/rune-host/src/window/host/create/mod.rs b/crates/rune-host/src/window/host/create/mod.rs
+index 9b94c56e45..7947b7c85e 100644
+--- a/crates/rune-host/src/window/host/create/mod.rs
++++ b/crates/rune-host/src/window/host/create/mod.rs
+@@ -809,11 +809,21 @@ impl Host {
+         first
+     }
+ 
++    /// `AppHandle::release_first_commit`: the first commit of a window that was made without one.
++    #[doc(hidden)] pub fn release_first_commit(&mut self) {
++        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++        if self.wayland && let Some(w) = self.win.as_ref() {
++            winit::platform::wayland::WindowExtWayland::release_first_commit(&*w.window);
++        }
++    }
++
+     /// `AppHandle::release_first_present`: a held window draws its next frame and shows it. With
+     /// no window, the next one made is not held. With `fit`
+     /// (`AppHandle::release_first_present_fitted`), the window takes its size first.
+     #[doc(hidden)] pub fn release_first_present(&mut self, fit: Option<crate::app::FirstPresentFit>) {
+         let fits = fit.is_some();
++        // Without a first commit no configure comes, and so no frame.
++        self.release_first_commit();
+         // The release lays the window out itself, now or with its first frame.
+         drop(self.shared.take_held_present_fit());
+         if let Some(fit) = fit { self.shared.set_first_present_fit(fit); }
+diff --git a/crates/rune-host/src/window/host/create/plan.rs b/crates/rune-host/src/window/host/create/plan.rs
+index 2eb1a7495d..688256e651 100644
+--- a/crates/rune-host/src/window/host/create/plan.rs
++++ b/crates/rune-host/src/window/host/create/plan.rs
+@@ -138,6 +138,7 @@ impl Host {
+         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+         {
+             attrs = crate::windows::apply_unix_app_id(attrs, self.app_id.as_deref(), crate::app::app_id());
++            attrs = winit::platform::wayland::WindowAttributesExtWayland::with_first_commit_held(attrs, self.shared.first_commit_hold_wanted());
+             attrs = crate::platform::app_icon::with_icon(attrs);
+             if self.float_on_open { attrs = float_on_open::fixed(attrs, &self.options, size); }
+             // `monitor_at(UnderPointer)` selects the monitor under the pointer and falls back to
+diff --git a/crates/rune-host/src/window/host/lifecycle/drain.rs b/crates/rune-host/src/window/host/lifecycle/drain.rs
+index 795614f029..87eb35f14d 100644
+--- a/crates/rune-host/src/window/host/lifecycle/drain.rs
++++ b/crates/rune-host/src/window/host/lifecycle/drain.rs
+@@ -127,6 +127,8 @@ impl Host {
+         if let Some(place) = requests.place { self.place(event_loop, place); }
+         // Before a show, an open or a release, so that the window comes on screen with its parent.
+         if let Some(transient) = requests.transient { self.set_transient(transient); }
++        // Before an open: it is for the window that was there when it was asked.
++        if requests.release_first_commit { self.release_first_commit(); }
+         if let Some(request) = requests.window { self.window_request(event_loop, request); }
+         // After an open, so that a release sent with it is for the window it made.
+         if let Some(fit) = requests.held_present_fit.filter(|_| !requests.release_first_present) { self.fit_held_present(fit); }
+diff --git a/crates/rune-window/src/platform/wayland.rs b/crates/rune-window/src/platform/wayland.rs
+index 1b6ffb020e..61919f5ffe 100644
+--- a/crates/rune-window/src/platform/wayland.rs
++++ b/crates/rune-window/src/platform/wayland.rs
+@@ -81,6 +81,8 @@ pub struct WaylandWindowAttributes {
+     pub app_id: Option<String>,
+     /// Optional instance identifier kept alongside `app_id`.
+     pub instance_name: Option<String>,
++    /// The surface's first commit waits for [`WindowExtWayland::release_first_commit`].
++    pub hold_first_commit: bool,
+ }
+ 
+ /// The compositor's question whether this app still answers (`xdg_wm_base.ping`), kept to be answered
+@@ -125,6 +127,11 @@ pub(crate) fn ping_hook() -> Option<fn(WaylandPing)> {
+ pub trait WindowAttributesExtWayland {
+     /// Sets the Wayland application ID (`general`) and optional instance name.
+     fn with_name(self, general: impl Into<String>, instance: impl Into<String>) -> Self;
++
++    /// Leaves the window's first commit, which asks the compositor for its first configure, to
++    /// [`WindowExtWayland::release_first_commit`]: for a protocol whose requests about a toplevel
++    /// have to come before it. Until then no configure comes, and the window can show nothing.
++    fn with_first_commit_held(self, held: bool) -> Self;
+ }
+ 
+ impl WindowAttributesExtWayland for WindowAttributes {
+@@ -133,6 +140,11 @@ impl WindowAttributesExtWayland for WindowAttributes {
+         self.wayland.instance_name = Some(instance.into());
+         self
+     }
++
++    fn with_first_commit_held(mut self, held: bool) -> Self {
++        self.wayland.hold_first_commit = held;
++        self
++    }
+ }
+ 
+ /// Wayland-specific methods on [`Window`].
+@@ -189,6 +201,11 @@ pub trait WindowExtWayland {
+     /// for an opaque one or off Wayland. Cleared, the window sets it again at once.
+     fn set_host_owns_opaque_region(&self, owns: bool) -> bool;
+ 
++    /// Makes the first commit of a window created with
++    /// [`WindowAttributesExtWayland::with_first_commit_held`], with all that was asked of it until
++    /// now. Returns whether it was still to be made; `false` off Wayland.
++    fn release_first_commit(&self) -> bool;
++
+     /// Returns `true` when the Wayland compositor advertised `zxdg_decoration_manager_v1`.
+     fn has_server_decorations(&self) -> bool;
+ 
+@@ -287,6 +304,10 @@ impl WindowExtWayland for Window {
+         if_wayland!(if let Some(w) = as_wayland_window(self) { w.wayland_set_content_corner_radius(radius); }, else { let _ = radius; })
+     }
+ 
++    fn release_first_commit(&self) -> bool {
++        if_wayland!(as_wayland_window(self).is_some_and(WaylandWindow::wayland_release_first_commit), else false)
++    }
++
+     fn set_host_owns_opaque_region(&self, owns: bool) -> bool {
+         if_wayland!(as_wayland_window(self).is_some_and(|w| w.wayland_set_host_owns_opaque_region(owns)), else { let _ = owns; false })
+     }
+diff --git a/crates/rune-window/src/unix/wayland/event_loop.rs b/crates/rune-window/src/unix/wayland/event_loop.rs
+index 95b18b03b6..b17dd03820 100644
+--- a/crates/rune-window/src/unix/wayland/event_loop.rs
++++ b/crates/rune-window/src/unix/wayland/event_loop.rs
+@@ -205,6 +205,7 @@ impl ActiveLoopBackend for WaylandActiveLoop {
+             title: attrs.title,
+             transparent: attrs.transparent,
+             host_opaque_region: false,
++            first_commit_held: attrs.wayland.hold_first_commit,
+             decorate: attrs.decorations,
+             resizable: attrs.resizable,
+             enabled_buttons: attrs.enabled_buttons,
+@@ -253,7 +254,9 @@ impl ActiveLoopBackend for WaylandActiveLoop {
+         if let (Some(act), Some(token)) = (state.xdg_activation.as_ref(), attrs.activation_token) {
+             act.activate(token.into_raw(), &wl_surface);
+         }
+-        wl_surface.commit();
++        if !attrs.wayland.hold_first_commit {
++            wl_surface.commit();
++        }
+         self.conn.flush().ok();
+ 
+         let shared = Arc::new(Mutex::new(win_state));
+diff --git a/crates/rune-window/src/unix/wayland/window/mod.rs b/crates/rune-window/src/unix/wayland/window/mod.rs
+index 205113b5e5..e3cbe8155b 100644
+--- a/crates/rune-window/src/unix/wayland/window/mod.rs
++++ b/crates/rune-window/src/unix/wayland/window/mod.rs
+@@ -760,6 +760,16 @@ impl WaylandWindow {
+         true
+     }
+ 
++    pub(crate) fn wayland_release_first_commit(&self) -> bool {
++        let mut st = self.state.lock().unwrap();
++        let held = std::mem::replace(&mut st.first_commit_held, false);
++        if held {
++            st.wl_surface.commit();
++            st.conn.flush().ok();
++        }
++        held
++    }
++
+     pub(crate) fn wayland_has_client_side_frame(&self) -> bool {
+         false
+     }
+diff --git a/crates/rune-window/src/unix/wayland/window/state.rs b/crates/rune-window/src/unix/wayland/window/state.rs
+index 021c89abc7..9046af4ad4 100644
+--- a/crates/rune-window/src/unix/wayland/window/state.rs
++++ b/crates/rune-window/src/unix/wayland/window/state.rs
+@@ -193,6 +193,8 @@ pub(crate) struct WaylandWindowState {
+     /// The host sets this window's opaque region itself (`set_host_owns_opaque_region`): the
+     /// window leaves it as the host last set it. Only for a window opened with alpha.
+     pub(crate) host_opaque_region: bool,
++    /// The surface's first commit is still to be made (`release_first_commit`).
++    pub(crate) first_commit_held: bool,
+     pub(crate) decorate: bool,
+     pub(crate) resizable: bool,
+     pub(crate) enabled_buttons: WindowButtons,

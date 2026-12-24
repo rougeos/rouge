@@ -1,6 +1,7 @@
 // The app's own folders, ~/apps/<id>/{data,cache,tmp} (D513, T757), as the system names them in the
-// app's environment. This file is the only reader of those names: where the system puts the folders,
-// or how it says so, changes here and nowhere else.
+// app's environment. For the app's code this file is the only reader of those names: where the system
+// puts the folders, or how it says so, changes here, and in crates/core/src/app_data.rs, by which
+// the framework finds the same folder for what it keeps of the app itself.
 //
 // XDG_DATA_HOME and XDG_CACHE_HOME name either the app's own folders or, where the system gives the
 // app none, the person's, which every program shares. An app that took the second for the first
