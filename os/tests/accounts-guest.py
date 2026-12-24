@@ -1210,7 +1210,8 @@ def cmd_rereview():
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         prop["fd_ready"] = fdr.stdout.readline().strip()
         prop["keys_signed_in"] = _crypt_keys()
-        ok, reply, _ = fe("signout", "u12")
+        with condition("programs that do not end when asked"):  # u13's, which hold the folder's mounts
+            ok, reply, _ = fe("signout", "u12")
         prop["signout1"] = [ok, reply.get("error")]
         prop["signout1_reply"] = {k: reply.get(k) for k in KEYS}
         look("after_signout")
@@ -2374,10 +2375,11 @@ def part_a(rounds):
 
     t0 = time.time()
     ts = [threading.Thread(target=worker) for _ in range(2)]
-    for t in ts:
-        t.start()
-    for t in ts:
-        t.join()
+    with condition("two accounts at once"):
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
     # Every user's files, once more at the end.
     for user in users:
         ok, which, reply = signin(user, passwords_of(user))
@@ -2994,10 +2996,11 @@ def part_d(pairs):
 
         ta = threading.Thread(target=go, args=("a", a))
         tb = threading.Thread(target=go, args=("b", b))
-        ta.start()
-        tb.start()
-        ta.join()
-        tb.join()
+        with condition("beside another request of the same account"):
+            ta.start()
+            tb.start()
+            ta.join()
+            tb.join()
         st = stats[kind]
         st["pairs"] += 1
         oks = [results["a"][0], results["b"][0]]

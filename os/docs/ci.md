@@ -89,9 +89,18 @@ After a base run's build, `accounts.yml` runs five jobs side by side, each booti
 | `short-1` | P-power, A, F4 (with `--short`) | 21.6 min (base run 50953214811) |
 | `short-2` | B-power, F, B-frontend | 22.7 min (base run 50960151244) |
 | `short-3` | P-kill, CDE, B-restart, SV | 24.6 min (base run 50960151244) |
-| `CT` | CT, the containers (task T215) | the part alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min) |
+| `CT` | CT, the containers (task T215); HC, the hard conditions (task T1117) | CT alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min); HC alone: HCTIME |
 
-With `mode=full`, `O` also runs F4, SV and CT. `parts=["CT"]` runs the containers alone. The verdict requires a result for each of CT1 to CT9 whenever CT ran, since CT writes no stress line.
+With `mode=full`, `O` also runs F4, SV, CT and HC. `parts=["CT"]` runs the containers and the hard conditions, `parts=["HC"]` these alone. The verdict requires a result for each of CT1 to CT9 and HC1 to HC6 whenever they ran, since they write no stress line.
+
+### No request may become slow
+
+The account service writes the time of every request to its own log. Every part of the accounts tests reads it on every machine, before each planned stop, and fails (`RT-<part>`) when the slowest request of a kind passes its limit, when a kind has no limit, when a request began and never ended, or when no time was read at all. The limits, with what was measured, are in `os/tests/request_times.py`; the summary of the run's verdict job has one table over all the jobs.
+
+- What a test did to a request itself (held it, killed the service, cut the power) is left out by name, and counted in the table.
+- A test that makes a request wait on purpose gives the condition a name (`condition` in `accounts-guest.py`), and the condition a row of its own with its reason, rather than a wider limit for all.
+- HC makes an account, signs in, changes the password, signs out and wipes it: just after another commit of the partition began, beside heavy writing, on a nearly full partition, two accounts at once, and right after a start of the machine and of the service. Each request says what shows that the condition held.
+- Not read: the sign-out of everybody at a shutdown, whose line goes with the machine.
 
 ## The integrity graphics job
 
