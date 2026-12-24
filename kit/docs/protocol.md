@@ -294,6 +294,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `matched` | Shared-element id: a node leaving and one arriving with the same id morph into each other. |
 | `count`, `estimate` | A `vlist`'s row count and estimated row height (default 28 points); a `tlist` takes `estimate` for the rows it has not built. |
 | `template`, `key` | A `tlist`'s row template (its element tree, with fields bound to the records), and the record field that names a record ([lists.md](lists.md)). |
+| `counted` | The record field of a `tlist` that says whether a row is one of those assistive technology counts; a row whose field is not `true` has no place in the set. Without it every row has one. |
 | `index` | A `vlist` child's row index. |
 | `horizontal` | A `scroll` scrolls sideways; with `vertical` too, both ways. |
 | `vertical` | With `horizontal`, a `scroll` scrolls both ways. |

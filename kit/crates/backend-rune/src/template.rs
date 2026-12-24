@@ -8,7 +8,7 @@
 //! becomes a `row` event with the record's key ([`translate`]).
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -146,6 +146,10 @@ pub fn row_key(id: NodeId, k: &str) -> String {
 pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env) -> El {
     let tree = h.tree();
     let Some(data) = tree.lists.get(&id) else { return el() };
+    // The rows are in a tree of their own, where they do not see the list box they are in.
+    if cfg!(target_os = "macos") {
+        SCRATCH.with(|s| s.borrow_mut().entry(id).or_default().host.tree_mut().rows_of = tree.mac_list_around(id));
+    }
     let count = data.records.len();
     let est = tree.nodes.get(&id).and_then(|n| n.props.estimate).unwrap_or(kit_core::theme::VLIST_DEFAULT_ESTIMATE);
     let inh = inh.clone();
@@ -186,6 +190,17 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
             },
         )
         .virtual_rows_version(ver);
+    // A row's place among those a reader counts. The renderer asks for it only while one reads, and the
+    // rows that do not count are looked for when it first does.
+    let rows = if data.counted_field.is_some() {
+        let (program, others) = (h.program.clone(), OnceCell::new());
+        rows.virtual_row_set_pos(move |i| {
+            let others = others.get_or_init(|| program.tree().lists.get(&id).and_then(ListData::uncounted).unwrap_or_default());
+            others.binary_search(&i).err().map(|before| (i - before + 1, Some(count.saturating_sub(others.len()))))
+        })
+    } else {
+        rows
+    };
     let rows = crate::rows::anchoring(rows, id);
     // Answers the `scroll` request with the top before the first scroll.
     shared().scrolls.entry(id).or_insert([0.0, 0.0]);

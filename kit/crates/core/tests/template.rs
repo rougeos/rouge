@@ -169,6 +169,21 @@ fn an_icon_chosen_by_a_field() {
 }
 
 #[test]
+fn a_list_knows_the_rows_that_are_not_counted() {
+    let list = |props: Value| {
+        let records = json!([{"id": 1, "item": false}, {"id": 2, "item": true}, {"id": 3}, {"id": 4, "item": true}]);
+        let b = decode_batch(&json!({"seq": 1, "ops": [["c", 5, "tlist", props], ["a", 0, 5, 0], ["rd", 5, 0, 0, records]]}).to_string()).unwrap();
+        let mut tree = Tree::default();
+        for op in b.ops {
+            tree.apply(op).unwrap();
+        }
+        tree.lists[&5].uncounted()
+    };
+    assert_eq!(list(json!({"key": "id", "counted": "item", "template": {"kind": "view"}})), Some(vec![0, 2]));
+    assert_eq!(list(json!({"key": "id", "template": {"kind": "view"}})), None, "every row counts");
+}
+
+#[test]
 fn the_tree_keeps_records_by_splice() {
     let b = decode_batch(&json!({"seq": 1, "ops": [
         ["c", 5, "tlist", {"key": "id", "template": {"kind": "text", "bind": {"text": {"f": "name"}}}}],
