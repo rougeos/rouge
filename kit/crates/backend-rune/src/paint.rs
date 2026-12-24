@@ -718,7 +718,7 @@ mod direction_tests {
     }
 }
 
-/// Where one line stands (`proposed/one-line-starts-by-the-interface.patch`, T1363): with no
+/// Where one line stands (`kit/patches/rune/one-line-starts-by-the-interface.patch`, T1363): with no
 /// direction around it, a right-to-left line that fits begins at the left. What an element around
 /// it says, and what lays out its own way, stays. The components' pictures hold the rest
 /// (`test/text_edge.py`); `El::dir`, by-paragraph text and byte order are said from Rust only.
