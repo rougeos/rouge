@@ -2625,6 +2625,56 @@ async function updates(t) {
   return s;
 }
 
+for (const target of ["Install", "UpdateAll"]) {
+  for (const order of ["busy first", "end first", "active and end together"]) {
+    test(`T1344 ${target} rechecks once after a lost receipt, ${order}`, async t => {
+      const isGroup = target === "UpdateAll";
+      const s = isGroup ? await updates(t) : await twoDetails(t, page, available);
+      const active = isGroup ? group : selectedJob;
+      const ended = isGroup ? groupDone : completed;
+      const other = { ...completed, id: "org.example.Other", job: "other" };
+      const watch = s.calls[1];
+      const calls = method => s.calls.filter(c => c.method === method);
+      await act(isGroup ? s.current.updateAll : s.current.install);
+      await s.calls.at(-1).finish({ kind: "unknown", reason: "closed" });
+      const first = s.calls.at(-1);
+      assert.equal(first.method, "Watch");
+      if (order !== "end first") await first.answer(snapshot(active));
+
+      await watch.progress(snapshot(other));
+      assert.equal(s.calls.at(-1), first);
+      assert.equal(first.signal.aborted, false);
+      await act(() => {
+        if (order === "active and end together") watch.deliver(snapshot(active, other));
+        watch.deliver(snapshot(ended, other));
+      });
+      if (isGroup) await calls("List").at(-1).answer(available);
+      if (order === "end first") {
+        assert.ok(first.signal.aborted);
+        await first.answer(snapshot(active));
+      }
+      const fresh = calls("Watch").at(-1);
+      assert.notEqual(fresh, first);
+      assert.equal(s.current.request.isPending, true);
+      await watch.progress({ ...snapshot(ended, other), updates: "off" });
+      assert.equal(fresh.signal.aborted, false);
+      await fresh.answer(snapshot(ended, other));
+      if (!isGroup) for (const read of calls("List").slice(2)) await read.answer(available);
+      for (const view of isGroup ? [s.current] : [s.current, s.peer]) {
+        assert.equal(view.request.reply.kind, "unknown");
+        assert.equal(view.request.isPending, false);
+        assert.equal(view.job, undefined);
+        assert.equal(view.cancel, undefined);
+      }
+      await watch.progress(snapshot());
+      assert.equal(calls("List").length, isGroup ? 2 : 4);
+      assert.equal(calls("Watch").length, 3);
+      assert.equal(calls(target).length, 1);
+      assert.equal(calls("Cancel").length, 0);
+    });
+  }
+}
+
 for (const first of ["receipt", "completion"]) {
   test(`T1337 one group survives its readers and retains individual failures, ${first} first`, async t => {
     const s = await updates(t);
