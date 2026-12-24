@@ -6,7 +6,7 @@ import { useState } from "react";
 import { controller } from "@rouge-kit/react";
 import { emojiFonts, setEmojiFont, type EmojiFonts } from "@rouge-kit/canvas";
 
-/** The choice that names no font, so that each font role draws its own (useBothSizes.ts). */
+/** The choice that names no font, so that each font role draws its own (useFieldSizes.ts). */
 export const BY_ROLE = "By role";
 
 export interface EmojiFontsController {

@@ -121,4 +121,5 @@ def main() -> None:
     print(f"{out}: {write(out, flavor, tables)} bytes")
 
 
-main()
+if __name__ == "__main__":
+    main()

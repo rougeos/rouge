@@ -1,6 +1,6 @@
-// One control twice (T131), a dev-only trial on its branch, not to land as it is: with emoji at
-// the old size, then at the new one. The control is given once and drawn in both columns; only
-// the font role around it differs (useBothSizes.ts).
+// One control three times (T131), a dev-only trial on its branch, not to land as it is: with emoji
+// at the old size, at the new one and at the Mac's. The control is given once; only the font role
+// or the weight around it differs, which picks the emoji font (dev/emoji-roles.py).
 import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
@@ -9,9 +9,11 @@ import { Column, Row } from "@rouge-kit/components";
 // Props.
 //
 
-interface SizePairProps {
+interface ThreeSizesProps {
   readonly title: ReactNode;
   readonly detail: ReactNode;
+  /** Text of 24 pt or more, where the Mac's size is the new one. */
+  readonly isLargeText?: boolean;
   /** The control to compare. */
   readonly children: ReactNode;
 }
@@ -26,7 +28,7 @@ const Layout = tiwi(Row)`
 `;
 
 const Words = tiwi(Column)`
-  w-[130px]
+  w-[100px]
   gap-0.5
 `;
 
@@ -42,7 +44,7 @@ const Detail = tiwi.text`
 `;
 
 const NewSize = tiwi(Column)`
-  w-[340px]
+  w-[280px]
 `;
 
 // The code role, which holds the old size.
@@ -50,12 +52,19 @@ const OldSize = tiwi(NewSize)`
   font-mono
 `;
 
+// The weight that takes the family's other face, whose emoji are the Mac's size in small text.
+const MacSize = tiwi(NewSize)`
+  ${{
+    small: "font-[401]",
+  }}
+`;
+
 //
 // Component.
 //
 
-export const SizePair: FC<SizePairProps> = props => {
-  const { title, detail, children } = props;
+export const ThreeSizes: FC<ThreeSizesProps> = props => {
+  const { title, detail, isLargeText = false, children } = props;
 
   return (
     <Layout>
@@ -65,6 +74,7 @@ export const SizePair: FC<SizePairProps> = props => {
       </Words>
       <OldSize>{children}</OldSize>
       <NewSize>{children}</NewSize>
+      <MacSize $small={!isLargeText}>{children}</MacSize>
     </Layout>
   );
 };
