@@ -14,7 +14,7 @@ image's, only its three paths under /usr are written anew. For each:
 
 Linux, in the headless session (tests/lib/session.sh), after behaviour.sh has built the test app.
   python3 launcher_pools.py"""
-import json, os, re, shutil, subprocess, sys, time
+import errno, json, os, re, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -82,7 +82,12 @@ def read(pid):
             if m and int(m[1], 16) % POOL_BYTES == 0 and m[2] == "rw-p" and m[3] == "0" and not m[4]:
                 begin = int(m[1], 16)
                 memory.seek(begin)
-                pools += 0 < int.from_bytes(memory.read(8), "little") - begin < BOOKS_WITHIN
+                try:
+                    pools += 0 < int.from_bytes(memory.read(8), "little") - begin < BOOKS_WITHIN
+                except OSError as e:
+                    # Given back since its line was read: no pool any more.
+                    if e.errno != errno.EIO:
+                        raise
             elif line.startswith("Private_Dirty:"):
                 private += int(line.split()[1])
     return {"limit": given, "pools": pools, "private_kb": private}
