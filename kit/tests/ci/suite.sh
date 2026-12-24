@@ -60,11 +60,6 @@ unit)
   if [ -f "$here/../../target/cargo-offline.tar.zst" ]; then
     stage cargo-sources "bash tests/ci/cargo-offline.sh unpack target/cargo-offline.tar.zst" && offline="CARGO_NET_OFFLINE=true "
   fi
-  # The system helper (system/README.md; T570): its build and checks, which fetch its crates (never
-  # offline: they are not in what the build job hands over). Mostly waits, so beside the stages below
-  # (T1247, docs/ci.md). Its output is in its log and comes after theirs.
-  stage system "bash system/tests/run.sh" >/dev/null 2>&1 &
-  system=$!
   stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl" || failed=1
   # The autocorrect lists are the files their generator wrote (crates/autocorrect/README.md).
   stage autocorrect-data "cd crates/autocorrect/data && sha256sum -c SHA256SUMS" || failed=1
@@ -90,13 +85,14 @@ unit)
   # (tests/ci/locks.py; T570).
   stage cargo-lock "git diff --exit-code -- Cargo.lock system/Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }
     python3 tests/ci/locks.py" || failed=1
-  # The system helper's crates against their list of record, from the lock alone.
+  # The system helper (system/README.md; T570): its crates against their list of record, from the
+  # lock alone; then its build and checks, which fetch its crates (never offline: they are not in
+  # what the build job hands over).
   stage system-licences "python3 system/tests/licences.py" || failed=1
+  stage system "bash system/tests/run.sh" || failed=1
   # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder
   # under apps/* with no package.json, the image's build refuses it.
   stage image-resolver "bash tests/ci/image-resolver.sh" || failed=1
-  wait "$system" || failed=1
-  cat "$KIT_CI_LOGS/system.log"
   ;;
 behaviour)
   setup
