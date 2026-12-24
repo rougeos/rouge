@@ -32,7 +32,7 @@ SHELL = os.path.join(KIT, "apps", "shell")
 for folder in (os.path.join(KIT, "tests", "lib"), os.path.join(KIT, "packages", "components", "test")):
     sys.path.insert(0, folder)
 from kitapp import CLI, NODE, Inspect, InspectError, find  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 from shell import window  # noqa: E402
 

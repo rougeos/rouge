@@ -20,9 +20,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 ROOT = os.path.dirname(KIT)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import NODE, PAINTER_ENV, RUN  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 
 BUILT = os.path.join(KIT, "packages", "components", "test", "app", "dist")
 ADDON = os.path.join(KIT, "target", "addon", "kit_node_host.node")
