@@ -2,11 +2,15 @@
 # TEST IMAGE ONLY (spec 34; tasks T237, T1317): ExecStopPost= of
 # rouge-session@USER.service, as root, after every end of the compositor,
 # restarts included, and after a start that failed. With "stop" as its second
-# argument it is ExecStop=, run first: the compositor may still be there, and
-# only the target is stopped.
+# argument it is ExecStop=, run first: the compositor is still there, and only
+# the target is stopped, so that what hangs off it ends while it has a display.
 set -u
 # A permission to open does not outlive the start it was for.
 rm -f "/run/rouge-session/$1.permit"
+# systemd runs ExecStop= also when the compositor ended by itself with status 0:
+# EXIT_CODE says it has ended, and ExecStopPost= does it all, once. After a crash
+# it is not run.
+[ "${2:-}" != stop ] || [ -z "${EXIT_CODE:-}" ] || exit 0
 user=$1
 uid=$(id -u "$user") && gid=$(id -g "$user") || exit 1
 # The person's service manager may be gone, or going (a sign-out, a shutdown):

@@ -55,7 +55,7 @@ Environment=XCURSOR_THEME=rouge XCURSOR_SIZE=24
 # session CAP_WAKE_ALARM, which nothing of the person's service manager has: an
 # app there may then not look at the desktop's part that asks it to open, and
 # refuses it.
-CapabilityBoundingSet=~CAP_WAKE_ALARM
+CapabilityBoundingSet=
 # Chosen later than apps when memory runs out, as a unit of the person's
 # manager is (200).
 OOMScoreAdjust=200
