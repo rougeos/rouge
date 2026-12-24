@@ -52,12 +52,15 @@ than the call.
 | Copy a link as a link | `readlink` and `symlink` with bytes; a taken name is refused | seen |
 | Rights and date of a folder | set on the open folder, once it is filled | seen |
 
-**Never into itself.** Before it lists a folder of the source, Files compares it with the folders of the copy that
-are open, from the top one down to where it is. If it is one of them, the copy stops.
+**Never into itself.** Before it lists a folder of the source, Files compares it with every folder the copy has made,
+by identity. If it is one of them, the copy stops.
 
-- Seen: this ended all three cases, the destination inside the source, the copy moved into the source meanwhile, and
-  a part of the copy moved there. Without it each went on without an end.
-- Looking only before the start misses the second and the third; comparing only the top folder misses the third.
+- Seen: this ends all cases. The destination is inside the source, or the copy, or a part that is still being filled,
+  is moved into the source meanwhile: each went on without an end. A finished part moved there was copied twice (T1175).
+- Looking before the start finds only the first. Comparing the top folder misses the parts; comparing the open folders
+  misses the finished ones.
+- A finished part that is moved away is missing from the copy. Comparing what a folder holds with what was made in it,
+  before it is closed, tells (seen, T1175).
 
 ## Each case
 

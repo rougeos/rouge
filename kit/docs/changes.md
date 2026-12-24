@@ -37,7 +37,7 @@ Each entry says what changed, and one of:
   - After `unproven` a folder can have been left: tell the person, and do not remove it by its name.
   - `unsupported`, before anything is made: on a share, on a FAT or exFAT stick, and always on macOS.
   - The README has the rule that keeps a copy out of itself: compare each folder of the source with every
-    folder of the copy that is open. A look before the start is not enough.
+    folder that the copy has made. A look before the start is not enough.
   - Every operation of the package takes the open folder as its `directory`. The type of such a parameter is
     now `OpenDirectory`: a `FileHandle`, that folder, or a descriptor.
 - **Act, in an app that reads `InstalledApp.isInImage`: it can be `undefined`, for "not known"** (T1159;

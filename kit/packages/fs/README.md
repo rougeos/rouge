@@ -245,15 +245,21 @@ There is no operation for it; an app walks the source and copies folder by folde
 ([proposals/copying-a-folder.md](../../docs/proposals/copying-a-folder.md) has each step). One rule is
 easy to miss:
 
-**Before it lists a folder of the source, the copy compares it with every folder it has made that is
-open**, from the top one down to where it is, by `dev` and `ino`. If it is one of them, it stops. Otherwise
-a copy can go into itself without an end, in three ways:
+**Before it lists a folder of the source, the copy compares it with every folder it has made**, and stops if
+it is one of them. Keep the identity of each as it is made (`identifyEntries(folder, [])`) until the copy
+ends: a folder that is closed can be removed, and its number given to another. Otherwise a copy goes into
+itself:
 
-- the destination is inside the source;
-- the copy is moved into the source while it runs;
-- a part of the copy is moved into the source while it runs.
+- without an end, if the destination is inside the source;
+- without an end, if the copy is moved into the source while it runs, or a part of it that is still being
+  filled;
+- once more, if a part that is finished is moved to where the copy has not been yet.
 
-A look before the start finds only the first, and a comparison with the top folder alone misses the third.
+A look before the start finds only the first. A comparison with the top folder alone misses the parts, and
+one with the folders that are open misses the finished ones.
+
+A finished part can also be moved to where the copy has been, or away. Nothing is copied twice then, but the
+copy lacks it: before a folder is closed, compare what it holds with the identities of what was made in it.
 
 ## The Trash: `moveToTrash`, `putBack`, `readTrashRecord`
 
