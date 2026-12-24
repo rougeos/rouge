@@ -24,6 +24,8 @@ T1269 checks how existing grids describe their cells to screen readers, which me
 
 T1323 reviews existing launches and confirmation handlers against the new Kit rules. Compare the desktop entries of the apps we ship with T1315, especially when a caller exits immediately.
 
+T1350 checks the existing screens and previews for old installation records or service errors after Kit T1254. Check launch environments and repeated icon reads against T1296 and T972.
+
 In T1272 check Files, Settings and the Store together against the same proposed service changes before the shared build. Include an incomplete system inventory and a loss of connection.
 
 T1314 checks Files and Store when both act on the same app. Follow each job separately and check the replacement installation after a lost answer.
@@ -70,6 +72,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - In T1195 check when Files asks Kit to open the document after a selection change or a delayed file check. Kit T1191 needs the original press to bring the viewer forward.
    - T1266 keeps the original press while the table selects the file. Check that a viewer chosen for an earlier selection cannot open that document after the selection changes.
    - T1300 checks the point at which Files has handed Open to Kit. T1230 can keep a submitted request alive after the last window closes. A pending selection can still belong to a window that went away.
+   - T1348 retires document and viewer actions when their browser closes, including a choice to change the default. Leave launches already handed to Kit alone.
    - T1288 checks whether Open With can find the same installed viewers that Files lists. Kit T1284 found that the launcher could list an app without being able to start it.
    - Kit T1290 covers a viewer that changes while Open With is open. Check the same case in Settings in T1291, including a choice reached from another app.
    - In T1293 recheck a Settings row if looking up a second name for the same file type reveals a different viewer. Keep the current search and selection.
@@ -208,6 +211,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - In T1200 adapt both moves to the private mount in T783. Check which saved file identities survive account migration. Leave every name in Home available to the person, including `trash`.
    - T1222 follows OS T783 to the private mount under /home. Check both Trash directories before use, including on a session where Trash is unavailable.
    - In T1339 connect one selected Home item to the reversible move. Drop a stale request while opening Trash. Keep Undo with the exact move even when the folder refreshes.
+   - In T1353 try Trash and a copy or move of the same file in two browsers. Follow the contents and Undo through a replacement at the old name and a window closing.
    - Keep thumbnails in Files’ own storage ([D507](../decisions/D507-files-thumbnail-storage.md), T636). Compare how file managers handle local changes and explicit defaults (T637). Take the options back to the owner before changing how sort order is saved. Kit owns atomic rename (T641, [D505](../decisions/D505-rename-without-overwriting.md)). The preview and local creation can proceed independently. T639 covers initial text selection for editing a name. T887 keeps the reason for a rejected name beside the editor.
    - T485 traced the launch path with no open window. In T552 keep the Files cache alive across the last close using Kit T486 ([D225](../decisions/D225-an-app-may-outlive-its-last-window.md)). Change a watched folder while the window is closed and measure to the first presented frame with the correct rows. Check a real second launch when Kit adds activation.
    - T557 follows activation with a desktop request to open a folder in Home. Kit T579 covers launches during shutdown and T558 adds file type declarations and requests through the session bus. Check cold and running launches. Keep the existing view intact on unsupported requests. Visibility outside Home remains open (Q31).
@@ -292,6 +296,8 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T1273 updates the selected app across its installed branches. Check whether a running version will change at the next launch.
   - In T1274 prepare a read-only check of the Store and Settings on an image with T516. Compare their first readings and later changes. Keep T931 available for the earlier image.
   - T1330 takes the read-only Store and Settings comparison to the image with the new service. Check the installed list and update setting without starting a job.
+  - In T1349 run one install, update and removal through the Store controller and Kit client against the image test’s local app. Rehearse with recorded replies before the disposable test in OS T1335.
+  - In T1352 repeat the same sequence and read-only checks with the shared Store actions in T1344. Verify that a second observer sees the jobs without repeating a write.
   - T1279 reads the automatic update setting from the Store’s existing subscription. The Updates page needs to know when Settings changes the switch even if every job stays the same.
   - T1281 checks the open Store page after an automatic update or a removal requested elsewhere. A job can finish while the person is reading the old permissions.
   - T1286 refreshes the affected page from local records. After a disconnect the service can return the same jobs even though the installed version has changed.

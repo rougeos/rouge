@@ -1,12 +1,11 @@
 ---
 id: T1329
 title: Files — Keep an obsolete callback from dismissing a newer app removal question
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:17Z
-blocked: Waiting for Kit to confirm the shared branch, both Linux targets and landing.
+updated: 2026-12-24T09:09Z
 parent: T1265
 ---
 
@@ -19,7 +18,7 @@ Bind the selection handler to the list the person can act on. Preserve cancellat
 ## Done when
 
 - [x] Reproduce the delayed callback and protect the new question and in-flight inventory in a regression test. Retain the pre-render refusal, legitimate current deselection and stale binding checks. Exercise both sides of the render, including a missing row and unmount.
-- [ ] Check the controller, types and related cases with generated replies. Verify the patch on the combined branches and both Linux targets. Keep actual removal and erasure off.
+- [x] Check the controller, types and related cases with generated replies. Verify the patch on the combined branches and both Linux targets. Keep actual removal and erasure off.
 
 ## Log
 
@@ -38,3 +37,13 @@ Bind the selection handler to the list the person can act on. Preserve cancellat
 - 2026-12-24T08:17Z d8c555af7 taken into the ninth build. The five apps' tests there: 737, 646 passed, 91 skipped (Linux only), none failed.
 - 2026-12-24T08:17Z Kit included d8c555af7 as f652b55b3. I rebuilt the full tree by applying the reviewed patch to its parent and compared both trees, including all of Files.
   - Reran T1327 against this combination. The only change across its 23 traces was that the new question stayed open after the obsolete callback. No action was sent.
+- 2026-12-24T08:52Z blocked: Landed on main in 4e7afecf7. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+- 2026-12-24T09:09Z unblocked
+- 2026-12-24T09:09Z Checked the change on main at 4e7afecf7. The Apps tree matches 424c7cddf. Arm64 passed first and x86_64 verification finished after Kit landed the batch.
+  - T1320 records the passing app and Files window checks on both targets. T1351 tracks the separate Kit name reader failure.
+- 2026-12-24T09:09Z checked: Check the controller, types and related cases with generated replies. Verify the patch on the combined branches and both Linux targets. Keep actual removal and erasure off.
+- 2026-12-24T09:09Z done
+
+## Result
+
+An old selection callback leaves a newer removal question intact. Only the intended trace changed across 41 controlled cases. Landed in 4e7afecf7.

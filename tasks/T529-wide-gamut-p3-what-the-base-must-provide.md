@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T06:55Z
+updated: 2026-12-24T08:43Z
 ---
 
 ## Goal
@@ -47,3 +47,4 @@ It waits behind the bricks: nothing here loses data or breaks a boot.
 - 2026-12-22T17:22Z Coordinator: the desktop's tool is on main (b5a4aa8a, its T537): on the compositor's control socket, {"cmd":"display_properties"} answers for each connected output the connector's, CRTC's and primary plane's properties with values and ranges, and the screen's color data from its EDID, with nothing that names a screen. Not yet seen on a real screen by anyone. It reaches an image with the next desktop pin; the lab reading (which properties the proprietary driver exposes) is done then. To settle when the table is written: property names of a driver are public kernel interface and belong in the table; what a particular Apple panel reports is an observation of that hardware and stays with the Mac work's private notes
 - 2026-12-23T06:55Z Coordinator: from the desktop coordinator (#3957): every app may use the window blur (the owner on T609: 'Yes, every app may use it'), so no protocol of the material is kept from a sandboxed app. For the base: the graphics test sees translucent windows from the next pin on
 - 2026-12-23T06:55Z Coordinator: the entry above belongs to T611 and is written there; it does not concern colors
+- 2026-12-24T08:43Z The Apple column is read on a Mac: the driver offers a color matrix but no tone curves, and 10-bit and half-float pictures on the main plane. So converting colors is the compositor's work there. The built-in screen's own readings stay in the Mac work's private notes.

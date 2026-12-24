@@ -1,12 +1,11 @@
 ---
 id: T1265
 title: Files — Retire an app removal question when its selection goes away
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:57Z
-blocked: Waiting for the shared run after Kit T1254 and Files T1258, followed by review on main.
+updated: 2026-12-24T09:09Z
 parent: T771
 ---
 
@@ -36,3 +35,12 @@ Keep this nonvisual. Use a supplied reader and simulated recipient. Do not add a
 - 2026-12-24T05:57Z Signed 67126f11f on kit/t1265-files-selection after review. Replayed 145 passing checks including my extra selection during refresh. Ten Linux checks skipped on macOS. The old answer now closes with no delivery.
   - A change visible only to the system service still needs a fresh inventory or the final comparison at delivery. Real removal and erasure remain off.
 - 2026-12-24T05:57Z blocked: Waiting for the shared run after Kit T1254 and Files T1258, followed by review on main.
+- 2026-12-24T08:52Z blocked: Landed on main in 696dda96f. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+- 2026-12-24T09:09Z unblocked
+- 2026-12-24T09:09Z Checked the change on main at 696dda96f. The Apps tree matches 424c7cddf. Arm64 passed first and x86_64 verification finished after Kit landed the batch.
+  - T1320 records the passing app and Files window checks on both targets. T1351 tracks the separate Kit name reader failure.
+- 2026-12-24T09:09Z done
+
+## Result
+
+Files withdraws the question when the selection or the listing used for confirmation changes. Landed in 696dda96f.

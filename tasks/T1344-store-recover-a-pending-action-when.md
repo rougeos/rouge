@@ -5,7 +5,8 @@ status: in-progress
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:48Z
+updated: 2026-12-24T08:49Z
+blocked: Waiting for the next joint build after T1340, both Linux results and landing by Kit.
 parent: T851
 ---
 
@@ -17,7 +18,7 @@ Recover in the affected detail and group controllers. Keep the lost result uncon
 
 ## Done when
 
-- [ ] Reproduce the failure before changing each controller. Check either reply order and both a direct ending and two readings together. Include multiple readers and unrelated jobs. Preserve deliberate reload and reconnect.
+- [x] Reproduce the failure before changing each controller. Check either reply order and both a direct ending and two readings together. Include multiple readers and unrelated jobs. Preserve deliberate reload and reconnect.
 - [ ] Check exact counts of Watch, List, writes and Cancel. Do not retry a write, claim another job, poll or refresh on each heartbeat. Run the Store checks, types and structure, then verify both Linux targets.
 
 ## Log
@@ -26,3 +27,9 @@ Recover in the affected detail and group controllers. Keep the lost result uncon
 - 2026-12-24T08:45Z Reproduced all 44 frozen T1341 schedules before editing either controller on 193b23671. A direct end kept detail pending. An older busy reply arriving after the group List kept Update All pending. Testing a scoped recheck on observed completion, including two active detail windows.
 - 2026-12-24T08:48Z The candidate renews an uncertain detail request once across its readers on a new end. Update All retires an older busy check before reading back. A change of automatic setting during that check exposed a redundant third List. The controller now keeps the existing read until another group is active.
   - All 118 Store checks passed, including six regressions covering independent detail windows and group readers. Running the reviewed diff again against clean archive controls.
+- 2026-12-24T08:49Z checked: Reproduce the failure before changing each controller. Check either reply order and both a direct ending and two readings together. Include multiple readers and unrelated jobs. Preserve deliberate reload and reconnect.
+- 2026-12-24T08:49Z Fresh archive before and after comparisons covered 46 cases each. Two detail windows with a late busy reply shared two one-time checks total and four List calls including initial reads. Update All used two List calls total. Each used one followed Watch, one write and zero Cancel calls.
+  - An unchanged stream for 88 heartbeats made no further reads or commits. Missing evidence still requires a new end, reload or reconnection. The patch passed 118 Store tests, strict types and controller structure. Both Linux targets and review remain with the coordinator.
+- 2026-12-24T08:49Z I read the patch and replayed all 46 cases before and after. Ten stuck schedules recovered. Each deliberate request still wrote once. No test sent Cancel. An unrelated setting change did not trigger a third group List.
+  - All 118 Store checks passed along with types and structure. Signed the reviewed patch as 98184b2c4.
+- 2026-12-24T08:49Z blocked: Waiting for the next joint build after T1340, both Linux results and landing by Kit.

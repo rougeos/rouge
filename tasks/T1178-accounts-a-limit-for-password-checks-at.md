@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:23Z
+updated: 2026-12-24T08:36Z
 parent: T1135
 ---
 
@@ -43,3 +43,5 @@ Found while reading T1135's change.
   - Next: T783 and T1117 land first, then a merge, one push and one full run. The 8 s limit for a sign-in beside many wrong passwords is judged there for the first time on a hosted runner.
 - 2026-12-24T07:21Z The lock and sign-in screens' page (T1276) is agreed from the base's side. What follows this task: T1305 (a request that only checks a password), then T1306 and T1307.
 - 2026-12-24T08:23Z It builds on T1117's branch as soon as that is pushed, so that both full runs go side by side.
+- 2026-12-24T08:36Z T1117 is pushed: base/slow-requests at bdf82abcc, main's 313230431 merged in. Its full run is under way, so it may still get a fix on top.
+  - Its own trigger lines in base.yml and accounts-root.yml go at the merge.

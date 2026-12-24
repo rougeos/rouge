@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:41Z
+updated: 2026-12-24T09:03Z
 blocked: Waiting for both Linux results, including the occupied-name case, and landing by Kit.
 parent: T819
 ---
@@ -39,3 +39,4 @@ A changed window, folder or selection while opening Trash must not send a move f
 - 2026-12-24T08:41Z Replayed the stable four-file patch from 424c7cddf. All 91 applicable checks passed with types and structure. The 25 Linux cases remain for the next joint build.
   - Signed the reviewed code as ab898fbd2. There is no new window action. The account mount, user interface and controls are separate.
 - 2026-12-24T08:41Z blocked: Waiting for both Linux results, including the occupied-name case, and landing by Kit.
+- 2026-12-24T09:03Z On the combined change through d7ea8942f I ran the real Linux arm64 tests with private generated folders. The occupied-name case preserved the file and kept the exact Undo. All 396 tests passed with no skips. Both hosted checks and landing are still outstanding.
