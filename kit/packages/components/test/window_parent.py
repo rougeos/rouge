@@ -252,28 +252,33 @@ def before_first_frame(log):
     return [w["asked"] if w["has_picture"] else None for w in made]
 
 
-def drawn_alone(log):
-    """How many pictures the windows were given after their parent was taken from them. One that closes keeps
-    its parent to its end, so that it leaves as a dialog."""
-    child_of, parent_of, alone, pictures = {}, {}, set(), 0
+def off_first(log):
+    """For each window that closed with a parent, in order: whether it was off the screen before the parent was
+    taken from it. A compositor lets it leave as a dialog only then."""
+    surface_of, child_of, given, on_screen, left, ends = {}, {}, {}, {}, {}, []
     for line in open(log, errors="replace"):
         m = REQUEST.search(line)
         if not m:
             continue
         kind, id_, what, args = m.groups()
-        surface = dict(OBJECT.findall(args)).get("wl_surface")
+        named = dict(OBJECT.findall(args))
         if (kind, what) == ("xdg_wm_base", "get_xdg_surface"):
-            alone.discard(surface)
+            surface_of[named["xdg_surface"]] = named["wl_surface"]
+        elif (kind, what) == ("xdg_surface", "get_toplevel"):
+            surface_of[named["xdg_toplevel"]] = surface_of[id_]
         elif (kind, what) == ("zxdg_imported_v2", "set_parent_of"):
-            child_of[id_], parent_of[surface] = surface, id_
-            alone.discard(surface)
-        elif (kind, what) == ("zxdg_imported_v2", "destroy"):
-            child = child_of.pop(id_, None)
-            if child and parent_of.get(child) == id_:
-                alone.add(child)
-        elif (kind, what) == ("wl_surface", "attach") and id_ in alone and not args.lstrip().startswith(("nil", "null", "None")):
-            pictures += 1
-    return pictures
+            child_of[id_] = named["wl_surface"]
+            left.pop(named["wl_surface"], None)
+        elif (kind, what) == ("zxdg_imported_v2", "destroy") and id_ in child_of:
+            child = child_of.pop(id_)
+            left[child] = not on_screen.get(child)
+        elif (kind, what) == ("wl_surface", "attach"):
+            given[id_] = not args.lstrip().startswith(("nil", "null", "None"))
+        elif (kind, what) == ("wl_surface", "commit") and id_ in given:
+            on_screen[id_] = given.pop(id_)
+        elif (kind, what) == ("xdg_toplevel", "destroy") and surface_of.get(id_) in left:
+            ends.append(left.pop(surface_of[id_]))
+    return ends
 
 
 @contextlib.contextmanager
@@ -344,8 +349,9 @@ def over_a_window(work, session, asker, painter):
         time.sleep(0.3)
         check(name.format("next-window"), first_gone and alone[0] and not free["over"] and second_gone and again[0] and closed[0] and a.p.poll() is None and not lines(a),
               {"each_was_gone_first": first_gone and second_gone, "none": alone[1], "again": again[1], "closed": closed[1], "running": a.p.poll() is None, "log": lines(a)})
-        pictures = drawn_alone(a.err_path)
-        check(name.format("leaves-as-a-dialog"), pictures == 0, {"pictures_without_its_parent": pictures})
+        # The first, over the second window by then, and the last. The one between had no parent.
+        ends = off_first(a.err_path)
+        check(name.format("leaves-as-a-dialog"), ends == [True, True], {"off_the_screen_before_its_parent_goes": ends})
     asker.close_window(one)
     asker.close_window(two)
 

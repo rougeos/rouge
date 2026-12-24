@@ -2389,6 +2389,21 @@ size.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-23: `5a8a5e42` (tag `pin-2026-12-23h`), on `24870d5b`.
 
+### Linux: a dialog leaves the screen while it has its parent (T1070)
+
+- **What**: `proposed/dialog-unmapped-with-its-parent.patch`, on `5a8a5e42`. As a window with a transient
+  parent closes, its surface is unmapped (a null buffer, committed) before the parent is let go. Nine lines
+  in `Win`'s drop, on Wayland, for such a window only.
+- **Why**: the parent went first, and the window is destroyed on the loop's next pass: 0.1 ms later with the
+  CPU painter, 1.1 to 2.7 ms with the GPU one (measured on a hosted runner). So the window that closed was an
+  ordinary one to the compositor, which could not let it leave as a dialog (T1116).
+- **Not covered**: a window whose app ends or is killed. Its connection goes, and the compositor sees all of
+  it go at once.
+- **Tests**: none in the renderer. Behaviour `window-parent`, `leaves-as-a-dialog` on both painters, which
+  fails without it.
+- **Upstream**: a candidate, with the patch above.
+- **Status**: proposed, not in the pin.
+
 ### Text: a line that ends at a soft hyphen draws a hyphen (T958)
 
 - **What**: `soft-hyphen-drawn.patch` (the fork's commit `121f0ad1`). A soft hyphen (U+00AD) was a place
