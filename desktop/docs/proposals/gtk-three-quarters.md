@@ -175,7 +175,24 @@ GNOME Web 51 in its Flatpak sandbox, under our compositor without a screen, with
 - The raised font reaches it in any case, so left out it has text and controls a third too large.
 - The person can bring its pages back with the app's own zoom. That was not tried (U).
 
-**Checks before it is on:** a stand-in for each row of the table; an answer that comes late; the switch turned while an app runs; and 100 points of finger movement still move a scaled app's content 100 points. Then the real GTK 4, libadwaita, GTK 3, Qt, Firefox and Chromium in Flatpak.
+**Checked** with stand-ins, in the compositor's own check (`app_scaled`): each row of the table; an answer that comes late; the switch turned while an app runs; and 100 points of finger movement still move a scaled app's content 100 points.
+
+**Tried with real apps** in their Flatpak sandboxes, at scale 1 and 2, with the switch off and on (T; arm64, software renderer, the two files given by stock Flatpak's own entries):
+
+| App | Draws with | Switch on | Reading its process took |
+| --- | --- | --- | --- |
+| PulseAudio Volume Control 6.1 | GTK 4 | three quarters | 0.4 ms |
+| GNOME Calculator 51 | GTK 4, libadwaita | three quarters | 0.5 ms |
+| gedit 51 | GTK 3 | three quarters | 0.5 ms |
+| GNOME Web 51 | GTK 4, libadwaita | three quarters | 0.7 ms |
+| KCalc 26.12 | Qt | its own size | 0.4 ms |
+| Firefox 162 | its own engine | its own size | 0.8 ms |
+| Chromium 159 | its own engine | its own size | 0.5 to 0.7 ms |
+
+- With the switch off, all seven keep their own size.
+- gedit's title is 128 px wide with the switch on and 130 with it off, with its controls at our size: its text stays as large as it was.
+- KCalc is not told apart as Qt: for T755 it is unknown. Why was not looked at (U). Its size is right either way; its scrolling is not divided.
+- Not tried: a real screen, x86_64 with real apps, and the base's own way to give the two files (T1188).
 
 ## What is not done
 
