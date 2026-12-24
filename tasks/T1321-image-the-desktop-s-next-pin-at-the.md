@@ -5,7 +5,7 @@ status: done
 owner: t245-app-delivery
 area: os
 created: 2026-12-24
-updated: 2026-12-24T10:17Z
+updated: 2026-12-24T10:22Z
 parent: T704
 ---
 
@@ -48,6 +48,12 @@ It brings the launcher's repair for installed apps (T1284), a player's picture f
 - 2026-12-24T10:17Z checked: Our four units that were excepted from the list of refused system calls are no longer excepted (T1228)
 - 2026-12-24T10:17Z checked: A full run is read by the coordinator; first frame, memory and image size are given beside main's
 - 2026-12-24T10:17Z done
+- 2026-12-24T10:19Z Run 51550371743 on 035b7643b is green in every job: 125 pass, 4 recorded, none failed.
+  - Each new test passed at its first run: G3's GTK step, G7's Flatpak app from the launcher, G18, F15 with our font by the told name, G14 with a player's own folders. DL5 passed with its correction on x86_64 too.
+  - Files' first frame 150.6 ms, main's 150.9 on the same machine (1.00). TEST image 1.38 MB larger on x86_64, 1.31 MB on aarch64; the aarch64 product image is the same, byte for byte.
+  - Pushed after it, with no run: main merged in, the portal out of service-check's exceptions (T1228), and two lines by which mac-vm's G7 can run again.
+  - Left: memory, and the reading for T1330, both on the Mac's one machine, which another agent has.
+- 2026-12-24T10:22Z T1330's file run once on arm64 in this run's image (035b7643b): matched, inventory empty, exit 0. Sent to Apps.
 
 ## Result
 

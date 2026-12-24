@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-24
-updated: 2026-12-24T10:03Z
+updated: 2026-12-24T10:21Z
 parent: T516
 ---
 
@@ -55,3 +55,6 @@ A person sees nothing for a minute, or an error about a source that the app has 
 - 2026-12-24T10:03Z Pushed as 24dbf5196, with today's main (T1223, T1228, T916) and all nine points of the readings. Full run 51561538174; it replaces 51554846611.
   - Tests that take locks, beside threads that only start processes: 3 of 24 repeats failed before, none of 48 after.
   - The whole suite under load, 60 repeats: 59 green. The one that failed is a_refresh_that_is_killed_leaves_the_old_catalogue, of another kind: it gives a refresh 1.5 s, and on the busy processors the time ran out before the download began. Not repaired here.
+- 2026-12-24T10:21Z a_refresh_that_is_killed_leaves_the_old_catalogue is repaired as well: it now kills the refresh once the test's server stands still in the first file, and not after 1.5 s.
+  - Under load, 200 repeats each: 4 failures before, none after. The whole suite passes, 82 tests.
+  - Held as the local commit 444aa8390, not pushed: run 51561538174 goes on. Waiting for that run.

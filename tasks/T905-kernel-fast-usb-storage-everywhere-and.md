@@ -5,7 +5,7 @@ status: in-progress
 owner: t905-kernel
 area: os
 created: 2026-12-23
-updated: 2026-12-24T10:16Z
+updated: 2026-12-24T10:25Z
 parent: T325
 ---
 
@@ -39,3 +39,5 @@ A kernel option costs a full kernel build on each architecture, so this goes wit
 - 2026-12-24T10:16Z The full run (51538798421) is read as far as it has ended. Its second red job, integrity-product credentials, is not the kernel's: one start took 19.5 s against 18 because the test account was made in it, after a first start that was cut short.
   - The net of times now counts every start that makes the account as a first start (28 s). On main.
   - The starts are not slower with the new options: 11.5 s from the kernel's first line in the middle, on main as here.
+- 2026-12-24T10:25Z Run 51538798421 ended: every test job green but two known reds (lint: the element was in no cache list, fixed; PT-credentials: a first start judged as a later one, fixed on main). AT1 passed.
+  - Merged main and pushed with the lint word only, as the OS coordinator asked.
