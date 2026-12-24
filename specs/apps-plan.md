@@ -14,6 +14,8 @@ T997 checks the existing previews and open work against Kit’s new style checks
 
 T1018 follows the next Kit changes through the existing screens. Check scrolling around long text, Back and Forward commands, window sizing and how Files shows variable copy speeds.
 
+With Kit in T1132, check the published Apps decisions against the index. Keep refinements such as the limits on who sees account totals linked in both directions.
+
 1. **Files first, including Quick Look (T118, T117).** Opening a folder and opening a new window should feel instant. The owner put Quick Look ahead of the standalone Preview app on 2026-12-23.
    - **First in Files now, Open and Save for other apps (T659).** T1069 connects the public Kit requests to the Files chooser. Enable the desktop route only with a working responder.
    - Protect documents saved through an app’s own dialog (T1082). In the hosted trial (T935) and on the arm64 test image (T1071), gedit lost documents saved to its temporary Home even on normal exit. On the image, saving under `user/Documents` kept the document. OS is measuring storage and app compatibility while the choice is open.
