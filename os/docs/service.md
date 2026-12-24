@@ -96,7 +96,7 @@ Start from `os/services/example/units/rouge-example-user.service`. It is a user 
 
 ### The portal's front end
 
-An app asks the portal (light or dark, the accent, the font, later the file dialogs) at `org.freedesktop.portal.Desktop`. Upstream's front end, `xdg-desktop-portal.service`, answers there and passes the question to a backend of the desktop's, today `rouge-portal.service` (T341). What to know before you build on either:
+An app asks the portal (light or dark, the accent, the font, that the screen stays on, later the file dialogs) at `org.freedesktop.portal.Desktop`. Upstream's front end, `xdg-desktop-portal.service`, answers there and passes the question to a backend of the desktop's, today `rouge-portal.service` (T341). What to know before you build on either:
 
 - **The front end does not require the session's target.** Upstream's unit says `Requisite=graphical-session.target`; `rouge/xdg-desktop-portal.bst` takes that one line out and fails if it is not there exactly once. With it, a question asked while the target was down failed the unit's job, the bus did not hear of it, and it held the name for 120 s, with every app that asked in that time, also when the session was up again (measured). `PartOf=` and `After=` stay. Only `rouge-compositor.service` and the target's own drop-in still have a `Requisite=`. Do not put one in a unit that the bus starts.
 - **It picks its backends once, at its start, by `XDG_CURRENT_DESKTOP`.** Started before the session has told the manager that name, it would offer no `Settings` for as long as it lives, so the name stands in its own unit too (`50-rouge-portal-front.conf`). The tests compare the two (`G3`) and the portals that an early front end offers with those of one started in the session (`F15`).

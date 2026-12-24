@@ -513,19 +513,12 @@ def players():
                 p.ends()
 
 
-# The folders whose pictures do not come yet, and the task that brings them. With it, take a folder out.
-NOT_YET = {"its data folder": "T1277", "its cache": "T1277", "its TMPDIR": "T1277"}
-
-
 def own_files(app):
     """A sandboxed app's picture as a file in each of its folders."""
     for where, folder in (("its /tmp", "/tmp"), ("its data folder", "$XDG_DATA_HOME"), ("its cache", "$XDG_CACHE_HOME"), ("its TMPDIR", "$TMPDIR"),
                           ("its runtime folder", f"$XDG_RUNTIME_DIR/app/{APP}")):
-        path, task = f"{folder}/cover.png", NOT_YET.get(where)
-        name = f"a sandboxed app: a file in {where}" + (f" (none until {task})" if task else "")
-        got = one(name, app.says(where, f"file://{path}", keep={path: text64(COVER)}), b"none\n" if task else "picture")
-        if task and got.startswith(b"picture\n"):
-            CHECKS[f"{task} is in: a file in {where} is shown. Take it out of NOT_YET in now-playing-guest.py"] = False
+        path = f"{folder}/cover.png"
+        one(f"a sandboxed app: a file in {where}", app.says(where, f"file://{path}", keep={path: text64(COVER)}), "picture")
 
 
 def web(app):
