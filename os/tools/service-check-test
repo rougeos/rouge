@@ -223,7 +223,7 @@ def portal(fx, where=None, old="", new="", gone=None):
     """The desktop's portal service as its element installs it, with OLD made
     NEW in the file WHERE, or the file GONE left out."""
     shutil.rmtree(fx.out)
-    files = {"usr/libexec/rouge-portal/rouge-portal": "x\n", f"{USER_UNIT}/rouge-portal.service": "[Service]\nType=dbus\n", **PTEXT}
+    files = {"usr/libexec/rouge-portal/rouge-portal": "x\n", f"{USER_UNIT}/rouge-portal.service": "[Service]\nType=dbus\nSystemCallFilter=~@aio\n", **PTEXT}
     if where:
         assert old in files[where], (where, old)
         files[where] = files[where].replace(old, new, 1)

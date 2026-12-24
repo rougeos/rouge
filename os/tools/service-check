@@ -156,7 +156,7 @@ NOT_IN_UNITS = ("Alias", "Also", "RequiredBy")
 # these three by name.
 URING = frozenset(("io_uring_setup", "io_uring_enter", "io_uring_register"))
 # The desktop's own units, and those of the App Store's branch until it lands.
-NOT_HELD = ("rouge-compositor.service", "rouge-session@.service", "rouge-portal.service",
+NOT_HELD = ("rouge-compositor.service", "rouge-session@.service",
             "rouge-dev-apps.service", "rouge-apps.service", "rouge-apps-rules@.service")
 
 
