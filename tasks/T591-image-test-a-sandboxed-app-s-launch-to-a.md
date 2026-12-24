@@ -1,11 +1,11 @@
 ---
 id: T591
 title: Image test: a sandboxed app's launch to a kit app is refused
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T03:58Z
+updated: 2026-12-23T13:30Z
 ---
 
 ## Goal
@@ -27,10 +27,10 @@ It rides with the image pin that holds the first step of T584.
 
 ## Done when
 
-- [ ] The image's test asserts the sandboxed caller's Activate refused with com.rougeos.Launch.Sandboxed and no window opened, with Files running
-- [ ] The same with Files not running: its unit is started by the bus, the call is refused, no window opens
-- [ ] The session's own Activate is taken in the same session
-- [ ] The kit coordinator is told the run and its lines, so that T584 can close
+- [x] The image's test asserts the sandboxed caller's Activate refused with com.rougeos.Launch.Sandboxed and no window opened, with Files running
+- [x] The same with Files not running: its unit is started by the bus, the call is refused, no window opens
+- [x] The session's own Activate is taken in the same session
+- [x] The kit coordinator is told the run and its lines, so that T584 can close
 
 ## Log
 
@@ -66,3 +66,23 @@ It rides with the image pin that holds the first step of T584.
   - Files' journal shows two refusal lines. Each caller is the proxy in app.slice/app-flatpak-com.rougeos.test.Wayland-<n>.scope.
   - The session's Activate: busctl exit 0 and one window (MainPID 6078). The failed check was my parse of the empty reply (rcrun prints rc=0 with no line after).
   - Fixed in bb744800 (test code only, with G10's measured 100 s in os/docs/ci.md), pushed with [integrity:graphics].
+- 2026-12-23T04:07Z Pin agent: waiting on base run 51242477122 ([integrity:graphics], bb744800).
+- 2026-12-23T04:16Z Pin agent: still waiting on base run 51242477122.
+- 2026-12-23T04:25Z Pin agent: run 51242477122: image passed (from cache); integrity graphics is running.
+- 2026-12-23T04:33Z Pin agent: still waiting on run 51242477122's graphics group.
+- 2026-12-23T04:37Z Pin agent: base run 51242477122 ([integrity:graphics], bb744800) is green: G1 to G10 PASS, graphics job 20.0 min, G10 99 s.
+  - Files running and Files stopped: both refused with 'Error: GDBus.Error:com.rougeos.Launch.Sandboxed: a sandboxed app cannot launch another app this way; it opens files through the portal', and no window.
+  - The bus-started unit (MainPID 6143) was active at 15 s and inactive (dead, Result=success) at 75 s.
+  - The session's Activate: an empty reply and one window.
+  - The earlier run 51231885539 passed the image, products and x86_64 lint at this pin.
+  - Not done: a final full run, and telling the kit coordinator (the coordinator's call).
+- 2026-12-23T04:38Z Coordinator: the agent's report is read, with the three commits and G10's code whole. Base run 51242477122 on base/desktop-pin2: G1 to G10 green at the pin aaa818af; G10's lines sent to the desktop coordinator (this task's fourth item). The grant file the test writes is ruled fine: the ceiling's own mechanism for a grant by the system, root's, on the test machine for one run; the ceiling's file is not changed. Recorded by the test and passed on: a Files that the bus starts for a refused call is inactive 75 s later at this pin. The merge waits for one combined full run with T265's branch. The agent goes on with the first aarch64 reading of G7 to G10 in the Mac's VM (T519)
+- 2026-12-23T04:38Z checked: The image's test asserts the sandboxed caller's Activate refused with com.rougeos.Launch.Sandboxed and no window opened, with Files running
+- 2026-12-23T04:38Z checked: The same with Files not running: its unit is started by the bus, the call is refused, no window opens
+- 2026-12-23T04:38Z checked: The session's own Activate is taken in the same session
+- 2026-12-23T04:38Z checked: The kit coordinator is told the run and its lines, so that T584 can close
+- 2026-12-23T04:41Z Pin agent: still waiting on run 51242477122's graphics group.
+- 2026-12-23T05:03Z Coordinator: on the combined branch base/next-1223 with T265's second stage and the Mac VM tool; full run 51252427430. For the pin after this one, a fifth note from the desktop coordinator: at ed451b36 the bar names Files by its name and reads each shipped app's id from the app's own declaration; nothing an image check sees changes
+- 2026-12-23T06:03Z Coordinator: the next pin after aaa818af is named by the desktop coordinator: 96c35739, with the framework's 'first-commit' and 'first-frame' trace lines (printed only with KIT_TRACE_LAUNCH set), beside ed451b36 and 5e019449 noted before. It moves after the combined run lands; then G8 prints the lines and Files' cold first frame is read on the lab PC
+- 2026-12-23T06:05Z Coordinator: the combined run 51252427430 is read: green on every job in 60.5 min (graphics: 10 results, 0 failed; going back's part B: 7 results, 0 failed). The pin aaa818af lands on main as its own merge (e06afbdd), on a tree whose image inputs are those of the run
+- 2026-12-23T13:30Z done

@@ -113,6 +113,10 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 67. A piece reads the compositor's feed only if it declares `readsShellFeed`, and only through `shellFeed()`, never from the environment. [shell-surfaces](shell-surfaces.md#the-compositors-feed)
 68. A piece that runs in the main thread (`KIT_THREAD=interface`, `--single`) starts no program before its surface is shown. [shell-surfaces](shell-surfaces.md#what-a-piece-hands-its-children)
 
+## Windows
+
+69. A window's loading state (`isLoading`) draws the window's frame and what is known (a title, a sidebar, a placeholder), never an empty window. [app-structure](app-structure.md#when-the-window-is-first-shown)
+
 ## What the checks cover
 
 - `packages/components/test/component-structure.test.mjs` (`component-structure.mjs` states each
@@ -122,6 +126,9 @@ answer (see [What the checks cover](#what-the-checks-cover)).
   ring turned off outside the lists) and 43 for the library's components, and 34 for the
   components and the apps.
 - `packages/components/test/spelling.test.mjs` answers 6 for exported names.
+- `packages/components/test/motion-one-offs.test.mjs` answers 29 for durations and curves, in `kit/`
+  and `apps/`: a component names a purpose of the standard motion ([motion](motion.md)), and what
+  keeps a curve of its own is listed there with the reason.
 - The style compiler fails the build on a class it cannot draw exactly, a class with no effect,
   and the variants and motion classes [the style README](../packages/style/README.md) calls errors.
 - Every other line is read by the reviewer.
@@ -140,7 +147,7 @@ these.
 - Relative imports carry their `.ts` or `.tsx` extension.
 - Constants are `UPPER_SNAKE_CASE`.
 - An icon in app code is given its size; in a control, the control's size reaches it through `IconContext`.
-- A composite element (a row, a status line) has an `aria-label` that sums it up.
+- A composite element (a row, a status line) has an `aria-label` that sums it up. One with a title and more is named by the title, with the rest in `aria-description` ([component-style.md](component-style.md), "Names and descriptions").
 
 ## Where the documents disagree
 

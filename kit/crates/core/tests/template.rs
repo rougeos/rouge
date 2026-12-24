@@ -1,8 +1,10 @@
 //! Row templates (docs/lists.md): expressions, formats, a node's props per record, and the
 //! records of a template list kept by the tree.
 
+use kit_core::image::{Source, pixels, put_pixels};
 use kit_core::protocol::{Kind, Op, decode_batch};
-use kit_core::template::{Expr, Format, TNode, format};
+use kit_core::style::Length;
+use kit_core::template::{Expr, Format, ListData, TNode, format};
 use kit_core::tree::Tree;
 use serde_json::{Value, json};
 
@@ -44,7 +46,7 @@ fn a_node_for_a_record() {
         "styles": [{"by": {"f": "unread"}, "cases": {"true": {"weight": 600}, "false": {"weight": 400}}}],
         "on": {"press": 0},
         "children": [
-            {"kind": "text", "bind": {"text": {"f": "subject"}}},
+            {"kind": "text", "bind": {"text": {"f": "subject"}}, "on": {"longPress": 1}},
             {"kind": "view", "bind": {"shown": {"f": "unread"}}}
         ]
     }))
@@ -54,11 +56,88 @@ fn a_node_for_a_record() {
     let p = t.props_for(&read, 0.0).unwrap();
     assert_eq!(p.id.as_deref(), Some("msg-7"));
     assert_eq!(p.label.as_deref(), Some("Hello"));
-    assert!(p.listens(kit_core::protocol::listen::PRESS));
-    assert_eq!(t.children[0].props_for(&read, 0.0).unwrap().text.as_deref(), Some("Hello"));
+    use kit_core::protocol::listen::{LONG_PRESS, PRESS};
+    assert!(p.listens(PRESS) && !p.listens(LONG_PRESS));
+    let part = t.children[0].props_for(&read, 0.0).unwrap();
+    assert_eq!(part.text.as_deref(), Some("Hello"));
+    assert!(part.listens(LONG_PRESS) && !part.listens(PRESS), "a part of the row that only a held press acts on");
     assert!(t.children[1].props_for(&read, 0.0).is_none(), "the unread dot is hidden for a read message");
     assert!(t.children[1].props_for(&json!({"unread": true}), 0.0).is_some());
-    assert!(TNode::decode(&json!({"kind": "input"})).is_err(), "a template row holds views, texts and icons");
+    assert!(TNode::decode(&json!({"kind": "input"})).is_err(), "a template row holds views, texts, icons and images");
+}
+
+#[test]
+fn a_row_with_named_actions_that_a_record_disables() {
+    let t = TNode::decode(&json!({
+        "kind": "view", "props": {"role": "row", "actions": ["Open", "Remove"], "press_selects": true},
+        "bind": {"disabled": {"eq": [{"f": "sel"}, {"lit": "off"}]}, "selected": {"f": "isSelected"}},
+        "on": {"press": 0, "actions": [1, 2]}
+    }))
+    .unwrap();
+    assert_eq!(t.on_actions, [1, 2]);
+    let of = |sel: &str| t.props_for(&json!({"sel": sel, "isSelected": false}), 0.0).unwrap();
+    assert!(of("off").disabled && !of("rest").disabled);
+    assert_eq!(of("rest").actions, [Some("Open".to_string()), Some("Remove".to_string())]);
+    assert!(of("rest").press_selects && !of("rest").selected);
+}
+
+#[test]
+fn a_row_without_one_of_its_named_actions() {
+    let t = TNode::decode(&json!({
+        "kind": "view", "props": {"role": "row", "actions": ["Open", "Remove", null]},
+        "bind": {"actionsDisabled": [{"f": "cannotOpen"}, null, null]}, "on": {"actions": [1, 2, 3]}
+    }))
+    .unwrap();
+    let of = |rec: serde_json::Value| t.props_for(&rec, 0.0).unwrap().actions;
+    let (open, remove) = (Some("Open".to_string()), Some("Remove".to_string()));
+    assert_eq!(of(json!({"cannotOpen": true})), [None, remove.clone(), None], "the others keep their places");
+    assert_eq!(of(json!({"cannotOpen": false})), [open.clone(), remove.clone(), None]);
+    assert_eq!(of(json!({})), [open, remove, None], "a record that does not say has the action");
+}
+
+#[test]
+fn an_image_draws_the_pixels_a_field_names() {
+    let image = |fit: &str| {
+        TNode::decode(&json!({"kind": "image", "props": {"tw": {"w": 16, "h": 16, "radius": 3}, "image": {"source": {"pixels": 0}, "fit": fit}},
+            "bind": {"pixels": {"f": "picture"}}}))
+        .unwrap()
+    };
+    let picture = put_pixels(8.0, 4.0, &[9; 128]).unwrap();
+    let wide = picture.id;
+    let sides = |t: &TNode, rec: serde_json::Value| {
+        let p = t.props_for(&rec, 0.0).unwrap();
+        let tw = p.tw.unwrap();
+        (p.image.map(|i| if let Source::Pixels(n) = i.source { n.id } else { 0 }), tw.w, tw.h, tw.radius)
+    };
+    let points = |v: f32| Some(Length::Points(v));
+    assert_eq!(sides(&image("contain"), json!({"picture": {"pixels": wide}})), (Some(wide), points(16.0), points(8.0), Some(3.0)), "the picture's shape in the box");
+    assert_eq!(sides(&image("cover"), json!({"picture": {"pixels": wide}})), (Some(wide), points(16.0), points(16.0), Some(3.0)), "covering, the box");
+    assert_eq!(sides(&image("contain"), json!({"picture": null})), (None, points(16.0), points(16.0), Some(3.0)), "no picture");
+    drop(picture);
+    assert_eq!(sides(&image("contain"), json!({"picture": {"pixels": wide}})).1, points(16.0), "pixels no longer held");
+    let file = json!({"kind": "image", "props": {"image": {"source": {"path": "/a.png"}}}});
+    assert!(TNode::decode(&file).is_err(), "nothing is decoded in a row");
+}
+
+#[test]
+fn a_list_holds_the_pixels_its_records_name() {
+    let mut list = ListData::default();
+    let [a, b] = [1, 2].map(|n| put_pixels(1.0, 1.0, &[n; 4]).unwrap());
+    let [ia, ib] = [a.id, b.id];
+    let held = |id: u64| pixels(id).is_some();
+    let rec = |id: u64| json!({"k": 1, "picture": {"pixels": id}});
+    list.splice(0, 0, vec![rec(ia), rec(ia), json!({"k": 2, "picture": null})], &[]);
+    drop(a);
+    assert!(held(ia), "two records name them");
+    list.splice(0, 1, vec![rec(ib)], &[]);
+    drop(b);
+    assert!(held(ia) && held(ib), "one still does, and the new picture's record has its own");
+    list.splice(0, 2, vec![rec(ib), rec(ib)], &[]);
+    assert!(!held(ia) && held(ib), "the replaced picture's pixels are gone");
+    list.splice(1, 2, vec![], &[]);
+    assert!(held(ib));
+    drop(list);
+    assert!(!held(ib), "with the list");
 }
 
 #[test]
@@ -108,5 +187,5 @@ fn the_tree_keeps_records_by_splice() {
     assert_eq!((l.key(0), l.key(1), l.key(2)), ("1".into(), "9".into(), "3".into()));
     assert!(l.changed[1] > l.changed[0], "only the replaced record is newer");
     assert!(l.template.is_some());
-    assert!(tree.apply(Op::Records { id: 1, start: 0, delete: 0, records: vec![] }).is_err());
+    assert!(tree.apply(Op::Records { id: 1, start: 0, delete: 0, records: vec![], drawings: vec![] }).is_err());
 }

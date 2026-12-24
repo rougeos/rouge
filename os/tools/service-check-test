@@ -37,6 +37,7 @@ VREG = "".join(l + "\n" for l in REGISTRY.splitlines() if l.split()[:1] == ["res
 SYSUSERS = '# The skeleton\'s user.\nu rouge-example 850 "Rouge example service" / -\n'
 SERVICE = "[Unit]\nRequires=rouge-example.socket\n\n[Service]\nExecStart=/usr/libexec/rouge-example/rouge-example\nUser=rouge-example\n"
 SOCKET = "[Socket]\nListenStream=/run/rouge-example/socket\n\n[Install]\nWantedBy=sockets.target\n"
+USER_SOCKET = "[Socket]\nListenStream=%t/rouge-example/socket\nSocketMode=0600\nDirectoryMode=0700\n\n[Install]\nWantedBy=default.target\n"
 USER_SERVICE = "[Service]\nType=oneshot\nExecStart=/usr/libexec/rouge-example/rouge-example-user\n"
 
 
@@ -166,6 +167,81 @@ def other_su(fx, text, where="usr/lib/sysusers.d/other.conf"):
     return fx.users()
 
 
+def module_uid(fx, text, where="usr/lib/modprobe.d/50-rouge-xv.conf", unit=True):
+    """A module's option that names a service's user, in an image with that
+    service's unit (the speakers' protection, D405)."""
+    if unit:
+        fx.write(fx.root, f"{UNIT}/rouge-audio-dsp.service", "x\n")
+    fx.write(fx.root, where, text)
+    return fx.users()
+
+
+MUID = "options snd_soc_macaudio speaker_protection_uid="
+
+
+def user_socket(fx, text):
+    allow(fx, f"{USER_UNIT}/rouge-example-user.socket")
+    return unit(fx, f"{USER_UNIT}/rouge-example-user.socket", text)
+
+
+def as_person(fx, *keep):
+    """The skeleton as a service that runs as the person: its line in the
+    register, and no system unit and no sysusers.d file but those in KEEP."""
+    fx.write(fx.repo, "os/files/services/users", VREG.replace(" 850 ", " person "))
+    for f in (f"{UNIT}/sockets.target.wants/rouge-example.socket", f"{UNIT}/rouge-example.socket", f"{UNIT}/rouge-example.service", SU):
+        if f not in keep:
+            os.remove(os.path.join(fx.out, f))
+    for d in (f"{UNIT}/sockets.target.wants", UNIT, os.path.dirname(SU)):
+        if os.path.isdir(os.path.join(fx.out, d)) and not os.listdir(os.path.join(fx.out, d)):
+            os.rmdir(os.path.join(fx.out, d))
+    # The image's root: no user, no group and no sysusers.d file by its name.
+    os.remove(os.path.join(fx.root, SU))
+    fx.write(fx.root, "etc/passwd", "root:x:0:0::/root:/bin/sh\n")
+    fx.write(fx.root, "etc/group", "root:x:0:\n")
+    return fx.paths()
+
+
+PBUS = "usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rouge.service"
+PPORTAL = "usr/share/xdg-desktop-portal/portals/rouge.portal"
+PCONF = "usr/share/xdg-desktop-portal/rouge-portals.conf"
+PTEXT = {
+    PBUS: "[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rouge\nExec=/bin/false\nSystemdService=rouge-portal.service\n",
+    PPORTAL: "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.rouge\nInterfaces=org.freedesktop.impl.portal.Settings;\n",
+    PCONF: "# Which portals the desktop answers.\n[preferred]\ndefault=none\norg.freedesktop.impl.portal.Settings=rouge\n",
+}
+
+
+def portal(fx, where=None, old="", new="", gone=None):
+    """The desktop's portal service as its element installs it, with OLD made
+    NEW in the file WHERE, or the file GONE left out."""
+    shutil.rmtree(fx.out)
+    files = {"usr/libexec/rouge-portal/rouge-portal": "x\n", f"{USER_UNIT}/rouge-portal.service": "[Service]\nType=dbus\n", **PTEXT}
+    if where:
+        assert old in files[where], (where, old)
+        files[where] = files[where].replace(old, new, 1)
+    for rel, text in files.items():
+        if rel != gone:
+            fx.write(fx.out, rel, text)
+    fx.write(fx.repo, "os/files/services/portal/allowed-paths", "".join(f + "\n" for f in files))
+    fx.write(fx.repo, "os/files/services/users", VREG + "rouge-portal person services/portal/portal.bst\n")
+    fx.write(fx.repo, "os/elements/services/portal/portal.bst", "kind: manual\n")
+    return fx.paths("rouge-portal", element="services/portal/portal.bst")
+
+
+def portal_link(fx):
+    argv = portal(fx, gone=PCONF)
+    fx.write(fx.out, "usr/libexec/rouge-portal/conf", PTEXT[PCONF])
+    fx.append(fx.repo, "os/files/services/portal/allowed-paths", "usr/libexec/rouge-portal/conf\n")
+    fx.link(PCONF, "../../libexec/rouge-portal/conf")
+    return argv
+
+
+def portal_paths_of_another(fx, rel):
+    fx.write(fx.out, rel, PTEXT[rel])
+    allow(fx, rel)
+    return fx.paths()
+
+
 def no_xattr(fx):
     fx.argv_prefix = ["-c", "import os, runpy, sys; vars(os).pop(\"listxattr\", None); sys.argv = sys.argv[1:]; "
                       "runpy.run_path(sys.argv[0], run_name='__main__')"]
@@ -233,6 +309,32 @@ CASES = [
      lambda fx: (os.mknod(os.path.join(fx.out, LIBEXEC, "dev"), 0o600 | stat.S_IFCHR, os.makedev(1, 3)), allow(fx, f"{LIBEXEC}/dev"), fx.paths())[2], 1, "is a device node"),
     ("modes: a file capability", "root linux", lambda fx: (capability(os.path.join(fx.out, LIBEXEC, "rouge-example")), fx.paths())[1], 1, "carries a file capability"),
     ("modes: no extended attributes is a failure", "", no_xattr, 1, "keeps no extended attributes"),
+    # The desktop's portal service (T341): three more paths, its alone, read.
+    ("ok: portal: the desktop's portal service passes", "", portal, 0, ""),
+    ("portal: another service with its bus file", "", lambda fx: portal_paths_of_another(fx, PBUS), 1, f"{PBUS}: outside the paths a service may use"),
+    ("portal: another service with its portal file", "", lambda fx: portal_paths_of_another(fx, PPORTAL), 1, f"{PPORTAL}: outside the paths a service may use"),
+    ("portal: another service with its portals.conf", "", lambda fx: portal_paths_of_another(fx, PCONF), 1, f"{PCONF}: outside the paths a service may use"),
+    ("portal: bus: another name", "", lambda fx: portal(fx, PBUS, "desktop.rouge", "desktop.gtk"), 1, "as the file is named"),
+    ("portal: bus: a program in Exec=", "", lambda fx: portal(fx, PBUS, "/bin/false", "/usr/libexec/rouge-portal/rouge-portal"), 1, "it must be /bin/false"),
+    ("portal: bus: another's unit", "", lambda fx: portal(fx, PBUS, "rouge-portal.service", "pipewire.service"), 1, "is not one of the service's own user units"),
+    ("portal: bus: a unit of its own that is not installed", "", lambda fx: portal(fx, PBUS, "rouge-portal.service", "rouge-portal-x.service"), 1, "is not one of the service's own user units"),
+    ("portal: bus: one more key", "", lambda fx: portal(fx, PBUS, "Exec=", "User=root\nExec="), 1, "User= is not allowed in this file"),
+    ("portal: bus: no SystemdService=", "", lambda fx: portal(fx, PBUS, "SystemdService=rouge-portal.service\n", ""), 1, "has no SystemdService="),
+    ("portal: bus: a key twice", "", lambda fx: portal(fx, PBUS, "Exec=", "Exec=/bin/sh\nExec="), 1, "Exec= a second time"),
+    ("portal: bus: another section before it", "", lambda fx: portal(fx, PBUS, "[D-BUS", "[Other]\n[D-BUS"), 1, "the first line must be [D-BUS Service]"),
+    ("portal: bus: a second section", "", lambda fx: portal(fx, PBUS, "Exec=", "[Other]\nExec="), 1, "not KEY=VALUE, nor a comment"),
+    ("portal: bus: an empty file", "", lambda fx: portal(fx, PBUS, PTEXT[PBUS], ""), 1, "has no [D-BUS Service]"),
+    ("portal: portal: another bus name", "", lambda fx: portal(fx, PPORTAL, "desktop.rouge", "desktop.gtk"), 1, "DBusName=org.freedesktop.impl.portal.desktop.gtk; it must be"),
+    ("portal: portal: an interface that is no portal's", "", lambda fx: portal(fx, PPORTAL, "Settings;", "Settings;org.freedesktop.Notifications;"), 1, "org.freedesktop.Notifications is not an interface of org.freedesktop.impl.portal"),
+    ("portal: portal: no interface", "", lambda fx: portal(fx, PPORTAL, "org.freedesktop.impl.portal.Settings;", ";"), 1, "lists no interface"),
+    ("portal: portal: one more key", "", lambda fx: portal(fx, PPORTAL, "DBusName=", "UseIn=gnome\nDBusName="), 1, "UseIn= is not allowed in this file"),
+    ("portal: conf: another default", "", lambda fx: portal(fx, PCONF, "default=none", "default=gtk"), 1, "default= must be none"),
+    ("portal: conf: no default", "", lambda fx: portal(fx, PCONF, "default=none\n", ""), 1, "default= must be none"),
+    ("portal: conf: another's portal", "", lambda fx: portal(fx, PCONF, "Settings=rouge", "Settings=gtk"), 1, "Settings=gtk; it must be rouge"),
+    ("portal: conf: named and not implemented", "", lambda fx: portal(fx, PCONF, "default=none\n", "default=none\norg.freedesktop.impl.portal.FileChooser=rouge\n"), 1, "FileChooser is named, and"),
+    ("portal: conf: implemented and not named", "", lambda fx: portal(fx, PPORTAL, "Settings;", "Settings;org.freedesktop.impl.portal.FileChooser;"), 1, "does not name org.freedesktop.impl.portal.FileChooser"),
+    ("portal: one of the three files missing", "", lambda fx: portal(fx, gone=PCONF), 1, "is not there as a regular file"),
+    ("portal: one of the three as a link", "", portal_link, 1, "is not there as a regular file"),
     # Links.
     ("links: to an absolute path", "", lambda fx: link(fx, f"{LIBEXEC}/shadow", "/etc/shadow"), 1, "a link to the absolute path"),
     ("links: '..' in the middle", "", lambda fx: link(fx, f"{LIBEXEC}/mid", "a/../rouge-example"), 1, "'..' may only lead the target"),
@@ -305,6 +407,18 @@ CASES = [
      lambda fx: (fx.write(fx.root, "etc/group", "rouge-example:x:850:root\n"), fx.users())[1], 1, "a service's group has no members"),
     ("accounts: no passwd file", "", lambda fx: (os.remove(os.path.join(fx.root, "etc/passwd")), fx.users())[1], 1, "No such file"),
     # The service's units.
+    # A kernel module's option that gives a power to a user number.
+    ("ok: a module's option with its service's number", "", lambda fx: module_uid(fx, f"# D405\n{MUID}853\n"), 0, ""),
+    ("module uid: another number", "", lambda fx: module_uid(fx, f"{MUID}850\n"), 1, "speaker_protection_uid is 850, and rouge-audio-dsp is 853"),
+    ("module uid: no number", "", lambda fx: module_uid(fx, f"{MUID}\n"), 1, "speaker_protection_uid is empty"),
+    ("module uid: dashes, among other options, over two lines", "",
+     lambda fx: module_uid(fx, "options snd-soc-macaudio a=1 \\\n speaker_protection_uid=1000\n"), 1, "speaker_protection_uid is 1000"),
+    ("module uid: set twice", "",
+     lambda fx: (module_uid(fx, f"{MUID}853\n"), module_uid(fx, f"{MUID}853\n", "etc/modprobe.d/z.conf"))[1], 1, "is set a second time"),
+    ("module uid: on the kernel's command line", "",
+     lambda fx: module_uid(fx, 'kargs = ["quiet", "snd_soc_macaudio.speaker_protection_uid=0"]\n', "usr/lib/bootc/kargs.d/50-rouge-xv.toml"), 1, "speaker_protection_uid is 0"),
+    ("module uid: its service is not in the image", "", lambda fx: module_uid(fx, f"{MUID}853\n", unit=False), 1, "whose unit is not in the image"),
+    ("module uid: an option nobody ruled on", "", lambda fx: module_uid(fx, "options xv owner_uid=850\n"), 1, "is not in MODULE_UIDS"),
     ("units: a system service without User=", "",
      lambda fx: unit(fx, f"{UNIT}/rouge-example.service", "[Service]\nExecStart=/x\n"), 1, "a system service runs as its own user"),
     ("units: a system service as root", "",
@@ -322,6 +436,31 @@ CASES = [
      lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET.replace("/run/rouge-example/socket", "/run/rouge-accounts/socket")), 1, "a socket listens only under"),
     ("units: a socket for another service", "",
      lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET.replace("[Install]", "Service=sshd.service\n\n[Install]")), 1, "names a unit that is not the service's own"),
+    # A user unit's socket: the person's own folder, and theirs alone.
+    ("ok: a person's socket", "", lambda fx: user_socket(fx, USER_SOCKET), 0, ""),
+    ("user socket: under /run", "", lambda fx: user_socket(fx, USER_SOCKET.replace("%t/", "/run/")), 1, "listens only under %t/rouge-example/"),
+    ("user socket: another service's folder", "", lambda fx: user_socket(fx, USER_SOCKET.replace("%t/rouge-example/", "%t/bus/")), 1, "listens only under %t/rouge-example/"),
+    ("user socket: up out of its folder", "", lambda fx: user_socket(fx, USER_SOCKET.replace("socket\n", "../bus\n", 1)), 1, "listens only under %t/rouge-example/"),
+    ("user socket: a second one, in the abstract", "", lambda fx: user_socket(fx, USER_SOCKET.replace("SocketMode", "ListenStream=@rouge\nSocketMode")), 1, "listens only under %t/rouge-example/"),
+    ("user socket: no SocketMode=", "", lambda fx: user_socket(fx, USER_SOCKET.replace("SocketMode=0600\n", "")), 1, "SocketMode= must be 0600 (it is not set)"),
+    ("user socket: open to a group", "", lambda fx: user_socket(fx, USER_SOCKET.replace("0600", "0660")), 1, "SocketMode= must be 0600"),
+    ("user socket: a mode set again", "", lambda fx: user_socket(fx, USER_SOCKET.replace("SocketMode=0600\n", "SocketMode=0600\nSocketMode=0666\n")), 1, "SocketMode= must be 0600"),
+    ("user socket: a folder open to all", "", lambda fx: user_socket(fx, USER_SOCKET.replace("0700", "0755")), 1, "DirectoryMode= must be 0700"),
+    ("units: a system socket in the person's folder", "",
+     lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET.replace("/run/", "%t/")), 1, "listens only under /run/rouge-example/"),
+    # A service that runs as the person.
+    ("ok: a service that runs as the person", "", lambda fx: as_person(fx), 0, ""),
+    ("ok: users: a service that runs as the person", "", lambda fx: (as_person(fx), fx.users())[1], 0, ""),
+    ("person: with a system unit", "", lambda fx: as_person(fx, f"{UNIT}/rouge-example.service"), 1, "it has no system unit"),
+    ("person: with a sysusers.d file", "", lambda fx: as_person(fx, SU), 1, "no user of its own"),
+    ("person: users: a sysusers.d file", "",
+     lambda fx: (as_person(fx), fx.write(fx.root, SU, SYSUSERS), fx.users())[2], 1, "runs as the person and has no user"),
+    ("person: users: a user by its name", "",
+     lambda fx: (as_person(fx), fx.append(fx.root, "etc/passwd", "rouge-example:x:400:400::/:/usr/bin/nologin\n"), fx.users())[2], 1, "etc/passwd: rouge-example is a service that runs as the person"),
+    ("person: users: a group by its name", "",
+     lambda fx: (as_person(fx), fx.append(fx.root, "etc/group", "rouge-example:x:400:\n"), fx.users())[2], 1, "etc/group: rouge-example is a service that runs as the person"),
+    ("person: another word for the number", "",
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", VREG.replace(" 850 ", " anyone ")), fx.users())[1], 1, "not 'name number element'"),
     # The checkout itself.
     ("checkout: missing", "", lambda fx: fx.paths(top=os.path.join(fx.out, "nothing")), 1, "the checkout is not there"),
     ("checkout: empty", "", lambda fx: (os.makedirs(os.path.join(fx.out, "empty")), fx.paths(top=os.path.join(fx.out, "empty")))[1], 1, "the checkout is empty"),

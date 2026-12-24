@@ -13,8 +13,8 @@ kind: manual
 sources:
 - kind: git_repo
   url: github:rougeos/linux-apple.git
-  track: rouge-apple-7.4
-  ref: rouge-apple-7.4.0-rev1-0-ga1d5115b06243962b1fa39ba6b849f7cd66a4e9f
+  track: rouge-apple-7.4-rev3
+  ref: rouge-apple-7.4.0-rev3-0-g2be8c9b24e9ae84065136ff37822dc7c50d0e682
 - kind: git_repo
   url: gitlab:freedesktop-sdk/freedesktop-sdk.git
   ref: freedesktop-sdk-26.08.6-0-gc5c56bafc5ffd18a979e91622533d0b6bc1b9406
@@ -43,24 +43,91 @@ config:
         -e CPU_FREQ_DEFAULT_GOV_SCHEDUTIL \
         -e GPIO_SHARED_PROXY \
         --set-str LOCALVERSION "-rouge-apple"
+      if [ -f .apple/pruned-configs ]; then
+        args=""
+        for sym in $(sed 's/#.*//' .apple/pruned-configs); do
+          args="${args} -d ${sym}"
+        done
+        scripts/config --file arch/arm64/configs/defconfig --keep-case ${args}
+        cat >> .fdsdk/files/linux/config-utils.sh <<'ROUGE_PRUNE_EOF'
+
+      # variant=apple (T840): skip pruned non-Apple symbols without adding them to expected-configs
+      _rouge_pruned=" $(sed 's/#.*//' .apple/pruned-configs | tr -s '[:space:]' ' ') "
+      _rouge_is_pruned() {
+        case "${_rouge_pruned}" in
+          *" ${1#CONFIG_} "*) return 0 ;;
+          *) return 1 ;;
+        esac
+      }
+      module() {
+        if _rouge_is_pruned "${1}"; then
+          scripts/config --keep-case -d "${1}"
+          return 0
+        fi
+        echo "${1}" >>expected-configs
+        has "${1}" || scripts/config --keep-case -m "${1}"
+      }
+      enable() {
+        if _rouge_is_pruned "${1}"; then
+          scripts/config --keep-case -d "${1}"
+          return 0
+        fi
+        echo "${1}" >>expected-configs
+        scripts/config --keep-case -e "${1}"
+      }
+      value() {
+        _rouge_is_pruned "${1}" && return 0
+        scripts/config --keep-case --set-val "${1}" "${2}"
+      }
+      value_str() {
+        _rouge_is_pruned "${1}" && return 0
+        scripts/config --keep-case --set-str "${1}" "${2}"
+      }
+      ROUGE_PRUNE_EOF
+      fi
       if [ -f .apple/defconfig-fragment ]; then
         cat .apple/defconfig-fragment >> arch/arm64/configs/defconfig
       fi
-      grep -E '^CONFIG_(ARM64_[0-9]+K_PAGES|LOCALVERSION|NO_HZ_IDLE|GPIO_SHARED_PROXY)=' arch/arm64/configs/defconfig
+      grep -E '^CONFIG_(ARM64_[0-9]+K_PAGES|LOCALVERSION|NO_HZ_IDLE|GPIO_SHARED_PROXY|ARM64_MEMORY_MODEL_CONTROL)=' arch/arm64/configs/defconfig
     (>):
     - |
       set -e
       rel=$(ls %{install-root}%{indep-libdir}/modules)
       cfg="%{install-root}%{indep-libdir}/modules/${rel}/config"
+      grep -qx 'CONFIG_ARCH_APPLE=y' "${cfg}"
       grep -qx 'CONFIG_ARM64_16K_PAGES=y' "${cfg}"
       if grep -q '^CONFIG_ARM64_4K_PAGES=y' "${cfg}"; then exit 1; fi
+      grep -qx 'CONFIG_ARM64_MEMORY_MODEL_CONTROL=y' "${cfg}"
       grep -qx 'CONFIG_ADVISE_SYSCALLS=y' "${cfg}"
       grep -qx 'CONFIG_NO_HZ_IDLE=y' "${cfg}"
       grep -qx 'CONFIG_GPIO_SHARED_PROXY=y' "${cfg}"
+      grep -qx 'CONFIG_PINCTRL_APPLE_GPIO=y' "${cfg}"
       grep -qx 'CONFIG_NVME_APPLE=y' "${cfg}"
       grep -qx 'CONFIG_PCIE_APPLE=y' "${cfg}"
+      grep -qx 'CONFIG_DRM_APPLE=m' "${cfg}"
+      grep -qx 'CONFIG_DRM_ADP=m' "${cfg}"
+      grep -qx 'CONFIG_DRM_PANEL_SUMMIT=m' "${cfg}"
       grep -qx 'CONFIG_DRM_ASAHI=m' "${cfg}"
+      grep -qx 'CONFIG_TIGON3=m' "${cfg}"
+      grep -qx 'CONFIG_AQTION=m' "${cfg}"
+      grep -qx 'CONFIG_USB_UAS=m' "${cfg}"
       grep -qx 'CONFIG_APPLE_SEP=m' "${cfg}"
       grep -qx 'CONFIG_APPLE_AOP=y' "${cfg}"
+      for pruned in ARCH_QCOM ARCH_ROCKCHIP ARCH_TEGRA ARCH_MEDIATEK ARCH_EXYNOS \
+                    DRM_AMDGPU DRM_NOUVEAU DRM_RADEON DRM_PANFROST DRM_MSM \
+                    HYPERV XEN CHROME_PLATFORMS MELLANOX_PLATFORM \
+                    MODULE_COMPRESS_ZSTD; do
+        if grep -q "^CONFIG_${pruned}=[ym]\$" "${cfg}"; then
+          echo "unexpected enabled config: CONFIG_${pruned}" >&2
+          exit 1
+        fi
+      done
+      dtbs="%{install-root}%{indep-libdir}/modules/${rel}/dtbs"
+      [ -d "${dtbs}/apple" ] || { echo "missing ${dtbs}/apple" >&2; exit 1; }
+      find "${dtbs}" -mindepth 1 -maxdepth 1 ! -name apple -exec rm -rf {} +
+      dtb_vendors=$(find "${dtbs}" -mindepth 1 -maxdepth 1 -type d | wc -l)
+      [ "${dtb_vendors}" -eq 1 ] || { echo "expected 1 DTB vendor dir (apple), got ${dtb_vendors}" >&2; exit 1; }
+      dtb_count=$(find "${dtbs}/apple" -name '*.dtb' | wc -l)
+      [ "${dtb_count}" -gt 0 ] || { echo "no Apple DTBs installed in ${dtbs}/apple" >&2; exit 1; }
       case "${rel}" in *-rouge-apple) ;; *) echo "release ${rel} lacks -rouge-apple" >&2; exit 1;; esac
-      echo "kernel ${rel}: 16 KiB pages, ADVISE_SYSCALLS, NO_HZ_IDLE, GPIO_SHARED_PROXY, NVME_APPLE, PCIE_APPLE, DRM_ASAHI, APPLE_SEP, APPLE_AOP"
+      echo "kernel ${rel}: 16 KiB pages, TSO, ADVISE_SYSCALLS, NO_HZ_IDLE, GPIO_SHARED_PROXY, PINCTRL_APPLE_GPIO, NVME_APPLE, PCIE_APPLE, DRM_APPLE, DRM_ASAHI, APPLE_SEP, APPLE_AOP, ${dtb_count} Apple DTBs"

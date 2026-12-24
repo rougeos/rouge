@@ -43,6 +43,13 @@
 # its 90 s stop timeout twice on the test runners (T213); it keeps no
 # state, so it is killed after 3 s. It stays enabled (the user preset).
 #
+# And a temporary folder of its own, named in TMPDIR, for every app that runs
+# as a service of a user's manager (app-*.service, T657).
+#
+# And the folder of the desktop's settings, ~/config/desktop, made at every
+# sign-in (T341). And the portal's front end: the
+# desktop's name, and a memory limit (T341).
+#
 # And a setting of PID 1: a higher limit on how often it reads the mount
 # table, which held the ESP's mount back for about a second at every boot
 # (T096, spec 24 section 12.11).
@@ -73,6 +80,10 @@ config:
   - install -Dm644 50-rouge-boot-update-signed-only.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-boot-update.service.d/50-rouge-boot-update-signed-only.conf"
   - install -Dm644 50-rouge-nsresourced-not-in-userdb.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-nsresourced.socket.d/50-rouge-nsresourced-not-in-userdb.conf"
   - install -Dm644 50-rouge-mpris-proxy-stop.conf "%{install-root}%{indep-libdir}/systemd/user/mpris-proxy.service.d/50-rouge-mpris-proxy-stop.conf"
+  - install -Dm644 50-rouge-app-tmp.conf "%{install-root}%{indep-libdir}/systemd/user/app-.service.d/50-rouge-app-tmp.conf"
+  - install -Dm644 50-rouge-app-tmp-folders.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-app-tmp-folders.conf"
+  - install -Dm644 50-rouge-portal-front.conf "%{install-root}%{indep-libdir}/systemd/user/xdg-desktop-portal.service.d/50-rouge-portal-front.conf"
+  - install -Dm644 50-rouge-desktop-folder.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-desktop-folder.conf"
   - install -Dm644 50-rouge-no-tpm2-setup.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-tpm2-setup.service.d/50-rouge-no-tpm2-setup.conf"
   - install -d "%{install-root}%{sysconfdir}/systemd/system-generators"
   - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-ssh-generator"

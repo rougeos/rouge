@@ -28,18 +28,21 @@
 # which vendors every crate of kit/system/Cargo.lock at fetch time and pins
 # the tree by a digest. kit/system is a Cargo workspace of its own, with its
 # own lock: none of its crates enters kit's workspace, the renderer's build
-# or the compositor's. The lock names 81 crates; Cargo resolves a lock for
-# every platform, so all 81 are vendored, and 58 are compiled on Linux, the
-# same on x86_64 and aarch64. Moving the commit: with the other five
+# or the compositor's. The helper is two packages of ours: kit-system, and
+# the library half of kit-artwork, which it links (what a song is, and what a
+# request for its picture says). The lock names 81 crates besides ours; Cargo
+# resolves a lock for every platform, so all 81 are vendored, and 58 are
+# compiled on Linux, the same on x86_64 and aarch64. Moving the commit: with the other five
 # elements, `os/tools/bst source track kit/system.bst`, then the git_repo
 # ref set back to the pin (os/docs/apps.md, "Moving the pin").
 #
 # Licences: the list of record is kit/system/README.md's table of the 58
 # compiled crates, which the framework's coordinator keeps with the lock.
 # The build fails if the crates compiled here (cargo tree, for this package
-# and platform) are not exactly that table's, if the vendored folders are
-# not exactly the lock's packages, if a compiled crate has neither a licence
-# file nor a licence field, or if its licence is MPL or GPL-family with no
+# and platform) are not exactly that table's, if the packages of our own
+# among them are not kit-system and kit-artwork alone, if the vendored
+# folders are not exactly the lock's packages, if a compiled crate has neither
+# a licence file nor a licence field, or if its licence is MPL or GPL-family with no
 # permissive choice. Of the 23 crates vendored but never compiled, r-efi
 # offers LGPL-2.1-or-later beside MIT and Apache-2.0; nothing of it is built
 # or installed.
@@ -49,7 +52,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 0b640296acb80aee9898c4585078852646f43623
+  ref: 829a6291cf6df1b547cb9c9f98ebeb938e86a4fc
 - kind: cargo-vendor
   manifest: kit/system/Cargo.toml
   ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f
@@ -141,7 +144,7 @@ config:
     sort -u compiled.raw > compiled.txt
     mkdir -p "$out"
     printf 'crate\tlicence field\tfiles\n' > "$out/INDEX"
-    n=0; ours=0
+    n=0; ours=" "
     while IFS='|' read -r p lic; do
       lic=${lic% (\*)}
       set -- $p
@@ -149,8 +152,9 @@ config:
       [ ! -e "$out/$c" ] || continue
       d="$v/$c"
       if [ ! -d "$d" ]; then
-        # The helper itself, a path package: the repository's LICENSE.
-        case "$p" in *"(/"*) ours=$((ours + 1)); continue ;; esac
+        # Ours, a path package: the repository's LICENSE. cargo tree can
+        # print one twice, the second time with (*).
+        case "$p" in *"(/"*) case "$ours" in *" $1 "*) ;; *) ours="$ours$1 " ;; esac; continue ;; esac
         echo "licences: $c is compiled but not vendored"; exit 1
       fi
       case "$listed" in *" $c "*) ;; *) echo "licences: $c is compiled but not in kit/system/README.md's list"; exit 1 ;; esac
@@ -174,6 +178,7 @@ config:
       printf '%s\t%s\t%s\n' "$c" "${lic:-(none)}" "${files# }" >> "$out/INDEX"
       n=$((n + 1))
     done < compiled.txt
-    [ "$ours" -eq 1 ] || { echo "licences: $ours packages of our own compiled, 1 expected (kit-system)"; exit 1; }
+    # In compiled.txt's order, by name.
+    [ "$ours" = " kit-artwork kit-system " ] || { echo "licences: packages of our own compiled:$ours, kit-artwork and kit-system expected"; exit 1; }
     [ "$n" -eq "$nl" ] || { echo "licences: $n crates compiled, $nl in kit/system/README.md's list"; exit 1; }
     echo "licences: $have vendored crates ($want in the lock file); $n compiled crates, as the README lists, with their licence files"

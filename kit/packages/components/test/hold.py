@@ -31,9 +31,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
-from painter import COMPOSITOR, ask  # noqa: E402
+from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 import flick  # noqa: E402
 
 FLICK = dict((n, (m, lift)) for n, m, lift in flick.STROKES)["flick"]
@@ -60,6 +60,19 @@ def read(a):
     n = find(a.tree(), flick.CONTENT)
     t1 = time.monotonic()
     return (n["bounds"][1] if n and n.get("bounds") else None), t0, t1
+
+
+def home_again(a, home):
+    """The content's top once the list is back at `home` and the app is idle; where it rests if it
+    never gets there. The wait is for the list's arrival: right after the lift is sent the app may
+    not have taken it in yet, and a stretch that fingers hold is still, so the app says idle
+    (T649: the list was read 1.1 points into its way home)."""
+    def there():
+        y, _, _ = read(a)
+        return y is not None and abs(y - home) < STILL
+
+    wait_for(there, timeout=8, step=0.01)
+    return flick.top(a)
 
 
 def stop(comp, log, log_path):
@@ -120,7 +133,7 @@ def main():
         check("hold.edge.held", held is not None and later is not None and held - home > 2 and abs(later - held) < STILL,
               {"home": home, "after the hold": held, "0.4 s later": later})
         hold(ctl, phase="end", cancelled=False)
-        back = flick.top(a)
+        back = home_again(a, home)
         check("hold.edge.home", back is not None and abs(back - home) < STILL, {"home": home, "after the lift": back})
 
         # A flick, then two fingers down while it glides.

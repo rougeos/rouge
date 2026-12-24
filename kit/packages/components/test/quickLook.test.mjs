@@ -1,0 +1,560 @@
+// The rules of a Quick Look panel that a wrong order can break (src/quickLook.tsx;
+// kit/docs/proposals/quick-look.md, section 3): files are opened when the test says so, in the
+// order it says, while the panel steps from item to item or is dismissed. A reader of the test's own
+// stands in for the system's picture helper: a file's text is its picture. The sources are compiled
+// with esbuild and the style compiler, as an app is built, and rendered with react-test-renderer.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { appendFileSync, closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createElement as h } from "react";
+import { act, create } from "react-test-renderer";
+import { styleCompilerEsbuild } from "../../style/src/plugins.mjs";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const pkg = fileURLToPath(new URL("..", import.meta.url));
+mkdirSync(join(pkg, "node_modules"), { recursive: true });
+const dir = mkdtempSync(join(pkg, "node_modules", ".test-"));
+process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+await build({
+  stdin: {
+    contents: `
+      export { QuickLook } from "./src/quickLook.tsx";
+      export { usePictureReadBy, useQuickLookPicture } from "./src/useQuickLookPicture.ts";
+      export { readWith } from "../pictures/src/readPicture.ts";
+      export { fake, Fakes } from "@rouge-kit/react";
+      export { CloseQuickLook, CommandPlaceContext, CommandRegistry, defineShortcuts } from "@rouge-kit/commands";`,
+    resolveDir: pkg,
+    loader: "ts",
+  },
+  outfile: join(dir, "quickLook.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  jsx: "automatic",
+  jsxImportSource: "@rouge-kit/react",
+  define: { "process.env.NODE_ENV": '"development"' },
+  external: ["react", "react/*", "react-test-renderer", "bun:sqlite", "bun:jsc", "node:*"],
+  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+  plugins: [styleCompilerEsbuild()],
+  logLevel: "error",
+});
+const m = await import(pathToFileURL(join(dir, "quickLook.mjs")).href);
+
+const KEYMAP = m.defineShortcuts([m.CloseQuickLook], { "file.closeQuickLook": "Escape" });
+// Decoded pixels are only named by the panel: any object stands for them here.
+const THUMBNAIL = { width: 1, height: 1 };
+const STAND_IN = fileURLToPath(new URL("../../pictures/test/standIn.mjs", import.meta.url));
+let written = 0;
+
+const textOf = (fd) => {
+  const bytes = Buffer.alloc(fstatSync(fd).size);
+  readSync(fd, bytes, 0, bytes.length, 0);
+  return String(bytes);
+};
+
+/** A reader in the system's place: the picture of a file is its text. `asked` has each request,
+ *  `held` counts the pictures not released. `during(n)` runs, and is waited for, while the nth
+ *  request (from 0) is read; what it returns is the answer in place of the picture. */
+function reader(during = () => {}) {
+  const all = { asked: [], held: 0 };
+  all.read = async (request) => {
+    const n = all.asked.push(request) - 1;
+    const text = textOf(request.file.fd);
+    const other = await during(n);
+    if (other) return other;
+    all.held++;
+    let isHeld = true;
+    const image = { text, get isHeld() { return isHeld; }, release: () => { if (isHeld) all.held--; isHeld = false; } };
+    return { kind: "picture", image, format: "png", original: { width: 6000, height: 3750, unit: "pixels" }, page: 1, pages: 1 };
+  };
+  return all;
+}
+
+/** Files that open when the test says so: real ones, given as an `OpenFile` alone. `asked` has one
+ *  entry for each `open`, in order; `held` counts the files that are open and not closed. */
+function files() {
+  const all = { asked: [], held: 0 };
+  /** An item whose content is `id`, under `name`. */
+  all.item = (id, { name = `${id}.png`, thumbnail = THUMBNAIL, kind = "image/png" } = {}) => ({
+    id, name, kind, thumbnail,
+    open: (signal) => new Promise((resolve, reject) => {
+      all.asked.push({
+        id,
+        signal,
+        fails: (code) => act(async () => { reject(Object.assign(new Error(code), { code })); }),
+        /** Returns once the panel has closed the file, or with `isLong` at once: a file that
+         *  takes long to read. `onUse` is told each time the descriptor is asked for. */
+        opens: (text, { isLong = false, isBroken = false, onUse = () => {}, path = join(dir, `file-${++written}`) } = {}) => act(async () => {
+          writeFileSync(path, text);
+          const fd = openSync(path, "r");
+          all.held++;
+          await new Promise((closed) => {
+            resolve({
+              get fd() { onUse(); return isBroken ? -1 : fd; },
+              close: async () => { closeSync(fd); all.held--; setImmediate(closed); },
+            });
+            if (isLong) setImmediate(closed);
+          });
+        }),
+      });
+    }),
+  });
+  return all;
+}
+
+/** The panel over a caller that records what it is told, and does not remove the panel. Files are
+ *  read with `read`, or with the system's own reader for `null`. */
+function shown(item, read = reader().read) {
+  const said = [];
+  const registry = new m.CommandRegistry({ keymap: KEYMAP, onError: (e) => { throw new Error(e.message); } });
+  const fakes = read ? [m.fake(m.useQuickLookPicture, (it) => m.usePictureReadBy(it, read))] : [];
+  const tree = (it) => h(m.CommandPlaceContext.Provider, { value: { registry, scope: registry.root } }, h(m.Fakes, { fakes }, it && h(m.QuickLook, {
+    item: it, testID: "ql", onStep: (by) => said.push(by), onOpen: () => said.push(`open ${it.id}`), onClose: () => said.push("close"),
+  })));
+  let r;
+  act(() => { r = create(tree(item)); });
+  const part = (id) => r.root.findAll((n) => typeof n.type === "string" && n.props.testID === `ql-${id}`)[0];
+  return {
+    said,
+    part,
+    /** Asserted on in place of the element itself, whose printing in a failure never ends. */
+    has: (id) => part(id) !== undefined,
+    show: (it) => act(() => r.update(tree(it))),
+    press: (id) => act(() => part(id).props.onPress()),
+    escape: () => act(() => { registry.key({ key: "Escape", shift: false, cmd: false, alt: false, ctrl: false }); }),
+    /** The text that the picture drawn stands for, or undefined while none is. */
+    picture: () => part("picture")?.props.image.source.pixels.text,
+    name: () => part("name").children.join(""),
+    text: (id) => part(id).findAll((n) => n.children.some((c) => typeof c === "string")).at(-1).children.join(""),
+    isEmpty: () => r.toJSON() === null,
+    unmount: () => act(() => r.unmount()),
+  };
+}
+
+test("the first frame has the name and the thumbnail; the picture takes its place in the frame that is given it", async () => {
+  const f = files();
+  const p = shown(f.item("a"));
+  assert.equal(p.name(), "a.png");
+  assert.equal(p.part("thumbnail").props.image.source.pixels, THUMBNAIL);
+  assert.ok(!p.has("picture") && !p.has("size"));
+  await f.asked[0].opens("A");
+  assert.equal(p.picture(), "A");
+  assert.ok(!p.has("thumbnail"), "no frame has both: a clear picture would show the thumbnail through it");
+  assert.match(p.text("size"), /6,000 × 3,750/, "the file's size, not the size drawn");
+  p.unmount();
+});
+
+test("what is asked of the reader: the panel's picture area, pictures alone, and no background", async () => {
+  const f = files();
+  const r = reader();
+  const p = shown(f.item("a"), r.read);
+  await f.asked[0].opens("A");
+  const { size, fit, formats, isBackground } = r.asked[0];
+  assert.deepEqual({ size, fit, isBackground }, { size: { width: 520, height: 325 }, fit: "contain", isBackground: false });
+  assert.ok(formats.includes("jpeg") && formats.includes("svg") && !formats.includes("pdf"));
+  p.unmount();
+});
+
+test("the panel's own reader is the system's: where there is no helper there is no picture, and nothing else decodes the file", async (t) => {
+  const f = files();
+  // Without a helper the call says why, on Linux.
+  t.mock.method(process.stderr, "write", () => true);
+  const p = shown(f.item("a"), null);
+  await f.asked[0].opens('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>');
+  assert.ok(p.has("failure"));
+  assert.equal(p.picture(), undefined);
+  assert.equal(f.held, 0);
+  p.unmount();
+});
+
+test("rule 1: a late picture never replaces a newer item", async () => {
+  const f = files();
+  const p = shown(f.item("a"));
+  p.show(f.item("b"));
+  assert.equal(p.name(), "b.png");
+  await f.asked[1].opens("B");
+  await f.asked[0].opens("A");
+  assert.equal(p.picture(), "B");
+  assert.equal(f.held, 0);
+  p.unmount();
+});
+
+test("rule 1: a picture on screen goes with its item, before the next one's is there", async () => {
+  const f = files();
+  const p = shown(f.item("a"));
+  await f.asked[0].opens("A");
+  assert.ok(p.has("size"));
+  p.show(f.item("b", { thumbnail: undefined }));
+  assert.equal(p.name(), "b.png");
+  assert.equal(p.picture(), undefined);
+  assert.ok(!p.has("size"));
+  p.unmount();
+});
+
+test("rule 1: A, then B, then A again is a third showing; the first A's file, arriving last, goes nowhere", async () => {
+  const f = files();
+  const a = f.item("a");
+  const p = shown(a);
+  p.show(f.item("b"));
+  p.show(a);
+  assert.deepEqual(f.asked.map((x) => x.id), ["a", "b", "a"]);
+  await f.asked[0].opens("first");
+  assert.equal(p.picture(), undefined, "the first showing's file is not the third's, even before that comes");
+  await f.asked[2].opens("third");
+  await f.asked[1].opens("B");
+  assert.equal(p.picture(), "third");
+  assert.equal(f.held, 0);
+  p.unmount();
+});
+
+test("rule 1: a file replaced under one name is another item, and a render with the same id reads nothing again", async () => {
+  const f = files();
+  const p = shown(f.item("v1", { name: "plan.png" }));
+  p.show(f.item("v1", { name: "plan.png" }));
+  assert.equal(f.asked.length, 1);
+  p.show(f.item("v2", { name: "plan.png" }));
+  assert.equal(f.asked.length, 2);
+  await f.asked[1].opens("new");
+  await f.asked[0].opens("old");
+  assert.equal(p.picture(), "new");
+  p.unmount();
+});
+
+test("rule 2: a late picture never reopens a dismissed panel, by Escape or by its button, kept or removed", async () => {
+  for (const [how, dismiss] of [["escape", (p) => p.escape()], ["button", (p) => p.press("close")]]) {
+    const f = files();
+    const p = shown(f.item("a"));
+    dismiss(p);
+    assert.deepEqual(p.said, ["close"], how);
+    assert.ok(p.isEmpty(), "nothing is drawn, though this caller has not removed it");
+    await f.asked[0].opens("A");
+    assert.ok(p.isEmpty());
+    assert.equal(f.held, 0);
+    p.escape();
+    p.show(f.item("b"));
+    assert.ok(p.isEmpty(), "nor for another item, until it is removed and rendered again");
+    assert.deepEqual(p.said, ["close"], "told once");
+    p.show(undefined);
+    p.show(f.item("c"));
+    assert.equal(p.name(), "c.png");
+    p.unmount();
+  }
+});
+
+test("a file that opens once nothing shows it is closed without being read", async () => {
+  const f = files();
+  const p = shown(f.item("a"));
+  p.show(undefined);
+  let isRead = false;
+  await f.asked[0].opens("A", { onUse: () => { isRead = true; } });
+  assert.equal(f.held, 0);
+  assert.equal(isRead, false);
+  p.unmount();
+});
+
+/** An item whose file opens at once, outside any `act`, so that a panel removed meanwhile goes at
+ *  once too. `onUse(n)` is told each time the descriptor is asked for, from 1; `isClosed` resolves
+ *  once the file is closed. */
+function plain(id, onUse = () => {}) {
+  const path = join(dir, `plain-${id}`);
+  writeFileSync(path, id);
+  let closed;
+  const isClosed = new Promise((done) => { closed = done; });
+  const open = async () => {
+    const fd = openSync(path, "r");
+    let uses = 0;
+    return { get fd() { onUse(++uses); return fd; }, close: async () => { closeSync(fd); closed(); } };
+  };
+  return { item: { id, name: `${id}.png`, kind: "image/png", thumbnail: THUMBNAIL, open }, isClosed };
+}
+
+test("the panel goes between the file's opening and its reading: no reading is asked for, and the file is closed", async () => {
+  // Its first use is the look at the file's facts, before any reading.
+  const f = plain("between", (n) => { if (n === 1) p.show(undefined); });
+  let asked = 0;
+  const p = shown(f.item, async () => { asked++; return { kind: "canceled" }; });
+  await f.isClosed;
+  assert.equal(asked, 0);
+  p.unmount();
+});
+
+test("the panel goes while its file is read: the reading ends, and the file is closed", async () => {
+  const f = plain("during");
+  let hadEnded;
+  // Reads until its signal fires, as a large picture's helper does.
+  const p = shown(f.item, ({ signal }) => new Promise((done) => {
+    hadEnded = signal.aborted;
+    signal.addEventListener("abort", () => done({ kind: "canceled" }));
+    p.show(undefined);
+  }));
+  await f.isClosed;
+  assert.equal(hadEnded, false);
+  p.unmount();
+});
+
+test("an open is told when its item is no longer shown, and a file that comes all the same is closed", async () => {
+  const f = files();
+  const p = shown(f.item("a"));
+  p.show(f.item("a"));
+  assert.equal(f.asked[0].signal.aborted, false, "a render of the same item is no end");
+  p.show(f.item("b"));
+  assert.equal(f.asked[0].signal.aborted, true, "stepped away from");
+  assert.equal(f.asked[1].signal.aborted, false);
+  p.escape();
+  assert.equal(f.asked[1].signal.aborted, true, "dismissed");
+  await f.asked[0].opens("A");
+  await f.asked[1].opens("B");
+  assert.equal(f.held, 0);
+  p.show(f.item("c"));
+  p.unmount();
+});
+
+test("an open that stops because of the signal shows nothing and logs nothing", async (t) => {
+  const f = files();
+  const p = shown(f.item("a"));
+  const logged = ["error", "warn"].map((name) => t.mock.method(console, name, () => {}));
+  const unhandled = [];
+  const note = (reason) => unhandled.push(reason);
+  process.on("unhandledRejection", note);
+  p.show(f.item("b"));
+  await f.asked[0].fails(f.asked[0].signal.reason.name);
+  assert.ok(!p.has("failure"));
+  assert.ok(p.has("thumbnail"), "the item shown now is untouched");
+  p.escape();
+  await f.asked[1].fails(f.asked[1].signal.reason.name);
+  await new Promise((done) => setImmediate(done));
+  process.off("unhandledRejection", note);
+  assert.ok(p.isEmpty());
+  assert.deepEqual(unhandled, []);
+  assert.deepEqual(logged.flatMap((m) => m.mock.calls.map((c) => String(c.arguments[0]))), []);
+  p.unmount();
+});
+
+test("rule 3: a press meant for one item never acts on the next", () => {
+  const f = files();
+  const p = shown(f.item("a"));
+  const [open, next] = [p.part("open"), p.part("next")];
+  p.press("open");
+  p.press("next");
+  p.press("previous");
+  assert.deepEqual(p.said, ["open a", 1, -1]);
+  p.show(f.item("b"));
+  // The element the press was made on is gone, and with it the press (the renderer names it).
+  assert.throws(() => open.props, /unmounted/);
+  assert.throws(() => next.props, /unmounted/);
+  p.unmount();
+});
+
+test("rule 6: reading that fails, or never ends, leaves the panel and its caller usable", async () => {
+  const f = files();
+  const p = shown(f.item("a"));
+  await f.asked[0].fails("EIO");
+  assert.ok(p.has("failure"));
+  assert.equal(p.name(), "a.png");
+  p.press("next");
+  p.show(f.item("b"));
+  assert.ok(!p.has("failure"), "a failure is its item's own");
+  await f.asked[1].opens("B", { isBroken: true });
+  assert.ok(p.has("failure"));
+  assert.equal(f.held, 0);
+  p.show(f.item("c")); // never opens
+  p.press("next");
+  p.escape();
+  assert.deepEqual(p.said, [1, 1, "close"]);
+  p.unmount();
+});
+
+test("a file with no picture says why, and a kind with no picture is not opened", async () => {
+  for (const [kind, words] of Object.entries({
+    unsupported: /no preview/, damaged: /damaged/, tooLarge: /too large/,
+    locked: /can’t be read/, outOfTime: /can’t be read/, noRoom: /can’t be read/, failed: /can’t be read/,
+  })) {
+    const f = files();
+    const p = shown(f.item("a"), reader(() => ({ kind })).read);
+    await f.asked[0].opens("A");
+    assert.match(p.text("failure"), words, kind);
+    assert.ok(!p.has("thumbnail") && p.picture() === undefined, kind);
+    p.unmount();
+  }
+  const f = files();
+  const p = shown(f.item("film", { kind: "video/mp4" }));
+  await act(async () => {});
+  assert.ok(p.has("failure"));
+  assert.equal(f.asked.length, 0);
+  p.unmount();
+});
+
+test("a file that changes while it is decoded is decoded once more, from the same open file; the thumbnail stands meanwhile", async () => {
+  const f = files();
+  const path = join(dir, "changing");
+  let p;
+  const stood = [];
+  const r = reader((n) => {
+    stood.push(p.has("thumbnail") && !p.has("picture"));
+    if (n === 0) writeFileSync(path, "after, and longer");
+  });
+  p = shown(f.item("a"), r.read);
+  await f.asked[0].opens("before", { path });
+  assert.equal(p.picture(), "after, and longer");
+  assert.deepEqual(stood, [true, true]);
+  assert.equal(r.asked.length, 2);
+  assert.equal(r.asked[0].file, r.asked[1].file);
+  assert.equal(f.asked.length, 1, "opened once");
+  assert.equal(r.held, 1, "the first picture was let go");
+  p.unmount();
+  assert.equal(r.held, 0);
+});
+
+test("a change that keeps the file's length is seen too, and so is one behind a first answer of damaged", async () => {
+  for (const first of [undefined, { kind: "damaged" }]) {
+    const f = files();
+    const path = join(dir, `same-length-${++written}`);
+    const r = reader(async (n) => {
+      if (n > 0) return undefined;
+      // Longer than a file system's clock may stand still.
+      await new Promise((done) => setTimeout(done, 20));
+      writeFileSync(path, "BBB");
+      return first;
+    });
+    const p = shown(f.item("a"), r.read);
+    await f.asked[0].opens("AAA", { path });
+    assert.equal(p.picture(), "BBB");
+    p.unmount();
+  }
+});
+
+test("a file that changes both times is given up, until the item has another id", async () => {
+  const f = files();
+  const path = join(dir, "always-changing");
+  let isChanging = true;
+  const r = reader(() => { if (isChanging) appendFileSync(path, "more"); });
+  const p = shown(f.item("v1"), r.read);
+  await f.asked[0].opens("start", { path });
+  assert.equal(r.asked.length, 2, "no third time");
+  assert.match(p.text("failure"), /can’t be read/);
+  assert.ok(!p.has("thumbnail"));
+  assert.deepEqual([r.held, f.held], [0, 0]);
+  isChanging = false;
+  p.show(f.item("v1"));
+  assert.equal(f.asked.length, 1);
+  p.show(f.item("v2"));
+  await f.asked[1].opens("whole", { path });
+  assert.equal(p.picture(), "whole");
+  p.unmount();
+});
+
+test("a picture is released when its showing ends, stepped away from or dismissed; the thumbnail never", async () => {
+  const f = files();
+  const r = reader();
+  let released = 0;
+  const thumbnail = { width: 1, height: 1, release: () => { released++; } };
+  const p = shown(f.item("a", { thumbnail }), r.read);
+  await f.asked[0].opens("A");
+  const drawn = p.part("picture").props.image.source.pixels;
+  p.show(f.item("a", { thumbnail }));
+  assert.ok(drawn.isHeld, "a render of the same item keeps it");
+  p.show(f.item("b", { thumbnail }));
+  assert.ok(!drawn.isHeld);
+  await f.asked[1].opens("B");
+  assert.equal(r.held, 1);
+  p.escape();
+  assert.equal(r.held, 0);
+  assert.equal(released, 0);
+  p.unmount();
+});
+
+test("a picture that comes once its showing has ended is released and not shown", async () => {
+  const f = files();
+  let finish;
+  const r = reader((n) => n === 0 ? new Promise((done) => { finish = done; }) : undefined);
+  const p = shown(f.item("a"), r.read);
+  await f.asked[0].opens("A", { isLong: true });
+  await act(async () => { while (!finish) await new Promise(setImmediate); });
+  p.show(f.item("b"));
+  assert.equal(r.asked[0].signal.aborted, true);
+  await act(async () => {
+    finish();
+    while (f.held) await new Promise(setImmediate);
+  });
+  assert.equal(p.picture(), undefined);
+  assert.equal(r.held, 0);
+  p.unmount();
+});
+
+test("twenty quick changes: never two helpers that both go on, and the last item is the one shown", async (t) => {
+  // The call itself, with programs in the helper's place (packages/pictures/test/standIn.mjs).
+  let held = 0;
+  globalThis.__kitHost = {
+    putPixels() {
+      held++;
+      let id = 1;
+      return { get id() { return id; }, release() { held -= id; id = 0; } };
+    },
+  };
+  t.after(() => { delete globalThis.__kitHost; });
+  const note = join(dir, "starts");
+  writeFileSync(note, "");
+  const requests = [];
+  const going = new Set();
+  let most = 0;
+  const read = async (request) => {
+    requests.push(request);
+    // Those told to go on: asked for, and their signal has not fired.
+    going.add(request);
+    most = Math.max(most, [...going].filter(({ signal }) => !signal.aborted).length);
+    const result = await m.readWith(STAND_IN, request);
+    going.delete(request);
+    return result;
+  };
+  const facts = { protocol: 1, kind: "png", original: { width: 60, height: 40, unit: "pixels" }, pages: 1, page: 1, width: 6, height: 4, color: "srgb" };
+  let opened = 0;
+  let closed = 0;
+  const item = (i) => ({
+    id: `n${i}`, name: `${i}.png`, kind: "image/png", thumbnail: THUMBNAIL,
+    open: async () => {
+      const path = join(dir, `step-${i}`);
+      // All but the last take far longer than this test: a helper that is not ended is found.
+      writeFileSync(path, JSON.stringify({ note, steps: [...(i < 19 ? [["wait", 60_000]] : []), ["line", { ...facts, original: { width: 100 + i, height: 40, unit: "pixels" } }], ["bytes", 96, i]] }));
+      const file = await open(path, "r");
+      opened++;
+      return { fd: file.fd, close: async () => { closed++; await file.close(); } };
+    },
+  });
+  const p = shown(item(0), read);
+  const wait = (ms) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
+  const started = () => readFileSync(note, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).pid);
+  for (let i = 1; i < 20; i++) {
+    const before = started().length;
+    await wait(5);
+    // Every third is left until a helper runs, however long this machine takes to start one.
+    for (let n = 0; i % 3 === 0 && n < 2000 && started().length === before; n++) await wait(10);
+    p.show(item(i));
+  }
+  for (let i = 0; i < 2000 && !p.has("picture"); i++) await wait(10);
+  assert.match(p.text("size"), /119 × 40/);
+  assert.equal(p.name(), "19.png");
+  assert.equal(most, 1);
+  assert.ok(requests.slice(0, -1).every(({ signal }) => signal.aborted));
+  for (let i = 0; i < 400 && closed < opened; i++) await wait(10);
+  assert.equal(closed, opened, "no file left open");
+  const pids = started();
+  assert.ok(pids.length > 1, "some had started before they were ended");
+  const isRunning = (pid) => { try { return process.kill(pid, 0); } catch { return false; } };
+  assert.deepEqual(pids.filter(isRunning), [], "none left");
+  assert.equal(held, 1);
+  p.unmount();
+  assert.equal(held, 0);
+});
+
+test("none of the panel's controls takes the focus", () => {
+  const p = shown(files().item("a"));
+  for (const id of ["close", "previous", "next", "open"]) {
+    assert.equal(p.part(id).props.focusable, false, id);
+  }
+  p.unmount();
+});

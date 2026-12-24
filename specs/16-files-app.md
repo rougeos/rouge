@@ -7,18 +7,208 @@ The owner chose Files as the first app in T118 on 2026-12-22. The first read-onl
 - **Nothing is hidden (D90, owner, 2026-12-17).** "No concept of hidden files. The user should feel in control and always see what's there." No dot-file rule, no setting, no key. Record: [D90](../decisions/D090-the-files-app-has-no-hidden-files.md).
 - **Opening a folder is instant (D91, owner, 2026-12-17).** "As much as possible we should aim for instant load time when opening a folder. That will be done through heuristics to preload the content of folders, and register file watchers to update that cache while we maintain it. This should also be the case when no Files window are visible, so that opening a window is always INSTANT." Record: [D91](../decisions/D091-opening-a-folder-is-instant.md).
 - **Its keyboard shortcuts follow Finder's** (D63; compared on the macOS test VM in task T081).
+- **Requests from other apps ([D504](../decisions/D504-files-refused-folder-requests.md), T594).** When another app asks Files to show a folder outside Home, return an error so the requesting app can explain the refusal. Leave the Files view unchanged and open no new window. Kit and Files enforce this on `main` (T630, T632). T631 checks the result in the installed image.
 - **It may run with no window open, unseen (owner, 2026-12-17).** "The "nothing runs unseen" rule doesn't apply to our own system apps, especially the Files app, as its such a core part of the DE." So the folder cache of D91 can be kept by the Files app itself or by a service of the desktop, with no indicator (D85's refinement).
 
 Decided elsewhere and binding here: the file manager shows a user's `user` folder as Home (`04-state-model.md`); a selected file can be seen at once without opening an app (Quick Look, D168, task T102); earlier versions of a file or folder are shown from snapshots and backups (`09-agent-safety-snapshots.md`, `20-backup.md`).
+
+## Folder views
+
+**Decided on 2026-12-23 ([D514](../decisions/D514-files-folder-views.md), T775).** Offer large icons, list and columns. Files arranges the icons. There is no free placement or saved position for individual icons.
+
+**Design round (T775).** Try a single view switch in the toolbar. Keep the current folder, search, sort and selection as the person switches. Identify the selected item by its exact filename key, including when two display names look alike. Switching the presentation should leave Back and Forward intact.
+
+- **Large icons.** Try a grid in sort order that fits as many items on each row as the window allows. Keep the selected item in view on resize. Request thumbnails only for visible items and keep an ordinary icon when a picture is unavailable (Kit T777).
+- **List.** Keep the current table. The owner confirmed the existing 16 pt thumbnail size is useful in this view (T524). A thumbnail uses the icon slot without changing row height.
+- **Columns.** Try adjacent lists along the current folder path. Selecting a folder shows its contents to the right. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
+
+Restore the window’s working view with its other saved state ([D501](../decisions/D501-restoring-work-in-apps.md)). T786 asks whether to remember a view for one folder in this window or across windows (Q517). [Folder sort options](#folder-sort-options) covers the separate question of sort order.
+
+## Standard folders
+
+[D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Files and the Open and Save dialogs read all three locations from the account’s `user-dirs.dirs` through Kit (T660 and T689). Display translated labels and keep the exact on-disk names for navigation and file operations.
+
+Show a shortcut only for a configured folder that exists inside Home. Skip Home itself and show each destination once. For example, if `XDG_PROJECTS_DIR` points to a folder called Code, the Projects shortcut opens Code. If the entry is absent, a folder named Projects remains an ordinary folder in the listing. Files leaves existing accounts intact, including any Desktop folder. T658 covers the sidebar design and translation.
+
+## Quick Look and native file dialogs
+
+[Files ships Quick Look and the Open and Save dialogs](../decisions/D508-files-quick-look-and-dialogs.md) (T651). The standalone Preview app is separate. Share navigation and rendering where useful. Give each dialog its own selection and history. Preserve any ordinary Files window.
+
+[The Files process hosts Open and Save](../decisions/D509-file-dialogs-in-the-files-process.md) (T666). A dialog alone can start Files. Keep expensive work in the background and untrusted decoding in confinement. Revisit the process choice if Files cannot stay responsive.
+
+Kit supplies the Quick Look caller interface (T102). Sandboxed apps use the [FileChooser portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html). The [backend](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.impl.portal.FileChooser.html) supplies the caller identity and requests the chooser. The portal handles access to a confirmed selection. Browsing, using Quick Look or cancelling must grant no new access.
+
+T659 starts with attaching a picture. Check the dialog above the caller with Files running and after it has stopped. Try two callers, a closed caller and a preview that fails. Verify that cancelling leaves the selection private. With an app that starts without broad file access, confirm one picture and check that a sibling is still inaccessible.
+
+**Decided in [D521](../decisions/D521-file-dialog-portal.md) (T692).** The shared desktop portal service forwards Open and Save requests to Files. If Files stops responding, the service returns an error to the caller without killing Files or interrupting a transfer. Keep a responsive dialog open as long as the person needs.
+
+**Open in [Q529](open-questions.md) (T1082).** An app can save in its own sandbox without ever asking Files. OS reproduced the hosted trial (T935) on the arm64 test image in T1071. In gedit 51.1’s own dialog, saving to the default Home appeared successful. After two normal exits and a forced stop, only the names remained in Recent. A document saved under `user/Documents` through the same dialog survived.
+
+Should Files offer a way to recover these documents after the app closes, or should saving to a temporary home fail visibly? Preserving private files would also affect how Settings reports storage and what removing the app can erase (T771).
+
+Kit handles routing and the parent window (T340, T625, T664). OS wires the service into the image (T341). In Files (T659), measure time to the first usable listing, memory and cancellation while another window is busy. If the caller cancels before the dialog appears, suppress the window. Ignore a late confirmation for a request that has ended.
+
+If Files crashes with two dialogs open, both callers must receive an error and the next request must be able to start Files. Verify that Save only grants access to the chosen destination.
+
+**Decided in [D239](../decisions/D239-a-file-given-to-an-app.md) (T625).** Opening a file through Files or an Open dialog gives the receiving app permission to read and save that file. An app that declares it only displays files gets read access alone. Preview is such a viewer. Check both routes with the same document.
+
+**Desktop trial (T935, T948).** The first version accepts filters, opens one or more files from a single folder and saves one file. Folder access is still open. When another app suggests a Save location, show the full destination before confirmation.
+
+The desktop can ask which dialogs are waiting for a person. In T1069, list each request as soon as it arrives. Count it as waiting from its own first frame until its dialog closes. Keep Cancel available throughout matching, reloading and checking the choice. A slow check can take longer than the desktop allows for work without a visible dialog.
+
+After the dialog closes, keep the request listed as no longer waiting until Files hands off the answer. Drop it immediately if its caller leaves. If Files quits with a dialog open, the caller gets a failure.
+
+Ignore confirmation for the first 500 ms after the dialog appears or regains keyboard focus without a press on it. Ignore a key held across that boundary. Cancellation stays available throughout. Kit T949 tracks the signals this needs.
+
+**Starting location trial (T952, T954).** A suggested folder may start Open or Save inside Home. Keep each path component in its original bytes, separate from its label. A suggestion grants no access. Never tell the caller whether it exists.
+
+For Save, try these rules when the caller sends conflicting suggestions.
+
+- If the file exists and is a regular file, use its folder and name together. If its name cannot be shown as text, keep the folder and leave the field blank.
+- If the file is missing, prefer an explicit name to the missing file’s name. Try the suggested folder, then the file’s parent, then Home. A non-text filename still leaves the field blank in its own usable folder.
+- Never let a late suggestion replace typing or navigation. Check for an existing file against the complete listing, even if the current filter hides that name.
+
+Five runs in a generated Home on Linux arm64 checked the proposed rules with the existing chooser and a simulated adapter. The first run took a median 0.51 ms to resolve an existing file with a fresh cache and 0.29 ms with a reused cache over 31 samples each. This measures preparation on a memory filesystem. The visible dialog and the access check remain separate.
+
+**Selection cost (T941).** In a generated folder of 10,000 files, identifying one item took 0.37 ms and identifying 1,000 took 1.18 ms. In a separate comparison, identifying every item before sorting increased the time to prepare the rows from 6.05 to 16.29 ms. These are medians over 21 runs on Linux arm64 with files in memory, excluding painting.
+
+The chooser trial (T946) asks for the selected items together and closes the folder while the person decides. Keep the difference between an item that disappeared, a failed lookup and a disk that cannot provide a stable identity. The trial grants no access.
+
+### When the selected file changes
+
+The Files and Kit integration plan (T650, T102, T681) gives each version of the selected item its own identifier. Change it when the selection changes or Files detects new content, including a replacement under the same name. Discard a late picture for an earlier identifier. If a folder reports no changes, a person may need to reopen Quick Look to see an edit.
+
+Renaming an unrelated file should leave the selected picture visible. In the T650 trial, a folder change during opening triggers one extra check of the selected entry. Files compares the parent directory, the exact row and the file’s device, inode, size, modification time and metadata change time. It can do this without scanning the folder again or waiting for a notification.
+
+The listing records names and kinds. The first open establishes the file’s identity. If the file was already replaced and no notification arrived, Quick Look reads the current file at that name.
+
+When the person moves to another item or dismisses the panel, Kit signals Files to stop opening the old item. Files closes handles it still owns. Kit closes any file handed to it, even if it arrives after dismissal.
+
+Quick Look compares the open file’s size, modification time and metadata change time before and after decoding. If they change, keep any thumbnail while retrying once from the beginning of the same file. If the file changes again, stop loading and show the ordinary icon and unavailable message until the item changes or the panel reopens.
+
+Before keeping a thumbnail (T524), Files also checks that the directory entry still refers to the same file. An open file can outlive its name.
+
+## Opening documents
+
+[Files can change a default](../decisions/D506-choosing-default-apps.md) for a file type. Opening a document once with another app leaves the saved choice alone. Make changing the default a separate, explicit action. Files and Settings must agree on the current choice.
+
+T644 covers the Files interaction using Kit T625. The first read-only window opens folders only.
+
+**Open (Q524, T929).** A file can be replaced after the person chooses Open and before the receiving app gets access. The current opener passes the requested path. Should Files and the Open dialog stop if the file at that path has been replaced, or accept a regular file of the same type at the same name in the same folder? An editor can replace a file during a normal save. This question concerns the initial grant. D239 still governs what the app can do after that grant.
+
+The [image defaults](../os/docs/desktop-entries.md) include `com.rougeos.Files.desktop` for `inode/directory` where Files ships with folder support (T576). Installing another folder browser leaves that default intact. A person’s explicit choice takes precedence. The default does not extend Files’ access beyond Home.
+
+The shared chooser in Files and Settings (T644, T645) needs to distinguish a saved preference from the app that would open a file today.
+
+- With only one viewer installed, **Always** still saves a choice. If another viewer is installed later, that explicit choice holds. Opening once leaves the preference alone.
+- If the chosen viewer is missing, offer the available alternatives. Opening once preserves the original choice in case the viewer returns.
+- If preferences cannot be read, allow **Open Once** with a compatible app. Disable **Always** and explain why. Leave the preference file untouched.
+
+Use Kit’s list of compatible apps. Kit will use the image’s `text-kinds.list` to include plain-text editors for scripts and other file types the system treats as text. Keep the system’s refusal entry out of the chooser.
 
 ## First read-only window
 
 The owner approved **Browse Home**, iteration 4 of T484, for the first version on 2026-12-22. The canvas uses a sample directory. The app reads the actual Home folder and follows its changes.
 
-- The 980 × 600 pt window opens with a 200 pt sidebar. Favorites starts with Home, Desktop, Documents and Downloads. The contents of Home still include every entry, including Pictures and Music when present.
+- The 980 × 600 pt window opens with a 200 pt sidebar. The first sample showed Home, Desktop, Documents and Downloads in Favorites. T658 updates the sample for D407. The contents of Home still include every entry, including Pictures and Music when present.
 - Back, Forward and search accompany the folder name and item count. The table shows Name and Kind. Sorting by Name keeps folders before files in both directions.
 - Both columns use the primary text color. Folders use filled accent icons and files use neutral icons. Sidebar icons keep their outlines.
 - Files uses 26 pt rows. The table has 8 pt of padding above and below the rows inside the scrolling area. In Files, even a short list bounces at the edges.
+
+## Copy and move progress
+
+**Decided in [D518](../decisions/D518-files-transfer-speeds.md) (T797).** Show transfer speeds for copies and moves that transfer data. For a rename on one volume, show the operation and its outcome without inventing a byte rate.
+
+[Files hosts the transfer windows](../decisions/D236-the-desktops-parts-are-one-program.md) alongside Quick Look and the native file dialogs. Each view follows the same operations (T814). Closing a window never cancels a transfer.
+
+**Decided in [D524](../decisions/D524-files-transfer-lifetime.md) (T799).** Files continues running when the last browser window closes. Restore its collapsed transfers in a dedicated window that cannot close while it is the only way to see the unfinished work. Preserve separate visible transfers and show conflicts that need an answer. On explicit Quit, offer to finish before quitting or stop safely. If interrupted, report unfinished work on reopening without silently replaying it, overwriting a file or deleting the source.
+
+**Design round.** Try one window with all transfers, a compact summary and an individual transfer in its own window. Let a person move between them without starting a second operation. Keep the speed visible in the compact summary. Preserve the source, destination, progress and any question that needs an answer.
+
+T798 measures the rate from completed bytes over elapsed time. Count each transfer once. Distinguish measuring, stalled and finished. A full byte count can precede finalization. While the destination is finishing, show indeterminate progress and omit the rate and time remaining. Other active copies still contribute to the combined rate. Keep the total unknown while Files is still discovering items. Kit T804 covers the progress bar.
+
+Kit T800 starts with cancellable copies of a regular file between open folders. A name conflict leaves the existing item alone. Keeping both tries a new name. If the source changes during the copy, discard the incomplete result and let the person retry. Show success only when the destination exists under its final name.
+
+T726 and T727 cover a move on one volume without replacing an existing file. T848 binds the transfer to the selection and the two displayed folders. T846 checks again before moving. Another writer can change a name between the last check and the rename. After a successful rename, check for the selected item at the destination. If it differs or cannot be confirmed, say where Files checked and what it found. Do not guess when it changed, reverse the move automatically or retry it.
+
+**Open (Q521, T881).** After a crash, Files may have published a destination just before it stopped. A missing completion record leaves the outcome uncertain. Should the recovery report identify the source and destination of each affected transfer, or give only counts by operation? Keeping names in the private window database helps a person check the result but can leave names in backups.
+
+Cross-volume source removal remains open.
+
+## Restoring a selection
+
+**Decided in [D517](../decisions/D517-restoring-files-selection.md) (T739).** Highlight only the same item at the saved location. Check each selection independently. Keep the saved window recoverable when the folder is unavailable. When it is available, clear a highlight if the item is missing, replaced or uncertain.
+
+With an explicit restore key in T737, a different item at the exact same path inherited the selection. Even a folder replacing a file was highlighted. Restoring the highlight did not open the item or change it.
+
+An edit in place can preserve the highlight. Some editors replace the item on save, which clears it. Do not assume every volume offers persistent identifiers. T785 covers older saved windows without enough evidence, large selections and checking the parent as well as the item. The desktop handoff of window keys remains open in T423 and T426.
+
+**Open for Back and Forward (Q528, T1052).** Returning to a folder in the same window can select a different item at the saved name and remember that replacement on the next launch. In T1049 even a folder replacing a file inherited its highlight. Checking the original identities kept four of seven selected items in a mixed folder. A large selection of 12,000 took a median 16 ms to confirm in a warm local trial. The window could show the folder before highlighting the items.
+
+## Renaming without overwriting
+
+[Kit will provide the operation](../decisions/D505-rename-without-overwriting.md) for renaming a single entry without replacing an existing one (T638, T641). Files will report any conflict and keep the other item intact. A filesystem that cannot make that guarantee must refuse the rename.
+
+## Trash and restore under review
+
+**Decided in [D516](../decisions/D516-private-home-trash.md) (T723).** A sandboxed app’s general access to Home excludes discarded items and their original locations in Trash. [Q179](open-questions.md) separately covers an app’s ability to move a file it already has to Trash.
+
+In T724 the stock image at `c972fac7a` refused the move. With a trial mount option, the standard `.Trash-<uid>` directory on the Home volume worked. A rename took under 0.1 ms for a 300 MB file and for a folder of 2,000 items. The proposed Home listing would show that directory as Trash, keeping the entry visible to the person (D90).
+
+The trial sandbox rule concealed the contents from the test app only when the directory existed before the app started. Writes into the app’s view of that directory went to temporary storage and could be lost. Unsandboxed programs retained access. The portal could not move a file opened through a document grant alone. These limits remain to be addressed.
+
+T721 proposes starting in Home. Undo and Put Back would refer to one specific move, so two discarded files with the same name could be restored independently. Keep the original in place if a move cannot be completed safely. If the original folder has disappeared or a new file occupies the name, offer another destination. Cancelling would leave the item in Trash.
+
+OS T783 covers the Home volume and sandbox rule. Kit T784 covers a reversible move without overwriting. The exact storage layout, permanent deletion, automatic cleanup and other volumes remain open.
+
+## Apps location under review
+
+The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar entry that lists installed apps by their localized names and icons. A double-click would start the app. Include built-in apps even before they have saved any data.
+
+**Decided in [D525](../decisions/D525-show-app-data.md) (T778).** Choosing Show App Data opens a warning for the selected app. Only after confirmation may the person browse and copy out their saved data, settings and state. This includes data kept after removal. The view is read-only by default. An advanced setting for administrators can enable writing. Keep the warning in both modes.
+
+Installation and permission records, caches and temporary files stay outside this view. The rule applies in Files. Other apps keep their existing access, including the Home limit on Open and Save. Reset, removal and deleting retained data remain separate actions.
+
+**Open in Q530 (T1115).** Apps and OS propose limiting the setting to the administrator’s own account. Check that the person still has that role and that the app is closed before allowing changes. The scope and duration of the option are under review.
+
+The owner also suggested keeping removed apps visible when the person chose to keep their data. Try dimming these rows below the installed apps, with an explicit status and the saved name and icon. They remain selectable (Kit T772). A double-click could offer to reinstall the app. How to handle a different installation source belongs to OS T770.
+
+**Decided in [D520](../decisions/D520-files-app-removal.md) (T771).** Moving a removable app to Trash asks whether to remove the app alone or remove the app and its data. Removing the app alone keeps its saved data and settings even when the size is unknown. Cancel changes nothing. Built-in apps stay installed.
+
+**Design round.** Start with keeping the data selected and Cancel as the default button. Show the data size when known. Keep resetting a built-in app a separate action.
+
+The OS plan (T770) keeps data, configuration and state for an app removed on its own. It removes the program, menu entry, permissions, cache and temporary files. Files sends the choice to the platform. It never infers permission to delete data from a missing size.
+
+**Planned handoff to the apps service (T818, T807).** The question belongs to the app the person selected. Files closes it if the selection changes or the app disappears. On confirmation the service checks the app ID, source, installation location and the opaque installation identifier. An update keeps that identifier. A reinstall gets a new one, even within the same second. The installation date is for display only.
+
+If the service reports a change, refresh the list and ask again. If the reply is lost, refresh before offering another action. Never repeat the removal automatically. For an app with no installation record the service can remove the program and keep the data. A request to remove both must leave both intact and explain why. This differs from an unknown data size, which still permits both choices for a recorded installation.
+
+The [app model](03-app-model.md) separates the installed program from the folder holding its data. Directory names alone cannot tell Files which apps are installed. This proposal leaves the Home limit on requests from other apps unchanged.
+
+## Next interactions under review
+
+The owner put Quick Look ahead of the Preview app on 2026-12-23 (T118). Files is the first place to try the shared Quick Look panel (Apps T650, Kit T102, [D168](../decisions/D168-quick-look-and-preview.md)).
+
+Try Space with an image selected, arrow keys to see the next selection and Space or Escape to dismiss. Keep typing in a text field independent. Dismissal should leave the current item selected in Files. A late image must never replace a newer selection or bring back a closed panel.
+
+Measure the time to show the first image and to switch images. A request from the person should not wait behind background thumbnails. The first design uses sample images. The key, panel controls, supported types and how to confine previewers are under review (Q163).
+
+In the T988 trial on arm64 Linux, all 64 first requests with a busy queue started while two thumbnail readers were still running. Files saved the selection, opened a generated JPEG and received the pixels for a 1040 × 650 view. The trial simulated the visible rows and display scale. The times end before drawing.
+
+| Median time until the picture was available | Idle queue | Busy queue |
+| --- | ---: | ---: |
+| Open a 1200 × 900 JPEG | 11.4 ms | 11.4 ms |
+| Open a 12 MP progressive JPEG | 90.0 ms | 90.6 ms |
+| Switch to a 12 MP baseline JPEG | 49.8 ms | 50.9 ms |
+| Switch to a 12 MP progressive JPEG | 87.9 ms | 93.3 ms |
+
+In each workload, six of the 64 progressive images took longer than 100 ms. With both thumbnail slots busy, switching to a progressive photo took a median 0.8 ms to start the read. The median time from starting the decoder to receiving its first byte was 88.5 ms. OS T907 covers decoding and Kit T908 covers input and drawing.
+
+In T1057 an isolated Quick Look trial used the same reader as Preview to decode the first page of a PDF. The existing panel declines PDFs before opening them. The trial returned the correct page for all 128 generated selections. On arm64 Linux the first page took a median 20 ms for a vector document and 129 ms for one starting with a 12 MP photo. With two thumbnail readers busy, the medians were 17 ms and 133 ms. These times end before drawing.
+
+All 16 replacements under the same name produced a fresh page. None of the 48 interrupted reads or 24 delayed replies published a stale page. T1062 asks whether to include PDFs and how far to navigate them. The reader gives PDF dimensions in points. The current panel describes image dimensions in pixels.
+
+T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. The interaction and implementation are still under review.
 
 ## Cache trial
 
@@ -33,7 +223,9 @@ Measure from activation or the open action to presentation of the first frame co
 
 ### Image thumbnails on the roadmap
 
-The owner requested image thumbnails in the Files list on 2026-12-22 (T484, T524). Start with an ordinary file icon so the directory can open immediately. Prioritize visible images. Replacing a file or navigating to another folder must prevent an older result from appearing on the wrong row. The decoder, cache budget and sharing with Quick Look are open.
+The owner requested image thumbnails in the Files list on 2026-12-22 (T484, T524). Start with an ordinary file icon so the directory can open immediately. Prioritize visible images. Replacing a file or navigating to another folder must prevent an older result from appearing on the wrong row. [D507](../decisions/D507-files-thumbnail-storage.md) places the thumbnail cache in Files’ own storage under `~/apps/com.rougeos.Files/`. [D513](../decisions/D513-app-data-cache-and-temporary-folders.md) keeps them across sign-outs in `cache/`. The window database stays in `data/`. History and backups skip `cache/` and `tmp/`. Use the platform’s directory locations. The paths here describe the layout on disk. Use memory alone when the platform cannot provide an excluded cache (T756, T757).
+
+Before reuse, open the current entry by its exact name and check access, identity and freshness. Discard stale results after edits, replacement, removal or loss of access. If the check fails, show the ordinary icon. Rebuild only from a readable original. A missing or damaged cache must never prevent browsing. T758 measures the cost with generated images.
 
 ### Window state
 
@@ -43,13 +235,44 @@ Keep a window's Home-relative folder, selected names and sort direction in its o
 
 The app can take a specific key to restore a window. The current launcher supplies no key. Kit T423 and T426 cover the desktop handoff and placement. A second launch must never take another window's saved state based on its position in a list.
 
+### Folder sort options
+
+**Under review in T637 (Q507).** Today the window keeps its sort direction when it changes folders. The owner suggested making a change local to one folder in one window, with an explicit way to set a default.
+
+#### What other file managers remember
+
+| File manager | Scope and controls |
+| --- | --- |
+| Finder on macOS | [Sort order persists for a folder](https://support.apple.com/guide/mac-help/mchlp1745/mac). [Use as Defaults](https://support.apple.com/guide/mac-help/mchldaafb302/mac) applies view settings to folders using the same view. Column view lacks this action. |
+| File Explorer on Windows | [Explorer’s view state](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-iexplorerbrowser-setpropertybag) can come from a saved location or the folder type’s template. [Microsoft’s moderator guidance](https://learn.microsoft.com/en-us/answers/questions/6048002/windows-11-file-explorer-changes-the-order-and-vie) describes applying a view separately for each type. |
+| GNOME Files on Linux | [Clicking a list heading](https://help.gnome.org/gnome-help/files-sort.html) changes the sort. [The implementation](https://github.com/GNOME/nautilus/blob/main/src/nautilus-files-view.c#L492-L547) reads and writes the sort key and direction as metadata for ordinary folders. Some special locations impose their own order. |
+| KDE Dolphin on Linux | [Display style](https://docs.kde.org/stable_kf6/en/dolphin/dolphin/view-properties.html) includes sorting. It can be shared or remembered per folder. In the latter mode, a person can apply changes to a folder, a subtree or all folders, and set defaults for folders without custom settings. |
+| Directory Opus on Windows | A [column click changes the current format](https://docs.dopus.com/doku.php?id=basic_concepts:folder_options). [Save](https://docs.dopus.com/doku.php?id=basic_concepts:folder_options:folder_options_dialog) explicitly targets one folder, a new default or a favorite format. |
+
+#### Proposal
+
+Keep one default in Files. Sorting Downloads by most recent affects only Downloads in this window. Opening Documents uses the default. Returning to Downloads in the same window brings back the change, including after restoring that window. A second window has its own choices.
+
+When the current sort differs, offer **Use as Default for All Folders** and **Reset to Default** in the Sort menu. Show the column and direction being saved. Keep folder grouping, selection and other view settings independent. Changing the default must leave rows in other open windows where they are.
+
+| Alternative | Difference for the person |
+| --- | --- |
+| Explicit folder exception | A separate **Remember for This Folder** action could keep Downloads newest first in every window. The user would need a way to find and remove that exception. |
+| Visit only | Back restores the previous order. Clicking Downloads in the sidebar starts fresh, even in this window. |
+| Window only | Sorting Downloads changes the order used when browsing Documents in that window too. This is closest to the current window state. |
+
+Check two windows on the same folder, Back and Forward, revisiting from the sidebar, a restart compared with explicitly closing a window, and a rename followed by reuse of the old name. A new folder must never inherit a previous folder’s exception just because the path matches. An Open or Save dialog must not silently change a browser window’s order.
+
 ## The owner's leaning, not decided
 
 - A containerized app's home goes inside that app's own data folder ("For flatpak apps, I think we'll put their home inside the folder mounted in their own app data or something"), so that what an app writes to its home is not among the user's files. It is the app model's to settle (Q205, with the OS coordinator).
 
 ## Open
 
-- **Requests from other apps (Q505, T594).** When another app asks Files to show a folder outside Home, the current launch can report success even though Files leaves the view unchanged. Should the requesting app explain the refusal, should Files give a notice, or should the request stay silent?
+- **Thumbnail budget (T524, T758, T934, T938).** With a 30 MiB test database and a 4:3 image at 2×, Files could keep 9,392 list thumbnails or 268 large icons. In a separate test with a 2 MiB allowance for compressed images, protecting space for the list kept all 60 list thumbnails and 39 large icons. Keeping only the most recently used images left 41 large icons and no list thumbnails. Returning to the full list took 46 ms with protection and 233 ms without. These are medians of three trials in temporary storage with generated JPEGs. The proposed starting limit is 32 MiB including overhead, with up to a quarter protected for the list and unused space available to either view. The limit and reuse by Quick Look remain open.
+- **Thumbnail removal (Q525, T939).** A cached picture can remain after the original disappears. The current proposal drops the entry when Files learns the original was deleted or access was revoked. Temporary absence, such as an unplugged drive, would leave the entry subject to ordinary eviction. The existing check before display applies either way.
+- **Folder views (T637, Q507).** [Compare the options](#folder-sort-options) for how long a local sort should last and what a person can explicitly save as a default.
+
 - **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.
 - **Q205:** what "nothing hidden" means for programs that write dot-files to a home, in and out of containers, and whether it covers the other places files are shown.
 - **Q206:** the folder cache: heuristics, budget, what is cached, where it lives and what keeps it with no window open (within D86; D85 does not apply to our own system apps), and how "instant" is measured.

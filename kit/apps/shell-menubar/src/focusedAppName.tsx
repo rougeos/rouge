@@ -2,36 +2,18 @@
 // prototype's `AppName`: a 24 pt box with 8 pt sides). Nothing when no window has the focus, or
 // when the bar cannot know (no feed from the compositor).
 //
-// An app id is not a name people read. For this early version the bar keeps its own small table
-// of our apps' names, the `name` of each app's declaration (its package.json's `kit` section);
-// an app outside it is shown by its id as the window gave it, which is true if not pretty. The
-// table goes when an app's declared name reaches the shell (from its installed declaration, or
-// from a desktop file for an app that is not ours).
-//
-// The id is the window's claim, not a fact: any client may set any app id on its window, ours
-// included, and the bar only shows it. Nothing is decided from it (no trust, no action), and it is
-// drawn in a text element of its own, a paragraph laid out alone, never a run inside another text:
-// whatever its characters, it cannot change the direction or the order of its neighbours. The
-// compositor also strips control characters and the bidirectional controls from it (T431).
+// The name is what the app installed says (useAppName.ts), or the id as the window gave it. Both
+// are claims, not facts: any client may set any app id on its window, ours included, and any
+// process of the person may install an entry (an id the image names keeps the image's name). So
+// nothing is decided from it (no trust, no action), and it is drawn in a text element of its own,
+// a paragraph laid out alone, never a run inside another text: whatever its characters, it cannot
+// change the direction or the order of its neighbours. The compositor strips control characters
+// and the bidirectional controls from an id (T431), the system helper from a name.
 import type { FC } from "react";
 import { Row } from "@rouge-kit/components";
-import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { useAppName } from "./useAppName.ts";
 import { useFocusedApp } from "./useFocusedApp.ts";
-
-//
-// Constants.
-//
-
-/** Our apps' names by id. The prototypes of Files and Messages are shown by the names their
- *  apps will have. */
-const APP_NAMES: Readonly<Record<string, Text>> = {
-  "com.rougeos.Tasks": t`Tasks`,
-  "com.rougeos.Demo": t`Demo`,
-  "com.rougeos.Template": t`Template`,
-  "com.rougeos.prototypes.Files": t`Files`,
-  "com.rougeos.prototypes.Messages": t`Messages`,
-};
 
 //
 // Style.
@@ -58,10 +40,11 @@ const Name = tiwi.text`
 
 export const FocusedAppName: FC = () => {
   const { app } = useFocusedApp();
+  const { name } = useAppName(app?.appId);
 
-  return app === undefined ? undefined : (
+  return name === undefined ? undefined : (
     <NameBox role="none">
-      <Name testID="menu-bar-app-name">{APP_NAMES[app.appId] ?? app.appId}</Name>
+      <Name testID="menu-bar-app-name">{name}</Name>
     </NameBox>
   );
 };

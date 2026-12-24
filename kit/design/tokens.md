@@ -59,6 +59,7 @@ canvas entry, "Buttons on a material", gives the sources). The owner's choice, 2
 | `line-1` | black 10% | white 10% | 0.5 px hairlines on popups and tooltips; 2 px frame around an opaque preview image |
 | `line-2` | black 20% | white 20% | Emphasised borders: dialog edge, focused text field, tooltip edge in dark, the floating surface's hairline |
 | `line-3` | black 40% | white 40% | Strongest: a focused multi-line field's frame |
+| `window-rim` | white 90% | white 20% | The light line just inside a window's edge, 0.5 pt (T622) |
 
 ### Text
 
@@ -254,8 +255,8 @@ Every shadow token has a light value and a dark value (T142). The light values a
 | 2 | `shadow-xl` | 0 20 25 −5 black 10%, 0 8 10 −6 black 10% | 1 outline black 70%, 0 12 20 −4 black 50%, 0 4 8 −3 black 35% | (none yet) |
 | 3 | `shadow-floating` | inset 0.5 hairline black 20%, 0 24 72 black 28%, 0 8 24 black 16% | inset 0.5 hairline white 20%, 1 outline black 85%, 0 16 48 black 50%, 0 4 12 black 35% | Floating panels over content |
 | 4 | `shadow-dialog` | 0 24 80 black 32%, 0 8 24 black 18% | 1 outline black 90%, 0 16 56 black 55%, 0 4 14 black 40% | Dialogs |
-| 4 | `shadow-window` | 0 18 41 black 42% | 1 outline black 90%, 0 18 41 black 73% | The active window (sized against macOS's, T155) |
-| 3 | `shadow-window-inactive` | 0 7 17 black 24% | 1 outline black 85%, 0 7 17 black 49% | An inactive window (sized against macOS's, T155) |
+| 4 | `shadow-window` | 1 outline (`--window-outline`, black 22%), 0 18 41 black 42% | 1 outline black 90%, 0 18 41 black 73% | The active window (sized against macOS's, T155) |
+| 3 | `shadow-window-inactive` | the same outline, 0 7 17 black 24% | 1 outline black 85%, 0 7 17 black 49% | An inactive window (sized against macOS's, T155) |
 
 An "outline" is a `0 0 0 N` layer: a ring N points wide just outside the surface's edge.
 
@@ -273,7 +274,13 @@ Our dark values follow that measurement:
 - **Outline.** Each token gets a dark outline outside the edge: 0.5 pt for the small ones, 1 pt from `md` up.
 - **Lift.** The lift is darker and tighter than in light.
 - **Rim.** The light rim is the surface's own hairline, which every raised surface already has in dark (`border-line-2` or `ring-line-2`).
-- **Window.** The window's dark values were T127's until T155, which sized them against macOS's own (below, "The window's shadow against macOS's"). They are the tokens' dark values, with no special case in `Window.tsx`.
+- **Window.** The window's dark values were T127's until T155, which sized them against macOS's own (below, "The window's shadow against macOS's"). They are the tokens' dark values, with no special case in `windowFrame.tsx`.
+
+**A window's edge is two lines, in both appearances** (T622; the owner, 2026-12-23: "Yes, let's double in both light and dark."). A dark line 1 pt wide just outside the edge, and a light one half a point wide just inside it (`window-rim`). In light the outside line is faint, since a window is much lighter than its line there; in dark it is nearly solid, since a faint one barely changes a dark ground. macOS has the same two strengths (above, and T155's figures below).
+
+- The outside line is in the window's shadow, so every window whose shadow our compositor draws has it. Light's color is one variable, `--window-outline`, in both window tokens; the shadow the compositor makes itself, when it has no piece, has the same color (a test keeps the two equal). Black at 22% is the owner's choice (2026-12-23: "Let's go for the 22% option we already had."), over a gray at 60%, which showed on a dark wallpaper too but read as a drawn gray outline there.
+- The inside line is drawn by what draws the frame: `WindowFrame`, the compositor's title bar, and, for an app's own window that our compositor frames, the framework, over the app's content. Where the platform frames the window (macOS) there is none of ours, and a window that fills the screen has neither line.
+- An app's own window tells the compositor whether it is drawn light or dark, and the compositor asks for the shadow, its line and the buttons in that appearance (T812). A window with the compositor's title bar does not say it yet: its bar and shadow are light's. Under a title bar of the compositor's, the inside line stops at the bar.
 
 **How a token switches.** Only a layer's colour can switch with the appearance (`light-dark()`); offsets and blurs cannot. So a token lists its light layers and its dark layers, each transparent in the other appearance. The backend skips a layer that is transparent in the appearance being drawn, so each appearance draws only its own layers, at the cost they had before. One consequence: a shadow colour utility (`shadow-red-200`) recolors every layer, the other appearance's included. Do not pair one with these tokens; write the shadow out instead.
 
@@ -360,6 +367,8 @@ All overlays render into one overlay root per window, above the app root, which 
 
 ## Motion
 
+**The standard set** (D229, 2026-12-23): six purposes, each a spring with no bounce, as tokens `--motion-appear` 250 ms (`-out` 200), `--motion-move` 400 (`-out` 300), `--motion-resize` 300, `--motion-state` 200, `--motion-follow` 300, `--motion-dismiss` 400 (`-out` 250), and classes of the same names; what each is for and how to write it is in [docs/motion.md](../docs/motion.md). New motion takes the set. The table below is what the components use today; they move onto the set place by place, and the switch keeps its motion.
+
 The motion is quick and quiet: fades and a 2% scale for things that appear, colour cross-fades for state, springs only where something changes shape or position, and an overshoot only on the switch's thumb, played as the exact curve rather than as a spring.
 
 | What | Duration | Curve |
@@ -378,7 +387,7 @@ The motion is quick and quiet: fades and a 2% scale for things that appear, colo
 | Activity dots | 650 ms loop | opacity 15% → 82% → 15%, staggered |
 | Step transitions inside a window | 140 ms out, 180 ms in | cross-fade |
 
-**Springs.** Two springs back shape and position changes: `spring-expand` (damping 0.75: overshoots about 3%, 90% in 155 ms) for growing, and `spring-settle` (damping 0.85: overshoot under 1%, 90% in 180 ms) for collapsing, both at a response of 0.35 s. The reference samples them into easing curves for the web engine; for a spring engine they are response and bounce (`--spring-expand: 0.35 0.25`, `--spring-settle: 0.35 0.15`).
+**Springs.** A change of size or place takes the standard's `--motion-resize`, and an element that appears or leaves with no spring of its own the standard's `--motion-appear` (T291). The two springs before the set stay as tokens: `spring-expand` (damping 0.75: overshoots about 3%, 90% in 155 ms), used by nothing in the library now, and `spring-settle` (damping 0.85: overshoot under 1%, 90% in 180 ms), the animated number's own, both at a response of 0.35 s. The reference samples them into easing curves for the web engine; for a spring engine they are response and bounce (`--spring-expand: 0.35 0.25`, `--spring-settle: 0.35 0.15`).
 
 **Reduced motion:** loops (shimmer, dots) stop; the reference does not otherwise change transitions.
 

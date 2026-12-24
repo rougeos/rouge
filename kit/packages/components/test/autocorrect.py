@@ -13,8 +13,9 @@ test/app/autocorrect.tsx and read from each field's value in the accessibility t
     corrected again (a known limit, shown so that a change to it is seen);
   - the first word, typed right after the first focus of a field that corrects, is corrected
     (the loads start at that focus and take tens of milliseconds);
-  - a right word, and a slip common enough to be among the list's known words ("teh"), are left
-    alone;
+  - a slip common in print, which the list knows, is corrected when two letters are swapped
+    ("teh"); a right word, and any other word the list knows ("wifi", one letter from "wife"),
+    are left alone;
   - nothing is corrected in a text area asked only to check, one turned off, a text input as it is
     (it checks), a password field asked to correct (its text, from the app's readout), or a search
     field.
@@ -31,7 +32,9 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, find  # noqa: E402
-from behaviour import check, click, failures, key, typed, walk  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import click, key, typed  # noqa: E402
+from reading import walk  # noqa: E402
 
 ENV = {
     "DICPATH": os.path.join(HERE, "fixtures", "hunspell"),
@@ -98,10 +101,14 @@ def main():
         v = settled(lambda: value(a, "area"), "becasue becasue ")
         check("autocorrect.area.not-again-in-place", v == "becasue becasue ", v)
 
-        typed("because teh ")
-        want = "becasue becasue because teh "
+        typed("because wifi ")
+        want = "becasue becasue because wifi "
         v = settled(lambda: value(a, "area"), want)
         check("autocorrect.area.right-and-known-left", v == want, v)
+        typed("teh ")
+        want += "the "
+        v = settled(lambda: value(a, "area"), want)
+        check("autocorrect.area.a-common-slip-corrects", v == want, v)
 
         click(a, "input-correct")
         typed("becasue ")

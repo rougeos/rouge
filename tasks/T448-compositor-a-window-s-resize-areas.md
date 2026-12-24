@@ -5,9 +5,9 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:40Z
-blocked: waiting for the owner's answer
+updated: 2026-12-23T14:52Z
 waiting: the owner
+preview: canvas kit/t448-preview: Window resize areas: try and tune
 ---
 
 ## Goal
@@ -35,6 +35,28 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
 1. It is right: keep these values
 2. Closer, but the values need tuning: I say which way in the thread or to the Mac coordinator
 3. Still not right: I describe what I feel
+
+## Answer
+
+- 2026-12-23T05:05Z wrote: Can you show it to me in a preview canvas so that I can validate instead?
+
+## Thread
+
+- 2026-12-23T05:30Z agent, iteration 1: The window resize areas, to try and tune, in the preview canvas.
+  - Turn on Show Areas: the edges are tinted blue and the corners orange, as the compositor tints them.
+  - Drag an edge, then a corner from just outside its curve: the cursor turns to the resize cursor there, and the window follows.
+  - Then move the sliders and drag again; Reset to the Defaults goes back.
+  - The pointer and cursors are the Mac's; a real trackpad on the laptop is not represented. The last box gives the values in the compositor's own form.
+  - Your turn: are the areas right as they are (the defaults are what the compositor ships today), or which values do you want?
+- 2026-12-23T11:07Z owner: Why do the corners have that little extrusion in the middle?
+- 2026-12-23T11:07Z agent, state: seen
+- 2026-12-23T11:07Z agent, state: looking at the corner's tip, an answer in a few minutes
+- 2026-12-23T11:10Z agent, iteration 2: Those are the tips of the window's square corners, and the rule adds them on purpose. You can now switch them off to compare.
+  - Why they are there: the area reaches 4 pt out from the curve, but the corner of the window's rectangle is 6.9 pt out. The rule adds that tip so that, with a window in the very corner of the screen, a pointer pushed all the way into that corner can still resize it.
+  - To compare: with Show Areas on, turn off Square Corner Tips, near the bottom of the panel. The orange then follows the curve all the way round, and the cursor and the drag follow it too.
+  - What you lose without them: in that one case, the pointer has to come back about 2 pt from the screen's corner.
+  - I would remove them. It is a small change to the compositor's rule, not one of the slider values.
+  - Your turn: tips on or off? And are the other values right as they are?
 
 ## Done when
 
@@ -155,3 +177,42 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
 - 2026-12-22T10:59Z The tint is on main as 6171a49f, from desktop run 51037926748 read by the coordinator: set_grips with show tints where every window resizes, off at every start. The Mac coordinator has the commit for the laptop. Open until the owner settles the values there.
 - 2026-12-22T11:00Z The tint landed on main as 6171a49f (by the coordinator). The README's note that the tint shows over a window's popups, which take their presses first, is on kit/t448-grips as 4117d44a (docs only, [skip ci]). T448 waits on the owner's values from the laptop.
 - 2026-12-22T12:40Z asked: The second design of the resize areas is on the laptop now (its compositor is main's). Is it right? You said of the first: "Rounded corner resizing is still not good. The cursor changes way outside the window, and it's hard to find the right place." What changed: the area is measured from the window's visible outline, 4 points outside and 3 inside along an edge, with a larger diagonal area at each corner that follows the curve. To see exactly where a window resizes, ask the Mac coordinator to turn the tint on: edges show blue and corners orange. The values can be changed live while you try, with no rebuild. (1: It is right: keep these values; 2: Closer, but the values need tuning: I say which way in the thread or to the Mac coordinator; 3: Still not right: I describe what I feel)
+- 2026-12-23T05:05Z answered: Can you show it to me in a preview canvas so that I can validate instead?
+- 2026-12-23T05:06Z The owner answered, 2026-12-23T05:05Z: "Can you show it to me in a preview canvas so that I can validate instead?"
+  - So the resize areas are shown in the canvas on the owner's Mac: fake windows that resize by their edges and corners, the areas computed by a port of the compositor's own rule (proved against its unit cases), the tint as a switch, the five values as knobs, and the values shown in the form the compositor takes.
+  - A new agent builds the entry on kit/t448-preview; the coordinator looks at its pictures before the preview is set. It is a simulation with the same geometry: the laptop stays the last word on a real trackpad.
+- 2026-12-23T05:10Z Preview entry (agent t448-preview): started on kit/t448-preview, from main.
+  - The plan: a TypeScript port of grips.rs's grip and its values, tested against the Rust unit tests' own cases; one canvas entry, 'Window resize areas: try and tune', in kit/apps/prototypes.
+  - The coordinator dropped the radius knob (the library's window frame has its radius fixed): the windows are drawn at our radius; radius 0 stays in the port's tests.
+- 2026-12-23T05:25Z Preview entry: first version on kit/t448-preview (402b2640, [skip ci]).
+  - The port of grips.rs (with corners.rs's curve and cursor.rs's cursors) passes grips.rs's own unit tests, replayed as node tests: 11 of 11; 5 deliberate faults in the port were each caught.
+  - The tint as drawn, read back from off-screen pictures pixel by pixel against the rule: at scale 2, 3.7 million pixels round three windows, defaults and a changed set, light and dark, none off by more than 1.4 levels of 255.
+  - Still to do: a real pointer drag from each area, on the remote build machine.
+- 2026-12-23T05:27Z Preview entry: the pointer drags and a point-by-point comparison with the compositor's own grip, on the remote build machine (run 20261223-052750-2f9b, queued sixth of six for its two slots).
+  - test/resize_areas.py: a real pointer drag from each of the eight areas, 5 pt outside each edge, and the bar.
+  - test/grips-golden.mjs: grips.rs's grip and corners.rs's curve, compiled as they are, against the port, on about 1.6 million points.
+  - While it waits, the entry goes to the coordinator for its look.
+- 2026-12-23T05:29Z Preview entry sent to the coordinator for its look (head 0621a516); the remote run still waits for a slot.
+- 2026-12-23T05:29Z preview: canvas kit/t448-preview: Window resize areas: try and tune
+- 2026-12-23T05:29Z The preview entry is built on kit/t448-preview (0621a516): 'Window resize areas: try and tune', the compositor's rule ported and replayed against every one of its unit cases, with the areas tinted and the five values on sliders. The coordinator looked at its pictures (the areas follow the curve) and set the preview; the iteration goes to the owner's thread.
+  - Not verified: the cursor following the hover live, and a drag at the canvas's zoom (no input on the Mac).
+- 2026-12-23T05:30Z Preview iteration 1 posted in the thread (branch head 2b326ca7); waiting on the owner.
+- 2026-12-23T05:47Z Preview entry: the remote run passed (20261223-052750-2f9b, at 0621a516; the later commit changes two labels only).
+  - The port against the compositor's own grip, compiled as it is: 1,668,792 points, none answered otherwise.
+  - A real pointer drag in the headless session from each of the eight areas moved exactly the edges the area names, by the pointer's travel.
+  - A press 5 pt outside the top, bottom and right edges moved nothing; a drag of the bar moved the window and resized nothing.
+- 2026-12-23T06:22Z Preview round: back after a pause; the owner has not yet answered iteration 1 (posted 05:30Z). Waiting on the thread again.
+- 2026-12-23T11:10Z Preview iteration 2 posted (branch head 815fbad9), answering the owner's question in the thread.
+  - Owner, 2026-12-23T11:07Z: "Why do the corners have that little extrusion in the middle?"
+  - It is the notch's tip: the rule takes the whole notch up to the rectangle's corner, 6.9 pt from the curve at radius 18, past the band's 4, so that a window in the screen's corner can be taken there.
+  - The entry has a switch, Square Corner Tips, on as in the compositor; off, the corner's area ends 4 pt from the curve all round. The port of the rule is unchanged; node tests 59 of 59.
+  - Nothing is settled yet; waiting on the owner.
+- 2026-12-23T11:31Z Preview branch: the canvas's panning fix taken from main (T674), head 25965f87.
+  - The type check is clean and the canvas's and prototypes' node tests pass.
+  - No preview window was open to reload; the next Open Preview starts with it.
+- 2026-12-23T14:52Z Preview agent back on it after the stop. The owner has not answered iteration 2 yet; the thread is watched again.
+  - The preview still opens from a clean state without a build, read step by step, no window opened.
+  - Target: the entry 'Window resize areas: try and tune' on kit/t448-preview, checked out at the pushed head 25965f87, nothing uncommitted.
+  - Native module: the branch's own, already built; all its recorded Rust inputs match the branch, and it loads in Node. The installed packages match the lock file. So the start neither compiles, nor installs, nor waits for another build.
+  - The last window's process is gone, so Open Preview starts a new one. The canvas's own source is the same as main's, the panning fix (T674) included.
+  - Not seen: the entry drawn since the panning fix came in; the type check and the node tests passed with it.

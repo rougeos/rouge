@@ -5,6 +5,8 @@
 // <text>, <input>, <scroll>, and <vlist> (a virtualised list; use <VirtualList> rather than this).
 // <image> draws a picture; use <Image> (image.tsx) rather than this.
 import type { Key, ReactNode, Ref } from "react";
+import type { DecodedImage } from "./decodedImage.ts";
+import type { DragEvent, DraggableSpec } from "./drag.ts";
 import type { HostNode } from "./reconciler.ts";
 
 /** Text a host prop takes: a string, or a message value (@rouge-kit/intl, D217), which the
@@ -43,27 +45,6 @@ export interface Binding {
   extend?: boolean;
 }
 
-/** An element that follows a drag on the interface thread (docs/drags.md). */
-export interface Follow {
-  /** The testID of the element whose drag moves this one; absent: this element or any element
-   *  inside it that tracks the pointer (`onTrack`). */
-  handle?: string;
-  /** The axes it moves along; `x` is the reading direction's. */
-  axes?: "x" | "y" | "both";
-  /** Inside its parent, or between limits of its place (its start edge and top) in its parent's
-   *  points; null for no limit at that end. */
-  within?: "parent" | { x?: [number | null, number | null]; y?: [number | null, number | null] };
-  /** Points between the places it may stop at, from the lower limit. */
-  step?: number;
-  /** The places it may stop at along its one axis, in its parent's points. */
-  stops?: number[];
-  /** `center`: a press outside it brings its centre to the pointer, a press on it holds it where
-   *  it was taken (a slider's knob). Default `where-pressed`. */
-  grab?: "where-pressed" | "center";
-  /** Publish its drawn offset along its axis as a shared value, for `bind` (a slider's fill). */
-  value?: string;
-}
-
 export interface BaseProps {
   key?: Key | null;
   ref?: Ref<HostNode>;
@@ -76,7 +57,10 @@ export interface BaseProps {
   testID?: string;
   id?: string;
   role?: Role;
+  /** The accessible name: short, what the element is. */
   "aria-label"?: HostText;
+  /** The accessible description: a longer text that assistive technology offers after the name. */
+  "aria-description"?: HostText;
   /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
   "aria-checked"?: boolean | "mixed";
   "aria-disabled"?: boolean;
@@ -109,6 +93,13 @@ export interface BaseProps {
   reveal?: "hover" | "rest";
   /** The kind of popup this element opens. */
   "aria-haspopup"?: boolean | "menu" | "listbox" | "dialog" | "tree" | "grid";
+  /** The `testID` of the element inside that is the active one while this one has the focus: the
+   *  highlighted row of a menu whose rows take no focus. A screen reader follows it. */
+  "aria-activedescendant"?: string;
+  /** A screen reader is told that this element has the focus, wherever the keyboard's is: the
+   *  highlighted row of a submenu, whose keys come through the menu it opened from. One element of a
+   *  window at a time. */
+  readerFocus?: boolean;
   /** The item pointer or keyboard tracking is on, in a menu or list (selects `highlighted:` styles). */
   highlighted?: boolean;
   /** Arrow keys move focus among the focusable elements inside; Tab enters at the selected one. */
@@ -139,10 +130,12 @@ export interface BaseProps {
   bind?: Binding[];
   /** Drag this element; it springs back on release and publishes its travel as `value`. */
   drag?: { axis?: "x" | "y" | "xy"; value?: string; spring?: [number, number] };
-  /** Follow a drag on the interface thread, in the frame of each pointer input, where the app
-   *  will place this element; the app is told as before (`onTrack`) and still places it
-   *  (docs/drags.md). */
-  follow?: Follow;
+  /** The user drags this element (docs/drags.md): the interface thread draws it where its
+   *  constraints put it, in the frame of each pointer input, and the app, told that place
+   *  (`onDrag`), places it there. A component starts from `Draggable` (@rouge-kit/components). */
+  draggable?: DraggableSpec;
+  /** With `draggable`: the press, each move and the release. */
+  onDrag?: (e: DragEvent) => void;
   /** Publish the drawn rect so `native.rect(ref)` can read it synchronously. */
   measure?: boolean;
   /** The pointer's shape over the element and while a press on it is held (CSS's names): a
@@ -155,6 +148,20 @@ export interface BaseProps {
    *  second press of a double press by the pointer, 1 otherwise. */
   onPress?: (e: PressEvent) => void;
   onDoublePress?: (e: unknown) => void;
+  /** Never called by a key or assistive technology: give the same action a shortcut, a button or a
+   *  menu item too. The pointer was held still on the element for half a second and is still
+   *  down; the press ends there, so `onPress` is not called when it lifts. A scroll or a move off
+   *  the element calls neither, and a move of more than 4 pt inside it leaves an ordinary press.
+   *  Of nested elements that listen, the innermost is called. */
+  onLongPress?: (e: PressEvent) => void;
+  /** What a person using assistive technology can do with the element beside pressing it: opening a
+   *  list's row, which a press only selects. VoiceOver lists them under Actions. The pointer and the
+   *  keyboard do not reach them, so give each another way too. None while the element is disabled. */
+  accessibleActions?: readonly AccessibleAction[];
+  /** A press only selects the element: a list's row. Assistive technology then hears whether it is
+   *  selected (`aria-selected`), and is offered the press only while it is not, because the
+   *  platforms ask to take an element out of a selection by pressing it. */
+  pressSelects?: boolean;
   onFocus?: (e: unknown) => void;
   onBlur?: (e: unknown) => void;
   /** The focus entered this element or a descendant (true), or left them all (false): moved
@@ -193,6 +200,12 @@ export interface BaseProps {
    *  element's box takes presses and hovering; elsewhere they go through to what is under the
    *  surface (a bar taller than it draws). Elsewhere it does nothing. */
   takesPointer?: boolean;
+  /** This view is a panel beside the work, such as Quick Look: a press anywhere on it stops there
+   *  and never reaches what lies under it, and the keyboard focus stays where it was, also when a
+   *  control in it that takes no focus (`focusable={false}`) is pressed. A field in it still takes
+   *  the focus when pressed. It does not place the view, draw it above others, handle Escape or
+   *  close it, and it is not modal: the rest of the window stays usable. */
+  isFloatingPanel?: boolean;
   /** An element inside this one, at any depth, that asks for the focus at start (`autoFocus`: a
    *  field, a list) does not take it as it appears: for a preview of an app's screen (the
    *  canvas's stage).
@@ -209,6 +222,15 @@ export interface BaseProps {
   /** In a window opened without its title bar: the window's corners are this round, in points,
    *  where the platform rounds and shades the window for the app. Elsewhere it does nothing. */
   windowRadius?: number;
+  /** This element's background is the window's material: where the platform blurs what is
+   *  behind a window, it is asked to do so behind this element, and `translucent:` styles apply
+   *  (so a translucent tint is painted only where the blur is). Elsewhere it does nothing. */
+  isWindowMaterial?: boolean;
+  /** This element is the window's content, inside its bar and insets: what a `<Window>`'s
+   *  `initialContentSize` is the size of. The components' `WindowFrame` and `WindowContent` say it
+   *  in an app's own window; of one inside another, the inner counts. With none, the content is
+   *  the whole window. */
+  isWindowContent?: boolean;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */
@@ -278,7 +300,17 @@ export interface ZoomEvent {
   wheel: boolean;
 }
 
-/** A press: by the pointer, a key (Space, Return) or assistive technology. */
+/** An action of an element for assistive technology (`accessibleActions`). */
+export interface AccessibleAction {
+  /** What it does, as it is read out: "Open". */
+  readonly name: HostText;
+  /** It is not to be had now, and is not offered. In a list's row this may depend on a field. */
+  readonly isDisabled?: boolean;
+  readonly onInvoke: () => void;
+}
+
+/** A press: by the pointer, a key (Space, Return) or assistive technology; or a press the pointer
+ *  holds (`onLongPress`). */
 export interface PressEvent {
   type: "press";
   target: HostNode;
@@ -299,6 +331,8 @@ export interface KeyDownEvent {
   cmd: boolean;
   alt: boolean;
   ctrl: boolean;
+  /** The key was held down and came again by itself. */
+  repeat: boolean;
   target: HostNode;
 }
 
@@ -306,10 +340,13 @@ export interface KeyDownEvent {
 export interface Glyph {
   /** The grid's size in units. Default 24. */
   v?: number;
-  /** The outline, stroked with round caps and joins. */
+  /** The outline, stroked with round caps and joins. Empty: the drawing is only filled, and `f`
+   *  is drawn whether `filled` is set or not. */
   o: string;
   /** The filled twin, fill only (non-zero winding), when there is one. */
   f?: string;
+  /** Parts filled under the drawing in the same color, faint: what is not lit. */
+  faint?: string;
 }
 
 export interface IconProps extends BaseProps {
@@ -318,6 +355,23 @@ export interface IconProps extends BaseProps {
   stroke?: number;
   /** Draw the filled twin, when the glyph has one. */
   filled?: boolean;
+}
+
+/** A field's caret, or its selection: offsets into its text as JavaScript indexes it (UTF-16 code
+ *  units), `start` never after `end`; equal for a caret. */
+export interface TextSelection {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** Where a field's caret is, in its text and in the window (`native.caret`). */
+export interface TextCaret extends TextSelection {
+  /** The caret's line, `[x, y, width, height]` in the window's points, as last drawn. With a
+   *  selection, the end that moves with Shift and an arrow. A caret scrolled out of the field keeps
+   *  its true place, outside the field's own. `null` until a frame has drawn the field, and always for
+   *  a field in a popup that is drawn in a surface of its own: open such a panel at the field's
+   *  side instead. */
+  readonly rect: readonly [number, number, number, number] | null;
 }
 
 export interface InputProps extends BaseProps {
@@ -333,15 +387,45 @@ export interface InputProps extends BaseProps {
    *  correction is near certain (`correct`; until that rule exists it marks as `check` does). A
    *  secure field does nothing, whatever it is given. */
   spelling?: "off" | "check" | "correct";
+  /** A part of the text the field selects before it first takes the focus: offsets into the
+   *  string as JavaScript indexes it (UTF-16 code units, as `lastIndexOf` gives them), clamped to
+   *  the text and widened to whole characters as a person sees them. Spent at that first focus:
+   *  focus by code, Tab or `autoFocus` shows it, a click places its own caret, and nothing later
+   *  (a render, a new object, a new value) sets it again. */
+  initialSelection?: TextSelection;
+  /** Where a multi-line field shows from when it is built, before its first frame is drawn. Read
+   *  then only: `native.scrollTo` moves it later. */
+  initialScroll?: ScrollPlace;
+  /** The caret moved or the selection changed, however it did: typing, a key, a press, undo, a
+   *  text the app gave. At most once a frame, after the `onChangeText` of the same edit; never for
+   *  a secure field. What it gives, `initialSelection` takes back. */
+  onSelectionChange?: (selection: TextSelection) => void;
+  /** A multi-line field scrolled its text. */
+  onScroll?: (pos: { x: number; y: number }) => void;
   onChangeText?: (text: string) => void;
   onChange?: (e: { target: { value: string } }) => void;
   onSubmit?: (text: string) => void;
 }
 
-/** A place in a list or scroll area: its start, its end, a template list's row by its record's
- *  key (centred unless already in view), or that row brought into view by the smallest move
- *  (`visible`: none if it is already fully visible; the keyboard moving a selection). */
-export type ScrollPlace = "start" | "end" | { row: string } | { visible: string };
+/** A place in a list or scroll area: its start, its end (left and right for an area that scrolls
+ *  sideways only, top and bottom for any other), a template list's row by its record's
+ *  key (centred unless already in view), that row brought into view by the smallest move
+ *  (`visible`: none if it is already fully visible; the keyboard moving a selection), that row
+ *  as the first in view (`top`: a section's header), clear of the list's whole `scroll-fade`, or
+ *  with its top `inset` points below the list's edge, or so many points from its start (`offset`:
+ *  a document shown where the person left it): a number along the way it scrolls, or the
+ *  `{ x, y }` that `onScroll` gave. Near its end, a list goes as far as it scrolls. A key that no
+ *  item has moves nothing. */
+export type ScrollPlace =
+  | "start" | "end" | { row: string } | { visible: string } | { top: string; inset?: number }
+  | { offset: number | { x: number; y: number } };
+
+/** Where what has the keyboard's focus is (`native.focusPlace`): `[x, y, width, height]` in window
+ *  points of all of it, and of what the areas it scrolls in leave in view. */
+export interface FocusPlace {
+  readonly rect: readonly [number, number, number, number];
+  readonly visible: readonly [number, number, number, number];
+}
 
 export interface ScrollProps extends BaseProps {
   /** Scrolls horizontally; with `vertical` too, both ways (alone, a scroll area scrolls vertically). */
@@ -360,6 +444,8 @@ export interface ScrollProps extends BaseProps {
   scrollBar?: boolean;
   /** Publish the vertical offset as a shared value for `bind`. */
   scrollValue?: string;
+  /** It scrolled: how far its content is from its start, each way. `initialScroll` takes it back as
+   *  `{ offset: pos }`. */
   onScroll?: (pos: { x: number; y: number }) => void;
 }
 
@@ -426,6 +512,11 @@ export interface ShellSurfaceElementProps extends BaseProps {
   };
 }
 
+/** A window of the app (window.tsx): at the top of the tree. */
+export interface WindowElementProps extends BaseProps {
+  window?: { id?: string; title?: HostText };
+}
+
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,
  *  its bytes already replaced by their number. */
 /** Why a picture cannot be drawn (docs/images.md). */
@@ -433,7 +524,7 @@ export type ImageErrorKind = "notFound" | "unreadable" | "unsupported" | "corrup
 
 export interface ImageElementProps extends BaseProps {
   image: {
-    source: { path: string } | { bytes: Uint8Array };
+    source: { path: string } | { bytes: Uint8Array } | { pixels: DecodedImage };
     fit?: string;
     align?: string;
   };
@@ -453,6 +544,7 @@ export interface Intrinsics {
   surface: SurfaceProps;
   scene: SceneProps;
   shell_surface: ShellSurfaceElementProps;
+  window: WindowElementProps;
   image: ImageElementProps;
   view: BaseProps;
   text: TextProps;

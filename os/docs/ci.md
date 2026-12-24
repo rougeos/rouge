@@ -10,7 +10,7 @@ os/tools/ci-wait status RUN_ID                 # its state; once ended, one line
 os/tools/ci-wait wait RUN_ID [--max-minutes N] # waits, then prints as status does
 ```
 
-It keeps the shared API rule: one call per pass, no sooner than every two minutes, and one more call for the jobs at the end. A call that fails prints `not known` and is never read as finished or failed. Exit status: 0 passed, 1 failed or cancelled, 2 not ended yet, 3 not known. Do not use `gh run watch`, which asks every three seconds. Run `wait` as a background job and go on with other work: a run takes about 40 minutes.
+It asks GitHub for nothing by itself: all agents read one answer, the hundred newest runs, kept in `build/github-runs.json` of the main checkout and asked for again when it is a minute old (`kit/tests/tools/github_runs.py`, T918). Only the jobs of an ended run cost a call, once for everyone. So any number may wait, and none needs a loop of its own; `latest` may miss a push of the last minute. A call that fails prints `not known` and is never read as finished or failed; when GitHub refuses calls, the wait says until when and goes on. Exit status: 0 passed, 1 failed or cancelled, 2 not ended yet, 3 not known. Do not use `gh run watch`, which asks every three seconds. Run `wait` as a background job and go on with other work: a run takes about 40 minutes.
 
 ## Getting a run on a work branch
 
@@ -99,10 +99,17 @@ The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for
 
 | Job, or step | Measured |
 | --- | --- |
-| `integrity graphics (x86_64)` | 16.3 min (base run 51002066856) |
+| `integrity graphics (x86_64)` | 16.3 min (base run 51002066856); 22.0 min with G8's opens, G9 and G10 (base run 51231885539); 14.3 min with G8's cold start too (base run 51263598847) |
 | G7's console switch (T443): a switch to the text console and back, read by ours' control socket, its picture, the scanout and its journal | 13 s, of which 5 s are the switch's own waits (base run 51002066856); 41 s when ours does not come back, its reads timing out (base run 50995311478) |
-| G8, recorded from G7's machine (T519, T557): Files' files before the session, its unit at sign-in, `gio mime` and `gio open /usr` (refused, no window), two Activate calls and the opener's start, its stop with the session, and in the next session `gio open` of a folder in its Home with the window's saved row | not measured yet; by its waits, about a minute when Files answers (10 s of them for the refused open), and at most about 4.5 minutes when it does not (60 s for its name at sign-in, 30 s for its window, 15 s for its stop, 60 s for its name in the next session and 30 s for the open's window) |
+| G8, recorded from G7's machine (T519, T557, T633): Files' files before the session, its unit at sign-in, `gio mime` and `gio open /usr` (refused, no window), two Activate calls and the opener's start, its stop with the session, in the next session `gio open` of a folder in its Home with the window's saved row, and at that session's end (after G10) a cold start by the bus with its two launch trace lines printed | the cold start 2 s (base run 51263598847); the rest not measured yet: by its waits, about a minute when Files answers (10 s of them for the refused open), and at most about 6.5 minutes when it does not (60 s for its name at sign-in, 30 s for its window, 15 s for its stop, 60 s for its name in the next session, 30 s for the open's window, and for the cold start 15 s for the stop, 30 s for the window and 30 s for the trace lines) |
+| G11, recorded from G7's machine in its first session (T675): the picture helper as the signed-in user, its answers and errors, a probe in each decoder's place, a unit that forbids sandboxes, and what is left once a request ends | about 2 s of checks, and the script's way in by the serial console |
+| G13, recorded from G7's machine in its first session (T896): who may set the keyboard's light, ten calls on the system bus | not timed apart: the whole group with G7 alone, G13 in it, was 244 s of tests (base run 51381556377) |
+| G8's temporary folders (T657): two apps more, each `app-*.service`'s `TMPDIR` and folder read, the two stopped | 3 s, of which 2 s are its own wait (base run 51275291637) |
+| G8's comparison (T704): Files as main last published it fetched from the registry before G7's machine starts, then as many starts of it and of the image's own as fit in two minutes (five at least, forty at most), taking turns, after one uncounted start of each | 84 s for forty starts a side, and 5 s for the fetch (44 MB), on a runner (run 51388144426) |
+| G12, recorded from G7's machine (T657): what an app of the image starts: a Flatpak app, a file handed to it, Podman | 1.5 s for the opener; the rest not measured by itself. G7 to G10 and this together 251 s, before the picture helper's G11 (base run 51338353759) |
+| G10, recorded from G7's machine in G8's second session (T591): the tests' Flatpak app made and installed, its sandboxed Activate to Files refused with Files running and with Files stopped (the bus starting it), 75 s for what that start does, then the session's own Activate | 100 s, of which 8 s make the repository, install the app and write the grant, and 75 s wait after the second refusal (base run 51231885539); at most about 3 minutes more when Files does not answer (10 s of readings for each state, 15 s for its stop, 30 s for the last window) |
 | G9, recorded from G7's machine (T571): kit-system as installed, then its power and sound families as the user | not measured yet; by its waits, a few seconds when it answers, and at most about 20 s when it does not (5 s for its lines and 3 s for its end, per family) |
+| DL1 to DL4 (T245, T701), on one machine of the group `memory`: the repository published twice with throwaway keys, the TEST app installed and opened, four updates and a rollback, the sign-in script's repairs and 24 kills, then the TEST app and an ordinary one beside it looking for the person's folder and a file opened through the entry (DL4) | 137 s, its machine's start and stop included: 31 s to publish, 13 s to install and open (DL1), 46 s for DL2, 12 s for DL3, 2 s for DL4 (base run 51338353759; the job `integrity memory (x86_64)`, 14.6 min) |
 
 ## By hand, with a lab image
 
@@ -120,7 +127,7 @@ The job `plan` computes the version of the run's commit, `1.<its committer date 
 
 Who uses it:
 
-- The jobs that seal an image for publishing pass it to `os/tools/seal-image` as `SEAL_VERSION`: the lab job (`lab.yml`: `rouge-lab`, and so the x86_64 half of `rouge-dev`), the dev job's aarch64 image (`dev.yml`, and on a branch the rehearsal's x86_64 stand-in) and the variant job. The label is written into the image's config after its layers, so no build step or cache key depends on it. The images the tests seal for themselves are unversioned, except the update tests' part MS (made-up versions for R1).
+- The jobs that seal an image for publishing pass it to `os/tools/seal-image` as `SEAL_VERSION`: the lab job (`lab.yml`: `rouge-lab`, and so the x86_64 half of `rouge-dev`), the dev job's aarch64 image (`dev.yml`, and on a branch the rehearsal's x86_64 stand-in) and the variant job. The label is written into the image's config after its layers, so no build step or cache key depends on it. The images the tests seal for themselves are unversioned, except the update tests' part MS (made-up versions for R1); part B also makes four copies of its images with made-up version labels for B7 (task T265, stage B), after sealing (`make-variant.py --label`: only the config and manifest differ).
 - The jobs `lab tag` and `dev tag` pass it to `os/tools/lab-tag`, which tags `rouge-lab:<version>` and `rouge-dev:<version>` on a run of `main` with every job passed, before it moves `lab` and `latest`; and to `os/tools/dev-publish release`, for the Release's title (`rouge-dev YYYY-MM-DD.N`) and notes. On a branch, `lab-tag check` prints `version_tag=would write ...`, and a `[dev]` run rehearses the version tag in the runner's registry and checks that it holds the index.
 
 A version names a build: a tag already written is never moved, so a second run of the same commit leaves the first one's version tag where it is.
@@ -228,6 +235,36 @@ Why: on 2026-12-22 the containers part of the accounts tests, which takes 7 minu
 When a part grows past a third of its limit, the limit moves with it, in the same commit, with the new measurement here.
 
 A job that fails with "the hosted runner lost communication" has no log to read. It is run again once by itself (`gh run rerun RUN --failed`). If the same part is lost a second time, it is a fault of the test (memory or a hang) and gets a task.
+
+## Fetching an image: `os/tools/ci-get-artifact`
+
+Every image and disk that a job of the base workflows takes from a run comes through this tool (task T877). The reproducibility check (`repro.yml`) still uses the ready-made step; it changes with its next repair (T264). In a step, with the job's token, which needs `actions: read` and nothing more:
+
+```yaml
+    - name: Fetch image-x86_64
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/ci-get-artifact image-x86_64 in   # --run ID for another run's
+```
+
+It fetches the archive over eight connections, in parts of 64 MiB. A connection that is silent for 30 s, or slower than 2 MB/s over 30 s, is closed, and its part goes on from its last byte over a new one. The archive is checked against the size and the SHA-256 GitHub gives before anything is written to the folder. After 15 minutes in all it gives up with an error. The last line of the step says size, time, speed and how many parts were started again. It unpacks zip archives only, which is what `upload-artifact` makes unless told `archive: false`.
+
+Why: on 2026-12-23 one job of run 51336447614 waited 100 minutes for the 3.5 GB TEST image, until its limit ended it; another took 44 minutes for a 2 GB disk. No test had failed. The ready-made step reads over one connection. By its source it gives up on one that is silent for 30 s, but not on one that trickles, nor on a server that never begins its answer.
+
+The reports, 14 MB at most, stay on the ready-made step, with `timeout-minutes: 10`. A new download does one or the other.
+
+| Fetch, in seconds | Ready-made (runs 51292308476, 51298245085) | The tool (run 51366433931) |
+| --- | --- | --- |
+| The TEST image, x86_64, 3,512 MB, in the same 19 jobs: median | 146, 127 | 21 |
+| the same, shortest to longest | 33 to 376, 36 to 401 | 14 to 41 |
+| The TEST image, aarch64, 3,658 MB (lint; dev disk) | 209 and 67, 146 and 231 | 21 and 21 |
+| The dev disk, aarch64, 1,993 MB (release file; start) | 16 and 66, 32 and 29 | 11 and 9 |
+| All images and disks of the 24 jobs the three runs share, added up | 68 min, 59 min | 10 min |
+
+- Speed: 83 to 251 MB/s for the x86_64 TEST image, unpacking included (6 to 14 s of each fetch).
+- Parts started again: none, in 36 fetches of 101 GB. So what the tool does with a connection that stalls or trickles is shown by its self-test only, which the job `plan` runs first in every run.
+- Of a whole run: 48 to 58 minutes of runner time. The last test ends about 2 to 3 minutes sooner; that is worked out from the two earlier runs' job times, not seen, since runs differ by more than that.
+- Eight connections, measured apart on the x86_64 image (run 51363753618): over 1, 147 s; 4, 38 and 26; 8, 19 and 19; 16, 18 and 18; the ready-made step beside them, 112 and 140.
 
 ## Fetch failures
 

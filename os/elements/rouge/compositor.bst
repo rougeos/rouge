@@ -6,7 +6,7 @@
 # session. The lint job checks that no product image has
 # /usr/libexec/rouge-compositor.
 #
-# The pin (0b640296, T299) is the commit the desktop's elements are pinned
+# The pin (829a6291) is the commit the desktop's elements are pinned
 # to too (kit/node-host.bst, launcher, play, painter), so that the painter
 # and the compositor speak the same protocol. Over the fullscreen work of
 # 54089050 (T263, T120: maximize and restore, fullscreen, and one way out
@@ -32,7 +32,9 @@
 # starts no piece; T253). It also installs our cursors as an Xcursor
 # theme, the default one, named in the session's environment
 # (/usr/share/icons/rouge, icons/default/index.theme and
-# /usr/lib/environment.d/60-rouge-cursor.conf; T106, D218). Its
+# /usr/lib/environment.d/60-rouge-cursor.conf; T106, D218). It draws the
+# wallpaper itself, with no program for it (T810), and a window's chrome,
+# tinted by the wallpaper's color (T816, D238). Its
 # Cargo.lock vendors the same crates as 54089050's (the cargo-vendor digest
 # did not move) and the same Smithay (82b88fd).
 #
@@ -58,7 +60,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 0b640296acb80aee9898c4585078852646f43623
+  ref: 829a6291cf6df1b547cb9c9f98ebeb938e86a4fc
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
   ref: f917fd48d54ac20446e8b00154274ac62b6156e72b61c4c4752f01f9cf65bd67

@@ -40,12 +40,12 @@ GROUPS = {
     "boot": ["B0", "S1", "E1", "T10", "U1", "SL1", "SL2", "S2"],  # plus the image B disk; 342 s + 274 s; S2 (S3, S4): three starts and a reset, 114 s in run 50810699013 (T308)
     # An update from main's image, and the machine area's migration (T260):
     # its own job, as it seals and installs main's image too.
-    "machine": ["U3", "MS1", "MS2", "MS3"],  # MS3: one boot, a crash with and without machine-secret (T362)
+    "machine": ["U3", "MS1", "MS2", "MS3", "BT1"],  # MS3: one boot, a crash with and without machine-secret (T362); BT1 (BT2, BT3): three starts, 81 s in run 51381556377 (T896)
     "product": ["P0", "PN", "PD"],                           # the product images only, no TEST disk; 157 s, job 793 s (before PD)
     "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # 989 s, job 1310 s
     "tamper-2": ["T3", "T7", "T5", "T6", "SL3"],             # plus the sealing determinism check; 762 s
-    "graphics": ["G1", "G3", "G6", "G7"],                    # anvil and the test clients on a virtual screen (G1, G2); a user's session with ours (G3, G4, G5); anvil in it by option (G6); the play set and the painter (G7), and Files in that session (G8, T519), and kit-system in it (G9, T571)
-    "memory": ["M1", "D1", "D3", "N1", "F1"],               # F1: the font preferences (T373); one boot of a 4 GiB machine, a few minutes; D1: two starts of the dev image; D3: four starts with no TPM (T260); N1: one boot, Node (T231)
+    "graphics": ["G1", "G3", "G6", "G7"],                    # anvil and the test clients on a virtual screen (G1, G2); a user's session with ours (G3, G4, G5); anvil in it by option (G6); the play set and the painter (G7), and Files in that session (G8, T519), and kit-system in it (G9, T571), and a sandboxed app's launch to Files in its second session (G10, T591), and the picture helper in its first (G11, T675), and what an app of the image starts in its second (G12, T657), and who may set the keyboard's light (G13, T896)
+    "memory": ["M1", "D1", "D3", "N1", "F1", "DL1"],               # F1: the font preferences (T373); one boot of a 4 GiB machine, a few minutes; D1: two starts of the dev image; D3: four starts with no TPM (T260); N1: one boot, Node (T231); DL1 to DL3: one boot, an app of ours from a signed repository (T245)
     # PC (records PC, PA, PE): five starts of TEST, eight of the product, 295 s
     # in base run 50915238670. A group of its own since T320: it needs the
     # product image, which comes later than the TEST image, and in memory it
@@ -55,7 +55,7 @@ GROUPS = {
 
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
 # only when a test of its group needs it.
-NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold"}
+NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo"}
 
 # Tests that boot only the product images (with P0, P1 and P2): a group made
 # only of these does not seal or install the TEST image (task T084).

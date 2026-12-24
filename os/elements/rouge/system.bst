@@ -49,7 +49,6 @@ depends:
 - freedesktop-sdk.bst:components/polkit.bst
 - freedesktop-sdk.bst:components/shadow.bst
 - freedesktop-sdk.bst:components/sof-firmware.bst
-- freedesktop-sdk.bst:components/steam-devices.bst
 - freedesktop-sdk.bst:components/sudo.bst
 - freedesktop-sdk.bst:components/systemd.bst
 - freedesktop-sdk.bst:components/tpm2-pkcs11.bst
@@ -76,6 +75,8 @@ depends:
 - rouge/bootc-config.bst
 # After a kernel stop: restart after 10 s, keep the crash log (D157).
 - rouge/crash-logs.bst
+# Controllers and headsets for whoever is signed in, and no virtual keyboard.
+- rouge/game-controllers.bst
 # Flatpak with our patch (D108), its portal frontend, and how it is set up
 # for installations in the users' folders (spec 03); they replace
 # freedesktop-sdk's components/flatpak.bst and xdg-desktop-portal.bst.
@@ -86,12 +87,20 @@ depends:
 # kernel in the image can ask for (rouge/firmware.bst).
 - rouge/firmware.bst
 - rouge/machine-area.bst
+# Paired Bluetooth devices, kept in that area (T896).
+- rouge/bluetooth.bst
+# UPower does not set the keyboard's light (T896).
+- rouge/upower-config.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
 - rouge/presets.bst
 # The font preferences (T373): Noto for each script, the Han variant by the
 # text's language (os/docs/fonts.md).
 - rouge/fonts.bst
+# The kinds of file that no app opens by a click: the refusing entry, its
+# program, and the image's list of defaults, derived from the MIME database
+# when the image is composed (T576, os/docs/desktop-entries.md).
+- rouge/not-opened.bst
 # The one update command (rouge-update, T262).
 - rouge/update.bst
 

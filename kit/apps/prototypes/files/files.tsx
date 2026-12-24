@@ -25,7 +25,7 @@
 // each a focus scope (D220): the table's Select All (Edit > Select All, or the key while the table
 // has the focus) selects every row; with the sidebar's focus, nothing claims it and the item is
 // drawn disabled.
-import { CommandScope, CommandWindow, SelectAll, useCommand, useCommandHandler, useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
+import { Back, CommandScope, CommandWindow, Forward, SelectAll, useCommand, useCommandHandler, useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { useFakeDb, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -39,7 +39,7 @@ import {
   type SidebarSection, type TableColumn, type TableSort, type WindowChromePreview, type WindowLayout,
 } from "@rouge-kit/components";
 import { useMemo, useRef, useState, type FC, type ReactNode } from "react";
-import { AsList, Back, EnclosingFolder, FILES_CONTEXT_MENU, FILES_KEYMAP, FILES_MENUS, Forward, GoToPlace, NewFolder, Open, type FilesPlace } from "./commands.ts";
+import { AsList, EnclosingFolder, FILES_CONTEXT_MENU, FILES_KEYMAP, FILES_MENUS, GoToPlace, NewFolder, Open, type FilesPlace } from "./commands.ts";
 import { PLACES } from "./fixture.ts";
 import { containsPattern, formatCount, formatDate, formatSize, untitledName } from "./format.ts";
 import { strings } from "./strings.ts";
@@ -264,14 +264,14 @@ const Body = tiwi.view`
   min-h-0
 `;
 
-// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx).
+// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx). No room
+// above the sidebar: it starts on the content card's top line, where its scroll fade begins (T539).
 const SidePane = tiwi.view`
   flex
   flex-col
   w-[200px]
   shrink-0
   h-full
-  pt-1
 
   ${{
     layout: {

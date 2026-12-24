@@ -1,11 +1,12 @@
 ---
 id: T103
 title: Preview: a built-in viewer for images and PDFs (D168)
-status: queued
+status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-22T03:16Z
+updated: 2026-12-23T20:43Z
+blocked: Package generation passed with Kit T920. The installed viewer still needs the T910 window, T844 read-only grants and a packaged PDF helper. T643 holds the design review.
 ---
 
 ## Goal
@@ -22,9 +23,28 @@ It shares its rendering of each kind of file with Quick Look.
 
 Created by the OS coordinator from the owner's message; the apps coordinator owns it.
 
+## Choice
+
+How far should the first release of Preview go?
+
+I recommend opening images and PDFs with zoom, fit and page navigation first. This gets a viewer working in Files and gives Quick Look a shared rendering path.
+
+Editing adds decisions about undo, saving and preserving the original. We can design the viewer while you choose.
+
+1. Viewing first, choose editing features later
+2. Include basic image editing, such as crop and rotate
+3. Include PDF markup and forms
+4. Include both image editing and PDF markup
+
+Lean: 1
+
+## Answer
+
+- 2026-12-23T07:17Z option 1: Viewing first, choose editing features later
+
 ## Done when
 
-- [ ] The app's scope put to the owner: viewing only, or which editing
+- [x] The app's scope put to the owner: viewing only, or which editing
 - [ ] Images and PDFs open in it by default, on both architectures
 
 ## Log
@@ -34,3 +54,57 @@ Created by the OS coordinator from the owner's message; the apps coordinator own
 - 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator."
   - This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.
 - 2026-12-22T03:16Z assigned: apps coordinator
+- 2026-12-23T06:16Z started
+- 2026-12-23T06:16Z The owner picked Preview after Files in T118. The first common work is displaying local images and PDFs. OS T640 is checking image decoding for Files, Quick Look and Preview.
+- 2026-12-23T06:16Z asked: How far should the first release of Preview go? I recommend opening images and PDFs with zoom, fit and page navigation first. This gets a viewer working in Files and gives Quick Look a shared rendering path. Editing adds decisions about undo, saving and preserving the original. We can design the viewer while you choose. (1: Viewing first, choose editing features later; 2: Include basic image editing, such as crop and rotate; 3: Include PDF markup and forms; 4: Include both image editing and PDF markup)
+- 2026-12-23T06:16Z checked: The app's scope put to the owner: viewing only, or which editing
+- 2026-12-23T06:32Z The owner put Quick Look ahead of the standalone viewer in T118. Keep the design available and give T650 and Kit T102 priority for shared image and PDF work. This leaves the editing choice open.
+- 2026-12-23T07:17Z answered: option 1 (Viewing first, choose editing features later)
+- 2026-12-23T07:18Z The owner, 2026-12-23 UTC
+  - “Viewing first, choose editing features later”
+  - The first release covers images and PDFs, including zoom, fit and page navigation. The sample and the shared decoder can proceed. Opening real files by default on both architectures is still outstanding.
+- 2026-12-23T07:21Z OS T675 proposes one confined helper for pictures and PDF pages. Requested original dimensions, page size and count with the first image to support a correctly sized window and navigation without a second decode.
+- 2026-12-23T07:54Z T675’s Flatpak trial leaves a decision for the owner. OS proposes keeping one restricted environment per running app and starting one decoder per file inside it. The alternative is a fresh environment per file or a host service.
+  - The stock runtime lacks the PDF commands. Asked OS and Kit to coordinate one owner question about that path. Preview’s viewing scope stays images and PDFs. This does not delay the Files design or the image path.
+- 2026-12-23T07:57Z OS has since measured one new Flatpak sandbox for each file at 100 ms for the trial image. That fits the existing package model and avoids keeping files in the same sandbox. The OS coordinator is taking this route under the existing permissions. The earlier proposal for a persistent environment is dropped.
+  - The common call is Kit T681. OS plans to carry the PDF command in the existing framework extension after the image helper, with size and speed still to check. If that requires new privileges, service or delivery choices, bring them to the owner before changing the design.
+- 2026-12-23T09:30Z Proposed Preview as the first real app to check against OS delivery stage 2 (T245, 45370f859). Its test id is com.rougeos.Preview. Files and Settings stay in the image.
+  - Asked OS whether the existing permissions cover reading the selected document on both cold and running launches and the confined decoder for images and PDFs. The viewer needs no network, access to all of Home or permission to edit the original.
+  - The OS trial installed and updated a test app. It used test keys and did not publish Preview.
+- 2026-12-23T09:31Z T701 tracks OS checks for the desktop entry and the actual document permissions. A stock Flatpak trial in Kit T661 found a second document remained readable by the running app after the second instance exited. The exported entry and the effective write grant on our image remain unverified. T625 is the existing owner question on Open dialogs.
+- 2026-12-23T09:33Z OS tried an exported entry on the lab machine with a test app (T701). The running copy could read a second document, and adjacent files were hidden. Normal forwarding also allowed writes to the selected file. A grant made explicitly for reading prevented changes.
+  - T625 now covers both the Open dialog and opening from Files. Preview only needs to read, but the current route can grant more. Leave that policy to the owner.
+  - For the image trial, OS will remove the test image’s broad Home override for Preview. The PDF command is still missing from the extension. T702 checks only the inputs to packaging.
+- 2026-12-23T11:12Z Preview has its own workspace on main at 810fae12e. T710 covers loading one document and switching pages with a controlled decoder. T738 connects the Kit reader. No viewer launch is available yet.
+- 2026-12-23T11:17Z OS T245 is on main at 253cc2fef. The shared extension and app bundle were proven using test keys. Preview’s trial still needs its own launcher, original-file handoff and T701 on the image. No public registry or real signing key is in use.
+- 2026-12-23T12:44Z T738 and T765 landed in 68cdcbc2f and 84ca90ec9. The reader now keeps a page tied to the document version and uses Kit for pictures and PDF pages. Both Linux unit jobs passed. Installed helper and Flatpak handoff remain in T701.
+- 2026-12-23T13:55Z D239 requires Preview to declare that it only shows documents. Verify the file is readable and unchanged through Files and the Open dialog. Kit T625 is defining the declaration. Keep editing outside the current scope.
+- 2026-12-23T13:57Z OS confirmed a prior write grant can outlive a change to a viewer declaration. The installed declaration must be in place from Preview’s first package. The two entry routes need independent tests with fresh grants.
+- 2026-12-23T14:07Z Kit confirmed the declaration in D239. Preview will set opensReadOnly in its kit metadata from its first package. T849 connects the viewer to the existing reader. Both installed routes still need fresh grants and real files.
+- 2026-12-23T15:19Z OS T527 reserves first-party IDs. The T702 input check remains valid for distribution. Use Kit T883 to package an account-installed trial under another ID, with corresponding desktop entry, bus name and private folders. T844 checks the read-only key. Verify Files and Open with fresh grants separately.
+- 2026-12-23T16:44Z The single-image trial now passes generated checks for early dimensions and closing while a read is in progress. A large image still needs the fitted viewport before decoding to avoid extra work on high-density displays. Kit is checking that order in T865 and T912. T910 covers native sizing. No change to default opening or grants.
+- 2026-12-23T16:46Z Checking the package inputs again for the trial ID and the read-only declaration in the current Kit command. The earlier package experiment predated D239. No actual default is being registered.
+- 2026-12-23T16:46Z Replaying the package input check with T883 and the current viewer. Using generated metadata and a stand-in framework descriptor only.
+- 2026-12-23T16:47Z Kit 649ad75fa rejected kit.opensReadOnly as an unknown declaration field in all four cases. No package or desktop entry was produced.
+  - Used com.rougeos.Preview and --id org.example.PreviewTrial with image/x-preview-trial, both x86_64 and aarch64, and the T702 stand-in descriptor. Reported to the apps coordinator for Kit.
+  - T625 documents the declaration. T844 checks installed entries. Neither provides the missing package output.
+- 2026-12-23T16:47Z All four package attempts stopped at declaration validation on T883. Kit T920 now covers the missing opensReadOnly field for the package and service-files commands. Keep Preview unregistered until the read-only declaration and both installed routes work.
+- 2026-12-23T16:48Z A separate control bundled the viewer export without the read-only declaration. All four controls matched their IDs in metadata, desktop filename, icon and packaged declaration.
+  - Exec=start --files %F and the executable kit-run wrapper preserve the file list. Kit parsed zero, one and two synthetic paths including a space.
+  - The viewer revision lacks a main entry. The control re-exported Preview only. No real read-only package, runtime, bus, private folders or grant tests. The control must not be installed as Preview.
+- 2026-12-23T16:48Z blocked: Waiting for Kit T920 to write the required read-only declaration, T910 for the real image window, and T844 for both installed grant checks. PDF viewing in the package still needs the helper tools.
+- 2026-12-23T16:55Z unblocked: Rechecking the T920 candidate on generated inputs. No installation or grant checks yet.
+- 2026-12-23T16:56Z Retesting T920 at bd57a22c2 and the spelling check at 8f3993c91. Both use the viewer from 829a6291c and a generated bundle-only entry.
+- 2026-12-23T16:57Z T920 replacement 8f3993c91 passes both generators for com.rougeos.Preview and org.example.PreviewTrial on x86_64 and aarch64 package inputs. Package trees match bd57a22c2.
+  - Each exported and service desktop entry has exactly one X-Rouge-OpensReadOnly=true, the synthetic image type and --files %F. Both commands refuse opensReadonly without writing output.
+  - Checked package IDs, names, icons, runtime and SDK labels, launcher, generated bus names and units, and parsing zero to two synthetic paths including spaces.
+  - Used the T702 stand-in descriptor and a bundle-only viewer export from 829a6291c. No install, launch, default registration, runtime access or grant checks. T844 remains open.
+- 2026-12-23T16:58Z blocked: Package generation passed with Kit T920. The installed viewer still needs the T910 window, T844 read-only grants and a packaged PDF helper. T643 holds the design review.
+- 2026-12-23T20:10Z T910 has now passed the controlled one-window checks on both Linux targets. In T1014 the current public reader still reports unsupported in a Flatpak even for JPEG and PNG. Asked Kit to schedule the remaining Flatpak part of T681. A PDF also needs the Poppler tools.
+- 2026-12-23T20:14Z T1014 reproduced all 68 package files with a generated entry point. The trial opened the requested document through a controlled host, but produced no pixels. Asked Kit for the confined reader in T1016 and OS for the helper in the shared extension in T1017. T844 still needs installed grants.
+- 2026-12-23T20:35Z T1026 passed eight controlled Linux arm64 cases with the T1014 entry and Kit reader at 91b50aa73. All documents closed. The direct Linux helper decoded a JPEG outside Flatpak. In the packaged path only the host and helper launch were controlled, and closing dropped late answers.
+  - Still needed together are the actual installed grant from T844, real sandbox cancellation in T1016 and the extension from T1017. Keep PDF and additional documents separate.
+- 2026-12-23T20:35Z For clarity, the Flatpak simulation included its presence marker, the extension, the helper process and its replies. The direct JPEG check used a real helper. Neither check drew a window.
+- 2026-12-23T20:38Z Kit found one helper out of 60 still alive after a 15 second timeout in the earlier sandbox trial. T1026 verified Preview behavior against that earlier version with a controlled launcher. T1029 follows the new method at 13b60dc54. Kit T1016 is checking real processes.
+- 2026-12-23T20:43Z Reviewed T1029 against the revised Kit reader. The generated Preview trial closed 96 documents and released all 36 registered pictures with a controlled launcher. For future repeat launches, wait for the previous view to unmount or use a separate window lifetime.
+  - Kit reports 180 real cancellations per architecture in 78671ab77. The longest took 57 ms on x86_64 and 79 ms on arm64. T844 and T1017 still cover installed access and delivery.

@@ -172,12 +172,13 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
             put(k, json!(x));
         }
     }
-    // As the wire has it: true for an ellipsis, false for neither, "fade".
+    // As the wire has it: true for an ellipsis, false for neither, "fade", "middle".
     if let Some(t) = s.truncate {
         put("truncate", match t {
             Truncate::Off => json!(false),
             Truncate::Ellipsis => json!(true),
             Truncate::Fade => json!("fade"),
+            Truncate::Middle => json!("middle"),
         });
     }
     if let Some(x) = s.truncate_fade {
@@ -201,6 +202,9 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     }
     if let Some(t) = s.enter {
         put("enter", json!(format!("{t:?}")));
+    }
+    if let Some(d) = s.enter_delay {
+        put("enterDelay", json!(d));
     }
     if let Some(t) = s.exit {
         put("exit", json!(format!("{t:?}")));
@@ -294,6 +298,7 @@ pub fn node_json(tree: &Tree, ov: &Overrides, key: &str, env: &Env) -> Result<Va
         "kind": n.kind.name(),
         "role": p.role.map(|r| r.name()),
         "label": p.label,
+        "description": p.description,
         "text": p.text,
         "states": states,
         "src": src(&n.raw),

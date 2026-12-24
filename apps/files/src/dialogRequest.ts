@@ -1,0 +1,465 @@
+import { MAX_NAMES, matchFilters, type FileFilter, type FilterMatches, type FilePath } from "@rouge-kit/apps";
+import type { DirectoryIdentities, identifyEntries } from "@rouge-kit/fs";
+import { isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
+import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
+import { folderIndex } from "./folderRows.ts";
+import type { WindowState } from "./windowState.ts";
+
+// The chooser must return the whole ordered choice within the desktop limit.
+const MAX_CHOICES = 1_000;
+const DRAFT_SETTLE_MS = 250;
+
+export type Dialog = {
+  readonly folder?: FilePath;
+  readonly filters?: readonly FileFilter[];
+  readonly filter?: number;
+} & (
+  | { readonly kind: "open"; readonly picks?: undefined; readonly allowsSeveral?: undefined }
+  | { readonly kind: "open"; readonly picks: "files"; readonly allowsSeveral: boolean }
+  | { readonly kind: "open"; readonly picks: "folders"; readonly allowsSeveral: false }
+  | { readonly kind: "save"; readonly name?: string; readonly file?: FilePath }
+);
+
+// Reject malformed requests before acquiring a listing. A well-formed
+// absolute hint can still be unavailable or outside Home.
+function isPath(value: unknown) {
+  if (value === undefined) return true;
+  if (typeof value !== "string" && !(value instanceof Uint8Array)) return false;
+  const bytes = Buffer.from(value);
+  return bytes.length <= 4095 && bytes[0] === 47 && !bytes.includes(0)
+    && (typeof value !== "string" || bytes.toString() === value);
+}
+
+function supported(dialog: Dialog) {
+  const fields = dialog.kind === "save" ? ["kind", "name", "file"] : ["kind", "picks", "allowsSeveral"];
+  if (Object.keys(dialog).some(key => key !== "folder" && key !== "filters" && key !== "filter"
+    && !fields.includes(key))) return false;
+  const strings = (items: unknown) => Array.isArray(items) && items.every(item => typeof item === "string");
+  if (dialog.filters !== undefined && (!Array.isArray(dialog.filters) || !dialog.filters.every(filter =>
+    filter && typeof filter.name === "string" && strings(filter.kinds) && strings(filter.patterns)))) return false;
+  if (!isPath(dialog.folder)) return false;
+  if (dialog.kind === "save") return isPath(dialog.file) && (dialog.name === undefined || dialog.name === ""
+    || (typeof dialog.name === "string" && isTextName(dialog.name) && Buffer.byteLength(dialog.name) <= 255));
+  if (dialog.kind !== "open") return false;
+  if (dialog.picks === undefined) return dialog.allowsSeveral === undefined;
+  if (dialog.picks === "folders") return dialog.allowsSeveral === false;
+  return dialog.picks === "files" && typeof dialog.allowsSeveral === "boolean";
+}
+
+export interface DialogState extends WindowState {
+  readonly name?: string;
+  readonly filters: readonly FileFilter[];
+  readonly filter: number | undefined;
+  // Keep the shared snapshot intact for revalidation and Save conflicts.
+  readonly snapshot?: FolderSnapshot;
+  readonly visible?: FolderSnapshot;
+  readonly isMatching: boolean;
+}
+
+export type DialogResult =
+  | { readonly kind: "confirmed"; readonly target: string; readonly filter?: number }
+  | { readonly kind: "confirmed"; readonly targets: readonly string[]; readonly filter?: number }
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "unsupported" }
+  | { readonly kind: "failed" };
+
+// This check runs inside the still-open request. Neither the evidence nor
+// a folder handle belongs in the dialog result.
+export type CheckChoice = (
+  choice: { readonly path: string; readonly names: readonly string[]; readonly identities: DirectoryIdentities },
+  signal: AbortSignal,
+) => Promise<boolean>;
+
+interface ChoiceCheck {
+  readonly identify: typeof identifyEntries;
+  readonly check: CheckChoice;
+}
+
+// One transient view of the shared cache. The Files view owns its own Back,
+// Forward and search. Dialogs never acquire a saved browser window key.
+export function dialogRequest(
+  cache: FolderCache, dialog: Dialog, caller: AbortSignal, match = matchFilters, observer?: ChoiceCheck,
+) {
+  const isSaving = dialog.kind === "save";
+  const allowsSeveral = !isSaving && dialog.allowsSeveral;
+  const expected = !isSaving && dialog.picks === "folders" ? "directory" : "file";
+  const listeners = new Set<() => void>();
+  let resolve!: (outcome: DialogResult) => void;
+  const result = new Promise<DialogResult>(done => { resolve = done; });
+  let state: DialogState | undefined;
+  let leave: (() => void) | undefined;
+
+  const filters = dialog.filters ?? [];
+  let preparing: AbortController | undefined;
+  let pending: AbortController | undefined;
+  let matches: FilterMatches[] = [];
+  let applyOnMatch = false;
+
+  function filtered(snapshot: FolderSnapshot, index: number | undefined): FolderSnapshot {
+    if (index === undefined || snapshot.error) return snapshot;
+    let row = 0;
+    const entries = snapshot.entries.filter(entry => {
+      if (entry.kind !== "file") return true;
+      const name = row++;
+      return matches[Math.floor(name / MAX_NAMES)]?.fits(name % MAX_NAMES, index);
+    });
+    return Object.freeze({ entries: Object.freeze(entries) });
+  }
+
+  let selection: { controller: AbortController; read: Promise<DirectoryIdentities | undefined> } | undefined;
+  let checking: AbortController | undefined;
+
+  let draft: { cancel: () => void; read: () => Promise<DirectoryIdentities | undefined> } | undefined;
+  let replaceable: DialogState | undefined;
+
+  function observeDraft(next: DialogState | undefined, previous: DialogState | undefined, check: ChoiceCheck) {
+    if (next && next.path === previous?.path && next.name === previous.name && next.snapshot === previous.snapshot) return;
+    draft?.cancel();
+    draft = undefined;
+    if (!next?.snapshot || next.snapshot.error || !next.name || !isTextName(next.name)
+      || Buffer.byteLength(next.name) > 255) return;
+    const { name, path, snapshot } = next;
+    // A refresh with the same draft must not adopt the identity of a replacement.
+    if (previous?.snapshot && previous.name === name) return;
+    const row = folderIndex(snapshot).get(name);
+    if (row && row.kind !== "file") return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let answer: Promise<DirectoryIdentities | undefined> | undefined;
+    const read = () => {
+      clearTimeout(timer);
+      return answer ??= cache.observeSaveName(path, name, snapshot, controller.signal, check.identify).catch(() => undefined);
+    };
+    draft = { read, cancel: () => { clearTimeout(timer); controller.abort(); } };
+    if (previous?.snapshot) timer = setTimeout(read, DRAFT_SETTLE_MS);
+    else void read();
+  }
+
+  function canChoose({ selected, visible }: DialogState) {
+    if (!visible || visible.error || !selected.length || selected.length > MAX_CHOICES
+      || (!allowsSeveral && selected.length !== 1) || new Set(selected).size !== selected.length) return false;
+    const rows = folderIndex(visible);
+    return selected.every(name => rows.get(name)?.kind === expected);
+  }
+
+  function hasNavigationSelection({ selected, snapshot }: DialogState) {
+    return selected.some(key => !snapshot || folderIndex(snapshot).get(key)?.kind !== "file");
+  }
+
+  function publish(next: DialogState | undefined, didSelect = false) {
+    const previous = state;
+    state = next && Object.freeze(next);
+    replaceable = undefined;
+    if (observer && isSaving) observeDraft(next, previous, observer);
+    // A refresh or a filter switch must never take new evidence for an
+    // existing name. Only an explicit selection in the shown list can.
+    if (observer && !isSaving && (didSelect || !next?.selected.length || next.snapshot !== previous?.snapshot)) {
+      selection?.controller.abort();
+      selection = undefined;
+      if (didSelect && next?.snapshot && canChoose(next)) {
+        const controller = new AbortController();
+        const read = cache.observeChoice(next, next.snapshot, controller.signal, observer.identify).catch(() => undefined);
+        selection = { controller, read };
+      }
+    }
+    // An abort listener can immediately confirm the new selection.
+    checking?.abort();
+    listeners.forEach(notify => notify());
+  }
+
+  // Only a deliberate filter change narrows the selection. While matching,
+  // the visible rows are provisional and cannot tell us which names to keep.
+  function applyFilter(current: DialogState, filter: number | undefined) {
+    const visible = current.snapshot && filtered(current.snapshot, filter);
+    applyOnMatch = current.isMatching && filter !== undefined;
+    const selected = applyOnMatch || !visible || filter === undefined
+      ? current.selected
+      : Object.freeze(current.selected.filter(name => folderIndex(visible).has(name)));
+    if (selection && selected.length && selected.length < current.selected.length) {
+      // Project a pending or completed batch in the same order as the rows.
+      const kept = new Set(selected);
+      const names = current.selected;
+      selection.read = selection.read.then(answer => answer && {
+        directory: answer.directory,
+        entries: answer.entries.filter((_, index) => kept.has(names[index])),
+      });
+    }
+    publish({ ...current, filter, visible, selected });
+  }
+
+  function finish(outcome: DialogResult) {
+    if (!state) {
+      return;
+    }
+    preparing?.abort();
+    pending?.abort();
+    caller.removeEventListener("abort", cancel);
+    leave?.();
+    leave = undefined;
+    resolve(outcome);
+    try {
+      publish(undefined);
+    } finally {
+      listeners.clear();
+    }
+  }
+
+  function cancel() {
+    finish({ kind: "cancelled" });
+  }
+
+  function dispose() {
+    finish({ kind: "failed" });
+  }
+
+  // Match the files in listing order, before any sorting or search. One
+  // answer covers every menu choice. Keep folders navigable while waiting.
+  async function load(snapshot: FolderSnapshot) {
+    pending?.abort();
+    matches = [];
+    if (!state) return;
+    // A selected link can disappear or become a regular file under the
+    // same key. Never turn it or the remaining subset into a choice.
+    const previous = state.snapshot;
+    const selected = previous && state.selected.some(key => folderIndex(previous).get(key)?.kind === "symlink"
+      && folderIndex(snapshot).get(key)?.kind !== "symlink") ? Object.freeze([]) : state.selected;
+    const files = filters.length && !snapshot.error ? snapshot.entries.filter(entry => entry.kind === "file") : [];
+    if (!files.length) {
+      applyOnMatch = false;
+      publish({ ...state, selected, snapshot, visible: snapshot, isMatching: false });
+      return;
+    }
+    pending = new AbortController();
+    const { signal } = pending;
+    publish({ ...state, selected, snapshot, visible: filtered(snapshot, state.filter), isMatching: true });
+    const batches: FilterMatches[] = [];
+    try {
+      for (let start = 0; start < files.length; start += MAX_NAMES) {
+        if (signal.aborted) return;
+        const names = files.slice(start, start + MAX_NAMES).map(({ name }) => name.startsWith("\0") ? nameBytes(name) : name);
+        const result = await match(names, filters, { signal });
+        if (signal.aborted) return;
+        if (result.kind === "canceled") return dispose();
+        batches.push(result.matches);
+      }
+    } catch {
+      if (!signal.aborted) dispose();
+      return;
+    }
+    if (state?.snapshot !== snapshot || signal.aborted) return;
+    matches = batches;
+    if (applyOnMatch) return applyFilter({ ...state, isMatching: false }, state.filter);
+    // A refresh must never silently shrink a multi-file choice.
+    publish({ ...state, visible: filtered(snapshot, state.filter), isMatching: false });
+  }
+
+  // Hold a subscription through preparation. Ignore callbacks from a
+  // previous visit, even if the person has since returned to the same path.
+  async function visit(path: string) {
+    applyOnMatch = false;
+    pending?.abort();
+    leave?.();
+    leave = undefined;
+    let stop: (() => void) | undefined;
+    let prepared = false;
+    const refresh = () => {
+      if (prepared && state && leave === stop) {
+        const snapshot = cache.get(path);
+        if (snapshot && snapshot !== state.snapshot) {
+          void load(snapshot);
+        }
+      }
+    };
+    try {
+      stop = cache.subscribe(path, refresh);
+      leave = stop;
+      await cache.prepareForOpen(path);
+    } catch {
+      if (leave === stop) {
+        dispose();
+      }
+      return;
+    }
+    prepared = true;
+    refresh();
+  }
+
+  // Only present a listing once the initial destination is known. An
+  // existing file supplies both parts. For a new file the separate hints
+  // take priority. A byte-only leaf must never become a different name.
+  async function start() {
+    const pin = new AbortController();
+    preparing = pin;
+    function show(path: string, name: string) {
+      if (pin.signal.aborted || !state) return;
+      preparing = undefined;
+      void visit(path);
+      if (state) publish(isSaving ? { ...state, path, name } : { ...state, path });
+    }
+    try {
+      const folder = dialog.folder === undefined ? undefined : Buffer.from(dialog.folder);
+      let path: string | undefined;
+      let name = isSaving ? dialog.name ?? "" : "";
+      if (isSaving && dialog.file !== undefined) {
+        const file = Buffer.from(dialog.file);
+        const slash = file.lastIndexOf(47);
+        const basename = file.subarray(slash + 1);
+        const leaf = nameKey(basename);
+        if (basename.length <= 255 && isNameKey(leaf)) {
+          const parent = await cache.prepareFolderHint(file.subarray(0, slash), pin.signal);
+          if (pin.signal.aborted) return;
+          const snapshot = parent === undefined ? undefined : cache.get(parent);
+          if (parent !== undefined && snapshot && !snapshot.error) {
+            const row = folderIndex(snapshot).get(leaf);
+            if (leaf.startsWith("\0")) return show(parent, "");
+            if (row?.kind === "file") return show(parent, leaf);
+            if (!row) {
+              path = parent;
+              name ||= leaf;
+            }
+          }
+        }
+      }
+      if (folder) path = await cache.prepareFolderHint(folder, pin.signal) ?? path;
+      show(path ?? "", name);
+    } catch {
+      if (!pin.signal.aborted) dispose();
+    } finally {
+      pin.abort();
+    }
+  }
+
+  const hint = dialog.filter;
+  const filter = hint !== undefined && Number.isInteger(hint) && hint >= 0 && hint < filters.length
+    ? hint : filters.length ? 0 : undefined;
+  const initial = { path: "", selected: Object.freeze([]), direction: "ascending", filters, filter, isMatching: false } as const;
+  state = Object.freeze(isSaving ? { ...initial, name: dialog.name ?? "" } : initial);
+  if (caller.aborted) {
+    cancel();
+  } else if (!supported(dialog)) {
+    finish({ kind: "unsupported" });
+  } else {
+    caller.addEventListener("abort", cancel, { once: true });
+    if (dialog.folder !== undefined || (isSaving && dialog.file !== undefined)) void start();
+    else void visit("");
+  }
+
+  return {
+    result,
+    cancel,
+    dispose,
+    get: () => state,
+    subscribe(notify: () => void) {
+      if (state) {
+        listeners.add(notify);
+      }
+      return () => { listeners.delete(notify); };
+    },
+    // An explicit All Files choice uses no filter, even if the app supplied some.
+    setFilter(shown: DialogState, filter: number | undefined) {
+      if (!state || shown !== state || state.filter === filter) return;
+      if (filter !== undefined && (!Number.isInteger(filter) || filter < 0 || filter >= filters.length)) return;
+      applyFilter(state, filter);
+    },
+    update(shown: DialogState, change: Partial<WindowState> & { readonly name?: string }) {
+      if (!state || state !== shown) {
+        return;
+      }
+      const path = change.path ?? state.path;
+      const moved = path !== state.path;
+      const isEditingName = isSaving && change.name !== undefined && hasNavigationSelection(state);
+      const selected = change.selected ?? (moved || isEditingName ? [] : state.selected);
+      const next = {
+        ...state,
+        path,
+        selected: Object.freeze([...selected]),
+        direction: change.direction ?? state.direction,
+        visible: moved ? undefined : state.visible,
+        isMatching: !moved && state.isMatching,
+        snapshot: moved ? undefined : state.snapshot,
+      };
+      const updated = isSaving ? { ...next, name: change.name ?? state.name } : next;
+      if (moved || preparing) {
+        preparing?.abort();
+        preparing = undefined;
+        void visit(path);
+      }
+      if (state === shown) {
+        publish(updated, change.selected !== undefined);
+        // A listener can change the request again before this call returns.
+        return updated;
+      }
+    },
+    // Only a checked Save can ask the caller to offer Replace. The answer
+    // must refer to this same view, even if the next view looks identical.
+    async confirm(shown: DialogState, replace?: "replace"): Promise<"askReplace" | undefined> {
+      if (!state || state !== shown || shown.isMatching || !shown.snapshot || shown.snapshot.error) {
+        return;
+      }
+      const snapshot = shown.snapshot;
+      const target = (name: string) => shown.path ? `${shown.path}/${name}` : name;
+      let choice: DialogResult;
+      let names = shown.selected;
+      let existingFile = false;
+      if (isSaving) {
+        if (hasNavigationSelection(shown)) return;
+        const { name } = shown;
+        if (!name || !isTextName(name)) return;
+        const existing = folderIndex(snapshot).get(name);
+        if (existing && existing.kind !== "file") return;
+        existingFile = !!existing;
+        if (replace && (!existingFile || (observer && replaceable !== shown))) return;
+        if (!replace && existingFile && !observer) return;
+        names = [name];
+        choice = { kind: "confirmed", target: target(name) };
+      } else {
+        if (!canChoose(shown)) return;
+        const { selected } = shown;
+        choice = allowsSeveral
+          ? { kind: "confirmed", targets: selected.map(target) }
+          : { kind: "confirmed", target: target(selected[0]) };
+      }
+      // The watch may not have delivered a change yet. A changed choice
+      // or listing invalidates an outstanding confirmation, including Replace.
+      let attempt: AbortController | undefined;
+      try {
+        if (observer) {
+          const previous = checking;
+          attempt = new AbortController();
+          checking = attempt;
+          previous?.abort();
+          if (state !== shown || attempt.signal.aborted) return;
+          const identities = await (isSaving ? draft?.read() : selection?.read);
+          if (state !== shown || attempt.signal.aborted || !identities || cache.get(shown.path) !== snapshot) return;
+          if (isSaving) {
+            const { directory, entries: [item] } = identities;
+            if (!item || (directory.kind === "identified" && !directory.identity.length)) return;
+            if (existingFile) {
+              // Kit needs the original answer, including failed or unavailable.
+              if (item.kind === "invalidName" || item.kind === "missing") return;
+              if (item.kind === "identified" && (directory.kind !== "identified" || !item.identity.length)) return;
+              if (!replace) {
+                // First Save flushes any typing delay before asking to replace.
+                replaceable = shown;
+                return "askReplace";
+              }
+            } else if (directory.kind === "failed" || item.kind !== "missing") return;
+          }
+          const picked = { path: shown.path, names, identities };
+          if (!await observer.check(picked, attempt.signal) || attempt.signal.aborted) return;
+        }
+        await cache.prepareForOpen(shown.path);
+      } catch {
+        if (state === shown && !attempt?.signal.aborted) {
+          dispose();
+        }
+        return;
+      }
+      if (!attempt?.signal.aborted && state === shown && cache.get(shown.path) === snapshot) {
+        // Closing a confirmed dialog must not cancel its accepted check.
+        checking = undefined;
+        finish(shown.filter === undefined ? choice : { ...choice, filter: shown.filter });
+      }
+    },
+  };
+}

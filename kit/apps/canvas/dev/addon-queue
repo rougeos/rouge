@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""How long this checkout's build of the native module will take, and which builds it waits for:
+one compile runs at a time on the Mac (dev/build-mac). KIT_MAC_BUILD, CARGO_TARGET_DIR and
+MAC_KEY come from dev/mac-env.sh.
+
+  addon-queue say CHECKOUT               print both, a line each
+  addon-queue waits CHECKOUT             print only what it waits for, if anything
+  addon-queue seconds CHECKOUT           print the whole time expected, the wait included
+  addon-queue kind CHECKOUT              `own` when only the workspace's own crates have to be
+                                         compiled, `renderer` when its lock moved since the build
+                                         this one starts from (the renderer and what it needs too)
+  addon-queue built CHECKOUT KIND SECONDS   note a build that ended, for the next ones' times
+
+A time is the median of the last five builds of its kind here (build/kit-mac/build-times), and
+until there are three, what was measured on 2026-12-21 (T295). The machine's load moves it.
+"""
+import hashlib
+import os
+import re
+import statistics
+import subprocess
+import sys
+
+FIRST = {"own": 210, "renderer": 690}
+BUILD = os.environ.get("KIT_MAC_BUILD", "")
+KEY = os.environ.get("MAC_KEY", "")
+TIMES = os.path.join(BUILD, "build-times")
+
+
+def lock_of(top):
+    with open(os.path.join(top, "kit/Cargo.lock"), "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def built_lock(folder):
+    """The Cargo.lock a target folder was last built with, if a build noted it."""
+    try:
+        with open(os.path.join(folder, ".built-lock"), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def target():
+    return os.path.join(BUILD, f"target{KEY or '-main'}")
+
+
+def kind(top):
+    # A worktree's first build starts from a clone of the main checkout's folder.
+    folder = target() if os.path.isdir(os.path.join(target(), "release")) else os.path.join(BUILD, "target-main")
+    had = built_lock(folder)
+    if had is None:
+        # Built before this was noted: the main checkout's stamp says its lock.
+        try:
+            with open(os.path.join(BUILD, "target-main/addon-main/kit_node_host.node.inputs"), encoding="utf-8") as f:
+                had = next((line.split("  ")[0] for line in f if line.rstrip().endswith("  kit/Cargo.lock")), None)
+        except OSError:
+            pass
+    return "own" if had == lock_of(top) else "renderer"
+
+
+def time_of(kind_):
+    try:
+        with open(TIMES, encoding="utf-8") as f:
+            took = [int(line.split()[1]) for line in f if re.fullmatch(rf"{kind_} \d+", line.strip())][-5:]
+    except OSError:
+        took = []
+    return (round(statistics.median(took)), len(took)) if len(took) >= 3 else (FIRST[kind_], 0)
+
+
+def seconds_of(etime):
+    """ps's elapsed time, [[dd-]hh:]mm:ss, in seconds."""
+    days, _, rest = etime.rpartition("-")
+    total = 0
+    for part in rest.split(":"):
+        total = total * 60 + int(part)
+    return total + int(days or 0) * 86400
+
+
+def before():
+    """The builds that hold or wait for the lock: [(worktree, seconds, is it running)], the running
+    one first. Read from the processes, so that a branch with older scripts is counted too."""
+    said = subprocess.run(["ps", "-axo", "pid=,ppid=,etime=,command="], capture_output=True, text=True).stdout
+    rows = [line.split(None, 3) for line in said.splitlines() if line.count(" ") >= 3]
+    rows = [r for r in rows if len(r) == 4]
+    parents = {r[1] for r in rows}
+    lock = os.path.join(os.environ.get("CARGO_TARGET_DIR", ""), ".addon.lock")
+    out = []
+    for pid, _, etime, command in rows:
+        m = re.match(rf"(?:\S*/)?lockf -k {re.escape(lock)} (.*)/kit/(?:apps/canvas/dev/build-mac|crates/node-host/build-addon\.sh)\b", command)
+        if m:
+            out.append((os.path.basename(m[1]), seconds_of(etime), pid in parents))
+    return sorted(out, key=lambda b: (not b[2], -b[1]))
+
+
+def minutes(s):
+    return "under a minute" if s < 60 else f"{round(s / 60)} min"
+
+
+def expected(top):
+    took, _ = time_of(kind(top))
+    others = before()
+    # What another's build needs is not known here; it is taken for one of the usual kind. The
+    # running one has had, at most, the time since it asked.
+    usual = time_of("own")[0]
+    wait = sum(max(60, usual - s) if running else usual for _, s, running in others)
+    return took, wait, others
+
+
+def say(top, own=True):
+    k = kind(top)
+    took, wait, others = expected(top)
+    n = time_of(k)[1]
+    what = "the workspace's own crates" if k == "own" else "Cargo.lock moved since the build this one starts from, so perhaps the renderer too"
+    if own:
+        print(f"[canvas-mac] no module is made of this checkout's Rust yet: a build of about {minutes(took)} ({what}; "
+              + (f"the last {n} of the kind took that here)" if n else "as measured on 2026-12-21)"))
+    if others:
+        listed = ", ".join(f"{name} ({'compiling' if running else 'waiting'}, asked {minutes(s)} ago)" for name, s, running in others)
+        print(f"[canvas-mac] it waits for {len(others)} build{'s' if len(others) > 1 else ''}, about {minutes(wait)}: {listed}")
+
+
+def built(top, kind_, seconds):
+    with open(os.path.join(target(), ".built-lock"), "w", encoding="utf-8") as f:
+        f.write(lock_of(top) + "\n")
+    # A build with nothing to compile says nothing of the next one's time.
+    if int(seconds) >= 30 and kind_ in FIRST:
+        with open(TIMES, "a", encoding="utf-8") as f:
+            f.write(f"{kind_} {int(seconds)}\n")
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if len(a) == 2 and a[0] in ("say", "waits"):
+        say(a[1], own=a[0] == "say")
+    elif len(a) == 2 and a[0] == "seconds":
+        took, wait, _ = expected(a[1])
+        print(took + wait)
+    elif len(a) == 2 and a[0] == "kind":
+        print(kind(a[1]))
+    elif len(a) == 4 and a[0] == "built":
+        built(*a[1:])
+    else:
+        sys.exit(__doc__)

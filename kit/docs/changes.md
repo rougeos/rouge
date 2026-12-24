@@ -29,6 +29,1302 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
+  "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
+  screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of
+  several windows; one with a single window needs none.
+- **Act, if your `<Window>` is inside an element. A `<Window>` is at the top of the app's tree** (T820):
+  components and contexts may be around it, a `<Column>` or any other element may not. It is refused
+  there, with a line in the log. No app on `main` does it.
+- **New. Saving the app that a person chose for a kind: `saveDefaultApp(kind, appId)`** of `@rouge-kit/apps`
+  (T625; [packages/apps/README.md](../packages/apps/README.md), "Saving the person's choice"). For Settings'
+  Default Apps and "Always open with…".
+  - `saved` was read back. The next file that is opened goes by it.
+  - `choicesUnreadable`: the person's list is damaged. Nothing is written, so that no other choice is lost.
+  - `https` saves the browser for http too.
+  - Two apps that save at the same moment wait for each other, and both choices are kept (T1051).
+    `didOthersChange` says that a program of another maker changed other choices meanwhile.
+  - No reset yet (T575). Build the native module again.
+
+- **Note. On macOS a select's list that we draw is a menu to a screen reader** (T1058), as the system's
+  own is. VoiceOver's press now chooses the row it has just said.
+  - The inspect tree on a Mac says the same: `menu`, `menuitem`, and `checked` on the chosen row. A check
+    there that looks for `listbox`, `option` or `selected` in a select's list has to follow. On Linux
+    nothing changes.
+  - Only an app started with `KIT_SYSTEM_MENUS=0` draws that list itself on a Mac.
+
+- **Act, in an app that opens files. `launch.paths` holds strings and Buffers: a file whose name is not
+  text can be opened** (T663; [app-structure.md](app-structure.md), "Launches").
+  - A path that is text is the string it always was. Linux allows names that are not UTF-8: such a path
+    is a `Buffer` of its exact bytes. Until now the app never got it, nor the files opened with it.
+  - Opening it needs nothing: `node:fs`, `@rouge-kit/fs` and `@rouge-kit/apps` take both. Give the path a type
+    that allows both, and ask before you treat it as text:
+
+    ```ts
+    const file = await open(path);                                            // string or Buffer
+    const title = typeof path === "string" ? basename(path) : undefined;     // no title for a name that is not text
+    ```
+
+  - Never make text of the `Buffer` to open the file: that text names another one.
+  - `openFile` now gives such a file to an app reached on the bus, ours included, where it answered
+    `nameNotCarried`. An app started by its command still answers that.
+  - To use it: build the native module again.
+
+- **Note. Only `kit-react build` says that an id is outside `com.rougeos`** (T883). A trial package no longer
+  says it at each start.
+
+- **New. On macOS an app hears Control-Tab and Shift-Control-Tab** (T991), as on Linux: `Ctrl+Tab` in
+  a table of shortcuts works there, for the next tab for example. The system kept them for itself.
+- **New. Files can show other apps' Open and Save dialogs: `serveFileRequests({ serves, choose, active })`** of
+  `@rouge-kit/apps` (T935; [packages/apps/README.md](../packages/apps/README.md), "Dialogs for other apps").
+  - For Files alone. `choose` gets each request, and `turn.pinChoice` looks at the choice once more and holds it.
+  - Until the desktop's portal service is in the image, no request comes.
+  - To use it: build the native module again, and declare `runsWithoutWindow`.
+
+- **Note. `identifyEntries` says `missing` for a name that is not there on every file system** (T935;
+  [packages/fs/README.md](../packages/fs/README.md)). On one that proves no item (a USB stick, a network folder) it said
+  `unavailable` for every name, there or not.
+  - `unavailable` now means that something has the name, and nothing proves what.
+  - `moveWithoutReplacing` and `moveToTrash` with an `item` follow it: there, a name that is not there is `missing`,
+    where it was `otherItem`.
+- **New. The default app for a kind of file, with no file: `appsForKind(kind)` and `openableKinds()`** of
+  `@rouge-kit/apps` (T999; [packages/apps/README.md](../packages/apps/README.md), "Kinds of file"). For Settings'
+  Default Apps.
+  - The apps, the default and the reason are what `appsForFile` says for a file of that kind.
+  - Each kind has a name in the session's language and its endings. The web and mail are in groups of their own.
+  - They only read. `saveDefaultApp`, above, saves a choice.
+  - Build the native module again.
+- **New. A pinch on the touchpad reaches `onZoom` on our desktop** (T1025). It did on macOS already.
+  - Nothing changes in an app that has `onZoom`: a pinch comes as `begin`, `change`s whose `scale`
+    multiplies the zoom so far, and `end`. Until now only Control with the wheel came.
+  - Two fingers only: three and more are the desktop's own gestures, and no app gets them.
+  - A pinch stays with the element it began on. It gets its `end` too when the pointer leaves the
+    window in the middle of it.
+- **New. A soft hyphen in a text draws a hyphen where a line ends at it** (T958;
+  [component-style.md](component-style.md), "Text"). For a long word of a translation, in text that
+  wraps: `"Wiederherstellungs\u00adpunkte"` breaks as "Wiederherstellungs-" and "punkte". Nothing to
+  change in an app.
+- **New. Which links lead to a folder inside the person's home: `linkedFolders` in `@rouge-kit/fs`**
+  (T976; [packages/fs/README.md](../packages/fs/README.md)). `linkedFolders(directory, names,
+  { within, signal })` answers for up to 256 links of an open folder. Linux only: on macOS every answer
+  is `unknown`.
+  - `folder` comes with `path`, its real place from `within` down. `other`, `missing`, `unknown` and
+    `invalidName` lead nowhere.
+  - The answer is for the look of a row. When the person goes through the link, ask again for that one
+    name and open the `path` of that answer, following no link.
+  - A disk that does not answer delays a call by two seconds once, and later calls not at all.
+- **Act, if you start work that a quit would cut short. `setUnfinishedWork` answers whether you may
+  start** (T1055; [app-structure.md](app-structure.md), "Work under way"). Call it before each piece of
+  work, and start nothing on `false`: the app is quitting, perhaps before `onClosing` has said so.
+  - It is a plain `boolean`, there when the call returns. `undefined` always gives `true`.
+  - Before, work begun just after an accepted Quit was cut short.
+- **New. One program can show several shell surfaces** (T808; [shell-surfaces.md](shell-surfaces.md),
+  "Several surfaces"). For the desktop's own parts; an app with a window sees no difference.
+  - Mount as many `<ShellSurface>` as you want, each with its own name, level, size, pointer, keyboard,
+    menus and `display`. One that changes draws nothing in the others.
+  - Unmounting one closes it. It used to be hidden and kept.
+  - `onClose` is now called when the surface's display goes away. It never was.
+  - A new `name`, or a `keyboard` changed to or from `onPress`, now takes effect at once. It used to
+    wait for the next start.
+  - `display` takes a display's name. It used to give the main display whatever the name.
+  - `useDisplayScale` gives the scale of the display the component's own surface is on.
+  - A listener for keys (`addKeyListener`) hears those of every surface. Pass it
+    `useContext(SurfaceContext)` to hear only those typed in the component's own.
+- **Note. A password field needs no group around it to be named** (T984). A screen reader is given the
+  field's own `label`, as for any field. The inspect interface's `tree`, which checks read, left it
+  out and has it now. A group you put around one only for its name can go: with it the name is said
+  twice.
+- **Act. A bundle says which framework interface it was built for, and is refused without it** (T427;
+  [interface-number.md](interface-number.md)). `kit-react build` writes the first line; the launcher
+  reads it before anything of the app runs.
+  - Build an app again once: a `dist/app.mjs` from before ends its start with "the app is too old,
+    build it again with kit-react build". Development mode is as it was.
+  - A script that makes a bundle by itself puts `interfaceLine()` of `@rouge-kit/cli/interface-line`
+    first.
+  - A change of a prop, an event, a request, a native function or a `KIT_` variable that a bundle
+    reads now changes a list in `kit/packages/cli/interface`. The check that fails says which command
+    writes it.
+- **New. Alt+Left and Alt+Right run Back and Forward outside macOS** (T548;
+  [commands.md](commands.md), "The mouse's back and forward buttons"). They are in
+  `STANDARD_ALTERNATES`. A field that has the focus keeps them, to move by a word. The key shown in
+  a menu stays `Mod+[`.
+  - **Act**, in an app that spreads `STANDARD_ALTERNATES`: its commands must include `Back` and
+    `Forward`, as `STANDARD_COMMANDS` does, or the table is refused as it loads.
+  - An app that names its keys one by one adds the two entries to its alternates.
+- **New. A window opens at the size the person left it: `<Window initialSize onResizeEnd>`** (T565;
+  [app-structure.md](app-structure.md), "A window that opens at the size it kept").
+  - `onResizeEnd={size => …}` gives the size once, when the person lets go of the window's edge. Keep
+    it in the app's database, by window, and give it back as `initialSize`.
+  - It goes over `initialContentSize` and `kit.size`, and is held to the screen and the smallest size.
+  - The template does it: `useWindowSize.ts` and `appWindow.tsx`.
+- **New. A window whose first frame already has what was made at the size it is shown** (T865;
+  `packages/react/src/viewSize.ts`). `useViewSize` in a `<Window isLoading>` has its size before the
+  window is shown, and `useDisplayScale` its scale. So an app that makes a picture for them has the
+  rest of the 150 ms to finish it and take `isLoading` away: the first frame holds the picture.
+  - With `initialContentSize` the size is the one the window opens at, and the only one told.
+  - Nothing to change in an app that follows no size, or whose window is not loading: a view added to
+    an open window still has its size one render later. Past the 150 ms the window opens on its
+    loading state, as before.
+  - Our compositor says the display's scale in time. Where it comes after the first frame, the picture
+    is asked for once more, at the right one.
+- **New. A screen reader follows the arrows in a menu** (T535). A `Menu`, a `MenuBar`, a `ContextMenu`
+  and a `Select` tell it which row is highlighted, in every window. Nothing to change in an app.
+  - A list of your own whose rows take no focus does the same with `aria-activedescendant`, on the
+    element that has the focus: the `testID` of the active row.
+  - A list that has no focus of its own, as a submenu has none, gives its active row `readerFocus`.
+
+- **Fixed. Text with `select-text` shows what is selected** (T187; [caret.md](caret.md), "Text that is
+  not a field"). It was selected and copied before, but its highlight was white, so on a light surface
+  nothing was seen. It is now the selection color of the fields. Nothing to change in an app;
+  `selection:bg-*` on the text gives it another color.
+- **New. A table can say which rows it opens** (T1001; [lists.md](lists.md), "A row for assistive
+  technology"): `isOpenable={(row) => row.isFolder}` beside `onOpen`. The other rows are selected as
+  before; a double press on them opens nothing, and a screen reader is not offered Open there. Left
+  out, every row opens. An app that returned early from `onOpen` for some rows can say it here instead.
+- **Fixed. Open asked by a screen reader while a name is edited does nothing** (T1001). It changed the
+  selection and called `onOpen` with the draft still open.
+- **New. Two component states can be written together** (T971;
+  [packages/style/README.md](../packages/style/README.md), "What a class means here").
+  `open:selected:bg-raised` draws while the element is both open and selected. It wins over what
+  `open:` or `selected:` alone says of the same property, wherever each is written. Such a class was
+  accepted before and never drawn; none was written on `main`. Two interaction states
+  (`hover:focus:`) are still an error.
+- **Note. A value in a message cannot reorder the text around it** (T171; `packages/intl/README.md`).
+  Nothing to change in an app. It is for a name that a person or another program chose.
+  - The characters that open or close a direction are taken out of a text value.
+  - A value with right-to-left text in it stands in an isolate: "עדה: 3" keeps its order in English.
+    So the text of such a message (`` t.string`…` ``, `String(msg)`) holds U+2068 and U+2069, which
+    draw nothing. Search or compare the value itself, not the message made from it.
+  - A text given for a plural's number counts as a number only when it is written as one. An empty
+    text counted as 0.
+  - An option that nothing follows (`minimumFractionDigits`) is an error in a message written as
+    MessageFormat 2. It was read and ignored. The build never writes one.
+- **New, for a Rust program with no window: `kit-intl`** (T171;
+  [crates/intl/README.md](../crates/intl/README.md)). A system service says what happened as an id
+  and values, and the program that shows it finds the text in the person's languages. The same
+  message gives the same id and the same text as in TSX.
+- **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
+  desktop's own parts; an app with a window sees no difference. An element with no motion of its own
+  faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:
+  `enter-fade exit-fade`.
+- **Note. A screen reader can open a table's row, and hears which rows it can select** (T947;
+  [lists.md](lists.md), "A row for assistive technology"). Nothing to change in an app.
+  - A row of a table that has `onOpen` offers the action Open: it selects the row and calls `onOpen`,
+    as a double press does. A press only selects it, as before.
+  - An unselected row of a table says that it can be selected. A disabled row, in a table or a list,
+    says that it is disabled and offers nothing. A selected row offers no press.
+  - `onOpen` hears a double press and this action, and no key: Return is the window's default button
+    or a command. In a chooser, let that button go into a folder that is selected.
+  - Your own Select All must leave disabled rows out: the table draws them as not selected, but keys
+    you put in `selected` stay in your state.
+- **New. `accessibleActions` and `pressSelects` on any element**, for a list of your own (T947).
+- **New. The mouse's back and forward buttons run Back and Forward** (T548;
+  [commands.md](commands.md), "The mouse's back and forward buttons"). `Back` and `Forward` are now
+  standard commands, exported by `@rouge-kit/commands` with their keys (`Mod+[`, `Mod+]`).
+  - Handle them with `useCommandHandler`, with `isEnabled` false where there is nowhere to go. The
+    key, the menu item and the mouse's button then all run them.
+  - They run as the button goes down. Nothing runs during a drag, or with a menu or a popover open.
+  - **Act**, in an app that declares its own `go.back` or `go.forward`: it gets the buttons as it is,
+    but should import the standard ones instead. It must if it also spreads `STANDARD_COMMANDS`,
+    which now has both: a table refuses an id declared twice. On `main` only Files declares its own,
+    and it does not spread them.
+  - A sideways swipe on a touchpad does not run them yet.
+- **Note. `CutTextTooltip` changes nothing in the layout around it** (T957). Its own size
+  counted as none, so the names in a popover sized by its content had no height, and a name in a row
+  sized by its content no width. It now has its content's size, both ways.
+  - A fixed height or width given to its parent only for this can go.
+  - Around content that fills its room and scrolls, let it fill too: `className="grow min-h-0"`.
+    `Table` and `List` do it by themselves.
+- **Note. A built app whose first render throws ends, and says why** (T306;
+  [threads.md](threads.md), "When a built app's first render fails"). It stayed as a process with no
+  window, and took every later launch without showing anything. Now it writes one line with the error
+  and exits with status 1; so does an app that fails before its first render, in something it awaits.
+  - An error once the window is on screen is only logged, as before.
+  - An app that runs without a window ends too when it fails with no window on screen, and its unit
+    starts it again. To go on after a part's error, catch it with an error boundary.
+- **Note. A list or a table sends only the rows that show something else** (T926;
+  [lists.md](lists.md), "A template list: rows the core builds"). `List` and `Table` took an item for
+  changed when it was another object, so an app that maps its rows at each render sent the whole list
+  at every change: 3,000 records for one edit in a library of 3,000 notes. They now compare what each
+  row shows. Nothing to change; keeping unchanged items the same objects still saves some of the work.
+- **New. A picture's checked pixels, to show and to keep with one decoding: `readPixels` in
+  `@rouge-kit/pictures`** (T768; [packages/pictures/README.md](../packages/pictures/README.md)). For a
+  store of thumbnails. It takes `readPicture`'s request and gives its answers.
+  - Make the picture with `decodedImage(read.pixels)`, which copies them. After that the bytes are
+    yours alone, and their buffer can go to a worker.
+  - Look at the signal before storing. `noRoom` comes from `decodedImage`, as `tooLarge`.
+  - `readPicture` is unchanged: use it where the picture is only shown.
+- **New. A scroll view opens where the person left it, both ways** (T549). Keep what `onScroll` tells
+  and give it back: `<scroll onScroll={keep} initialScroll={place && { offset: place }}>`.
+  - It is there from the first frame, on a page that Back builds again and in a window that opens.
+  - `place` is `{ x, y }`, for an area that scrolls down, sideways or both. A number still goes along
+    the way the area scrolls. `native.show` takes both.
+  - It is read when the scroll view is built. Build it with its content: over a page still loading,
+    the place is past the end and is lost. Past the end of content that got shorter, it is the end.
+  - Save it when the scrolling rests or the page is left, not in every frame.
+  - A list goes back to a row and not to a number: `{ top: key, inset }`.
+
+- **New. A window can give its own smallest size: `<Window minSize={{ width, height }}>`** (T439;
+  [app-structure.md](app-structure.md), "The smallest a window may be").
+  - It goes over `kit.minSize`, which stays the place for a minimum that is always the same. With
+    neither, it is 420 by 400.
+  - It may change while the window is open: a window smaller than its new minimum grows to it.
+  - A size asked of a window below its minimum is now given the minimum on macOS as well.
+  - `launch({ minSize })` of `@rouge-kit/cli/launch` is gone. A launcher's window uses the prop.
+- **Act. A class that does nothing where it is written now fails the build** (T679, T700;
+  [packages/style/README.md](../packages/style/README.md), "What a class means here"). No module on
+  `main` holds one. Until now these were dropped without a word:
+  - half of a ring, a shadow or a gradient in one variant of a component and the other half in
+    another (`isLow: "from-50%"`, `isLit: "bg-linear-to-b …"`). Write both in the base or in one
+    variant, or one of them in the base;
+  - the same in a plain `className` string (`cn("ring-2 ring-line-1", isOn && "ring-accent")`). Write
+    the whole ring in each string, or use a variant of a Tiwi component;
+  - in a variant, what a state cannot change (`hover:px-4`), when the base also says something of
+    that state.
+- **New. A ring, a shadow, a gradient and an offset can be written across `dark:`, `md:` and the
+  states** (T679, T700). `ring-2 ring-line-1 dark:ring-line-2` keeps its width in dark, and
+  `dark:from-10%` moves a stop of the gradient at rest. The part under the variant had no effect
+  before; `ring-0` under one takes the ring away.
+- **Note. A spring wins over a `transition` beside it** (T614; [motion.md](motion.md)). `transition
+  motion-move` moves on Move, in 0.4 s; it moved in 0.15 s. A `duration-*` or an `ease-*` beside a
+  spring is an error. On `main` only the notch's title pill wrote the pair, and it keeps its 0.15 s.
+- **Note. A key or a press reaches the app when it is made, not with the window's next frame**
+  (T908; [threads.md](threads.md), "Input at once"). Nothing to change in an app.
+  - While something in the window moves, the answer is on the screen sooner: after 25 ms where a key
+    took 40 and a click 55, measured with a spinner at 60 Hz.
+  - On Linux only for now.
+- **New. A file's name that does not fit can be cut in its middle, so that its end stays**
+  (T861; [packages/style/README.md](../packages/style/README.md), "Middle truncation"). "North coast
+  survey 2026 rev 2.pdf" is drawn as "North coast surv…rev 2.pdf", not "North coast survey 20…".
+  - In a table: `cut: "middle"` on the column. In a list: `titleCut="middle"`.
+  - In any text on one line: the class `truncate-middle`. Under a large icon, over two lines:
+    `line-clamp-2 truncate-middle`.
+  - The whole name stays the accessible name and what is copied. Pass the name as it is; do not
+    shorten it yourself.
+  - Resting the pointer on a name that is cut shows the whole of it in a tooltip. Such a table or
+    list does it by itself. Around content of your own (a grid of icons), put
+    `<CutTextTooltip isEnabled testID="…">`: it covers every cut text in it, and shows nothing for
+    a text that fits.
+  - A dialog's title stays a fixed phrase, cut at its end. The name goes in the description, which
+    wraps, or in a text of your own with the class.
+- **Note. In dev mode, an error no longer leaves the window blank** (T823; [threads.md](threads.md),
+  "An error that nothing catches, in dev mode"). A controller (`useName.ts`) can gain or lose a hook
+  while the app runs: its component starts anew. An error of a render or an effect that no boundary
+  catches is shown in the window, and the app is drawn again at the next save. One in a timer or a
+  promise still ends the app's thread.
+- **New. An app that only shows files can say so: `kit.opensReadOnly`** (D239, T920;
+  [app-structure.md](app-structure.md), "What the app opens").
+  - In the app's `package.json`: `"opensReadOnly": true`. Without it nothing changes.
+  - Its desktop entry then has the line `X-Rouge-OpensReadOnly=true`, in a package (a trial build's too)
+    and in the image's files.
+  - `kit-react service-files` now refuses a field it does not know, as `kit-react package` does: a
+    misspelt one would give an app more than it says. Every app on `main` passes.
+  - The line only says it. Files and the Open dialog giving such an app its files for reading alone is
+    T625's and T844's.
+- **New. Where a field's caret is in the window, and a text put at it** (T873).
+  - `native.caret(input)` also gives `rect`, the caret's line in the window's points: the place for
+    a panel that opens at the caret. It is the last frame's, so ask before you open, not from
+    `onSelectionChange`. It is `null` for a field in a popup drawn in a surface of its own.
+  - `native.insertText(input, text)` inserts at the caret, or over the selection, as a paste does.
+    The person can undo it in one step, and `onChangeText` tells of it. The field needs not have the
+    keyboard. While an input method composes in it, the text waits for the end. A secure field
+    ignores it, as it answers no `native.caret`.
+
+- **New. A field tells where its caret is, and a long text opens where it was left** (T791).
+  - `onSelectionChange` on an input gives `{ start, end }` as the caret moves, however it moves; equal
+    ends are a caret. `native.caret(input)` asks for the same. Neither answers for a secure field.
+  - What they give, `initialSelection` takes back.
+  - A multi-line input now has `onScroll`, `initialScroll` and `native.scrollTo`.
+  - `{ offset: 240 }` is a new place for `initialScroll` and `native.show`: so many points from the start.
+  - Keep them per document, with a React `key` per document, so that nothing late reaches another one.
+- **Note. Tab enters a RadioGroup and a SegmentedControl at the chosen option** (T915), as our docs
+  said. It entered at the first one, chosen or not. Nothing to change in an app.
+  - Where none is chosen, or the chosen one is disabled, it enters at the first that is not.
+  - A dialog whose first control is such a group opens with the focus on the chosen option too, if
+    that option is in view.
+  - A check that counts its way with Tab and then an arrow key now starts from the chosen option.
+
+- **New. Where the focus is: `native.focusPlace(node)`** (T915; [protocol.md](protocol.md), `fp`). It
+  resolves to the place of what has the keyboard's focus inside the element, all of it and the part in
+  view, or to `undefined` when nothing in it has the focus.
+
+- **Note. A Dialog fits a low window** (T860; [design/components.md](../design/components.md), section 13).
+  It keeps 16 points of the window above and below it. The title and the buttons always stay in view;
+  the description and the children between them scroll when they do not fit.
+  - Nothing to pass. Take out a height or a scroll area an app put around a dialog's content for this.
+  - Tab and the arrow keys bring the control they reach into view.
+  - A dialog opens at its first line, unless a field in it has `shouldAutoFocus`: that field is in view.
+    A control further down than what is in view gets the focus from Tab, not at the opening.
+  - With the focus on a dialog's button, Up, Down, Page Up, Page Down, Home and End scroll the dialog.
+    Space presses the button.
+  - A dialog that fits is drawn as before.
+
+- **Note. A Checkbox's and a Switch's long label wraps** (T870), as a radio's does, in place of ending
+  in “…”. The box, or the switch, stays on the first line and every line can be pressed. A label that
+  fits is drawn as before.
+  - A row of a fixed height around one does not grow with it: give it `min-h-*` if its label can
+    be long, in another language too.
+- **Note. `completedBytes` of `copyWithoutReplacing` counts what reached the disk, not what was
+  written** (T847; [packages/fs/README.md](../packages/fs/README.md)). On a slow stick it grows at the
+  stick's speed, and `finalizing` is short.
+  - It grows in steps that follow the disk's speed (T914). Where the disk writes 5 MB a second or more,
+    it stands still for about half a second at most. Take a speed over a second or more, never between
+    two calls.
+  - On macOS and in a container's own layers it is as before: keep showing `finalizing` as a wait.
+- **New. A question before a quit cuts work short: `setUnfinishedWork({ summary, onQuitRequest })`
+  and `quit()`** (T858; [app-structure.md](app-structure.md), "Work under way").
+  - While it is set, Quit calls `onQuitRequest` and the app goes on. So does the close of the window of
+    an app that ends with it.
+  - In an app that runs without a window, the last window's close leaves it on screen until the app has
+    answered, so another `<Window>` can take its place with nothing blank between.
+  - `summary` can be read by any program on the computer: no names in it. On Linux the framework also
+    keeps it in the login service's list, which the desktop is to read before the session ends.
+- **Act, if a menu of yours has them. `role("quit")` and `role("close")` now work** (T858;
+  [commands.md](commands.md), "Roles"). They were drawn disabled unless the app handled them. An app
+  with its own handler sees no change. One that should have no Quit takes the role out of its menus.
+
+- **New. A window that may not be closed or minimized: `<Window isClosable={false}
+  isMinimizable={false}>`** (T858; [app-structure.md](app-structure.md), "A window that stays"). For the
+  one window that shows work under way.
+  - The person's close does nothing and `onClose` is not called, until the app says true again. A quit
+    and the session's end go past it.
+  - An app that has stopped answering has no say: its window can be closed.
+  - The two buttons are drawn disabled, on a Mac and by our compositor.
+  - A drawn `WindowFrame` takes the same two props and shows the two controls disabled.
+- **New. A list can show a given row at its top** (T874; [lists.md](lists.md), "A row at the list's top").
+  `native.show(list, { top: key })` makes a template list's row, such as a section's header, the first
+  in view, and `initialScroll={{ top: key }}` opens the list there.
+  - The row stands clear of the list's `scroll-fade`. `{ top: key, inset: 8 }` puts its top 8 pt below
+    the edge instead.
+  - It is right for rows of several heights, so an app no longer works the offset out itself.
+- **A field that gets shorter keeps the line with its caret in view** (T900). When something takes
+  room from a text that is being written in (a warning under it, a smaller window), the text moves by
+  just what that line needs, with no key pressed. It holds for a one-line field in a form that
+  scrolls too. Someone who has scrolled away from the caret stays where they are. **Note.**
+
+- **New. Press and hold on any element, a part of a template list's row included** (T872;
+  [lists.md](lists.md), "Press and hold on a part of a row"). `onLongPress` beside `onPress` is called
+  once the pointer has been held still for half a second, and `onPress` is then not called.
+  - A key or assistive technology never calls it: give the same action a shortcut, a button or a
+    menu item too.
+  - The library's own controls do not have it.
+- **New. Which files a dialog's filters let through: `matchFilters(names, filters, { signal })`** of
+  `@rouge-kit/apps` (T942; [packages/apps/README.md](../packages/apps/README.md), "Filters of a file dialog").
+  - For the app that shows Open and Save dialogs. It goes by the names alone and reads no file.
+  - One call for all the filters. The answer has `fits(name, filter)` and `isUnknown(name)`, by index.
+  - To use it: build the native module again.
+
+- **Note. An app that declares `application/*` in `kit.opens` is no longer given every file** (T942;
+  [docs/proposals/opens.md](proposals/opens.md)). It gets the kinds that are applications, and files of no known
+  kind. To open any file, declare `application/octet-stream`. No app in this repository declares either.
+
+- **New. An app can open Settings at a page: `openSettings({ page: "apps.defaults", kind: "application/pdf" })`**
+  of `@rouge-kit/apps` (T646, D234; [packages/apps/README.md](../packages/apps/README.md), "A page of Settings").
+  - Only for a press by the person. It changes nothing, and answers only `delivered` or `unconfirmed`.
+  - Until there is a Settings app in the image that declares the link, the answer is always `unconfirmed`.
+  - For Settings: declare `"links": ["rouge-settings"]`, take the launch `{ kind: "link", uri }` in
+    `onLaunch`, and read it with `readSettingsLink(uri)`. No other app may declare links.
+  - A `switch` over a launch's `kind` with no default has one more case, which only Settings is ever given.
+  - To use it: build the native module again.
+
+- **New. Starting an app by its id: `startApp(appId)`** of `@rouge-kit/apps` (T773;
+  [packages/apps/README.md](../packages/apps/README.md), "Starting an app"). For the desktop's parts and the
+  apps we ship.
+  - It answers `activated` when the app ran and was asked to come forward, `started` when it did not run. An
+    app that only its command line reaches is `started` every time, also when a copy runs.
+  - The ids are those of `apps.names` in `@rouge-kit/system`. There is no second list.
+  - Call it first thing in the press's handler: the app then comes in front with the keyboard. `openFile`
+    and `openFiles` do the same from now on, for a press in a piece of the shell.
+  - To use it: build the native module again.
+
+- **New. Several files in one call: `openFiles`, `openFilesWith`, `appsForFiles`** (T850;
+  [packages/apps/README.md](../packages/apps/README.md), "Several files").
+  - Files that go to the same app reach it in one launch, in their order. Each path has its own answer.
+    `appsForFiles` gives the apps that every file of a selection has, for the Open With menu.
+  - At most 256 files a call and 16 programs started by it; past either, `refused` with `tooMany`.
+  - An app's `onLaunch` can now be given up to 256 paths in one open, where 64 was the most.
+- **New. A menu opens out of a shell surface** (T879; [shell-surfaces.md](shell-surfaces.md), "Menus"). A
+  `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` opens in a surface of its own, under a
+  bar of any height, and has the keyboard while it is open, though the bar never takes it. Nothing
+  is written differently from a window.
+- **New. An accessible description: `aria-description`** (T544; [component-style.md](component-style.md),
+  "Names and descriptions"). A longer text that a screen reader offers after the name, on any element.
+  - An empty state, a notice or a card is named by its title (`aria-label`) and described by its
+    sentence. Before, it was named by all of its texts, or the sentence was left out.
+  - The name that a status, an option, a row or a cell takes from its own texts stops at 400 bytes; a
+    button's is all of its texts. Give a name to what may hold more than a few words.
+  - The inspect interface's tree has it as `description`.
+- **Note. Fix: a write that was saved no longer looks failed because of a reader** (T514;
+  `packages/live-query`). Nothing to change in an app that reads with `useLiveQuery`.
+  - What was seen: when a reader threw as it was told of a commit, `LiveDb.run` and
+    `LiveDb.transaction` threw its error to the writer, although the write was saved. An app that
+    tries again on an error could save twice. The readers after it were not told.
+  - Now the writer gets its value, every other reader is told, and the error is written to standard
+    error: `[live-query] a reader threw when told of a change`.
+  - Whom it concerns: an app that calls `LiveDb.subscribe` itself. A callback there that calls
+    `LiveDb.current` can throw, since `current` throws when its query failed to run again.
+  - The same for a commit by another process (`watchExternal`), where such an error was one that
+    nothing catches, which ends an app.
+  - One case still throws to the writer after the write was saved: writes that go round without end,
+    as an effect that writes each time its component is drawn. React's error ("Maximum update depth
+    exceeded") or the stack's overflow is what ends the round. Correct the effect; do not try again.
+  - New: `tellReaders(readers)`, the same guard for an app that keeps a set of readers of its own, of
+    a change that no query shows. Use it instead of a loop with a `try`, and never match React's
+    error text. Where a query does show the change, subscribe each reader with `LiveDb.subscribe`.
+
+- **New. Go to a place in the song: a `seek` write on `player.current`** (T837). `canSeek` says where
+  it can be asked; `set({ action: "seek", player, track, seconds })` asks. It names the song, so a press
+  as the song changes moves nothing in the next one.
+  - Ask once, as the pointer lets go, and show the position read back.
+    [packages/system/README.md](../packages/system/README.md).
+
+- **Act. `player.current` gives the app behind the player, not the player's name** (T825, D408).
+  `name` is gone: it was what the player says of itself, which any program can say. `appId` is new:
+  the id of the app the player's process belongs to.
+  - It is `undefined` for a program that is no app, such as one started in a terminal. Show its track,
+    and no app.
+  - No app on `main` read `name`.
+
+- **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
+  "From and to a size").
+  - `enter-scale-94` and `exit-scale-106`: any whole number from 50 to 110, in percent, with the
+    fade of `enter-scale` and `exit-scale`.
+  - `enter-zoom-94`: the same way in, whole, with no fade. It is for a screen that something over
+    it uncovers. There is no `exit-zoom`: what leaves fades.
+  - For a large part of a window or a whole screen, add a blur (`blur-fade-8`) and take every
+    frosted panel in it out for the length of the move (no `backdrop-blur-*` while it moves). The
+    renderer then draws it once and moves that drawing. With one frosted panel in it, or no blur,
+    it is drawn again at every size.
+  - What it costs: the drawing's memory while it moves, about 20 MB for a whole screen of 1440 by
+    900 at scale 2. For a small thing (a menu, a popover) `enter-scale` is enough.
+
+- **New. A `CrossFade` can take 600 ms: `duration={600}`** (T310), beside 200, 250 and 300. It is for
+  a whole screen's background going into another. The default is still 250.
+
+- **Note. A curve or a duration of its own in an app fails the checks** (T291; [motion.md](motion.md)).
+  No app has one today. Name a purpose instead: `motion-resize` for a change of size, `motion-state`
+  for a color, `enter-scale exit-scale` for something that appears and leaves.
+  - Found: `transition`, `duration-*`, `ease-*`, `spring-*`, `delay-*` and `enter-delay-*` in a style,
+    a `spring` given as a prop, and curves in an app's own style sheet.
+  - One that the owner has settled is listed with its reason in
+    `packages/components/test/motion-one-offs.test.mjs`.
+
+- **Note. A window's edge is a dark line outside and a light one inside, in light as in dark**
+  (T622; [design/tokens.md](../design/tokens.md), "A window's edge is two lines").
+  - Nothing to write. An app's own window on our desktop has both lines, over whatever the app
+    draws at its edge, and neither when it fills the screen. On macOS the system draws the edge.
+  - `WindowFrame`, drawn in a page, has a white line inside in light where it had a black one. A
+    picture of a drawn window changes along its edge.
+  - An app that draws a line of its own along its window's edge takes it out.
+
+- **Note. On a Mac, an app's menus are the Mac's own** (T624;
+  [proposals/system-menus.md](proposals/system-menus.md)). Menu, ContextMenu and Select open as the
+  system's menus, with their icons, checks, shortcuts, submenus and red for a destructive item.
+  - No prop changes, and Linux draws our menus as before. So does the canvas on a Mac.
+  - A menu shows its entries as they were when it opened, and the app cannot close it. `align`
+    has no effect on it: it opens at its button's start.
+  - The inspect interface does not see such a menu. A check that opens one on a Mac starts the app
+    with `KIT_SYSTEM_MENUS=0`.
+  - A right-click in a text field opens the system's menu there too, with the app's own words.
+
+- **Note. On Linux a window's `inactive:` look follows the desktop's word, not the keyboard**
+  (T593; [backend.md](backend.md), "The active look"). Nothing to change in an app.
+  - A window that opens behind another is drawn inactive once it is shown. Before, it was drawn
+    active until the person had used it and left it.
+  - A window whose open menu loses the keyboard to another app's window is drawn inactive. Before,
+    it could stay active.
+  - A window keeps its active look while a shell piece, such as the launcher, has the keyboard, as
+    on macOS with Spotlight (D63). Before, it was drawn inactive. Its open menus still close.
+
+- **New. A picture's own size before it is decoded: `onFacts` in `readPicture`'s request** (T912;
+  [packages/pictures/README.md](../packages/pictures/README.md)). For a window that takes its size from
+  its picture: give the size to `initialContentSize`.
+  - It is told once, before the picture, with the upright size, the format and the pages. It is not told
+    when nothing is known of the file, nor once the request's `signal` has fired.
+  - Its size is a hint for the window. Where the picture's own size differs, the picture's is right.
+  - Start no decoding or request from inside it.
+  - Leave it out for thumbnails: it costs a second, short run of the picture helper.
+
+- **New. A window that opens at its document's size: `<Window initialContentSize>`** (T668;
+  [app-structure.md](app-structure.md#a-window-that-opens-at-its-documents-size)).
+  - `initialContentSize={{ width, height, isProportional }}` is the size of the content alone, in
+    points. The framework adds the title bar, the insets and a sidebar, keeps the window within the
+    screen and over `kit.minSize`, and shows no resize.
+  - The last size given before the window is first shown counts. Give it before the picture itself
+    where it can be read first: past 150 ms of `isLoading` the window opens at `kit.size`.
+  - An app that adds the height of our title bar to its `kit.size` by hand can stop doing it.
+  - Our compositor now tells every window a room 8 points smaller at each end of the screen, less
+    the bar and the dock: a window that keeps within it no longer touches them.
+
+- **New. Calls to the system's own services: `callService` and `followService` in `@rouge-kit/system`**
+  (T817, D237; [packages/system/README.md](../packages/system/README.md#calling-a-service-of-the-systems)).
+  One answer, or progress and then an end. No app writes socket code.
+  - A result says first whether the service may have acted: `done`, `failed` (its own error), `notSent`,
+    or `unknown`. An empty list is only ever a `done`. Nothing is sent again by itself.
+  - `appsService` is the apps service (T807): `list`, `look`, `access` and `refresh`, typed, for the App
+    Store, Settings and Files. No image has the service yet: the answer there is `notSent`, `noService`.
+  - What an app may do is in `look` (the build the source offers) and in `access` (the
+    installed one, as it is now): what it gets without asking the person, what it asked for and is
+    refused, and what it gets of that.
+  - `startFakeService` in `@rouge-kit/system/testing` stands in for a service in an app's tests.
+
+- **New. Bring an element into view, and focus the first thing in one** (T779; [protocol.md](protocol.md),
+  `rv` and `ff`). For a strip of columns, a side panel, anything that is not a list's row.
+  - `native.reveal(node)`: the smallest move that shows all of it, up and down and sideways; none if it
+    is in full view. From a layout effect, it is in view in the first frame that draws it.
+  - `native.focusFirst(node)`: the keyboard's focus to the element or the first thing inside it that can
+    take it, and the element you name into view. One call for "Right goes to the next column". It
+    resolves to `true`, or to `false` when nothing inside can take the focus, and then nothing moves.
+  - For an element that the same handler adds, give `focusFirst` its ref object:
+    `setOpen(true); native.focusFirst(ref)`. After an `await` or in a timer, call it from a layout effect.
+  - `native.show(area, "start" | "end")` now goes to the left and right ends of an area that scrolls
+    sideways only; before, it did nothing there.
+  - `native.focus(node)` still scrolls nothing: use `focusFirst` for what may be out of sight. Tab and
+    the arrow keys bring what they reach into view by themselves.
+- **New. A move can be told which item is meant: `{ item }` of `moveWithoutReplacing`** (T834;
+  [packages/fs/README.md](../packages/fs/README.md)). Optional; without it nothing changes.
+  - `item` is the identity `identifyEntries` gave. If another item has taken the name since, the
+    answer is `otherItem` and nothing is moved: tell the person, and do not try again without `item`.
+  - An app that names every answer in a `switch` has one more to name.
+  - A Rust app gives `kit_core::fs::move_without_replacing` the item, or `None`, after the name.
+  - The native module must be built again: an older one refuses the call.
+
+- **New. A copy with a count and a cancel, never replacing anything: `copyWithoutReplacing` in
+  `@rouge-kit/fs`** (T800; [packages/fs/README.md](../packages/fs/README.md)). For one regular file,
+  between two folders the app has open.
+  - Nothing has the name until the copy is whole and on the disk. A cancel or a refusal leaves
+    nothing.
+  - `isShared` says that the volume made the copy at once, without writing: show no speed then.
+  - The count is of what reached the disk (T847), so on a slow stick it grows at the stick's speed. On
+    macOS and in a container's own layers it is of what was written. The phase `finalizing` is the
+    rest of the wait for the disk, and can be long there: show it as a wait.
+  - Given `item`, only that file is copied, not another that has come under its name.
+  - A folder, extended attributes and sparse files are not covered yet.
+- **Note. Quick Look decodes nothing in the app** (T102). `<QuickLook>` reads the file through
+  `readPicture`, at the panel's size on the display it is on. The interface is the same.
+  - **It may now be shown on a person's own files.** The act "not on a person's own files yet", in the
+    entry of 2026-12-23 on the panel, is lifted.
+  - Where there is no picture helper there is no picture: on macOS, and in a Flatpak until a later
+    step, the panel says that there is no preview. A canvas entry gives its own pictures, as before.
+  - A file that changes while it is read is read once more; one that changes again shows "This file
+    can’t be read." until its item has another id. In a folder that tells of no changes, the panel
+    shows what it read until it is opened again.
+  - `QuickLookPicture` is `{ pixels, originalSize }` alone: a fake that gave `{ bytes }` gives pixels.
+- **Note. The chrome of an app's window takes the wallpaper's tint on our desktop** (T815, D238;
+  [protocol.md](protocol.md), "The window's material"). An element marked `isWindowMaterial`, as
+  `WindowFrame` marks its frame in the unified layout, has its background painted by the compositor:
+  the same color, brought toward the wallpaper's. Nothing to change in an app, and nothing tells it
+  the wallpaper's color.
+  - A picture an app makes of its own window there (the inspector's `snapshot`) has no chrome in it:
+    a check that judges the chrome reads the compositor's picture. `node` gives the same `fill` as
+    before.
+  - An app that marks an element of its own: give it one plain background and no motion of its own.
+    With a gradient, an opacity or a `transition`, it paints itself, with no tint.
+  - Content is not tinted: it is the app's own.
+- **Note. A launch of an app that cannot start is answered** (T714;
+  [app-structure.md](app-structure.md), "Launches"). When an installed app ended before it had its
+  name on the session's bus, whoever launched it waited two minutes for nothing. Now the call is
+  answered at once with `com.rougeos.Launch.DidNotStart` and the app's id, and a start from a
+  terminal says it and ends with status 1.
+  - It is the same when the app's code fails as it loads. A launch that had the app started is
+    answered once the code has loaded, 10 s at most; before, it was answered before the code ran.
+  - `openFile` and `openFileWith` answer `startFailed` for it (T625, below). An app that launches
+    others by itself handles the error. How it is shown to the person is still to be designed.
+  - The app's unit has one line more (`ExecStopPost=`), written by `kit-react service-files`.
+- **New. `kit-react dev` gives the app data and cache folders of its own** (T894), so `appFolders()` answers in
+  development as it does for an installed app. They are the `.Devel` id's, never the installed app's, and
+  need nothing set up: a new `HOME` is enough for a check.
+  - Where they are, for each way to start an app from a checkout: [the README](../packages/system/README.md#the-apps-own-folders).
+  - `kit-react start` in a checkout runs under the installed app's id and still gives none.
+- **New. `kit-react package --id ID` makes a trial build of an app under another id** (T883;
+  [making-an-app.md](making-an-app.md#packaging-it)). On Rouge an app under `com.rougeos` will start only
+  from the image (T527), so a package that you install in an account to try it needs an id outside that
+  namespace. The app's bus name, entry, icon and folders follow the id, and its
+  name reads "Notes (Trial)". Without `--id` nothing changes.
+- **New. The names of the apps installed: `apps.names` in `@rouge-kit/system`** (T613). A map from an
+  app's id to its name, from our apps' declarations and other apps' desktop entries, in the session's
+  language ([packages/system/README.md](../packages/system/README.md), "`apps.names`").
+  - The menu bar takes its names from it, and its own table is gone. Your app shows its `kit.name`
+    there once it is installed, with nothing to add anywhere.
+  - An app run from a checkout is not installed: the bar shows its id.
+  - Show a name, never decide by it: an app names itself.
+- **Note. The menu bar runs in the desktop's one program, `apps/shell`** (T809, D236;
+  [shell-surfaces.md](shell-surfaces.md), "How it behaves"). Nothing changes for an app with a window.
+  - A part of the desktop is one line there, `<Part name="menu-bar"><MenuBar /></Part>`, with `Part`
+    from `@rouge-kit/react`. An error in a part stops at it: the part is mounted again, its space
+    kept, and the other parts go on.
+  - In a program that uses `Part`, an error in a timer or a promise is logged and the program goes on.
+
+- **New. The icon of an installed app: `<AppIcon>`** (T869). `apps.names` also gives `icons`, each app's
+  icon file by the same ids, and `apps`, each app once with `isSystem` and `isUnlisted`
+  ([packages/system/README.md](../packages/system/README.md), "`apps.names`").
+  - `<AppIcon icon={installed.icons.get(id)} size={48} standIn={…} />` draws it. Its `standIn` is drawn
+    until the icon is decoded, and for an app with none.
+  - A table's rows take pictures: `useAppIcons(ids, installed.icons, 16).pictures.get(id)`, the same
+    object until that icon is drawn anew. Missing, the row shows your stand-in.
+  - A list of apps to start goes over `apps`, never over `names`, which has the ids of windows too.
+  - On a Mac and in a canvas entry nothing is decoded: `fake(useAppIcon, …)` puts a picture there.
+  - Our own apps have no icon in the image yet, so they show their stand-in.
+
+- **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
+  capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
+  2px more."). The pair stays centered on the controls' line, and a title alone does not move.
+  **Note.**
+
+- **New. The size of an element, as a value a component renders with: `useViewSize(ref)`** (T865;
+  `packages/react/src/viewSize.ts`). For what needs the number, such as a picture made at the size it
+  is shown. A layout that a style can express stays a style, which is right in the same frame.
+  - `{ width, height }` in points, of an element that the same component draws and names by `ref`. The
+    component renders again when the size changes, and not for a move or a scroll.
+  - `undefined` means "not laid out yet" and nothing else. So it is in the first render; the real size
+    comes one render later, and the first frame is drawn without it unless the window waits (above). An off-screen picture is rendered
+    once, before its layout, so there it is always `undefined`.
+  - In a window that opens at its document's size (`initialContentSize`) the first size is the one it
+    opens at, never one from before.
+  - `useViewSize(ref, { when: "settled" })` gives the first size at once, then a new one only after
+    200 ms without a change: one request for a picture when the drag of a window's edge rests, not one
+    a frame. The example is in [images.md](images.md), "A picture at the size it is shown".
+  - A hidden element keeps its last size, with no render. It is a controller, so a canvas entry can give one
+    with `fake(useViewSize, () => ({ width: 400, height: 300 }))`.
+
+- **Note. An app with no window open ends when its JavaScript thread ends** (T809;
+  [threads.md](threads.md), "When the app's worker ends"). An error that nothing catches, in a timer
+  or a promise, ends that thread. A piece of the desktop then stayed on screen and answered nothing
+  until the session ended.
+  - Its process now ends with status 1 and is started again: a piece by the compositor, an app with
+    `kit.runsWithoutWindow` by its unit.
+  - An app with its window open is as before: the window is drawn busy. A kept app ends once the
+    person closes that window.
+  - The compositor no longer gives a piece up after three restarts in a minute. It waits longer each
+    time, 30 s at most ([shell-surfaces.md](shell-surfaces.md)).
+
+- **New. The apps that run, and the processor time and memory of each: `apps.running` in
+  `@rouge-kit/system`** (T788). Read with `useSystemValue(apps.running)` in a controller of the app's: a list of
+  `{ id, cpu, memory }`, read about once a second while it is watched
+  ([README](../packages/system/README.md#appsrunning)).
+  - `cpu` is 1 for one core kept busy. Either figure is `undefined` while it is not known: show that as
+    unknown, not as 0.
+  - `noService` in a sandbox and on a Mac. No names or icons: they come with the list of installed apps (T773).
+
+- **Note. A source read in the app's own process can say `noService`** (T788): `OwnSource.observe` takes a
+  second function for it. A fake of one that ignores it keeps working.
+
+- **New. The scale of the display a component is shown on: `useDisplayScale()`** (T762;
+  `packages/react/src/displayScale.ts`). For an app that reads or makes pictures at the size they
+  are shown: a thumbnail 200 points wide is sharp at `Math.ceil(200 * useDisplayScale())` pixels. At
+  1 it is soft on a sharp display, and always at 2 it costs four times the memory on the others.
+  - A number, always: 1, 2, or one between such as 1.5. The component renders again when it
+    changes: the window moved to another display, or its display's scale changed. No other does.
+  - Before the window has its display it is the last scale known, else 1, and the component renders
+    again with the real one. So cancel the request made for the scale before (its signal).
+  - In an off-screen picture it is the picture's own. It is a controller, so a canvas entry can
+    give one with `fake(useDisplayScale, () => 2)`.
+
+- **Note. Fix: a page left and opened again quickly keeps its system values** (T793). A helper that
+  was still ending made every value of its family `unknown` again, and a second or so later the app
+  had two of them. It is no longer heard once its last watch has ended.
+  - `power.battery` finds the power service by itself when the system bus comes late or is restarted.
+  - `player.current` finds the session bus by itself in the same way (T719). With a bus that takes the
+    connection and never answers it now says `noService`, after 3 seconds, and one player that never
+    stops changing no longer keeps the others from showing.
+  - Where the service does not say whether there is a battery, `power.battery` is `unknown`. Before,
+    it read as "no battery".
+
+- **Note. A commit by another connection reaches the live queries while that connection stays open**
+  (T806). On macOS an app that uses `watchExternal` saw it only when the other one closed the
+  database. On both systems one that came about a quarter of a second after another could be missed.
+  - It holds for another process and for a second connection in the same one. A write that must show
+    in the next render still goes through `run` or `transaction`.
+  - The database is watched only while a live query has a reader. The first reader gets what was
+    committed before it.
+  - Call the function `watchExternal` returns before you close the database.
+
+- **New**: a `Table` with no rows can show more than a text: `emptyContent`, in the place of
+  `emptyText`, for a message with a button (Try Again, Clear Search).
+  - It is centered under the header, which keeps its columns' widths.
+  - Tab goes from the table to the button and Space presses it. While it is shown the table takes no
+    keys, so its `onKeyDown` hears none.
+  - When the button has the focus and goes, or is disabled, the table takes the focus: a second try,
+    rows that arrive. A focus that is elsewhere stays there.
+
+- **Note. The compositor draws the wallpaper itself, a gradient** (T810;
+  [desktop/compositor/README.md](../../desktop/compositor/README.md)). A check that starts our compositor
+  and reads one plain color beside or behind its windows gives it `--wallpaper none`; every check in
+  `kit/` that does so has it. Behind see-through material the gradient shows, as on the desktop.
+
+- **Note. An app that closes a window and opens another no longer ends by itself, on our
+  compositor** (T668, T766). An app that runs without a window could end as its window closed, or
+  as it opened the next one, with the line "the toplevel is gone" or with none. It was a fault of
+  the framework. Nothing to change in an app.
+
+- **New. A piece of the shell that starts a program lets it come forward: `launchEnvironment()`**
+  (T511; [app-structure.md](app-structure.md), "Launches"). Ask first thing in the press's handler
+  and pass what it gives on in the program's environment:
+  `const more = await launchEnvironment()`. For a `<ShellSurface>` only; from an ordinary window it
+  is empty for now, and the program opens all the same.
+
+- **Note. A new window nobody asked for opens under the one in use** (T511), without the keyboard, on
+  our desktop. The development strip names its app under "Asking for attention". An app does nothing
+  for it: one started from the strip or typed in a terminal opens in front, and so does a second
+  window of the app that has the keyboard.
+  - An app that opens its first window long after its start (over 10 s, or after you pressed something
+    else) opens it behind.
+  - A check that starts our compositor with several apps gets each a token for its window:
+    `{"cmd":"test_token"}` on the control socket, handed on as `XDG_ACTIVATION_TOKEN`.
+
+- **Note. An app that is open comes forward when the person asked for it, and only then** (T511).
+  On our desktop, a launch from a press brings the app's window to the front with the keyboard. A
+  launch nobody pressed for leaves it where it is, asking for attention. An app does nothing for
+  either.
+
+- **New. Opening a file in another app: `@rouge-kit/apps`** (T625;
+  [packages/apps/README.md](../packages/apps/README.md)).
+  - `openFile(path)` opens it in the default app for its kind, `openFileWith(path, appId)` in a
+    chosen one, and `appsForFile(path)` gives the apps for the Open With menu.
+  - Each answers what became of the request by name, and never tries a second app. With several
+    apps and no default it answers `needsChoice` with the apps: there is no chooser yet.
+  - `appsForFile` says whose choice the default is (`defaultFrom`: `person`, `system`, `onlyApp`), or
+    the `reason` there is none. With `choicesUnreadable`, do not offer to save a choice.
+  - An answer can take about 35 seconds when a disk or an app does not answer: show that the app
+  - An answer can take about 45 seconds when a disk or an app does not answer: show that the app
+    waits. A `signal` gives the request up.
+  - An app is offered only for the kinds its entry declares by name: `image/*` counts for none. An
+    editor that declares `text/plain` is offered for scripts and JSON too, by the system's own list.
+  - An app started by its command cannot be given a name that is not text: the answer is
+    `nameNotCarried`. An app reached on the bus can, ours included (T663).
+  - An app opened this way is a service of its own: it goes on when yours ends, and has none of your
+    app's folders or variables.
+  - An app that opens only what is in Home says so: `refused`, with the reason `notInHome`.
+  - A file in `/tmp` or `/var/tmp` is given to no app, which may have a folder of its own there: `refused`,
+    with the reason `temporaryFolder` and no `app`, from `appsForFile` too. Say that a copy elsewhere opens.
+  - To use it: add `"@rouge-kit/apps": "*"` to the app's dependencies, run `npm install` at the
+    root, and build the native module again.
+  - A command typed in a terminal is asked for too: `kit-react start` of an app that is open brings
+    it in front of the terminal, unless you typed on meanwhile.
+
+- **Note. React's transitions and `Suspense` work; before, using one ended the app** (T733):
+  `startTransition`, `useTransition`, `useDeferredValue`, `useActionState`, `useOptimistic`,
+  `Activity`, and a `Suspense` boundary whose data comes late.
+  - How an app loads its data is as before: controller hooks and live queries
+    ([app-structure.md](app-structure.md)).
+  - Put a `Suspense` boundary inside `<Window>`, not around it. React takes the effects of a waiting
+    boundary's content down, so a window in one closes, and opens again when the data comes.
+  - `<ViewTransition>` draws its children and animates nothing: motion is the elements' classes.
+  - A ref on a `<Fragment>` stays `null`, and the app's log says so once. Put it on an element.
+
+  - Known fault: when a boundary waits the first time it is shown, the elements of React's first try
+    are never given back. Avoid it in an app that stays running, until T736 lands.
+
+- **Note. Wi-Fi has our own drawing everywhere** (T676; `packages/icons`). `wifi` is the menu bar's
+  fan of solid bars in place of Lucide's thin arcs. Nothing to change where an app draws it.
+  - **New: the signal's strength.** `wifi` is the full signal, `wifiHigh` has one bar unlit,
+    `wifiLow` two, and `wifiZero` has none lit. The unlit bars are drawn faint, in the icon's own
+    color. `wifiOff` is the same drawing with a slash.
+  - These icons are only filled. They need no `isFilled`, in an `Icon`, a list or a menu; giving it
+    changes nothing.
+  - An app that kept its own copy of the menu bar's Wi-Fi drawing should use `wifi` instead.
+
+- **New. Pictures and PDF pages an app did not make: `readPicture` in `@rouge-kit/pictures`** (T681;
+  [packages/pictures/README.md](../packages/pictures/README.md)). For Files' thumbnails, Quick Look and
+  Preview.
+  - It takes an open file (`OpenFile`), a size in display pixels, the formats wanted and a signal, and
+    gives a `DecodedImage` with the file's own size and its pages, or one word for why there is none.
+    The base's picture helper decodes the file in a sandbox, never the app.
+  - `noRoom` is no fault of the file: the app holds too many decoded pictures. Release some and ask
+    again.
+  - The caller closes the file, and keeps to one request for each picture being looked at and two for
+    thumbnails (`isBackground: true`).
+  - It answers `unsupported` where there is no helper: on macOS, in the canvas, and in a Flatpak until
+    a later step. The size is points times `useDisplayScale()`.
+
+- **New. `appFolders()` gives an app its own `data`, `cache` and `temporary` folders** (T757, D513), from
+  `@rouge-kit/system` ([README](../packages/system/README.md#the-apps-own-folders)).
+  - `cache` is `undefined` where the system gives the app none. The app then goes on with memory: it does
+    not write such files in `data`, in the person's shared cache or in a folder it makes itself.
+  - On the image `data` and `cache` are both `undefined` until the base names the folders (T756). An app
+    that has a database today keeps opening it as it does until then; the path will be the same.
+  - An app that starts programs: a tool for its own work inherits the folders, another app must not
+    ([making-an-app.md](making-an-app.md#writing-it)).
+
+- **New. An entrance can start a set time after its element appears: `enter-delay-40`** (T744;
+  [motion.md](motion.md), "Writing it"). In milliseconds, beside the motion and the effect:
+  `motion-appear enter-scale enter-delay-40`. For content that follows something else that moves.
+  - The renderer keeps the time, so it is not late when the app is busy. Use it where you mount
+    something from a timer so that it comes in a little later.
+  - The element takes its place at once, is not seen while it waits, and can take the focus.
+  - An exit has no delay, and `delay-*` is still an error.
+
+  - `player.current` finds the session bus by itself in the same way (T719). With a bus that takes the
+    connection and never answers it now says `noService`, after 3 seconds, and one player that never
+    stops changing no longer keeps the others from showing.
+  - Where the service does not say whether there is a battery, `power.battery` is `unknown`. Before,
+    it read as "no battery".
+
+- **Note. A table that is rendered again with nothing changed prepares no row again** (T734). Every
+  render of a `Table` went over all its rows, three times as a folder of Files opened. It now does so
+  only when `rows`, `rowKey`, `columns` or `isDisabled` is another object, or the selection or a
+  picture differs.
+  - Keep `rowKey`, `columns` and `isDisabled` outside the component, or in `useCallback` and
+    `useMemo`: written in the JSX they are new at each render.
+  - `selected` may be a new array each time: the same keys are the same selection. `picture` is read
+    at each render as before, so a picture that arrives shows though `columns` is the same.
+
+- **New. The picture of the song playing: `player.artwork` in `@rouge-kit/system`** (T677). Read with
+  `useSystemValue(player.artwork)`, beside `player.current`: 128 by 128 pixels as `decodedImage` takes
+  them, or `undefined`.
+  - `player.current` has a new field, `track`, the song's number. Show a picture only when its own
+    `track` is that one: it comes after the song.
+  - Watch it only where it is drawn: each new song then starts a program.
+  - The program that finds it is not in the image yet (T675): until it is, no song has a picture.
+    First it takes one that a player sends inside its message, and a file of a sandboxed app's own;
+    not a web address ([packages/system/README.md](../packages/system/README.md),
+    "`player.artwork`").
+
+- **New. A cell of a Table edited in its row: `edit`** (T754; `packages/components/src/table.tsx`,
+  `TableEdit`). For a name changed where it stands, as Files' Rename:
+
+  ```tsx
+  <Table … edit={editing && {
+    row: editing.id, column: "name", label: t`Name`, text: editing.name,
+    initialSelection: { start: 0, end: stemEnd }, isInvalid, onChange, onCommit, onCancel,
+  }} />
+  ```
+
+  - It lasts as long as you give it. `onCommit(text)` comes at Return and when the focus leaves the
+    field (a press elsewhere, Tab); `onCancel` at Escape. To accept, give no `edit` any more: the
+    table has the focus again. To refuse, keep giving it: the field keeps its draft, its caret and
+    the focus, and `isInvalid` marks it. The words that say why are yours.
+  - End it in `onCommit` itself when the write takes time, and open it again if the write is refused.
+    An edit still given after a press on another row reads as refused, and that press selects nothing.
+  - `onCommit` comes for an unchanged text too. A row that leaves `rows` takes its field with it, with
+    neither call.
+  - What starts it is yours: a command on Return (`file.rename`), enabled with one row selected.
+    While it lasts, Return and Escape are the field's, and your commands of those keys do not run.
+  - The canvas has it to try: "Table: a name edited in its row".
+
+- **New. One row of a `TemplateList` drawn by React: `reactRow`** (T754;
+  [lists.md](lists.md)). For a row that needs what a template cannot express, such as a text field.
+
+- **Note. Starting an installed app again reaches the one that is open** (T661;
+  [proposals/second-start.md](proposals/second-start.md)). A click on its icon arrives as an activate, a
+  file opened with it as an open, as for an app of the image. Before, the second start found the name
+  taken and ended. A launch from another app's sandbox is still refused.
+  - Nothing to change in an app. Still to be tried on the image.
+
+- **New. `Draggable`, the element that anything the user drags starts from** (T135, D233;
+  [drags.md](drags.md)). It is at the pointer in the frame of each input, however busy the app is.
+  - `const Knob = tiwi(Draggable)`, then `place`, `handle` (a ref to what is pressed; default: the
+    element itself), `grab`, `constraints` and `onDrag={(e) => setPlace(e.placed)}`.
+  - The constraints come from `@rouge-kit/react`: `axis`, `step`, `stops`, `within`, in order, the last
+    one winning. The place they give is the one the app is told, so it keeps no limits of its own.
+  - Use it in place of `onTrack` for an element that moves. `onTrack` stays, for a press that moves
+    nothing.
+
+- **Note. A table's columns stay at the pointer while they are resized** (T135), the header and every
+  row together, however busy the app is. `onColumnResize`, `isResizable` and the limits are as they
+  were.
+
+- **Act. The `follow` prop is gone**, with the slider's `shouldFollowPointer` (T135). Use
+  `Draggable`. No app on `main` used either.
+
+- **Act. `WindowChromeContext`'s `onBarTrack` is now `barRef`** (T135): a ref the window frame fills
+  with its title bar, to give a `Draggable` as its `handle`. Only a desktop that draws its windows
+  itself used it.
+
+- **Note. The slider's knob and fill stay at the pointer while the app is busy** (T135). Nothing to
+  change; its value, its keys and its look at rest are as they were.
+- **Note. The arrows go on from a selection the app sets** (T763). In a `List` or a `Table` given
+  `selected`, the first Down went to the first row and the first Up to the last, whichever row was
+  selected. They go to the row beside it now, at opening and after the app selects another.
+  - With several rows selected they go on from the one last clicked or moved to, else from the last
+    in `selected`. With none selected, Down goes to the first row, as before.
+  - Such a list focused from the keyboard shows the focus on the selected row, not a blue ring
+    around itself.
+
+- **Note. No blue ring around a menu or a web view after a key press** (T697). The renderer draws a
+  ring of its own, blue and 3 points wide, around an element that takes the focus and says nothing
+  about it. `Menu`, `ContextMenu`, `Select`, `MenuBar` and `WebView` had it; they draw none now.
+  - An element of your own that takes the focus (`focusable`, `onPress`, `tiwi(Pressable)`) still
+    gets it if its style says nothing. Give it `focus-visible:ring-2` and `ring-focus-ring`.
+
+- **New. An app can declare that it opens only what is in Home: `kit.opensWithin`** (T630;
+  [app-structure.md](app-structure.md), "Launches"). For Files, which shows Home and nothing else.
+  - In the app's `package.json`, beside `opens`: `"opensWithin": "home"`. Without it nothing changes.
+  - An open of a path outside Home, or of a link that leads out of it, is refused before any of the
+    app's code runs and brings no window forward, whether the app is running or not.
+  - The program that asked gets the error `com.rougeos.Launch.NotInHome`, "this app opens only what is
+    in Home". It names no path. `kit-react start --open` prints the same and ends with 1.
+  - A path in Home that is not there is still `com.rougeos.Launch.Unreadable`.
+  - Keep the app's own checks: a link can change after this one.
+
+- **Note. A web view that takes another's place is told its size** (T688; [web-view.md](web-view.md)).
+  Two `WebView`s that take turns in one place under one `testID`, as tabs do, left the second blank,
+  or at the size it last had, until the window was resized. It is now drawn at the box's size. An app
+  that gave each its own `testID` to get around it may go back to one.
+- **Act. The framework's own defaults are the standard motion now** (T291, D229;
+  [motion.md](motion.md)). An app that sets nothing gets it:
+  - An element with an `enter-*` or `exit-*` and no spring of its own appears in 0.25 s and leaves
+    in 0.2 s, on springs with no bounce. It was 150 ms ease-out and 120 ms ease-in.
+  - A dragged element whose `drag` names no spring returns in 0.3 s with no bounce. It was 0.5 s,
+    passing its rest by about 7%.
+  - The `layout` prop moves in 0.3 s with no bounce. It was 0.45 s, bounce 0.2.
+  - A CrossFade's box moves on `motion-resize`, 0.3 s with no bounce. It was `spring-settle`.
+  - An AnimatedNumber is unchanged: it stays on its own `spring-settle`.
+  - **To do:** a box you gave `spring-settle` so that it follows a CrossFade takes `motion-resize`
+    instead, or it drifts from what it follows. No app in this repository does. A box that follows
+    an AnimatedNumber keeps `spring-settle`.
+  - An element that only appears and leaves needs no `motion-*` class.
+
+- **Note. A scroll area appears and leaves on its own motion** (T291). An `enter-*` or `exit-*` on
+  a `scroll` or a virtual list that draws its scroll bar played on a spring of 0.3 s, whatever its
+  `motion-*` class said. It now plays on the class, or on the default. Nothing to change in an app.
+
+- **New. To the Trash and back, never replacing anything: `moveToTrash`, `putBack` and
+  `readTrashRecord` in `@rouge-kit/fs`** (T784; [packages/fs/README.md](../packages/fs/README.md)).
+  - Over a Trash folder the app has open, in the freedesktop layout. One item a call.
+  - The record also holds the identities of the item and of the folder it came from. After a restart
+    they tell whether the folder and the item are still the ones they were.
+  - Another program's record says what it lacks; ask the person then.
+
+- **New. Knowing later whether an item is still the same one: `identifyEntries` in `@rouge-kit/fs`**
+  (T794; [packages/fs/README.md](../packages/fs/README.md)). For an app that remembers a file and
+  must not take another of the same name for it.
+  - `identifyEntries(directory, names)` gives the open folder's identity and one answer for each name:
+    `identified` with opaque bytes to keep and compare, `missing`, `unavailable`, `invalidName` or
+    `failed`. It opens nothing.
+  - It stays through an edit in place, a rename and a restart. A save that replaces the file makes
+    another item. On a USB stick, a share or a portal's document the answer is `unavailable`.
+
+- **Note. An app may be quit and opened again as often as a person likes** (T693;
+  [proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). An installed app's unit had a
+  limit on its starts: three a minute with `kit.runsWithoutWindow`, five in 10 s for the others. The
+  next launch past it had no answer for two minutes. No unit has one now.
+  - An app that runs without a window and crashes at every start is started again after 1 s, then
+    later and later, 30 s at most. A launch does not wait for that: it starts the app at once.
+  - A start by the bus whose calls were all refused, or that had none, waits 10 s for a valid one,
+    not 60 s (the entries of T584 and T579 below say 60 s).
+  - Nothing in an app changes. The unit is written by `kit-react`, so an app's own copy of an older
+    one (`StartLimitBurst`) is to be written again.
+- **New. `isFloatingPanel` on a view: a panel beside the work** (T102). A press on it does not reach what is
+  under it, and leaves the keyboard focus where it is. Without it, a press on a control that takes
+  no focus (`isFocusable={false}`) still takes the focus from the list or field that had it.
+  `QuickLook` has it already.
+  - A field in it still takes the focus. It does not place the view, draw it above others, handle
+    Escape or close it, and it is not modal.
+
+- **New. A List that is a window's sidebar: `isInSidebar`** (T691; `packages/components/src/list.tsx`).
+  For a sidebar of conversations or mailboxes, drawn with `List` rather than `Sidebar`:
+  `<List isInSidebar … />`.
+  - Its rows fade out at both ends as the Sidebar's do. In a unified window it keeps 8 points under
+    its last row at the end, and its scroll bar stops where the Sidebar's does. So give the pane no
+    bottom padding of its own, and let the list run to the window's bottom.
+  - Its first row keeps the List's own 3 points above it. The other lists are unchanged.
+  - The Messages prototype uses it.
+
+- **Note. An app with a private `/tmp` takes launches** (T661, T657). A program of the image whose unit
+  says `PrivateTmp=yes` refused every launch, because it could not read who called. It now tells a
+  caller by its user, its control group and its name. A sandboxed app's launch is still refused.
+
+- **Note. A window's chrome now does show the blur of what is behind it, on our compositor**
+  (T530). Since `translucent:` landed, the framework's own window background lay under the frame,
+  so the tint was over that background and the chrome was one flat color. The background is now
+  painted beside the window's material only. Nothing to change in an app.
+  - A window is translucent from the first frame that has its content. Before, its first frames
+    were the opaque form.
+
+- **Note. A wrapping text breaks a word longer than its line** (T687). A file's name with no space
+  ran on past its text's box and over the button beside it. It takes more lines now, in every text
+  with `whitespace-normal` or `line-clamp-*`.
+  - A line still breaks between words where it can. Only a word that does not fit a line by itself
+    breaks, between whole characters: an accent stays on its letter, a joined emoji in one piece.
+  - Give the text the whole string: nothing is cut or added, and a screen reader gets it whole.
+    A title on one line keeps `truncate`.
+  - The text needs a width to wrap at. Beside a button that is a `Column` with `flex-1`. The canvas
+    shows it under Components, Text, "Text: long names".
+
+- **New. A picture in the place of a table row's icon, and pictures from decoded pixels** (T642;
+  `table.tsx`, `decodedImage` in `@rouge-kit/react`; [images.md](images.md), "Decoded pixels").
+  - `const made = decodedImage({ width, height, rgba })` makes a picture of pixels decoded in another
+    process: RGBA, straight alpha, sRGB, the top row first. It answers `{ kind: "decoded", image }`, or
+    `corrupt` or `tooLarge` when the size and the bytes do not agree or are over the limits. The
+    pixels are copied once: let the array go. Nothing is decoded in the app's process.
+  - A table's first column takes `picture: (row) => thumbnails.get(row.path)` beside `icon`: a
+    `DecodedImage`, or `undefined` for the row's icon. It is fitted whole in the icon's 16 pt box, at
+    its own shape; no row is taller and no text moves. Ask the decoder for 32 pixels on the longer
+    side. `picture` is read for every row at each render, so it looks a picture up and makes none.
+  - When a picture arrives, put it in state and render: that row's record alone is sent. Keep one
+    object for a picture; a changed picture is a new object, and writing over the array of an old one
+    does nothing.
+  - `<Image source={{ pixels: image }} label="…" />` draws one at any size, for a preview.
+  - A border on any `Image` is now drawn over the picture, along its edge; an opaque picture hid it.
+  - Pictures go when nothing holds them. For large ones, call `image.release()` in the handler that
+    shows the next: what is on screen stays until that render.
+  - With `onRowsInView` (below) Files writes: ask for the pictures of those keys, put each in a map
+    as it comes, and drop the ones it no longer wants from the map.
+
+- **New. The person's Projects folder: `projects` in `folders.standard`** (T689, D407), beside
+  `documents` and `downloads` and under the same rules: a directory that is there now, strictly
+  inside Home, links followed, never guessed by its name.
+  - It is `undefined` for an account whose settings have no line for it (`XDG_PROJECTS_DIR`), as
+    those written before the line existed: the app decides what to do then.
+
+- **New. A window is first shown with its content, never blank; `<Window isLoading>` for an app that
+  reads its data first** (T590; [app-structure.md](app-structure.md#when-the-window-is-first-shown)).
+  - Every app has the first part with nothing to change: its window appears at its first render that
+    has something in it, not before. An app that never renders anything shows no window, however
+    long (the owner's choice), and its log says so after 1 s.
+  - An app that reads a database or a folder first passes its controller's state:
+    `<Window isLoading={folder.isLoading} onClose={…}>`. The window waits for it, 150 ms at most
+    from the first render, then shows the loading state.
+  - The loading state draws the window's frame and what is known, never an empty window: a new line
+    of the review checklist.
+  - A check that waits for an app's window now waits for its first content too.
+  - The renderer's pin moves to the commit that holds a window's first frame
+    (kit/patches/rune/README.md).
+
+- **Note. `kit-react package` refuses an id of ours that has not exactly three parts** (T656, T661):
+  `com.rougeos.<Name>`. Another installed app could take the bus name of a longer one. Starting such
+  an app is as before, and so is packaging another author's app.
+
+- **New. `kit-react package`: the folder an app's Flatpak is made from** (T656, D402, D406;
+  [making-an-app.md](making-an-app.md#packaging-it)). It builds the app, writes the folder from the
+  app's `package.json` and checks it. It installs and signs nothing.
+  - Three new fields of the declaration, needed only by a package: `kit.summary` (one line),
+    `kit.description` (a few sentences) and `kit.icon` (one square SVG drawing in the app's
+    folder). An app without them builds and starts as before.
+  - A new app gets all three from the template, with a placeholder icon. Files has them too, with the
+    same placeholder until its own drawing lands (T224).
+  - A production bundle (`kit-react build` too) no longer depends on the folder the sources are in.
+  - A package is refused when `kit` holds a field that is not one, or asks for a permission: there
+    is no word for one yet. **An app that will need one, the network included, says so in a task of
+    area `kit`**, and the owner is asked.
+
+- **Note. A picture shown twice stays when one of the two goes** (T102). Two `Image`s with the same
+  `bytes` array share them. When one that had rendered more than once was removed, the other lost
+  them too, and stayed empty from the next time it had to decode: a thumbnail shown right after
+  another panel with the same one, or a row's after the panel closed and the row changed size.
+
+- **Note. A key event says whether the key is repeating** (T102). `repeat` is on the window's keys
+  and on `onKeyDown`, and a stroke's `doesRepeat: false` now counts.
+  - No shortcut changes: a held key or chord acts at each repetition, as before (`Mod+Z` goes on
+    undoing). A command that should act once a press says so in the shortcut table:
+    `{ key: "Space", modifiers: [], doesRepeat: false }`, as Quick Look does.
+  - **Act** for a table with its own `"file.quickLook": "Space"`: take
+    `STANDARD_SHORTCUTS["file.quickLook"]` instead, or a held Space shows and dismisses the panel
+    at each repetition.
+
+- **New. `QuickLook`: a file shown over the window it is chosen in** (T102;
+  [proposals/quick-look.md](proposals/quick-look.md)). Render it while shown, with the item, and
+  `onStep`, `onOpen` and `onClose`; the app keeps the selection, and the list keeps the keys.
+  - The app gives an open file, not a path (`open`), and a small picture it already holds
+    (`thumbnail`, a `DecodedImage`, or `undefined` for the kind's icon). The panel closes the file,
+    also when it comes too late.
+  - The open file is `OpenFile` of `@rouge-kit/fs`, which `openRegularFile` gives. `open` is given a
+    signal that fires when the item is no longer shown, for an open that waits.
+  - Two standard commands: `ShowQuickLook` (Space), which the app handles in its list's scope, and
+    `CloseQuickLook` (Escape), which the panel handles. Both go in the app's shortcut table.
+  - A canvas entry gives its own pictures with `fake(useQuickLookPicture, …)`, as pixels and the size
+    of the file they stand for (`{ pixels, originalSize }`), and wraps the screen in `<Preview>` so
+    that the panel lies over the screen and not over the canvas.
+  - Its look is plain until its design round is done (T650). It draws pictures only, in a fixed
+    place and size, inside its window. The entry "Quick Look decodes nothing in the app" says how it
+    reads a file now.
+
+- **New. Space reaches the window's commands from a focused table or list** (T102). Until now it
+  was dropped: a command bound to Space did nothing while a list had the focus. While a name is
+  being typed (type-select), Space is a part of the name, so "my report" finds that file; a second
+  after the last letter, or after an arrow or a press on a row, it is the window's again.
+  - **Note** for a table with an `onKeyDown` of its own: it now sees Space too, before the table does.
+  - `passKey(e)` of `@rouge-kit/react` is the call behind it, for an app's own element that takes a
+    key only at times.
+
+- **Act. Every Sidebar has the scroll fade, and its `scrollFade` prop is gone** (T539;
+  `packages/components/src/sidebar.tsx`). The rows fade out toward the list's top and bottom
+  instead of meeting a hard edge, with nothing to ask for.
+  - Remove `scrollFade` from a `Sidebar` that has it. `ScrollFadeSizes` and `scrollFadeStyle` are no
+    longer exported; a scroller of your own asks for the fade with the class `scroll-fade`, its
+    sizes with `scroll-fade-*` (packages/style/README.md, "Scroll fade").
+  - Remove the padding a pane gives above its sidebar (a `pt-1`, usually). The list starts on the
+    content panel's top line, and its first section's title with it, so such a sidebar's rows move
+    up by that padding. Left in place, the padding puts the list, its fade and its scroll bar that
+    far below the panel's line.
+  - New: `topInset`, the room above the first row, inside the list. Only for a sidebar whose first
+    row is level with another list's (the Tasks app gives 7); without it, none.
+  - A selected first row with no title above it has the top 4 points of its highlight softened at
+    rest: the fade's 4 points at rest lie over it.
+  - In a unified window the list keeps 8 points under its last row at the end, so do not add them.
+  - The owner, 2026-12-22: "we should scrollfade in all sidebars"; and 2026-12-23, on the Tasks app
+    and the Files prototype: "Your defaults here look good. ship it."
+
+- **New. The person's Documents and Downloads: `folders.standard` in `@rouge-kit/system`** (T660,
+  D407). Read with `useSystemValue(folders.standard)` in a controller of the app's: each folder's
+  path from Home (`$HOME/user`) exactly as on disk, or `undefined` for none.
+  - A path is given only for a directory that exists strictly inside Home, links followed to the
+    real folder. A folder is never guessed by its name: an account whose settings name none has
+    none.
+  - The path is a string, or a `Uint8Array` where a name on it is not UTF-8.
+  - It is `unknown` until read, and follows changes while watched
+    ([packages/system/README.md](../packages/system/README.md), "`folders.standard`").
+
+- **New. A move to another folder that never replaces: `moveWithoutReplacing` in `@rouge-kit/fs`**
+  (T726; [packages/fs/README.md](../packages/fs/README.md)). The rename of the same package, between
+  two open folders; `renameWithoutReplacing` stays as it is.
+  - `moveWithoutReplacing({ directory, name }, { directory, name })` gives a `kind`: `moved`,
+    `exists`, `missing`, `otherVolume`, `intoItself` (a folder, into itself or below), `unsupported`,
+    `invalidName` (with `name`, `from` or `to`) or `failed` (with the system's `code`).
+  - It never copies and deletes: what to offer on `otherVolume` is the app's. Two folders of one disk
+    can answer it too, so do not tell the person "another disk".
+  - It gives no access: the app needs its own to both folders.
+  - The native module must be built again.
+  - A Rust app has the same operation as `kit_core::fs::move_without_replacing`.
+  - Also: `openRegularFile` answers `missing` for a document that is withdrawn while it is being
+    opened. It said `failed` with `ENOSYS`, which means that `/proc` is not there.
+
+- **New. Opening an item only if it is a regular file: `openRegularFile` in `@rouge-kit/fs`** (T690;
+  [packages/fs/README.md](../packages/fs/README.md)). For an app that opens what a folder lists, to
+  show it: a thumbnail, a preview.
+  - `openRegularFile(directory, name)` gives a `kind`: `opened`, `notRegular` (a link, a folder, a
+    pipe, a socket, a device), `missing`, `invalidName` or `failed` (with the system's `code`).
+  - `opened` has `file`, an `OpenFile { fd, close }`, and `facts`: `dev`, `ino`, `size`, `mtimeNs`
+    and `ctimeNs` as it was opened, to compare with `fstat` once the file has been read.
+  - The app closes `file`, also after a failure or when it no longer wants it, and keeps the object
+    for as long as it uses the `fd`.
+  - On Linux a pipe or a device is never opened. A Mac cannot promise that: use it there on made-up
+    files only.
+  - The native module must be built again.
+  - A Rust app has the same operation as `kit_core::fs::open_regular_file`.
+
+- **New. A rename that never replaces another item: `@rouge-kit/fs`** (T641, D505;
+  [packages/fs/README.md](../packages/fs/README.md)).
+  `renameWithoutReplacing(directory, from, to)` renames an entry of an open directory only if the
+  new name is free, in one call of the system's, so a file another program creates meanwhile is
+  kept.
+  - `directory` is a `FileHandle` or a descriptor; each name is a string, or a `Uint8Array` for a
+    name that is not text.
+  - It gives a `kind`: `renamed`, `exists`, `missing`, `unsupported`, `invalidName` (with `name`,
+    `from` or `to`) or `failed` (with the system's `code`).
+  - An SMB share always answers `unsupported`, and so does NFS: neither can promise it.
+  - On `unsupported`, tell the person: never fall back to a check and `node:fs`'s `rename`.
+  - To use it: add `"@rouge-kit/fs": "*"` to the app's dependencies, run `npm install` at the root,
+    and build the native module again (an older one makes the call reject, and says so).
+  - A Rust app has the same operation as `kit_core::fs::rename_without_replacing`.
+
+- **Note. Autocorrect also corrects the common slips: "teh" becomes "the"** (T343; the owner's
+  choice; `crates/autocorrect/README.md`). On Linux, in a field that corrects (a `TextArea` as it
+  is, or `spelling="correct"`).
+  - A misspelling common in print, which the rule used to leave alone, is corrected when two
+    letters are swapped or one is doubled or left single by mistake: "teh", "untill", "adress".
+  - Any other word people use stays as typed, one letter from a common word or not: "wifi", "perf".
+  - Nothing to change in an app. A field whose text is not prose still says so: `spelling="off"`.
+
+- **Note. Another picture in the same place is drawn** (T672). An `Image` whose `source` changed
+  while its box kept its size went on showing the old picture; one replaced by a new `Image` with
+  the same `testID` and the same box stayed empty. Both now draw the new picture, from a file and
+  from bytes.
+  - An app that gave each picture a `testID` of its own to get around it may go back to one.
+  - An `Image` that mounts with a picture another one already shows now loads too (`onLoad`).
+
+- **Note. `enter-scale` and `exit-scale` are the standard's 4% now** (T291; [motion.md](motion.md)):
+  they start from 96% of the element's size and end there, where they drew 90%. No control uses
+  them. The point they turn about is `transformOrigin` in the element's `style`, the center unless
+  given.
+
+- **New. A text field that opens with part of its text selected: `initialSelection` on `TextInput`**
+  (T639). For a rename field: "Book list.txt" shows with "Book list" selected, so typing replaces
+  the name and keeps ".txt".
+  - The app chooses the range, in the string's own indexes:
+    `initialSelection={{ start: 0, end: name.lastIndexOf(".") }}`. For a name with
+    no dot (`lastIndexOf` gives -1) or one that starts with its only dot (0), that is a caret at
+    the start: give the whole name's length instead if the whole name should be selected.
+  - The ends are clamped to the text and widened to whole characters as a person sees them (an
+    emoji sequence, a letter with its accent). Equal ends place the caret there.
+  - It applies once, at the field's first focus: `shouldAutoFocus`, Tab and a focus by code show
+    it; a click places its own caret. After that the selection is the person's: a render, a new
+    object or a new `value` does not set it again. To have it again, mount the field again (a new
+    `key`).
+  - Without the prop nothing changes. The canvas shows it under Components, Text input, "Text
+    input: initial selection".
+
+- **New. A table tells its app which rows are in view: `Table`'s `onRowsInView`** (T642;
+  `table.tsx`). For work an app does only for the rows a person sees, such as a file's thumbnail.
+  - `onRowsInView={(keys) => …}` gives the rows' keys in the order shown: every row at least
+    partly in view, and at most two more just outside it. `[]` when the table has no rows.
+  - It is called when those keys change: the table opens, scrolls, changes height, is sorted, is
+    given other rows or another folder's. Never twice in a row with the same keys, and not at all
+    while nothing changes.
+  - During a fast scroll it is called as often as every frame. Bound the work in the app: keep only
+    the last call's keys waiting, run a few at a time, and drop what left the view.
+  - `TemplateList` has `onVisibleRange={(first, last) => …}`, the indexes alone, for a list of an
+    app's own.
+
+- **Note. An open on a slow disk no longer holds the app's other launches** (T584, step 3;
+  [proposals/opens.md](proposals/opens.md), "A running app"). An open whose paths are not read
+  within 20 ms is answered later, when they are (within 10 s as before), and the app takes other
+  launches meanwhile. One such open at a time: another open that comes while it is read is
+  answered `com.rougeos.Launch.Busy`, before anything of it is read, and `kit-react start` sends it
+  again every 250 ms, within its 12 s.
+  - An app's `onLaunch` may now see an activate or an action before an open that came earlier and
+    is still being read.
+  - An open being read when the app closes is answered `com.rougeos.Launch.Ending`, so the
+    launcher sends it to the app's next process.
+  - An open of more than 64 URIs, or of one over the length bound, is refused before any path is
+    read; an open of no URI is an activate. An open whose reading fails inside the app (a fault
+    of ours, not a slow disk) is answered `org.freedesktop.DBus.Error.Failed`, not `Stalled`.
+  - At most four reads for launches are under way at once, those in flight counted with those
+    stuck: with four, an open and a caller that must be looked under are refused `Stalled` at
+    once, as before.
+  - A start by the bus (`--from-bus`): a launch taken while its first call, a slow open, is read
+    is its first launch, whatever the order. A start with no call opens nothing, even if it
+    loses its bus connection at once. A call that comes once its quiet time is over is answered
+    `com.rougeos.Launch.Ending`: our launcher sends it again, another caller must.
+  - The renderer's pin moves to `c1ac1d45` (`pin-2026-12-23b`), for the bus library's deferred
+    reply (kit/patches/rune/README.md); it also holds `b6b84cf9`, which changes nothing unless a
+    host asks for it.
+  - Nothing in an app changes.
+
+- **Act, for an app's own checks. Test input goes through `kitapp.send_input(text)`** (T596). A
+  check that sends lines to the session's virtual pointer and keyboard calls it, or `pointer`,
+  instead of opening `$SESS_STATE/vinput` itself.
+  - A send that fails prints `FAIL session.input` and the script goes on to its end, then exits 1,
+    so the checks after it still print what they see. Before, a broken pipe there stopped the
+    script.
+  - With the tool gone, a send fails at once instead of waiting forever.
+  - The tool (`tests/tools/vinput`) holds its FIFO open for writing too, so a line sent at any
+    moment is read. Before, a line sent just as the tool reopened its FIFO could be refused
+    (`BrokenPipeError`) or taken and lost.
+
+- **New. `translucent:` and `isWindowMaterial`: the window's chrome over a blur of what is
+  behind it, on our compositor** (T530). An element marked `isWindowMaterial` is the window's
+  material. On our compositor the backend asks for a blur of what is behind the window, behind
+  that element; while the compositor draws it, the window is `translucent`, which the
+  `translucent:` variant reads (at the rank of `dark:` and `inactive:`).
+  - Paint the opaque form by default and the tint only under `translucent:`. The app window's
+    frame does it already: in the unified layout it is `bg-chrome translucent:bg-material`, marked
+    by `WindowFrame` itself. Nothing to change in an app that uses it.
+  - Never `backdrop-material` on such an element: the compositor blurs.
+  - An app that paints its own root or sidebar with `bg-chrome` can add `translucent:bg-material`
+    and mark that element, where nothing opaque of the window's lies under it. The blur is behind
+    the whole window, so a sidebar over an opaque frame shows the frame, not the blur.
+  - The compositor can turn its blur off for a while (its blurs failing): the window is told,
+    and `translucent:` styles stop applying until it is back.
+  - The inspect interface's `window` report gains `material` (what was told and the compositor's
+    answer; null where nothing is asked). A check that compares the whole report must expect it.
+  - Elsewhere (macOS, other compositors, the canvas) nothing changes.
+
+- **New. The standard motion: six purposes as classes, each a spring with no bounce** (T291,
+  D229; [motion.md](motion.md)). Something that moves names what it is doing and takes its class,
+  the same in TSX and in Rust's `tiwi!`:
+  - `motion-appear` (0.25 s) and `motion-appear-out` (0.2 s): a popover, menu, tooltip or banner
+    appearing and leaving in place.
+  - `motion-move` (0.4 s) and `motion-move-out` (0.3 s): a panel, sheet or column travelling.
+  - `motion-resize` (0.3 s): a change of size or place in a layout, and what it pushes.
+  - `motion-state` (0.2 s): a color, a check, a selection.
+  - `motion-follow` (0.3 s): a release from under the finger.
+  - `motion-dismiss` (0.4 s) and `motion-dismiss-out` (0.25 s): something cleared, and brought back.
+  - The values are tokens in `design/theme.css` (`--motion-*`). Nothing bounces; the switch keeps
+    its own motion. No control changes its motion yet: an app may start using the classes for its
+    own motion instead of a `spring-*` or `duration-*` class.
+
 - **New. The media player's track length and position** (T610, D228). `player.current`'s value
   gains `length` (seconds; `undefined` for a stream) and `position`, `{ seconds, rate, at }`:
   where the track was at `at`, the app's own `performance.now()` as the line came, moving at
@@ -284,10 +1580,11 @@ Each entry says what changed, and one of:
     10 points above the window's bottom. A Sidebar without `scrollFade` is unchanged.
 
 - **Note. What surrounds an animated size follows only when given the same spring** (T532;
-  docs/protocol.md, "Motion"). A `CrossFade` (with `resize` animated) or an `AnimatedNumber` moves
-  its own size on `spring-settle`, and what is beside it in the same row follows. A box around it
-  (a row centered in a wider box, a wrapper between it and its row) takes its new size and place
-  at once unless the box is given `spring-settle` too: give it that spring where it should follow.
+  docs/protocol.md, "Motion"). A `CrossFade` (with `resize` animated) moves its own size on
+  `motion-resize` (`spring-settle` until 2026-12-23), an `AnimatedNumber` on `spring-settle`, and
+  what is beside it in the same row follows. A box around it (a row centered in a wider box, a
+  wrapper between it and its row) takes its new size and place at once unless the box is given the
+  same spring too: give it that spring where it should follow.
 
 - **New. A table's icon column can draw its icons filled** (T521; `table.tsx`, `TableColumn`).
   - Set `isIconFilled: true` on the column that has `icon` (the first): its icons are drawn as

@@ -1,13 +1,11 @@
 ---
 id: T572
 title: Choose where people change the default app for a file type
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T20:19Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T06:18Z
 parent: T117
 ---
 
@@ -33,9 +31,13 @@ In Files, Open With would apply once unless the person explicitly changes the de
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T06:16Z option 1: Settings has common choices and a searchable list. Files can also change defaults.; We will need to make sure that settings can be deeplinked by apps that want to invite the user to change a default app.
+
 ## Done when
 
-- [ ] Record the owner’s preferred scope and share it with Kit and the Settings design round.
+- [x] Record the owner’s preferred scope and share it with Kit and the Settings design round.
 - [x] Review the proposal in T558 with Kit and OS for one-time opening, persistent choices and unavailable handlers.
 
 ## Log
@@ -55,3 +57,18 @@ Lean: 1
   - Asked Kit to make a missing saved choice take precedence over automatic fallback, distinguish link schemes from local types and keep the placement of PDF choices open. OS observed the saved entry after removal. Actual fallback and reinstall are still untested.
 - 2026-12-22T20:19Z The third draft aa17e74d includes the missing-default case, separate scheme checks and all three Settings options. Kit accepted the design. Restoring a system default is tracked separately in T575.
   - Kit chose no additional first-use confirmation when a person opens a file from Files. Sandboxed requests still follow the portal. The placement of controls remains the owner’s choice. No default-app implementation yet.
+- 2026-12-23T06:06Z OS checked fallback on the image in T576. The saved choice survives removal, but GIO silently picks another app. Its registered list can include apps that never declared the type.
+  - Use the Kit chooser and the declared types for Files and Settings. Kit is also planning the missing portal backend for sandboxed apps.
+- 2026-12-23T06:16Z answered: option 1 (Settings has common choices and a searchable list. Files can also change defaults.); We will need to make sure that settings can be deeplinked by apps that want to invite the user to change a default app.
+- 2026-12-23T06:17Z The owner chose option 1 on 2026-12-23 UTC.
+  - “Settings has common choices and a searchable list. Files can also change defaults.”
+  - “We will need to make sure that settings can be deeplinked by apps that want to invite the user to change a default app.”
+- 2026-12-23T06:17Z Shared the owner’s answer with Kit, OS and the Settings design agent. T644 covers the Files actions, T645 the Settings page and T646 the invitation contract.
+- 2026-12-23T06:17Z checked: Record the owner’s preferred scope and share it with Kit and the Settings design round.
+- 2026-12-23T06:18Z done
+
+## Result
+
+D506 records the owner’s choice on main at b40d8a857. Settings gets shortcuts, a searchable list and direct links to an individual choice. Files can also change a default.
+
+Kit, OS and the Settings design agent received the requirements. T644, T645 and T646 track delivery.

@@ -5,17 +5,17 @@ read per-thread CPU and memory from /proc, and drive the headless session's poin
 Linux only, like the session they run in (tests/lib/session.sh). Nothing here talks to the
 renderer's own sockets.
 """
-import json, os, re, shutil, socket, statistics, subprocess, sys, time
+import atexit, json, os, re, shutil, socket, statistics, subprocess, sys, time
 
 LIB = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(LIB))  # kit/
 RESULTS = os.path.join(ROOT, "tests", "results")
-# A Unix socket's path is limited to 107 bytes (sun_path), and the checks put their apps' sockets
+# A Unix socket's path is limited to 107 bytes, 103 on macOS (sun_path); the checks put their apps' sockets
 # in RUN (an inspect socket, the renderer's beside it with ".renderer" added, a canvas's control
 # socket), up to about 40 bytes below it. A workspace on a long path (a git worktree's) leaves too
 # little: binding then failed far from the cause. So RUN is tests/run when that leaves the room, and
 # otherwise a short folder of this workspace's own under the temporary directory (printed once).
-SOCKET_PATH_MAX = 107
+SOCKET_PATH_MAX = 103 if sys.platform == "darwin" else 107
 _RUN_ROOM = 48
 RUN = os.path.join(ROOT, "tests", "run")
 if len(RUN) + _RUN_ROOM > SOCKET_PATH_MAX:
@@ -34,6 +34,14 @@ def socket_path(path):
     """`path`, if a Unix socket can be bound there; otherwise a clear error, not one from bind()."""
     if len(path) > SOCKET_PATH_MAX:
         raise SystemExit(f"socket path is {len(path)} bytes, over the {SOCKET_PATH_MAX} a Unix socket allows: {path}")
+    return path
+
+
+def inspect_path(path):
+    """`path` for KIT_INSPECT, if the renderer's own socket beside it can be reached too. The
+    renderer binds a longer one through an alias and says nothing, and every request then waits
+    for it (hosted macOS run 51274582400)."""
+    socket_path(path + ".renderer")
     return path
 os.makedirs(RESULTS, exist_ok=True)
 NODE = os.environ.get("KIT_NODE") or shutil.which("node") or "node"
@@ -151,9 +159,8 @@ class App:
     def __init__(self, tab="basics", size="1000x760", n=0, painter="cpu", bundle=BUNDLE, dev=False,
                  single=False, env=None, db=None, cwd=None, args=(), pass_fds=()):
         check_seat()
-        self.insp_path = os.path.join(RUN, f"inspect-{n}.sock")
+        self.insp_path = inspect_path(os.path.join(RUN, f"inspect-{n}.sock"))
         self.prob = socket_path(os.path.join(RUN, f"probe-{n}.sock"))
-        socket_path(self.insp_path + ".renderer")
         for p in (self.insp_path, self.prob, self.insp_path + ".renderer"):
             if os.path.exists(p):
                 os.remove(p)
@@ -421,9 +428,43 @@ def centre(app, id):
     return o["x"] + b[0] + b[2] / 2, o["y"] + b[1] + b[3] / 2
 
 
+_unsent = []
+
+
+def send_input(text):
+    """Lines of test input to the session's virtual pointer and keyboard (vinput, through its
+    FIFO), as the scripts send them: one open of the FIFO a send. The one place a script writes
+    there (T596). A send that fails (the tool gone) prints a FAIL line and the script goes on, so
+    the checks after it still say what they see; the script then ends with a failing status
+    whatever it would have returned (`_unsent_exit`). True if sent.
+    The FIFO is opened without waiting for a reader: with the tool gone, the open fails at once
+    (ENXIO) instead of waiting forever; the write itself waits as usual."""
+    try:
+        fd = os.open(os.path.join(SESSION, "vinput"), os.O_WRONLY | os.O_NONBLOCK)
+        os.set_blocking(fd, True)
+        with open(fd, "w") as f:
+            f.write(text)
+        return True
+    except OSError as e:
+        first = text.strip().splitlines()[0][:80] if text.strip() else ""
+        print(f"FAIL session.input: a line of test input not sent ({first!r}): {e!r}", flush=True)
+        _unsent.append(text)
+        return False
+
+
+@atexit.register
+def _unsent_exit():
+    """At the script's end, after a send that failed: its status fails, whatever the script
+    returned (a stage is judged by its status). Registered as kitapp is imported, so that it runs
+    after the exit hooks registered later."""
+    if _unsent:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(1)
+
+
 def pointer(*cmd):
-    with open(os.path.join(SESSION, "vinput"), "w") as f:
-        f.write(" ".join(str(c) for c in cmd) + "\n")
+    send_input(" ".join(str(c) for c in cmd) + "\n")
     time.sleep(0.03)
 
 

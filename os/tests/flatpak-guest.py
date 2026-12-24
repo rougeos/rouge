@@ -22,6 +22,7 @@ import json
 import os
 import pwd
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -301,6 +302,7 @@ def install(user):
 
 
 KIND = "application/x-rouge-test"
+PROGRAM_KIND = "application/x-executable"
 
 
 def kinds(user):
@@ -308,12 +310,18 @@ def kinds(user):
     declares (flatpak-repo.sh) is found for it. Flatpak's trigger ran
     update-desktop-database over the user's exported entries at the install;
     GIO reads that cache through XDG_DATA_DIRS, where Flatpak's generator
-    put the exports (F1)."""
+    put the exports (F1). The entry declares programs too (task T576): the
+    image's list of defaults gives them to the refusing entry, so `gio open`
+    of a program runs that and not the app. Whichever ran writes one line."""
     apps = f"/home/{user}/config/flatpak/exports/share/applications"
     rc, exported = sh(f"ls -l {apps}")
     rc, cache = sh(f"cat {apps}/mimeinfo.cache")
     return {"exported": exported, "cache": cache,
             "gio": as_user(user, f"LC_ALL=C gio mime {KIND}"),
+            "gio_program": as_user(user, f"LC_ALL=C gio mime {PROGRAM_KIND}"),
+            "open_program": as_user(user, "d=$(mktemp -d) && cp /usr/bin/true $d/prog && gio open $d/prog > $d/out 2>&1; "
+                                          "echo rc=$?; i=0; while [ ! -s $d/out ] && [ $i -lt 40 ]; do sleep 0.25; "
+                                          "i=$((i+1)); done; cat $d/out; rm -r $d"),
             "data_dirs": as_user(user, "echo \"$XDG_DATA_DIRS\"")}
 
 
@@ -334,15 +342,21 @@ set -u
 echo "HOME=$HOME"
 echo "XDG_DATA_HOME=$XDG_DATA_HOME"
 echo "XDG_CONFIG_HOME=$XDG_CONFIG_HOME"
+echo "XDG_CACHE_HOME=$XDG_CACHE_HOME"
+echo "XDG_STATE_HOME=$XDG_STATE_HOME"
+echo "TMPDIR=${TMPDIR:-unset}"
 for v in GNUPGHOME HISTFILE PYTHON_HISTORY SQLITE_HISTORY; do echo "passed_$v=${!v:-unset}"; done
+# Recorded: whether the app is told where Documents and Downloads are (T493).
+[ -e "$XDG_CONFIG_HOME/user-dirs.dirs" ] && echo "user_dirs=yes" || echo "user_dirs=no"
 echo from-the-app > "$XDG_DATA_HOME/proof" && echo "wrote_data=yes" || echo "wrote_data=no"
 echo from-the-app > "$HOME/user/fg-from-app" && echo "wrote_user=yes" || echo "wrote_user=no"
-for p in "$HOME/config" "$HOME/config/xdg" "$HOME/apps/APP/app.toml" "$HOME/apps/fg-other-app" "$HOME/.var" "$HOME/user" "$HOME/apps/APP/data"; do
+for p in "$HOME/config" "$HOME/config/xdg" "$HOME/apps/APP/app.toml" "$HOME/apps/fg-other-app" "$HOME/.var" "$HOME/user" "$HOME/apps/APP/data" "$HOME/apps/APP/.ld.so"; do
   [ -e "$p" ] && echo "visible=$p" || echo "hidden=$p"
 done
 shopt -s globstar dotglob nullglob
 for f in "$HOME"/config/**; do [ -f "$f" ] && echo "config_file=$f"; done
 for f in "$HOME"/apps/*; do echo "apps_entry=$f"; done
+for f in "$HOME"/apps/APP/*; do echo "app_entry=${f##*/}"; done
 for f in "$HOME"/*; do echo "home_entry=$f"; done
 '''
 
@@ -378,7 +392,9 @@ fi
 
 # One request to the Flatpak portal to start a sub-sandbox, of the kind
 # given as $1 (plain, clear-env, or --sandbox with a folder exposed); the
-# sub-sandbox writes what it sees into the app's data folder. Made with
+# sub-sandbox writes what it sees into the app's data folder, and whether
+# Flatpak says it is a --sandbox one. The portal's flags: 1 a clear
+# environment, 4 a sandbox (2 is the app's latest version). Made with
 # busctl (sd-bus), not `gdbus call`: GLib's gdbus tool rebuilds each
 # argument from its children after dropping it, and since GLib keeps values
 # of up to 32 or 64 bytes inline, without a reference from their children,
@@ -390,11 +406,12 @@ SPAWN = r"""
 set -u
 app_dir=${XDG_DATA_HOME%/*}
 ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
-W='echo "XDG_DATA_HOME=${XDG_DATA_HOME:-unset}" > '
+# Flatpak writes sandbox=true in /.flatpak-info for a --sandbox start alone.
+W='s=no; while read -r l; do [ "$l" != "sandbox=true" ] || s=yes; done < /.flatpak-info; echo "XDG_DATA_HOME=${XDG_DATA_HOME:-unset} TMPDIR=${TMPDIR:-unset} sandbox=$s" > '
 case "$1" in
   plain) f='$XDG_DATA_HOME/fg-spawn-plain'; flags=0; opts=(0) ;;
   clear) f="$app_dir/data/fg-spawn-clear"; flags=1; opts=(0) ;;
-  sandbox) f="$app_dir/sandbox/sub/fg-spawn-sandbox"; flags=2; opts=(1 sandbox-expose as 1 sub) ;;
+  sandbox) f="$app_dir/sandbox/sub/fg-spawn-sandbox"; flags=4; opts=(1 sandbox-expose as 1 sub) ;;
 esac
 busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
   'ayaaya{uh}a{ss}ua{sv}' $(ay /) 3 $(ay bash) $(ay -c) $(ay "$W\"$f\"") 0 0 "$flags" "${opts[@]}"
@@ -427,9 +444,9 @@ def greedy(user):
     os.chmod(f"{WORK}/greedy.sh", 0o644)
     res["permissions"] = as_user(user, f"flatpak info --show-permissions {GREEDY}")
     # The folder the third sub-sandbox is given (the runtime has no mkdir).
-    as_user(user, f"mkdir -p {home}/apps/{GREEDY}/data/sandbox/sub")
+    as_user(user, f"mkdir -p {home}/apps/{GREEDY}/sandbox/sub")
     res["run"] = as_user(user, f"flatpak run --command=bash {GREEDY} -c \"$(cat {WORK}/greedy.sh)\"", timeout=300)
-    data = f"{home}/apps/{GREEDY}/data"
+    data = f"{home}/apps/{GREEDY}"
     with open(f"{WORK}/spawn.sh", "w") as f:
         f.write(SPAWN)
     os.chmod(f"{WORK}/spawn.sh", 0o644)
@@ -615,7 +632,13 @@ r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesk
 r=${r//$'\n'/ }; echo "own_wild=${r:0:200}"
 r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
   --method org.freedesktop.DBus.RequestName org.mpris.MediaPlayer2.CeilTest 4 2>&1)
-r=${r//$'\n'/ }; echo "own_other_mpris=${r:0:200}"
+r=${r//$'\n'/ }; echo "own_declared_mpris=${r:0:200}"
+r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+  --method org.freedesktop.DBus.RequestName org.mpris.MediaPlayer2.ceilmany.instance7 4 2>&1)
+r=${r//$'\n'/ }; echo "own_declared_many_mpris=${r:0:200}"
+r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+  --method org.freedesktop.DBus.RequestName org.mpris.MediaPlayer2.CeilOther 4 2>&1)
+r=${r//$'\n'/ }; echo "own_undeclared_mpris=${r:0:200}"
 r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
   --method org.freedesktop.DBus.RequestName "org.mpris.MediaPlayer2.$FLATPAK_ID" 4 2>&1)
 r=${r//$'\n'/ }; echo "own_own_mpris=${r:0:200}"
@@ -663,10 +686,14 @@ def ceiling(user):
             "org.freedesktop.portal.CeilOwn org.rouge.Test.Platform2")
     res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {apps}", timeout=600)
     # Under the TEST image's own list: an app keeps its own MPRIS name and
-    # does not get another player's.
+    # gets the player names its package declares, no other (D408); asking
+    # for every player's name at once gives it none more.
     rc, out = as_user(user, f"flatpak run --command=bash org.rouge.Test.Ceil.Wild -c \"$(cat {WORK}/ceil.sh)\" ceil image 2>&1",
                       timeout=180)
     res["image_list"] = {"out": out[-2500:]}
+    rc, out = as_user(user, "flatpak run --own-name='org.mpris.MediaPlayer2.*' --command=bash org.rouge.Test.Ceil.None "
+                            f"-c \"$(cat {WORK}/ceil.sh)\" ceil every 2>&1", timeout=180)
+    res["image_every_player"] = {"out": out[-2500:]}
     with open(f"{share}/ceiling", "w") as f:
         f.write(CEIL_STRICT)
     os.chmod(f"{share}/ceiling", 0o644)
@@ -719,7 +746,7 @@ def ceiling(user):
     res["upd_update"] = as_user(user, "flatpak update --user -y --noninteractive org.rouge.Test.Ceil.Upd", timeout=300)
     probe("update_adds_name", "flatpak run --command=bash org.rouge.Test.Ceil.Upd")
     # A sub-sandbox asked of the Flatpak portal from a --sandbox start.
-    gd = f"{home}/apps/{GREEDY}/data/data"
+    gd = f"{home}/apps/{GREEDY}/data"
     as_user(user, f"mkdir -p {gd} && cp {WORK}/ceil.sh {gd}/ceil.sh")
     with open(f"{WORK}/ceil-spawn.sh", "w") as f:
         f.write(CEIL_SPAWN.replace("PROBE", f"{gd}/ceil.sh"))
@@ -833,6 +860,35 @@ def ceiling(user):
     r2["request_close_session_path"] = {"out": k.get("request_close_session_path", ""),
                                         "before": not any(x in k.get("request_close_session_path", "") for x in refused)}
 
+    # The folders other apps keep under xdg-run/app are given to no app: a
+    # line that names one, or a path that leads there, is refused in the
+    # ceiling and in a grant file; and OPEN-ANY does not give them.
+    never = ("xdg-run/app", "xdg-run/app/org.rouge.Test", "xdg-run//app/./org.rouge.Test:ro", "xdg-run", f"/run/user/{uid}/app",
+             "/run/user", "/run", "/var/run/user")
+    r2["never_dirs"] = {"before": [], "out": []}
+    for value in never:
+        ceil_file(CEIL_STRICT + f"filesystem {value}\n")
+        out = start(none)
+        ceil_file(CEIL_STRICT)
+        with open(f"{CEIL_GRANTS}/{none}", "w") as f:
+            f.write(f"rouge-flatpak-grant 1\nfilesystem {value}\n")
+        os.chmod(f"{CEIL_GRANTS}/{none}", 0o644)
+        out2 = start(none)
+        sh(f"rm -f {CEIL_GRANTS}/{none}")
+        r2["never_dirs"]["out"] += [out[:200], out2[:200]]
+        r2["never_dirs"]["before"] += [f"{value} ({where})" for where, o in (("ceiling", out), ("grant", out2))
+                                       if "Nothing is granted" not in o or "started" not in o]
+    r2["never_dirs"]["before"] = r2["never_dirs"]["before"] or False
+    ceil_file(CEIL_STRICT + "filesystem OPEN-ANY\n")
+    as_user(user, f"mkdir -p /run/user/{uid}/app/org.rouge.FgOther /run/user/{uid}/fg-plain && "
+                  f"echo x | tee /run/user/{uid}/app/org.rouge.FgOther/x > /run/user/{uid}/fg-plain/x")
+    out = start(none, "--filesystem=xdg-run/app/org.rouge.FgOther --filesystem=xdg-run/app --filesystem=xdg-run/fg-plain "
+                      f"--filesystem=/run/user/{uid}/app/org.rouge.FgOther",
+                "[ -e $XDG_RUNTIME_DIR/app/org.rouge.FgOther/x ] && echo other=seen; [ -e $XDG_RUNTIME_DIR/fg-plain/x ] && echo plain=seen; echo started")
+    r2["never_open_any"] = {"out": out[-400:], "before": "other=seen" in out or "plain=seen" not in out or "started" not in out}
+    as_user(user, f"rm -r /run/user/{uid}/app/org.rouge.FgOther /run/user/{uid}/fg-plain")
+    ceil_file(CEIL_STRICT)
+
     # Back as it was: the image's own ceiling, no grants.
     if res["grants_dir_before"]:
         sh(f"rm -f {CEIL_GRANTS}/* && chown root:root {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
@@ -846,20 +902,575 @@ def ceiling(user):
     return res
 
 
+# --- F13: what an app would get, before it is installed (patch 0006; T782) -----
+
+LOOK_APPS = ([GREEDY] + [f"org.rouge.Test.Ceil.{k}" for k in ("None", "Wild", "Cond", "Every", "GetsAll", "GetsPart", "GetsNone", "GetsEvery")]
+             + ["org.freedesktop.portal.CeilOwn", "org.rouge.Test.Ask.PipeWire"])
+
+
+def would_get(user):
+    """flatpak remote-info for apps that are not installed, then flatpak info
+    for the same apps installed: under the TEST image's own ceiling, the
+    strict one, the strict one with a grant and with the person's override.
+    Then the questions that have no answer."""
+    home, share = f"/home/{user}", f"{WORK}/look-share"
+    every = "org.rouge.Test.Ceil.Every"
+    had = os.path.exists(CEIL_GRANTS)
+    res = {"answers": {}}
+    sh(f"rm -rf {share} && mkdir -p {share} && cp -a {CEIL_SHARE}/. {share}/")
+    with open(f"{share}/ceiling", "w") as f:
+        f.write(CEIL_STRICT)
+    os.chmod(f"{share}/ceiling", 0o644)
+
+    def ask_all(when, command):
+        # The permissions, what is refused, and how each ended.
+        script = "; ".join(f"echo @{a} {o}; {command} --show-{o} {a} 2>&1; echo @rc=$?"
+                           for a in LOOK_APPS for o in ("permissions", "refused"))
+        out = as_user(user, script)[1]
+        for part in re.split(r"^@(?!rc=)", out, flags=re.M)[1:]:
+            name, _, text = part.partition("\n")
+            app, option = name.split()
+            res["answers"].setdefault(state, {}).setdefault(app, {})[f"{when}_{option}"] = text
+
+    def files():
+        # Everything of the account but its cache, where Flatpak keeps the
+        # source's summary.
+        return sh(f"find {home} -path {home}/cache -prune -o -type f -printf '%p %s %T@\\n' | sort")[1]
+
+    res["installed_before"] = as_user(user, "flatpak list --user --app --columns=application")[1].split()
+    for when, command in (("before", "flatpak remote-info --user rouge-test"), ("after", "flatpak info --user")):
+        if when == "after":
+            res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {' '.join(LOOK_APPS)}", timeout=600)
+        else:
+            state = "asked"
+            script = "; ".join(f"echo @{a} metadata; {command} --show-metadata {a}" for a in LOOK_APPS)
+            for part in re.split(r"^@", as_user(user, script)[1], flags=re.M)[1:]:
+                name, _, text = part.partition("\n")
+                res["answers"].setdefault(state, {})[name.split()[0]] = text
+            seen = files()
+        state = "image"
+        t0 = time.time()
+        ask_all(when, command)
+        res[f"{when}_ms_each"] = round((time.time() - t0) * 1000 / len(LOOK_APPS) / 2)
+        res[f"{when}_mount"] = sh(f"mount --bind {share} {CEIL_SHARE}")[0]
+        state = "strict"
+        ask_all(when, command)
+        if when == "before":
+            res["wrote"] = seen != files()
+        state = "granted"
+        sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
+        for a in (every, GREEDY, "org.rouge.Test.Ceil.GetsPart"):
+            with open(f"{CEIL_GRANTS}/{a}", "w") as f:
+                f.write("rouge-flatpak-grant 1\ndevice all\ntalk org.freedesktop.Notifications\nsocket cups\n")
+            os.chmod(f"{CEIL_GRANTS}/{a}", 0o644)
+        ask_all(when, command)
+        sh(f"rm -f {CEIL_GRANTS}/*")
+        state = "override"
+        as_user(user, f"flatpak override --user --unshare=network --nofilesystem=~/user {every}")
+        ask_all(when, command)
+        as_user(user, f"flatpak override --user --reset {every}")
+        sh(f"umount {CEIL_SHARE}")
+
+    # No answer: an error, and nothing on standard output.
+    as_user(user, "flatpak remote-add --user --no-gpg-verify look-down http://127.0.0.1:9/repo")
+    ask1 = "flatpak remote-info --user --show-permissions"
+    res["errors"] = {}
+    for name, cmd in (("unknown_app", f"{ask1} rouge-test org.rouge.Test.Nobody"),
+                      ("unknown_source", f"{ask1} look-nowhere {every}"),
+                      ("source_down", f"{ask1} look-down {every}"),
+                      ("cached", f"{ask1} --cached rouge-test {every}")):
+        t0 = time.time()
+        rc, out = as_user(user, f"{cmd} 2>{home}/user/fg-look; echo \"rc=$?\"; echo @; cat {home}/user/fg-look")
+        res["errors"][name] = {"out": out[-600:], "seconds": round(time.time() - t0, 1)}
+    # Installed already: the source's newest commit answers.
+    res["installed"] = as_user(user, f"{ask1} rouge-test {every}")
+    as_user(user, f"rm -f {home}/user/fg-look; flatpak remote-delete --user --force look-down; "
+                  f"flatpak uninstall --user -y --noninteractive --delete-data {' '.join(LOOK_APPS)}")
+    if not had:
+        sh(f"rmdir {CEIL_GRANTS} /var/lib/rouge/flatpak 2>/dev/null")
+    sh(f"rm -rf {share}")
+    return res
+
+
+# --- F11: no scope, no start ------------------------------------------------------
+
+# Spawn from inside an app, N at once: $1 the flags, $2 how many. Each copy
+# holds the mark in its command line and waits (20 s, or until it is killed), so that its
+# control group can be read from outside.
+SCOPE_SPAWN = r"""
+set -u
+ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
+root=$(ay /) sh=$(ay bash) c=$(ay -c)
+for ((n = 0; n < $2; n++)); do
+  # Again when the call was not made: many at once find the queue of the
+  # app's own bus proxy full.
+  { for ((try = 0; try < 25; try++)); do
+    out=$(busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
+      'ayaaya{uh}a{ss}ua{sv}' $root 3 $sh $c $(ay ": MARK-$n; read -rt 20 _ <> <(:); :") 0 0 "$1" 0 2>&1) && break
+    case $out in *"Failed to connect"*) read -rt 0.2 _ <> <(:) ;; *) break ;; esac
+  done; echo "$out"; } &
+done
+wait
+"""
+
+
+def marked(mark):
+    """{n: control group} of the copies running inside a sandbox that hold
+    the mark: bash itself, not the flatpak and bwrap that start it."""
+    found = {}
+    host = os.readlink("/proc/1/ns/mnt")
+    for p in glob.glob("/proc/[0-9]*"):
+        try:
+            with open(f"{p}/cmdline", "rb") as f:
+                m = re.search(rb"^[^\0]*bash\0-c\0: " + mark.encode() + rb"-(\d+);", f.read())
+            if m and os.readlink(f"{p}/ns/mnt") != host:
+                with open(f"{p}/cgroup") as f:
+                    found.setdefault(int(m[1]), f.read().strip())
+        except OSError:
+            pass
+    return found
+
+
+def scope(user):
+    """Our Flatpak's patch 0004: an app that gets no scope of its own does
+    not start. The starts that must fail are made as root in a mount
+    namespace of their own, then as the user with the session's
+    environment."""
+    res = {}
+    uid = uid_of(user)
+    env = {k: v for k, v in kv(as_user(user, "env")[1]).items() if re.match(r"^[A-Z_]+$", k) and k not in ("INVOCATION_ID", "JOURNAL_STREAM")}
+    script = "echo started; while read -r l; do echo cgroup=$l; done < /proc/self/cgroup"
+
+    def start(before, *flatpak):
+        """`before` runs as root first, in the new mount namespace."""
+        t0 = time.time()
+        rc, out = sh(["unshare", "-m", "--propagation", "private", "sh", "-c", f"{before} && exec \"$@\"", "sh", *drop(user),
+                      "env", "-i", *[f"{k}={v}" for k, v in env.items()], *flatpak], timeout=180)
+        return {"rc": rc, "out": out[-1200:], "seconds": round(time.time() - t0, 1)}
+
+    app = ("flatpak", "run", "--command=bash", APP, "-c", script)
+    hide = f"mount -t tmpfs none /run/user/{uid}/systemd"
+    res["normal"] = start(":", *app)
+    # The service manager's private socket hidden (T213): nobody to ask.
+    res["hidden"] = start(hide, *app)
+    res["hidden_runtime"] = start(hide, "flatpak", "run", "--command=bash", f"{RUNTIME}//1", "-c", script)
+    # The manager answers and queues the job, and the job fails: no more
+    # control groups may be made below it. Upstream took this for a success.
+    group = f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service"
+    res["job_fails"] = start(f"echo 0 > {group}/cgroup.max.descendants", *app)
+    res["limit_off"] = sh(f"echo max > {group}/cgroup.max.descendants; cat {group}/cgroup.max.descendants")
+    # An id so long that no unit can have the scope's name: the manager
+    # refuses it at every start.
+    long = f"{APP}.Ceil.Long" + "-" * 60
+    res["long_install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {long}")
+    res["long"] = start(":", "flatpak", "run", "--command=bash", long, "-c", script)
+    res["long_removed"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {long}")
+    # What still starts: a runtime by itself, one with a grant, the portal's.
+    res["runtime"] = start(":", "flatpak", "run", "--command=bash", f"{RUNTIME}//1", "-c", script)
+    had = os.path.exists(CEIL_GRANTS)
+    sh(f"mkdir -p {CEIL_GRANTS} /run/fg-granted && echo yes > /run/fg-granted/x && "
+       f"printf 'rouge-flatpak-grant 1\\nfilesystem /run/fg-granted:ro\\n' > {CEIL_GRANTS}/{APP} && chmod 644 {CEIL_GRANTS}/{APP}")
+    res["granted"] = start(":", "flatpak", "run", "--filesystem=/run/fg-granted:ro", "--command=bash", APP, "-c",
+                           "read -r l < /run/fg-granted/x; echo granted=$l; " + script)
+    sh(f"rm -rf {CEIL_GRANTS}/{APP} /run/fg-granted" + ("" if had else f" {CEIL_GRANTS}"))
+    # The portal: flags 1 (clear-env), 4 (sandbox), 12 (sandbox, no
+    # network), then twenty at once.
+    res["portal"] = {}
+    for name, flags, count in (("clear", 1, 1), ("sandbox", 4, 1), ("sandbox_no_network", 12, 1), ("many", 1, 20)):
+        mark = f"fgscope-{name}-{time.time_ns()}"  # no copy of an earlier call is taken for one
+        with open(f"{WORK}/scope-spawn.sh", "w") as f:
+            f.write(SCOPE_SPAWN.replace("MARK", mark))
+        os.chmod(f"{WORK}/scope-spawn.sh", 0o644)
+        calls = as_user(user, f"flatpak run --command=bash {GREEDY} -c \"$(cat {WORK}/scope-spawn.sh)\" spawn {flags} {count}",
+                        timeout=120)
+        seen = {}
+        for _ in range(40):
+            for n, group in marked(mark).items():
+                seen.setdefault(n, group)
+            if len(seen) == count:
+                break
+            time.sleep(0.2)
+        res["portal"][name] = {"asked": count, "seen": len(seen), "groups": sorted(set(seen.values()))[:25],
+                               "outside": [g for g in seen.values() if not re.search(rf"/app-flatpak-{re.escape(GREEDY)}-\d+\.scope$", g)],
+                               "calls": [calls[0], calls[1][-600:]]}
+        as_user(user, f"flatpak kill {GREEDY}")
+    return res
+
+
+# --- F15: the desktop's portal service (T341) ---------------------------------
+
+BACKEND = "org.freedesktop.impl.portal.desktop.rouge"
+# What the app asks, one line an answer: its name, gdbus's status, the time
+# the call took, and the words. gdbus gives up after 60 s, longer than D-Bus's
+# own 25, so a wait shows as one.
+PORTAL_SH = r"""
+export LC_ALL=C
+portal="--dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop"
+call() {
+  n=$1; shift; t=${EPOCHREALTIME/./}; out=$(gdbus call --session --timeout 60 "$@" 2>&1); rc=$?
+  echo "$n rc=$rc ms=$(( (${EPOCHREALTIME/./} - t) / 1000 )) ${out//$'\n'/ }"
+}
+for what in "$@"; do case $what in
+  settings) call settings $portal --method org.freedesktop.portal.Settings.ReadAll "['org.freedesktop.appearance', 'org.gnome.desktop.interface']" ;;
+  file) call file $portal --method org.freedesktop.portal.FileChooser.OpenFile "" "Open" "{}" ;;
+  backend) call backend --dest BACKEND --object-path /org/freedesktop/portal/desktop --method org.freedesktop.impl.portal.Settings.ReadAll "[]" ;;
+  fonts) for f in InterVariable.ttf InterVariable-Italic.ttf FiraCode-VF.ttf; do [ -s /run/host/fonts/rouge/$f ] && echo "font=$f"; done ;;
+  # The font each told name leads to. The runtime has no preferences of its
+  # own: these are the lines a real one has for the system's fonts.
+  names) echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd"><fontconfig><cachedir>/run/host/fonts-cache</cachedir><include>/run/host/font-dirs.xml</include><cachedir>/tmp/fonts</cachedir></fontconfig>' > /tmp/fonts.conf
+    for key in font-name monospace-font-name; do
+      told=$(gdbus call --session --timeout 60 $portal --method org.freedesktop.portal.Settings.ReadOne org.gnome.desktop.interface $key 2>&1)
+      told=${told#*\'}; told=${told%%\'*}; family=${told% *}
+      echo "name=$key|$family|$(FONTCONFIG_FILE=/tmp/fonts.conf fc-match -f '%{file}|%{family[0]}' "${family//-/\\-}" 2>&1)"
+    done ;;
+  watch) gdbus monitor --session $portal | while read -r l; do echo "$EPOCHREALTIME $l"; done ;;
+esac; done
+""".replace("BACKEND", BACKEND)
+
+
+def portal(user):
+    """The settings portal as a sandboxed app sees it, under the TEST image's
+    own ceiling, with the person's file changed and damaged, and the service
+    stopped, killed, frozen and masked. There is no compositor here. What a
+    session gives that this needs is set by hand: the desktop's name, as the
+    leader sets it, and graphical-session.target: the compositor's unit runs a
+    sleep, and the apps that start with a session, which need a compositor,
+    are held back. G3 asks in a real session."""
+    home = f"/home/{user}"
+    folder, unit, front = f"{home}/config/desktop", "rouge-portal.service", "xdg-desktop-portal.service"
+    script = f"{WORK}/portal.sh"
+    with open(script, "w") as f:
+        f.write(PORTAL_SH)
+    os.chmod(script, 0o644)
+
+    def ctl(what):
+        return as_user(user, f"systemctl --user {what}")
+
+    def app(what, flags=""):
+        out = as_user(user, f"flatpak run {flags} --command=bash {APP} -c \"$(cat {script})\" portal {what}", timeout=240)[1]
+        res = {"out": out[-3000:]}
+        for name, rc, ms, words in re.findall(r"^(\w+) rc=(\d+) ms=(\d+) (.*)$", out, re.M):
+            # The first of each name counts; a second question is `<name>_2`.
+            res[name if name not in res else f"{name}_2"] = {"rc": int(rc), "ms": int(ms), "words": words[:1500]}
+        return res
+
+    def put(make):
+        """MAKE writes $n, which then takes the file's place in one step."""
+        return as_user(user, f"cd {folder} && n=.new && rm -f $n && {make} && mv -T $n appearance.json")
+
+    def pid():
+        return ctl(f"show -P MainPID {unit}")[1].strip()
+
+    def json_file(text):
+        return put(f"printf '%s' '{text}' > $n")
+    def front_memory():
+        """The front end's memory now and at its highest since its start, in
+        bytes, and the limit it runs under."""
+        return ctl(f"show -P MemoryCurrent -P MemoryPeak -P MemoryMax -P MemorySwapMax {front}")[1].split()
+    dark = '{"colorScheme":"dark","accentColor":"#0000ff"}'
+    res = {"folder": sh(f"stat -c '%U %a %F' {folder}")[1],
+           "wanted": sh("readlink /usr/lib/systemd/user/graphical-session.target.wants/" + unit)[1]}
+
+    def offers():
+        """The front end's process, and each portal it offers with its version."""
+        out = as_user(user, "busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop")[1]
+        lst, iface = [], None
+        for f in map(str.split, out.splitlines()):
+            if len(f) > 1 and f[1] == "interface":
+                iface = f[0]
+            elif len(f) > 3 and f[0] == ".version":
+                lst.append(f"{iface} {f[3]}")
+        return {"pid": ctl(f"show -P MainPID {front}")[1].strip(), "offers": sorted(lst),
+                "target": ctl("is-active graphical-session.target")[1].strip()}
+    stand_in = "/run/systemd/user/rouge-compositor.service.d"
+    os.makedirs(stand_in, exist_ok=True)
+    with open(f"{stand_in}/90-fg.conf", "w") as f:
+        f.write("[Service]\nType=simple\nExecStart=\nExecStart=/bin/sleep infinity\nExecStopPost=\n"
+                "ExecStopPost=-/usr/bin/systemctl --user stop graphical-session.target\n")
+    held_back = [w for w in os.listdir("/usr/lib/systemd/user/graphical-session.target.wants") if w != unit]
+    ctl(f"mask --runtime {' '.join(held_back)}")
+    ctl("daemon-reload")
+    # Asked before the session is up, and before its leader has told the
+    # manager the desktop's name: an answer, from a front end that then
+    # serves the session as one started in it does.
+    ctl("unset-environment XDG_CURRENT_DESKTOP")
+    ctl(f"stop {front} {unit}")
+    early = res["early"] = {"asked": app("settings"), "before": offers()}
+    res["desktop"] = ctl("set-environment XDG_CURRENT_DESKTOP=Rouge")
+    res["session"] = ctl("start rouge-compositor.service")
+    time.sleep(1)
+    early["asked_up"], early["up"] = app("settings"), offers()
+    ctl(f"restart {front}")
+    early["fresh"] = offers()
+    # And by an app that outlives the compositor, while it is down.
+    ctl("stop rouge-compositor.service")
+    time.sleep(1)
+    early["asked_down"], early["down"] = app("settings"), offers()
+    ctl("start rouge-compositor.service")
+    time.sleep(1)
+    early["asked_again"], early["again"] = app("settings"), offers()
+    res["with_session"] = ctl(f"show -P ActiveState graphical-session.target {unit}")[1].split()
+    ctl(f"stop {front} {unit}")
+    res["first"] = app("settings settings file backend fonts")
+    res["names"] = app("names")
+    res["ceiling_flag"] = app("backend", f"--talk-name={BACKEND}")
+    res["host"] = as_user(user, f"gdbus call --session --dest {BACKEND} --object-path /org/freedesktop/portal/desktop "
+                                "--method org.freedesktop.impl.portal.Settings.ReadAll '[]'")
+    res["put"] = json_file(dark)
+    time.sleep(0.5)
+    res["dark"] = app("settings")
+
+    # A change while the app listens.
+    log = f"{home}/user/fg-portal-watch"
+    watch = subprocess.Popen(drop(user) + ["env", f"XDG_RUNTIME_DIR=/run/user/{uid_of(user)}",
+                                           f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid_of(user)}/bus", "systemd-run", "--user",
+                                           "--wait", "--quiet", "--collect", "--", "sh", "-c",
+                                           f"flatpak run --command=bash {APP} -c \"$(cat {script})\" portal watch > {log} 2>&1"])
+    try:
+        for _ in range(100):
+            if os.path.exists(log) and "is owned by" in open(log).read():
+                break
+            time.sleep(0.1)
+        time.sleep(0.5)
+        # The moment after the new file is in its place, by the same clock.
+        done = as_user(user, f"cd {folder} && printf '%s' '{{\"colorScheme\":\"light\",\"accentColor\":\"#0000ff\"}}' > .new && "
+                             "date +%s.%N && mv -T .new appearance.json")
+        time.sleep(3)
+        text = open(log).read()
+        res["change"] = {"replaced": done[1], "log": text[-1500:]}
+        seen = [(float(t), words) for t, words in re.findall(r"^(\d+\.\d+) (.*SettingChanged.*)$", text, re.M)]
+        res["change"]["signals"] = [[round(t - float(done[1].split()[0]), 3), words] for t, words in seen]
+    finally:
+        as_user(user, f"flatpak kill {APP}")
+        watch.wait(timeout=60)
+
+    # Each damage twice: while the service runs, and at its start.
+    damages = {"broken": "printf '{\"colorScheme\":\"light\"' > $n",
+               "one_megabyte": "{ printf '{\"colorScheme\":\"light\"}'; head -c 1048576 /dev/zero | tr '\\0' ' '; } > $n",
+               "link": f"printf '{{\"colorScheme\":\"light\"}}' > {home}/user/fg-portal-target && ln -s {home}/user/fg-portal-target $n",
+               "pipe": "mkfifo $n"}
+    res["damage"] = {}
+    for name, make in damages.items():
+        json_file(dark)
+        time.sleep(0.5)
+        before = pid()
+        d = {"made": put(make)}
+        time.sleep(0.5)
+        d["running"] = app("settings")
+        d["same_process"] = before == pid() != "0"
+        d["restart"] = ctl(f"restart {unit}")
+        d["started"] = app("settings")
+        res["damage"][name] = d
+    json_file(dark)
+    time.sleep(0.5)
+    before = pid()
+    d = res["damage"]["missing"] = {"made": as_user(user, f"rm {folder}/appearance.json")}
+    time.sleep(0.5)
+    d["running"] = app("settings")
+    d["same_process"] = before == pid() != "0"
+    d["restart"] = ctl(f"restart {unit}")
+    d["started"] = app("settings")
+
+    # The service gone, in each way.
+    json_file(dark)
+    res["front_memory"] = front_memory()
+    # The front end ended: the next question starts another, and is answered
+    # by it and by the service.
+    fronts = [ctl(f"show -P MainPID {front}")[1].strip()]
+    ctl(f"kill -s KILL {front}")
+    res["front_killed"] = app("settings")
+    fronts.append(ctl(f"show -P MainPID {front}")[1].strip())
+    res["front_pids"] = fronts
+    ctl(f"restart {front}")
+    res["stop"] = ctl(f"stop {unit}")
+    res["stopped"] = app("settings")
+    before = pid()
+    res["kill"] = ctl(f"kill -s KILL {unit}")
+    res["killed"] = app("settings")
+    res["killed_pids"] = [before, pid()]
+    # Killed six times within ten seconds, each time once it is up again: the
+    # bus and the unit's own restart both start it, and no limit on starts
+    # may leave it down.
+    asks = (f"gdbus call --session --timeout 5 --dest {BACKEND} --object-path /org/freedesktop/portal/desktop "
+            "--method org.freedesktop.impl.portal.Settings.ReadAll '[]' > /dev/null 2>&1")
+    rc, out = as_user(user, f"t=$(date +%s%N); for i in 1 2 3 4 5 6; do {asks}; systemctl --user show -P MainPID {unit}; "
+                            f"systemctl --user kill -s KILL {unit}; done 2>&1; echo ms=$(( ($(date +%s%N) - t) / 1000000 ))")
+    res["kill_six"] = {"out": out[-600:], "pids": re.findall(r"^(\d+)$", out, re.M), "ms": int((re.findall(r"^ms=(\d+)$", out, re.M) or [-1])[0])}
+    res["killed_six"] = app("settings")
+    ctl(f"reset-failed {unit}")
+    # Recorded only: a process that is there and does not answer.
+    ctl(f"kill -s STOP {unit}")
+    res["frozen"] = app("settings")
+    ctl(f"kill -s CONT {unit}")
+    # The front end's own start, which every app that asks waits for: with
+    # the service, then with it masked.
+    ctl(f"stop {front}")
+    res["front_start"] = app("settings settings")
+    res["mask"] = ctl(f"mask --runtime --now {unit}")
+    res["masked"] = app("settings settings")
+    ctl(f"stop {front}")
+    res["masked_front_start"] = app("settings settings file")
+    res["masked_journal"] = as_user(user, f"systemctl --user status --no-pager -n 15 {front} | cut -c1-240")[1]
+    res["unmask"] = ctl(f"unmask --runtime {unit}")
+    ctl(f"stop {front}")
+    res["back"] = app("settings")
+    res["journal"] = sh(f"journalctl -b --no-pager -o cat _UID={uid_of(user)} USER_UNIT={unit} | tail -40 | cut -c1-300")[1]
+    # An account from before the folder: the next sign-in makes it (folders()
+    # signs out and in; portal_folder() looks).
+    as_user(user, f"rm -rf {folder} {log} {home}/user/fg-portal-target")
+    res["removed"] = not os.path.exists(folder)
+    ctl("unset-environment XDG_CURRENT_DESKTOP")
+    ctl("stop rouge-compositor.service")
+    time.sleep(1)
+    res["after_session"] = ctl(f"show -P ActiveState graphical-session.target {unit} {front}")[1].split()
+    ctl(f"unmask --runtime {' '.join(held_back)}")
+    shutil.rmtree(stand_in)
+    ctl("daemon-reload")
+    return res
+
+
+# --- F12: each app's folders (T756) -------------------------------------------
+
+# What an app does with its folders, one act per start ($1).
+FOLDERS_SH = r"""
+set -u
+app=${XDG_DATA_HOME%/*}
+case "$1" in
+  write)
+    echo kept > "$XDG_CACHE_HOME/fg-kept"; echo gone > "$TMPDIR/fg-gone"; echo gone > "$TMPDIR/.fg-hidden"
+    echo data > "$XDG_DATA_HOME/fg-data"; echo config > "$XDG_CONFIG_HOME/fg-config"; echo state > "$XDG_STATE_HOME/fg-state"
+    [ -e /var/tmp/fg-gone ] && echo var_tmp=same || echo var_tmp=other
+    for d in data cache tmp config .local/state sandbox; do
+      while read -r _ _ _ _ m _; do [ "$m" = "$app/$d" ] && echo "mount=$d"; done < /proc/self/mountinfo
+    done; true ;;
+  read)
+    for f in "$XDG_CACHE_HOME/fg-kept" "$TMPDIR/fg-gone" "$TMPDIR/.fg-hidden" "$XDG_DATA_HOME/fg-data" "$XDG_CONFIG_HOME/fg-config" "$XDG_STATE_HOME/fg-state"; do
+      [ -e "$f" ] && echo "has=${f##*/}" || echo "lacks=${f##*/}"
+    done
+    [ -e "$HOME/SIBLING" ] && echo sibling=seen || echo sibling=hidden ;;
+  persist)
+    echo persisted > "$HOME/.fg-persist/f"; [ -e "$HOME/app.toml" ] && echo record=seen || echo record=hidden ;;
+esac
+"""
+
+
+def folders(user, pw):
+    """The folders of two apps: where their variables lead, what is a mount
+    of its own, what a snapshot holds, a start from a restored snapshot and
+    from plain folders, --persist, a renamed app, and tmp emptied."""
+    home = f"/home/{user}"
+    none = "org.rouge.Test.Ask.None"
+    top = f"{home}/apps/{APP}"
+    res = {}
+
+    def inside(what, app=APP, extra="", sibling=none):
+        with open(f"{WORK}/folders.sh", "w") as f:
+            f.write(FOLDERS_SH.replace("SIBLING", f"apps/{sibling}/data"))
+        os.chmod(f"{WORK}/folders.sh", 0o644)
+        return as_user(user, f"flatpak run {extra} --command=bash {app} -c \"$(cat {WORK}/folders.sh)\" x {what}", timeout=120)
+
+    def state(app=APP):
+        return sh(f"cd {home}/apps/{app} && stat -c '%n %U %a %i %F' . data cache tmp config .local/state sandbox; ls -A")[1]
+
+    res["app_install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {none}", timeout=300)
+    as_user(user, f"rm -rf {top}; mkdir -p {top} && echo id={APP} > {top}/app.toml")
+    res["write"] = inside("write")
+    res["write_other"] = inside("write", none, sibling=APP)
+    res["read"] = inside("read")
+    res["read_other"] = inside("read", none, sibling=APP)
+    res["state"] = state()
+
+    # A snapshot of apps, made as the person. Then the snapshot stands for a
+    # restored apps: cache and tmp are placeholders there (inode 2), which
+    # take no files, and an app's start repairs them.
+    snap = f"{home}/user/fg-snapshot"
+    res["snapshot"] = as_user(user, f"btrfs -q subvolume snapshot {home}/apps {snap} && cd {snap}/{APP} && "
+                                    "find . -type f -not -path './.ld.so/*' | sort; stat -c '%n %i' cache tmp")
+    res["restored_run"] = as_user(user, f"FLATPAK_APP_DATA_DIR='{snap}/{{id}}' flatpak run --command=bash {APP} -c "
+                                        "'echo x > $XDG_CACHE_HOME/x && echo x > $TMPDIR/x && echo wrote=yes'")
+    res["restored_state"] = sh(f"cd {snap}/{APP} && stat -c '%n %U %a %i' cache tmp; cat data/fg-data")[1]
+    as_user(user, f"rm -rf {snap}")
+    res["snapshot_left"] = os.path.exists(snap)
+
+    # Plain folders where the subvolumes should be, one with files in it.
+    as_user(user, f"cd {top} && rm -rf cache tmp && mkdir cache tmp && echo old > cache/old")
+    res["plain_run"] = inside("read")
+    res["plain_state"] = state()
+
+    # --persist keeps its folders in data, and `.` does not show the record.
+    res["persist"] = inside("persist", extra="--persist=.fg-persist")
+    res["persist_dot"] = as_user(user, f"flatpak run --persist=. --command=bash {APP} -c "
+                                       "'[ -e $HOME/app.toml ] && echo record=seen || echo record=hidden; "
+                                       "[ -e $HOME/.fg-persist/f ] && echo persisted=seen'")
+    res["persist_at"] = sh(f"ls -d {top}/data/.fg-persist/f {top}/.fg-persist 2>&1")[1]
+
+    # An app that its maker renamed: its folder moves to the new name.
+    res["renamed"] = renamed(user)
+
+    # tmp is emptied at sign-in and not before; the daily run goes by age.
+    # Its own line with an age of a second stands for the 30 days.
+    inside("write")
+    res["clean_young"] = as_user(user, "systemd-tmpfiles --user --clean 2>&1")
+    res["after_clean"] = inside("read")
+    conf = "/usr/share/user-tmpfiles.d/50-rouge-app-tmp-folders.conf"
+    time.sleep(2)
+    res["clean_old"] = as_user(user, f"sed s/30d/1s/ {conf} | systemd-tmpfiles --user --clean - 2>&1")
+    res["after_clean_old"] = inside("read")
+    res["timer"] = as_user(user, "systemctl --user is-active systemd-tmpfiles-clean.timer")
+    inside("write")
+    res["cycle"] = cycle(user, pw)
+    manager(user)
+    res["after_cycle"] = inside("read")
+    res["after_cycle_state"] = state()
+    as_user(user, f"flatpak uninstall --user -y --noninteractive {none}; rm -rf {home}/apps/{none}")
+    return res
+
+
+def renamed(user):
+    """org.rouge.Test.Old, ended in favour of org.rouge.Test.New."""
+    home = f"/home/{user}"
+    arch = sh("flatpak --default-arch")[1]
+    repo = f"{WORK}/repo-dir/repo"
+    old, new = "org.rouge.Test.Old", "org.rouge.Test.New"
+    gpg = (f"--gpg-sign=$(GNUPGHOME={WORK}/repo-dir/gnupg gpg --batch --with-colons --list-secret-keys | "
+           f"awk -F: '/^fpr:/ {{ print $10; exit }}') --gpg-homedir={WORK}/repo-dir/gnupg")
+    res = {}
+    for name in (old, new):
+        d = f"{WORK}/ren"
+        sh(f"rm -rf {d} && mkdir -p {d}/files {d}/export")
+        with open(f"{d}/metadata", "w") as f:
+            f.write(f"[Application]\nname={name}\nruntime={RUNTIME}/{arch}/1\nsdk={RUNTIME}/{arch}/1\ncommand=bash\n")
+        res[f"export_{name}"] = sh(f"flatpak build-export {gpg} {repo} {d} stable && flatpak build-update-repo {gpg} {repo} && "
+                                   f"chmod -R a+rX {repo}", timeout=300)
+    res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {old}", timeout=300)
+    res["old_run"] = as_user(user, f"flatpak run --command=bash {old} -c 'echo d > $XDG_DATA_HOME/d; echo c > $XDG_CACHE_HOME/c'")
+    ref = f"app/{old}/{arch}/stable"
+    res["end"] = sh(f"flatpak build-commit-from {gpg} --end-of-life-rebase={old}={new} --src-ref={ref} --force --update-appstream "
+                    f"{repo} {ref} && flatpak build-update-repo {gpg} {repo} && chmod -R a+rX {repo}", timeout=300)
+    res["update"] = as_user(user, "flatpak update --user -y --noninteractive", timeout=300)
+    res["new_run"] = as_user(user, f"flatpak run --command=bash {new} -c "
+                                   f"'for f in $XDG_DATA_HOME/d $XDG_CACHE_HOME/c $HOME/apps/{old}/data/d; do echo $(<$f); done; "
+                                   "echo data=$XDG_DATA_HOME'")
+    res["folders"] = sh(f"stat -c '%N %F' {home}/apps/{old} {home}/apps/{new}; stat -c '%n %i' {home}/apps/{new}/cache")[1]
+    as_user(user, f"flatpak uninstall --user -y --noninteractive {new} {old}; rm -rf {home}/apps/{old} {home}/apps/{new}")
+    return res
+
+
 def delete_data(user):
     """flatpak uninstall --delete-data with our layout (review 1, item E):
-    an app's emptied folder goes, a folder that holds the app's record
-    stays, and an entry in apps/ with no data folder is not data."""
+    an app's whole folder goes, its record included (T756), and an entry in
+    apps/ with no data folder is not an app's."""
     home = f"/home/{user}"
     res = {}
     as_user(user, f"rm -rf {home}/apps/fg-other-app/data")
-    # The greedy app's folder holds only its data: all of it goes.
+    # The greedy app's folder, with a record beside its data: all of it goes.
+    as_user(user, f"echo id={GREEDY} > {home}/apps/{GREEDY}/app.toml")
     res["one"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {GREEDY}")
     res["greedy_folder_left"] = os.path.exists(f"{home}/apps/{GREEDY}")
     # Data of an app that is not installed, beside its record; and folders
     # in apps/ with no data folder (fg-other-app, fg-no-data).
-    as_user(user, f"mkdir -p {home}/apps/org.rouge.Gone/data/data {home}/apps/fg-no-data && "
-                  f"echo x > {home}/apps/org.rouge.Gone/data/data/x && echo id=org.rouge.Gone > {home}/apps/org.rouge.Gone/app.toml && "
+    as_user(user, f"mkdir -p {home}/apps/org.rouge.Gone/data {home}/apps/fg-no-data && "
+                  f"echo x > {home}/apps/org.rouge.Gone/data/x && echo id=org.rouge.Gone > {home}/apps/org.rouge.Gone/app.toml && "
                   f"echo keep > {home}/apps/fg-no-data/keep")
     # Entries that are not apps' data (review 2, item 3): a name that is not
     # an app ID, with a data directory or a data file, and an app ID whose
@@ -893,7 +1504,7 @@ def run(user):
     res["env_kept"] = as_user(user, f"flatpak run --env=GNUPGHOME=/app-set --command=bash {APP} -c 'echo GNUPGHOME=$GNUPGHOME'",
                               timeout=300)
     res["root_after"] = sorted(os.listdir(home))
-    rc, res["data_on_host"] = sh(f"stat -c '%U %n' {home}/apps/{APP}/data/data/proof && cat {home}/apps/{APP}/data/data/proof; "
+    rc, res["data_on_host"] = sh(f"stat -c '%U %n' {home}/apps/{APP}/data/proof && cat {home}/apps/{APP}/data/proof; "
                                  f"cat {home}/user/fg-from-app; ls -A {home}/apps/{APP}")
     return res
 
@@ -1099,9 +1710,20 @@ def main():
     step("leaks", lambda: leaks(user, stamp, dirs_before))
     # Before the ceiling, which mounts over /usr/share, where GIO also looks.
     step("kinds", lambda: kinds(user))
-    # After leaks: it writes under /var/lib (the grants) and mounts over /usr/share.
+    # After leaks: both write under /var/lib (the grants), and the ceiling
+    # mounts over /usr/share.
+    step("scope", lambda: scope(user))
+    step("portal", lambda: portal(user))
     step("ceiling", lambda: ceiling(user))
+    # Signs the user out and in again.
+    step("folders", lambda: folders(user, pw))
+    # The person's manager makes the folder as it starts; `start` returns
+    # when it is up.
+    step("portal_folder", lambda: {"manager": sh(f"systemctl start user@{uid_of(user)}.service"),
+                                   "after": sh(f"stat -c '%U %a %F' /home/{user}/config/desktop")[1]})
     step("delete_data", lambda: delete_data(user))
+    # The greedy app is gone by now: it is asked about before its install.
+    step("would_get", lambda: would_get(user))
     step("remove", lambda: remove(user))
     step("repair", lambda: repair(third, third_pw))
     print(json.dumps(OUT))

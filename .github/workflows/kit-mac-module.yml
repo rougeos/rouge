@@ -1,0 +1,140 @@
+# The native module for macOS of main's Rust, made once here and kept three days, so that a worktree
+# whose Rust is main's takes it instead of compiling it on the development Mac (T673;
+# kit/docs/ci.md, "The module main keeps"). What a worktree accepts is in
+# kit/apps/canvas/dev/addon-prebuilt.
+#
+# It runs on main only: on a push that changes what the module is made of, or started by hand
+# (`kit/tests/tools/ci module`, after a landing whose commit says [skip ci]). It has no
+# pull_request trigger and must never get one: its result runs on a person's own machine. It may
+# read the repository and its artifacts, and nothing more. A state whose module is kept already
+# ends in seconds.
+#
+# The renderer build it unpacks is one that an earlier run of this repository's main kept
+# (kit/tests/ci/renderer.sh, find: on main, main's alone). So what runs on the Mac is as trusted
+# as whoever may push to this repository. That is today's trust; it must be looked at again the
+# day someone from outside may push.
+name: kit-mac-module
+
+on:
+  push:
+    branches: [main]
+    # What dev/addon-inputs names in a module's key (CRATES and FILES there; a check compares them).
+    paths:
+      - kit/Cargo.toml
+      - kit/Cargo.lock
+      - kit/rust-toolchain.toml
+      - kit/.cargo/**
+      - .cargo/**
+      - kit/design/theme.css
+      - kit/crates/autocorrect/**
+      - kit/crates/backend-rune/**
+      - kit/crates/core/**
+      - kit/crates/node-host/**
+      - '!kit/crates/**/*.md'
+      - .github/workflows/kit-mac-module.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # To find a module kept already, and the renderer build of an earlier run.
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+# One at a time, the newest state next: a landing that waited while two more came is passed over.
+concurrency:
+  group: kit-mac-module
+  cancel-in-progress: false
+
+jobs:
+  module:
+    name: module (macos arm64)
+    if: ${{ github.ref == 'refs/heads/main' && github.repository == 'rougeos/rouge' }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Is this state's module kept already
+      id: kept
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        name=$(kit/apps/canvas/dev/addon-prebuilt name "$GITHUB_WORKSPACE")
+        echo "name=$name" >> "$GITHUB_OUTPUT"
+        # A question GitHub did not answer (3) is a no: the module is made again.
+        if run=$(kit/apps/canvas/dev/addon-prebuilt exists "$GITHUB_WORKSPACE"); then
+          echo "make=no" >> "$GITHUB_OUTPUT"; echo "$name: kept already, $run" | tee -a "$GITHUB_STEP_SUMMARY"
+        else
+          echo "make=yes" >> "$GITHUB_OUTPUT"; echo "$name: to be made"
+        fi
+    - name: Find the renderer built by an earlier run
+      id: renderer
+      if: steps.kept.outputs.make == 'yes'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        echo "CARGO_HOME_HOST=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
+        echo "CARGO_HOME=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
+        command -v zstd >/dev/null || brew install zstd
+        key=$(kit/tests/ci/renderer.sh key)
+        run=$(kit/tests/ci/renderer.sh find "$key" || true)
+        echo "key=$key" >> "$GITHUB_OUTPUT"; echo "run=$run" >> "$GITHUB_OUTPUT"
+        if [ -n "$run" ]; then echo "renderer artifact $key: from run $run"; else echo "renderer artifact $key: none, a cold build"; fi
+    - name: Download it
+      if: steps.kept.outputs.make == 'yes' && steps.renderer.outputs.run != ''
+      env:
+        GH_TOKEN: ${{ github.token }}
+        KEY: ${{ steps.renderer.outputs.key }}
+        RUN: ${{ steps.renderer.outputs.run }}
+      # About 750 MB. Over eight connections, each given up when it stalls; it ends by itself after 15 minutes.
+      run: os/tools/ci-get-artifact "$KEY" "$RUNNER_TEMP/renderer" --run "$RUN"
+    - name: Unpack it
+      if: steps.kept.outputs.make == 'yes' && steps.renderer.outputs.run != ''
+      run: kit/tests/ci/renderer.sh unpack "$RUNNER_TEMP/renderer"
+    - name: The toolchain of kit/rust-toolchain.toml
+      if: steps.kept.outputs.make == 'yes'
+      working-directory: kit
+      run: |
+        sw_vers; xcodebuild -version | sed -n 1p; echo "SDK $(xcrun --show-sdk-version)"
+        rustup toolchain install || rustup show
+        rustc --version
+    - name: Build it, as apps/canvas/dev/build-mac does on a Mac
+      if: steps.kept.outputs.make == 'yes'
+      run: |
+        t=$(date +%s)
+        env -u KIT_ADDON_FEATURES CARGO_BUILD_JOBS=3 kit/crates/node-host/build-addon.sh
+        echo "MODULE=$PWD/kit/target/addon/kit_node_host.node" >> "$GITHUB_ENV"
+        echo "built in $(( $(date +%s) - t )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+    - name: Stamp it, load it once, and put it together
+      if: steps.kept.outputs.make == 'yes'
+      run: |
+        kit/apps/canvas/dev/addon-inputs stamp "$GITHUB_WORKSPACE" kit/target/release/libkit_node_host.d "$MODULE"
+        otool -l "$MODULE" | grep -A5 LC_BUILD_VERSION
+        codesign --verify --verbose=2 "$MODULE"; codesign -dv "$MODULE" 2>&1 | grep -E 'flags|Signature'
+        node -e 'const m = { exports: {} }; process.dlopen(m, process.argv[1]); const n = Object.keys(m.exports).length;
+          console.log(`loaded in Node ${process.version}: ${n} exports`); if (!n) process.exit(1)' "$MODULE"
+        kit/apps/canvas/dev/addon-prebuilt pack "$GITHUB_WORKSPACE" "$MODULE" "$RUNNER_TEMP/module" | tee -a "$GITHUB_STEP_SUMMARY"
+        ls -la "$RUNNER_TEMP/module"
+    - name: Keep it
+      if: steps.kept.outputs.make == 'yes'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.kept.outputs.name }}
+        path: ${{ runner.temp }}/module
+        if-no-files-found: error
+        retention-days: 3
+    - name: Pack the renderer build for later runs
+      if: steps.kept.outputs.make == 'yes' && steps.renderer.outputs.run == ''
+      run: kit/tests/ci/renderer.sh pack "$RUNNER_TEMP/renderer-out"
+    - name: Keep that too
+      if: steps.kept.outputs.make == 'yes' && steps.renderer.outputs.run == ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.renderer.outputs.key }}
+        path: ${{ runner.temp }}/renderer-out/renderer.tar.zst
+        retention-days: 30
+        compression-level: 0

@@ -229,19 +229,47 @@ dependencies = [
 ]
 
 [[package]]
-name = "kit-system"
+name = "kit-artwork"
 version = "0.0.1"
 dependencies = [
- "futures-lite",
+ "rustix",
  "serde_json",
  "tokio",
  "zbus",
 ]
 
 [[package]]
+name = "kit-system"
+version = "0.0.1"
+dependencies = [
+ "futures-lite",
+ "kit-artwork",
+ "rustix",
+ "serde_json",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
+name = "kit-system-fake-artwork"
+version = "0.0.1"
+dependencies = [
+ "kit-artwork",
+]
+
+[[package]]
+name = "kit-system-fake-helper"
+version = "0.0.1"
+dependencies = [
+ "kit-system",
+ "kit-system-fake-artwork",
+]
+
+[[package]]
 name = "kit-system-fake-player"
 version = "0.0.1"
 dependencies = [
+ "futures-lite",
  "serde_json",
  "tokio",
  "zbus",

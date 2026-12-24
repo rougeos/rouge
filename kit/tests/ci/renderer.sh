@@ -8,7 +8,8 @@
 # runner itself: its artifact's name starts kit-renderer-macos-.
 #
 #   kit/tests/ci/renderer.sh key            # prints the artifact's name
-#   kit/tests/ci/renderer.sh find KEY       # prints the newest run id that has it (main or this branch)
+#   kit/tests/ci/renderer.sh find KEY       # prints the newest run id that has it (main or this branch, of this
+#                                           # repository's own runs)
 #   kit/tests/ci/renderer.sh unpack DIR     # DIR holds renderer.tar.zst
 #   kit/tests/ci/renderer.sh pack DIR       # writes DIR/renderer.tar.zst
 #
@@ -28,7 +29,9 @@ find)
   key=$2
   branch=${GITHUB_REF_NAME:-main}
   gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$key&per_page=50" \
-    --jq "[.artifacts[] | select(.expired == false and (.workflow_run.head_branch == \"main\" or .workflow_run.head_branch == \"$branch\"))]
+    --jq "[.artifacts[] | select(.expired == false
+            and .workflow_run.repository_id != null and .workflow_run.head_repository_id == .workflow_run.repository_id
+            and (.workflow_run.head_branch == \"main\" or .workflow_run.head_branch == \"$branch\"))]
           | sort_by(.created_at) | last | .workflow_run.id // empty"
   ;;
 unpack)
@@ -44,7 +47,8 @@ unpack)
 pack)
   t=$(date +%s)
   mkdir -p "$2"
-  # Our own final outputs are left out: they are rebuilt in every run anyway. GNU tar on Linux,
+  # Our own final outputs are left out, the backend's test program with them (deps/kit_backend_rune-
+  # and a hash; its library's name starts with lib): they are rebuilt in every run anyway. GNU tar on Linux,
   # bsdtar (whose -s renames) on macOS.
   if tar --version 2>/dev/null | grep -q GNU; then
     rename=(--transform 's,^registry,cargo/registry,' --transform 's,^git,cargo/git,')
@@ -53,7 +57,7 @@ pack)
   fi
   tar -c "${rename[@]}" \
       --exclude 'release/examples' --exclude 'release/vinput' --exclude 'release/libkit_node_host.so' \
-      --exclude 'release/libkit_node_host.dylib' \
+      --exclude 'release/libkit_node_host.dylib' --exclude 'release/deps/kit_backend_rune-????????????????' \
       -C "$kit/target" release -C "$cargo_home" registry git \
     | zstd -q -T0 -3 -o "$2/renderer.tar.zst"
   echo "renderer: packed $(du -h "$2/renderer.tar.zst" | cut -f1) in $(( $(date +%s) - t )) s"

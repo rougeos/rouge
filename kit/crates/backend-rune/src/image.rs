@@ -17,10 +17,19 @@
 //! A box that keeps changing size (a window being resized) is decoded for again once it has been
 //! still for [`ki::RESIZE_SETTLE_MS`]: one timer at most is pending for all pictures ([`arm`]).
 //!
+//! The renderer tells an element its box under the element's key (its test id, in its place), and
+//! again only when the box moves. A node that takes the key and the box of one that has left is told
+//! nothing, so the box last told is kept by key ([`BOXES`]): a new element asks for its picture at
+//! once, for that box, and asks again if the layout then gives it another (T672).
+//!
 //! The pictures, their cache and the elements' entries live on the thread that builds the view.
+//!
+//! Pixels decoded elsewhere ([`Source::Pixels`]) take none of this: they are drawn by the frame
+//! that builds the element, from the core's one copy ([`pixels`]). An element's entry then only
+//! says its state and its event.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -28,18 +37,25 @@ use std::time::{Duration, Instant};
 use kit_core::NodeId;
 use kit_core::image::{self as ki, FailKind, Fit, Found, Place, Source, State};
 use kit_core::protocol::{Event, listen};
+use kit_core::style::Style;
 use rune::image::{Image as Picture, ImageCache, ImageLimits};
-use rune::{Align, El, SurfaceFit, Tx, el};
+use rune::{Align, El, Pixels, SurfaceFit, Tx, el};
 
 use crate::HANDLE;
 use crate::view::Host;
+
+/// A box as laid out, in points, and the display's scale.
+type Laid = ([f32; 2], f32);
 
 struct Entry {
     spec: ki::Image,
     key: String,
     listens: u32,
-    /// The box as last laid out, in points, and the display's scale.
-    laid: Option<([f32; 2], f32)>,
+    /// The box as last laid out.
+    laid: Option<Laid>,
+    /// The picture was asked for while the view was built, for the box of the layout before it: a
+    /// box that this layout changes is decoded for at once, not once it has been still.
+    is_early: bool,
     /// When the box last took a size other than the one held.
     moved: Option<Instant>,
     /// The size asked for, in device pixels, and the picture.
@@ -56,6 +72,8 @@ struct Entry {
 
 thread_local! {
     static ENTRIES: RefCell<HashMap<NodeId, Entry>> = RefCell::default();
+    /// The box the renderer last told under each key an image element has.
+    static BOXES: RefCell<HashMap<String, Laid>> = RefCell::default();
     static CACHE: ImageCache = ImageCache::new(Arc::new(wake));
 }
 
@@ -146,8 +164,15 @@ fn renderer_align(p: Place) -> Align {
 /// view's thread.
 fn wake() {
     if let Some(h) = HANDLE.get() {
-        h.update_if(|h: &mut Host, _tx: &mut Tx| settle(h));
+        h.redraw_changed(settle);
     }
+}
+
+/// The renderer's handle on pixels decoded elsewhere, made at their first draw and kept with them in
+/// the core, so that the renderer uploads them once. It shares their memory.
+fn pixels(p: &ki::Pixels) -> Pixels {
+    let made = p.drawn.get_or_init(|| Box::new(Pixels::from_shared(p.size[0], p.size[1], p.rgba.clone())));
+    made.downcast_ref::<Pixels>().cloned().unwrap_or_default()
 }
 
 /// The element of image node `id`. `radius`: its corner radius, which clips a picture drawn at
@@ -155,13 +180,26 @@ fn wake() {
 pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, row: bool, radius: f32) -> El {
     let mut e = if row { rune::row() } else { rune::col() };
     let Some(spec) = spec else { return e };
+    let decoded = if let Source::Pixels(n) = &spec.source { Some(n.pixels.clone().or_else(|| ki::pixels(n.id))) } else { None };
+    // A template row's node has no state to tell and no event: the row's record says whether it has
+    // a picture.
+    if let Some(found) = &decoded
+        && crate::template::is_row(id)
+    {
+        let Some(p) = found else { return e };
+        let [h, v] = [renderer_align(spec.align.horizontal), renderer_align(spec.align.vertical)];
+        return e.pixels_fit(&pixels(p), renderer_fit(spec.fit)).surface_anchor(h, v);
+    }
+    let mut told = false;
     let drawn = ENTRIES.with(|m| {
         let mut m = m.borrow_mut();
+        let is_new = !m.contains_key(&id);
         let entry = m.entry(id).or_insert_with(|| Entry {
             spec: spec.clone(),
             key: key.to_string(),
             listens,
-            laid: None,
+            laid: BOXES.with(|b| b.borrow().get(key).copied()),
+            is_early: false,
             moved: None,
             held: None,
             picture: None,
@@ -172,21 +210,40 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
         });
         entry.listens = listens;
         entry.key = key.to_string();
-        if entry.spec.source != spec.source || entry.spec.fit != spec.fit {
-            // Another picture, or decoded otherwise: asked for again at the next layout.
+        let is_other = is_new || entry.spec.source != spec.source || entry.spec.fit != spec.fit;
+        // Before the request below, which reads it: a box that keeps its size is not laid out
+        // again, so nothing would ask for the new picture later.
+        entry.spec = spec.clone();
+        if is_other {
+            // Another picture, or decoded otherwise.
             entry.held = None;
             entry.picture = None;
             entry.state = State::Loading;
             entry.reported = false;
-            if entry.laid.is_some() {
+            if entry.laid.is_some() && decoded.is_none() {
                 request(entry);
+                entry.is_early = true;
             }
         }
-        entry.spec = spec.clone();
+        if let Some(found) = &decoded {
+            // Known at once; its event goes out after this build (`settle`).
+            if entry.state == State::Loading {
+                entry.state = match found {
+                    Some(p) => State::Shown { width: p.size[0], height: p.size[1] },
+                    None => State::Failed { kind: FailKind::NotFound, detail: "its pixels were released before it was given them".into() },
+                };
+                told = true;
+            }
+            publish(entry);
+            return found.as_ref().map(|p| (pixels(p), Some(p.size.map(|v| v as f32)), entry.laid));
+        }
         publish(entry);
         let pic = entry.picture.as_ref().filter(|p| p.is_ready() && p.error().is_none());
         pic.map(|p| (p.pixels().clone(), p.intrinsic_size(), entry.laid))
     });
+    if told {
+        wake();
+    }
     e = e.on_layout_any(move |r: [f32; 4], tx: &mut Tx| laid_out(id, [r[2], r[3]], tx.scale()));
     let Some((pixels, intrinsic, laid)) = drawn else { return e };
     let [h, v] = [renderer_align(spec.align.horizontal), renderer_align(spec.align.vertical)];
@@ -201,19 +258,54 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
     e.pixels_fit(&pixels, renderer_fit(spec.fit)).surface_anchor(h, v)
 }
 
-/// The box of image node `id` was laid out: decode for it now if nothing is held, or once it has
-/// been still for [`ki::RESIZE_SETTLE_MS`] if it has moved past what is held.
+/// An image element's style. A picture covers what its element paints, so a border goes over the
+/// picture, along its edge, in an element of its own that takes no room and no input.
+pub fn paint(e: El, st: &Style, dark: bool) -> El {
+    if st.bw.is_none() && st.bws.is_none() {
+        return crate::paint::apply(e, st, dark);
+    }
+    let edge = Style {
+        bw: st.bw,
+        bws: st.bws,
+        bc: st.bc.clone(),
+        bstyle: st.bstyle,
+        radius: st.radius,
+        corners: st.corners,
+        curve: st.curve,
+        corner_smoothing: st.corner_smoothing,
+        ..Style::default()
+    };
+    // A ring beside a border draws nothing (`paint::apply_border`); it must not take its place.
+    let under = Style { bw: None, bws: None, ring: None, ..st.clone() };
+    let over = el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).motion(rune::Spring::NONE).inert();
+    crate::paint::apply(e, &under, dark).child(crate::paint::apply_border(over, &edge, dark, false))
+}
+
+/// The box of image node `id` was laid out: decode for it now if nothing is held or what is held was
+/// asked for before this layout, or once it has been still for [`ki::RESIZE_SETTLE_MS`] if it has
+/// moved past what is held.
 fn laid_out(id: NodeId, size: [f32; 2], scale: f32) {
     ENTRIES.with(|m| {
         let mut m = m.borrow_mut();
         let Some(entry) = m.get_mut(&id) else { return };
+        BOXES.with(|b| b.borrow_mut().insert(entry.key.clone(), (size, scale)));
+        let is_early = std::mem::take(&mut entry.is_early);
         if entry.laid == Some((size, scale)) {
             return;
         }
         entry.laid = Some((size, scale));
-        if entry.held.is_none() && entry.picture.is_none() {
+        if matches!(entry.spec.source, Source::Pixels(_)) {
+            // At its own size it is placed from the box, which the next build knows.
+            if entry.spec.fit == Fit::None {
+                REVISION.fetch_add(1, Ordering::Relaxed);
+                wake();
+            }
+            return;
+        }
+        let is_outgrown = entry.spec.fit != Fit::None && ki::target(size, scale, entry.held).is_some();
+        if (entry.held.is_none() && entry.picture.is_none()) || (is_early && is_outgrown) {
             request(entry);
-        } else if entry.spec.fit != Fit::None && ki::target(size, scale, entry.held).is_some() {
+        } else if is_outgrown {
             entry.moved = Some(Instant::now());
             arm(Duration::from_millis(ki::RESIZE_SETTLE_MS + 10));
         }
@@ -233,6 +325,7 @@ fn request(entry: &mut Entry) {
         (Source::Path(p), _) => Some(c.file_resized_with_limits(p, size, scale, fit, limits)),
         (Source::Bytes(n), Fit::None) => ki::bytes(*n).map(|b| c.load_with_limits(b, limits)),
         (Source::Bytes(n), _) => ki::bytes(*n).map(|b| c.load_resized_with_limits(b, size, scale, fit, limits)),
+        (Source::Pixels(_), _) => None,
     });
     entry.held = Some(target);
     entry.moved = None;
@@ -244,6 +337,10 @@ fn request(entry: &mut Entry) {
     }
     match picture {
         Some(p) => {
+            // One that another element shows is ready now, and its cache wakes nobody for it.
+            if p.is_ready() || p.error().is_some() {
+                wake();
+            }
             entry.state = State::Loading;
             entry.picture = Some(p);
         }
@@ -265,60 +362,61 @@ fn publish(entry: &Entry) {
     }
 }
 
+fn is_alive(h: &Host, id: NodeId) -> bool {
+    h.tree().nodes.get(&id).is_some_and(|n| n.kind == kit_core::protocol::Kind::Image)
+}
+
 /// After each view build: forgets the entries of image nodes that are gone, so their pictures'
 /// handles drop at once and the renderer's decoder skips or stops a decode nobody wants (it holds
 /// a picture weakly), instead of finishing it during the next entry's first frames (T252,
-/// canvas.switch).
+/// canvas.switch). What is kept by key goes with the last element that has the key: a new node may
+/// have taken it in this build. Nothing else forgets an entry, or a node about to be built would
+/// not find the box of the one it replaces.
 pub fn prune(h: &Host) {
     ENTRIES.with(|m| {
         let mut m = m.borrow_mut();
-        if m.is_empty() {
-            return;
-        }
-        m.retain(|id, e| {
-            let alive = h.tree.nodes.get(id).is_some_and(|n| n.kind == kit_core::protocol::Kind::Image);
-            if !alive {
-                if trace() {
-                    eprintln!("kit: image gone {} at {:.1}", e.key, crate::now_ms());
-                }
-                published().lock().unwrap().remove(&e.key);
+        let had = m.len();
+        m.retain(|&id, e| {
+            let alive = is_alive(h, id);
+            if !alive && trace() {
+                eprintln!("kit: image gone {} at {:.1}", e.key, crate::now_ms());
             }
             alive
         });
+        if m.len() == had {
+            return;
+        }
+        let keys: HashSet<&str> = m.values().map(|e| e.key.as_str()).collect();
+        published().lock().unwrap().retain(|k, _| keys.contains(k.as_str()));
+        BOXES.with(|b| b.borrow_mut().retain(|k, _| keys.contains(k.as_str())));
     });
 }
 
-/// The view's thread: settles what the renderer has finished (each element's state, its event),
-/// asks again for boxes that have been still long enough, and forgets nodes that are gone.
-/// Whether the view should run again.
-pub fn settle(h: &Host) -> bool {
-    let mut changed = false;
+/// The view's thread: settles what the renderer has finished (each element's state, its event)
+/// and asks again for boxes that have been still long enough. A node that has left is passed over;
+/// [`prune`] forgets it.
+/// The elements to draw again.
+pub fn settle(h: &Host) -> Vec<NodeId> {
+    let mut changed = Vec::new();
     ENTRIES.with(|m| {
         let mut m = m.borrow_mut();
-        m.retain(|id, e| {
-            let alive = h.tree.nodes.get(id).is_some_and(|n| n.kind == kit_core::protocol::Kind::Image);
-            if !alive {
-                published().lock().unwrap().remove(&e.key);
-            }
-            alive
-        });
         for (id, asked, kind) in std::mem::take(&mut *CLASSIFIED.lock().unwrap()) {
-            let Some(e) = m.get_mut(&id).filter(|e| e.asked == asked && e.classifying) else { continue };
+            let Some(e) = m.get_mut(&id).filter(|e| is_alive(h, id) && e.asked == asked && e.classifying) else { continue };
             e.classifying = false;
             let detail = e.picture.as_ref().and_then(|p| p.error()).map(|err| err.to_string()).unwrap_or_default();
             e.state = State::Failed { kind, detail };
             report(id, e);
             publish(e);
-            changed = true;
+            changed.push(id);
         }
         let settle_after = Duration::from_millis(ki::RESIZE_SETTLE_MS);
         let mut next: Option<Duration> = None;
-        for (&id, e) in m.iter_mut() {
+        for (&id, e) in m.iter_mut().filter(|(id, _)| is_alive(h, **id)) {
             if let (Some(at), Some((size, scale))) = (e.moved, e.laid) {
                 if at.elapsed() >= settle_after {
                     if ki::target(size, scale, e.held).is_some() {
                         request(e);
-                        changed = true;
+                        changed.push(id);
                     }
                     e.moved = None;
                 } else {
@@ -340,7 +438,7 @@ pub fn settle(h: &Host) -> bool {
                 e.classifying = true;
                 let bytes = match &e.spec.source {
                     Source::Bytes(n) => ki::bytes(*n),
-                    Source::Path(_) => None,
+                    Source::Path(_) | Source::Pixels(_) => None,
                 };
                 let (source, missing, asked) = (e.spec.source.clone(), p.is_not_found(), e.asked);
                 std::thread::spawn(move || {
@@ -354,13 +452,13 @@ pub fn settle(h: &Host) -> bool {
             e.state = State::Shown { width: w.round() as u32, height: h.round() as u32 };
             report(id, e);
             publish(e);
-            changed = true;
+            changed.push(id);
         }
         if let Some(delay) = next {
             arm(delay);
         }
     });
-    if changed {
+    if !changed.is_empty() {
         REVISION.fetch_add(1, Ordering::Relaxed);
     }
     changed
@@ -387,7 +485,7 @@ fn classify(source: &Source, missing: bool, bytes: Option<&[u8]>) -> FailKind {
             Ok(h) => h,
             Err(found) => return ki::fail_kind(found),
         },
-        (Source::Bytes(_), None) => Vec::new(),
+        (Source::Bytes(_) | Source::Pixels(_), None) => Vec::new(),
     };
     let unbounded = ImageLimits::new().with_max_source_side(u32::MAX).with_max_source_pixels(u64::MAX).with_max_source_alloc(u64::MAX);
     let format = probe_raster_with_format(&head, unbounded)

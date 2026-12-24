@@ -2,13 +2,19 @@
 // each later one, handed to its one process on the session bus. Who may send one and what it may
 // carry is checked in the native module before anything here sees it (kit_core::launch).
 
-import { log } from "./platform.ts";
+import { loadHost, log } from "./platform.ts";
 
-/** What a launch asks: show the app; show these files or folders (absolute paths); or run one
- *  of the actions the app's declaration exports (`kit.actions`), with its text when it takes one. */
+/** What a launch asks: show the app; show these files or folders (absolute paths); follow a link of a
+ *  scheme the app declares (`kit.links`), text that anybody may have written, a web page included; or
+ *  run one of the actions the app's declaration exports (`kit.actions`), with its text when it takes
+ *  one.
+ *
+ *  A path is a string. One that is not UTF-8, which Linux allows, is a `Buffer` of its exact bytes:
+ *  `node:fs` opens it as it is, and never make text of it to open. */
 export type Launch =
   | { readonly kind: "activate" }
-  | { readonly kind: "open"; readonly paths: readonly string[] }
+  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }
+  | { readonly kind: "link"; readonly uri: string }
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 
 /** What an app does with a launch. */
@@ -22,8 +28,11 @@ interface Launches {
   waiting: Launch[];
   /** Held (holdLaunches): they wait, handlers or not, until releaseLaunches. */
   isHeld: boolean;
+  /** The callers of launchEnvironment that wait for their answer, by request number. */
+  asked: Map<number, (token: string | undefined) => void>;
+  lastAsked: number;
 }
-const launches = (): Launches => ((globalThis as any).__kitLaunches ??= { handlers: new Set<LaunchHandler>(), waiting: [], isHeld: false });
+const launches = (): Launches => ((globalThis as any).__kitLaunches ??= { handlers: new Set<LaunchHandler>(), waiting: [], isHeld: false, asked: new Map(), lastAsked: 0 });
 
 /**
  * Calls `handler` with each launch that reaches the app. The launches that came before the first
@@ -50,6 +59,18 @@ export function onLaunch(handler: LaunchHandler): () => void {
 /** The most launches that wait for a first handler: an app that never registers one (one that
  *  only ever shows its window) holds no more than these, the oldest dropped first. */
 const MAX_WAITING = 64;
+
+/** A launch as the backend sends it: a path that is not UTF-8 as its bytes in hexadecimal
+ *  (kit_core::launch::Launch). */
+export type SentLaunch =
+  | Exclude<Launch, { readonly kind: "open" }>
+  | { readonly kind: "open"; readonly paths: readonly (string | { readonly bytes: string })[] };
+
+/** `sent` as the app is given it. */
+export function readLaunch(sent: SentLaunch): Launch {
+  if (sent.kind !== "open") return sent;
+  return { kind: "open", paths: sent.paths.map(path => (typeof path === "string" ? path : Buffer.from(path.bytes, "hex"))) };
+}
 
 /** The backend's `launch`: every handler is called, or it waits for the first. */
 export function runLaunch(launch: Launch): void {
@@ -96,6 +117,39 @@ export function releaseLaunches(): void {
   l.isHeld = false;
   if (l.handlers.size === 0) return;
   for (const launch of l.waiting.splice(0)) for (const h of l.handlers) call(h, launch);
+}
+
+/**
+ * What a program started now needs in its environment for its window to come forward with the
+ * keyboard: pass it on with the program's own (`{ ...own, ...(await launchEnvironment()) }`).
+ *
+ * It stands for the press the app is answering, so call it first thing in the press's handler. It
+ * is good for one window, for a few seconds, and only until the person presses something else;
+ * a program started without it opens all the same. Never put it in a command line or a log.
+ *
+ * For a piece of the shell (`<ShellSurface>`). Empty from an ordinary window for now, and where
+ * the desktop has no such thing (macOS).
+ */
+export function launchEnvironment(): Promise<Readonly<Record<string, string>>> {
+  const l = launches();
+  const req = ++l.lastAsked;
+  return new Promise(resolve => {
+    l.asked.set(req, token => resolve(token === undefined ? {} : { XDG_ACTIVATION_TOKEN: token }));
+    try {
+      loadHost().request(JSON.stringify({ op: "activationToken", req }));
+    } catch (e) {
+      log(`[react] no activation token could be asked for: ${(e as Error)?.message ?? e}`);
+      answerLaunchEnvironment(req, undefined);
+    }
+  });
+}
+
+/** The backend's `activationtoken`: the caller that asked has its answer, once. */
+export function answerLaunchEnvironment(req: number, token: string | undefined): void {
+  const { asked } = launches();
+  const answer = asked.get(req);
+  asked.delete(req);
+  answer?.(token);
 }
 
 function call(handler: LaunchHandler, launch: Launch): void {

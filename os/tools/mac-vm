@@ -12,7 +12,9 @@ screen (task T209; docs in os/docs/mac-vm.md).
     os/tools/mac-vm shot FILE.png               the VM's screen, through QMP
     os/tools/mac-vm stop                        clean shutdown (power off after 90 s)
     os/tools/mac-vm status
-    os/tools/mac-vm test-graphics               integrity.py's G1 and G2 on a copy of the disk
+    os/tools/mac-vm test ID [--memory MB]       an integrity.py test (G1 for G1 and G2; G7 for G7
+                                                to G10) on a copy of the disk
+    os/tools/mac-vm test-graphics               the same as `test G1`
 
 Everything lives in the gitignored build/mac-vm/ of the main checkout: the
 disk (disk.qcow2), the firmware's variable store (efivars.fd) and the software
@@ -117,7 +119,10 @@ def cmd_make(args):
     if not os.path.exists(os.path.join(dl, "rouge-test-aarch64.oci.tar.zst")):
         shutil.rmtree(dl, ignore_errors=True)
         log(f"downloading {artifact} of run {run}")
-        subprocess.run(["gh", "run", "download", run, "-R", "rougeos/rouge", "-n", artifact, "-D", dl], check=True)
+        # gh writes the artifact's zip (several GB) to the temporary folder
+        # before it unpacks it: that folder under the VM's, not the Mac's.
+        subprocess.run(["gh", "run", "download", run, "-R", "rougeos/rouge", "-n", artifact, "-D", dl], check=True,
+                       env=dict(os.environ, TMPDIR=D))
     t1 = time.time()
     log(f"download: {t1 - t0:.0f} s; sealing and installing in OrbStack machine {ORB} (shared lock)")
     heavy = os.path.join(ROOT, "build", "locks", "heavy")
@@ -461,52 +466,106 @@ def cmd_status(args):
         print(f"qmp: {e}")
 
 
-def cmd_test_graphics(args):
-    """integrity.py's graphics tests (G1, G2) against this disk, through a
-    copy-on-write overlay and copies of its TPM state, under HVF; results
-    and pictures in build/mac-vm/test-graphics/."""
+# The integrity tests that run here: those that boot the TEST image's own disk
+# with a screen and need nothing else of the CI job (a second disk, the product
+# images, Secure Boot keys). Each records the ids after it.
+MAC_TESTS = {"G1": "G1 and G2: the test clients and anvil on the screen",
+             "G7": "G7 to G10: the play set, Files, kit-system and a sandboxed caller, in a user's session"}
+
+
+def cmd_test(args):
+    """An integrity.py test against this disk, through a copy-on-write
+    overlay and copies of its TPM state, under HVF; results and pictures in
+    MAC_VM_DIR/test-<id>/."""
+    if not args or args[0] not in MAC_TESTS:
+        die("test ID [--memory MB], ID one of: " + ", ".join(f"{k} ({v})" for k, v in MAC_TESTS.items()))
+    tid = args[0]
+    memory = int(args[args.index("--memory") + 1]) if "--memory" in args else 4096
     if running():
         die("stop the VM first (the test boots its own copy)")
+    if not os.path.isdir(TPM):
+        die(f"no TPM state in {TPM}: start the VM once after `make` (its first start makes the machine area)")
     sys.path.insert(0, os.path.join(CHECKOUT, "os", "tests"))
     sys.path.insert(0, HERE)
+    import tempfile
     import types
     import integrity
     import vmtest
-    out = os.path.join(D, "test-graphics")
+    out = os.path.join(D, f"test-{tid.lower()}" if tid != "G1" else "test-graphics")
     work = os.path.join(out, "work")
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(work)
+    # The tests' own temporary files and QMP sockets under the VM's folder,
+    # not the Mac's temporary folder.
+    tempfile.tempdir = work
     firmware()
     integrity.A = types.SimpleNamespace(out=out, work=work, disk=DISK)
-    integrity.CURRENT = "G1"
+    integrity.CURRENT = tid
 
     def overlay(name, base=None):
         p = os.path.join(work, f"{name}.qcow2")
         subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b", DISK, p], check=True)
         return p
 
-    def vm(disk, tid, secure=True, vars_file=None, extra_args=(), **kw):
-        tpm = os.path.join(work, f"tpm-{tid}")
+    def vm(disk, vid, secure=True, vars_file=None, extra_args=(), **kw):
+        tpm = os.path.join(work, f"tpm-{vid}")
         shutil.copytree(TPM, tpm, ignore=shutil.ignore_patterns("pid", "sock", ".lock", "log"))
         # A fresh variable store: the saved one's boot entries name the PCI
         # slots of `start`'s device order, which differs here.
-        vars_ = os.path.join(work, f"vars-{tid}.fd")
+        vars_ = os.path.join(work, f"vars-{vid}.fd")
         with open(vars_, "wb") as f:
             f.truncate(64 << 20)
         # x86_64's virtio-vga does not exist on aarch64's virt machine.
         a = ["virtio-gpu-pci,xres=1280,yres=800" if x.startswith("virtio-vga") else x for x in extra_args]
         if "-vga" in a:
             del a[a.index("-vga"):a.index("-vga") + 2]
-        return vmtest.VM(disk, os.path.join(out, f"serial-{tid}.log"), arch="aarch64", accel="hvf",
+        kw.setdefault("memory", memory)
+        return vmtest.VM(disk, os.path.join(out, f"serial-{vid}.log"), arch="aarch64", accel="hvf",
                          vars_file=vars_, code=CODE, tpm_dir=tpm, extra_args=a, **kw)
 
     integrity.overlay, integrity.vm = overlay, vm
-    integrity.t_graphics()
-    shutil.rmtree(work, ignore_errors=True)
+    hold = hold_slot()
+    t0 = time.time()
+    try:
+        integrity.TESTS[tid]()
+    finally:
+        release_slot(hold)
+        shutil.rmtree(work, ignore_errors=True)
     for r in integrity.RESULTS:
         print(f"{r['id']}: {r['result']} {r.get('fps', '')}")
-    print(f"results: {out}/results.md")
-    sys.exit(0 if all(r["result"] == "pass" for r in integrity.RESULTS) else 1)
+    print(f"{tid}: {time.time() - t0:.0f} s; results: {out}/results.md")
+    sys.exit(0 if all(r["result"] in ("pass", "recorded") for r in integrity.RESULTS) else 1)
+
+
+def hold_slot():
+    """One of the shared lock's slots (build/locks/heavy), held for as long as
+    the test's VM runs: the VM runs on the Mac, where there is no flock, so a
+    command in the OrbStack machine holds the slot. It reads this program's
+    pipe until that closes, so the slot is given back also when this program
+    is killed. A file removed on the Mac is no signal: the machine can go on
+    seeing it. Returns the process once the slot is held."""
+    heavy = os.path.join(ROOT, "build", "locks", "heavy")
+    if not os.path.exists(heavy):
+        die(f"{heavy} is missing (the shared lock; AGENTS.md)")
+    # Up to 2 hours: past that the lock stops the holder, and the test goes
+    # on without the slot.
+    proc = subprocess.Popen(["orb", "-m", ORB, "env", "HEAVY_LIMIT=7200", heavy, "sh", "-c", "echo slot-held; cat > /dev/null"],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    t = time.time()
+    if not any(line.strip() == "slot-held" for line in proc.stdout):
+        die(f"the lock's holder ended ({proc.wait()}) before it held a slot")
+    log(f"a slot of the shared lock held after {time.time() - t:.0f} s")
+    return proc
+
+
+def release_slot(proc):
+    proc.stdin.close()
+    proc.wait()
+
+
+def cmd_test_graphics(args):
+    """`test G1`, under its earlier name."""
+    cmd_test(["G1"] + list(args))
 
 
 def main():
@@ -517,7 +576,7 @@ def main():
     if cmd == "linux-make":
         return linux_make(*args)
     fn = {"make": cmd_make, "start": cmd_start, "ssh": cmd_ssh, "shot": cmd_shot,
-          "stop": cmd_stop, "status": cmd_status, "test-graphics": cmd_test_graphics}.get(cmd)
+          "stop": cmd_stop, "status": cmd_status, "test": cmd_test, "test-graphics": cmd_test_graphics}.get(cmd)
     if not fn:
         print(__doc__)
         sys.exit(2)

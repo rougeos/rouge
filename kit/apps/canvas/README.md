@@ -113,6 +113,8 @@ The selection and the controls are kept across restarts and reloads. They are st
 
 An entry that throws shows its error and stack in the stage. The other entries and the canvas keep working. A file that fails to load is listed in the sidebar with its error. Fixing either recovers through hot reload.
 
+An error of the canvas itself, which no part of it catches, would take the whole window down. In dev mode the renderer mounts the app again once, and if it throws again shows the error in the window until the next save ([docs/threads.md](../../docs/threads.md), "An error that nothing catches, in dev mode"; T823). The same holds for every app run in dev mode.
+
 Hot reload is the framework's own:
 
 - An edit to a component, an entry file or a shared file is shown in place, and the stage's state is kept (for example, rows added to an entry's fake database stay).
@@ -246,6 +248,7 @@ Tests:
 - `apps/canvas/test/worker.sh` (Linux, the build machine): the canvas keeps answering through a hot update of the stage and switches between entries with fixture databases, and a built app whose worker ends or is stuck says so in its log and is drawn busy (docs/threads.md, "Busy state"). `restart.sh` and `switches.sh` beside it check the kept state and the switch recorder.
 - `apps/canvas/test/display-scale.mjs` (in the picture suite, `packages/components/test/snapshots.sh`): in a snapshot at scale 2 of the "Lab/Display scale" entries, every picture is drawn on whole device pixels at half its pixel size in points, and its region equals the picture byte for byte, light and dark (T289). The pictures are made by `tests/tools/display-scale-pictures.mjs` from the entries' hidden fixtures.
 - `apps/canvas/test/pan.py` (part `canvas-pan` of the components' behaviour suite): on a code example page in a window of 1567 by 935 points, two fingers move the page from over a margin, the live result and a code view, both ways; a long line scrolls inside its code view, and a swipe toward a code view's start while it is at its start moves the page; the whole page can be reached (T159).
+- `apps/canvas/test/zoom.py` (part `canvas-zoom` of the same suite): a page of each kind (a fixed size, sized to its content, filling the stage), zoomed to 200% and 400% with the toolbar's buttons, scrolls until each of its four edges is in the stage; Control with the wheel keeps the point under the pointer; a swipe during or right after a zoom is not undone (T674).
 
 ## On the Mac, natively (pure renderer mode)
 
@@ -306,7 +309,9 @@ kit/apps/canvas/dev/preview-mac --task T232 --close
 - `preview-mac` reads the task's `preview` field (`tools/task preview T232 --branch kit/<name>
   --entry "<title>"`), finds the worktree that has the branch checked out, and runs that
   worktree's `dev/focus-mac`. Its state, for the Tasks app, is in `build/preview/<ID>/status.json`
-  of the main checkout, the native module's build log beside it; the window's log is
+  of the main checkout, the native module's build log beside it. `dev/preview-record` waits for the
+  window's process and writes `closed` there when it ends, however it ended; a record whose process
+  number has since gone to another program is closed too (`test/preview-record.test.mjs`). The window's log is
   `build/kit-mac/preview-<ID>-<worktree>.log`.
 - The window is the canvas in focus mode (`KIT_CANVAS_MODE=focus`, `src/focusCanvas.tsx`): no
   sidebar, no size or background (the entries' own), light or dark, the zoom, a switch between the
@@ -314,9 +319,11 @@ kit/apps/canvas/dev/preview-mac --task T232 --close
   (`preview-<ID>` in the worktree's run and state folders), so it runs beside that worktree's
   canvas and the main checkout's.
 - **The native module.** The build stamps beside each module the files it was built from
-  (`dev/addon-inputs`, from Cargo's dep-info). A preview (`KIT_ADDON_REUSE=1`) uses the worktree's
+  (`dev/addon-inputs`, from Cargo's dep-info, with the crates' features). A preview (`KIT_ADDON_REUSE=1`) uses the worktree's
   own module when those files are unchanged, or clones another checkout's (the main checkout's
-  first) when the worktree has the same files, and builds only when the branch changed Rust,
+  first) when the worktree has the same files, or takes the one main's workflow made
+  (`dev/addon-prebuilt`; kit/docs/ci.md, "The module main keeps"). It builds only when the branch
+  changed Rust, and then says how long that takes and what it waits for (`dev/addon-queue`),
   in a target folder of the worktree's own (`build/kit-mac/target-<worktree>`, cloned from the
   main checkout's on the first build; see docs/design-rounds.md).
 

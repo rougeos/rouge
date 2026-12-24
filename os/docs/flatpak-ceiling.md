@@ -121,6 +121,17 @@ How each is applied:
   folder is written as a literal `~/` path. `xdg-config`, `xdg-data` and
   `xdg-cache` are allowed but follow the environment
   (`XDG_CONFIG_HOME`, ...) of whoever runs `flatpak`.
+- `filesystem`, never given: `xdg-run/app` and every folder under it. Each
+  app has a folder there that only its own copies share, and a copy knows
+  another by it (T661), so no app gets another's. A line that names one is
+  refused in a ceiling and in a grant file ("leads to the folders other
+  apps keep under xdg-run/app"), and so are the paths that lead there:
+  `xdg-run` alone, `/run`, `/run/user` and `/var/run` with all below them.
+  `OPEN-ANY` does not give them either. A single folder or socket of
+  `xdg-run` (`xdg-run/pipewire-0`) and a service's folder
+  (`/run/<folder>`) can be listed as before. `host` and `host-root` still
+  hold everything, under `/run/host/root`: a grant with one of them gives
+  that app the whole machine's files, and these folders with them.
 - `device`: an app that asks for `all` is given `dri` instead when the
   ceiling has `dri` and not `all` (D190: "all devices" becomes the
   graphics card). An explicit no to `dri` (`--nodevice=dri`, the
@@ -145,10 +156,19 @@ How each is applied:
   `portal-service`. Such an app does not own its id unless an `own` line
   of the ceiling or of its grant file covers it; it keeps its own MPRIS
   name. None of the 4,224 apps of Flathub's metadata read for the audit
-  has such an id. No line gives one app another app's MPRIS name: the
-  126 Flathub apps that ask to own an MPRIS name outside their id (an
-  older player name such as `org.mpris.MediaPlayer2.rhythmbox`) lose it
-  and appear to media controls under their id's name only.
+  has such an id.
+- Media players ([D408](../../decisions/D408-player-names-an-app-declares.md)):
+  the line `own org.mpris.MediaPlayer2.*` lets an app own the player
+  names its package declares outside its id, as 126 apps on Flathub do:
+  one name (`org.mpris.MediaPlayer2.spotify`) or a family
+  (`org.mpris.MediaPlayer2.firefox.*`). An app that asks for every
+  player's name at once (`org.mpris.MediaPlayer2.*`; two apps do) gets
+  none by it, whatever the ceiling or a grant file says: owning a name
+  is also the right to call whoever holds it, so it would read and
+  control every player. For the same reason an app that declares
+  another player's name may call that player while it holds the name.
+  Whoever shows a player shows the app behind it, from the name's
+  process, never the name alone.
 - Portals: Flatpak's proxy normally lets every app call and receive
   signals from every `org.freedesktop.portal.*` name. With the patch, a
   `portal-service` line gives that one service (calls, and signals from
@@ -239,6 +259,43 @@ recording shares the PulseAudio socket with playback (PipeWire's rules,
 below), and a grant file is per app, not per person (a machine with
 several people needs one per person and app: open).
 
+## What an app would get, before it is installed
+
+    flatpak remote-info --show-permissions SOURCE ID
+
+prints what `flatpak info --show-permissions ID` prints once the app is
+installed: its metadata, the overrides (the image's, then the person's),
+the ceiling and the app's grant file, through the same function (patch
+`0006`, task T782). It reads the commit's metadata from the source, as
+`remote-info` always does, and local files. Nothing of the app is
+downloaded and nothing is written but Flatpak's own cache.
+
+- **What is refused.** `--show-refused`, on both commands, prints in the
+  same form what the app asks for and does not get, whether an override or
+  the ceiling takes it; no output means that nothing is refused. An entry
+  given in part is listed as it was asked: an app that asks for `all`
+  devices and gets `dri` has `devices=all;` there, and a folder asked for
+  writing and given read-only is listed. Environment variables and
+  persistent folders are no permissions and are not listed.
+- **For an app with no grant**, the answer is what it gets before the
+  person has answered anything. It is not the list of what they will be
+  asked, nor of what they may give then.
+- **When there is no answer** (an unknown app or source, a source that is
+  down, a commit whose metadata was not read, as with `--cached`), the
+  command fails with the reason and prints nothing on standard output. A
+  ceiling that cannot be read gives nothing, as at a start, with the line
+  above on standard error.
+- **An installed app** is answered for the source's newest commit: what its
+  update would get. Flatpak does not know the image's own apps.
+
+A program calls `flatpak_get_permissions_here()` in Flatpak's library,
+with the id from the app's ref and the metadata the library has already
+read (`flatpak_remote_ref_get_metadata`, or
+`flatpak_transaction_operation_get_metadata` at an install). Test F13 of
+`os/tests/accounts.py` compares the two answers for eleven apps, under four
+sets of rules; four of them, with their real answers, are the examples in
+`os/tests/flatpak-would-get/`.
+
 ## What the ceiling does not do
 
 These are other pieces of D184's work, not done by the ceiling:
@@ -277,6 +334,8 @@ And, inside Flatpak, what it leaves as Flatpak has it:
   the ceiling and the app's grants, not to how it was first started);
 - grants are per app for the whole machine until the per-person design
   exists;
+- whether a start gets a scope is not the ceiling's: a patch of its own
+  refuses a start that got none ([service.md](service.md), T686);
 - starts that do not go through `flatpak run` and
   `flatpak_context_load_for_deploy` (`flatpak build`, for one) get no
   ceiling, and so no portal rules on their bus;

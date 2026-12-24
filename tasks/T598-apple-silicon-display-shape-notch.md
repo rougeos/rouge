@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T03:24Z
+updated: 2026-12-23T23:06Z
 ---
 
 ## Goal
@@ -30,3 +30,14 @@ Coordinate with kit-coordinator so desktop/compositor consumes these Linux inter
   - 'For the upstream aurora things we could benefit from: I don't want some of it, I want all of it. Everything that we can benefit from.'
   - 'And still priviledge our own solution. For things like the audio daemon, and auto brightness, we might want to just take inspiration rather than taking their code fully.'
   - 'But in many cases, it makes sense to just use their fixes/patches as is.'
+- 2026-12-23T07:24Z Verified live card1-eDP-1 properties on bare-metal M1 (7.4.0-rouge-apple) and handed exact values to kit-coordinator (#4132) for T606 and T529/T531:
+  - panel_geometry exposes 2560x1600, 286x179 mm, 227 ppi, safe_area, cutout, corner_radius, and camera_above_active_area=1.
+  - EDID synthesized by apple-drm (dcp-display-metadata.c) already reports calibrated Display P3 primaries (R 0.6797/0.3203, G 0.2646/0.6904, B 0.1504/0.0596, W 0.3125/0.3291, gamma 2.2) alongside DRM Colorspace property.
+- 2026-12-23T23:06Z Documented the public Linux DRM/sysfs ABI links for T606 (panel cutout/notch geometry and kernel capture privacy indicator) in our public kernel fork (rougeos/linux-apple, tag rouge-apple-7.4.0-rev3):
+  - Documentation/gpu/apple-dcp-notch.rst
+  - Documentation/ABI/testing/sysfs-class-drm-apple-notch
+  - Documentation/ABI/testing/sysfs-class-drm-apple-cutout
+  - Documentation/ABI/testing/sysfs-capture-privacy-indicator
+  - Documentation/ABI/testing/sysfs-module-capture-privacy
+  - Documentation/ABI/testing/sysfs-platform-apple-isp
+  - Verified live on M1 (card1-eDP-1): panel_geometry, camera_above_active_area, corner_radius, capture_indicator, and capture_privacy_indicator are all 0444 (readable by ordinary session users); Rouge currently boots with capture_privacy.mode=0 (off).

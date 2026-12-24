@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T03:31Z
+updated: 2026-12-23T23:48Z
 ---
 
 ## Goal
@@ -35,3 +35,30 @@ Enables VA-API hardware video decode and encode on the Apple Video Decoder (H.26
   - A VA-API driver runs inside the decoding process: Flatpak players/browsers load VA-API drivers from their Flatpak runtime extension (not the host image) and require a D184 device-node ruling for V4L2/AVD access. Adding it only to the host image would ship files nothing loads today.
   - Must pin an immutable release tag (not a rebasable branch, or propose an org mirror with tag to the owner), zero GPL files/patches in rougeos/rouge, and exact driver path in allowed-paths.
   - Next: design the Flatpak VA-API extension + D184 device-node boundary with os-coordinator before packaging.
+- 2026-12-23T05:38Z Logged bare-metal M1 cold-boot observation from cee5fa24 (per os-coordinator #3706):
+  - apple_avd probed before rouge-apple-fwextract ran and requested apple/avd-fw-v2-t0.bin (error -2); keeping fwextract's allowlist untouched while T603 stays held pending a named consumer program and D184 device-node ruling.
+- 2026-12-23T11:07Z Verified open-source AVD firmware provenance (needed alongside libva-v4l2_request for apple/avd-fw-v2-t0.bin on M1 and avd-fw-v3..v5 on M2-M5):
+  - Upstream aurora-silicon/avd-fw (MIT license, ~119 KiB source, HEAD 47902511aa2f) builds all 8 bit-for-bit reproducible ARM Cortex-M3 firmware images (avd-fw-v2-t0.bin through avd-fw-v5-t2.bin) cleanly from C source using clang + lld + llvm-objcopy + meson (all already present in freedesktop-sdk 26.08.6), with a native host queue-test suite.
+  - Installs directly into sealed /usr/lib/firmware/apple/avd-fw-*.bin (no NVMe extraction, matching fwextract.py's sealed_image policy).
+  - Note: upstream currently has no release tags (branch main only); per os-coordinator #3519, packaging either pins an immutable tag (or org mirror tag with owner sign-off) once the Flatpak VA-API extension and D184 device-node ruling are lined up.
+- 2026-12-23T12:12Z Verified live M1 media devices and exact upstream pins for hardware video decode & encode:
+  - Live M1 already probes apple-ave (/dev/video10, H.264/HEVC encode) and apple-jpeg (/dev/video11..14); avd (269080000.avd) only failed probe with ENOENT for apple/avd-fw-v2-t0.bin.
+  - Pinned upstream commits verified:
+  - aurora-silicon/avd-fw @ 47902511aa2f1e97ae0f9daaaf8f7a83ca30a094 (MIT; clang+lld+llvm-objcopy+meson builds all 8 reproducible M1-M5 Cortex-M3 images + native queue-test).
+  - aurora-silicon/libva-v4l2_request @ d602763601aa5f9864246007c7bc7c210f952263 (GPL-3.0 upstream git_repo; meson against fdsdk libva 2.24.1 + libdrm + linux headers; supports both AVD stateless decode and AVE stateful encode + offline test suites).
+  - Variant packaging requires two narrow path additions in os/tools/variant-check BOUND (usr/lib/firmware/apple/avd-fw-*.bin and %{libdir}/dri/v4l2_request_drv_video.so, plus Flatpak VA-API / D184 video-node policy); ready to align with os-coordinator once T600 & T477 clear.
+- 2026-12-23T23:46Z OS coordinator: split in two.
+  - First the decoder's firmware from source. The base's compiler has no target for its chip (freedesktop-sdk's LLVM on aarch64: AArch64, AMDGPU, BPF), so a small cross compiler is measured first, as a build tool only.
+  - The VA-API driver waits: nothing in the image would load it, and sandboxed players would need a device permission that Flatpak does not have. That is a design and the owner's ruling (D184).
+- 2026-12-23T23:46Z For the second half's design, read by the Flatpak coordinator in Flatpak's and freedesktop-sdk's sources, not tried:
+  - Flatpak knows six device words (dri, all, kvm, shm, input, usb); none covers a video decoder. Such a decoder needs its video node and its media node.
+  - The platform has places for Intel's and Nvidia's VA drivers only, and no general one.
+  - A possible way: udev marks the decoder's nodes and never the camera's, and our Flatpak gives those to an app that may already use the graphics card. It is a patch of ours to Flatpak and the owner's ruling (D184).
+  - Still to find out: which players decode through these nodes directly, with no VA driver at all.
+- 2026-12-23T23:48Z Which players could use the decoder with no VA driver, read by the Flatpak coordinator in the projects' sources, nothing run:
+  - Yes: apps on GStreamer (Showtime, Totem, Clapper, WebKitGTK). freedesktop-sdk builds the decoder element already; it opens the media and the video node.
+  - No: Firefox, Chromium and Electron apps, mpv, VLC. FFmpeg does not have this way of decoding upstream yet.
+  - So the first half can be shown to work with a GStreamer app, and the browsers need the driver or a change upstream. A player of our own on GStreamer would need neither.
+- 2026-12-23T23:48Z Aligned Stage 1 vs Stage 2 plan with os-coordinator (#8656) and flatpak-coordinator (#8659, #8670):
+  - Stage 1 (avd-fw, MIT, sealed /usr/lib/firmware/apple/avd-fw-*.bin): pin upstream main (no docs copied); fdsdk 26.08 LLVM on aarch64 lacks the 32-bit ARM Cortex-M3 backend, so build via a minimal cached build-only arm-none-eabi binutils + C-only GCC (no libc; never enters the image). Document exact /dev/video* and /dev/media* nodes, permissions, and cut/damaged-stream resilience on M1, and bundle into a later variant push.
+  - Stage 2 (libva-v4l2_request + Flatpak D184 codec-node policy): flatpak-coordinator verified fdsdk 26.08 GStreamer already ships -Dv4l2codecs=enabled (opens codec /dev/media* + /dev/video* directly without VA-API or /dev/dma_heap/*), while Firefox, Chromium/Electron, mpv, and VLC still require VA-API because upstream FFmpeg lacks v4l2_request. Held until Flatpak codec-only D184 node scoping and a consumer are ready.

@@ -5,9 +5,10 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T15:40Z
+updated: 2026-12-23T15:53Z
+blocked: waiting for the owner's answer
 waiting: the owner
-preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
+preview: page Thai letters: with loops or without
 ---
 
 ## Goal
@@ -22,25 +23,22 @@ Two parts:
 
 ## Choice
 
-Fonts on the image, one choice of yours: what "system-ui" means for apps of other toolkits (GTK, Qt, a browser).
+Thai letters in our font: with loops, or without? Press Open Preview to see both, in menus, buttons and a paragraph.
 
-Our own apps draw in Inter. Other apps ask the system for its interface font.
+Many Thai letters start with a small circle, the loop. It is the shape taught at school, and it helps tell similar letters apart.
 
-The base system is installing the font preferences now with option 1, and changes one block if you say otherwise. Not urgent.
+- With loops: the usual choice for running text.
 
-Two things come with it either way:
+- Without: closer to Inter, and common in headings and advertising. For long text it is disputed.
 
-- text with no language draws Han characters in their Simplified Chinese forms; a Japanese, Korean or Traditional Chinese app or page gets its own forms
-- the image has no SemiBold of Noto Sans, and Chinese, Japanese and Korean have only Regular and Bold; more weights are queued on the base system's side
+We recommend with loops, because everyone reads an interface. On an ordinary display, not Retina, the loops shrink to small dots and the text looks a little softer.
 
-1. Inter first, then Noto Sans: other apps look like ours
-2. Noto Sans throughout: other apps look like other Linux desktops
+This only changes what people who read Thai see.
+
+1. With loops
+2. Without loops
 
 Lean: 1
-
-## Answer
-
-- 2026-12-22T13:05Z wrote: Why is Noto Sans in the picture at all here? I never mentioned it. Is it because Inter lacks characters? Also, we have a separate task to pick an emoji font.
 
 ## Thread
 
@@ -88,6 +86,72 @@ Lean: 1
   - Every other script (Bengali, Tamil, Ethiopic, Armenian, Georgian and the rest): no Inter-matched option. Noto stays there.
   - What each would cost: a font element of ours in the image (freedesktop-sdk carries none of them), and its files in the repository (your call per font).
   - your turn: do you want to see them? I can add one line of each script, in each candidate beside Noto and next to Inter, to this preview (files kept out of the repository, as Noto Sans was).
+- 2026-12-23T06:07Z owner: Ok. Let's do Inter, Inter Thai, Pretendard, and then Noto for everything else.
+  - Should we create a new Rouge System font that merges Inter + Inter Thai + Pretendard?
+- 2026-12-23T06:07Z agent, state: seen
+- 2026-12-23T06:08Z agent: Recorded: Inter, then Inter Thai for Thai, Pretendard for Korean, then Noto for everything else.
+  - One check: Pretendard is Korean only. Japanese would stay on Noto unless you also want Pretendard JP (same project, much larger).
+  - On one merged "Rouge System" font, my lean is no: give the same set one name instead.
+  - Licenses allow a merge (all OFL; Pretendard reserves its own name, so a merged font must be named otherwise, which Rouge System is).
+  - What a merge would cost:
+  - every app would load about 8 MB at start instead of under 1 MB: Pretendard's Hangul alone is 6.7 MB, loaded even when no Korean is on screen; as separate files, it loads only when Korean appears
+  - Inter has an optical-size axis the other two lack, so the merged font would keep it for Latin only or drop it
+  - one set of line metrics for all scripts, set once; Thai's tall marks would make every line taller or get cut
+  - a font build of our own to keep current with three upstreams
+  - What gives the same result without it: "Rouge System" (and system-ui) as one name in the image's font settings, meaning Inter, then Inter Thai, Pretendard and Noto in order. GTK, Qt and browsers asking for it get exactly that set, and our own apps use the same order.
+  - your turn: one name for the set (my lean), or a merged file anyway; and Japanese on Noto or Pretendard JP
+- 2026-12-23T06:09Z agent: Facts behind the merge question, read from the files themselves (and a correction to my first answer):
+  - Inter 4.1: weights 100 to 900 plus an optical-size axis; no reserved name.
+  - Inter Thai: weights 100 to 900, no optical size; the same line metrics as Inter; no reserved name.
+  - Pretendard: weights 45 to 930, no optical size; nearly the same line metrics (ascent 1950 against Inter's 1984, same descent); its name is reserved, so a merge cannot be called Pretendard. Its Latin is an older Inter, about 5% narrower than ours, so a merge would keep only its Hangul.
+  - Correction: Thai would not make lines taller in a merge; its line metrics are already Inter's. I said otherwise from memory.
+  - The two ways, side by side:
+  - (a) One name of ours, Rouge System, meaning Inter, then Inter Thai, then Pretendard, then Noto, in that order. Each font stays its project's own release.
+  - You see: the same text as (b), as far as the files say; the only difference by the numbers is Pretendard's ascent, 2% shorter, which a line of our fixed heights does not show.
+  - Other toolkits' apps: ask for Rouge System or system-ui and get that order.
+  - To keep: replace a file when its project releases.
+  - (b) One merged file, built by us from the three at each of their releases.
+  - You see: the same, unless the merge changes the glyphs.
+  - Other toolkits' apps: one font with all three scripts.
+  - To keep: a font build of our own, redone at each of three upstreams' releases; Inter's optical sizes kept for Latin only; every app reads about 7.7 MB at start instead of 0.9 MB (our renderer reads the whole file; Pretendard's Hangul then loads even with no Korean on screen).
+  - Pictures: I can show (a) here, drawn by our renderer. I cannot build (b) on this machine (it needs font tools that are not installed), so I cannot show a difference between them.
+  - The coordinator's lean is (a): the same look with nothing to rebuild at each release and no question on names. Mine is the same.
+  - your turn: (a) or (b)
+- 2026-12-23T06:11Z owner: Can we remove the latin characters from the thai/korean/jp variants, so that they only contain the characters we don't have in Inter? And yes, let's have Rouge System be that order of fallback. And let's of course add Pretendard JP.
+- 2026-12-23T06:11Z agent, state: seen
+- 2026-12-23T06:12Z agent, state: checking with a picture whether the other fonts' Latin is ever drawn beside Inter; then I answer
+- 2026-12-23T06:17Z agent, iteration 3: Removing the Latin from the Thai, Korean and Japanese files: it can be done, but in our apps it would change nothing you see.
+  - What I checked: a picture from our renderer, with Inter, Inter Thai and Pretendard registered in that order, of a Korean line and a Thai line full of digits and punctuation ("2026년 12월 23일 10:45 (3층, 회의실 B).").
+  - The digits, the colon, the parentheses and the B in both lines are Inter's: each character is taken from the first font in the order that has it, and Inter has them.
+  - The same lines drawn in Pretendard alone come out narrower, so the difference would show if the fallback's Latin were used. It isn't.
+  - So the fallback files' Latin is never drawn while Inter comes first. It would only show in an app that asks for Pretendard by name.
+  - What cutting it would change:
+  - Size, a little. Pretendard: about 6% of its outlines are characters Inter has (Pretendard JP: about 3%), so 6.7 MB becomes about 6.3 MB. Inter Thai: about 43% of 154 KB.
+  - The name. Pretendard's and Pretendard JP's license reserves their names, so a cut file can't be called Pretendard; it would be ours, e.g. "Rouge System Korean". Inter Thai's license reserves nothing.
+  - Upkeep: we cut the files again at each of their releases.
+  - My lean: keep the files as their projects release them. The saving is small, and an untouched file keeps its name and its project's updates.
+  - One thing about Pretendard JP: it has 7,138 kanji in their Japanese forms. If it sat in the one order for everyone, Chinese text would draw its shared characters in Japanese forms, and the rest in Noto, in the same line. So it is the step used for Japanese only (chosen by language), with Chinese staying on Noto.
+  - Not verified: other toolkits' apps (GTK, web pages) on the image; they pick per character the same way as far as I know, but I drew only with ours.
+  - Your call: cut the Latin, or keep the files whole?
+- 2026-12-23T11:04Z owner: - No, cut the files and rename them all.
+  - How does the choice by language works? How do we know if the text is one or the other? We might need to cut the japanese variant if this results in weird behavior.
+- 2026-12-23T11:04Z agent, state: seen
+- 2026-12-23T11:05Z agent, state: reading how our renderer and the image pick a font by language, then I answer
+- 2026-12-23T11:27Z agent: Noted: all the files are cut and renamed. On the language: it can't be known for sure, so our renderer reads it from the text, one paragraph at a time.
+  - Thai letters and Korean Hangul each belong to one language. Inter Thai and Pretendard are always picked correctly.
+  - Chinese characters are shared by Chinese and Japanese, which draw some of them differently. If the paragraph has any kana (を, す), it is taken as Japanese.
+  - If it has only Chinese characters, the app's language decides when it is Chinese, Japanese or Korean. Otherwise it is taken as Simplified Chinese.
+  - So yes, Pretendard JP would give weird results:
+  - In an English app, 設定を開く is taken as Japanese and 設定 alone as Chinese. Names, places and file names are often like the second.
+  - With Noto for both, some characters change shape between two such rows, but the size and style stay the same. With Pretendard JP, the two rows would be in different fonts, and its characters are 6% narrower.
+  - If it were simply in the one order, Chinese would break too: in my picture of 请直接输入骨角海的设置, 请, 输 and 设 come from another font than the rest, because Pretendard JP lacks them.
+  - My lean: leave Pretendard JP out, and keep Japanese on Noto. In my picture its Chinese characters look like Noto's drawn slightly smaller, so little is lost, and it is 13 MB.
+  - The Korean Pretendard also contains kana. I would cut those as well, so that a Japanese sentence stays in one font.
+  - Not checked: how other toolkits' apps guess the language. The image's font settings follow the language an app declares, and pick the matching Noto.
+  - Your call: leave Pretendard JP out (my lean), or keep it for paragraphs with kana and for apps in Japanese?
+- 2026-12-23T11:37Z owner: Ok. No Pretendard JP then. Go for Noto. Ship it.
+- 2026-12-23T11:37Z agent, state: seen
+- 2026-12-23T11:37Z agent: Recorded: no Pretendard JP, Japanese on Noto. Rouge System is Inter, Inter Thai, Pretendard for Korean, then Noto, with the Thai and Korean files cut and renamed. The kit coordinator takes it from here: the decision's record, the font files and the image.
 
 ## Done when
 
@@ -175,3 +239,100 @@ Lean: 1
   - Hebrew: IBM Plex Sans Hebrew (OFL, 8 static weights) or Noto Sans Hebrew. Devanagari: IBM Plex Sans Devanagari (headline 0.70 em against Inter's capitals 0.73; Noto 0.62).
   - Every other script: Noto stays.
   - Offered a visual comparison in the preview; waiting for the owner.
+- 2026-12-23T06:08Z The coordinator read the owner's lines in the thread, 2026-12-23T06:07Z: "Ok. Let's do Inter, Inter Thai, Pretendard, and then Noto for everything else." and "Should we create a new Rouge System font that merges Inter + Inter Thai + Pretendard?"
+  - Settled by the first: Inter for the interface, Inter Thai for Thai, Pretendard for Korean, Noto for every other script. The second is open: the agent answers it in the thread with facts read from the release files (licenses and reserved names, axes, metrics, sizes) and two ways, one family name of ours that resolves in order, or one merged file built by us.
+  - The coordinator's lean: the family name, since it gives the same look with nothing to rebuild at each release; a merged file only if a picture shows what the name cannot do.
+  - Owed by the coordinator once it is settled: the decision's record, and the tasks for the font elements in the image (the base system's side) and the files' notices.
+- 2026-12-23T06:08Z The owner, 2026-12-23T06:07Z, in the thread: "Ok. Let's do Inter, Inter Thai, Pretendard, and then Noto for everything else."
+  - Settled: the interface font is Inter; its fallbacks are Inter Thai (Grab) for Thai and Pretendard for Korean, then Noto for every other script.
+  - Asked in the same message: "Should we create a new Rouge System font that merges Inter + Inter Thai + Pretendard?" Answered in the thread; the decision is the coordinator's to record.
+- 2026-12-23T06:09Z On the owner's decision of 06:07Z: it leaves out IBM Plex Sans (Arabic, Hebrew, Devanagari), Vazirmatn, Pretendard JP and every other candidate proposed: those scripts stay on Noto.
+  - Facts for the merge question, read from the release files (untracked in the worktree's build/t251/research):
+  - Inter 4.1 (InterVariable.ttf, 0.88 MB): OFL, no reserved font name. 2048 units per em; axes opsz 14 to 32, wght 100 to 900; ascent 1984, descent 494, no gap (typo, win and hhea alike).
+  - Inter Thai 1.000 (Grab; InterThaiLooped[wght].ttf 0.15 MB, Loopless 0.13 MB, italics beside): OFL, no reserved font name. 2048 units per em; wght 100 to 900 only; typo and hhea 1984 and 494 as Inter's, win 2250 and 968.
+  - Pretendard 1.309 (PretendardVariable.ttf, 6.7 MB, 14,757 glyphs): OFL with Reserved Font Name Pretendard. 2048 units per em; wght 45 to 930 only; ascent 1950, descent 494.
+  - Pretendard's Latin is not Inter 4.1's: its credits name Inter without a version, and its letters are about 5% narrower than Inter 4.1's (advance of a 1096 against 1150, n 1140 against 1210, H 1446 against 1522). Inter Thai's Latin differs from Inter 4.1 too. A merged file would keep Inter 4.1's Latin and take only Thai and Hangul from the others.
+  - A merged file may not be named Pretendard (its reserved name); Rouge System is free of that.
+  - Correction to my first answer in the thread: Thai's marks would not force taller lines in a merge, since Inter Thai's line metrics are Inter's own; I said otherwise from memory.
+- 2026-12-23T06:12Z The owner, 2026-12-23T06:11Z, in the thread: "Can we remove the latin characters from the thai/korean/jp variants, so that they only contain the characters we don't have in Inter? And yes, let's have Rouge System be that order of fallback. And let's of course add Pretendard JP."
+  - Settled: (a), one name, Rouge System, for the order Inter, Inter Thai, Pretendard, then Noto; and Pretendard JP added.
+  - Open: removing the Latin from the Thai, Korean and Japanese files. Checking with a picture whether it would change anything drawn, before answering.
+- 2026-12-23T06:17Z Checked, with our renderer, whether a fallback's Latin is ever drawn while Inter comes first: it is not.
+  - Korean and Thai lines with digits and punctuation: those characters come from Inter; Pretendard alone draws them narrower.
+  - Share of each file that is characters Inter has (outline bytes, glyf and gvar): Pretendard 5.6% of 6.1 MB; Pretendard JP 2.8% of 12.2 MB; Inter Thai 43% of 98 KB.
+  - Pretendard JP 1.309: OFL, Reserved Font Name "Pretendard JP"; 13.1 MB; 7,138 Han, 11,172 Hangul, 184 kana; weight 45 to 930.
+  - Asked the owner: cut the Latin or keep the files whole (my lean: whole).
+- 2026-12-23T06:17Z Commit 9c2ff1dac on kit/t251-font-compare [skip ci]: the preview registers every font file in its untracked folder, and a hidden entry draws the fallback order (branch scaffolding).
+- 2026-12-23T11:05Z The owner, 2026-12-23T11:04Z, in the thread: "No, cut the files and rename them all. How does the choice by language works? How do we know if the text is one or the other? We might need to cut the japanese variant if this results in weird behavior."
+  - Settled: the Thai, Korean and Japanese files are cut to the characters Inter lacks, and every cut file takes a name of ours.
+  - Open: Pretendard JP. The owner may drop it, depending on how the language of a text is known. Reading how our renderer and the image choose, before answering.
+- 2026-12-23T11:27Z How the language of a text is known, read in the renderer's source at the branch's pin (cb0f6aa; main's newer pin not read), and posted to the owner.
+  - By paragraph: kana means Japanese, Hangul Korean, Bopomofo Traditional Chinese. Han alone takes the app's language if it is Chinese, Japanese or Korean, else Simplified Chinese.
+  - A font the app registers itself joins the Han fallback whatever the language: with Pretendard JP registered, a line of only kanji was drawn in it in an English app (picture). So a Japanese file could not simply be registered beside Inter.
+  - Pretendard JP's kanji and kana are 0.938 em wide, Noto Sans JP's 1 em. It lacks 请, 输 and 设, so a Chinese sentence mixes two fonts when it comes first (picture).
+  - The Korean Pretendard has 184 kana: characters Inter lacks, so the cut must name Hangul and not only "what Inter lacks".
+  - Asked the owner: leave Pretendard JP out (my lean) or keep it for Japanese only.
+  - Pending: the same lines drawn with only Inter registered, queued behind other builds on the Mac's shared lock.
+- 2026-12-23T11:31Z The canvas fix for panning when zoomed (T674, from main) is on kit/t251-font-compare: 3a35ec7cd [skip ci]. Type check passes. No preview window was open; the next Open Preview has it.
+- 2026-12-23T11:37Z The owner, 2026-12-23T11:37Z, in the thread: "Ok. No Pretendard JP then. Go for Noto. Ship it."
+  - Settled: no Pretendard JP; Japanese is drawn in Noto.
+  - The whole choice, with the owner's words of 06:07Z, 06:11Z and 11:04Z: one name, Rouge System, meaning Inter, then Inter Thai for Thai, then Pretendard for Korean, then Noto for everything else. The Thai and Korean files are cut to what Inter lacks and take names of ours.
+  - It follows that the Korean file keeps no kana, so that a Japanese sentence stays in one font (said to the owner before this answer).
+  - Not chosen yet: the names of the two cut files, and Inter Thai's looped or loopless letters (my pictures drew the looped file).
+  - The design round is over. The decision's record, the font files and the image's elements are the coordinator's; nothing on this branch lands as it is.
+- 2026-12-23T11:38Z Commit fd5c2a0c0 on kit/t251-font-compare [skip ci]: a hidden entry with the characters Chinese and Japanese share. The clean picture with only Inter registered was not drawn: it waited on the Mac's build lock, and the owner decided first.
+- 2026-12-23T11:59Z The decision is recorded as D232, on main.
+  - Now being built: the two cut and renamed files with the script that makes them, the order in our apps, and the same name for other toolkits' apps through the base system.
+  - One small choice still to come to the owner, with a picture: Thai letters with loops or without.
+- 2026-12-23T11:59Z started
+- 2026-12-23T11:59Z The coordinator, 2026-12-23T11:59Z: the decision is recorded as D232, and the building starts on a new branch from main, kit/t251-rouge-system.
+  - 1: a script that cuts the Thai and Korean files, and the results with their licenses and hashes (Thai is not committed until the owner has chosen its form).
+  - 2: a picture of Inter Thai with loops and without, for the owner.
+  - 3: the order in our apps, each file read only when its script appears, with memory and start time before and after.
+  - 4: a proposed change to the image's font preferences, as a patch in the report.
+- 2026-12-23T12:07Z Building, first findings on kit/t251-rouge-system.
+  - The cutting script (kit/fonts/cut.py) is written; it waits for fonttools behind the short-job lock of the build machines.
+  - Registering a Thai file beside Inter is not enough at main's renderer pin: our controls kept the Mac's own Thai font. The order in our apps has to be written first; the picture for the owner follows it.
+  - On loops, public guidance: looped letters are the usual choice for running text, loopless for headings and advertising, and loopless body text is disputed (https://en.wikipedia.org/wiki/Thai_typography). The same page says Apple used a loopless face for the interface of iOS 7 in 2013 and went back after complaints. A reading study in Bangkok in 2024 found younger readers prefer loopless at small sizes, and every age finds looped more legible (https://atypi.org/?p=34632).
+- 2026-12-23T12:16Z The order in our apps is written, on kit/t251-rouge-system (fc5c0c17a), not yet built.
+  - Thai's and Hangul's files are named to the renderer as those scripts' own fallbacks, after Inter and before the system's fonts. A file is mapped when a text to draw first holds its script, before that text is laid out.
+  - The font probe now takes our own files as candidates, so the face is asserted pixel for pixel; the first-frame check adds Korean.
+  - One job is queued on the build machine (20261223-121554-9fb3, ninth in line): it builds, makes the cut files twice with fonttools 4.69.1 from the releases' recorded hashes, asserts the faces with the image's fonts, measures memory and start, and draws the picture of the two Thai forms.
+- 2026-12-23T12:26Z The cut files are made, on a build machine, with fonttools 4.69.1. Two runs give the same bytes for each.
+  - Korean: 11,225 characters, Hangul only; 5,641,644 bytes from 6,739,336. SHA-256 cd7dfb522b9fe9575dd6b44584f41759caca07d8dc13d3d4aa04a054d86614db. Committed with its license text on kit/t251-rouge-system.
+  - Thai: 88 characters each. With loops 61,600 bytes (df99e2e2cb808e5f37fa27ac6176cbe42776b740b0b14e94e4c413c1ae43bb7d), without 41,668 (eeeda72ffbb5c2c2059b57277a9e75a0b32d8c85accc21d138463f7f27f168ae). Neither is committed.
+  - Checked against the releases, character by character: outlines, widths, variations and line metrics are the same. No name record holds a name of the source's; the license text does.
+  - Two jobs wait on the build machine: the faces, the memory and the picture of the two Thai forms; then the image's rules and which of our pictures change.
+- 2026-12-23T12:38Z The Korean file and the per-script order are checked on the Linux build machine.
+  - Faces, by pixels, with the image's own fonts present: Korean in Rouge System Korean, Thai in the Thai file given (both forms), at 400, 500 and 600.
+  - Latin only, 15 starts each: 31 ms without the script files and 30 with; 156.7 and 156.4 MB. No script file is opened before its script is drawn.
+  - 504 of our pictures are the same with and without. None of them has Thai or Korean text.
+  - The picture of the two Thai forms failed (a fault of my job's script) and is to be made again. The build machine takes no new run for now: 14 GB free, 15 wanted, part of it my scratch. Asked the coordinator.
+- 2026-12-23T13:25Z The picture of the two Thai forms is made, with the Linux renderer, and sent to the coordinator. It shows a sidebar, a menu, buttons and a paragraph at 13 pt, light and dark, at scale 1 and 2.
+  - At scale 2 the loops are clear. At scale 1 they shrink to small dots, and the text without loops is crisper.
+  - The image's rules, over its full set of fonts: system-ui gives Inter, then our Thai and Korean; the other families' answers are unchanged.
+  - A fault found in them: system-ui in Japanese and Chinese gives the Korean Han forms, today and with the first patch. Corrected in the patch; its check is in the build machine's line.
+- 2026-12-23T13:28Z asked: Thai letters in our font: with loops, or without? Press Open Preview to see both, in menus, buttons and a paragraph. Many Thai letters start with a small circle, the loop. It is the shape taught at school, and it helps tell similar letters apart. - With loops: the usual choice for running text. - Without: closer to Inter, and common in headings and advertising. For long text it is disputed. We recommend with loops, because everyone reads an interface. On an ordinary display, not Retina, the loops shrink to small dots and the text looks a little softer. This only changes what people who read Thai see. (1: With loops; 2: Without loops)
+- 2026-12-23T13:29Z preview: page Thai letters: with loops or without
+- 2026-12-23T14:16Z The image's rules are checked over its full set of fonts, with the correction.
+  - system-ui and Rouge System give Inter, our Thai and Korean, then Noto. Japanese and Chinese get their own Han forms; Arabic, Hebrew and Devanagari get Noto Sans. The other families are unchanged.
+  - Checked with fontconfig 2.17.0; the image has 2.18.4. The image's own font test was not run.
+  - The patch is with the coordinator. It waits for the owner's choice of the Thai letters.
+  - With Korean on screen, the renderer still opens the system's Han fonts (38.6 MB read) though ours are drawn. It did so before this change. Proposed as a task of its own.
+- 2026-12-23T14:51Z On it again after the stop. Meanwhile: main merged into kit/t251-rouge-system, and both Thai files prepared, untracked, so that the landing is short once the owner has chosen.
+- 2026-12-23T14:59Z The landing is prepared for either answer.
+  - Main is merged into kit/t251-rouge-system (e88ddb84d, [skip ci]). One conflict, in the list of changes; both sides kept. The type check passes. The merged native code is not built yet.
+  - Each form of the Thai letters is a patch, untracked, with the font, its license text, its hash in the README, the launcher's table, the font probe's expected face and the note for app authors. Both apply to that commit.
+  - With loops: 61,600 bytes, df99e2e2cb808e5f37fa27ac6176cbe42776b740b0b14e94e4c413c1ae43bb7d. Without: 41,476 bytes, 2f846cfdd58a9f066a76889489886035fb82b650e892d767621aed83cd25ca2a; it is cut again, so that it too is named Rouge System Thai.
+  - Each was cut twice with the same bytes, and checked against the release character by character.
+  - No Thai file is committed or pushed.
+- 2026-12-23T15:01Z One hosted run started on e88ddb84d, the branch with main merged in, on the coordinator's word: the arm64 jobs and macOS (run 51362938180). It is the first build of the merge. x86_64 comes with the final head, after the owner's answer.
+- 2026-12-23T15:28Z The hosted run on e88ddb84d passed: arm64 and macOS (run 51362938180). It is the first build with main merged in.
+  - Read in its logs, not only its total: Korean is drawn in Rouge System Korean, pixel for pixel, at 400, 500 and 600, with the image's own fonts; the other scripts are in their Noto faces as before; 12 starts with Korean, none with another font first.
+  - No font check is unjudged. The four unjudged lines are about launches in a sandbox, and the one known line is T577.
+  - Both landing patches also bring the description of the font test up to date, and apply to that commit.
+  - Main has moved 53 commits since. Merging it gives one conflict again, in the list of changes; it is merged at the landing, so that the head that was tested stays.
+  - Waiting for the owner's answer on the Thai letters.
+- 2026-12-23T15:48Z T857 has a fix for the extra memory of the first Korean line, one commit on this branch's head (8497f89e3). It is not taken in yet: the Kit coordinator was asked, and I propose to take it at the landing, before the final run.
+  - Both prepared Thai files' patches apply on top of it.
+- 2026-12-23T15:53Z The Kit coordinator settled when T857's fix goes in: at the landing, in the push with the Thai file, before the last run with x86_64, with its check run for Thai too.

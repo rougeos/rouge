@@ -25,7 +25,7 @@ Research date: 2026-12-10. Facts were checked on the web on that date and are ci
 
 [D191](../decisions/D191-core-apps-start-in-the-image-as-flatpaks.md) replaced the earlier installer-only plan for core Flatpaks. Section 4 describes the read-only copy in the image and updates in each account. Whether the store can ship this way depends on the permission trial (T288, Q212).
 
-**Decided (D402, owner, 2026-12-22, answering T245): the form of the shared framework, and where the platform comes from.** Our apps run on the stock Freedesktop Platform, with the framework as one Flatpak extension each of them declares ("Let's go with 1"); the platform is published by us too, from the freedesktop-sdk release the image is built from ("we'll host the platform ourselves too. I don't want a dependency on flathub for the core system."). What we publish is signed with a key that starts as a workflow secret, with a second signature on everything so that keys can be rotated ("We'll start with a secret, but we'll double sign so that we can rotate keys over time and move to a more secure system once the user base grows."). Not decided: where the apps are served from (a signed ostree repository as plain files, or the OCI registry of ours that the owner points to), and how the two signatures are used. No real key exists. The record is [D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md); the measurements are in T245.
+**Decided (D402, owner, 2026-12-22, answering T245): the form of the shared framework, and where the platform comes from.** Our apps run on the stock Freedesktop Platform, with the framework as one Flatpak extension each of them declares ("Let's go with 1"); the platform is published by us too, from the freedesktop-sdk release the image is built from ("we'll host the platform ourselves too. I don't want a dependency on flathub for the core system."). What we publish is signed with a key that starts as a workflow secret, with a second signature on everything so that keys can be rotated ("We'll start with a secret, but we'll double sign so that we can rotate keys over time and move to a more secure system once the user base grows."). Decided on 2026-12-23 ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)): they are served in Flatpak's native format, as plain files on Cloudflare storage, and the keys a machine trusts live in the OS image only, never in an account ("Native format + keys directly in image."). Not decided: where the second private key lives. No real key exists. The record of the form is [D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md); the measurements are in T245.
 
 The design, in one paragraph: each user has one ordinary Flatpak user installation, inside their own encrypted folder at `~/config/flatpak/`. It holds the code of that user's apps and the runtimes they use, shared between that user's apps as Flatpak normally does, and nothing that cannot be downloaded again (D34). `~/apps/<id>/` holds that app's data and our record of the app, nothing else (D32). Nothing is shared between users (D34; Q58 later). A global override generated from the OS image gives every app read-write access to `~/user` and denies the rest of the home folder and the host (D24, D26); per-app negations close the paths it does not cover. The app's private data moves from `~/.var/app/<id>` to `~/apps/<id>/data/`. Unpatched Flatpak cannot run at all under the read-only folder root, so we carry a small Flatpak patch (D108, section 4.4); a root helper that starts each app in its own mount namespace is the fallback. We write the portal backends, the permission UI and the store, on top of all of Flathub's catalog (D124), reached directly at first (D127).
 
@@ -92,7 +92,7 @@ Our global override cancels `home` and `host` for every app (section 5). Apps th
 - Nested sandboxing (browsers' own sandboxes) is fragile.
 - Nvidia userspace drivers are rebuilt per runtime and downloaded per driver version.
 
-**Apps that need host access.** IDEs, system tools, VPN clients, backup tools and hardware utilities either break or need large holes. On this system they belong in dev containers or in the OS image.
+**Apps that need host access.** IDEs, system tools, backup tools and hardware utilities either break or need large holes. On this system they belong in dev containers or in the OS image. VPN clients are the exception: they are sandboxed apps that get their tunnel from an interface of the system ([D412](../decisions/D412-vpn-apps-in-the-sandbox.md); how is Q401).
 
 ### Maintenance health and direction
 
@@ -132,7 +132,7 @@ Our global override cancels `home` and `host` for every app (section 5). Apps th
 - `~/apps/<id>/app.toml` is the source of truth for "this user installed this app": app ID, remote, branch, installed commit, the permissions the user granted, install date. The list of the user's installed apps is the list of `~/apps/*/app.toml`.
 - The installation's own state (which apps are deployed, its `overrides/<id>` files) is derived from the records. At each sign-in, and when a folder under `~/apps` appears or disappears, the store reconciles the two: it installs apps that have a record but no deployment, uninstalls apps whose folder is gone, rewrites overrides from the records, and removes runtimes no app needs (`flatpak uninstall --unused`).
 - So deleting `~/config/flatpak/` loses nothing: at the next sign-in the store downloads the apps again and rewrites their overrides. App data, records and portal grants are elsewhere.
-- `app.toml` sits beside the app's `data/` folder, not inside it, so the app cannot read or change its own permissions (only `data/` is mounted into its sandbox, section 5).
+- `app.toml` sits beside the app's folders, not inside one, so the app cannot read or change its own permissions: only those folders are mounted into its sandbox, never `~/apps/<id>` itself (section 4.4).
 
 ### 4.3 What this costs (D34)
 
@@ -164,16 +164,43 @@ So two routes remain. The choice was Q16; the owner chose route A (D108):
 
 **Built (T091, 2026-12-18).** The patch is `os/patches/flatpak/0001-app-data-dir-and-system-overrides.patch`, against Flatpak 1.18.6, written to be offered upstream (not offered yet): 218 lines added and 25 removed in seven files, documentation included. Its two parts:
 
-- `FLATPAK_APP_DATA_DIR`: each app's data directory, as a canonical absolute path in which exactly one whole component, not the first, is `{id}` (no empty, `.` or `..` component, no trailing slash, `{id}` nowhere else; any other value is ignored with a warning); the session sets it to `~/apps/{id}/data`. Unset, Flatpak keeps `~/.var/app/<id>`. Every place that hard-coded `.var/app` goes through it (the run, `--persist`, the dconf migration, the migration of a renamed app's data, `flatpak uninstall --delete-data`), and the directory before `{id}` (`~/apps`) is hidden from apps as `~/.var/app` is, so an app sees only its own `data/`, not its `app.toml` or another app's folder. `--delete-data` removes the app's folder when the data was all it held, keeps it when it holds the record, and skips entries of `~/apps` with no data folder. Sub-sandboxes started through the Flatpak portal get the same layout: the portal starts them with the calling instance's environment.
+- `FLATPAK_APP_DATA_DIR`: each app's data directory, as a canonical absolute path in which exactly one whole component, not the first, is `{id}` (no empty, `.` or `..` component, no trailing slash, `{id}` nowhere else; any other value is ignored with a warning); the session sets it to `~/apps/{id}`. Unset, Flatpak keeps `~/.var/app/<id>`. Every place that hard-coded `.var/app` goes through it (the run, `--persist`, the dconf migration, the migration of a renamed app's data, `flatpak uninstall --delete-data`), and the directory before `{id}` (`~/apps`) is hidden from apps as `~/.var/app` is, so an app sees only its own folders, not its `app.toml` or another app's folder. `--delete-data` with an app's id removes the app's whole folder, its record included; without an id it must not be run (section 4.1). Sub-sandboxes started through the Flatpak portal get the same layout: the portal starts them with the calling instance's environment.
 - The default system installation's overrides (`overrides/global` and `overrides/<id>`) apply to the apps of every installation, before the user installation's own overrides. `flatpak override --user --show` shows only the user's; `flatpak info --show-permissions` shows the result.
 
 A second patch, `os/patches/flatpak/0002-do-not-pass-host-home-paths.patch` (T091, 2026-12-18; ten lines in two files, also written to be offered upstream, not offered yet), adds `GNUPGHOME`, `HISTFILE`, `PYTHON_HISTORY` and `SQLITE_HISTORY` to the variables Flatpak clears in every sandbox (its default exports, documented in `flatpak-run(1)`). The session sets all four to paths under `~/config` ([04](04-state-model.md) section 9.3), which the sandbox does not have, so before it an app's gpg, bash, Python or sqlite pointed at a hidden path; an app that wants one sets it with `--env` or in its metadata, as before (test F3).
 
 The open upstream pull request flatpak#6230 (a configured default data directory, `<dir>/<id>`) was read for where the code changes; its layout was not taken. The root helper (route B) was not built.
 
+**Built (T756, D513).** With patch 0005 an installed app has six folders in `~/apps/<id>/`, each a mount of its own:
+
+| Folder | The app finds it as |
+| --- | --- |
+| `data` | `XDG_DATA_HOME` |
+| `config` | `XDG_CONFIG_HOME` |
+| `.local/state` | `XDG_STATE_HOME` |
+| `sandbox` | the files it shares with a sub-sandbox |
+| `cache` | `XDG_CACHE_HOME` |
+| `tmp` | `TMPDIR` and `/var/tmp` |
+
+`cache` and `tmp` are btrfs subvolumes, so history and backups leave them out. `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory. The apps of the image get the same folders in a second step.
+
 ### 4.5 Host session XDG locations
 
-Set for host processes (our desktop, the portal frontend, Flatpak's own state) as specified in [04](04-state-model.md) section 9.3: `XDG_CONFIG_HOME=~/config/xdg/config`, `XDG_DATA_HOME=~/config/xdg/data`, `XDG_STATE_HOME=~/config/xdg/state`, `XDG_CACHE_HOME=~/config/cache`, plus `FLATPAK_USER_DIR=~/config/flatpak` (section 4.1). The portal permission store and document database are therefore at `~/config/xdg/data/flatpak/db`, outside the installation. `~/config/xdg/config/user-dirs.dirs` points the XDG user directories into `~/user` (`XDG_DOCUMENTS_DIR=$HOME/user/documents`, `XDG_DOWNLOAD_DIR=$HOME/user/downloads`, and so on). Flatpak resolves `xdg-documents`-style permissions through it, so an app asking for "Documents" gets `~/user/documents` (confirmed, proof step 3). The session also sets the extra variables the proof found necessary for host tools (`GNUPGHOME`, `HISTFILE` and others), through `pam_env` and a user environment generator ([04](04-state-model.md) section 9.3).
+Set for host processes (our desktop, the portal frontend, Flatpak's own state) as specified in [04](04-state-model.md) section 9.3: `XDG_CONFIG_HOME=~/config/xdg/config`, `XDG_DATA_HOME=~/config/xdg/data`, `XDG_STATE_HOME=~/config/xdg/state`, `XDG_CACHE_HOME=~/config/cache`, plus `FLATPAK_USER_DIR=~/config/flatpak` (section 4.1). The portal permission store and document database are therefore at `~/config/xdg/data/flatpak/db`, outside the installation. `~/config/xdg/config/user-dirs.dirs` points the XDG user directories into `~/user` (`XDG_DOCUMENTS_DIR="$HOME/user/Documents"`, `XDG_DOWNLOAD_DIR="$HOME/user/Downloads"`, `XDG_PROJECTS_DIR="$HOME/user/Projects"`; D407). Flatpak resolves `xdg-documents`-style permissions through it, but the permission ceiling refuses those names today, and a sandboxed app is not told where Documents is (recorded by the image test F3); it reaches the files through `~/user`, or through the file dialog. The session also sets the extra variables the proof found necessary for host tools (`GNUPGHOME`, `HISTFILE` and others), through `pam_env` and a user environment generator ([04](04-state-model.md) section 9.3).
+
+### 4.6 Temporary files
+
+A sandboxed app has a private `/tmp`, in memory, and a private `/var/tmp`, which is its `tmp` folder and its `TMPDIR` (section 4.4). An app that runs as a plain program of the image gets a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, named in `TMPDIR` and removed when the app stops. Apps use the system's calls for temporary files and never write a `/tmp` path themselves: in an image app, that still reaches the system's `/tmp`. Both are in memory, so large work goes in the app's cache folder. This is not a barrier between image apps, which are not sandboxed.
+
+### 4.7 Installing and updating (D410)
+
+- **One service installs, updates and removes** (`rouge-apps`, for each signed-in person). The App Store is a sandboxed app that asks it.
+- **The system shows no question at an install.** It checks that the request comes from our store: the kernel says which sandbox the calling program is in, and the store's code and runtime are the image's or carry our signature. Anything else is refused.
+- **Apps update by themselves, the store included.** That is the default, and a setting turns it off. A new version is put beside the running one, and the next start of the app uses it.
+- **A request from the store never erases an app's data.** That is asked in Files or Settings.
+- **Other sources and downloaded app files** are not in the first release.
+
+Built so far: the part that reads (T807).
 
 ## 5. Access rules (D24, D26)
 
@@ -204,6 +231,7 @@ Set for host processes (our desktop, the portal frontend, Flatpak's own state) a
 
 **Decided since (D196, the owner, the same day), the five points that were left:**
 
+- Media players' names (D408, the owner, 2026-12-23): an app may publish its media controls under the player names its own package declares, one name or a family of them, and never under all of them. Whoever shows a player shows the app behind it, found from the process that holds the name.
 - Other bus names: a short list that we serve ourselves (the lean: the app menu, the tray, media keys, "do not sleep", "show this file in the file manager", the portals) and nothing else; an app that names anything else starts and loses that one feature. The owner reviews the full list before it is final (Q179).
 - X11 apps: one X server per app, so that X11 apps cannot read each other's keys and windows.
 - Secrets: the per-app secret store is kept (the system gives each app a key of its own). Smart cards will be needed at some point. A synchronized keychain, "an equivalent of iCloud Keychain", is to exist, and apps may store data in it if they want (Q180).
@@ -287,7 +315,7 @@ None of these stops an app with network access from reading documents and sendin
 │   │   ├── exports/share/applications/, icons/         launcher entries and icons the desktop reads
 │   │   └── overrides/<id>              written by the store from app.toml
 │   └── xdg/data/flatpak/db/            portal permission store and document grants (all apps)
-└── user/                               documents, downloads, …: read-write for every app (D26)
+└── user/                               Documents, Downloads, Projects (D407): read-write for every app (D26)
 
 /var/lib/flatpak/overrides/global       with the patch (D108): in memory, linked from the image each boot: !host:reset;~/user
                                         with the launch helper: mounted read-only over the user installation's overrides/global
@@ -303,7 +331,7 @@ A user reset deletes `~/apps` and `~/config` ([04](04-state-model.md) section 10
 | **GPU (Nvidia, D13)** | Flatpak reads the kernel module version and needs a matching `org.freedesktop.Platform.GL.nvidia-<ver>` extension; host driver updates break apps until it is installed ([KDE bug](https://bugs.kde.org/show_bug.cgi?id=427616)). Two routes (Q57): each user's installation downloads the matching extension, which leaves that user's GPU apps broken after a driver update until they sign in and it arrives; or the extension ships inside the OS image as a read-only extra installation (`installations.d`), updated atomically with the driver. Flatpak looks up runtimes and extensions in the user installation and then in every system installation ([flatpak-dir-utils.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-dir-utils.c)), so apps in the user installation would find it. Whether we build the extension ourselves as an element is open (**unverified** that freedesktop-sdk's elements cover it). |
 | **Theming** | The Settings portal gives color scheme, accent, contrast and reduced motion to GTK4/libadwaita and Qt apps. GTK3 themes must be Flatpak extensions, installed automatically if the name matches; ours goes into each user's installation like any extension, or into the image by the same route as Nvidia's (Q57; where ours is published depends on Q15). Qt styles come from `org.kde.KStyle.*` extensions ([desktop integration](https://docs.flatpak.org/en/latest/desktop-integration.html)). 856 Flathub apps read `kdeglobals` (measured), so writing one from our theme colors reaches all KDE apps. See Q19. |
 | **Fonts** | Host fonts are bind-mounted at `/run/host/fonts`, user fonts (`~/config/fonts/`) at `/run/host/user-fonts`; host fontconfig rules are not shared, so substitution differs slightly. |
-| **Input methods** | GTK4 and Qt6 use Wayland `text-input-v3`, which our compositor implements. GTK3 and Qt5 use IBus through its portal or Fcitx5 modules shipped in runtimes (**unverified** per runtime). |
+| **Input methods** | GTK4 and Qt6 use Wayland `text-input-v3`, which our compositor is to implement: it does not yet (2026-12-23), and its design comes with the emoji picker's (T616), since that is its first user. GTK3 and Qt5 use IBus through its portal or Fcitx5 modules shipped in runtimes (**unverified** per runtime). |
 | **X11 apps** | 42% request the X11 socket. Allowed, through an optional XWayland in a separate process (D118; [02](02-desktop-environment.md)). Flatpak Next's isolated XWayland per app would help later. |
 | **Per-app network policy (Q17)** | Only on or off today. Each app runs in a systemd scope that nftables can match with `socket cgroupv2` (**unverified** in this exact combination). Flatpak plans `pasta`-based network sandboxing. |
 | **Backup and migration** | Back up `~/apps/<id>/` (data and `app.toml`), not the installation; the store re-downloads code on restore (section 4.2). The repo is full of hard links, so naive copies inflate. |

@@ -1,13 +1,11 @@
 ---
 id: T323
-title: Shell pieces: where the memory of a framework process goes (360 MB for a gradient), and what cuts it
-status: in-progress
+title: How much memory the desktop uses, and how to cut it
+status: done
 owner: memory agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T04:10Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T19:32Z
 ---
 
 ## Goal
@@ -22,41 +20,42 @@ It ends in a choice for the shell's shape if the numbers call for one (one proce
 
 ## Choice
 
-The shell's shape: one process for each piece of the desktop, or fewer? It decides how much memory an empty session takes.
+Should the parts of the desktop run as one program, to use less memory?
 
-Where we are, measured on the lab PC today (proportional sizes, each shared page counted once): the whole session is 1,090 MB. Six of our processes hold 960 MB of it (the bar, the background, the strip, Tasks, the demo, Files): 160 MB each on average, of which about 110 MB is the process's own and is what one more process adds.
+You are right that 1 GB is too much. Here is where it goes, measured on the test PC right after sign-in: 1,090 MB.
 
-Per process: the background 183 MB, the menu bar 137 MB, Files 156 MB, Tasks 150 MB. The compositor is 52 MB and the painter 32 MB.
+- About 480 MB should not count: a demo app, a development tool and Tasks, which only the test image starts by itself.
+- About 320 MB is the background (183) and the menu bar (137).
+- About 160 MB is Files, which stays ready so that its windows open at once.
+- About 130 MB is all the rest, the program that draws the windows included.
 
-The desktop is planned as five shell pieces: background, menu bar, dock, notifications, launcher. Apps are not part of this question: each app stays its own process.
+So the desktop itself takes about 610 MB today. It is still a lot, for one reason: each part is a program of its own, and each brings its own copy of the same machinery (the engine that runs our interface code, the drawing code, the graphics driver's memory). That costs about 110 MB each time, even for a background that only draws a gradient.
 
-The shapes, for five pieces. Only today's pieces are measured; the rest is estimated from them and from the earlier study:
+It will grow: the dock, the notifications and the launcher are still to come. My estimates with all five parts:
 
-(1) Today, one process a piece: about 790 to 830 MB. A crash takes one piece and the compositor starts it again in about 0.3 s.
+- Each part its own program, as today: about 1 GB in all.
+- All five in one program: about 650 MB in all, since the machinery is there once.
 
-(2) The background becomes a picture the compositor draws, and is no longer a process (183 MB today); the other four stay one process each: about 680 to 710 MB. No renderer change. The background could not animate by itself this way (the lock screen's scene is separate).
+What we would give up: if that one program crashes, the bar, the dock and the others all vanish for under a second and come back. Your windows stay. Today only the part that crashed blinks.
 
-(3) One shell process holding every surface, the background as a picture: about 350 to 365 MB. It needs a renderer change (one process can show only one shell surface today). A crash of the shell blanks all its surfaces for 0.3 to 0.8 s; windows stay.
+In both cases I would also have the wallpaper drawn as a plain picture, with no program of its own. It then cannot be animated on the desktop; the lock screen still can.
 
-(4) A middle shape: bar and dock in one process, the launcher its own, notifications started only when shown, the background as a picture: about 450 MB at rest, about 580 with a notification showing.
-
-My lean is the background as a picture now, since it needs nothing new and takes a whole process away, and one shell process as the direction. What I give up is the isolation between the bar, the dock and the notifications: one fault in any of them blanks all three for under a second.
-
-(Reworded 2026-12-23 with proportional figures; the first wording gave resident sizes, which count shared pages once per process.)
-
-1. Background as a picture now, then one shell process: about 350 to 365 MB (the coordinator's lean)
-2. Background as a picture only; pieces stay one process each: about 680 to 710 MB
-3. The middle shape: about 450 MB at rest
-4. Leave it as it is for now and measure again when the five pieces exist
+1. Yes, one program for the desktop's parts (my pick)
+2. No, keep one program for each part, and accept the memory
+3. Decide later, when all five parts exist
 
 Lean: 1
+
+## Answer
+
+- 2026-12-23T12:20Z wrote: I would do one program for the desktop parts, and then have files be its own app (with file dialogs, copy dialogs, and quick look part of that process)
 
 ## Done when
 
 - [x] The breakdown of one idle shell piece on Linux: private against shared (proportional and unique set sizes), by kind: the JavaScript engine and its heap, the renderer and the GPU driver's mappings, fonts and text, our own code and data; on the software painter and on a GPU
-- [ ] The cost of the second, third and fifth piece measured (what is really shared), and of one process holding several surfaces
+- [x] The cost of the second, third and fifth piece measured (what is really shared), and of one process holding several surfaces
 - [x] A ranked list of cuts, each with its measured saving and its cost, and what is not ours to cut (a driver's mappings)
-- [ ] If the numbers call for it: the options for the shell's shape put to the owner, with the measurements
+- [x] If the numbers call for it: the options for the shell's shape put to the owner, with the measurements
 
 ## Log
 
@@ -199,3 +198,40 @@ Lean: 1
   - The compositor 52 / 105 / 20; the painter 32 / 96 / 21.
   - So the study's estimate for a further piece (125 to 135 MB of its own) is close to what is measured here (83 to 153 MB anonymous, the background and the strip the largest).
 - 2026-12-23T04:10Z reworded: The shell's shape: one process for each piece of the desktop, or fewer? It decides how much memory an empty session takes. Where we are, measured on the lab PC today (proportional sizes, each shared page counted once): the whole session is 1,090 MB. Six of our processes hold 960 MB of it (the bar, the background, the strip, Tasks, the demo, Files): 160 MB each on average, of which about 110 MB is the process's own and is what one more process adds. Per process: the background 183 MB, the menu bar 137 MB, Files 156 MB, Tasks 150 MB. The compositor is 52 MB and the painter 32 MB. The desktop is planned as five shell pieces: background, menu bar, dock, notifications, launcher. Apps are not part of this question: each app stays its own process. The shapes, for five pieces. Only today's pieces are measured; the rest is estimated from them and from the earlier study: (1) Today, one process a piece: about 790 to 830 MB. A crash takes one piece and the compositor starts it again in about 0.3 s. (2) The background becomes a picture the compositor draws, and is no longer a process (183 MB today); the other four stay one process each: about 680 to 710 MB. No renderer change. The background could not animate by itself this way (the lock screen's scene is separate). (3) One shell process holding every surface, the background as a picture: about 350 to 365 MB. It needs a renderer change (one process can show only one shell surface today). A crash of the shell blanks all its surfaces for 0.3 to 0.8 s; windows stay. (4) A middle shape: bar and dock in one process, the launcher its own, notifications started only when shown, the background as a picture: about 450 MB at rest, about 580 with a notification showing. My lean is the background as a picture now, since it needs nothing new and takes a whole process away, and one shell process as the direction. What I give up is the isolation between the bar, the dock and the notifications: one fault in any of them blanks all three for under a second. (Reworded 2026-12-23 with proportional figures; the first wording gave resident sizes, which count shared pages once per process.) (1: Background as a picture now, then one shell process: about 350 to 365 MB (the coordinator's lean); 2: Background as a picture only; pieces stay one process each: about 680 to 710 MB; 3: The middle shape: about 450 MB at rest; 4: Leave it as it is for now and measure again when the five pieces exist)
+- 2026-12-23T11:06Z answered: I have 0 idea what this is about and what you're asking. Explain better. Also, more than 1GB of ram on boot sounds like a lot. How come we're using so much.
+- 2026-12-23T11:10Z asked: Should the parts of the desktop run as one program, to use less memory? You are right that 1 GB is too much. Here is where it goes, measured on the test PC right after sign-in: 1,090 MB. - About 480 MB should not count: a demo app, a development tool and Tasks, which only the test image starts by itself. - About 320 MB is the background (183) and the menu bar (137). - About 160 MB is Files, which stays ready so that its windows open at once. - About 130 MB is all the rest, the program that draws the windows included. So the desktop itself takes about 610 MB today. It is still a lot, for one reason: each part is a program of its own, and each brings its own copy of the same machinery (the engine that runs our interface code, the drawing code, the graphics driver's memory). That costs about 110 MB each time, even for a background that only draws a gradient. It will grow: the dock, the notifications and the launcher are still to come. My estimates with all five parts: - Each part its own program, as today: about 1 GB in all. - All five in one program: about 650 MB in all, since the machinery is there once. What we would give up: if that one program crashes, the bar, the dock and the others all vanish for under a second and come back. Your windows stay. Today only the part that crashed blinks. In both cases I would also have the wallpaper drawn as a plain picture, with no program of its own. It then cannot be animated on the desktop; the lock screen still can. (1: Yes, one program for the desktop's parts (my pick); 2: No, keep one program for each part, and accept the memory; 3: Decide later, when all five parts exist)
+- 2026-12-23T11:10Z The figures in the question, from what was logged at 04:10Z (proportional sizes, one reading, the test PC): the strip 199, the demo 135 and Tasks 150 are the test image's, 484 MB; the background 183 and the menu bar 137; Files 156; the compositor 52, the painter 32 and the 17 other processes about 46.
+  - The totals with five parts are estimates: one program a part 680 to 830 MB, one program 350 to 365 MB, each with Files and the rest (about 286 MB) added. The figure of one shell process with several surfaces cannot be measured before the renderer allows it.
+- 2026-12-23T12:20Z answered: I would do one program for the desktop parts, and then have files be its own app (with file dialogs, copy dialogs, and quick look part of that process)
+- 2026-12-23T12:47Z checked: If the numbers call for it: the options for the shell's shape put to the owner, with the measurements
+- 2026-12-23T12:47Z The owner's answer is D236: one program for the desktop's parts, Files an app of its own. The work is T810, T808 and T809. The cost of several surfaces in one process, still open here, is the first step of T808.
+- 2026-12-23T14:28Z blocked: its last item (what the second, third and fifth piece cost, and one process with several surfaces) is measured by T808, whose job is in the build machine's line
+- 2026-12-23T15:30Z The last item's numbers are measured, in T808: five pieces in one program take 276 MB, against 826 MB as five programs (proportional set size, software drawing, build machine).
+  - The second, third and fifth: 246, 257 and 276 MB in one program; 384, 526 and 826 MB as programs of their own.
+  - The table and its limits: kit/docs/proposals/several-surfaces.md, section 1, on kit/t808-surfaces at 8d7475c22.
+- 2026-12-23T16:32Z checked: The cost of the second, third and fifth piece measured (what is really shared), and of one process holding several surfaces
+- 2026-12-23T16:32Z done
+- 2026-12-23T19:12Z The memory bench for the desktop as it is since D236 (asked by the coordinator, for T809's before and after): kit/t323-bench at 3069292d4, from kit/base-d3. Three files and 318 lines, where kit/t323-memory had six and 786.
+  - It compares the programs of the old image (painter, background, menu bar) with today's (painter, the one program), and one to five surfaces in one program with as many programs, over T808's test app.
+  - The lab script now reads the session that runs, so with the graphics card; the old one started a compositor of its own, whose programs drew in software.
+  - The old reader was a Node program and shared Node's pages with what it read, which made each program look smaller; a shell script copies the figures now, and Node adds them up after.
+  - Two hosted jobs try it, on this branch and on T808's.
+- 2026-12-23T19:21Z The bench's first figures (hosted job gh-51415865149, kit/t323-bench at 3069292d4): 1920x1080, 4 arm64 processors, no graphics card, so the processor draws. The median of three starts, memory shared out:
+  - Before D236, three programs (painter 60 MB, background 198, menu bar 198): 457 MB, and 492 with the compositor.
+  - Today, two programs (painter 70, the desktop's program 240): 311 MB, and 342 with the compositor.
+  - The 150 MB between them come from the wallpaper, which the compositor draws itself since T810, so the background's program is gone. They are T810's and are not to be counted again for the one program (T809): with only the menu bar in it, it saves nothing yet.
+  - Both lists are built from today's code; the old image itself was not run. What a card makes of it is for the test PC.
+- 2026-12-23T19:25Z Several surfaces, on T808's branch (a2cc33a06, hosted job gh-51415882030), the same machine and way of measuring; memory shared out, the median of three starts:
+  - One program with 1, 2, 3 and 5 surfaces: 261, 265, 268 and 289 MB.
+  - As many programs of one surface each: 261, 398, 535 and 823 MB.
+  - A further surface costs about 7 MB in the same program (3 or 4 for a small one, more for the two that fill the display) and about 140 MB as a program of its own. T808 read 8 and 146 on the build machine with its own script, so the two agree.
+  - The pictures of all 21 starts were read: each shows exactly the surfaces it should.
+  - Before and today came out as in the first job, within 3 MB.
+- 2026-12-23T19:32Z The bench is ready for the next joint tree: kit/t323-bench at 683cab80e, three files under kit/tests/bench, 317 lines.
+  - The test PC's script was tried as it will be typed, over a desktop in the container (gh-51417385046): 10 s for its three readings, two files, nothing left behind; with no desktop running it refuses. That job shows as failed only because the refusal was its last step.
+  - Its files were named after the image's version, which an image does not tell a program, so two images could have taken one name. They are named by date and time now, or as one says (gh-51419408092).
+  - Not tried anywhere: a machine with a card, and the column that says the card's own memory.
+
+## Result
+
+Measured on the build machine: the desktop's five parts as one program use 276 MB, against 826 MB as five programs. The desktop's parts become one program (D236); T808, T809 and T810 build it.

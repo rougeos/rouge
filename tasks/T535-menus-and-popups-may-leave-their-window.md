@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:53Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -444,3 +444,184 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-23T04:53Z The coordinator started the hosted run on kit/t535-built-in at 8de40def6 (#3635) and accepted the plan change. The feature goes in node-host's default too; the image stays out.
   - Module size (remote run 20261223-045126-44ec, Linux arm64): 38,406,400 bytes before, 38,996,352 after (+589,952, +1.5%).
   - Two commits held locally until the coordinator has read the run: 946232ebc (the design's section 16) and c056e5598 (the built-in default, with overlays.md's line on the image).
+- 2026-12-23T05:06Z Hosted run 51250785762, macOS job:
+  - os.window.outside passes for the right reason (the press clear of the buttons, consumed), and os.window.desktop passes.
+  - Then UNJUDGED: the desktop press revealed the desktop (macOS moved every window aside; ours to y -204, Finder in front).
+  - Fix 9c49004dd (local): the line records it, and the check brings the window back (a second press on the wallpaper, then the app activated) or stops UNJUDGED with what it saw.
+  - Reported the behavior finding: on macOS the press that dismisses our menu reaches the desktop.
+- 2026-12-23T05:10Z Pushed kit/t535-built-in at 9c49004dd with [skip ci], at the coordinator's word (#3652). The dismissing press that reaches the desktop on macOS becomes a task of its own; the desktop line records it on both paths.
+  - Waiting from now on remote run 20261223-051006-82d3, one batched job (the slots are contended):
+  - the CLI test;
+  - the module built as suite.sh now builds it (overlay-surfaces by default);
+  - the compositor's steps;
+  - the part at 2 and 4 CPUs.
+- 2026-12-23T05:13Z Run 20261223-051006-82d3 is waiting for a slot: 4th of 4 in the remote machine's line at 05:13Z (two kit jobs at once).
+- 2026-12-23T05:16Z The coordinator started hosted run ci all on 9c49004dd as overflow for the remote queue (#3667). The queued remote job stays; I read the hosted run with kit/tests/tools/ci.
+- 2026-12-23T05:30Z Hosted run 51254386181 on 9c49004dd, macOS: both paths judged on a hosted runner, the popup path for the first time.
+  - Window path: all PASS.
+  - Surface path: all PASS (it leaves the window at the bottom and at the right) but os.surface.closing.
+  - Why closing fails: Command-W with the popup menu open did not close the window. The renderer's macOS popup keyboard consumes every key but Command-Q/H/M/` and Command-Tab (rune-shell popup/mac_keyboard.rs).
+  - Both desktop lines show the dismissing press reached the desktop, as the renderer intends (popup/macos/input.rs).
+  - Asked the coordinator to rule on Command-W while a popup holds the keyboard. Proposed KNOWN for that line meanwhile.
+- 2026-12-23T05:30Z First hosted macOS run that judges the popup path (51254386181 on 9c49004d): every line passes on both paths but one. With a popup menu open, Command-W does not close the window (the renderer's macOS popup keyboard swallows every key but a few). Medians, view to first frame: 1.0 ms in the window, 11.6 ms in a surface of its own (20 each).
+  - Ruling by the coordinator: the two paths behave alike; fixed with the dismissing press in T621, on the fork. Here the line prints KNOWN naming T621.
+  - The press that dismisses a menu reaches the desktop on both paths; on the in-window path that cannot be closed.
+- 2026-12-23T05:33Z Ruled by the coordinator (#3696):
+  - Command-W with a popup open will reach the window, and the dismissing press will be consumed. Both are T621, with renderer patches; I take it after this.
+  - On this branch os.surface.closing prints KNOWN naming T621, and the desktop lines note the gap.
+  - Pushed e95c9296f with [skip ci] (also a merge of main); the coordinator starts ci all on it.
+- 2026-12-23T05:45Z Remote run 20261223-051006-82d3 on e95c9296f passed:
+  - packages/cli 41 of 41;
+  - the default module (test-hooks only) holds the popup path, 38,996,352 bytes;
+  - mac_flick type-checks;
+  - the part 44 PASS at 2 and 4 CPUs.
+- 2026-12-23T06:05Z The landing goes as a train of four, on one hosted run of the tree main will end at: kit/t584-serving-bounds at 723de628 holds main (b84653c3), the blur's app half (04c6f425), menus built in (e95c9296), the input tool's fix (5aac5949) and launch serving's step 3, with the renderer pinned at c1ac1d45 everywhere. The coordinator checked that it contains the four heads and main, and started the run at 06:08Z. When it is read green the four land as one squash each, in that order, and main's kit tree is compared with the run's.
+- 2026-12-23T06:12Z Hosted run 51257459806 on e95c9296f: the macOS job passed.
+  - 24 PASS, 0 FAIL, 0 UNJUDGED; the only KNOWN is os.surface.closing (T621).
+  - View to first frame, medians of 20: window 0.9 ms, surface 10.0 ms.
+  - The arm64 jobs and the first x86_64 jobs are green so far; the coordinator reads the whole run.
+- 2026-12-23T06:22Z Answered the coordinator about main's UNJUDGED os.mac.window line ('no point of behind clear of the window's buttons').
+  - It is the check's fault: on main the test app's Behind button still lies under the window's own buttons, and the landed guard refuses that press.
+  - The fix is 8de40def6 on kit/t535-built-in; hosted run 51257459806 on that branch judged both macOS paths whole.
+  - The section 16 doc commit is 946232ebc on kit/t535-built-in, not on a branch of its own, because its first sentence needs the built-in commit.
+- 2026-12-23T06:29Z The session restarted. Both listeners are running again (agentcom, and the board for T535 and T624).
+  - The coordinator took the answer on main's UNJUDGED os.mac.window line: the check's fault, gone when kit/t535-built-in lands with 8de40def6.
+  - The section 16 docs commit (946232ebc) stays on that branch.
+  - Waiting on the coordinator's word that the train has landed.
+- 2026-12-23T06:53Z The train is on main at 074ec8af (T535's built-in path as 436e26dc), read by the coordinator on both architectures and macOS (run 51262188453).
+  - One macOS group was unjudged there: the window did not come back after a press revealed the desktop, so the lines after it had no verdict.
+  - To fix on kit/t624-system-menus: the reveal gets its own app instance or goes last.
+- 2026-12-23T06:55Z On main, 2026-12-23, after run 51262188453, read by the coordinator on both architectures and macOS; main's code equals the tree it judged.
+- 2026-12-23T08:05Z Found by T642's agent, by reading: an overlay opened from inside a popup, replacing another in one commit against the same anchor and side, never learns where its anchor is. The second submenu would not open.
+  - Where: kit/crates/backend-rune/src/overlay.rs, attach(): its watch has no name of its own, so it takes the old one's place. A name from the overlay's own node would do.
+  - To be fixed, with a check that fails first, before this task's switch is turned on.
+- 2026-12-23T08:06Z Taken from the coordinator (#4401): the fault in attach() (kit/crates/backend-rune/src/overlay.rs), found by reading.
+  - Read there: the zero-size watch handed to popups::want is made with no key, unlike the stand-in for a point, which has one from the node's id.
+  - Order: first T624's remote run is read; then a check that opens a second submenu replacing the first in one commit and fails; then the name. The popups' switch stays off until it is in.
+- 2026-12-23T08:48Z The overlay that replaces another inside a popup (#4401): the check and the fix are pushed on kit/t535-overlay-watch, from main, [skip ci]; not verified yet.
+  - Our own menus can meet it: a submenu the pointer opened, handed to the keyboard with Right, is another list drawn in its place in one commit (menuList.tsx).
+  - c8ebca5ad: os.<path>.submenu-keys, judged by the popup itself, since the list takes keys whether or not its popup opened. 894eea443: the element that follows the anchor is named after its overlay's node.
+  - Remote run 20261223-084652-c8a3 is queued: the part with a module without the fix, then three times with it, then the other menu parts.
+  - Also kit/t535-mac-desktop, from main, 335c94a34: in the macOS check the press on the desktop comes last, each path's in an app of its own; what one part could not judge no longer stops the others; the sockets' paths stay short. It compiles; its proof is a hosted macOS run. T624's run 51289986829 in progress has the same arrangement.
+- 2026-12-23T08:54Z The coordinator put the macOS check's commit (335c94a34) in a joint tree, kit/joint-train-1223b at 49e70324d; its full run, on all three platforms, is also this commit's macOS run. Nothing is pushed to kit/t535-mac-desktop until the coordinator has read it.
+- 2026-12-23T09:11Z The reworked macOS check of a press on the desktop fails in two joint runs, 2026-12-23: with the menu drawn inside its window, the press leaves it open. In the popup mode it closes.
+  - The check does not land until it is known whether the menu or the check is at fault. Nothing else of those runs fails on macOS.
+- 2026-12-23T09:16Z The red macOS check, read from the logs, 2026-12-23: the likely cause is the check's own helper, which posts Command-W without letting Command go, so that the press after it is a Command-press.
+  - In 14 other macOS runs the same press brought Finder to the front each time.
+  - The helper is corrected and records what was held; one run proves or refutes it.
+- 2026-12-23T09:16Z The submenu that never opened (kit/t535-overlay-watch, 894eea443), remote run 20261223-084652-c8a3, exit 0.
+  - Without the fix os.surface.submenu-keys fails: the submenu that replaces another on Right never opens. With it: three rounds, 46 PASS each, and menus, menubar and focus-dismiss 72 PASS, 0 FAIL. Not checked on macOS.
+- 2026-12-23T09:16Z os.window.desktop, red on macOS in both joint runs (335c94a34): from the logs the window never lost the keyboard and our app stayed in front, so nothing told the menu to close.
+  - In 16 other runs another app came to the front, 29 lines of 29. Likely cause, not proven: the check's last key before that press is Command-W, whose Command was never let go, and a Command-press does not bring another app forward.
+  - Fix in the check's helper: Command goes down and up as a key, and a posted press carries no modifiers.
+- 2026-12-23T09:16Z A submenu opened by the pointer, then the Right key, opens again: the fix is read and accepted (894eea443), 2026-12-23.
+  - On the build machine the check fails without it and passes three times with it, 46 lines each. It lands with the next joint run, which compiles it on macOS as well.
+- 2026-12-23T09:18Z 7aa89bf9e on kit/t535-mac-desktop: the check's helper lets Command go after a posted chord, a posted press carries no modifiers, and the line of Command-W records what a press would have carried. The helper type-checks (the coordinator's word for that one file); it has not run.
+  - Its one macOS run starts when T624's run 51294537311 has ended.
+- 2026-12-23T09:35Z The one macOS run of kit/t535-mac-desktop (7aa89bf9e) is started: 51299339747. It should show what a press carried after Command-W, and whether os.window.desktop passes with Command let go.
+- 2026-12-23T09:44Z macOS job of run 51299339747 (7aa89bf9e): 24 PASS, 0 FAIL, 0 UNJUDGED in os.mac, 1 KNOWN (T621).
+  - Confirmed: after the posted Command-W a press would have carried Command (20100000), and no longer after its release (20000000). With it let go, os.window.desktop and os.surface.desktop pass and the other app comes to the front. The red line was the check's fault, not the menu's.
+  - Told the coordinator; the head is ready for the next joint run.
+- 2026-12-23T10:58Z On main: the second overlay of one commit opens in its popup (14317ef0b), and the macOS menus' check that no longer loses lines to a revealed desktop (4a651175). Full run on both architectures and macOS, every line read.
+- 2026-12-23T11:23Z The two macOS runs of today that stopped UNJUDGED at the press on the desktop (51305900998, 51311902604) were built from commits without 4a6511757, which is on main now. There the press on the desktop comes last, in an app of its own, so closing is judged before it. No further change is needed for that.
+- 2026-12-23T13:03Z On main with its switch off; nothing is being built here now. What the switch waits for: T621 (macOS: Command-W, and the press on the desktop), T530's blur, screen readers, the safe triangle's checks, and one frame at 60 Hz on the laptop. T624's answer decides whether macOS needs our popups at all.
+- 2026-12-23T14:51Z On main with its switch off; nothing is being built on it now, since T624 comes first.
+  - The switch waits for T530's blur, screen readers, the safe triangle's checks and one frame at 60 Hz on the laptop. The second overlay of one commit, which it also waited for, is on main (14317ef0b).
+  - With T624 on macOS, menus there are the system's own, so T621 no longer holds the menus' switch back.
+  - Next here, after T624's head is sent: the safe triangle's checks, then screen readers. Neither waits on anyone.
+- 2026-12-23T14:59Z Correction to the entries of 13:03Z and today's later one: the safe triangle's checks are not open. os.<path>.triangle and triangle-out are on main and pass on both paths, drawn in the window and in a popup of its own (hosted run 51353066209, arm64).
+  - The switch waits for three things: screen readers (P2), T530's blur, and one frame at 60 Hz on the laptop.
+  - Next here: screen readers. The design's section 16 still lists the triangle as a condition; it is marked done there with that work.
+- 2026-12-23T15:08Z The coordinator's order, 2026-12-23 (#6611): menus out of a <ShellSurface> (section 11, the piece P5) become a task of their own and come before screen readers; the menu bar, Control Center and T868's sign wait for it. Started once T624's two tests are through.
+  - Read, not run: our compositor already accepts a popup's grab from a layer surface; the renderer's popup host binds to a window only, so a patch is needed.
+  - Asked the coordinator: may menus in a shell surface always open in a surface of their own, whatever the switch for windows says, before screen readers and blur are there.
+- 2026-12-23T16:49Z Waits behind T879 (menus out of a bar), which is in work and uses this task's popups; the log is there.
+  - Read meanwhile for the screen readers (P2), nothing written yet:
+  - on Linux the renderer's accessibility host makes a tree for a surface without a window already, for its overlays;
+  - each popup has a runtime of its own, so the patch would give each popup one such tree and serve it where the popup is stepped;
+  - macOS is not looked at yet.
+- 2026-12-23T17:33Z The design for screen readers is written: kit/docs/proposals/overlay-surfaces.md, section 18 (a6322453a on kit/t879-bar-menus). Nothing of it is built.
+  - Linux: each popup gets the accessibility adapter that shell surfaces already have. One renderer patch.
+  - The inspect tree holds a popup's items once, in the window's points.
+  - macOS needs two trials with VoiceOver on the macOS test VM first.
+  - Two questions are with the coordinator: the design, and whether the switch may become the default on Linux before macOS is done.
+- 2026-12-23T17:42Z The design for screen readers is accepted, steps 1 and 2 first. The switch may become the default on Linux before macOS reads menus; the blur and the laptop's frame time still hold it.
+  - Two additions from the coordinator: a press on its way to a popup that closes is answered as gone and not run; the cost with no reader is counted in work done, not in time.
+  - Step 1, the renderer's patch for Linux, is written and not compiled.
+- 2026-12-23T18:12Z Screen readers, step 1 works on Linux at its first compile (hosted job gh-51401666317, 8c5 of the branch kit/t535-screen-readers): a client on the accessibility bus finds the bar's open menu and its three items, presses one and the app picks it; once the menu is closed nothing of it is left and a late press is refused.
+  - The focus was missing. The cause is not the popup: a menu's highlighted row was told to no reader, in an ordinary window either. The menu now names it as its active row.
+  - Step 2, the items in the inspect tree and pressed by id, is written. Both are in hosted job gh-51403730716.
+- 2026-12-23T18:12Z Correction of the entry before: job gh-51401666317 ran on commit e90060b30 (it says 8c5, which is no commit). The second job, gh-51403730716, runs on 44423762d.
+- 2026-12-23T18:31Z Screen readers, steps 1 and 2 work on Linux: hosted job gh-51404826743, head d71a13635 of kit/t535-screen-readers.
+  - A client on the accessibility bus reads the bar's open menu, hears the focus move with the arrows and presses an item; the items are in the inspect tree once, in place.
+  - With no client there, 25 menus were opened and the renderer did no accessibility work at all.
+  - Not verified: a real screen reader, a submenu, a menu of an ordinary window read from the bus, and all of macOS.
+  - It lands only with a renderer pin that holds popup-accessibility.patch.
+- 2026-12-23T18:34Z Found by reading the code, not yet seen on the bus: with the arrows in a submenu, a screen reader goes on hearing the first menu's row. The keys stay with the first menu's list, so a submenu's rows never have the focus, in a window or in a popup.
+  - This corrects the report of today, which said it of submenus opened by the pointer only.
+  - Today's main is merged into kit/t535-screen-readers (4801eea7d).
+- 2026-12-23T18:54Z The three checks named today pass (hosted job gh-51408385395, head 008fd2861): the menus of an ordinary window read over the accessibility bus, in the window and in a popup; a submenu's rows found and pressed; nothing left of a bar's menu when the bar goes with it open, and read again when it is back.
+  - Beside them: shell-menus 23 PASS, assistive, overlay-surfaces and menus 107 PASS, 0 FAIL, 2 KNOWN; the core's tests 420, the backend's 44, clippy with no error and no remark on this work's lines.
+  - The 2 KNOWN are the submenu's focus, now seen on the bus: a reader goes on hearing the first menu's row, in a window and in a popup.
+  - macOS, the two trials on the test VM: VoiceOver reads the popup's panel though it is never the key window. It announces the rows only when the app answers with the row as its focus; telling it that the focus moved is not enough. Written in section 18 of overlay-surfaces.md.
+  - The work is on a new branch from the coordinator's base, kit/d-screen-readers, with its job running: remote: a hosted run's name says who and what for: add --task ID and --as NAME.
+- 2026-12-23T18:54Z Correction of the entry before: no job was running on kit/d-screen-readers then; the start had been refused. It runs now, on head 204f4f622: gh-51412266793.
+- 2026-12-23T19:00Z The readers' work is taken into the coordinator's tree D (kit/d-screen-readers, 204f4f622); its own job gh-51412266793 still runs.
+  - Next step, for tree E: a screen reader follows the arrows in a submenu. Branch kit/t535-submenu-focus, head a4b1f9702, job gh-51413308570, not verified yet.
+  - The submenu's row says itself that it has the reader's focus. In a window that is all.
+  - In a popup a renderer patch tells the reader that the focus is in the submenu's popup and not in its menu's: kit/patches/rune/proposed/popup-submenu-focus.patch, on ebdc7cf0.
+- 2026-12-23T19:12Z kit/d-screen-readers (204f4f622) is green on the new renderer pin: hosted job gh-51412266793, shell-menus 23 PASS, the parts beside it 107 PASS, 0 FAIL, 2 KNOWN (the submenu's focus), the core's tests 435, the backend's 44.
+- 2026-12-23T19:18Z A screen reader follows the arrows in a submenu, in a window and in a popup: into it, down in it, back to the first menu's row, and in again (hosted job gh-51413308570, a4b1f9702 on the pin with popup-submenu-focus.patch).
+  - shell-menus 23 PASS, assistive, overlay-surfaces and menus 109 PASS, 0 FAIL, no KNOWN left; the core's tests 437, the backend's 44. The same two checks failed in the jobs before the change.
+  - Added since, its job running (gh-51417127950): the pointer from title to title in an ordinary window's menu bar with the switch on, owed from T879.
+- 2026-12-23T19:29Z macOS, two more trials on the test VM with a panel of our own and VoiceOver, before the renderer's patch is written:
+  - The window's own view answering for the focus with the panel's row is enough: VoiceOver says each row. Nothing has to be set on the application.
+  - The panel must say nothing of itself. As it is, it is read as 'system dialog'; with an unknown subrole, 'has new, window'; as a group or a menu, the first row gets that word too; as no element at all, the rows are not read (twice).
+  - With the role unknown and no subrole it reads as a menu should: 'menu (3 items)', 'Alpha', 'Bravo', 'Closing menu', 'Trigger, button'.
+  - VoiceOver is off again on the VM; no setting was changed.
+- 2026-12-23T19:30Z The pointer from title to title in an ordinary window's menu bar works with the switch on (os.surface.slide), the check that was owed from T879. Hosted job gh-51417127950 on 47d827833: shell-menus 23 PASS, overlay-surfaces 59 PASS, 0 FAIL, 0 KNOWN. The branch is handed over for tree E.
+  - Next: the renderer's patch for macOS. Which run builds it is asked of the coordinator.
+- 2026-12-23T19:34Z The renderer's patch for macOS is written: kit/patches/rune/proposed/popup-accessibility-macos.patch, on top of popup-submenu-focus.patch (branch kit/t535-macos-readers, b3939d2fa).
+  - The adapter can be made for a popup's view; the window the popup opened from answers with its focus; a menu tells that it opened and closed; the panel says nothing of itself.
+  - Not compiled yet. A hosted Linux job (gh-51420236071) type-checks it for macOS first, then runs the Linux checks with it.
+  - To hear it with VoiceOver it needs a build of the module for macOS; which run makes that is asked of the coordinator.
+- 2026-12-23T19:49Z A macOS run with the patch has started, one job on the trial branch kit/t535-mac-trial (d39e74880, never to be merged): it builds the module with both patches, runs the check of menus in panels of their own, and keeps the module for the test VM. The trial job itself is the one made for T991.
+- 2026-12-23T20:03Z VoiceOver reads our own menus in panels of their own, heard on the macOS test VM with the module of run 51423158872 (both proposed renderer patches).
+  - The arrows are followed row by row, into the submenu, back out of it with Left, and through the select's list. Closing names the button once.
+  - Not right yet: a menu is told as "menu (1 item)", and its opening reads a group with all the rows' names. The rows seem to sit in a group inside the menu.
+  - Not known: VoiceOver's own press (Control-Option-Space) did nothing, on a row nor on a plain button of the window. The made-up key may not reach VoiceOver at all.
+  - The same run's check of the panels on macOS (os.mac): no FAIL and no UNJUDGED; one KNOWN, Command-W with a menu open (T621).
+  - On Linux nothing changed with the macOS patch in: hosted job gh-51420848846, 23 and 59 PASS, and the type check for macOS is clean.
+  - Next: the same steps with the menu inside the window and with the system's own menu, to compare.
+- 2026-12-23T20:08Z The same steps heard three ways on the macOS test VM: menus in panels, menus inside the window, and the system's own menu. The earlier doubt about VoiceOver's press is gone: with Control and Option pressed as keys of their own it reaches VoiceOver, and opens the menu from its button all three ways.
+  - A fault that is not the panel's: on a row of OUR menus that press does nothing, in a panel and inside the window alike. On the system's menu it chooses the row. Return chooses it everywhere.
+  - Also not the panel's: the opening reads a group with all the rows' names, inside the window too.
+  - The panel's own: "menu (1 item)", "kit, window" added after the button at closing, and in the select's list the hint calls a row a text element where the window's says list.
+  - Next: which action VoiceOver sends to a menu's row, tried with a small panel of my own on the VM, with no renderer build.
+- 2026-12-23T20:09Z What a screen reader hears of a menu in a surface of its own is on main in c57e6e201, on Linux. Next: a submenu's focus with the next tree, and macOS.
+- 2026-12-23T20:16Z Why VoiceOver's press does nothing on a row of our menus: two causes, each tried with and without on the test VM with a small panel of my own that records what reaches a row.
+  - Telling that a menu opened (AXMenuOpened), which my patch added: VoiceOver then sends the row nothing. Without it the row gets its press. It comes out of the patch. Telling only the closing adds nothing that is said, so it goes too, and "menu (1 item)" with them.
+  - A group between the menu and its rows, which our menu list has: no press reaches the row either. This is why it fails inside the window too, with no popup.
+  - Next: take the announcements out of the patch, and the group out of the menu list, then hear it again.
+- 2026-12-23T20:18Z Both causes repaired, not yet heard with our own menus: 628a31b9c on kit/t535-macos-readers.
+  - The menu list: the menu, or the list of a select, is now the column that holds the rows and takes the keys, no longer the surface around it. This changes what a reader finds on Linux too, so the Linux check has a new line, os.*.reader.menu: each row is held by the menu itself.
+  - The renderer patch no longer tells that a menu opened or closed, and is about 120 lines shorter.
+  - Running: a hosted Linux job with every part that opens a menu or a list (gh-51429000548), and the macOS trial (kit/t535-mac-trial, 3181997ef).
+- 2026-12-23T20:32Z Heard with our own menus after both repairs (macOS run 51428983937, 0 FAIL, 1 KNOWN for T621): the menus are right. VoiceOver says the menu's name and its number of items, follows into the submenu, and its own press chooses the row it is on.
+  - A new fault, from my change of the menu list: in a select, one press of Down now chooses the next value and closes the list, with VoiceOver on. Before, the list stayed open. The change does not go in like this. Looking for what VoiceOver sends to the row.
+- 2026-12-23T20:37Z The change of the menu list as committed (628a31b9c) is wrong in two ways, and will be done another way.
+  - Linux (gh-51429000548): 5 FAIL in the part menus and one in os.window. The surface around the rows, now without a role, is told as a dialog. The new reader lines and the other parts pass.
+  - macOS, the select: tried with a panel of my own that records what reaches a row. When rows sit directly in a LIST, VoiceOver marks the row with the focus as selected, and the renderer answers that with a click, which chooses it. With a group between, it does not, and its press still reaches the row.
+  - So a menu must hold its rows directly, and a select's list must not.
+  - Next: the surface itself as the menu, with the keys on it, and the column inside only for layout.
+- 2026-12-23T21:05Z The menus are heard right with VoiceOver, in panels and inside the window (e17deec10): the menu's name and number of items (the same number the Mac's own menu gives), each row, the submenu, and VoiceOver's press chooses the row it is on. In the select's list the arrows no longer choose.
+  - How it is now: the menu's surface takes the keys and holds its rows; the column around them is layout only for a reader. A select's list keeps its group.
+  - What stays wrong, and was the same with the menu list as it was before: in a select's list drawn by us, VoiceOver's press can choose the value that was chosen as the list opened, not the row just said. Return is right. It needs the renderer, so it is a task of its own.
+  - Running for this head: gh-51437540315 on Linux, and the macOS trial.
+- 2026-12-23T21:22Z Step 3, macOS, handed to the coordinator: kit/t535-macos-readers at c8a0b0d16, with popup-accessibility-macos.patch for the fork.
+  - Linux, gh-51437540315 on e17deec10: 23, 61 and 231 PASS, 0 FAIL, 1 KNOWN (T577). After it only text changed.
+  - macOS, run 51437524040: 40 PASS, 0 FAIL, 1 KNOWN (T621). Its build was heard on the test VM, menus in panels.
+  - It merges clean into the next tree's base.
+  - Not checked: any automatic check that listens on macOS, a submenu of a submenu, a real screen reader on Linux, x86_64, the full kit run.
+  - Left for a task of its own: VoiceOver's press in a select's list that we draw.
+- 2026-12-23T22:44Z On main: a screen reader follows the focus into a submenu (bc1342b51), and macOS readers read our menus (1cdb7ed05). Left: the owner opens a menu that leaves its window on both systems.

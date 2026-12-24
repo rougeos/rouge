@@ -7,6 +7,9 @@ export const VARIANTS = {
   dark: "dark",
   // The window is not the active one (its selection shows in grey): resolved by the backend, as dark.
   inactive: "inactive",
+  // What is behind the window shows through it (the platform blurs it behind the window's
+  // material): resolved by the backend, as dark.
+  translucent: "translucent",
   sm: "sm", md: "md", lg: "lg", xl: "xl", "2xl": "xxl",
   disabled: "disabled", "aria-disabled": "disabled",
   open: "open", "aria-expanded": "open",
@@ -25,7 +28,26 @@ export const VARIANTS = {
   selection: "selection",
 };
 /** Nesting order of a path, outermost first: as Tailwind's CSS applies them, later wins. */
-export const RANK = { dark: 0, inactive: 0, sm: 1, md: 1, lg: 1, xl: 1, xxl: 1, open: 2, checked: 2, selected: 2, highlighted: 2, invalid: 2, disabled: 2, hover: 3, press: 3, group_press: 3, adjacent_press: 3, group_focus_visible: 3, focus: 3, focus_visible: 3, placeholder: 4, selection: 4 };
+export const RANK = { dark: 0, inactive: 0, translucent: 0, sm: 1, md: 1, lg: 1, xl: 1, xxl: 1, open: 2, checked: 2, selected: 2, highlighted: 2, invalid: 2, disabled: 2, hover: 3, press: 3, group_press: 3, adjacent_press: 3, group_focus_visible: 3, focus: 3, focus_visible: 3, placeholder: 4, selection: 4 };
+/**
+ * Which part of a style lies over which where two apply at once, the lowest first: the core's own
+ * order (`Style::resolve` in crates/core/src/style.rs), with the interaction states, which the
+ * backend paints over the rest, on top. A set of variants is a sum of these bits, and of two sets
+ * that apply the larger number is the one on top.
+ */
+const LAYERS = ["open", "checked", "selected", "highlighted", "invalid", "disabled", "sm", "md", "lg", "xl", "xxl", "translucent", "inactive", "dark",
+  "hover", "press", "group_press", "adjacent_press", "group_focus_visible", "focus", "focus_visible", "placeholder", "selection"];
+const LAYER = new Map(LAYERS.map((p, i) => [p, 1 << i]));
+
+/** A path's variants as a set. */
+export const layersOf = (path) => path.reduce((m, p) => m | LAYER.get(p), 0);
+
+/** The path of a set of variants, outermost first: one path for one set, however it was written. */
+export const pathOf = (layers) => LAYERS.filter((p) => layers & LAYER.get(p)).sort((a, b) => RANK[a] - RANK[b] || LAYER.get(b) - LAYER.get(a));
+
+/** Whether a style has a part for these variants together: two interaction states have none. */
+export const hasPart = (path) => path.filter((p) => RANK[p] >= 3).length <= 1;
+
 /** Pseudo-element variants of a text field: the one property each may set, and where it goes. */
 export const PSEUDO = { placeholder: ["color", "ph"], selection: ["fill", "sel"] };
 /** What each interaction state can change: the backend paints these without rebuilding the node. */
@@ -39,7 +61,7 @@ export const STATE_PROPS = {
   focus_visible: new Set(["ring"]),
 };
 /** Every nested key of a style object. */
-export const NESTED = new Set(["hover", "press", "group_press", "adjacent_press", "group_focus_visible", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "sm", "md", "lg", "xl", "xxl"]);
+export const NESTED = new Set(["hover", "press", "group_press", "adjacent_press", "group_focus_visible", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "translucent", "sm", "md", "lg", "xl", "xxl"]);
 
 export function variantError(v) {
   if (v === "focus-within") return "a descendant's focus is not available; style the focused element itself";

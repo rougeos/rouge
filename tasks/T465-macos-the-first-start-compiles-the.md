@@ -1,11 +1,11 @@
 ---
 id: T465
 title: macOS: the first start compiles the shaders at run time (5 to 7 s), the precompiled libraries being stale
-status: queued
-owner: coordinator
+status: in-progress
+owner: t389-perf
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:43Z
+updated: 2026-12-23T23:47Z
 ---
 
 ## Goal
@@ -19,3 +19,29 @@ Find what regenerating them takes without running the renderer's own tests (whic
 - [ ] Measured: a cold and a warm start on macOS with stale and with fresh libraries, same machine, alternated.
 - [ ] A way to regenerate them that does not compile or run the renderer's test suite, written into the fork's steps; or the reason there is none, and what the cold start costs a person (once per update, or more often).
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-23T22:47Z assigned: t389-perf
+- 2026-12-23T22:47Z started: Started: first how long a first start takes on a hosted macOS runner, with and without kept shaders, with stale and fresh libraries. Nothing runs on the owner's Mac.
+- 2026-12-23T22:55Z A macOS trial is started (branch kit/t465-mac-trial, never to land).
+  - It measures starts of two apps with the libraries as they are, makes the libraries again, builds the module with them, and measures both by turns, each start cold and then with what it kept.
+  - The maker: the renderer's own script, with its two test runs replaced by one small program of ours. Nothing of the renderer's tests is compiled or run.
+  - A check that needs no build tells when the shaders have changed since the libraries were made. On today's pin it says they are not known to match.
+- 2026-12-23T23:22Z First figures, from a hosted macOS runner (run 51458135565; seven starts of each, by turns; launch to the first frame, medians).
+  - Nothing kept, the libraries as they are: 540 to 756 ms, over three apps.
+  - Nothing kept, the libraries made again: 226 to 239 ms.
+  - With what an earlier start kept: 156 to 212 ms, either way.
+  - So a first start there loses about 0.3 to 0.5 s to the stale libraries, not 5 to 7 s.
+  - The runner's graphics card is a virtual one, on which the renderer keeps no archive of its own. A real Mac does more on a first start, and this run cannot show how much.
+  - The 5 to 7 s of 2026-12-22 was a whole canvas snapshot command with a new home folder, not a window's first frame.
+  - The maker works: 2 min 43 s on that runner, with Xcode 16.4, and no test of the renderer compiled or run. Its patch is 1.0 MB of text, 25 files.
+  - A second run now proves that nothing is left to compile, and repeats the snapshot measurement with both modules.
+- 2026-12-23T23:47Z The second macOS run (51462742393) is green, and its figures agree with the first.
+  - With the new libraries nothing is left to compile: 0 of the renderer's own pipelines.
+  - The maker gives the same bytes twice: both runs' patches are identical (1.0 MB, 25 files).
+  - First frame, nothing kept: 617 to 696 ms with the stale libraries, 239 to 262 ms with new ones. With shaders kept: 164 to 239 ms either way.
+  - A pass's first use, compiled against taken from the library: the backdrop blur 180 to 13 ms, the layers' effects 671 to 53 ms, a video 133 to 8 ms. So the first menu or dialog gains too, not only the window.
+  - The snapshot command of 2026-12-22, whole: 2.3 s in a new home folder, 1.7 s with one that was used. With new libraries: 1.7 s both times.
+  - So the 5 to 7 s could not be reproduced there. A runner has no real graphics card, so what is left on a real Mac is not known.
+  - A third run compares the canvas's pictures with both modules, since built-ahead shaders draw everything on macOS from then on, and tries the check that is to go in the macOS job.

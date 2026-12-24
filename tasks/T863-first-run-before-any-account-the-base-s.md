@@ -1,0 +1,109 @@
+---
+id: T863
+title: First run before any account: the base's half
+status: in-progress
+owner: first-run agent
+area: os
+created: 2026-12-23
+updated: 2026-12-23T23:39Z
+blocked: waiting for the owner's answer
+waiting: the owner
+---
+
+## Goal
+
+What the base gives the first run of a new computer, before anybody has an account.
+
+The owner wants onboarding to cover the broader first run (T497, as the apps coordinator relays it). The steps before the first account cannot be an app of a person: there is no person yet, and no folder to save answers in.
+
+What is decided already (spec 04): the first run names the computer and creates the first account, which is an administrator, with its password and a recovery key that is shown once. Networks, devices and the name are the computer's, not a person's.
+
+What is missing, read on our image on 2026-12-23:
+- Nothing on the image does any of this. Accounts are made by a command, as root.
+- A language, keyboard or time zone that is set today is forgotten at the next start, because that part of the system is made again each time.
+- No program without rights may create the first account.
+
+## Choice
+
+May the computer itself remember its language, keyboard and time zone?
+
+Today only the computer's name, its Wi-Fi networks and its Bluetooth devices belong to the computer. Everything else belongs to a person.
+
+The first setup asks for a language, a keyboard and a time zone before anybody has an account, so they need a place.
+
+If the computer remembers them:
+- the sign-in screen speaks the right language and takes the right keys, before anyone is chosen;
+- a second account starts from them;
+- each person can still have their own language and keyboard, and theirs wins once they are chosen on the sign-in screen;
+- there is one time zone for the computer, as on a Mac: it says where the computer is.
+
+If it only holds them until the first account takes them:
+- the list of what the computer remembers stays as short as today;
+- with several accounts, the sign-in screen is in English until someone is chosen;
+- each person has a time zone of their own, and programs that run for nobody use UTC.
+
+The building starts the same way for both answers.
+
+1. The computer remembers all three; a person's own language and keyboard win (Recommended)
+2. Only until the first account takes them
+
+## Done when
+
+- [ ] A page agreed with the apps and desktop coordinators: the steps, which come before the account and which after, and who draws them
+- [ ] Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
+- [ ] The one narrow way in which the setup screen creates the first account, closed for good once one exists
+- [ ] Language, keyboard and time zone that hold after a restart, for the computer and for each person
+
+## Log
+
+- 2026-12-23T14:24Z Coordinator: the apps and desktop coordinators have a proposal: the first account is the line. Before it: language, keyboard, network, time zone, the computer's name, the account itself, drawn by a program of the image. After it: everything that is the person's, in the Onboarding app. Decided of this is only the name and the first account (spec 04); the rest is proposed.
+- 2026-12-23T14:26Z Coordinator: the owner is asked in T864 (area apps) where the line between setup and the signed-in desktop runs. The base's half follows that answer.
+- 2026-12-23T14:44Z assigned: first-run agent
+- 2026-12-23T14:44Z Coordinator: the design is started without waiting for T864: the page has to hold for both answers and say what differs.
+- 2026-12-23T14:45Z started
+- 2026-12-23T14:47Z Read: the state model, the account service and its code, the session and boot specs, the decisions on what the computer may keep.
+- 2026-12-23T14:58Z Found, for the page: systemd's own language, keyboard, time-zone and name services can keep their files in a folder we name, so no service of ours is needed to store them.
+  - Two traps: the language service answers en_US when nothing was chosen, and the time service answers UTC, so "missing" is told by the file and not by asking them.
+  - The record's provisional mark is not the one for an unread recovery key: it means a folder taken back in, and the next sign-in clears it.
+  - The image has no NetworkManager yet (T197), so today nothing on it can join a Wi-Fi network.
+- 2026-12-23T15:01Z Tried on the image's own files, in a container: the computer's language, keyboard, time zone and name are kept by systemd's services in a folder of the machine area and are back after a new start.
+  - Only the setup user could write them; another account was refused, and so was the setup user for anything else.
+  - A person's own language, time zone and layout reach their session and their service manager from their account record, with no code beyond the record.
+  - Not tried: a real start with the sealed image, and networks.
+- 2026-12-23T15:02Z The design page is written and ready for the coordinator to read: each answer's place, resuming, the first account, the recovery key, the session, and seven stages.
+  - One new question for the owner: may the computer itself remember language, keyboard and time zone, which the decided list of shared settings leaves out.
+- 2026-12-23T15:03Z asked: May the computer itself remember its language, keyboard and time zone? Today only the computer's name, its Wi-Fi networks and its Bluetooth devices belong to the computer. Everything else belongs to a person. The first setup asks for a language, a keyboard and a time zone before anybody has an account, so they need a place. If the computer remembers them: - the sign-in screen speaks the right language and takes the right keys, before anyone is chosen; - a second account starts from them; - each person can still have their own language and keyboard, and theirs wins once they are chosen on the sign-in screen; - there is one time zone for the computer, as on a Mac: it says where the computer is. If it only holds them until the first account takes them: - the list of what the computer remembers stays as short as today; - with several accounts, the sign-in screen is in English until someone is chosen; - each person has a time zone of their own, and programs that run for nobody use UTC. The building starts the same way for both answers. (1: The computer remembers all three; a person's own language and keyboard win (Recommended); 2: Only until the first account takes them)
+- 2026-12-23T15:03Z OS coordinator: the design page is read and accepted.
+  - systemd's own services keep the computer's answers. We write no store of our own.
+  - The setup screen runs as a user of its own, only on a computer that never had an account.
+  - The first account exists only once the recovery key is confirmed. A power cut before that leaves nothing behind.
+  - One question goes to the owner. The first stages are the same for both answers and start now.
+- 2026-12-23T15:06Z The page is accepted. Begun: stage 1 (the folder, the drop-ins, the small step), on base/computer-answers.
+- 2026-12-23T15:17Z Stage 1 is written: the folder, the three drop-ins, the small step, its unit tests (16, passing), the image test and the document.
+  - The image already has every language: 326 with modern text, in 211 languages. A further one costs from almost nothing to 3 MB, so nothing has to be added for Settings or setup.
+  - Waiting for the shared lock to try the real units in a container; no image build before that passes.
+- 2026-12-23T15:24Z The container trial found two things no unit test could.
+  - The watch on the folder never started: it was ordered in a loop with the step it starts. Fixed, being tried again.
+  - systemd gives no error when it cannot keep a new keyboard. The document says so, and that the list of answered questions is what tells.
+- 2026-12-23T15:30Z Waiting on the shared lock for short jobs: about 10 minutes for the first trial and 6 so far for the second, with four others in the queue. The trial itself takes under 2 minutes.
+- 2026-12-23T15:40Z The second container trial passes. Four answers given in a burst are seen, listed and applied in 326 ms by one run; a single change in 332 ms.
+  - Bad files (empty, a link, 200 MB) are moved aside and named. With no area, a new language, zone or name is refused.
+  - Pushed to base/computer-answers for its first run: the TEST image and the test CA1 only.
+- 2026-12-23T15:49Z For the size review: the image carries 24 MB of languages in old character sets (174 entries that are not UTF-8), which nothing of ours uses. Left as they are.
+- 2026-12-23T16:30Z First run red (51371718409): the product, twice. CA1 (set, restart, read back) and CA3 (closed area) pass on the image.
+  - An ordering loop: the watch on the folder was placed before the start's basic part, and the machine area after it. systemd breaks such a loop by dropping a job; in one start of six it dropped the machine area itself, and nobody could have signed in. Only on this branch. Fixed; systemd's own check finds the loop before and none after.
+  - CA2: a power cut can leave the computer's name empty, because systemd's service does not write it through to the disk. Our step now keeps a good copy and puts it back.
+- 2026-12-23T16:49Z Pushed the repair, with main merged; the run names CA1 only.
+  - Tried first: 21 unit tests, 19 of 20 planted faults caught (the last one is covered by a second check), 55,000 runs against files that change meanwhile, and power cuts on a small disk: the name was lost in 2 of 40 before, in none of 40 after.
+  - GitHub's shared budget of calls is spent, so the run's state is not known for now.
+- 2026-12-23T16:49Z Looking first at the three TPM units that failed after the third power cut of the test: which error, and whether the TPM counts such cuts toward a lockout.
+- 2026-12-23T16:51Z The three TPM units that failed after the third cut: the return code is not in the logs that were kept, so lockout is not confirmed.
+  - It fits Q131 (b): systemd's own NvPCR indexes count one failure for each power cut. The test's software TPM allows 3 (spec 23, section 6.9), the lab PC's 32, and they failed after the third cut.
+  - Our own keys are not touched by it: the machine ID and the machine area came from the TPM at that same start. No run for this.
+- 2026-12-23T17:20Z CA1, CA2 and CA3 pass on the image (run 51386214536). The first power cut did empty the name, and the good copy put it back.
+  - No ordering loop at any start. The same three TPM units failed after the third cut, as before.
+  - Ready for the coordinator to read, then one full run.
+- 2026-12-23T23:38Z Both outside readings of the first stage are done and judged against the code. The one that matters: a power cut in the middle of a recovery could delete the last good copy of an answer. It is repaired before the full run, which waits for the owner's answer.
+- 2026-12-23T23:39Z The coordinator accepted stage 1 by reading. The full run waits for the owner's answer.
+  - A first outside reading is done. Six small repairs follow from it, and four limits go into the document in a line each. A second reading is still to come.
+  - The main repair: when the last good copy comes back, the file's name is never empty, so a second power cut at that moment cannot lose the copy too.

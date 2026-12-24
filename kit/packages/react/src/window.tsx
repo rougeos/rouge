@@ -7,24 +7,92 @@
 //
 // In any other app the window is its process's: a `<Window>` renders its content, and the
 // window's close ends the process as before (`onClosing`, reason `closed`).
+//
+// It is an element at the top of the app's tree, never inside another one.
 import { useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
-import { claimWindow, releaseWindow, showWindow, type WindowClaim } from "./reconciler.ts";
+import type { Text } from "@rouge-kit/intl";
+import {
+  claimWindow, limitWindow, loadWindow, openWindowAt, releaseWindow, setWindowControls, showWindow, sizeWindow, type WindowClaim,
+} from "./reconciler.ts";
 
 //
 // Props.
 //
 
+/** The size of a window's content, in points: the area inside its title bar and insets, which the
+ *  framework adds. */
+export interface ContentSize {
+  readonly width: number;
+  readonly height: number;
+  /** Whether a size too big for the screen is made smaller in proportion, as a picture is;
+   *  otherwise each side is cut on its own, as a text document wants. Default false. */
+  readonly isProportional?: boolean;
+}
+
+/** The size of a window, in points: all that the app draws, its title bar included. On a platform
+ *  that draws a title bar of its own above the app, that bar is outside it. */
+export interface WindowSize {
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface WindowProps {
+  /** The app's own name for the window (`browser`, a document's key), the same after a restart. An app
+   *  with one window needs none. */
+  readonly id?: string;
+  /** What the window is called: where the desktop lists windows, in a platform's own title bar, and by
+   *  a screen reader. What it shows, as its title bar says it: a folder's or a document's name. Left
+   *  out, the app's name. */
+  readonly title?: Text;
+  /** Whether the person may close the window; default true. False for a window that has to stay
+   *  while it is the one place to see work under way: its close control is disabled, a close by a
+   *  key or a menu does nothing, and `onClose` is not called. The app says true again, or removes
+   *  the `<Window>`, as soon as it can go. It is about this window only: a quit, a force quit and
+   *  the session's end pass it by. While the app does not answer, the person can close it all the
+   *  same. */
+  readonly isClosable?: boolean;
+  /** Whether the person may minimize the window; default true, as `isClosable`. */
+  readonly isMinimizable?: boolean;
   /** The person closed the window (its close button, the window menu, a shortcut). Its content
    *  has been taken down; the app removes the `<Window>` here, and forgets the window if it keeps
    *  windows (D501: a close the person asks for retires it). Until it is removed and rendered
-   *  again, it draws nothing. */
+   *  again, it draws nothing.
+   *
+   *  While the app has work under way (`setUnfinishedWork`), the window stays on screen until the
+   *  app has answered, at most half a second: a commit that takes this `<Window>` away and renders
+   *  another, with a key of its own, has the new content in the same window. */
   readonly onClose: () => void;
   /** Whether the app shows the window; default true. False hides it, and its content is not
    *  mounted meanwhile (the children render only while it is shown); at a visible start it keeps
    *  the window the process started with from showing (the app wants none for that start). Set
    *  again to true, it shows the window and mounts its content, unless the person closed it. */
   readonly isShown?: boolean;
+  /** The window shows its loading state: what is drawn is the window's frame and what is known (a
+   *  title, a sidebar, a placeholder), never an empty window. A new window waits for its content
+   *  while this is true, up to 150 ms from its first render, so that it opens on what it is for;
+   *  past that, it shows the loading state. Once shown, a window is never hidden by it. */
+  readonly isLoading?: boolean;
+  /** The size of the window's content when it is first shown: a picture's own size, a page's. The
+   *  title bar, the insets and a sidebar are added to it, and the window is held to the room on the
+   *  screen and to its smallest size. The last value given before the window is shown counts; a later
+   *  one does nothing. Left out, the window opens at `kit.size`. */
+  readonly initialContentSize?: ContentSize;
+  /** The size the window is first shown at: the one the app kept from `onResizeEnd`. It goes over
+   *  `initialContentSize` and `kit.size`, and is held to the room on the screen and to the smallest
+   *  size. The last value given before the window is shown counts; a later one does nothing. Left
+   *  out for a window the person has not resized. */
+  readonly initialSize?: WindowSize;
+  /** The smallest the window may be made, by the person or by the app. It may change while the
+   *  window is open: a window smaller than its new minimum grows to it. For a window whose minimum
+   *  depends on what it shows; one that is always the same is `kit.minSize`, which this goes over.
+   *  Left out, that one, or 420 by 400 when the app declares none (lowered, on each side, to
+   *  `kit.size`). */
+  readonly minSize?: WindowSize;
+  /** The person resized the window by an edge or a corner, and has let go: its size now, for the
+   *  app to keep and give back as `initialSize`. Only their own sizes are told: not the first one,
+   *  nor one the framework or the desktop chose, nor a maximized, tiled or full-screen window's. To
+   *  lay out by the size as it changes, follow an element (`useViewSize`). */
+  readonly onResizeEnd?: (size: WindowSize) => void;
   /** The window's content, mounted while the window is open. */
   readonly children?: ReactNode;
 }
@@ -34,24 +102,33 @@ export interface WindowProps {
 //
 
 export const Window: FC<WindowProps> = props => {
-  const { isShown = true, onClose, children } = props;
+  const {
+    id, title, isClosable = true, isMinimizable = true, isShown = true, isLoading = false, initialContentSize, initialSize,
+    minSize, onClose, onResizeEnd, children,
+  } = props;
 
   const [isOpen, setOpen] = useState(true);
   const closeRef = useRef(onClose);
+  const resizeRef = useRef(onResizeEnd);
   const claimRef = useRef<WindowClaim | undefined>(undefined);
+  const isClosedRef = useRef(false);
   const isShownRef = useRef(isShown);
+  const isLoadingRef = useRef(isLoading);
+  const contentSizeRef = useRef(initialContentSize);
 
   useLayoutEffect(() => {
     closeRef.current = onClose;
+    resizeRef.current = onResizeEnd;
   });
 
   useLayoutEffect(() => {
     const claim = claimWindow(() => {
+      isClosedRef.current = true;
       setOpen(false);
-      closeRef.current();
-    }, isShownRef.current);
+    }, () => closeRef.current(), isShownRef.current, isLoadingRef.current, isClosedRef.current, contentSizeRef.current);
     claimRef.current = claim;
-    if (!claim) setOpen(false);
+    if (claim) claim.resized = size => resizeRef.current?.(size);
+    else setOpen(false);
     return () => {
       claimRef.current = undefined;
       if (claim) releaseWindow(claim);
@@ -63,5 +140,30 @@ export const Window: FC<WindowProps> = props => {
     if (claimRef.current && claimRef.current.isShown !== isShown) showWindow(claimRef.current, isShown);
   }, [isShown]);
 
-  return isOpen && isShown ? children : null;
+  // After the claim's effect above, so that a window's first commit says it too; and again after
+  // strict mode's second mount, whose claim is new.
+  useLayoutEffect(() => {
+    if (claimRef.current) setWindowControls(claimRef.current, isClosable, isMinimizable);
+  }, [isClosable, isMinimizable]);
+
+  useLayoutEffect(() => {
+    if (claimRef.current) limitWindow(claimRef.current, minSize);
+  }, [minSize?.width, minSize?.height]);
+
+  useLayoutEffect(() => {
+    if (claimRef.current) openWindowAt(claimRef.current, initialSize);
+  }, [initialSize?.width, initialSize?.height]);
+
+  useLayoutEffect(() => {
+    isLoadingRef.current = isLoading;
+    if (claimRef.current && claimRef.current.isLoading !== isLoading) loadWindow(claimRef.current, isLoading);
+  }, [isLoading]);
+
+  useLayoutEffect(() => {
+    contentSizeRef.current = initialContentSize;
+    if (claimRef.current && claimRef.current.contentSize !== initialContentSize) sizeWindow(claimRef.current, initialContentSize);
+  }, [initialContentSize?.width, initialContentSize?.height, initialContentSize?.isProportional]);
+
+  if (!isOpen || !isShown) return null;
+  return <window window={id === undefined && title === undefined ? undefined : { id, title }}>{children}</window>;
 };

@@ -6,15 +6,16 @@
 // text, an id, a label or a checked state becomes a binding; a styled component given a field as
 // a variant is evaluated once per value the field can take, and the styles that differ become a
 // choice by that field; `when(field, <El/>)` shows an element only for records where the field
-// is truthy. Handlers stay in JavaScript: a press reports the record's key, and the handler runs
-// with the same record object reading the real record's fields.
+// is truthy. Handlers stay in JavaScript: a press, a held press or a named action reports the
+// record's key, and the handler runs with the same record object reading the real record's fields.
 //
 // What a template cannot express is an error at that first render, naming the element and why:
-// state or effects in a component of the row, a field inside a computed style, an event other
-// than press, a component whose structure depends on a field. Such a row is written as an
+// state or effects in a component of the row, a field inside a computed style, an event other than
+// a press or a held press, a component whose structure depends on a field. Such a row is written as an
 // ordinary React row instead (docs/lists.md, "escape hatch").
 import * as React from "react";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
+import type { AccessibleAction } from "./elements.ts";
 
 const EXPR = Symbol("kit.expr");
 
@@ -144,17 +145,18 @@ export function withRecord<R>(rec: Record<string, unknown>, fn: () => R): R {
 // ------------------------------------------------------------------ walking the row
 
 export interface TNodeWire {
-  kind: "view" | "text" | "icon";
+  kind: "view" | "text" | "icon" | "image";
   props: Record<string, unknown>;
-  bind?: Record<string, Expr>;
+  /** By prop. `actionsDisabled` holds one for each named action, `null` where it depends on nothing. */
+  bind?: Record<string, Expr | (Expr | null)[]>;
   styles?: { by: Expr; cases: Record<string, unknown> }[];
-  on?: { press?: number };
+  on?: { press?: number; longPress?: number; actions?: number[] };
   children?: TNodeWire[];
 }
 
 export interface Captured {
   root: TNodeWire;
-  /** Press handlers by action number. */
+  /** The handlers of presses, held presses and named actions, by action number. */
   handlers: ((...a: unknown[]) => unknown)[];
 }
 
@@ -269,7 +271,7 @@ class Walker {
   component(fn: (p: any) => unknown, props: any, name: string): TNodeWire | null {
     // A field given to a variant (`$name`), or with its values named (`.is`, `.map`), is
     // evaluated per value; any other field passes through to where the component uses it.
-    const varying = Object.entries(props).filter(([k, v]) => isRef(v) && (k.startsWith("$") || metaOf(v)!.values !== undefined) && !["testID", "id", "aria-label", "aria-checked", "checked", "aria-selected", "aria-expanded"].includes(k));
+    const varying = Object.entries(props).filter(([k, v]) => isRef(v) && (k.startsWith("$") || metaOf(v)!.values !== undefined) && !["testID", "id", "aria-label", "aria-checked", "checked", "aria-selected", "aria-expanded", "aria-disabled"].includes(k));
     if (varying.length === 0) return this.node(this.call(fn, props, name));
     if (varying.length > 1) throw new TemplateError(`${name}: only one prop may depend on a field (${varying.map(([k]) => k).join(", ")})`);
     const [k, v] = varying[0]!;
@@ -281,27 +283,47 @@ class Walker {
   }
 
   host(type: string, props: any): TNodeWire {
-    if (type !== "view" && type !== "text" && type !== "icon") throw new TemplateError(`<${type}> cannot be part of a template row (views, texts and icons only)`);
-    const bind: Record<string, Expr> = {};
+    if (type !== "view" && type !== "text" && type !== "icon" && type !== "image") throw new TemplateError(`<${type}> cannot be part of a template row (views, texts, icons and images only)`);
+    const bind: NonNullable<TNodeWire["bind"]> = {};
     const plain: Record<string, any> = {};
-    let press: number | undefined;
-    for (const [k, v] of Object.entries(props)) {
+    const on: NonNullable<TNodeWire["on"]> = {};
+    // The same handler, met again while a component is evaluated per variant, keeps its number.
+    const numberOf = (handler: any): number => {
+      const n = this.handlers.indexOf(handler);
+      return n < 0 ? this.handlers.push(handler) - 1 : n;
+    };
+    for (let [k, v] of Object.entries(props)) {
       if (k === "children") continue;
       if (typeof v === "function" && !isRef(v)) {
-        if (k === "onPress") {
-          // The same handler, met again while a component is evaluated per variant, keeps its number.
-          press = this.handlers.indexOf(v as any);
-          if (press < 0) press = this.handlers.push(v as any) - 1;
+        const event = k === "onPress" ? "press" : k === "onLongPress" ? "longPress" : undefined;
+        if (event) {
+          on[event] = numberOf(v);
           continue;
         }
-        throw new TemplateError(`<${type}> ${k}: only onPress is supported in a template row so far`);
+        throw new TemplateError(`<${type}> ${k}: only onPress and onLongPress are supported in a template row so far`);
+      }
+      if (k === "accessibleActions" && Array.isArray(v)) {
+        on.actions = v.map((a: AccessibleAction) => numberOf(a.onInvoke));
+        const off = v.map((a: AccessibleAction) => metaOf(a.isDisabled)?.expr ?? null);
+        if (off.some((e) => e !== null)) {
+          bind.actionsDisabled = off;
+          v = v.map((a: AccessibleAction, i) => (off[i] === null ? a : { ...a, isDisabled: false }));
+        }
+      }
+      if (type === "image" && k === "image") {
+        // A file or bytes would be decoded after the row is drawn; a row is whole in its first frame.
+        const pixels = metaOf((v as any)?.source?.pixels);
+        if (!pixels) throw new TemplateError("an <image> in a template row draws decoded pixels that a field names (source: { pixels: r.picture })");
+        bind.pixels = pixels.expr;
+        plain[k] = { ...(v as object), source: { pixels: 0 } };
+        continue;
       }
       const m = metaOf(v);
       if (m) {
         const target = k === "testID" || k === "id" ? "id" : k === "aria-label" ? "label" : k === "aria-checked" || k === "checked" ? "checked"
-          : k === "aria-selected" ? "selected" : k === "aria-expanded" ? "expanded"
+          : k === "aria-selected" ? "selected" : k === "aria-expanded" ? "expanded" : k === "aria-disabled" ? "disabled"
           : type === "icon" && (k === "glyph" || k === "filled") ? k : undefined;
-        if (!target) throw new TemplateError(`<${type}> ${k} cannot depend on a field (bind text, ids, labels, checked, selected, expanded, an icon's glyph and filled, and variants)`);
+        if (!target) throw new TemplateError(`<${type}> ${k} cannot depend on a field (bind text, ids, labels, checked, selected, expanded, disabled, an icon's glyph and filled, and variants)`);
         bind[target] = m.expr;
         continue;
       }
@@ -318,7 +340,7 @@ class Walker {
     }
     const n: TNodeWire = { kind: type as TNodeWire["kind"], props: this.toWire(type, { ...plain, children: type === "text" ? "" : undefined }) };
     delete n.props.text;
-    if (press !== undefined) n.on = { press };
+    if (Object.keys(on).length > 0) n.on = on;
     if (type === "text") {
       const te = textExpr(props.children);
       if (typeof te === "string") n.props.text = te;

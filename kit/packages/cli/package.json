@@ -13,6 +13,7 @@
     "./build": "./node/build.mjs",
     "./fonts": "./node/fonts.mjs",
     "./declaration": "./node/declaration.mjs",
+    "./interface-line": "./node/interface-line.mjs",
     "./piece": "./node/piece.mjs"
   },
   "bin": {

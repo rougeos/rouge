@@ -1,9 +1,9 @@
 // What a window frame (windowFrame.tsx) tells what is inside it, and what a desktop that draws
 // its windows itself tells the frames inside it: the window's layout, whether a list is in the
-// unified layout's rounded card, the canvas's previews of the unified layout's tone, and the bar's
-// measures (the toolbar inset, barMetrics).
-import type { TrackEvent } from "@rouge-kit/react";
-import { createContext, useContext } from "react";
+// unified layout's rounded card, whether the window is the app's own, the canvas's previews of the
+// unified layout's tone, and the bar's measures (the toolbar inset, barMetrics).
+import type { HostNode } from "@rouge-kit/react";
+import { createContext, useContext, type RefObject } from "react";
 
 /** `divided`: a line under the bar, the content on the window's own background. `unified`: one
  *  background behind the bar and an app's sidebar, no line, the content on a rounded card
@@ -17,11 +17,11 @@ export type WindowChromePreview = "surface-3" | "no-card-line";
 /** What a desktop that draws its windows itself (the canvas's desktop example; a window
  *  manager's own windows are moved by the window manager) gives the frames inside it: a
  *  material to paint the unified layout's background with (a style: a translucent fill over a
- *  backdrop blur), in place of the chrome tone, and the title bar's pointer press, followed
- *  until release, to move the window by. Nothing by default. */
+ *  backdrop blur), in place of the chrome tone, and a ref that the frame fills with its title
+ *  bar, the handle to drag the window by (`Draggable`). Nothing by default. */
 export interface WindowChrome {
   readonly material?: Record<string, unknown>;
-  readonly onBarTrack?: (e: TrackEvent) => void;
+  readonly barRef?: RefObject<HostNode | null>;
 }
 
 /** The window's corner radius in points: the `rounded-window` token (design/theme.css,
@@ -44,6 +44,8 @@ export const WindowChromeContext = createContext<WindowChrome>({});
 export const WindowLayoutContext = createContext<WindowLayout>("divided");
 export const WindowChromePreviewContext = createContext<WindowChromePreview | undefined>(undefined);
 export const WindowCardContext = createContext(false);
+/** Whether the frame around is the app's own window (`isAppWindow`), not a drawn one. */
+export const AppWindowContext = createContext(false);
 
 /** The layout of the window this is in (`divided` outside any). An app's sidebar draws its own
  *  background and edge only when divided. */

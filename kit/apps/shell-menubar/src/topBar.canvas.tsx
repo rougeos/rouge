@@ -1,4 +1,4 @@
-// The menu bar on the canvas (T430): the bar's own components over fakes of its three controllers,
+// The menu bar on the canvas (T430): the bar's own components over fakes of its controllers,
 // on a screen of the laptop's size (1463 by 915 points: 2560 by 1600 pixels at 1.75). Under the
 // bar, the wallpaper in a rounded area on black, as the Desktop prototype's black bar has it
 // (T133): on the laptop that area's corners are the compositor's (T431) and the wallpaper the
@@ -8,11 +8,11 @@
 // Icon size 16."): the status icons at 16 pt, the asterisk as the system menu's placeholder, the
 // battery drawn to its level (batteryStatus.tsx). Wi-Fi and sound can be put beside the battery,
 // as the owner judged the icons' scale with them: those two are the canvas's only, as the bar has
-// no network or sound item yet. Sound is the set's filled twin; Wi-Fi is a glyph of our own, its
-// shape the owner's over several rounds (below).
+// no network or sound item yet. Sound is the set's filled twin; Wi-Fi is our own drawing, shaped
+// by the owner over several rounds here and now the set's (T676).
 import type { FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { volume2, wifi, type FilledIcon } from "@rouge-kit/icons";
+import { volume2, wifi } from "@rouge-kit/icons";
 import { Icon, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -20,6 +20,7 @@ import { BarCenter } from "./barCenter.tsx";
 import { BatteryStatus } from "./batteryStatus.tsx";
 import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, type SystemChange } from "./overlay.ts";
 import { TopBar } from "./topBar.tsx";
+import { useAppName } from "./useAppName.ts";
 import { useBarCenter } from "./useBarCenter.ts";
 import { useBattery, type Battery } from "./useBattery.ts";
 import { useClock } from "./useClock.ts";
@@ -51,6 +52,8 @@ const SCREEN: [number, number] = [1463, 915];
 const NOW = Date.UTC(2026, 0, 15, 16, 40);
 
 const TASKS: FocusedApp = { appId: "com.rougeos.Tasks", title: "Tasks" };
+/** The one app installed here; any other id shows as itself. */
+const INSTALLED = new Map([[TASKS.appId, "Tasks"]]);
 
 // Each case's focused app and battery. Made up: no real window or machine.
 const CASES: Readonly<Record<Case, State>> = {
@@ -73,71 +76,6 @@ const CASES: Readonly<Record<Case, State>> = {
   low: { label: "Low battery", app: TASKS, battery: { level: 8, state: "discharging" } },
   noBattery: { label: "No battery", app: TASKS, battery: undefined },
 };
-
-// Wi-Fi as a fan: a wedge and two bands on one centre, all on the same angle either side of
-// straight up, as filled shapes on the 24 unit grid. The wedge's corners are rounded at 0.9; each
-// band ends in a half circle, as a stroke's round cap. It is centred, top to bottom, on the filled
-// speaker's middle, 12.0 (its body runs from 2.69 to 21.31): the owner first asked for its point on
-// the speaker's bottom edge ("The wifi icon is too wide, and still not tall enough. I want the
-// bottom edge to align with the speaker's bottom edge."), then, once it was shorter, "It's a
-// little too low. Center it vs the sound." Bands 3.6 thick with gaps of
-// 2.4, and a wedge of 5, not much more than a band ("Have the wifi icon be just a little less
-// tall. Take the height from the lower band, which shouldn't be that much taller than the
-// others."; it was 7, reaching 19): so it reaches 16.6 up from its centre. Its half angle is 38
-// degrees, which keeps the width the owner asked for at 33 degrees and a reach of 19 ("Make it a
-// little wider."): 0.8 to 23.2 wide with its round ends.
-const SPEAKER_MIDDLE = (2.692 + 21.311) / 2;
-const ROUND = 0.9;
-const DEGREES = 38;
-const BAND = 3.6;
-const GAP = 2.4;
-const WEDGE = 5;
-
-const n = (x: number, y: number) => `${x.toFixed(3)} ${y.toFixed(3)}`;
-
-/** The Wi-Fi glyph. */
-const fan = (): FilledIcon => {
-  const half = DEGREES * Math.PI / 180;
-  const [sin, cos] = [Math.sin(half), Math.cos(half)];
-  const cx = 12;
-  // From the top of the outer band, `reach` above the fan's centre, to the rounded point's lowest
-  // edge, `ROUND` below the centre of its rounding, which is `ROUND / sin` above the fan's centre.
-  const reach = WEDGE + 2 * GAP + 2 * BAND;
-  const cy = SPEAKER_MIDDLE + (reach + ROUND / sin - ROUND) / 2;
-  const at = (r: number, angle: number) => n(cx + r * Math.sin(angle), cy - r * Math.cos(angle));
-  const [band, gap, wedge] = [BAND, GAP, WEDGE];
-
-  const bandPath = (mid: number): string => {
-    const h = band / 2;
-    const outer = mid + h;
-    const inner = mid - h;
-    return `M${at(outer, -half)}A${outer} ${outer} 0 0 1 ${at(outer, half)}`
-      + `A${h} ${h} 0 0 1 ${at(inner, half)}A${inner} ${inner} 0 0 0 ${at(inner, -half)}`
-      + `A${h} ${h} 0 0 1 ${at(outer, -half)}Z`;
-  };
-
-  // A smaller sector, moved up so that its sides are `ROUND` inside the wedge's, grown by `ROUND`
-  // all round.
-  const ay = cy - ROUND / sin;
-  const r = wedge - ROUND - ROUND / sin;
-  const left = { x: cx - r * sin, y: ay - r * cos };
-  const right = { x: cx + r * sin, y: ay - r * cos };
-  const wedgePath = `M${n(cx - ROUND * cos, ay + ROUND * sin)}`
-    + `L${n(left.x - ROUND * cos, left.y + ROUND * sin)}`
-    + `A${ROUND} ${ROUND} 0 0 1 ${n(left.x - ROUND * sin, left.y - ROUND * cos)}`
-    + `A${r + ROUND} ${r + ROUND} 0 0 1 ${n(right.x + ROUND * sin, right.y - ROUND * cos)}`
-    + `A${ROUND} ${ROUND} 0 0 1 ${n(right.x + ROUND * cos, right.y + ROUND * sin)}`
-    + `L${n(cx + ROUND * cos, ay + ROUND * sin)}`
-    + `A${ROUND} ${ROUND} 0 0 1 ${n(cx - ROUND * cos, ay + ROUND * sin)}Z`;
-
-  return {
-    name: "wifi-fan",
-    o: wifi.o,
-    f: wedgePath + bandPath(wedge + gap + band / 2) + bandPath(wedge + 2 * gap + 1.5 * band),
-  };
-};
-
-const WIFI_FAN = fan();
 
 /** The battery's levels shown side by side, each charging and not. */
 const LEVELS: readonly number[] = [0, 5, 20, 50, 100];
@@ -173,6 +111,7 @@ const CENTER_CHANGES: Readonly<Record<Exclude<Center, "rest">, SystemChange>> = 
  *  and the middle of the bar at rest or showing a change. */
 const fakesOf = (state: State, center: Center): readonly Fake[] => [
   fake(useFocusedApp, () => ({ app: state.app })),
+  fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
   fake(useBarCenter, () => (center === "rest" ? { change: undefined, isOverlayShown: false } : { change: CENTER_CHANGES[center], isOverlayShown: true })),
@@ -299,7 +238,7 @@ const Screen: FC<ScreenProps> = props => {
   const { state, wallpaper, height, hasExtras, center } = props;
   const extras = hasExtras ? (
     <>
-      <Icon icon={WIFI_FAN} isFilled label="Wi-Fi" />
+      <Icon icon={wifi} label="Wi-Fi" />
       <Icon icon={volume2} isFilled label="Sound" />
     </>
   ) : undefined;

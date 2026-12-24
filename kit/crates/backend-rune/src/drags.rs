@@ -69,8 +69,8 @@ struct Move {
     shown_by: Option<u64>,
     /// The presentation time is the display's own.
     display_time: bool,
-    /// The first frame drawn after the interface thread moved what follows this input
-    /// (`follow`), without the app.
+    /// The first frame drawn after the interface thread moved the element this input drags
+    /// (draggable.rs), without the app.
     followed: Option<f64>,
     /// The start of the frame whose update handled this input, if one did.
     frame: Option<f64>,
@@ -80,7 +80,6 @@ struct Move {
 #[derive(Clone, Default)]
 struct Frame {
     seq: u64,
-    start: f64,
     /// From the previous frame's start (or its end, where the start is not known).
     interval: Option<f64>,
     update: Option<f64>,
@@ -114,7 +113,7 @@ struct Ring {
     /// Inputs answered by a commit that the interface thread has applied, waiting for the next
     /// drawn frame: (input, when applied).
     waiting_frame: Vec<u64>,
-    /// Inputs whose followers the interface thread moved, waiting for the next drawn frame.
+    /// Inputs whose dragged element the interface thread moved, waiting for the next drawn frame.
     waiting_follow: Vec<u64>,
     held: bool,
     /// The frames drawn while a gesture is held (and the frame after it ends).
@@ -178,7 +177,7 @@ pub(crate) fn applied(n: u64) {
     }
 }
 
-/// The interface thread moved the elements that follow input `n` (follow.rs).
+/// The interface thread moved the element that input `n` drags (draggable.rs).
 pub(crate) fn followed(n: u64) {
     RING.lock().unwrap().waiting_follow.push(n);
 }
@@ -212,7 +211,6 @@ pub(crate) fn frame_encoded(f: &rune::FrameEncoded) {
     let gpu = f.gpu_stats();
     let frame = Frame {
         seq: f.seq(),
-        start,
         interval: r.last_frame.map(|l| start - l),
         update: f.update_ms(),
         encode: f.encode_ms(),
@@ -373,7 +371,7 @@ pub(crate) fn report() -> Value {
         // The wait for the frame that handled the input, and the part of its update before.
         st.insert("input-frame".into(), spread(ms.iter().filter_map(|m| Some(m.frame? - input_at(m))).collect()));
         st.insert("frame-ui".into(), spread(ms.iter().filter_map(|m| Some(m.ui - m.frame?)).collect()));
-        // The interface thread's own frame, for inputs whose followers it moved (`follow`).
+        // The interface thread's own frame, for inputs whose dragged element it moved (draggable.rs).
         st.insert("input-followed".into(), spread(ms.iter().filter_map(|m| Some(m.followed? - input_at(m))).collect()));
         json!({
             "inputs": ms.len(),

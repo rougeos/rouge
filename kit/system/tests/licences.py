@@ -59,7 +59,7 @@ def has_allowed_choice(expr):
 
 with open(os.path.join(root, "Cargo.lock"), "rb") as f:
     lock = tomllib.load(f)
-own = {"kit-system", "kit-system-fake-power", "kit-system-fake-player"}
+own = {"kit-system", "kit-artwork", "kit-system-fake-power", "kit-system-fake-player", "kit-system-fake-artwork", "kit-system-fake-helper"}
 locked = {(p["name"], p["version"]) for p in lock["package"] if p["name"] not in own}
 
 HEADER = "| Crate | Version | Licence |"

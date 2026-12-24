@@ -41,8 +41,18 @@ const BigCard = tiwi(Card)`rounded-2xl ${{ size: { huge: "p-8" } }}`; // extensi
 ## What a class means here
 
 The rule: **a class we cannot draw exactly is a build error naming the class, file, line and
-column**, never an approximation. A class that does nothing alone and nothing with its
-component's other classes (a shadow colour with no shadow) is an error too. Among the cases:
+column**, never an approximation. A class that does nothing, alone and with the classes it is
+compiled with, is an error too: a shadow colour with no shadow, or `from-50%` in one variant of a
+component and the gradient in another. The two variants are compiled apart, so write what makes one
+thing together in the base, in one variant, or part in the base and part in a variant.
+
+Classes under different CSS variants do work together, as in CSS: `ring-2 ring-line-1
+dark:ring-line-2` is a ring of 2 in dark too, and `bg-linear-to-b from-black to-white
+dark:from-10%` moves the first stop in dark. This holds for a ring, a shadow, a gradient and an
+offset. Two interaction states have no part of a style together, so
+`ring-line-1 focus:ring-2 focus-visible:ring-line-2` is an error: write the whole ring under each.
+
+Among the cases:
 
 - Window units are window-relative (`w-screen`, `h-[calc(100vh-2rem)]`); `inset-x-0` keeps both
   edges; a `cubic-bezier` whose curve leaves 0..1 (an overshoot: `ease-overshoot`,
@@ -52,9 +62,17 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   (a spring with bounce only from a `spring-*` class), and curves that end at speed (`ease-in`,
   `ease-linear`) are errors; multi-part shadows keep every part, inset
   shadows included; `focus-visible:` is shown focus, distinct from `focus:`; `focus-within:`,
-  `peer-*:`, structural variants and `delay-*` are errors.
+  `peer-*:`, structural variants and `delay-*` are errors (an entrance has a delay of its own,
+  `enter-delay-40`).
 - Component states are variants: `open:`, `checked:`, `selected:`, `highlighted:`, `invalid:`,
-  `disabled:` (and their `aria-*` forms). Interaction states: `hover:`, `active:`, `focus:`,
+  `disabled:` (and their `aria-*` forms).
+  - Two written together mean both at once (T971): `open:selected:bg-raised` draws while the element
+    is open and selected. The pair wins over what `open:` or `selected:` alone says of the same
+    property, wherever each is written, in the base or in a variant of the component.
+  - Between states the order is fixed, each over the ones before it: open, checked, selected,
+    highlighted, invalid, disabled. So `highlighted:` wins over `open:selected:`, and
+    `open:highlighted:` over `highlighted:`.
+- Interaction states: `hover:`, `active:`, `focus:`,
   `focus-visible:`, `group-hover:`. The design gives controls no hover colour (D62); the classes
   exist for other surfaces. `group-active:` sets an element's background or border while an
   ancestor marked `group` is pressed, at once (a switch's thumb while its row or track is
@@ -67,7 +85,10 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   focus from the keyboard (the row a list's keyboard is on); only the ring may be set under it.
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
-  `truncate` is one line, clipped, with an ellipsis (`truncate-fade` fades it instead, below);
+  `whitespace-normal` wraps between words, and a word longer than its line between its
+  characters (never inside one), as `line-clamp-*` does, so no `break-*` class is needed;
+  `truncate` is one line, clipped, with an ellipsis (`truncate-fade` fades it instead and
+  `truncate-middle` cuts its middle, below);
   `underline` underlines in the text's colour (at the font's own position: `underline-offset-*`,
   `decoration-*`, `overline` and `line-through` are errors) and `no-underline` turns it off. Inside a paragraph a text element
   is a run (`kit/docs/proposals/inline-text.md`): only the text classes apply there, and the core
@@ -110,8 +131,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   right-to-left). Spacing values or `[24px]`. `scroll-fade-none` turns it off. The same
   properties may be set inline (`style={{ fade: true, fade_s: 24 }}`: `fade`, `fade_s`, `fade_e`,
   `fade_share`, `fade_min_s`, `fade_min_e`, `fade_reveal_s`, `fade_reveal_e`, `fade_inset_s`,
-  `fade_inset_e`); the Sidebar takes a `scrollFade` prop (off by default). The fade follows the
-  scroll axis; a scroller that scrolls both ways fades all four edges. Not built: the reference's
+  `fade_inset_e`). Every Sidebar has the fade, with nothing to ask for (T539), and so has a List
+  that is a sidebar (`isInSidebar`, T691). The fade follows the scroll axis; a scroller that scrolls both ways fades all four edges. Not built: the reference's
   second variant for opaque backgrounds, which paints the fade as the background's color over
   the content so that things pinned inside the scroller are not faded; it is the alternative if
   the mask proves expensive.
@@ -130,6 +151,16 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   keeps that many lines, and when more would follow, the last line it keeps fades out over its
   own last stretch (where that line ends, its left for a Hebrew or Arabic line) in place of the
   ellipsis; the lines past it are not drawn but stay the element's text. Not on a text field.
+- **Middle truncation** (ours, `utilities.css`; T861): `truncate-middle` keeps a text to one line
+  and, where it is cut, leaves out its middle for an ellipsis, so that both ends stay: "North
+  coast surv…rev 2.pdf". It is for a file's name, whose end tells two revisions or two kinds
+  apart. As many letters stay before the ellipsis as after it (one more before, when the count is
+  odd); the cut falls between whole letters, never inside an emoji or an accented one, and the
+  spaces beside the ellipsis go. With `line-clamp-2` (a name under a large icon) the last ten
+  letters stay, and the first line is whole where the box has room for that. A text that fits is
+  drawn whole. The whole string stays the element's: the accessible name, copying and the inspect tree
+  have all of it. Later wins between the modes, as above. Inline: `truncate: "middle"`. Not on a text field. `CutTextTooltip`
+  (packages/components) shows the whole of it when the pointer rests on it.
 - **Edge fade** (ours, `utilities.css`; T315): on any element but a scroller (which has the scroll
   fade), `edge-fade-*` makes what it contains (a box's children, a text's glyphs) fade to
   transparent toward one or more of its sides, and clips it to its box at the others, as
@@ -153,10 +184,15 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   is gone in the frame it is removed, and takes every change (size, place, colour, opacity,
   transform) at once; nothing fades or slides by default, whatever draws it (docs/protocol.md,
   "Motion"; D70). It moves only when its classes ask: `transition` and `transition-all` animate
-  every change (with `duration-*` and `ease-*`), `spring-*` sets a spring, `enter-*` and
+  every change (with `duration-*` and `ease-*`), `spring-*` and `motion-*` set a spring, `enter-*` and
   `exit-*` play an entrance and an exit, `exit-children-*` says how the children a change
   removes leave (a counter's roll), `blur-fade-*` blurs whatever of these fades, `loop-*`
-  repeats (the last six are ours, `utilities.css`). Property-scoped transitions are errors.
+  repeats (all but the first two are ours, `utilities.css`). Property-scoped transitions are errors.
+- A spring wins over a `transition` beside it, whatever the order, at rest or under a variant
+  (T614): nobody writes a spring to have it ignored. A `duration-*` or an `ease-*` beside a spring
+  is an error, as it would do nothing; but on an element with `enter-*` or `exit-*`, a curve no
+  spring draws (`ease-in`) and its duration time the entrance and the exit alone. Of a spring and
+  `transition-none`, the later one wins.
 - A blur fade (ours, `utilities.css`; the owner, 2026-12-21: "It should blur fade and not just
   fade. That will be the case for many animations"): with `blur-fade`, every entrance and exit
   of the element that fades (`enter-*`, `exit-*`, and its `exit-children-*`, a roll included)

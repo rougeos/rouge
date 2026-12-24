@@ -20,6 +20,8 @@
 //! `KIT_RUNS_WITHOUT_WINDOW=1` keeps the process when its window closes, and with it
 //! `KIT_WINDOWLESS=1` starts it with none (kit_core::backend::WindowSpec).
 
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,9 +31,21 @@ use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
+/// A line goes to the log in one write (kit_core::lines).
+macro_rules! eprintln {
+    ($($part:tt)*) => { ::kit_core::lines::say(::std::format_args!($($part)*)) };
+}
+
 #[cfg(feature = "web")]
 mod web;
+mod apps;
+mod file_requests;
+mod filters;
+#[cfg(feature = "test-hooks")]
+mod test_surface;
 mod here;
+#[cfg(unix)]
+mod fs;
 
 /// The backend this module is built with: the one place that chooses it.
 fn backend() -> &'static impl Backend {
@@ -55,6 +69,8 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         shell: std::env::var("KIT_SHELL").is_ok_and(|v| v == "1"),
         runs_without_window: std::env::var("KIT_RUNS_WITHOUT_WINDOW").is_ok_and(|v| v == "1"),
         starts_windowless: std::env::var("KIT_WINDOWLESS").is_ok_and(|v| v == "1"),
+        // Our checks' only (docs/environment.md); the launcher keeps it from the app's code.
+        test_shows_before_content: std::env::var("KIT_TEST_SHOW_BEFORE_CONTENT").is_ok_and(|v| v == "1"),
     }
 }
 
@@ -159,6 +175,49 @@ pub fn drop_bytes(id: f64) {
     kit_core::image::drop_bytes(id as u64);
 }
 
+/// JavaScript's hold on pixels decoded elsewhere (`kit_core::image::put_pixels`, docs/images.md),
+/// until it lets go of them or is collected; what draws them has its own.
+#[napi(custom_finalize)]
+pub struct HeldPixels(Option<std::sync::Arc<kit_core::image::Pixels>>);
+
+#[napi]
+impl HeldPixels {
+    /// Their number in an `image` prop or a record; 0 once released.
+    #[napi(getter)]
+    pub fn id(&self) -> f64 {
+        self.0.as_ref().map_or(0.0, |p| p.id as f64)
+    }
+
+    #[napi]
+    pub fn release(&mut self, env: &Env) -> Result<()> {
+        if let Some(p) = self.0.take() {
+            env.adjust_external_memory(-(p.rgba.len() as i64))?;
+        }
+        Ok(())
+    }
+}
+
+impl ObjectFinalize for HeldPixels {
+    fn finalize(mut self, env: Env) -> Result<()> {
+        self.release(&env)
+    }
+}
+
+/// JavaScript thread: a picture's pixels, checked and copied here once, so the interface may let its
+/// array go; or the kind of failure they are refused for. The engine is told of their size: it sees
+/// only a small object, and would collect a hundred large pictures no sooner than a hundred small
+/// ones.
+#[napi]
+pub fn put_pixels(env: &Env, width: f64, height: f64, rgba: napi::bindgen_prelude::Uint8Array) -> Result<Either<HeldPixels, String>> {
+    match kit_core::image::put_pixels(width, height, &rgba[..]) {
+        Ok(p) => {
+            env.adjust_external_memory(p.rgba.len() as i64)?;
+            Ok(Either::A(HeldPixels(Some(p))))
+        }
+        Err(kind) => Ok(Either::B(kind.name().to_string())),
+    }
+}
+
 /// Any thread, synchronous: values the drawing thread publishes (docs/protocol.md, requests).
 #[napi]
 pub fn request(json: String) -> Result<String> {
@@ -259,18 +318,18 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
 }
 
 /// Main thread, before the app's code runs (docs/app-structure.md, "Launches"): `paths`, this
-/// start's own open (made absolute by the launcher, nothing folded; none: activate);
+/// start's own open (made absolute by the launcher, nothing folded, each its bytes; none: activate);
 /// `windowless`, a start with no launch of its own; `is_single`, the app is its id's one process
 /// (not a second instance for tests, nor macOS yet). Answers "first" (go on), "forwarded" (the
 /// running app has the launch: exit 0), "yielded" (the app's own unit found its name held by
 /// another process, said in one line: exit 0, T579), or throws with the reason (exit non-zero,
 /// nothing sent).
-/// An open is checked against what the app declares it opens (`KIT_OPENS`, kit_core::opens)
-/// first, by the rules an open on the bus is checked by: one refused starts nothing and sends
+/// An open is checked against what the app declares it opens (`KIT_OPENS`, and where,
+/// `KIT_OPENS_WITHIN`; kit_core::opens) first, by the rules an open on the bus is checked by: one refused starts nothing and sends
 /// nothing (T558). `from_bus`: started by the session's bus for a call it holds (`--from-bus`):
 /// the call is the launch, and "answered" (exit 0, nothing shown) when it was refused.
 #[napi]
-pub fn claim_instance(id: Option<String>, paths: Vec<String>, windowless: bool, is_single: bool, from_bus: Option<bool>) -> Result<String> {
+pub fn claim_instance(id: Option<String>, paths: Vec<Uint8Array>, windowless: bool, is_single: bool, from_bus: Option<bool>) -> Result<String> {
     if from_bus == Some(true) {
         if !paths.is_empty() {
             return Err(Error::from_reason("--from-bus takes its launch from the bus's call, not from --open"));
@@ -284,10 +343,35 @@ pub fn claim_instance(id: Option<String>, paths: Vec<String>, windowless: bool, 
         (false, true) => Some(kit_core::launch::Launch::Activate),
         (false, false) => {
             let refused = |r: kit_core::launch::Refusal| Error::from_reason(format!("--open: {}", r.message()));
+            let paths: Vec<OsString> = paths.iter().map(|p| OsString::from_vec(p.to_vec())).collect();
             Some(kit_core::opens::Opens::from_env().check_own(&paths).map_err(refused)?)
         }
     };
     answer(backend().claim(id.as_deref(), kit_core::backend::Start::Own(own), is_single))
+}
+
+/// The thread that loads the app's code, once it has (`true`) or once it has failed to (`false`,
+/// before `exitNow`): the launches the bus handed this start meanwhile are answered (T714).
+#[napi]
+pub fn app_loaded(is_loaded: bool) {
+    backend().app_loaded(is_loaded)
+}
+
+/// The app's thread, once an error that nothing caught has taken its whole tree down (a built app):
+/// with no window of it on screen the process ends with status 1, saying `error`; with one, this
+/// returns and nothing changes (T306).
+#[napi]
+pub fn app_failed(error: String, has_drawn: bool) {
+    backend().app_failed(&error, has_drawn)
+}
+
+/// Main thread, in the process an app's unit runs as it stops (`kit-react did-not-start`; T714):
+/// answers what the session's bus holds for `id` when the unit's last run was not seen to start.
+/// Throws with the reason when it could not. The caller then ends the process at once with
+/// `exitNow`, and writes nothing before: the name may be held until it ends.
+#[napi]
+pub fn did_not_start(id: String) -> Result<()> {
+    backend().did_not_start(&id).map_err(Error::from_reason)
 }
 
 fn answer(claim: kit_core::backend::Claim) -> Result<String> {
@@ -334,26 +418,11 @@ pub fn close_on_exec(fd: i32) -> bool {
     }
 }
 
-/// Dev setting (T343): which form of the autocorrect rule corrects in this process while the
-/// owner chooses one: `measured` (the default), `common-typos` or `common-slips`
-/// (crates/autocorrect). Set from the canvas; not an interface to write an app against, and
-/// removed (or made a system setting) once the owner has chosen.
-#[napi]
-pub fn dev_autocorrect_variant(name: String) -> Result<()> {
-    let variant = match name.as_str() {
-        "measured" => kit_autocorrect::Variant::Measured,
-        "common-typos" => kit_autocorrect::Variant::CommonTypos,
-        "common-slips" => kit_autocorrect::Variant::CommonSlips,
-        _ => return Err(Error::from_reason(format!("no autocorrect variant {name:?}"))),
-    };
-    kit_autocorrect::set_variant(variant);
-    Ok(())
-}
-
 /// Dev setting (T343): on a platform whose spell checker cannot be asked which words it accepts
 /// (macOS), the English autocorrect word list stands in for the dictionary while `on`, so that
-/// the owner can try the rule by typing in the canvas; it is loaded here. Never on our OS.
-/// Removed with `dev_autocorrect_variant`.
+/// the rule can be tried by typing in the canvas; it is loaded here. Never on our OS. Set from the
+/// canvas; not an interface to write an app against, and removed once macOS has a correction of its
+/// own (D216).
 #[napi]
 pub fn dev_autocorrect_stand_in(on: bool) {
     kit_autocorrect::set_dev_stand_in(on);

@@ -169,10 +169,17 @@ pub(crate) fn transition(p: Presence) -> Option<rune::Transition> {
     Some(t)
 }
 
+/// From or to this size in percent. Under 90 the renderer has to be told that it is meant.
+fn scale_by(percent: u16) -> rune::Transition {
+    let t = rune::Transition::scale(f32::from(percent) / 100.0);
+    if percent < 90 { t.allow_small_scale() } else { t }
+}
+
 fn effect(t: Transition) -> Option<rune::Transition> {
     Some(match t {
         Transition::Fade => rune::Transition::opacity(),
-        Transition::Scale => rune::Transition::scale(0.85),
+        // From 96%: the standard's Appear (kit/docs/motion.md, D229).
+        Transition::Scale => rune::Transition::scale(0.96),
         Transition::SlideUp => rune::Transition::offset(0.0, 16.0),
         Transition::SlideDown => rune::Transition::offset(0.0, -16.0),
         Transition::SlideLeft => rune::Transition::offset(24.0, 0.0),
@@ -183,6 +190,13 @@ fn effect(t: Transition) -> Option<rune::Transition> {
         // In from the bottom edge, out through the top; and the reverse.
         Transition::RollUp => roll(rune::Edge::Bottom),
         Transition::RollDown => roll(rune::Edge::Top),
+        Transition::ScaleBy(n) => scale_by(n),
+        // Leaving, it fades: the renderer fades every removal, and its blur follows that fade.
+        Transition::Zoom(n) => {
+            let mut t = scale_by(n);
+            t.insertion.opacity = 1.0;
+            t
+        }
         Transition::Unknown => return None,
     })
 }
@@ -331,8 +345,13 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
         e = e.hidden(true)
     }
     // Paint
+    // A material in a popup's surface, which has nothing under it to blur (popups.rs).
+    #[cfg(feature = "overlay-surfaces")]
+    let is_solid = s.bblur.is_some() && crate::popups::is_building_in_one();
+    #[cfg(not(feature = "overlay-surfaces"))]
+    let is_solid = false;
     if let Some(c) = &s.fill {
-        e = e.fill(cv(c, dark))
+        e = e.fill(if is_solid { color(kit_core::theme::over_content(c.resolve(dark), dark)) } else { cv(c, dark) })
     }
     // An empty gradient is `bg-none`: no image.
     if let Some(g) = s.grad.as_ref().filter(|g| !g.stops.is_empty()) {
@@ -388,7 +407,7 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     if let Some(b) = s.blur {
         e = e.blur(b)
     }
-    if let Some(b) = s.bblur {
+    if let Some(b) = s.bblur.filter(|_| !is_solid) {
         e = match s.bsat {
             Some(k) if k != 1.0 => e.backdrop_blur(rune::BackdropBlur::new(b).saturate(k)),
             _ => e.backdrop_blur(b),
@@ -527,6 +546,10 @@ fn fade_em(s: &Style, inh: &Inherited) -> f32 {
     }
 }
 
+/// The letters a clamp with the middle cut keeps at the text's end: a revision and an extension
+/// ("rev 2.pdf"). Where they do not fit a line, the text is cut at its end.
+const CLAMP_TAIL: usize = 10;
+
 /// Text properties that do not inherit, and the inherited colour and alignment.
 pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     let c = inh.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
@@ -545,6 +568,10 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
         // text's own direction, so a Hebrew or Arabic title fades at its left. The length is
         // given in points and the renderer takes it in ems of the text's size.
         Some(Truncate::Fade) => e = e.truncate_fade_width(fade_em(s, inh)),
+        // One line, the ellipsis in its middle where it is cut, between whole graphemes; the
+        // element keeps the whole text (its name, a copy). A box narrower than what is left
+        // clips it, with no `clip` of ours.
+        Some(Truncate::Middle) => e = e.truncate_middle(),
         Some(Truncate::Off) | None => {}
     }
     // OpenType features, in one call (a second would replace the first).
@@ -558,19 +585,24 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     if !feats.is_empty() {
         e = e.font_features(feats)
     }
+    // A wrapping text breaks between words, and a word longer than its line between its
+    // characters: with nowhere to break, a file's name ran on over the button beside it.
     if s.wrap_text == Some(true) {
-        e = e.wrap()
+        e = e.wrap_anywhere()
     }
     if let Some(n) = s.lines.filter(|n| *n > 0) {
         // A clamp with the fade: the last line it keeps fades out at its end when lines were
-        // cut, in place of the ellipsis.
+        // cut, in place of the ellipsis. With the middle cut, `CLAMP_TAIL` letters stay after the
+        // ellipsis: an even split over two lines can cut into the revision.
         e = match s.truncate {
-            Some(Truncate::Fade) => e.wrap().max_lines_fade_width(n, fade_em(s, inh)),
-            _ => e.wrap().max_lines(n),
+            Some(Truncate::Fade) => e.wrap_anywhere().max_lines_fade_width(n, fade_em(s, inh)),
+            Some(Truncate::Middle) => e.wrap_anywhere().max_lines(n).elide_middle_with(rune::text::MiddleTruncate::tail(CLAMP_TAIL)),
+            _ => e.wrap_anywhere().max_lines(n),
         }
     }
     if s.select == Some(true) {
-        e = e.selectable(true)
+        let highlight = s.sel.unwrap_or_else(theme::selection);
+        e = e.selectable(true).selection_color(color(highlight.resolve(dark)))
     }
     e
 }
