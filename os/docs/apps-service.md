@@ -371,7 +371,7 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 
 ## Updates by themselves
 
-They are on unless the person turns them off. The service asks the sources once a day and updates what has something newer, without any app being open, and not over a connection that is known to cost. The jobs have `by: "itself"`.
+They are on unless the person turns them off. The service asks the sources once a day and updates what has something newer, also while the App Store is closed, and not over a connection that is known to cost. The jobs have `by: "itself"`.
 
 ```
 → {"method": "com.rougeos.Apps.SetUpdates", "parameters": {"on": false}}

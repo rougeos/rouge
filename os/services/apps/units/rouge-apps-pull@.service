@@ -44,7 +44,9 @@ LimitCORE=0
 # There is nothing for them before the second half: a folder without any.
 Environment=FLATPAK_TRIGGERSDIR=/usr/share/rouge/flatpak
 Environment=GIO_USE_VFS=local GSETTINGS_BACKEND=memory MALLOC_ARENA_MAX=1
-MemoryMax=768M
+# Flatpak holds a file that a maker keeps on their own site in memory, twice: a
+# graphics driver has some 400 MB, and took 1.1 GB.
+MemoryMax=2G
 TasksMax=64
 # rouge-apps ends it after 12 hours, and it ends when rouge-apps does.
 RuntimeMaxSec=13h
