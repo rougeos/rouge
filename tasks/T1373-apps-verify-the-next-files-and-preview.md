@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:54Z
+updated: 2026-12-24T10:08Z
 blocked: Waiting for Kit’s next joint build on both Linux targets and comparison with main. The combined local candidate is 63d4df3ed.
 parent: T118
 ---
@@ -30,3 +30,4 @@ Check for changes to the tested sources as Kit brings them together. Keep the re
   - All nine Preview frames opted out of saved placement and retained their content sizes. In 20 mounted browser scenarios and two filter controls, all 18 final IDs matched the first frame. The recorded host does not prove native desktop restart.
 - 2026-12-24T09:54Z checked: Compare each signed change with the Kit candidate. Exercise the affected controllers on Linux arm64 in combination and confirm that the picture placement and launch records remain intact.
 - 2026-12-24T09:54Z blocked: Waiting for Kit’s next joint build on both Linux targets and comparison with main. The combined local candidate is 63d4df3ed.
+- 2026-12-24T10:08Z Compared the next Kit draft a10c4fee7 with the reviewed 63d4df3ed. Apps is unchanged, and the launcher setup now matches main at 076c9059f. The Kit changes in packages are new text checks and the T1371 unit name correction.
