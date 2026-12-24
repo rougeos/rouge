@@ -6197,7 +6197,10 @@ def t_node():
             "recorded, not judged")
     d = overlay("N1")
     ev, ok = [], True
-    with vm(d, "N1") as v:
+    # TRIAL (T1136), reverted after one run: the login of an ordinary start held
+    # back 8 s.
+    with vm(d, "N1", extra_args=smbios_cred("systemd.unit-dropin.serial-getty@ttyS0.service",
+                                            "[Service]\\nExecStartPre=/bin/sleep 8\\n")) as v:
         v.login(300)
         _, out = v.run("/usr/libexec/rouge-test/node/rouge-test-node", timeout=180)
         k = kv(out)
