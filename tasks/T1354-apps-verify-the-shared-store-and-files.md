@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:23Z
+updated: 2026-12-24T09:28Z
 blocked: Awaiting both Linux results and the main comparison. Check by 10:15 UTC, based on the previous 44 min 47 s and ten extra minutes.
 parent: T118
 ---
@@ -33,3 +33,4 @@ Count the actual app checks on each architecture. Record individual job failures
 - 2026-12-24T09:23Z Kit started 51554349968 and desktop 51554354837 on kit/joint-j0 at be8139882 at 09:20 UTC. All Apps files and the lockfile match the combined check exactly.
   - T1315 changed launchers. Files retains D-Bus activation and other apps leave it out. Kit has assigned the intermittent name failure to T1358.
 - 2026-12-24T09:23Z blocked: Awaiting both Linux results and the main comparison. Check by 10:15 UTC, based on the previous 44 min 47 s and ten extra minutes.
+- 2026-12-24T09:28Z Identified all 50 additional app checks by name in the local result. As a control the same log reader counted 736 applicable checks per target in the previous run and refused the failed x86_64 job despite the green workflow.
