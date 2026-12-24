@@ -2923,7 +2923,7 @@ def windows_return(renderer, target, work):
         wait_for(lambda: at("u") == under, 3)
         says(early != under and at("u") == under, f"opened before the bar was there, it is where it was once the bar is: {early}, then {at('u')}, was {under}")
         r = p("s open t 300 200 3355aa in=one server name=top"), at("t")
-        says(r[1] == low, f"one that the person had put higher than the bar allows is there again: {r}, was {low}")
+        says(low[1] == 28 and r[1] == (low[0], 40 + 28, *low[2:]), f"one whose title the shell's bar covered comes back right under that bar: {r}, was {low}")
         p("s close t")
         drag("u", 30, 100)
         moved = at("u")

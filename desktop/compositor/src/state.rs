@@ -814,18 +814,17 @@ impl Comp {
     pub fn layers_changed_with(&mut self, refit: bool) {
         self.note_layer_zones();
         let u = self.usable_rect();
-        let before = self.usable_logged;
+        let before = self.usable_logged.replace(u);
         if before != Some(u) {
-            self.usable_logged = Some(u);
             tracing::info!("the usable area is now {},{} {}x{} (the layer surfaces' exclusive zones)", u.loc.x, u.loc.y, u.size.w, u.size.h);
             self.sessions_room_changed();
         }
         // Maximized windows fill what is left.
         self.mode_refit();
-        if refit
-            && let Some(before) = before
-            && before != u
-        {
+        // (At the first layer surface, windows may be there already: they
+        // had the whole output.)
+        let before = before.unwrap_or_else(|| self.output_rect());
+        if refit && before != u {
             self.refit_to_usable(before);
         }
         // The keyboard: an exclusive layer surface takes it; when the layer
