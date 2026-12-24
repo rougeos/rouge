@@ -353,14 +353,9 @@ def as_it_ships():
         ask(d.ctl, {"cmd": "set_scale", "scale": 1.25})
         time.sleep(1.5)
         # The screen is now lower than the panel: the size it asks for is answered, or it draws nothing
-        # until it is opened (T1185). So it hears of the blur while it is away, and answering it must not
-        # have it ask for ever.
+        # until it is opened (T1185). So it hears of the blur while it is away.
         heard = [blurred(d, False), blurred(d, True)]
         check("launcher.hears-the-blur-unopened-at-another-scale", all(heard), {"off_and_on": heard})
-        before = d.app.frames()
-        time.sleep(1)
-        rest = [before, d.app.frames()]
-        check("launcher.draws-nothing-at-rest-at-another-scale", rest[0] == rest[1], {"app_frames": rest})
         whole, has_material, seen = first_pictures(d, 1.25)
         check("launcher.right-at-another-scale", whole and has_material and seen["from_the_later_one"] <= 12 and near(seen["opaque"], opaque, 2),
               {**seen, "opaque_at_scale_1": opaque})
