@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:45Z
+updated: 2026-12-24T11:02Z
 blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.
 parent: T118
 ---
@@ -38,3 +38,4 @@ Separate the measured controller results from the installed image and the screen
 - 2026-12-24T10:36Z T1391 and T1395 can join the run independently of Kit storage. I checked the combined candidate in Linux arm64. Strict types passed and 693 tests passed with one platform skip.
   - The seven new Files cases passed three more times. All 46 Store recordings matched. The 23 removal checks, 24 restart scenarios and 156 account combinations passed.
 - 2026-12-24T10:45Z Allow only the checked Files guide update from 0ff6925d3 in addition to the signed Apps changes. T1400 goes with T1391 and raises the local applicable test count to 694.
+- 2026-12-24T11:02Z T1409 at f6025c70b also fits after the other eight. The direct trial produced Apps tree 0daa5d4e8 including the guide. It passed 698 applicable tests on Linux arm64 and all 96 mounted transfer comparisons.
