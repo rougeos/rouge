@@ -5,7 +5,8 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { promisify, types } from "node:util";
 import type { FilePath } from "@rouge-kit/apps";
 import {
-  createFolder, identifyEntries, moveWithoutReplacing, openRegularFile, type DirectoryIdentities, type FileFacts,
+  createFolder, identifyEntries, moveToTrash, moveWithoutReplacing, openRegularFile, putBack, readTrashRecord,
+  type DirectoryIdentities, type FileFacts,
   type linkedFolders, type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
 } from "@rouge-kit/fs";
 import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
@@ -612,29 +613,79 @@ export class FolderCache {
     return result;
   }
 
+  // The OS keeps this second mount fixed for the session. Home is a
+  // separate bind of files/, so both ends of a rename must use the mount.
+  // The caller closes directory when finished. Never create a substitute.
+  async openHomeTrash(
+    volume = process.platform === "linux" && process.getuid ? `/run/rouge/volume/${process.getuid()}` : undefined,
+    fs: HomeTrash["fs"] = { identifyEntries, moveToTrash, putBack, readTrashRecord },
+  ): Promise<HomeTrash | undefined> {
+    if (!volume || !isAbsolute(volume) || this.closed) return;
+    try {
+      if (process.platform !== "linux" && !(await lstat(volume)).isDirectory()) return;
+      const files = await this.pinFolder("files", volume);
+      try {
+        const proof = await this.trashProof(fs, "", files, []);
+        if (proof?.directory.kind !== "identified" || !await this.currentStamp("", files)) return;
+      } finally {
+        await files.close();
+      }
+      for (const path of ["trash/info", "trash/files"]) {
+        const folder = await this.pinFolder(path, volume);
+        await folder.close();
+      }
+      const directory = await this.pinFolder("trash", volume);
+      if (!this.closed) return { directory, volume, fs };
+      await directory.close();
+    } catch (error) {
+      return missingFolder(error as NodeJS.ErrnoException);
+    }
+  }
+
+  // Observe the item in the view the person used. Kit will compare that
+  // exact item through the private mount just before moving it.
+  private async trashProof(fs: HomeTrash["fs"], path: string, pinned: FileHandle, names: Buffer[]) {
+    const home = await this.pinFolder(path).catch(missingFolder);
+    if (!home) return;
+    try {
+      const shown = await fs.identifyEntries(home, names);
+      if (shown.directory.kind !== "identified") return shown;
+      const other = await fs.identifyEntries(pinned, []);
+      if (other.directory.kind !== "identified") return other;
+      if (shown.directory.identity.length && Buffer.from(shown.directory.identity).equals(other.directory.identity)) {
+        return shown;
+      }
+    } finally {
+      await home.close();
+    }
+  }
+
   // Pin the listed directory before asking Kit about this one item. A
   // changed listing must not transfer a selection to its replacement.
   async moveToTrash(trash: HomeTrash, path: string, listing: FolderSnapshot, name: string): Promise<
     Exclude<TrashResult, { kind: "trashed" }> | { kind: "trashed"; undo: TrashItem }
   > {
-    const original = originalPath(trash, path, name);
+    const original = originalPath(path, name);
     if (!original) return { kind: "invalidName" };
     const folder = this.folders.get(path);
     const stamp = folder?.stamp;
     if (!folder || !stamp || folder.snapshot !== listing || folder.isStale
       || !listing.entries.some(row => row.name === name)) throw staleEntry();
 
-    const parent = await this.pinFolder(path);
+    const parent = await this.pinFolder(path ? "files/" + path : "files", trash.volume).catch(missingFolder);
+    if (!parent) throw staleEntry();
     try {
       const bytes = entryBytes(name);
-      const { directory, entries: [item] } = await trash.fs.identifyEntries(parent, [bytes]);
+      const proof = await this.trashProof(trash.fs, path, parent, [bytes]);
+      if (!proof) throw staleEntry();
+      const { directory, entries: [item] } = proof;
       if (directory.kind === "failed") return directory;
       if (item?.kind === "failed" || item?.kind === "missing" || item?.kind === "invalidName") return item;
       if (directory.kind !== "identified" || !directory.identity.length
         || item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
 
       if (await this.currentStamp(path, parent) !== stamp || this.folders.get(path) !== folder
-        || folder.isStale || folder.snapshot !== listing) throw staleEntry();
+        || folder.isStale || folder.snapshot !== listing || folder.stamp !== stamp) throw staleEntry();
 
       // Kit compares this identity before the no-replace move. The
       // comparison and the move are separate system calls in both directions.
@@ -643,7 +694,7 @@ export class FolderCache {
       );
       if (result.kind !== "trashed") return result;
       const key = nameKey(Buffer.from(result.name));
-      await this.refreshTrash(trash, path, name, key);
+      await this.refreshEdit(path, name, path, name);
       return { kind: "trashed", undo: { key, path, name, parent: directory.identity, item: item.identity } };
     } finally {
       await parent.close().catch(() => {});
@@ -665,10 +716,12 @@ export class FolderCache {
       || !Buffer.from(record.target.parent).equals(parent)) return { kind: "otherParent" };
 
     if (this.closed) throw staleEntry();
-    const destination = await this.pinFolder(path).catch(missingFolder);
+    const destination = await this.pinFolder(path ? "files/" + path : "files", trash.volume).catch(missingFolder);
     if (!destination) return { kind: "otherParent" };
     try {
-      const { directory } = await trash.fs.identifyEntries(destination, []);
+      const proof = await this.trashProof(trash.fs, path, destination, []);
+      if (!proof) return { kind: "otherParent" };
+      const { directory } = proof;
       if (this.closed) throw staleEntry();
       if (directory.kind === "failed") return directory;
       if (directory.kind !== "identified" || !Buffer.from(directory.identity).equals(parent)
@@ -679,15 +732,15 @@ export class FolderCache {
       const result = await trash.fs.putBack(
         trash.directory, entryBytes(key), { directory: destination, name: entryBytes(name) }, { item },
       );
-      if (result.kind === "restored") await this.refreshTrash(trash, path, name, key);
+      if (result.kind === "restored") await this.refreshEdit(path, name, path, name);
       return result;
     } finally {
       await destination.close().catch(() => {});
     }
   }
 
-  private async pinFolder(path: string) {
-    const directory = await this.directory(path);
+  private async pinFolder(path: string, root = this.home) {
+    const directory = await this.directory(path, root);
     return directory.handle ?? open(directory.name, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_DIRECTORY);
   }
 
@@ -704,11 +757,6 @@ export class FolderCache {
     } finally {
       await current.close();
     }
-  }
-
-  private async refreshTrash(trash: HomeTrash, path: string, name: string, key: string) {
-    const info = this.folders.get(trash.key + "/info");
-    await Promise.all([info && this.invalidate(info), this.refreshEdit(path, name, trash.key + "/files", key)]);
   }
 
   private async refreshEdit(path: string, source: string | undefined, destination: string, name: string) {
@@ -1027,9 +1075,9 @@ export class FolderCache {
   }
 
   // Pin each component so a rename cannot redirect the next open through a link.
-  private async openDirectory(path: string): Promise<FileHandle> {
+  private async openDirectory(path: string, root = this.home): Promise<FileHandle> {
     const flags = constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY;
-    let handle = await open(this.home, flags);
+    let handle = await open(root, flags);
     try {
       for (const part of path ? path.split("/") : []) {
         const parent = handle;
@@ -1045,12 +1093,12 @@ export class FolderCache {
     }
   }
 
-  private async directory(path: string): Promise<{ name: string; handle?: FileHandle }> {
+  private async directory(path: string, root = this.home): Promise<{ name: string; handle?: FileHandle }> {
     if (process.platform === "linux") {
-      const handle = await this.openDirectory(path);
+      const handle = await this.openDirectory(path, root);
       return { name: `/proc/self/fd/${handle.fd}`, handle };
     }
-    let current = this.home;
+    let current = root;
     for (const part of path ? path.split("/") : []) {
       current = join(current, part);
       const info = await lstat(current);
