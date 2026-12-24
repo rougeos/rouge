@@ -18,6 +18,10 @@ shares no build with the renderer.
     by the session's `XDG_SESSION_ID`, and opens no device itself.
   - It drives the first card with a connected connector, and the first connected connector on
     that card at its preferred mode.
+  - When that card is taken away (the firmware's framebuffer, when the real driver arrives late), it
+    ends with an error that names the card, exit 1, and its unit starts it again on the card there
+    is then. It does not go over to another card while it runs (T1511; the trial:
+    `test/handover/handover-trial.py --gone`, on a virtual card).
   - Frames are driven by page flips. A frame is drawn only when something changed (a commit, the
     pointer, a window moved), so an idle desktop draws nothing and does not wake.
   - Input comes from libinput: keyboard, pointer and scroll. Key repeat is the client's job; the

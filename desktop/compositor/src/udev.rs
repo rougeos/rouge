@@ -23,6 +23,11 @@
 //! read, but nothing of the output is made: a card may refuse even its
 //! buffers to a session that is not in front. The output is set up, and the
 //! input devices are opened, when the session first comes to the front.
+//!
+//! The card taken away (the firmware's framebuffer, when the real driver
+//! arrives late) ends us, whatever state we are in: nothing comes back to a
+//! card that is gone, and the unit starts us again on the one there is then
+//! (T1511).
 
 use std::{
     path::{Path, PathBuf},
@@ -52,7 +57,7 @@ use smithay::{
         libinput::{LibinputInputBackend, LibinputSessionInterface},
         renderer::{ImportDma, gles::GlesRenderer, pixman::PixmanRenderer},
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
-        udev::{all_gpus, primary_gpu},
+        udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu},
     },
     desktop::utils::OutputPresentationFeedback,
     input::keyboard::FilterResult,
@@ -453,6 +458,12 @@ fn arm_flip_watchdog(u: &mut Udev, handle: &LoopHandle<'static, Comp>) {
     }
 }
 
+/// Whether a word from udev is that the card we draw on is gone. By its
+/// device number: the card that comes in its place can have its path.
+fn takes_away(event: &UdevEvent, card: libc::dev_t) -> bool {
+    matches!(event, UdevEvent::Removed { device_id } if *device_id == card)
+}
+
 /// What `open` finds before the compositor's state exists.
 pub struct UdevOpen {
     session: LibSeatSession,
@@ -657,6 +668,7 @@ impl UdevOpen {
             connector_name,
             ..
         } = self;
+        let card = drm.device_id();
         // Opaque first: nothing is behind the primary plane.
         let color_formats = [Fourcc::Xrgb8888, Fourcc::Xbgr8888, Fourcc::Argb8888, Fourcc::Abgr8888];
         let mut screen = match &mut renderer {
@@ -719,6 +731,21 @@ impl UdevOpen {
         handle
             .insert_source(session_notifier, |event, _, state| state.on_session(event))
             .map_err(|e| format!("session events: {e}"))?;
+        let gone = format!("the graphics card {device_path} is gone: ending, to start again on the card there is then");
+        let cards = UdevBackend::new(session.seat()).map_err(|e| format!("udev: {e}"))?;
+        // Looked at once the watch is there, so that a card taken away before
+        // it is not missed: no word comes of that one.
+        if !Path::new(&format!("/sys/dev/char/{}:{}", libc::major(card), libc::minor(card))).exists() {
+            return Err(gone);
+        }
+        handle
+            .insert_source(cards, move |event, _, state| {
+                if takes_away(&event, card) {
+                    state.failure = Some(gone.clone());
+                    state.loop_signal.stop();
+                }
+            })
+            .map_err(|e| format!("udev events: {e}"))?;
 
         let mode_size = Size::from((found.mode.size().0 as i32, found.mode.size().1 as i32));
         Ok(Udev {
@@ -1340,6 +1367,18 @@ mod tests {
     /// that after the return nothing waits for its completion, and the
     /// first frame after the return is reported once, when it has been on
     /// the screen.
+    /// Only the removal of the card we opened ends us.
+    #[test]
+    fn only_our_own_card_going_takes_it_away() {
+        let (ours, other) = (libc::makedev(226, 0), libc::makedev(226, 1));
+        assert!(takes_away(&UdevEvent::Removed { device_id: ours }, ours));
+        assert!(!takes_away(&UdevEvent::Removed { device_id: other }, ours));
+        // The card that came in its place at the same path, coming and going.
+        let path = PathBuf::from("/dev/dri/card0");
+        assert!(!takes_away(&UdevEvent::Added { device_id: other, path }, ours));
+        assert!(!takes_away(&UdevEvent::Changed { device_id: ours }, ours));
+    }
+
     #[test]
     fn a_frame_in_flight_is_dropped_with_the_pause() {
         let t = Instant::now();
