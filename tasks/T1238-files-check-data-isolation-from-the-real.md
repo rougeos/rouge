@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:26Z
+updated: 2026-12-24T07:27Z
 blocked: Waiting for the x86_64 DL5 comparison on T1240 and the separate installed arm64 check.
 parent: T891
 ---
@@ -49,3 +49,4 @@ Check what can run now from the existing ingredients. Record any missing packagi
   - The six arm64 launches used the real Files worker with a generated host and mounts. I asked OS where the installed arm64 comparison can run.
 - 2026-12-24T07:26Z blocked: Waiting for the x86_64 DL5 comparison on T1240 and the separate installed arm64 check.
 - 2026-12-24T07:26Z OS confirmed that the first installed x86_64 run reached the baseline. The trial installed, read the shared Home marker and found both window lists empty. The next launch failed before the five remaining checks. The arm64 package is built but has no installed caller yet.
+- 2026-12-24T07:27Z T1311 will trace the arm64 test inputs and rehearse the seven steps before using an installed image. The image and trial package need the same framework and desktop pin.

@@ -162,6 +162,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1207 asks what to offer if Files can read a folder but cannot save a new window. T1208 tries a temporary window in isolation and checks that stored windows and running transfers stay independent.
    - T891 opens the window database in the app’s own data folder (D513). Keep the existing state for the shipped ID and check a separate installation under a trial ID (Kit T883).
    - T1238 checks those two launches through the system launcher and then from the installed packages. Both should open the same Home while keeping their windows separate.
+   - T1311 checks which parts of the installed comparison can run in an isolated arm64 VM. OS T1240 builds both images but runs the comparison only on x86_64.
    - T903 follows a selection from the Linux Files entry point into that database. Measure the cost of checking item identity through Kit T794, including large selections. Keep ordinary launches fresh until the desktop supplies a window key (T423, T426).
    - In T1113 review how Kit’s proposed restart and Force Quit behavior (T426, T662) interacts with Files window keys, the background process and unfinished work.
    - T1229 checks when Files names the initial window. Kit’s revised restore proposal reads its identity from the first frame. T1214 can supply it on a later frame.
