@@ -99,6 +99,8 @@ fn one(how: &'static str, rounds: usize) {
 }
 
 fn main() {
+    // As an app's start does.
+    rune_render_core::register_wgsl_compiler();
     let args: Vec<String> = std::env::args().collect();
     let rounds: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(12);
     let all = ["plain", "rest", "fade", "tilt"];
