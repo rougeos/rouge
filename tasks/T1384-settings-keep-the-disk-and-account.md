@@ -5,7 +5,8 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:19Z
+updated: 2026-12-24T10:26Z
+blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.
 parent: T1129
 ---
 
@@ -28,3 +29,10 @@ Preserve a usable independent measurement when another is missing. Accept the ad
 - 2026-12-24T10:18Z The new calculation passed strict Settings types against Kit T1379 and the first 23 local checks, including all 14 existing storage checks.
   - An incomplete disk with no remaining bytes still reports incomplete. A missing capacity leaves an independent free reading available. The calculation keeps administrator rows only when their amount and coverage match the reported subtotal.
 - 2026-12-24T10:19Z checked: Cover the T1380 examples, incomplete and inconsistent sums, overflows, unavailable list, unnamed rows and an ordinary or missing reading after an administrator’s at the same totals. Preserve existing app and file examples and show no stale rows.
+- 2026-12-24T10:19Z The two-file patch passed 24 storage tests, 10 new and 14 existing, and strict Settings types on local arm64 macOS. An extra comparison covered 156 combinations of zero to three accounts, each followed by ordinary and absent readings.
+  - The disk sum omits any contradictory partition. Counts for free and shared have separate bounds. Incompatible account rows are withheld without adding their bytes to the reported subtotal.
+  - Replay with bash build/t1384/replay. The patch applies to main at ae7fe14c2 and uses public T1379 types from b30bb78a3. SHA-256 7f913af61cd9f87938efae7262d8c51f341e81700ce5a67f6435e53d16e37b23.
+- 2026-12-24T10:19Z blocked: Waiting for Apps review and joint verification on both Linux targets with Kit T1379. The live reading and design remain separate.
+- 2026-12-24T10:23Z Reviewed diskUsage against the T1379 public interface. It withholds a partition when the figures conflict, leaves free independent of shared and returns account rows only when their coverage and sum agree with Other People. T1388 passed the ten added tests and 156 combinations on Linux arm64.
+- 2026-12-24T10:26Z Signed fdcc5eabe for the Kit build with T1379. In T1386 two mounted readers replaced their detail at equal totals and dropped administrator rows on the next ordinary or missing reading.
+- 2026-12-24T10:26Z blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.

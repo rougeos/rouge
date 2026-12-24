@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:11Z
+updated: 2026-12-24T10:27Z
 blocked: Awaiting Kit jobs on 1bd7fb761 and comparison with main. Desktop check 10:26 UTC, framework check 11:04 UTC.
 parent: T118
 ---
@@ -34,3 +34,5 @@ Check for changes to the tested sources as Kit brings them together. Keep the re
 - 2026-12-24T10:11Z The joint build is running on 1bd7fb761, from 10:09 UTC. Apps matches the first candidate. The latest change only corrects how a Kit window test treats a requested size.
   - Desktop 51562476324 is due for a check at 10:26 UTC and framework 51562471688 at 11:04 UTC. These allow seven and 45 minutes respectively, each with ten extra minutes.
 - 2026-12-24T10:11Z blocked: Awaiting Kit jobs on 1bd7fb761 and comparison with main. Desktop check 10:26 UTC, framework check 11:04 UTC.
+- 2026-12-24T10:26Z At 10:26 UTC the shared result for desktop 51562476324 was still in progress, 17 minutes after dispatch. Asked Kit once about the delay. The framework follow-up remains 11:04 UTC.
+- 2026-12-24T10:27Z Desktop run 51562476324 finished successfully on 1bd7fb761. The framework run is still in progress.

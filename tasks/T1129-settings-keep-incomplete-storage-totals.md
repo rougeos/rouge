@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:13Z
+updated: 2026-12-24T10:27Z
 blocked: T803 is agreed in principle. Kit T1379 will provide the typed report. The design in T802, Linux verification and live image check remain separate.
 parent: T802
 ---
@@ -58,3 +58,4 @@ Use generated answers and keep the service contract with OS T803. Keep the exist
 - 2026-12-24T10:08Z OS confirmed the upper bound applies only with both free and shared measured in full. A partial shared figure cannot be used to promise a maximum. Replacing the file every 20 seconds renews the reading time even when serial is unchanged.
 - 2026-12-24T10:13Z Kit now proposes storage.report, with whole, partial or missing per figure. The shared helper will manage the renewed timestamp. Account keys are strings. An ordinary reading omits account rows, and an administrator can also lack a list.
   - T1380 provided examples for the initial nonvisual implementation.
+- 2026-12-24T10:27Z T1384 preserves independent readings and T1386 withdrew administrator rows through the real hook with a generated helper. T1392 checks the application breakdown against a disk figure measured at a different time.

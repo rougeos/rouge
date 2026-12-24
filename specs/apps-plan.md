@@ -35,6 +35,7 @@ T1320 checks the three apps together before the next Kit build. Include the newe
 T1354 checks the shared Store actions and Files commands together for the following build. Read the individual jobs on both Linux targets and keep the disposable Store test when bringing in main.
 
 T1373 verifies the five Files and Preview changes with Kit window restoration. Check that the launcher repair and every app change from the preceding build carry through.
+T1388 checks the Store’s return and search, Files transfer interruptions and Settings disk usage together with the next Kit build.
 T1383 checks which completed Apps work folders can go under the shared T1275 rules. Keep live previews and unmerged work intact.
 
 T1246 moves the Files and Settings checks to Kit’s shared test helpers (T1037). Check that neither app needs to load the component test suite.
@@ -143,6 +144,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - **Large icons, list and columns (T775, D514).** Review all three in one Files window. Keep the existing list and fit large icons to an ordered grid that reflows on resize (Kit T777). No free placement. In T776 try browsing a folder hierarchy in adjacent columns. Use one navigation history, selection and folder cache across the views. T789 connects shared live folders and history independently of the design. Keep view preferences (T786) and sorting (T637) separate from restoring an open window.
    - In T775 show the selected folder in the window title and remove repeated column headings. In T1126 try Kit’s new file and folder drawings (T1128) in List, Columns and Large Icons. See the [comparison of seven file managers](files-comparison.md) in T1125.
    - Keep the first rows available while details load. In T1130, with 12,000 generated items on a warm Mac filesystem, the controller had names ready in 52 ms and the full date order in 132 ms. Waiting to show names until the sort finished took 128 ms in a separate trial. Read date and size together on demand and refresh changed files even when the folder timestamp stays the same. Leave persistence to T637 and T786.
+   - In T1391 connect size and modification time to the current folder entry on demand. Check two readers and a replacement with the same name. The first names must stay available.
    - Try the extra sort choices in a separate List design (T1133). Show the difference between an empty file and an unknown size. Keep the same item selected as the order changes.
    - **Standard folders (T658, Kit T660 and T689, [D407](../decisions/D407-the-standard-folders-of-a-person.md)).** Follow the account’s configured Documents, Downloads and Projects. Translate the display labels. In T716 share the live destinations and preload hints with Open and Save. Leave folders in existing accounts intact (OS T493).
    - **Open and Save dialogs (T659, Kit T664, [D508](../decisions/D508-files-quick-look-and-dialogs.md)).** The owner chose to ship both dialogs and Quick Look with Files (T651). [Run the dialogs in Files](../decisions/D509-file-dialogs-in-the-files-process.md) and measure responsiveness under load (T666). [Route requests through the shared desktop portal service](../decisions/D521-file-dialog-portal.md) so a caller receives an error if Files stops responding (T692). Coordinate with Kit (T340, T625) and OS (T341). Keep the current Quick Look round in T650.
@@ -312,6 +314,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - In T1375 recheck the installed version when someone returns to a page that last reported a pending restart. Use local information and preserve the job’s original result.
   - T1382 measures the local catalog and icon reads that accompany an inventory change. Compare routine visits with restart, job completion and replacement of the source.
   - T1385 compares preparing each listing for search once with preparing earlier sources again as later ones arrive. Keep each inventory reading and locale separate.
+  - T1387 withdraws an older page description and picture when the current offer says there is no listing. A sparse entry can still have a picture.
   - In T1274 prepare a read-only check of the Store and Settings on an image with T516. Compare their first readings and later changes. Keep T931 available for the earlier image.
   - T1330 takes the read-only Store and Settings comparison to the image with the new service. Check the installed list and update setting without starting a job.
   - In T1349 run one install, update and removal through the Store controller and Kit client against the image test’s local app. Rehearse with recorded replies before the disposable test in OS T1335.
@@ -365,7 +368,9 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T1378 reviews the proposed account figures with OS before implementation. Check what a person can use, what the disk holds and what happens to a previous reading when access changes.
   - Kit T1379 supplies the account reading. T1380 compares the proposal with Settings, including two unowned folders, incomplete totals and a change of role. Keep shared unused space separate from free space.
   - T1384 calculates the disk breakdown and the amount writable now. Check each state of the account list, loss of access and figures that cannot add up. Leave live reporting to Kit T1379.
+  - T1386 checks the disk calculation through the live Kit subscription. Withdraw account detail on a change of role or loss of the report, even if the totals stay equal.
   - In T1097 follow the same app through removal, retained data and reinstall. Compare a late program list with current storage readings before labeling data as retained.
+  - T1392 checks the disk and app figures from separate readings. Keep a newer app estimate independent of earlier disk totals. Never infer retained data from a partial list.
   - T1243 checks Large Files against sparse files, hard links, clones and snapshots on disk. Find what Settings can say about shared space without promising how much a deletion would free.
   - In T1270 try the measured files in Settings with a separate identifier for each name. Keep logical sizes and shared disk usage separate from the account total.
   - In T1303 measure how much of the Large Files list Settings needs for its first screen. Check what happens when the listing changes before the next page and give OS T803 the results.
