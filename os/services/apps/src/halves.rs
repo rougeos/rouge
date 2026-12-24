@@ -26,6 +26,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::net::Shutdown;
 use std::os::fd::AsRawFd;
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::RecvTimeoutError;
@@ -504,10 +505,20 @@ fn shut_in_to_pull(account: &Path, own: &Path) -> std::io::Result<std::fs::File>
     let (repo, held) = (account.join("repo"), account.join("repo-lock"));
     let lock = lock::take(&held, false, TURN)?;
     let path = Path::new;
+    // Where a download goes, and not all of `repo`: `config` and the sources'
+    // keys are there too, and with them the check of signatures.
+    let [objects, refs, tmp, state] = ["objects", "refs", "tmp", "state"].map(|f| repo.join(f));
+    // ostree makes this one at the first download, which would be too late.
+    let its_lock = repo.join(".lock");
+    std::fs::File::options().append(true).create(true).mode(0o600).open(&its_lock)?;
     shut_in(
         &[
             (account, Access::Look),
-            (&repo, Access::Write),
+            (&objects, Access::Write),
+            (&refs, Access::Write),
+            (&tmp, Access::Write),
+            (&state, Access::Write),
+            (&its_lock, Access::File),
             (&held, Access::File),
             (own, Access::Write),
             // gpg among it.
@@ -656,6 +667,42 @@ mod tests {
         let new = "# a.b.C.desktop=x\n[Default Applications]\nimage/png=d.desktop;\n\n[Added Associations]\ntext/plain=a.b.C.Beta.desktop;\n";
         assert_eq!(std::fs::read_to_string(dir.join(DEFAULTS)).unwrap(), new);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // A repository as ostree leaves it when it is made: without its lock.
+    #[test]
+    fn the_first_half_cannot_change_what_is_checked() {
+        use std::fs;
+        let account = std::env::temp_dir().join(format!("rouge-apps-first-half-{}", std::process::id()));
+        let (repo, own) = (account.join("repo"), account.join("own"));
+        for folder in ["repo/objects", "repo/refs/remotes", "repo/tmp/cache", "repo/state", "own"] {
+            fs::create_dir_all(account.join(folder)).unwrap();
+        }
+        for file in ["config", "shop.trustedkeys.gpg"] {
+            fs::write(repo.join(file), "x").unwrap();
+        }
+        // The rules are the thread's: this one ends with the test.
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                let _held = match shut_in_to_pull(&account, &own) {
+                    Err(e) if e.to_string().starts_with("Landlock's version") => return,
+                    held => held.unwrap(),
+                };
+                for file in ["tmp/new", "refs/remotes/new", "state/new", ".lock"] {
+                    fs::write(repo.join(file), "y").unwrap_or_else(|e| panic!("{file}: {e}"));
+                }
+                fs::rename(repo.join("tmp/new"), repo.join("objects/new")).unwrap();
+                for file in ["config", "shop.trustedkeys.gpg"].map(|f| repo.join(f)) {
+                    let replaced = fs::rename(repo.join("state/new"), &file);
+                    for (what, result) in [("written", fs::write(&file, "y")), ("replaced", replaced), ("removed", fs::remove_file(&file))] {
+                        assert_eq!(result.map_err(|e| e.kind()), Err(std::io::ErrorKind::PermissionDenied), "{what}: {}", file.display());
+                    }
+                    assert_eq!(fs::read_to_string(&file).unwrap(), "x");
+                }
+                assert!(fs::write(repo.join("other.trustedkeys.gpg"), "y").is_err());
+            });
+        });
+        fs::remove_dir_all(&account).unwrap();
     }
 
     #[test]

@@ -63,9 +63,10 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
   - One process for each question, ended after 20 seconds at the most.
   - A person's program can ask it directly. It then learns what `flatpak info` tells it too.
 - **`rouge-apps-pull`,** the first half. It reads everything that a source sends, outside the mounts that shut in the service.
-  - It can write in `~/config/flatpak/repo`, in the file `repo-lock` beside it and in a folder of its own. It can read the rest of `~/config/flatpak`, `/usr`, `/etc`, `/proc` and the folders of the name service, and nothing else of the person's (Landlock). If the kernel cannot do that, it ends.
+  - It can write where a download goes: in `objects`, `refs`, `tmp`, `state` and `.lock` of `~/config/flatpak/repo`, in the file `repo-lock` beside it and in a folder of its own. It can read the rest of `~/config/flatpak`, `/usr`, `/etc`, `/proc` and the folders of the name service, and nothing else of the person's (Landlock). If the kernel cannot do that, it ends.
   - It has the network, and no way to a service of the session or the machine: it can make no `AF_UNIX` socket.
-  - **What stays open:** the sources' keys and settings lie in `repo` as well, beside what was downloaded. A fault that took it over could offer a wrong build, and the second half would put it in place.
+  - **What stays open:** a fault that took it over could hand over a wrong build, and the second half would put it in place. It could not change the sources' keys and settings, which lie in `repo` as well: what is downloaded after it is checked as before.
+  - The second half does not check a build's signature again, because that would find nothing: wrong contents can lie under right names. Only reading and hashing all of it would, and that takes 9 to 18 s for 1.8 GB.
 - **`rouge-apps-place`,** the second half. It reads what the source signed and the first half checked.
   - It has no network, and `connect` is closed to it, also as a 32-bit program asks for it and through io_uring. It gets its one task from the service.
   - A maker's script runs in Flatpak's own sandbox, without the person's files and without a network, under the same filter.
