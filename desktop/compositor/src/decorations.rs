@@ -567,6 +567,7 @@ impl Comp {
             }
             CLOSE => {
                 self.ping_window(&w);
+                self.closed_by_person(&w);
                 tl.send_close();
             }
             ZOOM => self.mode_zoom(&w),

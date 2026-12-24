@@ -92,6 +92,10 @@ pub struct Decl {
     /// apps is, and may have it asked or a program ended there (apps.rs; T662).
     /// Needs `feed = yes`.
     pub apps: bool,
+    /// `restores = yes`: the piece is told on its feed which apps of the last
+    /// session it is to start, and says there what the person wants of them
+    /// (restore.rs; T426). Needs `feed = yes`.
+    pub restores: bool,
     /// `launcher = com.example.Shell.launcher`: the namespace of the layer
     /// surface of its that is kept off the screen and shown at the launcher's
     /// key (launcher.rs; T972). Needs `feed = yes`.
@@ -104,8 +108,8 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if text.chars().all(|c| is_blank(c) || c == '\n') {
         return Ok(None);
     }
-    let (mut command, mut order, mut reserves, mut feed, mut keys, mut awake, mut apps, mut launcher) =
-        (None, None, None, None, None, None, None, None);
+    let (mut command, mut order, mut reserves, mut feed, mut keys, mut awake, mut apps, mut restores, mut launcher) =
+        (None, None, None, None, None, None, None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
@@ -123,6 +127,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             "keys" => &mut keys,
             "awake" => &mut awake,
             "apps" => &mut apps,
+            "restores" => &mut restores,
             "launcher" => &mut launcher,
             _ => return Err(format!("line {}: unknown key `{key}`", n + 1)),
         };
@@ -177,6 +182,14 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if apps && !feed {
         return Err("`apps = yes` comes on the feed, so it needs `feed = yes`".into());
     }
+    let restores = match restores.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(r) => return Err(format!("`restores` must be `yes` or `no`, not `{r}`")),
+    };
+    if restores && !feed {
+        return Err("`restores = yes` comes on the feed, so it needs `feed = yes`".into());
+    }
     if let Some(l) = &launcher {
         if l.is_empty() || l.len() > MAX_NAMESPACE || !l.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_')) {
             return Err(format!("`launcher` must be a surface's namespace (letters, digits, `.`, `-` and `_`, at most {MAX_NAMESPACE}), not `{l}`"));
@@ -185,7 +198,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             return Err("`launcher` is told on the feed, so it needs `feed = yes`".into());
         }
     }
-    Ok(Some(Decl { order, argv, reserves, feed, keys, awake, apps, launcher }))
+    Ok(Some(Decl { order, argv, reserves, feed, keys, awake, apps, restores, launcher }))
 }
 
 /// The program, resolved and checked; the resolved path is what runs.
@@ -299,7 +312,7 @@ fn read_file(dir: &OwnedFd, name: &[u8], strict: bool) -> Result<Option<Decl>, S
 }
 
 /// The system keys go to one piece (T555), and so do what keeps the screen on
-/// (T868) and the launcher (T972): the first, in the order they start, that
+/// (T868), the launcher (T972) and the last session's apps (T426): the first, in the order they start, that
 /// asks (`asked`). The others that ask start without; their names are returned,
 /// for the log.
 fn one_with<T: Default + PartialEq>(asked: fn(&mut Decl) -> &mut T, list: &mut [(u32, String, Decl)]) -> Vec<String> {
@@ -385,6 +398,9 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
     for name in one_with(|d| &mut d.apps, &mut list) {
         tracing::warn!("shell piece `{name}`: `apps = yes` refused, an earlier piece has it; it starts without");
     }
+    for name in one_with(|d| &mut d.restores, &mut list) {
+        tracing::warn!("shell piece `{name}`: `restores = yes` refused, an earlier piece has it; it starts without");
+    }
     for name in one_with(|d| &mut d.launcher, &mut list) {
         tracing::warn!("shell piece `{name}`: `launcher` refused, an earlier piece has it; it starts without");
     }
@@ -422,7 +438,7 @@ mod tests {
     }
 
     fn decl(order: u32, argv: &[&str]) -> Option<Decl> {
-        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, feed: false, keys: false, awake: false, apps: false, launcher: None })
+        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, feed: false, keys: false, awake: false, apps: false, restores: false, launcher: None })
     }
 
     #[test]
@@ -479,6 +495,19 @@ mod tests {
     }
 
     #[test]
+    fn restores_is_yes_or_no_and_needs_the_feed() {
+        let d = parse_text("command = /a\nfeed = yes\nrestores = yes\n").unwrap().unwrap();
+        assert!(d.restores && d.feed && !d.apps);
+        assert!(!parse_text("command = /a\nfeed = yes\nrestores = no\n").unwrap().unwrap().restores);
+        assert!(!parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().restores);
+        for bad in ["Yes", "true", ""] {
+            assert!(parse_text(&format!("command = /a\nfeed = yes\nrestores = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\nrestores = yes\n").unwrap_err(), "`restores = yes` comes on the feed, so it needs `feed = yes`");
+        assert_eq!(parse_text("command = /a\nfeed = yes\nrestores = yes\nrestores = yes\n").unwrap_err(), "line 4: `restores` given twice");
+    }
+
+    #[test]
     fn launcher_is_a_namespace_and_needs_the_feed() {
         // T972.
         let d = parse_text("command = /a\nfeed = yes\nlauncher = com.example.Shell.launcher\n").unwrap().unwrap();
@@ -493,7 +522,7 @@ mod tests {
 
     #[test]
     fn only_the_first_piece_that_asks_has_the_keys() {
-        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, feed: true, keys: true, awake: order != 10, apps: order != 20, launcher: (order > 20).then(|| "a.b".into()) };
+        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, launcher: (order > 20).then(|| "a.b".into()) };
         let mut list = vec![(10, "bar".to_string(), keyed(10)), (20, "plain".to_string(), Decl { keys: false, ..keyed(20) }), (30, "late".to_string(), keyed(30)), (40, "later".to_string(), keyed(40))];
         assert_eq!(one_with(|d| &mut d.keys, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.keys).collect::<Vec<_>>(), [true, false, false, false]);
@@ -503,6 +532,9 @@ mod tests {
         // T662: and the apps.
         assert_eq!(one_with(|d| &mut d.apps, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.apps).collect::<Vec<_>>(), [true, false, false, false]);
+        // T426: and the last session's.
+        assert_eq!(one_with(|d| &mut d.restores, &mut list), ["late", "later"]);
+        assert_eq!(list.iter().map(|(_, _, d)| d.restores).collect::<Vec<_>>(), [false, true, false, false]);
         // T972: and the launcher.
         assert_eq!(one_with(|d| &mut d.launcher, &mut list), ["later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.launcher.is_some()).collect::<Vec<_>>(), [false, false, true, false]);

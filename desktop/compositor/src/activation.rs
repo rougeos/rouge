@@ -147,6 +147,8 @@ pub struct Presses<C> {
     /// Tab; never which other.
     plain: Option<(Instant, bool)>,
     closed: Option<Closed<C>>,
+    /// How many asked for something: all but what is typed.
+    commands: u64,
 }
 
 /// A window that had the keyboard went: its app may open its next one in
@@ -162,7 +164,7 @@ struct Closed<C> {
 
 impl<C> Default for Presses<C> {
     fn default() -> Self {
-        Self { last: None, count: 0, plain: None, closed: None }
+        Self { last: None, count: 0, plain: None, closed: None, commands: 0 }
     }
 }
 
@@ -180,6 +182,7 @@ impl<C: PartialEq> Presses<C> {
         };
         let typed = is_plain && before.is_some_and(|(t, _)| now.saturating_duration_since(t) <= TYPING);
         self.plain = is_plain.then_some((now, stroke == Stroke::Tab));
+        self.commands += u64::from(!is_plain);
         self.last = Some(Press { number: self.count, to: None, serials: Vec::new(), at: now, step, used: false, typed });
     }
 
@@ -202,6 +205,10 @@ impl<C: PartialEq> Presses<C> {
             }
             p.serials.push(serial);
         }
+    }
+
+    pub fn commands(&self) -> u64 {
+        self.commands
     }
 
     /// The number of the last press.
@@ -671,10 +678,18 @@ impl Comp {
     /// the last press asked for it, by a token, by starting its program or by
     /// going to its app, it comes forward from there before it is drawn; else it
     /// asks for attention.
-    pub fn open_unasked(&mut self, window: &Window) {
-        self.stack(window);
+    ///
+    /// One of the last session's that comes back (`is_back`, restore.rs) goes
+    /// where it was in that one's order, asks for nothing, and counts as one that
+    /// the person had asked for.
+    pub fn open_unasked(&mut self, window: &Window, is_back: bool) {
+        if is_back {
+            self.restore_stack(window);
+        } else {
+            self.stack(window);
+        }
         if let Some(d) = window.user_data().get::<std::cell::RefCell<WinData>>() {
-            d.borrow_mut().unasked = true;
+            d.borrow_mut().unasked = !is_back;
         }
         let Some(surface) = window.toplevel().map(|t| t.wl_surface().clone()) else { return };
         let a = &self.activation;
@@ -700,6 +715,7 @@ impl Comp {
         match asked.map(|a| (a.answer.get(), a)) {
             Some((Some(true), a)) => self.activation_use(Some(a.press), surface),
             Some((None, a)) if self.activation.wait_for(&surface, a.press, &a.answer) => {}
+            _ if is_back => {}
             _ => self.ask_attention(window, Refusal::NoToken),
         }
     }
