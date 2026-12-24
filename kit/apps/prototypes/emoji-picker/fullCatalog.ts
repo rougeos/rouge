@@ -14,9 +14,9 @@ const TONES = ["\u{1F3FB}", "\u{1F3FC}", "\u{1F3FD}", "\u{1F3FE}", "\u{1F3FF}"];
 const PEOPLE: readonly string[] = ["🧑", "👨", "👩", "👧", "👦", "🧒"];
 const BETWEEN = ["🤝", "❤️", "❤️‍💋"];
 // The second part of a pair whose first is not a person: the gender signs, and the few others (a
-// heart on fire, a polar bear). Trying every pair instead is four million questions to the engine,
+// heart on fire, a head shaking). Trying every pair instead is four million questions to the engine,
 // 10.6 s of them with Node 22, each time a canvas loads its entries (T465).
-const SECONDS = "♀♂🔥🩹💥❄🟫🟩⬛🦺🗨🌈⚧☠💨💫🌫";
+const SECONDS = "♀♂↔↕🔥🩹💥❄🟫🟩⬛🦺🗨🌈⚧☠💨💫🌫";
 
 /** A small seeded generator (mulberry32), so that every run measures the same catalog. */
 export function seeded(seed: number): () => number {
