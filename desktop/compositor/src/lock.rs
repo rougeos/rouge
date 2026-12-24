@@ -524,7 +524,7 @@ fn side(scale: f64) -> i32 {
 fn padlock(scale: f64) -> MemoryRenderBuffer {
     let n = side(scale);
     let mut px = vec![0u8; (n * n * 4) as usize];
-    for (i, p) in px.chunks_exact_mut(4).enumerate() {
+    for (i, p) in px.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = (i as i32 % n, i as i32 / n);
         let at = |v: i32| (f64::from(v) + 0.5) / scale;
         // White: every channel is the alpha.

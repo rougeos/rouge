@@ -701,7 +701,7 @@ def bad_options(target):
         before = [l[:120] for l in r.stdout.splitlines() if "control socket" not in l]
         check("must be inside" in r.stdout and not before and not os.listdir(rt),
               f"the refusal comes first: nothing of the renderer, the seat or the socket before it ({len(before)} other line(s): {before[:3]}) (security 11)")
-    for opts in (["--scale", "0"], ["--scale", "nan"], ["--scale", "10000"], ["--size", "0x600"], ["--size", "99999x99999"], ["--wallpaper", "photo"]):
+    for opts in (["--scale", "0"], ["--scale", "nan"], ["--scale", "10000"], ["--size", "0x600"], ["--size", "99999x99999"], ["--wallpaper", "photo"], ["--start", "maybe"]):
         r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", *opts],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
         check(r.returncode == 2, f"{' '.join(opts)} is refused: exit {r.returncode} (security 18)")
@@ -19798,6 +19798,591 @@ def opening_edges(renderer, target, work):
               f"{renderer}: the piece ended after it asked, and is there again {there} s later: its new panel does not come for it: {now} (T455)")
 
 
+COVER = (15, 15, 18)  # lock.rs COLOR, in 8 bits
+PADLOCK_SIDE = 48  # lock.rs SIDE, in points
+# The longest from the order to "locked": the move's 1.2 s, and what a runner's
+# loop may be late by.
+LOCKING_S, LOCKED_WITHIN_S = 1.2, 2.5
+
+
+def beside_cover(rows, scale=1.0):
+    """What a picture has besides the lock's cover: None, or the first such
+    place and its pixel. The cover is one color, and a white padlock drawn over
+    its middle."""
+    w, h = len(rows[0]) // 4, len(rows)
+    base = bytes(rows[0][:4])
+    if not close(base[:3], COVER):
+        return 0, 0, tuple(base[:3])
+    side = math.ceil(PADLOCK_SIDE * scale) + 2
+    x0, y0 = (w - side) // 2, (h - side) // 2
+    for y, r in enumerate(rows):
+        r, is_in = bytes(r), y0 <= y < y0 + side
+        for a, b in ((0, x0), (x0 + side, w)) if is_in else ((0, w),):
+            if r[a * 4:b * 4] != base * (b - a):
+                x = next(x for x in range(a, b) if r[x * 4:x * 4 + 4] != base)
+                return x, y, tuple(r[x * 4:x * 4 + 3])
+        for x in range(x0, x0 + side) if is_in else ():
+            p = tuple(r[x * 4:x * 4 + 3])
+            white = (p[0] - COVER[0]) / (255 - COVER[0])
+            if not close(p, [c + (255 - c) * white for c in COVER], 3):
+                return x, y, p
+    return None
+
+
+def padlock_seen(rows, scale=1.0):
+    """Whether the padlock's body is in the middle."""
+    return min(pixel(rows, len(rows[0]) // 8, len(rows) // 2 + round(8 * scale))) > 150
+
+
+def lock_state(ctl):
+    return ask(ctl, {"cmd": "lock_state"})["lock"]
+
+
+def stage_is(ctl, want, timeout=LOCKED_WITHIN_S):
+    return bool(wait_for(lambda: lock_state(ctl)["stage"] == want, timeout, 0.02))
+
+
+def lock_start(renderer, target, rt, name, permit=None, extra_env=None, extra_args=("--no-shell-folders",), how="locked"):
+    """A compositor that starts as on a screen (T1360): locked, but for a
+    permission to open once. `permit`: for how many seconds that is good, or
+    what its file says instead; None: there is no file."""
+    cred = os.path.join(rt, name + ".credentials")
+    os.makedirs(cred, exist_ok=True)
+    path = os.path.join(cred, "permit")
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(path)
+    if permit is not None:
+        if not isinstance(permit, str):
+            permit = f"{int((time.clock_gettime(time.CLOCK_BOOTTIME) + permit) * 1e6)}\n"
+        with open(path, "w") as f:
+            f.write(permit)
+    # One that was killed left its socket, which `start` would take for this one's.
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(os.path.join(rt, name + ".control"))
+    env = {"CREDENTIALS_DIRECTORY": cred, "ROUGE_COMPOSITOR_TEST_INPUT": "1", **(extra_env or {})}
+    comp, ctl, cenv, log = start(renderer, target, rt, name, env, (*extra_args, *(("--start", how) if how else ())))
+    cenv.pop("CREDENTIALS_DIRECTORY")
+    return comp, ctl, cenv, log
+
+
+def lock_table(renderer, target, work):
+    """T1360: each cell of the lock's table (docs/proposals/lock-and-sign-in.md,
+    section 4) that has no password, sleep or lock program in it: what an event
+    makes of a stage, at once; a window has the keyboard only while it is open;
+    where it is locked with no move, the first frame is the cover and nothing
+    else. It draws nothing of its own, so with gles it returns at once
+    (`lock_cover` has both renderers)."""
+    if renderer == "gles":
+        return
+    rt = os.path.join(work, renderer + "-lock-table")
+    os.mkdir(rt, 0o700)
+    STAGES = ("open", "locking", "locked", "opening")
+    TABLE = {
+        "the order": ({"cmd": "lock"}, ("locking", "locking", "locked", "locked")),
+        "a sleep": ({"cmd": "test_lock", "event": "sleep"}, ("locked", "locked", "locked", "locked")),
+        "another session in front": ({"cmd": "test_lock", "event": "away"}, ("locked", "locked", "locked", "locked")),
+        "the screen's first frame": ({"cmd": "test_lock", "event": "front"}, ("open", "locked", "locked", "opening")),
+        "the right password": ({"cmd": "unlock"}, ("open", "opening", "opening", "opening")),
+    }
+    comp, ctl, cenv, log = lock_start(renderer, target, rt, "wayland-lock-table", permit=30)
+    pr = Probe(target, cenv)
+
+    def reach(stage):
+        """From wherever it stands."""
+        if not lock_state(ctl)["in_front"]:
+            ask(ctl, {"cmd": "test_lock", "event": "front"})
+        if stage in ("open", "locking"):
+            ask(ctl, {"cmd": "unlock"})
+            stage_is(ctl, "open")
+        if stage == "locking":
+            ask(ctl, {"cmd": "lock"})
+        if stage in ("locked", "opening"):
+            ask(ctl, {"cmd": "test_lock", "event": "sleep"})
+        if stage == "opening":
+            ask(ctl, {"cmd": "unlock"})
+
+    try:
+        pr("toplevel 500 400 ff0000")
+        for event, (req, wants) in TABLE.items():
+            for stage, want in zip(STAGES, wants):
+                reach(stage)
+                was, now = lock_state(ctl)["stage"], ask(ctl, req)["lock"]["stage"]
+                on = pr("kfocus")
+                keyboard = "none" if want in ("locking", "locked") else "main"
+                ok = (was, now, on) == (stage, want, f"kfocus {keyboard}")
+                check(ok, f"{renderer}: {event}, {stage}: {want} at once, the window's keyboard: {keyboard}: {was} to {now}, {on} (T1360 table)")
+                if want == "locked" and stage in ("open", "opening"):
+                    wait_for(lambda: lock_state(ctl)["shown"], 3)
+                    _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+                    b = beside_cover(rows)
+                    # (Away, the check's screen goes on, which a real one does not.)
+                    late = event == "another session in front" and b is not None
+                    if late:
+                        time.sleep(0.2)
+                        b = beside_cover(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2])
+                    check(b is None, f"{renderer}: {event}, {stage}: with no move, the cover and nothing else: {b} (T1360 table)")
+        # The moves' ends, by the clock alone: nobody asks for anything meanwhile.
+        for stage, want, least in (("locking", "locked", LOCKING_S), ("opening", "open", 1.0)):
+            reach(stage)
+            t0 = time.monotonic()
+            ok, s = stage_is(ctl, want), time.monotonic() - t0
+            check(ok and least - 0.15 <= s <= LOCKED_WITHIN_S, f"{renderer}: {stage}, its time over: {want} after {s:.2f} s (want {least} and what the loop is late by) (T1360 table)")
+    finally:
+        pr.close()
+        stop(comp, log)
+
+
+def lock_input(renderer, target, work):
+    """T1360: from the order to lock on, no key, pointer or gesture event
+    reaches a client, while the cover comes and under it, and what each one had
+    of the person's input is taken from it.
+
+    A has the keyboard and the pointer; the bar is a piece of the shell with the
+    feed and the system keys. First every event does reach A, so that the counts
+    can tell. It draws nothing of its own, so with gles it returns at once."""
+    if renderer == "gles":
+        return
+    rt = os.path.join(work, renderer + "-lock-input")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    sock = os.path.join(rt, "bar.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "bar.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {sock}\norder = 10\nfeed = yes\nkeys = system\n")
+    comp, ctl, cenv, log = lock_start(renderer, target, rt, "wayland-lock-input", permit=30, extra_args=("--shell-folders", folder))
+    # The windows opened later are asked for by nobody.
+    unasked = {k: v for k, v in cenv.items() if k != "PROBE_CONTROL"}
+    probes, bar = [], None
+    A_KEY, B_KEY, C_KEY, VOLUME_UP, LEFT, RIGHT = 30, 48, 46, 115, 0x110, 0x111
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1360 input)")
+
+    def key(code, state=None):
+        ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
+
+    def button(what, code=LEFT, at=None):
+        x, y = at or mid
+        ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": what, "button": code})
+
+    def at(x, y):
+        ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+    def windows():
+        return {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
+
+    def focused():
+        return [i for i, w in windows().items() if w["focused"]]
+
+    def got(p):
+        """All of the person's input that a client was sent, counted."""
+        return {q: p(q) for q in ("keys", "pointer", "leaves", "scrolled", "held", "pinched")}
+
+    def everything():
+        """One of each thing a person can do, over A."""
+        key(A_KEY)
+        button("press")
+        button("release")
+        button("press", RIGHT)
+        button("release", RIGHT)
+        at(2, 2)
+        at(mid[0] + 3, mid[1] + 3)
+        at(*mid)
+        ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 10})
+        ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 0})
+        ask(ctl, {"cmd": "test_axis", "source": "wheel", "dy": 15})
+        ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
+        ask(ctl, {"cmd": "test_hold", "phase": "end"})
+        ask(ctl, {"cmd": "test_pinch", "phase": "begin", "fingers": 2})
+        ask(ctl, {"cmd": "test_pinch", "phase": "change", "scale": 1.2})
+        ask(ctl, {"cmd": "test_pinch", "phase": "end"})
+
+    def opened():
+        ask(ctl, {"cmd": "unlock"})
+        return stage_is(ctl, "open")
+
+    def new(line, env):
+        p = Probe(target, env)
+        probes.append(p)
+        old = set(windows())
+        p(line)
+        return p, next((i for i in windows() if i not in old), None)
+
+    def key_lines():
+        r = bar("feed")
+        return [json.loads(l) for l in (json.loads(r)["lines"] if r.startswith("{") else []) if l.startswith('{"key"')]
+
+    def feed_focus():
+        r = bar("feed")
+        states = [json.loads(l) for l in (json.loads(r)["lines"] if r.startswith("{") else []) if '"focus"' in l]
+        return states[-1]["focus"] if states else "no line"
+
+    try:
+        bar = ShellProbe(listener)
+        a, ia = new("toplevel 400 300 3355aa", cenv)
+        wa = windows()[ia]
+        mid = (wa["x"] + wa["width"] / 2, wa["y"] + wa["height"] / 2)
+        a("hold")
+        a("pinch")
+        at(*mid)
+        c0 = got(a)
+        everything()
+        c1 = got(a)
+        same = [q for q in c0 if c0[q] == c1[q]]
+        say(lock_state(ctl)["stage"] == "open" and not same, f"open, each of them reaches the window (set-up): unchanged {same}")
+
+        # Locked with a key, a button and two resting fingers down.
+        a("kevents")
+        key(A_KEY, "press")
+        ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
+        button("press")
+        before = got(a)
+        ask(ctl, {"cmd": "lock"})
+        kevents, base = a("kevents"), got(a)
+        held = base["held"].split()
+        say(kevents == "kevents leave:main" and focused() == [], f"at the order the keyboard leaves its window, and nobody has it: {kevents}, {focused()}")
+        say(int(base["leaves"].split()[1]) == int(before["leaves"].split()[1]) + 1, f"the pointer leaves its window: {before['leaves']} then {base['leaves']}")
+        say(held[held.index("open") + 1] == "0" and held[held.index("wrong") + 1] == "0", f"the fingers' hold ended for it: {base['held']}")
+        say(all(base[q] == before[q] for q in ("keys", "scrolled")), f"and nothing else is said to it: {before['keys']} then {base['keys']}")
+        key(A_KEY, "release")
+        button("release")
+        ask(ctl, {"cmd": "test_hold", "phase": "end"})
+        everything()
+        stage, now = lock_state(ctl)["stage"], got(a)
+        say(stage == "locking" and now == base, f"while the cover comes ({stage}) nothing reaches it, the releases of what was down among it: {[(base[q], now[q]) for q in base if now[q] != base[q]]}")
+        stage_is(ctl, "locked")
+        everything()
+        stage, now = lock_state(ctl)["stage"], got(a)
+        say(stage == "locked" and now == base, f"nor under the cover ({stage}): {[(base[q], now[q]) for q in base if now[q] != base[q]]}")
+        f = feed_focus()
+        say(f is None, f"the shell's pieces are told that no window has the focus: {f}")
+        k0 = key_lines()
+        key(VOLUME_UP)
+        k1 = wait_for(lambda: (lambda v: v if len(v) > len(k0) else None)(key_lines()), 3) or key_lines()
+        say(k1[len(k0):] == [{"key": "volumeUp", "repeat": False}] and got(a) == base, f"a system key does what it does, and no client has it: {k1[len(k0):]}")
+        ask(ctl, {"cmd": "test_focus", "id": ia})
+        say(a("kfocus") == "kfocus none", f"the keyboard is given to no window that something would give it to: {a('kfocus')}")
+
+        # What is pressed while locked is nobody's after it either.
+        key(C_KEY, "press")
+        button("press", RIGHT)
+        a("kevents")
+        ask(ctl, {"cmd": "unlock"})
+        kevents, entered = a("kevents"), a("enter-keys")
+        key(C_KEY, "release")
+        button("release", RIGHT)
+        now = got(a)
+        count = lambda c: (c["keys"].split()[1], c["keys"].split()[5], c["pointer"].split()[3])
+        say(kevents == "kevents enter:main" and focused() == [ia], f"opened, the window that had the keyboard has it, at once: {kevents}, {focused()}")
+        say(entered.startswith("held") and not entered.split()[1:], f"with no key down that was pressed before the lock or during it: {entered!r}")
+        say(count(now) == count(base), f"a key and a button pressed while locked and let go after: nothing of either (keys, releases, buttons): {count(base)} then {count(now)}")
+        say(wait_for(lambda: feed_focus() not in (None, "no line"), 3), f"and the pieces are told of the window again: {feed_focus()}")
+        opened()
+        c0 = got(a)
+        everything()
+        c1 = got(a)
+        say(not [q for q in c0 if c0[q] == c1[q]], f"open again, each of them reaches it as before: unchanged {[q for q in c0 if c0[q] == c1[q]]}")
+
+        # A menu, a drag and a move in progress.
+        ask(ctl, {"cmd": "test_click", "x": mid[0], "y": mid[1]})
+        r = a(f"popup 60 60 00ff00 grab {a('serial').split()[-1]}")
+        on = a("kfocus")
+        ask(ctl, {"cmd": "lock"})
+        done, off = a("popup-done"), a("kfocus")
+        say(r == "ok done 0" and on == "kfocus popup" and done.startswith("done 1") and off == "kfocus none", f"an open menu is closed, and the keyboard is nobody's: {r!r}, {on}, then {done!r}, {off}")
+        a("popup-destroy")
+        r = a("popup 60 60 00ff00 grab last")
+        say(r.startswith("ok done 1"), f"a menu asked for while locked, with that press, is refused: {r!r}")
+        a("popup-destroy")
+        opened()
+        say(a("kfocus") == "kfocus main", f"and the window has the keyboard after it: {a('kfocus')}")
+
+        button("press")
+        a("serial")  # the press is read first
+        a("drag")
+        at(mid[0] + 20, mid[1] + 20)
+        c0 = a("drag-cancelled")
+        ask(ctl, {"cmd": "lock"})
+        c1 = a("drag-cancelled")
+        button("release")
+        opened()
+        say((c0, c1) == ("cancelled 0", "cancelled 1"), f"a drag from one window to another is cancelled: {c0}, then {c1}")
+
+        place = lambda: (windows()[ia]["x"], windows()[ia]["y"])
+        button("press")
+        a("serial")
+        a("move")
+        p0 = place()
+        at(mid[0] + 30, mid[1] + 10)
+        p1 = place()
+        ask(ctl, {"cmd": "lock"})
+        at(mid[0] + 60, mid[1] + 40)
+        p2 = place()
+        ask(ctl, {"cmd": "unlock"})
+        at(mid[0] + 90, mid[1] + 70)
+        p3 = place()
+        button("release")
+        opened()
+        say(p0 != p1 and p1 == p2 == p3, f"a window being moved stays where it is, also once it is open: {p0}, {p1}, then {p2}, {p3}")
+        wa = windows()[ia]
+        mid = (wa["x"] + wa["width"] / 2, wa["y"] + wa["height"] / 2)
+
+        # What opens and what asks for the keyboard while locked.
+        ask(ctl, {"cmd": "test_click", "x": mid[0], "y": mid[1]})
+        ask(ctl, {"cmd": "lock"})
+        b, ib = new("toplevel 200 150 aa5533", unasked)
+        on_b, mapped = b("kfocus"), windows().get(ib, {}).get("mapped")
+        bar("layer over overlay 100 40 ffff00 keyboard=exclusive")
+        k0 = bar("keys")
+        say(mapped and on_b == "kfocus none", f"a window opened while locked is there, without the keyboard: {mapped}, {on_b}")
+        say(k0.split()[3] == "0", f"a layer surface that takes the keyboard for itself does not get it: {k0}")
+        opened()
+        k1 = bar("keys")
+        say(k1.split()[3] == "1" and focused() == [], f"it has it as the lock opens: {k1}, {focused()}")
+        bar("layer-destroy over")
+        ok = wait_for(lambda: focused() == [ia], 3)
+        say(ok and windows()[ib]["mapped"], f"and the window that had it before the lock after that, not the one opened since: {focused()} (want {[ia]})")
+
+        # Tokens from before the lock. First that such a one is good without it.
+        def tokens(n):
+            wb = windows()[ib]
+            x, y = next((x, y) for x in range(wa["x"] + 4, wa["x"] + wa["width"], 8) for y in range(wa["y"] + 4, wa["y"] + wa["height"], 8)
+                        if not (wb["x"] <= x < wb["x"] + wb["width"] and wb["y"] <= y < wb["y"] + wb["height"]))
+            ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+            a("pointer")
+            return [a("token last").split()[-1] for _ in range(n)]
+        t, = tokens(1)
+        b(f"activate {t}")
+        ok = wait_for(lambda: focused() == [ib], 3)
+        say(ok, f"a token of the last press brings a window forward (set-up): {focused()}")
+        t1, t2 = tokens(2)
+        was = focused()
+        ask(ctl, {"cmd": "lock"})
+        b(f"activate {t1}")
+        opened()
+        during = focused()
+        b(f"activate {t2}")
+        time.sleep(0.2)
+        say(was == during == focused() == [ia], f"one from before the lock does not, used while locked or after it: {was}, {during}, {focused()} (want {[ia]})")
+    finally:
+        for p in probes:
+            p.close()
+        if bar:
+            bar.close()
+        stop(comp, log)
+        listener.close()
+
+
+def lock_cover(renderer, target, work):
+    """T1360: the cover, on each renderer. It comes over the desktop in 1.2 s, on
+    the compositor's own clock, whatever the clients do: one goes on drawing red,
+    and then one does not answer at all. From "locked" on no frame has a pixel of
+    a window, a layer over them all or a client's cursor; "locked" is said only
+    then; nothing is drawn while nothing moves; and the desktop is as it was
+    after it. The same at other scales, set before it and under it."""
+    rt = os.path.join(work, renderer + "-lock-cover")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(1)
+    probe = os.path.join(target, "examples", "probe-client")
+    comp, ctl, cenv, log = lock_start(renderer, target, rt, "wayland-lock-cover", permit=30, extra_args=("--shell", f"{probe} --connect {sock}"))
+    logged = lambda: open(os.path.join(rt, "wayland-lock-cover.log"), errors="replace").read()
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1360 cover)")
+    red = sh = None
+
+    def picture():
+        return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+    try:
+        sh = ShellProbe(listener)
+        red = Probe(target, cenv)
+        red("cursor ff0000")
+        red("toplevel 500 400 ff0000")
+        sh("layer over overlay 0 40 ff0000 anchor=blr")
+        w = window(ctl)
+        inside = (w["x"] + 60, w["y"] + 60)
+        ask(ctl, {"cmd": "test_motion", "x": w["x"] + w["width"] - 30, "y": w["y"] + w["height"] - 30})
+        time.sleep(0.3)
+        desktop = picture()
+        say(close(pixel(desktop, *inside), (255, 0, 0)) and close(pixel(desktop, 400, SIZE[1] - 10), (255, 0, 0)), "a red window, a red strip over all and a red cursor (set-up)")
+
+        # Red goes on drawing: each frame as its last callback comes.
+        red.p.stdin.write("paced 100000 4500\n")
+        red.p.stdin.flush()
+        time.sleep(0.2)
+        t0 = time.monotonic()
+        ask(ctl, {"cmd": "lock"})
+        seen, early = [], None
+        while time.monotonic() - t0 < 5:
+            s = lock_state(ctl)
+            rows = picture()
+            if s["stage"] == "locked":
+                break
+            early = early or s["shown"]
+            seen.append((round(time.monotonic() - t0, 2), pixel(rows, *inside)[0]))
+        took = time.monotonic() - t0
+        say(s["stage"] == "locked" and LOCKING_S - 0.05 <= took <= LOCKED_WITHIN_S, f"locked {took:.2f} s after the order, the window drawing on")
+        reds = [r for _, r in seen]
+        say(any(40 < r < 215 for r in reds) and all(b <= a + 2 for a, b in zip(reds, reds[1:])), f"the cover comes over it: its red at each look {seen[::max(1, len(seen) // 8)]}")
+        say(not early, "that it is locked is not said before")
+        ok = wait_for(lambda: lock_state(ctl)["shown"], 2)
+        say(ok and logged().count("locked: the cover is on the screen") == 1, "it is said, and in the log once, with the cover on the screen")
+        n0, until, worst, looks = frames(ctl), time.monotonic() + 1.5, None, 0
+        while time.monotonic() < until and not worst:
+            rows = picture()
+            worst, looks = beside_cover(rows), looks + 1
+            ask(ctl, {"cmd": "test_motion", "x": 300 + looks, "y": 300})
+        n1 = frames(ctl)
+        say(worst is None and padlock_seen(rows), f"for 1.5 s, in {looks} pictures, the cover, its padlock and nothing else, no pointer either: {worst}")
+        say(n0 == n1, f"and no frame is drawn, the window committing and the pointer moving: {n0} then {n1}")
+
+        # It does not answer at all: the clock is ours.
+        drew = red.p.stdout.readline().strip()  # it has drawn its time
+        ask(ctl, {"cmd": "unlock"})
+        say(stage_is(ctl, "open") and drew.startswith("done"), f"it opens; the window drew on until then: {drew}")
+        os.kill(red.p.pid, signal.SIGSTOP)
+        t0 = time.monotonic()
+        ask(ctl, {"cmd": "lock"})
+        ok, took = stage_is(ctl, "locked", 5), time.monotonic() - t0
+        wait_for(lambda: lock_state(ctl)["shown"], 2)
+        b = beside_cover(picture())
+        os.kill(red.p.pid, signal.SIGCONT)
+        say(ok and took <= LOCKED_WITHIN_S and b is None, f"over a window that has stopped answering too: locked after {took:.2f} s, beside the cover {b}")
+
+        ask(ctl, {"cmd": "unlock"})
+        mid = picture()
+        stage_is(ctl, "open")
+        ask(ctl, {"cmd": "test_motion", "x": w["x"] + w["width"] - 30, "y": w["y"] + w["height"] - 30})
+        say(beside_cover(mid) is None or pixel(mid, *inside)[0] < 250, f"it opens from the cover, not with a jump: {pixel(mid, *inside)}")
+        def same():
+            red("pointer")  # it sets its cursor as the pointer is back
+            return [bytes(r) for r in picture()] == [bytes(r) for r in desktop]
+        say(wait_for(same, 5, 0.1), "and the desktop is as it was before, to the pixel, the client's cursor too")
+
+        # Locked at once, at other scales; then the scale changed under the cover.
+        for scale, way in ((2, "exact"), (1.5, "exact"), (1.5, "shrink")):
+            r = ask(ctl, {"cmd": "set_scale", "scale": scale, "way": way})
+            ask(ctl, {"cmd": "test_lock", "event": "sleep"})
+            ok = wait_for(lambda: lock_state(ctl)["shown"], 3)
+            rows = picture()
+            b = beside_cover(rows, scale)
+            say(r.get("ok") and ok and b is None and padlock_seen(rows, scale), f"locked at scale {scale} ({way}), at once: the cover and a padlock of that size, nothing else: {b}")
+            ask(ctl, {"cmd": "unlock"})
+            stage_is(ctl, "open")
+        ask(ctl, {"cmd": "test_lock", "event": "sleep"})
+        wait_for(lambda: lock_state(ctl)["shown"], 3)
+        ask(ctl, {"cmd": "set_scale", "scale": 1, "way": "exact"})
+        b = wait_for(lambda: (lambda rows: "none" if beside_cover(rows) is None and padlock_seen(rows) else None)(picture()), 3, 0.1)
+        say(b == "none", "the scale changed while locked: the cover for the new one")
+        comp.send_signal(signal.SIGTERM)
+        say(comp.wait(10) == 0, f"a session that ends while locked ends as ever: exit {comp.returncode}")
+    finally:
+        if red:
+            with contextlib.suppress(OSError):
+                os.kill(red.p.pid, signal.SIGCONT)
+            red.close()
+        if sh:
+            sh.close()
+        if comp.poll() is None:
+            stop(comp, log)
+        log.close()
+        listener.close()
+
+
+def lock_starts(renderer, target, work):
+    """T1360: every start of a compositor on a screen is a locked one, after a
+    kill too, but for the permission to open once: read at the start, good until
+    its time, and in no program that is started. (That it lapses at a sleep and
+    at an order before the session is in front is a unit test, lock.rs: without
+    a screen it is in front from the start.) And `--start open`, for a session
+    that nothing could open yet, and no option, without a screen. It draws
+    nothing of its own, so with gles it returns at once."""
+    if renderer == "gles":
+        return
+    rt = os.path.join(work, renderer + "-lock-starts")
+    os.mkdir(rt, 0o700)
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1360 starts)")
+    n = itertools.count()
+
+    @contextlib.contextmanager
+    def run_one(permit=None, name=None, **kw):
+        name = name or f"wayland-lock-start-{next(n)}"
+        comp, ctl, cenv, log = lock_start(renderer, target, rt, name, permit, **kw)
+        try:
+            yield comp, ctl, cenv, lambda: open(os.path.join(rt, name + ".log"), errors="replace").read()
+        finally:
+            if comp.poll() is None:
+                stop(comp, log)
+            log.close()
+
+    left_aside = "the permission to open is left aside"
+    past = -5
+    for what, permit, is_open, is_told in (
+        ("with no permission", None, False, False),
+        ("`none`, as at every start but the first", "none\n", False, False),
+        ("a good permission", 15, True, False),
+        ("one whose time has passed", past, False, False),
+        ("one that is good for an hour", 3600, False, True),
+        ("something else", "open\n", False, True),
+        ("an empty file", "", False, True),
+    ):
+        with run_one(permit) as (comp, ctl, cenv, logged):
+            wait_for(lambda: frames(ctl) > 0, 5)
+            first, rows = lock_state(ctl), png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+            b = beside_cover(rows)
+            pr = Probe(target, cenv)
+            pr("toplevel 300 200 ff0000")
+            on = pr("kfocus")
+            pr.close()
+            stage, keyboard = ("open", "kfocus main") if is_open else ("locked", "kfocus none")
+            say(first["stage"] == stage and on == keyboard and (b is None) != is_open and not first["may_open"],
+                f"{what}: it starts {stage}, a first window's keyboard: {first}, {on}, beside the cover {b}")
+            say((left_aside in logged()) == is_told, f"{what}: {'one line' if is_told else 'no word'} of it in the log")
+
+    # Killed, open or locked: the same name again, with what a restart is given.
+    for was in ("open", "locked"):
+        name = f"wayland-lock-killed-{was}"
+        with run_one(15, name) as (comp, ctl, cenv, logged):
+            if was == "locked":
+                ask(ctl, {"cmd": "test_lock", "event": "sleep"})
+            stage = lock_state(ctl)["stage"]
+            comp.kill()
+            comp.wait()
+        with run_one("none", name) as (comp, ctl, cenv, logged):
+            wait_for(lambda: frames(ctl) > 0, 5)
+            s, b = lock_state(ctl), beside_cover(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2])
+            say((stage, s["stage"], b) == (was, "locked", None), f"killed while {was}, it comes back locked, its first frame the cover: {stage}, then {s}, {b}")
+
+    # What it starts has neither the variable nor the file.
+    out = os.path.join(rt, "child.txt")
+    child = f"sh -c 'env > {out}.part; ls -l /proc/self/fd >> {out}.part; mv {out}.part {out}; sleep 60'"
+    with run_one(15, extra_args=("--shell", child)) as (comp, ctl, cenv, logged):
+        text = open(out).read() if wait_for(lambda: os.path.exists(out), 10) else ""
+        say("XDG_RUNTIME_DIR=" in text and "CREDENTIALS_DIRECTORY" not in text and "permit" not in text,
+            f"a program that it starts has neither the variable nor the open file: {[l for l in text.splitlines() if 'CREDENTIALS' in l or 'permit' in l]}")
+
+    # The test tool opens it only where nothing else could.
+    plain = {"ROUGE_COMPOSITOR_TEST_INPUT": "0"}
+    with run_one("none", extra_env=plain) as (comp, ctl, cenv, logged):
+        r, s = ask(ctl, {"cmd": "unlock"}), lock_state(ctl)["stage"]
+        say(not r["ok"] and s == "locked", f"started locked, the control socket does not open it: {r}, {s}")
+    for how, args in (("`--start open`", "open"), ("no option, without a screen", None)):
+        with run_one(None, extra_env=plain, how=args) as (comp, ctl, cenv, logged):
+            s0 = lock_state(ctl)["stage"]
+            s1 = ask(ctl, {"cmd": "lock"})["lock"]["stage"]
+            r = ask(ctl, {"cmd": "unlock"})
+            ok = stage_is(ctl, "open")
+            say((s0, s1) == ("open", "locking") and r["ok"] and ok, f"{how}: it starts open, locks by the order and is opened by the control socket: {s0}, {s1}, {r}")
+    with run_one(None, how="open") as (comp, ctl, cenv, logged):
+        got = [ask(ctl, {"cmd": "test_lock", "event": e})["lock"]["stage"] for e in ("sleep", "away", "front")]
+        say(got == ["open"] * 3, f"`--start open`: neither a sleep nor another session in front locks it: {got}")
+
+
 def touchpad_replay(renderer, target, work):
     """T478 (D222, stage 1): a touchpad trace replayed into the compositor at
     its recorded timing, twice, gives the client the same events both times.
@@ -22020,7 +22605,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

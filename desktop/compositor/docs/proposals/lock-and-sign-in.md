@@ -241,8 +241,11 @@ number of dots.
 - **Every start is a locked one,** whether the screen was locked before or not. Nothing is written down about it, so
   there is nothing to forge, to lose or to read wrongly. A desktop that crashed has lost its windows anyway, and a
   password after that is fair.
-- **The first start of a session may open, once.** The permission is an open file that systemd gives to that start
-  alone, under a name of its own. The compositor reads it and closes it at once. A later start does not get it. [OS]
+- **The first start of a session may open, once.** The permission is a credential of systemd's: the file `permit` in
+  the folder that `$CREDENTIALS_DIRECTORY` names. It says until when it is good. A later start finds the word `none`
+  in it. No folder and no file are the same as `none`. [OS]
+- **It is read once,** at the compositor's start, and the variable is not given on to what the compositor starts. The
+  file can be read for as long as the session runs, so its content is no secret, and is worth nothing after the start.
 - **It lapses** at a sleep, at an order to lock, and at the time that the helper writes in it, 15 s after the folder is
   open [OS]. So a lid closed in the middle of a sign-in wakes to a locked screen.
 - **After two quick crashes** the next start leaves out the saved settings of the screens, which may be the reason.
@@ -456,7 +459,7 @@ Each lands alone and leaves the image working. The last column is the check that
 | --- | --- | --- |
 | 0 | **A trial, nothing lands:** two compositors change places. Done on two cards without a screen and on a real one | It led to step 1a. Section 3's handover stands if that step does |
 | 1a | **Ready behind another session** (T1324): the screen is set up when the compositor first comes to the front. With it, SIGHUP is dropped in a session, and the id goes beside `WAYLAND_DISPLAY` | Step 0's file says "READY" and "it stayed behind", and the keyboard works after the change. A session's end is an exit 0 |
-| 1b | **The state and the cover,** opened by the test tool only, and the permission of the first start. Until the unit gives one, a session of the test image starts open by an option | Headless, three checks: no key or pointer reaches a client from the order on; the move ends, with nothing of a red window after it; the cover was shown. Then each cell of section 4's table. An old token is refused. Killed while open or locked, it comes back locked. No program that it starts has the permission's file |
+| 1b | **The state and the cover,** opened by the test tool only, and the permission of the first start. Until the unit gives one, a session of the test image starts open by an option | Headless, three checks: no key or pointer reaches a client from the order on; the move ends, with nothing of a red window after it; the cover was shown. Then each cell of section 4's table. An old token is refused. Killed while open or locked, it comes back locked. No program that it starts is given the permission's folder |
 | 2 | **[OS]** T1178, then the check (T1305) | Right, wrong, busy; from any other program; two accounts in turn; nothing is mounted |
 | 3 | **The password in the compositor.** The lock works now, plain: the menu's line and the key appear | A marker typed as the password is in no log and no dump, and another process of the person cannot read it. Dead keys work. A "right" that comes after a sleep opens nothing |
 | 4 | **[OS]** The count and the waits (T1307). After question 2, and before any real person uses any of this | Too early, a restart in between, a power cut right after a wrong one, a full disk, a wrong date |
