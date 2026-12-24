@@ -199,10 +199,10 @@ Whoever got the press.
 
 ### What our own side does
 
-- **The renderer needs no change (R).** It names the last press or release of an ordinary window, and the last
+- **The renderer has one call added by a patch of ours** (`kit/patches/rune`), for a press or key in an ordinary
+  window. The rest it had **(R)**: it names the last press or release of an ordinary window, and the last
   press or key of a layer surface. It has a call that gives a layer surface a token for a program it starts, and
-  one that activates a window with a token handed to it; a third, for a press or key in an ordinary window, is
-  a patch of ours (`kit/patches/rune`). At its first window it reads `XDG_ACTIVATION_TOKEN` and
+  one that activates a window with a token handed to it. At its first window it reads `XDG_ACTIVATION_TOKEN` and
   removes it from the environment, as the protocol asks, so that what it starts does not inherit it.
 - **The framework hands on the token a launch brings** (`show` in `launches.rs`), with the window it brings
   forward or opens within 10 s. The token of the start itself is one of these: it is taken out of the process's
