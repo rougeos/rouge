@@ -211,8 +211,8 @@ def rows():
                     for y in range(0, 6000, 240):
                         a.inspect.call("scroll", id="table-list", y=y)
                     a.inspect.idle(5)
-                told = sum("AttributesChanged" in l for l in e.lines)
-                check("assistive.table.count.scrolled", bool(e.lines) and not told, {"signals": len(e.lines), "attributes_changed": told})
+                changed = sum("AttributesChanged" in l for l in e.lines)
+                check("assistive.table.count.scrolled", bool(e.lines) and not changed, {"signals": len(e.lines), "attributes_changed": changed})
                 a.inspect.call("scroll", id="table-list", y=0)
                 a.inspect.idle(5)
             now = holder and read()
