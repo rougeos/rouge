@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:08Z
+updated: 2026-12-24T08:50Z
 parent: T516
 ---
 
@@ -29,3 +29,10 @@ Found by T516's agent in a virtual machine on 2026-12-24, with Maps from Flathub
 - 2026-12-24T08:05Z assigned: t807-apps-service
 - 2026-12-24T08:08Z started
 - 2026-12-24T08:08Z Started, on one branch with T1309: base/apps-own-source.
+- 2026-12-24T08:40Z Built on the same branch, not pushed yet.
+  - A translation without one of the person's languages now counts as something to fetch: for List (the app's own translation), for UpdateAll and for the service's own round (all of them, runtimes too).
+  - A second round then does nothing, also for a language that a translation was never made in.
+  - The two small things are in: a removal that is asked for again carries its source, and the interface says when a job has one.
+  - The kept test (an app that does not say which framework it needs) is the branch's first commit.
+- 2026-12-24T08:50Z Pushed as base/apps-own-source (348d064dd): the full run 51549260689 is on its way.
+  - F14 has 66 checks now, and all of them pass in my VM with a silent name server.
