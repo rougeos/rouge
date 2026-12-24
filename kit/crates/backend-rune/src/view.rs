@@ -350,9 +350,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A multi-line field is drawn as a box that scrolls its text inside (multiline_box): the box
     // takes the element's frame, paint and ring, the field inside it the padding and the text.
     let boxed = (n.kind == Kind::Input && p.multiline).then(|| multiline_split(&st));
-    // The window's material where our compositor paints its background (material.rs).
+    // The window's material where our compositor paints its background (material.rs): its shadow is
+    // kept out from under it, as its own background would.
     if p.is_window_material && env.material_filled {
         st.fill = None;
+        if st.shadow.is_some() {
+            e = e.shadow_outside();
+        }
     }
     match &boxed {
         Some((_, inner)) => e = paint::apply(e, inner, dark).w_full().no_focus_ring(),
@@ -405,7 +409,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
-    // Its part in the window's material on our compositor (material.rs).
+    // Its part in the material of its window or shell surface on our compositor (material.rs).
     e = crate::material::element(e, h.slot, n, id, plan.layout.is_none() && p.matched.is_none());
     // UI-thread bindings
     if let Some(binds) = &p.bind {
@@ -878,11 +882,13 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),
         inactive: h.window_inactive,
-        translucent: crate::material::is_translucent(h),
+        translucent: false,
         material_filled: false,
         width,
         height,
     };
+    // What our compositor draws of its material, and where the window's own background goes.
+    let ground = crate::material::before_build(h, cx, &mut env);
     // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
     // renderer then drops travel and keeps a short fade, as it does for the real setting.
     if let Some(on) = h.program.reduced_motion_override.get() {
@@ -904,8 +910,6 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     } else {
         let root = col().key("kit-root").w_full().h_full().min_h(0.0);
         let background = color(theme::window_background(env.dark));
-        let (ground, is_filled) = crate::material::ground(h, cx, &env);
-        env.material_filled = is_filled;
         match ground {
             Ground::Whole => root.fill(background),
             // Beside the window's material, which lies over the compositor's blur (material.rs).

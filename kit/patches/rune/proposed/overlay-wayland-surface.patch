@@ -1,0 +1,88 @@
+Subject: [PATCH] overlay: the Wayland surface a layer-shell overlay is shown in
+
+A host that speaks a protocol of its compositor's own needs the `wl_surface` it is about. A window
+gives it (`wayland_surface()`) and an open popup does (`PopupHost::wayland_surface`); an overlay shown
+in a layer surface gave neither its display nor its surface.
+
+`OverlayHandle::wayland_surface` gives the `wl_display` and the `wl_surface` as raw pointers, as the two
+others do, and the number of that layer surface in the process. The number is there because an overlay
+has another surface each time it is shown, which may be at the address of the one before: a request
+about a surface that is gone is a protocol error in most protocols, so a host has to tell them apart.
+
+It is read from what is already kept beside the surface for its popups, which is emptied when the
+surface is destroyed. No behavior changes.
+
+To check: show an overlay in a layer surface, hide it, show it again. The handle gives a surface each
+time, with a higher number, and none while it is hidden.
+---
+diff --git a/crates/rune-host/src/overlay/handle/controls.rs b/crates/rune-host/src/overlay/handle/controls.rs
+index c4d5b5a6..b2efd529 100644
+--- a/crates/rune-host/src/overlay/handle/controls.rs
++++ b/crates/rune-host/src/overlay/handle/controls.rs
+@@ -250,6 +250,18 @@ impl<T: 'static> OverlayHandle<T> {
+     #[inline(always)]
+     pub fn window_number(&self) -> Option<u32> { self.shared.core.window_number() }
+ 
++    /// Linux on Wayland: the `wl_display` and the `wl_surface` of the layer surface the overlay is
++    /// shown in now, as raw pointers, and that surface's number, for a protocol of the
++    /// compositor's that names a surface. `None` until the overlay has one, once it is gone, and
++    /// where it is shown in anything else. The pointers are valid while that surface is there; the
++    /// caller uses them on the event loop's thread and does not destroy them. Each layer surface
++    /// the process makes has a number of its own, from 1: a new one may be at the address of one
++    /// that is gone.
++    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++    pub fn wayland_surface(&self) -> Option<(std::ptr::NonNull<std::ffi::c_void>, std::ptr::NonNull<std::ffi::c_void>, u64)> {
++        self.popup_overlay().surface()?.raw()
++    }
++
+     /// Result of the native capture-exclusion request. Linux reports Unsupported.
+     #[inline(always)]
+     pub fn capture_exclusion(&self) -> OverlaySupport { self.shared.core.capture_exclusion() }
+diff --git a/crates/rune-host/src/platform/layer_shell/popup_parent.rs b/crates/rune-host/src/platform/layer_shell/popup_parent.rs
+index c2ede693..655bb767 100644
+--- a/crates/rune-host/src/platform/layer_shell/popup_parent.rs
++++ b/crates/rune-host/src/platform/layer_shell/popup_parent.rs
+@@ -4,7 +4,10 @@
+ //! a popup host needs of the surface is kept beside it: the role object that takes the popup, the
+ //! `wl_surface` whose presses may open one, and the size and scale last applied.
+ 
++use std::ffi::c_void;
++use std::ptr::NonNull;
+ use std::sync::Mutex;
++use std::sync::atomic::{AtomicU64, Ordering};
+ 
+ use rune_wayland::Proxy;
+ use rune_wayland::protocol::wl_surface::WlSurface;
+@@ -23,6 +26,10 @@ use rune_wayland::xdg::shell::client::xdg_popup::XdgPopup;
+     #[doc(hidden)] pub display_ptr: usize,
+     /// The protocol id of its `wl_surface`.
+     #[doc(hidden)] pub surface_id: u32,
++    /// Its `wl_surface`, as an address, and which of this process's layer surfaces it is: a later
++    /// one may be made at the same address and with the same protocol id.
++    surface_ptr: usize,
++    number: u64,
+     /// Its size in logical points; `None` until it is first applied.
+     #[doc(hidden)] pub size: Option<(f32, f32)>,
+     /// The scale its buffers are drawn at.
+@@ -36,13 +43,21 @@ impl PopupParentSurface {
+     #[doc(hidden)] pub fn adopt(&self, popup: &XdgPopup) {
+         self.layer.get_popup(popup);
+     }
++
++    /// Its `wl_display` and `wl_surface`, and its number (`OverlayHandle::wayland_surface`).
++    #[doc(hidden)] pub fn raw(&self) -> Option<(NonNull<c_void>, NonNull<c_void>, u64)> {
++        Some((NonNull::new(self.display_ptr as *mut c_void)?, NonNull::new(self.surface_ptr as *mut c_void)?, self.number))
++    }
+ }
+ 
+ impl PopupParent {
+     #[doc(hidden)] pub fn new(display_ptr: usize, surface: &WlSurface, layer: &ZwlrLayerSurfaceV1, scale: f32) -> Self {
++        static MADE: AtomicU64 = AtomicU64::new(0);
+         Self(Mutex::new(Some(PopupParentSurface {
+             display_ptr,
+             surface_id: surface.id().protocol_id(),
++            surface_ptr: surface.id().as_ptr() as usize,
++            number: MADE.fetch_add(1, Ordering::Relaxed) + 1,
+             size: None,
+             scale,
+             layer: layer.clone(),
