@@ -71,11 +71,12 @@ await build({
             host.close = onClose;
             return children;
           };
-          export function Files() {
+          export function Files({ onVisit }) {
             const view = useWindowState();
-            const navigation = useNavigation(view);
+            const navigation = useNavigation(view, onVisit);
             const window = useContext(FilesWindowContext);
             useFolder(view.state.path);
+            useLayoutEffect(() => { host.onNavigation?.(navigation, onVisit); });
             useLayoutEffect(() => { host.onMount?.(window, navigation); }, []);
             return null;
           }
@@ -790,7 +791,8 @@ async function transferSession(t, windowless = true) {
     assert.equal(clock.mock.callCount(), 0);
   });
   const show = (...ids) => act(() => { separate = new Set(ids); host.render(root); });
-  return { session, queue, windows, key, calls, commits, start, show };
+  const flush = render => tree.unstable_flushSync(render);
+  return { session, queue, windows, key, calls, commits, start, show, user, flush };
 }
 
 for (const pending of [false, true]) {
@@ -847,6 +849,92 @@ for (const pending of [false, true]) {
       await act(() => host.finish("ended"));
       assert.equal(retire.mock.callCount(), 2);
       assert.deepEqual(new FilesWindows(peer).keys(), live);
+    });
+}
+
+for (const sync of [false, true]) {
+  test("a failed external visit keeps the browser and queued work alive, synchronous render " + sync,
+    { timeout: 5000 }, async t => {
+      const { session, windows, key, calls, start, show, user, flush } = await transferSession(t);
+      const peer = await openFilesDb();
+      const logs = [];
+      let nav;
+      let visit;
+      host.onNavigation = (current, callback) => { nav = current; visit = callback; };
+      host.log = message => logs.push(message);
+      t.after(() => { delete host.log; delete host.onNavigation; peer.raw.close(); });
+      await mkdir(join(user, "Later"));
+      await show();
+      await act(() => session.open(key));
+      await act(() => nav.setSearch("not"));
+      await act(() => nav.select(["note"]));
+      await act(() => nav.go("Work"));
+      await act(() => nav.step(-1));
+      const before = windows.get(key);
+      assert.deepEqual(before.selected, ["note"]);
+      const save = session.requestDialog({ kind: "save", name: "Draft.txt" }, new AbortController().signal);
+      await listed(save);
+      await act(() => { start("note"); });
+
+      let shown = Promise.withResolvers();
+      const render = host.render;
+      host.render = element => {
+        if (sync) flush(() => render(element));
+        else render(element);
+        shown.resolve();
+      };
+      const later = Promise.withResolvers();
+      const ready = Promise.withResolvers();
+      const prepare = session.cache.prepareRequest.bind(session.cache);
+      const reads = t.mock.method(session.cache, "prepareRequest", async (paths, signal) => {
+        if (paths[0] === join(user, "Later")) {
+          ready.resolve();
+          await later.promise;
+        }
+        return prepare(paths, signal);
+      });
+      const saved = () => peer.raw.all("SELECT * FROM open_windows");
+      peer.raw.exec("BEGIN IMMEDIATE");
+      const row = saved();
+      try {
+        await act(async () => {
+          host.launch({ kind: "open", paths: [join(user, "Work")] });
+          host.launch({ kind: "open", paths: [join(user, "Later")] });
+          await shown.promise;
+        });
+        assert.deepEqual(logs, ["[Files] Unable to save a folder visit"]);
+        assert.deepEqual(saved(), row);
+        assert.deepEqual(windows.get(key), before);
+        assert.equal(nav.search, "not");
+        assert.equal(nav.canGoBack, false);
+        assert.equal(nav.canGoForward, true);
+        assert.equal(save.get().name, "Draft.txt");
+        assert.equal(calls[0].signal.aborted, false);
+      } finally {
+        peer.raw.exec("ROLLBACK");
+      }
+      await ready.promise;
+      assert.equal(reads.mock.calls[0].arguments[1].aborted, true);
+      const stale = visit;
+      const unexpected = () => assert.fail("stale visit");
+      stale(unexpected);
+      assert.equal(reads.mock.calls[1].arguments[1].aborted, false);
+      shown = Promise.withResolvers();
+      await act(async () => { later.resolve(); await shown.promise; });
+      assert.equal(windows.get(key).path, "Later");
+      assert.equal(reads.mock.callCount(), 2);
+      assert.equal(reads.mock.calls[1].arguments[1].aborted, true);
+      await act(() => nav.step(-1));
+      assert.deepEqual(windows.get(key), before);
+      assert.equal(nav.search, "not");
+      await act(() => host.close());
+      stale(unexpected);
+      assert.deepEqual(windows.keys(), []);
+      await act(async () => calls[0].finish({ kind: "copied", isShared: false, completedBytes: 8 }));
+      await save.confirm(save.get());
+      assert.deepEqual(await save.result, { kind: "confirmed", target: "Draft.txt" });
+      await act(() => host.finish("ended"));
+      stale(unexpected);
     });
 }
 
