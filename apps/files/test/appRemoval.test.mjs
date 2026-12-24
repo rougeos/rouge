@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { appsService } from "@rouge-kit/system";
+import { unreadableImage } from "@rouge-kit/system/testing";
 import { appRemoval } from "../src/appRemoval.ts";
 
 const app = {
@@ -104,11 +106,17 @@ test("capture scalars across in-place changes, ignoring date, size and build", a
 // Simulate the recipient checking the installation at delivery, after the
 // question was answered but before Files has received another inventory.
 function receive(expected, choice, current) {
-  if (!current || current.isInImage || current.id !== expected.id || current.source !== expected.source
-    || current.place !== expected.place || current.installation.value !== expected.installation) {
+  if (!current || current.isInImage !== false || current.id !== expected.id || current.source !== expected.source
+    || current.place !== expected.place || current.isInstalled !== true || current.isSystemApp !== false) {
     return "changed";
   }
-  return choice === "delete" && !current.installation.value ? "refused" : "accepted";
+  const record = current.installation;
+  if (expected.installation === undefined) {
+    if (record?.kind !== "missing" || record.reason !== "not-recorded" || "value" in record) return "changed";
+    return choice === "keep" ? "accepted" : "refused";
+  }
+  return record?.kind === "value" && record.value === expected.installation && !("reason" in record)
+    ? "accepted" : "changed";
 }
 
 test("an update can proceed but an unseen same-second reinstall or lost record cannot", async () => {
@@ -128,6 +136,7 @@ test("an update can proceed but an unseen same-second reinstall or lost record c
     }
   }
   const absent = { ...target, installation: undefined };
+  assert.equal(receive(absent, "keep", unrecorded), "accepted");
   assert.equal(receive(absent, "delete", unrecorded), "refused");
   assert.equal(receive(absent, "keep", reinstalled), "changed");
 });
@@ -179,4 +188,64 @@ test("a List started for an older selection cannot restore it or unlock another 
   removal.observe({ ...mail, commit: "new build" });
   fresh(mail);
   assert.equal(removal.ask().isOpen, true);
+});
+
+test("missing installation evidence never means a confirmed unrecorded installation", () => {
+  const absent = { ...target, installation: undefined };
+  for (const installation of [undefined, { kind: "missing", reason: "not-known" },
+    { kind: "value" }, { ...unrecorded.installation, value: "first" }]) {
+    const row = { ...app, installation };
+    for (const expected of [target, absent]) {
+      for (const choice of ["keep", "delete"]) assert.equal(receive(expected, choice, row), "changed");
+    }
+  }
+});
+
+test("an incomplete or older List at delivery cannot authorize either removal choice", async () => {
+  const partial = unreadableImage.List;
+  const { image_apps, ...older } = partial;
+  const known = { ...partial, image_apps: "known" };
+  const account = appsService.list.read(known).apps[0];
+  assert.equal(account.isInImage, false);
+  // The service does not supply an installation yet. Only this trial adds one.
+  assert.equal(trial({ ...account, isInstalled: true, isSystemApp: false }).question, undefined);
+  const ready = { ...app, ...account };
+  for (const reply of [partial, older,
+    { ...known, apps: [{ ...known.apps[0], in_image: true }] },
+    { ...known, apps: [{ ...known.apps[0], place: "image", in_image: true }] }]) {
+    const list = appsService.list.read(reply);
+    const next = { ...app, ...list.apps[0] };
+    assert.equal(list.imageApps, reply === partial || reply === older ? "not-known" : "known");
+    assert.equal(next.isInImage, list.imageApps === "known" ? true : undefined);
+    assert.equal(trial(next).question, undefined);
+    for (const choice of ["keep", "delete"]) {
+      let gate = Promise.withResolvers();
+      const { removal, question, calls } = trial(ready, async (target, answer) =>
+        receive(target, answer, await gate.promise));
+      removal.beginList()(next);
+      assert.equal(await question.confirm(choice), "closed");
+      assert.deepEqual(calls, []);
+
+      removal.beginList()(ready);
+      const pending = removal.ask().confirm(choice);
+      const beforeReply = removal.beginList();
+      gate.resolve(next);
+      assert.equal(await pending, "changed");
+      beforeReply(ready);
+      assert.equal(removal.ask(), undefined);
+      const stale = removal.beginList();
+      removal.beginList()(next);
+      stale(ready);
+      assert.equal(removal.ask(), undefined);
+      removal.beginList()(ready);
+      const fresh = removal.ask();
+      assert.equal(fresh.isOpen, true);
+      assert.equal(calls.length, 1);
+      gate = Promise.withResolvers();
+      const accepted = fresh.confirm(choice);
+      gate.resolve(ready);
+      assert.equal(await accepted, "accepted");
+      assert.equal(calls.length, 2);
+    }
+  }
 });
