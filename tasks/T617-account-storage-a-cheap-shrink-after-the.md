@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T03:57Z
+updated: 2026-12-24T04:11Z
 ---
 
 ## Goal
@@ -341,3 +341,13 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - Removed: the run folders, the test packages and the old test builds on the build machine
 - 2026-12-24T03:57Z base/signout-cut at 3509250fc, ready to be read (nothing pushed): unit suite 131 passed, the eight root tests that touch the change passed; part GB has not run yet
   - Open: where the last blocks are moved, a sign-out still answers after them, up to about 10 s; the owner's addition to D404 asks for no wait. With the coordinator
+- 2026-12-24T04:02Z OS coordinator: the change to the sign-out is read whole and accepted; it is pushed once for a full run, and both outside reviews run now.
+  - On the first trial folder of 10 GiB the new sign-out took 0.5 s and wrote 0.5 MiB. The old way took 11 s, wrote 3.4 GiB and gave back nothing more.
+  - Settled: the service says "signed out" only when the folder is closed and its key is gone. The desktop does not wait for that: it shows the sign-in screen at once, with that person as "Signing out". The service gets a state of its own for this.
+- 2026-12-24T04:08Z base/signout-cut pushed at ed45fcec3 for its full run, with T1135 merged. New: an account whose folder is on its way out reads "closing" in list and status, from the sign-out's first step
+  - The check was seen to fail without it (the word was "active"); 135 unit tests and the three root tests that touch it pass
+  - No client on main compares the state with fixed words
+  - For the spec: the journal, core dumps and root's containers do not write to the folders' partition, /var is in memory
+- 2026-12-24T04:11Z both outside reviews of base/signout-cut are in: nine points to correct, the first one serious (after a failed sync the sign-out's last cut could grow the file system into space just given back). The run under way ends first, then one push
+- 2026-12-24T04:11Z OS coordinator: both outside reviews of the sign-out change are in and checked against the code. One serious fault, found by both: when giving back stops halfway on a disk error, a later step could make the folder larger again over space already returned. It is on the branch only, never on main.
+  - It is repaired with a test that shows it, together with four small timing gaps (an update that hears "no room" at the moment room comes back). One more full run after that.
