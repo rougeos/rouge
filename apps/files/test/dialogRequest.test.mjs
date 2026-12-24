@@ -820,6 +820,108 @@ const parentProof = { kind: "identified", identity: Uint8Array.of(1) };
 const missing = { kind: "missing" };
 const draftProof = { directory: parentProof, entries: [missing] };
 
+async function transferChooser(t, item) {
+  const { cache } = await fixture(t);
+  await cache.preload("");
+  const listing = cache.get("");
+  const source = { path: "", listing, entries: listing.entries.filter(entry => entry.kind === "file") };
+  const service = fileRequests({
+    cache,
+    requestDialog: (choice, signal, check) => dialogRequest(cache, choice, signal, undefined, {
+      identify: async () => ({ directory: parentProof, entries: [item] }), check,
+    }),
+  });
+  return { cache, service, source };
+}
+
+for (const operation of ["copy", "move"]) {
+  test("only one accepted folder starts a " + operation + " with the original selection and identity", async t => {
+    const item = { kind: "identified", identity: Uint8Array.of(2) };
+    const { cache, service, source } = await transferChooser(t, item);
+    const caller = new AbortController();
+    const start = t.mock.method(cache, operation === "copy" ? "startCopies" : "startMoves",
+      async () => ({ kind: "queued", ids: ["one"] }));
+    const [file] = source.entries;
+    const result = service.transfer({ id: "local" }, operation, source, caller.signal);
+    source.entries.length = 0;
+    const request = service.dialog("local");
+    const shown = request.update(await listed(request), { selected: ["Work"] });
+    request.subscribe(() => {
+      if (!request.get()) {
+        assert.equal(start.mock.callCount(), 0);
+        item.identity.fill(3);
+      }
+    });
+    await Promise.all([request.confirm(shown), request.confirm(shown)]);
+    await request.confirm(shown);
+    assert.deepEqual(await result, { kind: "queued", ids: ["one"] });
+    assert.equal(start.mock.callCount(), 1);
+    const [original, destination, signal] = start.mock.calls[0].arguments;
+    assert.equal(original.listing, source.listing);
+    assert.equal(original.entries[0], file);
+    assert.equal(destination.path, "Work");
+    assert.equal(destination.listing, cache.get("Work"));
+    assert.deepEqual(destination.chosenIdentity, Uint8Array.of(2));
+    assert.equal(signal, caller.signal);
+  });
+}
+
+test("a missing or unproven destination settles without offering the path alone", async t => {
+  for (const item of [missing, { kind: "unavailable", reason: "otherMount" }, { kind: "identified", identity: new Uint8Array() }]) {
+    const { cache, service, source } = await transferChooser(t, item);
+    const start = t.mock.method(cache, "startCopies", assert.fail);
+    const result = service.transfer({ id: "local" }, "copy", source, new AbortController().signal);
+    const request = service.dialog("local");
+    await request.confirm(request.update(await listed(request), { selected: ["Work"] }));
+    assert.equal(request.get(), undefined);
+    assert.deepEqual(await result, { kind: "unsupported" });
+    assert.equal(start.mock.callCount(), 0);
+  }
+});
+
+test("a reused ID and caller loss during destination preparation cannot submit a transfer", async t => {
+  const { cache, service, source } = await transferChooser(t, parentProof);
+  const start = t.mock.method(cache, "startMoves", assert.fail);
+  const first = new AbortController();
+  const retired = service.transfer({ id: "local" }, "move", source, first.signal);
+  const previous = service.dialog("local");
+  const old = previous.update(await listed(previous), { selected: ["Work"] });
+  first.abort();
+  const caller = new AbortController();
+  const result = service.transfer({ id: "local" }, "move", source, caller.signal);
+  const request = service.dialog("local");
+  await previous.confirm(old);
+  assert.deepEqual(await retired, { kind: "canceled" });
+  assert.equal(service.dialog("local"), request);
+  const shown = request.update(await listed(request), { selected: ["Work"] });
+  const reading = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const subscribe = cache.subscribe.bind(cache);
+  let release;
+  t.mock.method(cache, "subscribe", (path, notify) => {
+    const stop = subscribe(path, notify);
+    if (path !== "Work") return stop;
+    release = t.mock.fn(stop);
+    return release;
+  });
+  const prepare = cache.prepareForOpen.bind(cache);
+  t.mock.method(cache, "prepareForOpen", async path => {
+    if (path !== "Work") return prepare(path);
+    reading.resolve();
+    await finish.promise;
+  });
+  await request.confirm(shown);
+  await reading.promise;
+  assert.equal(release.mock.callCount(), 0);
+  caller.abort();
+  assert.equal(release.mock.callCount(), 1);
+  finish.resolve();
+  assert.deepEqual(await result, { kind: "canceled" });
+  assert.equal(release.mock.callCount(), 1);
+  assert.equal(start.mock.callCount(), 0);
+  assert.deepEqual(service.active(), []);
+});
+
 test("Save observes a suggestion when ready, then coalesces typing and flushes before Replace", async t => {
   withoutWatch(t);
   const { cache, home } = await fixture(t);
