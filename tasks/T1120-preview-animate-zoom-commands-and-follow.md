@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:41Z
-blocked: Waiting for Kit’s focused canvas trial and matching T1118 module. The original T643 preview remains in place.
+updated: 2026-12-24T01:10Z
+blocked: Awaiting motion feedback in T643 before checking the full reader on both Linux targets.
 parent: T643
 ---
 
@@ -61,3 +61,12 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-24T00:36Z All four prepared source files match the reviewed draft in a separate kit/t1120-preview-motion worktree at d434b46a3. This draft uses the public shared control. No native build or registration change.
 - 2026-12-24T00:36Z blocked: Waiting for Kit’s focused canvas trial and matching T1118 module. The original T643 preview remains in place.
 - 2026-12-24T00:41Z Kit reports 56 of 56 hosted synthetic checks passed at d434b46a3 on arm64 in 51473902665, including gestures with the focused canvas itself zoomed. Awaiting the matching Mac build and an actual trackpad trial.
+- 2026-12-24T00:52Z Kit’s first macOS trial built successfully. Simulated pan strokes reached all four corners and continued with momentum after lift. Zoom commands jumped straight to their targets. Kit is comparing the system motion setting on and off. The physical trackpad remains untested.
+- 2026-12-24T00:57Z The second hosted Mac trial, 51476825689, explained the jump. Reduce Motion was enabled. With it off, commands animate and report the final position once. With it on, they jump. A physical pinch and the Mac preview still need the shared local module.
+- 2026-12-24T01:06Z unblocked: Kit supplied the stamped native module from 51478091237. Drawing the motion sample on d434b46a3 now.
+- 2026-12-24T01:07Z Confirmed the T1118 module from hosted run 51478091237 matches d434b46a3 with addon-inputs. Using an existing JavaScript workspace with the same package lock and a private copy of the stamped module. Drawing the four entries offscreen.
+- 2026-12-24T01:08Z The 1× light and dark drawings include all four pictures. At 2× in light, the first group had blank mats for the two larger images. The second group restored Last light. Headland is still blank in light. Trying it alone, without changing the sample.
+- 2026-12-24T01:09Z Drawing Headland on its own restored the light 2× image. Both appearances of all four entries are now available. Kit saw the same missed first picture without ZoomView. Retained the raw captures for comparison.
+  - Focused canvas discovery finds all four titles once under Apps/Preview on kit/t1120-preview-motion. Main and branch canvas sources agree. No registration or window change. Pinch, two-axis pan and live zoom still need hands-on review.
+- 2026-12-24T01:10Z Posted the shared control in T643 on local commit d796f537a. The branch keeps the sample pages separate from the shipping reader. Reviewed the restored 2× image and the four 1× examples. Waiting for motion feedback before verification.
+- 2026-12-24T01:10Z blocked: Awaiting motion feedback in T643 before checking the full reader on both Linux targets.

@@ -5,9 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:50Z
+updated: 2026-12-24T01:07Z
+waiting: the owner
 parent: T102
-preview: canvas kit/t650-shared-panel: Quick Look
+preview: canvas kit/t650-compare: Quick Look Inset; Quick Look
 ---
 
 ## Goal
@@ -72,6 +73,11 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-24T00:45Z owner: 1. UI tweaks: make the title bar smaller, and make the image be in a panel, with the window standard material (with transparency) all the way around. Build this as a new option so that I can compare.
   - 2. When moving from file to file, let's also wait for the new image to be loaded before we switch. Also: the window will need to resize if the image aspect ratio changes. Let's make sure we have images of different ratios so that I can test.
 - 2026-12-24T00:45Z agent, state: I’ll keep the current Quick Look for comparison and add a version with a shorter title bar and translucent window material around the picture. I’ll use different image shapes and switch the picture, title and size together once the next picture is ready.
+- 2026-12-24T00:58Z agent, state: The new and original looks are drawn. The slow sample keeps the old picture and filename visible until the new one is ready. Watching the resize showed a sideways jump and brief white bars. I’m keeping the previous comparison entry unchanged until those are fixed.
+- 2026-12-24T01:07Z agent, iteration 8: Compare Quick Look Inset, with a 28 pt title bar and an 8 pt translucent surround, with Quick Look, with a 44 pt title bar and flush edges. Both have a window shadow.
+  - Select High noon and press Space. Up shows portrait Dawn. Down from High noon shows square Last light. Moonrise takes 1.3 seconds to load. Try moving again before it finishes. The title, picture and dimensions should stay together. Damaged shows the error case.
+  - These are sample images. I reviewed the stills and Kit checked the resize in motion. The transition to Damaged and live window controls still need a check.
+  - Which layout do you prefer, and how does the resize feel?
 
 ## Done when
 
@@ -252,3 +258,15 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-24T00:46Z The current shared panel remounts its picture when the selection changes. Only Kit knows when the image can draw. Requested a shared transition for both designs that keeps the old title, picture and size together until the next picture or failure is ready. Staging only the Files sample in a separate copy.
 - 2026-12-24T00:50Z The registered canvas predates Kit’s decoded image type. The sixth combined build had no matching Mac module. Kit reports that main at 87eb2f712 has a compatible prebuilt module, which allows the trial without another compile.
   - Use a portrait, landscape and square, plus a slow read and a failure. Open should target the picture the panel still names during the wait.
+- 2026-12-24T00:51Z Captured the registered panel and its Files and Kit changes unchanged. The T102 comparison needs decoded pixels. Found a matching native module locally for 87eb2f712. Staging the two Files entries against Kit fbeb92661 without a new build or download.
+- 2026-12-24T00:56Z Staged Quick Look and Quick Look Inset on 87eb2f712 with Kit 789704336. The shadow now draws around both panels. Offscreen light and dark drawings cover portrait, landscape, square, a slow picture and a damaged file.
+  - While Moonrise is selected and loading, the panel still shows Dawn as a portrait or High noon as a landscape. Loading… replaces the dimensions. The drawing holds that delay open. The interactive sample uses 1.3 seconds. No live input or preview change.
+- 2026-12-24T00:58Z Kit’s moving frames exposed a shift off center, bars at the sides during resizing and an early dimensions label movement. Title, picture and size switch together. Keeping the current preview while Kit corrects motion in T102.
+- 2026-12-24T00:58Z Reviewed the matching Files designs against 789704336. Both now have a visible shadow. The slow example holds the portrait, size and title while the next selection is loading. A separate 2× drawing waited 80 seconds behind an unrelated build queue. That queue no longer holds the drawing lock.
+  - Kit’s moving frames confirmed that picture and title switch together, but showed 27 points of horizontal drift, white bars during resizing and the dimensions label moving before the edge. Keep iteration 7 until the corrected frames are reviewed.
+- 2026-12-24T00:58Z blocked: Kit T102 is correcting the panel drift, temporary blank bars and title bar alignment during resizing before the comparison.
+- 2026-12-24T01:00Z Redrew both versions with Kit dbf300322, including the prior landscape and portrait while waiting. Offscreen stills show both loaded and waiting states. Kit is reviewing the moving frames separately.
+- 2026-12-24T01:07Z unblocked: Kit corrected the drift, blank edges and shifting size label. The filmed resize now stays centered even when interrupted.
+- 2026-12-24T01:07Z Reviewed the local comparison at 06ee2d58a on Kit dbf300322. Both entries drew at 1× and 2× in light and dark. The slow example retains the previous picture and title.
+  - Kit read the software-rendered frames of 51478023450. The name, picture and dimensions change together. The transition to Damaged, GPU rendering, real overlay and live keys remain unchecked.
+- 2026-12-24T01:07Z preview: canvas kit/t650-compare: Quick Look Inset; Quick Look

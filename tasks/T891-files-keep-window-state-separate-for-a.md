@@ -5,8 +5,8 @@ status: in-progress
 owner: t891-files-app-data
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:47Z
-blocked: Development runs passed on arm64 and x86_64. The image launcher needs T756 and the account trial needs packaging and installed checks. Keep the development fixture out of production.
+updated: 2026-12-24T01:08Z
+blocked: Waiting for both Linux checks and actual installed and trial launches with Kit.
 parent: T117
 ---
 
@@ -65,3 +65,16 @@ Preserve generated fixture isolation. Verify what the image, packaging and devel
   - No matching binary was available. The native build took 316 seconds and the input tool another six. There were eight permission warnings from orphan checks during session cleanup, after both passes.
 - 2026-12-23T16:37Z blocked: Development runs passed on arm64 and x86_64. The image launcher needs T756 and the account trial needs packaging and installed checks. Keep the development fixture out of production.
 - 2026-12-24T00:47Z OS T756 landed its launcher in 87eb2f712. It sets per-app data, cache and temporary directories. A child launched outside the app gets the account directories back. Check the Files branch alongside this change before the installation trial.
+- 2026-12-24T00:51Z unblocked: T756, T883 and T894 have landed. Reconcile the production patch with current Files and its pending session work, then exercise the generated install and trial data paths again.
+- 2026-12-24T00:52Z Using 87eb2f712. Kit 7da40353c does not include the image launcher. Its Files session tests add database opens that will also need the same generated folders. Keeping the native development probe separate.
+- 2026-12-24T00:56Z Ported the nine Files files to the image launcher contract. Added the app-id step missing from the manual staging instructions. Kept the hosted development probe out of the patch.
+  - The current tests provision the data folder for the size and transfer fixtures too. Correction on 7da40353c, its extra session cases reuse the transfer fixture. Checking the same patch on both trees.
+- 2026-12-24T00:58Z Released the extra Apps lock after a 111 second wait without output from the guest. Two offscreen runs had queued behind that lock. Keeping the shared Linux build lock for the isolated run and bounding its queue wait too.
+- 2026-12-24T01:01Z The second bounded Linux queue wait expired after three minutes with all slots occupied. The nine-file patch applies cleanly to private indexes of both 87eb2f712 and 7da40353c. Running the generated Node checks and package step locally under the Apps lock, without a native start.
+- 2026-12-24T01:02Z Reproduced the old error with a generated trial declaration. It opened the shipped database. With the patch on 87eb2f712, 95 launch, state and Kit folder checks passed, 11 Linux-only cases skipped. Scoped types and source structure passed.
+  - Kit produced and checked trial folders for both target architectures using a fixture framework descriptor. Applied their real declarations to generated data and checked the installed database by inode, key, path, selection, sort and size. The launcher environment is modeled. No Flatpak or GUI started.
+- 2026-12-24T01:04Z On 7da40353c the exact patch passed 99 checks with 13 Linux-only cases skipped. Scoped types, structure for 40 sources and both trial package layouts passed again. Six fresh development processes left installed and trial files unchanged on each tree.
+  - The global OS override supplies Home separately from package metadata. The actual Flatpak mounts and IDs, headless image starts and both Linux targets still need checking. Ready for Apps review. Patch SHA-256 176f8ee2a7812ec7e7bf085503025c26be2eb34e8f1c53cb18c424c13564958b.
+- 2026-12-24T01:04Z blocked: Waiting for Apps review and joint Kit verification on Linux, including the generated installed and trial launches.
+- 2026-12-24T01:08Z Reviewed the exact nine-file patch, signed df0a06107 locally and requested inclusion in the next shared Kit run. The package checks use a fixture framework. The real launch on each target remains open.
+- 2026-12-24T01:08Z blocked: Waiting for both Linux checks and actual installed and trial launches with Kit.
