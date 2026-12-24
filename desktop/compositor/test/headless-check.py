@@ -3224,6 +3224,10 @@ def late_pass(renderer, target, work):
         a = Probe(target, cenv)
         a("toplevel 200 150 3355aa")
         after, told = paced(3000)
+        f = frames()
+        took = sorted(us / 1000 for _, us in f["whole"])
+        print(f"    passes: the middle of the last {len(took)} took {middle(took):.1f} ms, the longest {took[-1]:.1f}; "
+              f"{f['waited']} had waited, {f['late']} too late, {f['pace_wakes']} wake-ups, of {f['drawn']} frames", flush=True)
         half, late = middle(after), sum(d > 25 for d in after)
         check(len(after) >= 60 and half < 25,
               f"{renderer}: beside a window that moves, an app that answers in 4 ms is on the screen at the next refresh: "
