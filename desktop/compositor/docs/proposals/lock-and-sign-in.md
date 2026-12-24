@@ -110,13 +110,13 @@ screen on a hosted runner, then on a real card):
 
 - **The change itself is clean, on all three.** The login service takes the card from one compositor and gives it to the
   other within a few milliseconds. The old picture stays until the new one's first frame, and no refresh showed anything
-  else. That frame came 6 to 24 ms after the order on the runner, and later on the real card. The wait there is in our
-  compositor, while it takes its session back (R, its log): T1324 finds the call.
-- **Our compositor does not get ready behind another session today.** At its start it makes the screen's buffers and asks
-  the card to test its first setting. The card refuses whoever is not in front, the real one already at the buffers, and
-  the compositor ends. **It has to learn it:** open the card and read what screen there is, make its socket ready, and
-  set up the screen only when it comes to the front (step 1a, T1324). Its input devices are taken then too: those opened
-  behind are dead (E). Whether the real card lets it make its renderer behind is not known.
+  else. That frame came 6 to 24 ms after the order on the runner, and later on the real card. The wait there was the
+  opening of the input devices, which came before the first frame. Now it comes after it (T1324).
+- **Our compositor did not get ready behind another session, and has learned it** (step 1a, T1324). At its start it made
+  the screen's buffers and asked the card to test its first setting. The card refuses whoever is not in front, the real
+  one already at the buffers, and the compositor ended. Now it opens the card, reads what screen there is, makes its
+  renderer and its socket, and sets up the screen only when it comes to the front. Its input devices are taken then
+  too: those opened behind are dead (E). The real card lets it make its renderer behind (M).
 - **If the new one dies at the change, nobody goes back.** Its terminal stays in front with a text console.
 - **If the old one ends before the new one's first frame,** the screen shows nothing for a moment: 41 ms on the runner's
   card, longer on the real one. So the greeter ends only after that frame.
