@@ -563,6 +563,41 @@ async function choosers(t, read) {
   return { attach, save, cache, name, other, pins, proof, home, refresh, pause: () => { paused = true; }, resume: gate.resolve };
 }
 
+test("chooser Select All keeps 1,001 files without submitting and pins exactly 1,000 after search", async t => {
+  const { attach, name, other, home, refresh, pins, proof } = await choosers(t);
+  const { dialog } = attach;
+  const extra = Array.from({ length: 999 }, (_, i) => `First${i + 1}.jpg`);
+  await mkdir(join(home, "First Photos"));
+  for (const file of extra) await writeFile(join(home, file), "");
+  await refresh();
+  await until(() => attach.current.rows.length === 1002);
+  await act(() => attach.current.links.selectAll());
+  await act(() => attach.current.links.confirm());
+  assert.deepEqual(dialog.get().selected, [name, ...extra, other]);
+  assert.deepEqual(pins, []);
+
+  await act(() => attach.current.links.select([]));
+  const stale = attach.current.links;
+  await act(() => {
+    dialog.setFilter(dialog.get(), 1);
+    stale.selectAll();
+  });
+  assert.deepEqual(dialog.get().selected, []);
+  await act(() => attach.current.links.selectAll());
+  assert.deepEqual(dialog.get().selected, [other]);
+  await act(() => dialog.setFilter(dialog.get(), 0));
+  await act(() => attach.current.navigation.setSearch("first"));
+  await act(() => attach.current.links.selectAll());
+  assert.deepEqual(dialog.get().selected, [name, ...extra]);
+  await act(() => attach.current.links.confirm());
+  assert.equal(dialog.get(), undefined);
+  assert.deepEqual(await attach.answer, { kind: "chosen", choice: {}, filter: 0 });
+  assert.deepEqual(pins, [{
+    folder: Buffer.from(home), folderIdentity: proof("home"),
+    items: [name, ...extra].map(key => ({ name: Buffer.from(key), identity: proof(key) })),
+  }]);
+});
+
 test("chooser rows hide pictures while a refreshed listing waits for the filter, then narrow by search", async t => {
   const { cache, save, name, other, pause, resume, refresh } = await choosers(t);
   const read = t.mock.method(cache, "readThumbnail", async () => undefined);
