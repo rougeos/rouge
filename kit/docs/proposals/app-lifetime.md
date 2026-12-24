@@ -633,7 +633,8 @@ PartOf=graphical-session.target
 The entry does not say `DBusActivatable=true` (T1315, 2026-12-24). That line tells a standard
 launcher to call the bus itself, and one that ends as soon as it has sent the call (`gio launch`, or
 any program that launches through GIO and quits) is gone before the app can ask the bus who called,
-so it was refused. Such a launcher now runs `Exec`, our own start, which stays until it has its
+so it was refused: a launcher that ends at once cannot be identified, and the rule that an unknown
+caller is refused stays strict. Such a launcher now runs `Exec`, our own start, which stays until it has its
 answer. The rule about callers is as it was. Our own launcher calls the bus, by `X-Rouge-OnBus`. From
 the call to the window's first frame, by `Exec`: 36 ms where the app runs and 117 ms where it does
 not, against 9 and 77 ms by the bus (hosted arm64, sway headless, medians of 10, without the image's

@@ -113,6 +113,9 @@ test("after --uris an address stays as written and anything else is a path (T131
   assert.equal(areUris, true);
   assert.deepEqual(openPaths(argv.slice(0, end), "/w", files, () => undefined, areUris), ["rouge-settings:apps.defaults?x=a%20b", "file:///t/%FF", "/b c", "/w/d"]);
   assert.throws(() => openPaths([], "/w", ["file:///\uFFFD"], () => undefined, true), /--uris: the address holds bytes/);
+  // Whatever it begins with, what follows is no flag.
+  assert.deepEqual(openPaths([], "/w", ["--windowless", "--"], () => undefined, true), ["/w/--windowless", "/w/--"]);
+  assert.deepEqual(readArgs(["--uris", "--new-instance"]).items, []);
   // After --files the same words are paths.
   assert.deepEqual(openPaths([], "/w", ["a:b"]), ["/w/a:b"]);
 });

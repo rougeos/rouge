@@ -52,10 +52,11 @@ if [ "${1:-}" = check ]; then
   # elements are its own job's, which keeps its kernel and its build tools
   # only (os/docs/hardware-variant.md), and no check covers them;
   # test/cargo-vendor.bst and test/build-again-plant.bst are in no image, and
-  # the second must come out different each time; the two parts of
+  # the second must come out different each time; the three parts of
   # delivery/repo.bst are in it.
   neither=(-e '^freedesktop-sdk\.bst$' -e '^plugins/' -e '^variants/' -e '^test/cargo-vendor\.bst$'
-    -e '^test/build-again-plant\.bst$' -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$')
+    -e '^test/build-again-plant\.bst$' -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$'
+    -e '^delivery/files-trial\.bst$')
   # Not cached: what composes an image.
   uncached=(-e '^oci/')
   # Not compared: what an image is made from (its files are compared in the
@@ -146,7 +147,7 @@ cache_elements() {
   # of system apps, TEST/dev image only for now; small, so in this entry.
   printf '%s\n' apps/files.bst apps/system-apps.bst
   # The framework's Flatpak extension and a TEST app in one repository (task
-  # T245), in no image. Only the repository: the two elements it is made of
+  # T245), in no image. Only the repository: the elements it is made of
   # are copies of files kept elsewhere, needed again only to make it again.
   echo delivery/repo.bst
   if nvidia; then printf '%s\n' nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst; fi

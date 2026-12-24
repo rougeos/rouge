@@ -167,6 +167,9 @@ def main():
                     shown = wait_for(lambda: len(files.events("shown")) > before, 8, 0.01)
                     ms = round((time.monotonic() - t) * 1000)
                     window = shown and wait_for(lambda: owner_pid(files.id) and window_rect(owner_pid(files.id)), 5, 0.02)
+                    # An app that was not running is in its own unit: what the manager started.
+                    if window and state == "not-running":
+                        window = owner_pid(files.id) == files.units_run[-1].pid
                     rounds.append({"status": status, "ms": ms if window else None})
                     if not window:
                         # One that opens nothing opens nothing ten times: said once.
@@ -198,6 +201,14 @@ def main():
             got = [e["launch"] for e in app.events("launch")[before:]]
             # A start that was not running may be handed an activate by its unit first.
             check(f"launchers.given.{name}", status == 0 and got[-1:] == [wanted], {"status": status, "got": got, "wanted": wanted, "stderr": None if got[-1:] == [wanted] else app.said()})
+
+        # An address the app does not take is refused in words, with a failing code: never dropped.
+        for name, address, words in (("link-of-another-scheme", "other-scheme:x", "only local file: URIs"), ("file-of-another-host", "file://elsewhere/tmp", "only local file: URIs")):
+            settings.serve()
+            before = len(settings.events("launch"))
+            p = subprocess.run(["sh", "-c", f"{shlex.quote(os.path.join(settings.dir, 'kit-react'))} start --app {shlex.quote(settings.dir)} --bundle {shlex.quote(BUNDLE)} --uris {shlex.quote(address)}"], env=env, timeout=30)
+            err = settings.said()
+            check(f"launchers.refused.{name}", p.returncode == 1 and words in err and len(settings.events("launch")) == before, {"status": p.returncode, "stderr": err[-300:]})
 
         files.serve()
         before, ran = len(files.events("launch")), files.ran()

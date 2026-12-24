@@ -573,7 +573,8 @@ impl Opens {
 
     /// This start's own open (its command line's paths, absolute), as [`check_uris`](Self::check_uris).
     /// After `--uris` (a desktop entry's `%U`) an address stands as written: a link of a scheme the
-    /// app declares is judged as one on the bus, and a `file:` URI is the path it names.
+    /// app declares is judged as one on the bus, and a `file:` URI of this machine is the path it
+    /// names. Any other address is refused (`NotAFile`), never taken for a path or left out.
     pub fn check_own(&self, given: &[OsString]) -> Result<launch::Launch, Refusal> {
         let texts: Vec<String> = given.iter().map(|p| p.to_string_lossy().into_owned()).collect();
         if let Some(link) = launch::check_link(&texts, &self.links) {
@@ -582,7 +583,8 @@ impl Opens {
         let paths = given
             .iter()
             .map(|p| match p.to_str() {
-                Some(uri) if uri.get(..5).is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:")) => launch::file_path(uri),
+                // A path was made absolute by the launcher.
+                Some(uri) if !uri.starts_with('/') && uri.contains(':') => launch::file_path(uri),
                 _ => Ok(p.clone()),
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -1098,7 +1100,10 @@ mod tests {
         assert_eq!(folders.check_own(&own(&["rouge-settings:a b"])), Err(Refusal::BadLink));
         assert_eq!(folders.check_own(&own(&["file:///tmp"])), Ok(launch::Launch::Open { paths: vec!["/tmp".into()] }));
         assert_eq!(folders.check_own(&own(&["file://elsewhere/tmp"])), Err(Refusal::NotAFile));
-        assert_eq!(folders.check_own(&own(&["https://example.org/"])), Err(Refusal::BadPath));
+        for other in ["https://example.org/", "other-scheme:x", "file:relative"] {
+            assert_eq!(folders.check_own(&own(&[other])), Err(Refusal::NotAFile), "{other}");
+        }
+        assert_eq!(Opens::new(vec!["inode/directory".into()], "/nonexistent").check_own(&own(&[link])), Err(Refusal::NotAFile), "an app that takes no link");
     }
 
     #[test]

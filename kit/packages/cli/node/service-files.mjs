@@ -10,7 +10,8 @@
 // - applications/<id>.desktop: the app's desktop entry. Its Exec is our own start, which stays
 //   until the running app has answered. Not `DBusActivatable` (T1315): a launcher that reads that
 //   calls the bus itself, and one that ends at once (`gio launch`) is gone before the app can ask
-//   who called, so it is refused. Our own launcher calls the bus, by the line `X-Rouge-OnBus=true`.
+//   who called, so it is refused: the rule that a caller is identified stays strict
+//   (kit_core::launch, rule 1). Our own launcher calls the bus, by the line `X-Rouge-OnBus=true`.
 //   The kinds the app opens (`kit.opens`, T558) are its `MimeType=`, which every standard caller
 //   reads before it asks an app to open a file, and its Exec ends with `--files %F`, the paths a
 //   launcher that runs it opens; an app that opens nothing has neither. The schemes of the links it

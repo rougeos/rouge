@@ -1,11 +1,11 @@
 ---
 id: T1276
 title: Desktop: the lock and sign-in screens on the real account service
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1276-lock-signin
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T06:33Z
+updated: 2026-12-24T07:21Z
 ---
 
 ## Goal
@@ -28,3 +28,12 @@ The answer to the sign-out is still read when it comes, for a failure is said th
 ## Log
 
 - 2026-12-24T06:33Z To settle on the page, from T1262: the volume and the brightness keys go on working while the screen is locked, and their pill is drawn above the lock screen, or not. Today there is no lock screen, so nothing says so.
+- 2026-12-24T07:02Z started: Design page only: desktop/compositor/docs/proposals/lock-and-sign-in.md, on kit/t1276-lock-page from 6783556a2. Reading the sources first.
+- 2026-12-24T07:11Z Sources read: the account service, the session, sleep, the leave service (its branch), the compositor and the approved look.
+  - One message with 23 questions and the smallest contract for checking a password sent to os-coordinator. The page is being written meanwhile.
+- 2026-12-24T07:17Z The base system's coordinator answered the questions on the account service, the greeter's session, the list of accounts, sleep and the order of the steps. The answers go into the design page. Two are not settled there: how many wrong passwords bring which wait, and what a closed lid does with a monitor connected. Both are the owner's.
+- 2026-12-24T07:17Z The page stands: desktop/compositor/docs/proposals/lock-and-sign-in.md on kit/t1276-lock-page at 95747177b.
+  - os-coordinator answered all 23 questions and agreed to the contract. Four points that came out of the answer are sent back to them.
+  - Five questions for the owner are at the end of the page. Nothing was built or run.
+- 2026-12-24T07:18Z Reported to kit-coordinator: the page at 4fc530f54. Four points wait for os-coordinator's answer.
+- 2026-12-24T07:21Z The design page stands: kit/t1276-lock-page, 4fc530f54. The compositor holds the lock and takes the password; a program of its own draws the screens; signing in is a session of its own. Read by the coordinator; both outside readers have it now. After them the owner's five questions, then the steps.

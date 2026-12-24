@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:31Z
+updated: 2026-12-24T07:36Z
 parent: T325
 ---
 
@@ -26,3 +26,5 @@ A kernel option costs a full kernel build on each architecture, so this goes wit
 ## Log
 
 - 2026-12-23T23:31Z Beside the next change of the generic kernel, or without it by one line of tmpfiles: huge pages for programs that ask only (madvise) in place of always. The desktop's apps read 3 to 7 MB less private memory each with it (T522, runs that are not strictly comparable). Before it changes: JavaScript's speed and a frame's time with both.
+- 2026-12-24T07:36Z Goes in with this kernel change: CONFIG_SECURITY_YAMA with kernel.yama.ptrace_scope=1 (only a parent may attach to a running program). The lock screen's design asks for it (T1276). CONFIG_LSM names yama already.
+  - A debugger that attaches to a running program is then refused in a development environment too; one that starts the program works. The Mac's kernel needs the same line.
