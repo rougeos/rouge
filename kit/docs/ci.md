@@ -632,7 +632,8 @@ hosted arm64 runner (gh-51470971148). It needs the compositor and is in shard 2.
 
 `several-windows` (T820: an app of several windows, each with a size, a title, the keyboard, menus and
 frames of its own, the app's first closed before the others, and what a further one costs; on sway and
-under our compositor) took 38 s on a hosted arm64 runner (gh-51461068081). There a second and a third
+under our compositor, there also the material of two, T1068) took 24 and 38 s on hosted arm64 runners
+(gh-51483505422, gh-51461068081). In the second of these a second and a third
 window had their first frame 25 ms after they were asked for. They took 1 and 3 MB of private memory in
 an app that runs without a window, whose allocator has two pools (37 MB with its first window), and 11
 and 9 MB in one that ends with its last (77 MB). It needs the compositor and is in shard 2.

@@ -556,15 +556,17 @@ def material(work, side):
         w = s.window(id)
         # In the middle of its bar, over the title.
         x, y = int(w["x"] + w["size"][0] / 2), int(w["y"]) + 3
-        return {"rects": m.get("rects"), "drawn": m.get("drawn"), "fill": m.get("fill"), "seen": list(png_rows(ask(side.ctl, {"cmd": "picture"})["png"], y + 1)[y][x * 4:x * 4 + 3])}
+        rows = png_rows(ask(side.ctl, {"cmd": "picture"})["png"], y + 1)
+        return {"rects": m.get("rects"), "drawn": m.get("drawn"), "fill": m.get("fill"), "seen": list(rows[y][x * 4:x * 4 + 3]), "desktop": list(rows[0][:3])}
 
     def comes(is_on, *ids):
         """What each is told and shows, once all have the blur or none: the opaque fill as it is, or
-        what is behind through the tint."""
+        what is behind through the tint, neither that fill nor the bare desktop."""
         def is_so(id, t):
             fill = [int((t["fill"] or "#000000")[i:i + 2], 16) for i in (1, 3, 5)]
-            is_whole = max(abs(p - q) for p, q in zip(t["seen"], fill)) <= 1
-            return t["rects"] == [[0, 0, *SIZES[id], 0]] and t["drawn"] is is_on and t["fill"].endswith("ff") is (not is_on) and is_whole is (not is_on)
+            is_near = lambda color: max(abs(p - q) for p, q in zip(t["seen"], color)) <= 1
+            is_seen = not is_near(fill) and not is_near(t["desktop"]) if is_on else is_near(fill)
+            return t["rects"] == [[0, 0, *SIZES[id], 0]] and t["drawn"] is is_on and t["fill"].endswith("ff") is (not is_on) and is_seen
 
         def now():
             all_ = {id: told(id) for id in ids}
