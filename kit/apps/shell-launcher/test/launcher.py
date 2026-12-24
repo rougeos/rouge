@@ -478,12 +478,13 @@ def pointer_and_closing():
             time.sleep(0.2)  # held, so that what the press down does is done before the release
 
     def press_on(id):
-        """A press in the middle of the node, which is asserted to be in the panel."""
-        plate, node = d.node("launcher"), wait_for(lambda: d.node(id), 3, 0.02)
-        px, py, pw, ph = plate["bounds"]
-        x, y, w, h = node["bounds"]
-        assert w > 0 and h > 0 and px <= x and x + w <= px + pw and py <= y and y + h <= py + ph, (id, node["bounds"], plate["bounds"])
-        point((SCREEN[0] - PLATE[0]) / 2 + x - px + w / 2, (SCREEN[1] - PLATE[1]) / 2 + y - py + h / 2, "press", "release")
+        """A press in the middle of the node, which is asserted to lie in the panel."""
+        # Bounds are of the surface, which is in the middle of the screen.
+        node = wait_for(lambda: d.node(id), 3, 0.02)
+        surface, (x, y, w, h) = d.node("launcher")["bounds"], node["bounds"]
+        px, py = (SCREEN[0] - surface[2]) / 2 + x + w / 2, (SCREEN[1] - surface[3]) / 2 + y + h / 2
+        assert w > 0 and h > 0 and abs(px - SCREEN[0] / 2) < PLATE[0] / 2 and abs(py - SCREEN[1] / 2) < PLATE[1] / 2, (id, node["bounds"], surface, px, py)
+        point(px, py, "press", "release")
 
     def started():
         wait_for(lambda: any(os.path.exists(f) for f in told.values()), 5, 0.02)
