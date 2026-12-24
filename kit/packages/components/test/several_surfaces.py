@@ -22,6 +22,8 @@ ordinary window, and under our compositor.
   goes to that display once it is there; the components in it are told that display's scale (2) and
   those in the bar are told theirs (1); the display gone, the app is told once (`onClose`) and the
   surface is hidden, and given no display's name it is on the main one;
+- `menus`: a menu that closes in the dock as another opens in the panel, in one update, still fades
+  in the dock (T760); one that closes as another opens in the dock itself goes at once;
 - `gap`: the longest time between two frames of the bar's turning mark, at rest and while the
   panel redraws 600 boxes 20 times. Said; a bound is held where frames were enough to judge;
 - `ours`: two, then five, then two surfaces under our compositor, by its own picture, and the
@@ -353,6 +355,28 @@ def display(a, told):
     shown(a, "background", "bar")
 
 
+def menus(a, told):
+    pieces = ("background", "bar", "dock", "panel")
+
+    def leaving(before, after):
+        """In how many frames the dock's first menu is drawn leaving, when the state goes from one to the other."""
+        told.say(*pieces, menus=before)
+        shown(a, *pieces)
+        there = bool(wait_for(lambda: find(a.tree(), "dock-menu-1"), 5))
+        a.inspect.idle(5, surface="dock")
+        a.inspect.call("lists", record=True)
+        told.say(*pieces, menus=after)
+        time.sleep(1.5)
+        drawn = a.inspect.call("lists", record=False).get("drawn") or []
+        opened = any(set(f["nodes"]) - {"dock-menu-1"} for f in drawn)
+        return there and opened, [round(f["nodes"]["dock-menu-1"]["opacity"], 2) for f in drawn if f["nodes"].get("dock-menu-1", {}).get("exiting")]
+
+    ok, inks = leaving({"dock": 1}, {"panel": 1})
+    check("several.menus.one-opens-in-another-surface", ok and len(inks) > 5, {"both seen": ok, "ink as it leaves": inks[:20]})
+    ok, inks = leaving({"dock": 1}, {"dock": 2})
+    check("several.menus.one-opens-in-the-same", ok and len(inks) <= 1, {"both seen": ok, "ink as it leaves": inks[:20]})
+
+
 def gap(a, told):
     """The bar's mark turns while the panel is updated."""
     mounted = ("background", "bar", "panel")
@@ -411,14 +435,14 @@ def main():
     told = Told(work)
     told.say("background", "bar")
     w = window()
-    a = App(bundle=BUNDLE, painter="shipped", n=1, cwd=work, env={"KIT_SHELL": "1", "KIT_SHELL_TRACE": "1", "SEVERAL_STATE": told.path})
+    a = App(bundle=BUNDLE, painter="shipped", n=1, cwd=work, env={"KIT_SHELL": "1", "KIT_SHELL_TRACE": "1", "SEVERAL_STATE": told.path, "KIT_WATCH_DRAWN": "dock-menu-*,panel-menu-*"})
     try:
         a.wait_sockets(30)
         ok, got = shown(a, "background", "bar", timeout=30)
         check("several.two.shown", ok, {"surfaces": got})
         for name, f in (("memory", lambda: memory(a, told)), ("five", lambda: five(a, w, told)), ("keys", lambda: keys(a, told)), ("others-stay", lambda: others_stay(a, told)),
                         ("same-name", lambda: same_name(a, w, told)), ("two-of-one-name", lambda: two_of_one_name(a, told)), ("replaced", lambda: replaced(a, told)),
-                        ("display", lambda: display(a, told)), ("gap", lambda: gap(a, told))):
+                        ("display", lambda: display(a, told)), ("menus", lambda: menus(a, told)), ("gap", lambda: gap(a, told))):
             try:
                 f()
             except Exception as e:
