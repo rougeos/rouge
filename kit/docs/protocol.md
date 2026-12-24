@@ -325,6 +325,7 @@ and the one that removes it closes it; nothing else is asked. What its `window` 
 | `loading` | It shows its loading state: its first showing waits a little more for its content ([proposals/first-content.md](proposals/first-content.md)). |
 | `closable`, `minimizable` | What the person may do with it; both true when left out (T858). A backend refuses the close itself, without an event, and gives the app no say while it does not answer. |
 | `first_size` | `[width, height]` in points: the size it is first shown at (T565). Over `content_size`. |
+| `restorable` | Whether the desktop may put it back where it was when it is opened again, by its `id` (T426); true when left out. False at a start with a size of its own (`--size`) too. |
 | `content_size` | `{"width", "height", "is_proportional"?}` in points: the size its content is first shown at ([proposals/window-content-size.md](proposals/window-content-size.md)). |
 | `min_size` | `[width, height]` in points: the smallest it may be made, whoever resizes it (T439); smaller than a new one, it grows to it. None: the one the app declares, or the framework's. |
 | `tells_late_size` | In development: a `content_size` that comes after it is shown is said in the log, and so is one used while the window's layout was still changing. |

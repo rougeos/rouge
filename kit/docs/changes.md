@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. A window that is opened again is where it was** (T426, T423; [app-structure.md](app-structure.md), "A
+  window that is opened again is where it was"). The desktop keeps its place, its size, and whether it was
+  maximized, over a restart too. An app with one window has it with nothing to write.
+  - **Act, in an app of several windows:** each `<Window>` has its `id` from its first render on, the same one the
+    next time, and random: never a path or a title, which the desktop would then have in a file.
+  - **Act:** a window that belongs to a moment (a chooser, a Quick Look, a transfer) says
+    `isRestorable={false}`, new. It then opens as a new one each time. One with a `parent` always does.
+  - The size it had goes over `initialSize`, so an app that keeps a size (`onResizeEnd`) changes nothing: on a
+    desktop that keeps none, its own counts as before.
+  - On our desktop only so far, for an app with a data folder. To use it: build the native module again.
 - **Note. Icons are sharper on a display at scale 1** (T041; [icons-at-1x.md](icons-at-1x.md)). The
   `icon` element fits the stems of an icon of up to 16 pt to whole pixels there, outline and filled.
   A line on the icon's center, such as a plus, stays centered and soft.

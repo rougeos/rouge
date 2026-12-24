@@ -228,9 +228,10 @@ type Launch =
   window of the app without an `id` opens there. So an app with one window is back in its place. A dialog
   of a window is placed by that window, as today.
 - It never takes the place of a window that has an `id`, nor gives its own to one.
-- **A window that is not to come back is given no `id`:** a chooser, Quick Look, a transfer. One of these open
-  at the end brings no other window back: Files, with only a transfer open, gets an empty list and opens no
-  folder.
+- **A window that is not to come back says `isRestorable={false}`:** a chooser, Quick Look, a transfer. The desktop
+  is given no name for it, so it opens as a new one each time. One of these open at the end brings no other window
+  back: Files, with only a transfer open, gets an empty list and opens no folder. (Leaving its `id` out, as this
+  page first had it, would have given it the place of the windows without one.)
 - The windows that are to come back need theirs. Files gives its folder windows none yet.
 
 What an app shows for it has its limits:
@@ -258,7 +259,11 @@ The public protocol `xdg-session-management` is made for this **(S)**:
 - KWin 6.7 and Mutter 51 are listed with it. GTK has it from 4.24 and Qt from 6.10, neither switched on for
   every app; Chromium has it behind a flag; Firefox not yet **(W)**. Our apps get it on those desktops too.
 - **The session's id** is made by the compositor. The framework keeps it in a file of its own in the app's
-  `data` folder (D513). An app without that folder, as in development, is placed as new.
+  `data` folder (D513), `.window-session`. An app without that folder is placed as new.
+- **A window's name** is its `id` with `id/` before it, and `window` for those without an `id`: so no `id` can be
+  that one. The two differ in the framework alone, which takes the word off again where the desktop hands an `id`
+  back.
+- **On our desktop alone at first:** the framework asks no other for a session until it was tried there.
 - **Trust:** a session belongs to the app that made it. Another app that shows its id gets a new one. As
   everywhere, a program outside a sandbox can pose as any app (D183): it could then learn where a window
   was, and nothing else.
@@ -270,7 +275,10 @@ The public protocol `xdg-session-management` is made for this **(S)**:
   places is ours and no part of the protocol, so no place is lost.
 - Smithay does not have the protocol **(R**, spec 02**)**. It is ours to write, as the others were.
 - The renderer makes its first commit as it makes the window **(R)**. So the name has to go in before it:
-  one hook, on our fork.
+  one hook, on our fork (`first-commit-hold.patch`, [the notes](../../patches/rune/README.md)). It costs 0 to
+  1 ms to the first frame.
+- **A name is free again** as its window closes, or as the app lets go of the object that stands for it. An app
+  that closes a window and opens it again at once needs the second: the old window lives a moment longer.
 
 ## A display that is gone
 

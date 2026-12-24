@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), the blur of what is behind a layer that fades or moves (`backdrop-blur-behind-layers.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), the blur of what is behind a layer that fades or moves (`backdrop-blur-behind-layers.patch`; its note is below), a window's first commit left to the app (`first-commit-hold.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -2075,6 +2075,27 @@ size.
 - Its proof: the behaviour part `content-size`, whose `big-*` cases fail where the room is not
   given. No unit case of the renderer's is written, as its suite is never run here.
 - In the pin since 2026-12-23: `5da84072` (in `432b3e09`, tag `pin-2026-12-23d`), on `0a1cf38f` (c).
+
+### Window: a Wayland window's first commit left to the app (T426)
+
+- **What**: `proposed/first-commit-hold.patch`, written on `44833b1458` (`pin-2026-12-24i`).
+  `App::hold_first_commit(true)` makes each native window without its first commit. It is made at
+  `AppHandle::release_first_commit`, in the turn of the loop that follows, after what the app asked of
+  the window until then (its parent) and before what it asks of its size. `WindowExtWayland::release_first_commit`
+  does it for one window. `release_first_present` makes it too, so a window that is shown always has one.
+- **Why**: `xdg-session-management`, by which the desktop puts a window that is opened again where it was, takes
+  a window's name only before its first commit (docs/proposals/restoring-apps.md). The renderer made that commit
+  as it made the window, before the app could say which it is. Our backend gives the name at the app's first
+  batch that says something of the window (`crates/backend-rune/src/window_names.rs`).
+- **Defaults**: off. Without the option every window is made as before, and on no other platform is anything
+  held.
+- **Cost**: the first configure is asked for later by the time that the app's first render takes, while the
+  window would wait for that render all the same. By turns on one build, Files and the Tasks app at scale 1 and
+  2, 40 starts a side: 0 to +1 ms to the first frame (a hosted arm64 runner, the CPU painter, 2026-12-24).
+- **Its proof**: the behaviour part `window-names`: `names.first-commit` reads the order from the display's
+  protocol, and every place it checks depends on it. No unit case of the renderer's is written.
+- **Upstream**: yes: any app that names its windows needs it.
+- **Status**: proposed, not in the pin.
 
 ### Window: a Wayland window hears its own activated state (T593)
 
