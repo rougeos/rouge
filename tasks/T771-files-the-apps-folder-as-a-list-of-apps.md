@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T12:36Z
+updated: 2026-12-24T12:54Z
 blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
@@ -135,3 +135,4 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-24T11:30Z The arm64 test app in T1415 left the installed list on removal. That does not say which files it kept. T1418 follows a generated document through Update, Remove App Only and a new installation from the same source.
 - 2026-12-24T11:36Z T1418 confirmed the keep option with the real service on arm64. After same-source reinstall the test app read its six saved samples. The four cache and temporary samples were gone. List had no row during removal despite the retained files. Keep waiting for T770 to show that state.
 - 2026-12-24T12:36Z T1444 reproduced the difference between an unknown amount of data and an unavailable deletion service. T1446 checks the capability separately. An empty installation list and a completed removal job do not establish exit or deletion.
+- 2026-12-24T12:54Z T1452 verified that one Files Start request reached the generated desktop entry once through the installed arm64 service. The app wrote the marker after Kit reported started. The App list window is still under review.
