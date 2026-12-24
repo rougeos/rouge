@@ -43,8 +43,7 @@ process of the session may make them. Checked:
   start it by: `--open` (the open), `--new-instance` beside a running process (an activate), and
   `kit-react dev` under the `.Devel` id (an activate), which finds data and cache folders of its
   own in a clean home, where the session has only the shared data folder (T894). A relative path from a folder that is not
-  the app's (`--app`) opens what it names from there, cold and to the running app, whether the
-  start begins again with the allocator's pools (MALLOC_ARENA_MAX unset) or not.
+  the app's (`--app`) opens what it names from there, cold and to the running app.
 - **exec** (T558): the app started by its desktop entry's Exec line, as a launcher that does not
   use the bus runs it: no path is an activate, one and two are one open each; a kind the app does
   not declare is refused, with no window, running or not; two paths to an app not running are its
@@ -136,7 +135,7 @@ Linux:
     python3 packages/components/test/launches.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, re, select, shutil, signal, socket, struct, subprocess, sys, tempfile, time
+import faulthandler, json, os, re, select, shutil, signal, socket, struct, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -144,7 +143,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures, not_judged  # noqa: E402
 from kitapp import CLI, NODE, PAINTER_ENV, window_rect  # noqa: E402
-from painter import wait_for  # noqa: E402
+from compositor import wait_for  # noqa: E402
 from lifetime import sway_close  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "launches.mjs")
@@ -171,6 +170,8 @@ RELEASE_SURE_MS = 15
 # wait, well past it. A round that lands between is tried again, up to RELEASE_TRIES in all.
 RELEASE_GAPS_S = (0.0, 0.08, 0.3)
 RELEASE_TRIES = 6
+# When the log is told where a run that has not ended is (`say_if_stuck`).
+STUCK_AFTER_S = 225
 
 
 def env(**extra):
@@ -909,57 +910,47 @@ def first_launches(work):
         s.stop()
     wait_for(lambda: owner_pid() is None, 10, 0.05)
     # A relative path, from a folder that is not the app's (`--app`), to an app that runs without
-    # a window: it starts itself again with the allocator's pools when MALLOC_ARENA_MAX is unset,
-    # in the app's folder, and opens what the person named from theirs; with it set, it does not.
+    # a window: it opens what the person named from theirs.
     # The app is `app` under the folder started from; under the app's own folder, `app` is another
-    # app (a decoy, another id), which a start again that took `--app app` as written would reach.
+    # app (a decoy, another id), which a start that read `--app app` from there would reach.
     decoy = ID + "Decoy"
-    for label, arenas in (("again", None), ("once", "4")):
-        top = os.path.join(work, "first-relative-" + label)
-        elsewhere = os.path.join(top, "elsewhere")
-        app = os.path.join(elsewhere, "app")
-        for d_, kit in ((app, KEPT), (os.path.join(app, "app"), {**KEPT, "id": decoy})):
-            os.makedirs(d_)
-            with open(os.path.join(d_, "package.json"), "w") as f:
-                json.dump({"name": "launches-relative", "private": True, "kit": kit}, f)
-        for f_ in ("f1", "f2"):
-            os.makedirs(os.path.join(elsewhere, f_))
-            os.makedirs(os.path.join(app, f_))
-        out = os.path.join(top, "launches.jsonl")
-        e = env(LAUNCHES_OUT=out, **PAINTER_ENV["cpu"])
-        e.pop("MALLOC_ARENA_MAX", None)
-        if arenas:
-            e["MALLOC_ARENA_MAX"] = arenas
-        cmd = [NODE, CLI, "start", "--app", "app", "--bundle", BUNDLE, "--size", "400x300"]
-        got = lambda: [json.loads(l)["launch"] for l in open(out) if '"launch"' in l] if os.path.exists(out) else []
-        p = subprocess.Popen(cmd + ["--open", "f1"], cwd=elsewhere, env=e, stdout=subprocess.DEVNULL, stderr=open(os.path.join(top, "app.err"), "w"))
+    top = os.path.join(work, "first-relative")
+    elsewhere = os.path.join(top, "elsewhere")
+    app = os.path.join(elsewhere, "app")
+    for d_, kit in ((app, KEPT), (os.path.join(app, "app"), {**KEPT, "id": decoy})):
+        os.makedirs(d_)
+        with open(os.path.join(d_, "package.json"), "w") as f:
+            json.dump({"name": "launches-relative", "private": True, "kit": kit}, f)
+    for f_ in ("f1", "f2"):
+        os.makedirs(os.path.join(elsewhere, f_))
+        os.makedirs(os.path.join(app, f_))
+    out = os.path.join(top, "launches.jsonl")
+    e = env(LAUNCHES_OUT=out, **PAINTER_ENV["cpu"])
+    cmd = [NODE, CLI, "start", "--app", "app", "--bundle", BUNDLE, "--size", "400x300"]
+    got = lambda: [json.loads(l)["launch"] for l in open(out) if '"launch"' in l] if os.path.exists(out) else []
+    p = subprocess.Popen(cmd + ["--open", "f1"], cwd=elsewhere, env=e, stdout=subprocess.DEVNULL, stderr=open(os.path.join(top, "app.err"), "w"))
+    try:
+        wait_for(lambda: got() or p.poll() is not None, 30, 0.02)
+        pid = owner_pid()
+        check("launches.first.relative.cold", got() == [{"kind": "open", "paths": [elsewhere + "/f1"]}] and pid == p.pid
+              and owner_pid(decoy) is None,
+              {"launches": got(), "pid": pid, "start_pid": p.pid, "decoy_owner": owner_pid(decoy),
+               "stderr": open(os.path.join(top, "app.err"), errors="replace").read()[-300:]})
+        r = subprocess.run(cmd + ["--files", "f2"], cwd=elsewhere, env=e, capture_output=True, text=True, timeout=20)
+        wait_for(lambda: len(got()) >= 2, 10, 0.02)
+        check("launches.first.relative.running", r.returncode == 0 and got()[1:] == [{"kind": "open", "paths": [elsewhere + "/f2"]}]
+              and owner_pid(decoy) is None,
+              {"status": r.returncode, "said": r.stderr[-300:], "launches": got()[1:], "decoy_owner": owner_pid(decoy)})
+    finally:
+        p.terminate()
         try:
-            wait_for(lambda: got() or p.poll() is not None, 30, 0.02)
-            pid = owner_pid()
-            try:
-                pools = next((v.split(b"=", 1)[1].decode() for v in open(f"/proc/{pid}/environ", "rb").read().split(b"\0") if v.startswith(b"MALLOC_ARENA_MAX=")), None)
-            except (OSError, TypeError):
-                pools = None
-            check(f"launches.first.relative.{label}.cold", got() == [{"kind": "open", "paths": [elsewhere + "/f1"]}] and pid == p.pid and pools == (arenas or "2")
-                  and owner_pid(decoy) is None,
-                  {"launches": got(), "pid": pid, "start_pid": p.pid, "pools": pools, "decoy_owner": owner_pid(decoy),
-                   "stderr": open(os.path.join(top, "app.err"), errors="replace").read()[-300:]})
-            r = subprocess.run(cmd + ["--files", "f2"], cwd=elsewhere, env=e, capture_output=True, text=True, timeout=20)
-            wait_for(lambda: len(got()) >= 2, 10, 0.02)
-            check(f"launches.first.relative.{label}.running", r.returncode == 0 and got()[1:] == [{"kind": "open", "paths": [elsewhere + "/f2"]}]
-                  and owner_pid(decoy) is None,
-                  {"status": r.returncode, "said": r.stderr[-300:], "launches": got()[1:], "decoy_owner": owner_pid(decoy)})
-        finally:
-            p.terminate()
-            try:
-                p.wait(5)
-            except subprocess.TimeoutExpired:
-                p.kill()
-        wait_for(lambda: owner_pid() is None and owner_pid(decoy) is None, 10, 0.05)
-        pause()
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+    wait_for(lambda: owner_pid() is None and owner_pid(decoy) is None, 10, 0.05)
+    pause()
     # `--app` through a link and `..`, relative and absolute: the app the system's folder holds
-    # (the link followed, then `..`), not the one the text names, with the second start and
-    # without it.
+    # (the link followed, then `..`), not the one the text names.
     top = os.path.join(work, "first-app-link")
     caller, actual = os.path.join(top, "caller"), os.path.join(top, "actual")
     os.makedirs(os.path.join(actual, "leaf"))
@@ -971,25 +962,21 @@ def first_launches(work):
         with open(os.path.join(d_, "package.json"), "w") as f:
             json.dump({"name": "launches-app-link", "private": True, "kit": kit}, f)
     for how, app_arg in (("relative", "link/../app"), ("absolute", caller + "/link/../app")):
-        for label, arenas in (("again", None), ("once", "4")):
-            e = env(LAUNCHES_OUT=os.path.join(top, f"{how}-{label}.jsonl"), **PAINTER_ENV["cpu"])
-            e.pop("MALLOC_ARENA_MAX", None)
-            if arenas:
-                e["MALLOC_ARENA_MAX"] = arenas
-            p = subprocess.Popen([NODE, CLI, "start", "--app", app_arg, "--bundle", BUNDLE, "--size", "400x300"], cwd=caller, env=e,
-                                 stdout=subprocess.DEVNULL, stderr=open(os.path.join(top, f"{how}-{label}.err"), "w"))
+        e = env(LAUNCHES_OUT=os.path.join(top, f"{how}.jsonl"), **PAINTER_ENV["cpu"])
+        p = subprocess.Popen([NODE, CLI, "start", "--app", app_arg, "--bundle", BUNDLE, "--size", "400x300"], cwd=caller, env=e,
+                             stdout=subprocess.DEVNULL, stderr=open(os.path.join(top, f"{how}.err"), "w"))
+        try:
+            owner = wait_for(lambda: owner_pid() or owner_pid(decoy) or (p.poll() is not None and -1), 30, 0.05)
+            check(f"launches.first.app-link.{how}", owner == p.pid and owner_pid(ID) == p.pid and owner_pid(decoy) is None,
+                  {"owner": owner, "pid": p.pid, "decoy_owner": owner_pid(decoy),
+                   "stderr": open(os.path.join(top, f"{how}.err"), errors="replace").read()[-300:]})
+        finally:
+            p.terminate()
             try:
-                owner = wait_for(lambda: owner_pid() or owner_pid(decoy) or (p.poll() is not None and -1), 30, 0.05)
-                check(f"launches.first.app-link.{how}.{label}", owner == p.pid and owner_pid(ID) == p.pid and owner_pid(decoy) is None,
-                      {"owner": owner, "pid": p.pid, "decoy_owner": owner_pid(decoy),
-                       "stderr": open(os.path.join(top, f"{how}-{label}.err"), errors="replace").read()[-300:]})
-            finally:
-                p.terminate()
-                try:
-                    p.wait(5)
-                except subprocess.TimeoutExpired:
-                    p.kill()
-            wait_for(lambda: owner_pid() is None and owner_pid(decoy) is None, 10, 0.05)
+                p.wait(5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+        wait_for(lambda: owner_pid() is None and owner_pid(decoy) is None, 10, 0.05)
     # Dev mode: the app's id with `.Devel`, one process too.
     d = os.path.join(work, "first-dev")
     os.makedirs(d)
@@ -2006,7 +1993,8 @@ def call_as(prep, member="Activate", sig="a{sv}", body=b"\0" * 8, wait=6.0):
     """A call of the application interface from a child process that connects, says Hello, then
     runs `prep` (which changes what the child is: its root, its namespaces, whether it can be read)
     and makes the call: what the bus answered, and how long the answer took (ms), or why the child
-    could not (`error`)."""
+    could not (`error`). The answer is whole: it holds the callers' names on the bus, which grow, so
+    a cut one can lack the error's name. `shown` cuts it for printing."""
     r, w = os.pipe()
     pid = os.fork()
     if pid == 0:
@@ -2026,7 +2014,7 @@ def call_as(prep, member="Activate", sig="a{sv}", body=b"\0" * 8, wait=6.0):
                 if not chunk:
                     break
                 said += chunk
-            out = {"pid": os.getpid(), "said": said.decode("latin-1")[-240:], "taken": b"l\x02" in said, "ms": round((time.monotonic() - t) * 1000)}
+            out = {"pid": os.getpid(), "said": said.decode("latin-1"), "taken": b"l\x02" in said, "ms": round((time.monotonic() - t) * 1000)}
         except BaseException as e:
             out = {"error": repr(e)}
         os.write(w, json.dumps(out).encode())
@@ -2106,6 +2094,11 @@ def what_this_machine_makes():
                 os._exit(1)
         made[label] = os.waitpid(pid, 0)[1] == 0
     return made
+
+
+def shown(call):
+    """A call_as answer to print: the end of what the bus said."""
+    return {**call, "said": call["said"][-240:]} if "said" in call else call
 
 
 def refused_here(call):
@@ -2262,7 +2255,7 @@ def private_tmp(work):
             time.sleep(0.3)
             told = [(r["pid"], r["how"]) for r in traced(s, "root")[roots:]]
             check(f"{name}.proxy-refused", "com.rougeos.Launch.Sandboxed" in call.get("said", "") and len(s.launches()) == taken
-                  and told == [(call.get("pid"), "name")], {"told": told, "call": call})
+                  and told == [(call.get("pid"), "name")], {"told": told, "call": shown(call)})
         finally:
             s.stop()
         wait_for(lambda: owner_pid() is None, 10, 0.05)
@@ -2691,7 +2684,7 @@ def copies(work):
         c.close()
         front, n = latest.rsplit(".", 1)
         call = call_as(not_dumpable_and(lambda: [root.list(f"{front}.{int(n) + i}") for i in range(200)]))
-        check("launches.copies.outside", "com.rougeos.Launch.UnknownCaller" in call.get("said", "") and len(s.launches()) == 1 and traced(s, "listed") == [], call)
+        check("launches.copies.outside", "com.rougeos.Launch.UnknownCaller" in call.get("said", "") and len(s.launches()) == 1 and traced(s, "listed") == [], shown(call))
     finally:
         s.stop()
 
@@ -2743,7 +2736,7 @@ def serving(work):
         # A caller that made itself not dumpable: its links under /proc cannot be read, refused as
         # before, in words.
         r = call_as(not_dumpable)
-        check("launches.serving.not-dumpable", "com.rougeos.Launch.UnknownCaller" in r.get("said", "") and "could not be read" in r.get("said", ""), r)
+        check("launches.serving.not-dumpable", "com.rougeos.Launch.UnknownCaller" in r.get("said", "") and "could not be read" in r.get("said", ""), shown(r))
 
         # One connection that cannot be read, calling 300 times in 1.5 s: at most one question a
         # second for it, so another caller's launch is still taken meanwhile.
@@ -2793,10 +2786,10 @@ def serving(work):
             name = f"launches.serving.{label}"
             if refused_here(call):
                 not_judged(name, "this machine lets no process make that root (kit_core's unit case covers the decision)",
-                           {"call": call, "machine": what_this_machine_makes()})
+                           {"call": shown(call), "machine": what_this_machine_makes()})
                 continue
             got = call.get("taken") is True if want == "taken" else f"com.rougeos.Launch.{want}" in call.get("said", "")
-            check(name, got and roots == ["looked"], {"call": call, "roots": roots})
+            check(name, got and roots == ["looked"], {"call": shown(call), "roots": roots})
             pause()
     finally:
         s.stop()
@@ -2827,7 +2820,7 @@ def serving(work):
         code, said = gdbus("Open", f"['file://{work}']", "{}")
         check("launches.serving.stuck-cap", "com.rougeos.Launch.Stalled" in fifth.get("said", "") and fifth.get("ms", 9999) < 100
               and code != 0 and "com.rougeos.Launch.Stalled" in said and "earlier reads" in said,
-              {"fifth": fifth, "open": [code, said[-200:]], "roots": [r["how"] for r in traced(slow, "root")]})
+              {"fifth": shown(fifth), "open": [code, said[-200:]], "roots": [r["how"] for r in traced(slow, "root")]})
         time.sleep(3.5)
         before = len(slow.launches())
         code, said = gdbus("Open", f"['file://{work}']", "{}")
@@ -3627,10 +3620,30 @@ def loading(work):
                 second.kill()
 
 
+def say_if_stuck():
+    """Shortly before this script is stopped (240 s, parts/*-launches.sh), the log gets where each of its
+    threads is and what every process waits for: it was once stopped after 137 s of silence, in a step
+    whose waits all have an end (T661). Neither needs this script to run on: the first is written by a
+    thread of the interpreter's own, the second by a process of its own, returned to be ended."""
+    faulthandler.dump_traceback_later(STUCK_AFTER_S)
+    return subprocess.Popen([sys.executable, "-c", f"import os, time; time.sleep({STUCK_AFTER_S}); os.dup2(2, 1); "
+                             "os.execvp('ps', ['ps', '-eo', 'pid,ppid,stat,etimes,wchan:24,args'])"])
+
+
 def main():
     if not os.path.exists(BUNDLE):
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
+    stuck = say_if_stuck()
+    try:
+        return run_parts()
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+        stuck.kill()
+        stuck.wait()
+
+
+def run_parts():
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
         parts = (plain, handoff, together, kept, kept_release, opens, odd_names, within, first_launches, exec_line, activated, from_bus, not_started, loading, private_tmp, copies, serving)
         only = [p for p in os.environ.get("LAUNCHES_PARTS", "").split(",") if p]

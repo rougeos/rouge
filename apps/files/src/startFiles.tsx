@@ -2,7 +2,8 @@ import { Component, type ReactNode } from "react";
 import { identifyEntries } from "@rouge-kit/fs";
 import type { LiveDb } from "@rouge-kit/live-query";
 import {
-  isWindowlessStart, log, onClosing, onLaunch, render, Window, type ClosingReason, type Launch, type WindowSize,
+  isWindowlessStart, log, onClosing, onLaunch, quit, render, setUnfinishedWork, Window,
+  type ClosingReason, type Launch, type WindowSize,
 } from "@rouge-kit/react";
 import { dialogRequest, type CheckChoice, type Dialog } from "./dialogRequest.ts";
 import { Files } from "./files.tsx";
@@ -17,7 +18,9 @@ export async function startFiles(
   home: string, db: LiveDb, key?: string,
   identify = process.platform === "linux" ? identifyEntries : undefined,
 ) {
-  const cache = new FolderCache(home);
+  // Only the session queue owns Kit's work summary. Transfer commands need
+  // a presenter for that queue's Quit question even after the last browser closes.
+  const cache = new FolderCache(home, undefined, undefined, undefined, { setUnfinishedWork, quit });
   let active: ReturnType<FilesWindows["open"]> | undefined;
   // A verified request holds its listing until the screen subscribes.
   let pending: { pin: AbortController; path?: string; restoreKey?: string } | undefined;

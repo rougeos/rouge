@@ -5,7 +5,9 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:33Z
+updated: 2026-12-24T00:44Z
+waiting: the owner
+preview: canvas kit/t619-sound-twins: Menu bar: the speakers, today and proposed
 ---
 
 ## Goal
@@ -13,6 +15,13 @@ updated: 2026-12-24T00:33Z
 Found in the notifications round (T203), 2026-12-23: the menu bar's Wi-Fi fan and its battery glyph, both validated by the owner in T430, are drawn inside the bar's own files and are not in the icon set. A prototype that shows the bar had to copy them, and the notification column's own tiles still show the icon set's older Wi-Fi and battery.
 
 Also: the bar's clock is plain text. Once the notification column opens from it (T203) it must be a control, with a pressed and an open state and a place for the Do Not Disturb glyph.
+
+## Thread
+
+- 2026-12-24T00:44Z agent, iteration 1: The volume overlay's speaker becomes one drawing at every level: the crossed one and the one with a single wave get slightly thicker lines and a slightly larger body.
+  - Why: the speaker with two waves already has that weight, so today the body grows a little when the volume passes from one wave to two.
+  - To look at: today on the left, proposed on the right, at the overlay's size and eight times larger. At the overlay's size they are hard to tell apart.
+  - I recommend the proposed ones. Is that a yes?
 
 ## Done when
 
@@ -35,3 +44,9 @@ Also: the bar's clock is plain text. Once the notification column opens from it 
 - 2026-12-24T00:29Z The first part's checks passed on a hosted runner (gh-51473168417, arm64): the menu bar's behaviour part 18 of 18, with one KNOWN that is T577's; the plain tests of the icons, components, style and intl.
   - It waits for the coordinator: the head to land, and the word on the speakers' change of look.
 - 2026-12-24T00:33Z Read whole and accepted: it is in the seventh tree. Types and plain tests pass there; its full run comes with that tree.
+- 2026-12-24T00:35Z The speakers are side by side in an entry on kit/t619-sound-twins, "Menu bar: the speakers, today and proposed" (gh-51473945620). It waits for the owner's look.
+  - What it shows: today the one-wave and the crossed speaker are a little lighter than the two-wave one, which already is a twin. With the twins all three have the same body.
+  - skip-back's filled twin was the right shape, but not the file its source builds: replaced by the built one, no picture changes.
+- 2026-12-24T00:44Z preview: canvas kit/t619-sound-twins: Menu bar: the speakers, today and proposed
+- 2026-12-24T00:44Z Posted to the owner as iteration 1: the speakers, today and proposed, with the recommendation to take the proposed ones.
+  - The first part and skip-back's repair go into the coordinator's next tree; the speakers only after the owner's word.

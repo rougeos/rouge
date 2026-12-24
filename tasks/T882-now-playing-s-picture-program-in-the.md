@@ -5,7 +5,8 @@ status: in-progress
 owner: now-playing agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:08Z
+updated: 2026-12-24T00:35Z
+blocked: Waits for the desktop's pin (T1110) on main, then one full run
 ---
 
 ## Goal
@@ -66,3 +67,13 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
 - 2026-12-23T23:59Z What a crash leaves, asked of the image's own crash handler in a container: no file, since the unit allows none, and one journal entry without a title, address or path. A crash in the moment a picture's file is being copied would name that file.
   - Through the shared lock: 53 of 56 checks, and the 60 songs one after the other all came. The three left are pictures at the size limit that ran out of their 3 seconds, on a Mac with a load of 60 to 120. Waiting for a quieter moment to judge those; meanwhile their processor time is measured.
 - 2026-12-24T00:08Z Waiting for a slot of the shared lock since 16:00 for the last measurements: all three are held by others. What needs no slot is done, and the round's changes are ready to commit locally.
+- 2026-12-24T00:35Z The four changes are done, in two signed commits on the work branch, not pushed: the merge of main (0cc8cb208) and the changes (112f67cc2).
+  - A crash leaves no file. The unit had that limit from the start; the image test now crashes a run and looks.
+  - The song's number is over five keys, with both of Kit's examples as unit tests.
+  - None of 60 songs in a row is refused, also with a second asker beside the test (five times).
+  - The socket's second name is gone, since the framework's helper uses the first.
+  - In a container of main's newest image, with the programs built from the merged tree: 56 of 56 checks in the last six runs as shipped. Four earlier runs failed on the largest pictures, which ran out of the decoder's 3 seconds. The Mac was short of memory and under load then; that this is the cause is likely, not shown.
+  - Not run: an image build, the test on a booted machine, x86_64. Waiting for the desktop's pin (T1110) and the coordinator's word.
+- 2026-12-24T00:35Z blocked: Waits for the desktop's pin (T1110) on main, then one full run
+- 2026-12-24T00:35Z The coordinator read the last changes (112f67cc2) and accepts them. They wait for the desktop's next pin (T1110), then one full run and the landing.
+  - The test is not loosened for the largest pictures: if one runs out of its 3 seconds on a hosted runner, that is a finding about the program or the limit, and is looked at as one.

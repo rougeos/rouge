@@ -5,6 +5,8 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
+import childProcess, { spawnSync } from "node:child_process";
+import { getEventListeners } from "node:events";
 import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
@@ -18,7 +20,7 @@ mkdirSync(join(pkg, "node_modules"), { recursive: true });
 const dir = mkdtempSync(join(pkg, "node_modules", ".test-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 await build({
-  stdin: { contents: `export * from "./src/index.ts"; export { decodedImage } from "@rouge-kit/react"; export { readPixelsWith, readWith } from "./src/readPicture.ts";`, resolveDir: pkg, loader: "ts" },
+  stdin: { contents: `export * from "./src/index.ts"; export { decodedImage } from "@rouge-kit/react"; export { readPixelsWith, readWith } from "./src/readPicture.ts"; export { helperInFlatpak } from "./src/helper.ts";`, resolveDir: pkg, loader: "ts" },
   outfile: join(dir, "pictures.mjs"),
   bundle: true,
   platform: "node",
@@ -39,9 +41,11 @@ globalThis.__kitHost = {
     return { get id() { return id; }, release() { if (id) held.count--; id = 0; } };
   },
 };
-const { PICTURE_FORMATS, decodedImage, readPicture, readPixels, readPixelsWith, readWith } = await import(pathToFileURL(join(dir, "pictures.mjs")).href);
+const BUNDLE = pathToFileURL(join(dir, "pictures.mjs")).href;
+const { PICTURE_FORMATS, decodedImage, helperInFlatpak, readPicture, readPixels, readPixelsWith, readWith } = await import(BUNDLE);
 
-const STAND_IN = join(pkg, "test", "standIn.mjs");
+const STAND_IN_PATH = join(pkg, "test", "standIn.mjs");
+const STAND_IN = { command: [STAND_IN_PATH], isInFlatpak: false };
 const NAME = "a-private-name";
 let written = 0;
 
@@ -65,6 +69,9 @@ const PIXELS = ["bytes", 6 * 4 * 4, 7];
 const ask = (file, more = {}) => ({
   file, size: { width: 6, height: 5 }, fit: "contain", formats: ["jpeg", "pdf"], isBackground: false, signal: new AbortController().signal, ...more,
 });
+
+/** `readWith` of a copy of the package that has said nothing yet: in a Flatpak each reason is said once. */
+const fresh = async (name) => (await import(`${BUNDLE}?${name}`)).readWith;
 
 /** What is written on standard error while `run` lasts. */
 async function logged(t, run) {
@@ -162,10 +169,15 @@ const BROKEN = {
   "other colors": ["sRGB", [line({ color: "p3" }), PIXELS]],
   "another page": ["its page", [line({ page: 2, pages: 2 }), PIXELS]],
   "no size of the file's own": ["own size", [line({ original: undefined }), PIXELS]],
+  "a picture of parts of a pixel": ["own size", [line({ original: { width: 60.5, height: 40, unit: "pixels" } }), PIXELS]],
+  "a picture over the helper's own limit": ["own size", [line({ original: { width: 40_000, height: 40, unit: "pixels" } }), PIXELS]],
+  "a picture of too many pixels": ["own size", [line({ original: { width: 20_000, height: 20_000, unit: "pixels" } }), PIXELS]],
+  "a page as large as no page is": ["own size", [line({ kind: "pdf", original: { width: 1e300, height: 40, unit: "points" } }), PIXELS]],
+  "a picture of two pages": ["its page", [line({ pages: 2 }), PIXELS]],
   "a byte too few": ["before its last pixel", [line(), ["bytes", 95]]],
   "a byte too many": ["more than it said", [line(), ["bytes", 97]]],
   "output that never ends": ["more than it said", [line(), ["endless"]]],
-  "good pixels and a status of 1": ["with status 1", [line(), PIXELS, ["exit", 1]]],
+  "good pixels and a status of 1": ["its status", [line(), PIXELS, ["exit", 1]]],
   "an error with something after it": ["more than it said", [["line", { protocol: 1, error: "damaged" }], ["bytes", 1]]],
   "a page count that is none": ["how many pages", [["line", { protocol: 1, error: "noSuchPage", pages: -1 }], ["exit", 1]]],
 };
@@ -404,7 +416,7 @@ for (const [when, steps] of Object.entries({
     const { result, said } = await logged(t, () => readWith(STAND_IN, ask(file), 1500));
     const ms = performance.now() - from;
     assert.deepEqual(result, { kind: "failed" });
-    assert.match(said, /had not ended after 1\.5 s/);
+    assert.match(said, /it had not ended in time/);
     assert.ok(ms >= 1490, `not before its time (${ms} ms)`);
     await until(() => !isRunning(runs()[0].pid));
     assert.equal(held.count, 0);
@@ -463,9 +475,357 @@ test("one open file: twice in turn, twice at once, and after it was read to its 
 
 test("no helper on the system: failed, and the log says why", async (t) => {
   const { file } = await script(t);
-  const { result, said } = await logged(t, () => readWith(join(dir, "missing"), ask(file)));
+  const { result, said } = await logged(t, () => readWith({ ...STAND_IN, command: [join(dir, "missing")] }, ask(file)));
   assert.deepEqual(result, { kind: "failed" });
-  assert.match(said, /could not be started \(ENOENT\)/);
+  assert.match(said, /could not be started: "ENOENT"/);
+});
+
+//
+// In a Flatpak: the same helper, started by Flatpak's portal, with a stand-in for that too.
+//
+
+/** The helper as an app in a Flatpak starts it; `wrong` is what goes wrong in the portal's place. */
+function inFlatpak({ wrong = [], path = STAND_IN_PATH, spawn = join(pkg, "test", "standInSpawn.mjs") } = {}) {
+  const { command: [program, ...rest], ...helper } = helperInFlatpak(path);
+  assert.equal(program, "/usr/bin/flatpak-spawn");
+  return { ...helper, command: [spawn, ...wrong, ...rest] };
+}
+
+test("in a Flatpak: a sandbox and no network are asked for, and the answer is the helper's own", async (t) => {
+  // The stand-in for the portal starts nothing without those options.
+  const { file, runs } = await scriptOf(t, { facts: [["line", ALONE]], steps: [["wait", 1500], line(), PIXELS] });
+  const order = [];
+  const result = await readWith(inFlatpak(), ask(file, { onFacts: (facts) => order.push(facts) }));
+  assert.deepEqual([result.kind, order, held.last.every((byte) => byte === 7)], ["picture", [TOLD], true]);
+  assert.deepEqual(runs().map((run) => run.args.join(" ")).sort(), [
+    "--in-flatpak --facts --page 1 --kinds jpeg,pdf",
+    "--in-flatpak --fit 6x5 --page 1 --kinds jpeg,pdf",
+  ]);
+  result.image.release();
+});
+
+test("in a Flatpak: the helper's words are the answer, and no sandbox is failed", async (t) => {
+  for (const [word, kind] of [["damaged", "damaged"], ["unsupported", "unsupported"], ["cannotConfine", "failed"]]) {
+    const { file } = await script(t, ["line", { protocol: 1, error: word }], ["exit", 1]);
+    const { result } = await logged(t, () => readWith(inFlatpak(), ask(file)));
+    assert.deepEqual(result, { kind }, word);
+  }
+});
+
+for (const [when, how, why] of [
+  ["the portal refuses", { wrong: ["refuse"] }, /it ended with no answer: "flatpak-spawn: Portal call failed: The name is not activatable"\n$/],
+  ["flatpak-spawn cannot be started", { spawn: join(dir, "missing") }, /it could not be started: "ENOENT"\n$/],
+]) {
+  test(`in a Flatpak where ${when}: failed, said once in the log, and nothing is decoded`, async (t) => {
+    const { file, runs } = await script(t, line(), PIXELS);
+    const readWith = await fresh(when);
+    const { result, said } = await logged(t, async () => {
+      const kinds = [];
+      for (const more of [{}, {}, { onFacts: () => assert.fail("nothing is known of the file") }]) {
+        kinds.push((await readWith(inFlatpak(how), ask(file, more))).kind);
+      }
+      return kinds;
+    });
+    assert.deepEqual(result, ["failed", "failed", "failed"]);
+    assert.match(said, why);
+    assert.equal(said.trim().split("\n").length, 1);
+    assert.equal(runs().length, 0);
+  });
+}
+
+test("in a Flatpak, twenty quick changes where a sandbox starts slowly: they do not pile up", async (t) => {
+  const slow = await script(t, WAIT);
+  const last = await script(t, line(), PIXELS);
+  const note = join(dir, "sandboxes");
+  writeFileSync(note, "");
+  const helper = inFlatpak({ wrong: [`slow=${note}`] });
+  const answers = [];
+  let showing = new AbortController();
+  for (let i = 0; i < 20; i++) {
+    answers.push(readWith(helper, ask(slow.file, { signal: showing.signal, ...(i % 2 ? { onFacts: () => {} } : {}) })));
+    await sleep(5);
+    showing.abort();
+    showing = new AbortController();
+  }
+  const shown = await readWith(helper, ask(last.file, { signal: showing.signal }));
+  assert.equal(shown.kind, "picture");
+  assert.ok((await Promise.all(answers)).every(({ kind }) => kind === "canceled"));
+  let [now, most] = [0, 0];
+  for (const what of readFileSync(note, "utf8").trim().split("\n")) {
+    now += what === "start" ? 1 : -1;
+    most = Math.max(most, now);
+  }
+  assert.ok(most > 1 && most <= 4, `${most} helpers at once`);
+  shown.image.release();
+});
+
+test("in a Flatpak: four helpers at once, the others in line; each place that is freed lets one in, in order", async (t) => {
+  const holding = [await scriptOf(t, { facts: [WAIT], steps: [WAIT] }), await script(t, WAIT), await script(t, WAIT)];
+  const waiting = [await script(t, WAIT), await script(t, WAIT), await script(t, WAIT)];
+  const signals = [...holding, ...waiting].map(() => new AbortController());
+  const answers = [...holding, ...waiting].map(({ file }, i) =>
+    readWith(inFlatpak(), ask(file, { signal: signals[i].signal, ...(i === 0 ? { onFacts: () => {} } : {}) })));
+  const started = () => waiting.map(({ runs }) => runs().length);
+  const settled = () => sleep(300).then(started);
+  // The first has two.
+  await until(() => holding.flatMap(({ runs }) => runs()).length === 4);
+  assert.deepEqual(await settled(), [0, 0, 0]);
+  signals[1].abort();
+  await until(() => started()[0] === 1);
+  assert.deepEqual(await settled(), [1, 0, 0], "one place, one start");
+  signals[0].abort();
+  await until(() => started()[2] === 1);
+  assert.deepEqual(await settled(), [1, 1, 1], "both of the first one's");
+  for (const signal of signals) signal.abort();
+  assert.deepEqual((await Promise.all(answers)).map(({ kind }) => kind), Array(6).fill("canceled"));
+});
+
+test("in a Flatpak: one that is canceled in line is answered at once, and does not hold up the next", async (t) => {
+  const holding = await Promise.all([1, 2, 3].map(() => script(t, WAIT)));
+  const [two, one] = [await scriptOf(t, { facts: [WAIT], steps: [WAIT] }), await script(t, line(), PIXELS)];
+  const [holds, showing] = [new AbortController(), new AbortController()];
+  const answers = holding.map(({ file }) => readPixelsWith(inFlatpak(), ask(file, { signal: holds.signal })));
+  await until(() => holding.every(({ runs }) => runs().length === 1));
+  const needsTwo = readPixelsWith(inFlatpak(), ask(two.file, { signal: showing.signal, onFacts: () => {} }));
+  const needsOne = readPixelsWith(inFlatpak(), ask(one.file));
+  await sleep(200);
+  assert.equal(one.runs().length, 0, "behind the one that needs two places");
+  showing.abort();
+  assert.equal((await needsTwo).kind, "canceled");
+  const next = await Promise.race([needsOne, sleep(4000, { kind: "still in line" })]);
+  assert.equal(next.kind, "pixels", "the one place was free all along");
+  assert.equal(two.runs().length, 0);
+  holds.abort();
+  await Promise.all(answers);
+});
+
+for (const [when, steps] of Object.entries({
+  "as it starts": undefined,
+  "before its line": [WAIT],
+  "in its pixels": [line(), ["bytes", 50], WAIT],
+})) {
+  test(`in a Flatpak: canceled ${when}, and answered once the helper has gone`, async (t) => {
+    const { file, runs } = await scriptOf(t, { facts: [WAIT], steps: steps ?? [WAIT] });
+    const showing = new AbortController();
+    const answer = readWith(inFlatpak(), ask(file, { signal: showing.signal, onFacts: () => {} }));
+    if (steps) {
+      await until(() => runs().length === 2);
+      await sleep(50);
+      assert.ok(runs().every(({ pid }) => isRunning(pid)));
+    } else {
+      await sleep(20);
+    }
+    showing.abort();
+    const { kind } = await answer;
+    // At this moment, not a while later.
+    assert.deepEqual([kind, runs().filter(({ pid }) => isRunning(pid)).length], ["canceled", 0]);
+    assert.equal(held.count, 0);
+  });
+}
+
+test("in a Flatpak: a helper that goes on with its output closed is sent the signal before it is given up", async (t) => {
+  const { file, runs } = await script(t, line(), ["bytes", 50], WAIT);
+  const showing = new AbortController();
+  const from = performance.now();
+  const answer = readWith(inFlatpak({ wrong: ["deaf"] }), ask(file, { signal: showing.signal }), 2000);
+  await until(() => runs().length === 1);
+  showing.abort();
+  const { kind } = await answer;
+  const ms = performance.now() - from;
+  assert.deepEqual([kind, isRunning(runs()[0].pid)], ["canceled", false]);
+  assert.ok(ms >= 1790 && ms < 2000, `${ms} ms`);
+  const { result, said } = await logged(t, async () => (await fresh("deaf"))(inFlatpak({ wrong: ["deaf"] }), ask(file), 1000));
+  assert.deepEqual(result, { kind: "failed" });
+  assert.match(said, /it had not ended in time/);
+});
+
+test("in a Flatpak: a helper that nothing ends is given up, and its place is given back", async (t) => {
+  const { file, runs } = await script(t, WAIT);
+  t.after(() => runs().forEach(({ pid }) => process.kill(pid, "SIGKILL")));
+  const showing = new AbortController();
+  const answers = Array.from({ length: 6 }, () => readWith(inFlatpak({ wrong: ["stubborn"] }), ask(file, { signal: showing.signal }), 1500));
+  await until(() => runs().length === 4);
+  showing.abort();
+  assert.deepEqual((await Promise.all(answers)).map(({ kind }) => kind), Array(6).fill("canceled"));
+  assert.ok(runs().every(({ pid }) => isRunning(pid)), "as the call says: it can outlive the answer");
+  const next = await script(t, line(), PIXELS);
+  assert.equal((await readPixelsWith(inFlatpak(), ask(next.file))).kind, "pixels");
+});
+
+test("one signal for many reads: none leaves a listener on it, whatever its end", async (t) => {
+  const { signal } = new AbortController();
+  const listeners = () => getEventListeners(signal, "abort").length;
+  const good = await scriptOf(t, { facts: [["line", ALONE]], steps: [line(), PIXELS] });
+  const bad = await script(t, ["exit", 1]);
+  await logged(t, async () => {
+    for (const helper of [STAND_IN, inFlatpak()]) {
+      for (let i = 0; i < 50; i += 5) {
+        const more = { signal, onFacts: () => {} };
+        const reading = [
+          readPixelsWith(helper, ask(good.file, { signal })), readPixelsWith(helper, ask(good.file, more)), readPixelsWith(helper, ask(bad.file, { signal })),
+          readPixelsWith({ ...helper, command: [join(dir, "missing")] }, ask(good.file, { signal })),
+          assert.rejects(readPixelsWith(helper, ask(good.file, { signal, onFacts: () => { throw new Error("the caller's"); } })), /the caller's/),
+        ];
+        await Promise.all(reading);
+        assert.equal(listeners(), 0, `after ${i + 5} reads`);
+      }
+      const added = t.mock.method(signal, "addEventListener");
+      await readPixelsWith(helper, ask(good.file, { signal }));
+      assert.equal(added.mock.callCount(), 1, "and one is enough while there is room");
+      added.mock.restore();
+    }
+  });
+});
+
+const ERROR = (word, more) => ["line", { protocol: 1, error: word, ...more }];
+for (const [what, why, asked, steps] of [
+  ["pixels and status 1", "its status", {}, [line(), PIXELS, ["exit", 1]]],
+  ["pixels and status 9", "its status", {}, [line(), PIXELS, ["exit", 9]]],
+  ["an error word and status 0", "its status", {}, [ERROR("damaged")]],
+  ["an error word and status 2", "its status", {}, [ERROR("unsupported"), ["exit", 2]]],
+  ["the facts alone for a picture", "it sent no pixels", {}, [["line", ALONE]]],
+  ["no such page, of a page that is there", "how many pages", { page: 3 }, [ERROR("noSuchPage", { pages: 3 }), ["exit", 1]]],
+  ["no answer and status 1", "no answer", {}, [["exit", 1]]],
+]) {
+  test(`not believed, here and in a Flatpak: ${what}`, async (t) => {
+    const { file } = await script(t, ...steps);
+    for (const helper of [STAND_IN, inFlatpak()]) {
+      const readWith = await fresh(`${what} ${helper.isInFlatpak}`);
+      const { result, said } = await logged(t, () => readWith(helper, ask(file, asked)));
+      assert.deepEqual(result, { kind: "failed" });
+      assert.ok(said.includes(why), said);
+    }
+  });
+}
+
+for (const [what, facts] of Object.entries({
+  "with status 1": [["line", ALONE], ["exit", 1]],
+  "with pixels": [line(), PIXELS],
+  "with a picture's line alone": [line()],
+})) {
+  test(`facts that come ${what}: not told`, async (t) => {
+    const { file } = await scriptOf(t, { facts, steps: [["wait", 300], ERROR("damaged"), ["exit", 1]] });
+    const { order, answer } = askFacts(file);
+    await answer;
+    assert.deepEqual(order, ["damaged"]);
+  });
+}
+
+test("every pixel, from an output that then fails: not believed", async (t) => {
+  const { file } = await script(t, line(), PIXELS);
+  const real = childProcess.spawn;
+  const mock = t.mock.method(childProcess, "spawn", (...args) => {
+    const child = real(...args);
+    let length = 0;
+    child.stdout.on("data", (piece) => {
+      length += piece.length;
+      if (length === JSON.stringify(FACTS).length + 1 + 96) child.stdout.destroy(new Error("cut"));
+    });
+    return child;
+  });
+  syncBuiltinESMExports();
+  try {
+    const { result, said } = await logged(t, () => readPixelsWith(STAND_IN, ask(file)));
+    assert.deepEqual([result.kind, mock.mock.callCount()], ["failed", 1]);
+    assert.match(said, /its output failed/);
+  } finally {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test("the facts alone from the picture's own run: not told, since that run failed", async (t) => {
+  const { file } = await scriptOf(t, { facts: [ERROR("damaged"), ["exit", 1]], steps: [["wait", 300], ["line", ALONE]] });
+  const { order, answer } = askFacts(file);
+  await logged(t, () => answer);
+  assert.deepEqual(order, ["failed"]);
+});
+
+test("facts with room for a picture that nobody asked for: refused before the room is made", async (t) => {
+  const large = { width: 5000, height: 5000 };
+  const { file } = await scriptOf(t, { facts: [line(large), WAIT], steps: [WAIT] });
+  const showing = new AbortController();
+  const before = process.memoryUsage().arrayBuffers;
+  const answer = readPixelsWith(STAND_IN, ask(file, { size: large, signal: showing.signal, onFacts: () => assert.fail() }));
+  let most = 0;
+  for (let i = 0; i < 50; i++) {
+    await sleep(10);
+    most = Math.max(most, process.memoryUsage().arrayBuffers - before);
+  }
+  showing.abort();
+  await answer;
+  assert.ok(most < 10_000_000, `${most} bytes`);
+});
+
+test("what the helper writes to its errors is in no answer, and in no log in production", async (t) => {
+  const secret = "a-word-of-the-file";
+  const files = [];
+  for (const steps of [
+    [["error", `${secret}\nmore\n`], ["exit", 1]], [["error", secret], line(), PIXELS],
+    [["error", secret], ERROR("failed", { detail: `${secret}\u001b[1m` }), ["exit", 1]], [["error", secret.repeat(20_000)], ["exit", 1]],
+  ]) {
+    const [path, note] = [join(dir, `errors-${files.length}`), join(dir, "errors-note")];
+    writeFileSync(path, JSON.stringify({ note, steps }));
+    files.push(path);
+  }
+  // A process of its own, whose whole output is read: the helper must not write there by itself either.
+  const program = `
+    import { open } from "node:fs/promises";
+    const { readPixelsWith } = await import(${JSON.stringify(BUNDLE)});
+    for (const helper of ${JSON.stringify([STAND_IN, inFlatpak()])}) for (const path of ${JSON.stringify(files)}) {
+      const file = await open(path, "r");
+      const { pixels, ...answer } = await readPixelsWith(helper, { file, size: { width: 6, height: 5 }, fit: "contain", formats: ["jpeg"], isBackground: false, signal: new AbortController().signal });
+      console.log(JSON.stringify(answer));
+    }`;
+  const run = (NODE_ENV) => {
+    const { stdout, stderr } = spawnSync(process.execPath, ["--input-type=module", "-e", program], { env: { ...process.env, NODE_ENV }, encoding: "utf8" });
+    assert.deepEqual(stdout.trim().split("\n").map((one) => JSON.parse(one).kind), Array(2).fill(["failed", "pixels", "failed", "failed"]).flat(), stderr);
+    assert.ok(!stdout.includes(secret));
+    return stderr.trim().split("\n");
+  };
+  const inProduction = run("production");
+  assert.ok(inProduction.every((one) => /^\[pictures\] no picture from the picture helper: it (ended with no answer|answered failed)$/.test(one)), inProduction.join("\n"));
+  // A developer sees the first line, once for each sentence, with nothing a terminal would act on.
+  const seen = run("development").filter((one) => one.includes(secret));
+  assert.deepEqual(seen.map((one) => one.replace(/^.*helper: /, "")), [`it ended with no answer: "${secret}"`, `it answered failed: "${secret}?[1m"`]);
+});
+
+test("no open files are left: failed, never an error of ours", async (t) => {
+  // In a process of its own, with 40 of them at most: from none to twelve left when it asks.
+  const path = join(dir, "none-left");
+  writeFileSync(path, JSON.stringify({ note: join(dir, "none-left-note"), facts: [["line", ALONE]], steps: [line(), PIXELS] }));
+  const program = `
+    import { closeSync, openSync } from "node:fs";
+    import { open } from "node:fs/promises";
+    const { readPixelsWith } = await import(${JSON.stringify(BUNDLE)});
+    const file = await open(${JSON.stringify(path)}, "r");
+    const kinds = new Set();
+    for (const helper of ${JSON.stringify([STAND_IN, inFlatpak()])}) for (const onFacts of [undefined, () => {}]) for (let left = 0; left <= 12; left++) {
+      const taken = [];
+      try { for (;;) taken.push(openSync("/dev/null", "r")); } catch {}
+      for (const fd of taken.splice(0, left)) closeSync(fd);
+      const reading = readPixelsWith(helper, { file, size: { width: 6, height: 5 }, fit: "contain", formats: ["jpeg"], isBackground: false, signal: new AbortController().signal, onFacts });
+      const { kind } = await reading;
+      taken.forEach((fd) => closeSync(fd));
+      kinds.add(kind);
+    }
+    console.log([...kinds].sort().join());`;
+  const { stdout, stderr } = spawnSync("/bin/sh", ["-c", 'ulimit -n 40; exec "$0" "$@"', process.execPath, "--input-type=module", "-e", program], { env: { ...process.env, NODE_ENV: "development" }, encoding: "utf8" });
+  assert.equal(stdout.trim(), "failed,pixels", stderr);
+  assert.match(stderr, /it could not be started: "EMFILE"/);
+  assert.match(stderr, /could not be opened again: "EMFILE"/);
+});
+
+test("the helper's open file is its own: it moves nothing of the caller's, and cannot write", { skip: process.platform !== "linux" && "Linux alone opens it anew" }, async (t) => {
+  const { file, runs } = await script(t, ["use the file"], line(), PIXELS);
+  const writable = await open(file.path ?? `/proc/self/fd/${file.fd}`, "r+");
+  t.after(() => writable.close());
+  for (const one of [file, writable]) {
+    assert.equal((await readPixelsWith(STAND_IN, ask(one))).kind, "pixels");
+    const { buffer, bytesRead } = await one.read(Buffer.alloc(1), 0, 1, null);
+    assert.deepEqual([bytesRead, buffer.toString()], [1, "{"], "still at its start");
+  }
+  assert.deepEqual(runs().filter((run) => "access" in run), Array(2).fill({ isWritten: false, access: 0 }));
 });
 
 test("where there is no decoder: unsupported", async (t) => {

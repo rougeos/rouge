@@ -5,8 +5,8 @@ status: in-progress
 owner: t1002-files-invoke
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:02Z
-blocked: Waiting for T1054 joint verification. The visible action and installed checks remain with T644.
+updated: 2026-12-24T02:26Z
+blocked: Awaiting the x86_64 result for T1054. T644 retains the visible action and installed checks.
 parent: T644
 ---
 
@@ -53,3 +53,5 @@ Use existing Files controllers in an isolated nonvisual trial. Do not open actua
 - 2026-12-23T23:02Z Reviewed the T1001 contract and T644 integration. When the design is approved, use the invoked keys with the current view, keep the table eligibility predicate and keep the keyboard command on the rendered selection. The existing browser still only opens folders.
   - The T1054 controller passed against the published interface on 1d6eea856. Kit has the nonvisual change for joint verification. Retain the real Table, installed and assistive technology checks for T644.
 - 2026-12-23T23:02Z blocked: Waiting for T1054 joint verification. The visible action and installed checks remain with T644.
+- 2026-12-24T02:26Z T1054 is on main at cc7ecc8ab. Its x86_64 verification is still pending in 51486420154.
+- 2026-12-24T02:26Z blocked: Awaiting the x86_64 result for T1054. T644 retains the visible action and installed checks.

@@ -10,7 +10,7 @@ export { ShellSurface } from "./shellSurface.tsx";
 export { Part } from "./part.tsx";
 export type { PartProps } from "./part.tsx";
 export { Window } from "./window.tsx";
-export type { ContentSize, WindowProps, WindowSize } from "./window.tsx";
+export type { ContentSize, WindowParent, WindowProps, WindowSize } from "./window.tsx";
 export { Image } from "./image.tsx";
 export { decodedImage } from "./decodedImage.ts";
 export type { DecodedImage, DecodedImageResult, DecodedPixels } from "./decodedImage.ts";

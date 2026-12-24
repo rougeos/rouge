@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:15Z
+updated: 2026-12-24T01:51Z
 ---
 
 ## Goal
@@ -132,3 +132,21 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
   - The handover between windows and the work that names its window pass on both sides.
   - The three were faults of the checks, repaired: a parameter's name, and two apps on one inspect socket, so 2d's launch checks have not run yet.
   - The compositor's rule for an app's own windows: five of its eight checks pass and are seen to fail without it, two had a wrong set-up (repaired), and one failure was T455's, which its newer commits (now taken in) are about. A second run is started.
+- 2026-12-24T00:40Z 2b, 2c and 2d pass on arm64 but for one check's own set-up (gh-51471194954): 533 checks pass, 1 fails, 4 the runner cannot judge; the crate's tests 57 of 57.
+  - A launch goes to the window the app names, also one that opens later; with no answer in time the window used last comes after 507 ms. An app brings one of its own forward while it has the keyboard, and only then.
+  - The compositor's rule for that: 320 checks pass, 0 fail; each of its ten lines was seen to fail with one part of the rule taken out.
+  - The one failure: a press meant for the first window landed in the second, which stood over it. Repaired.
+  - All of it is taken onto the tree with T1070 (kit/t820-later), with two things found there: a launch passes over a dialog of another app's window in all three places, and such a dialog closes at once.
+  - Found by reading: two windows that show the same screen have elements of the same id, and four places looked such an id up in the whole app (a menu of the system on macOS, where the focus is, a dialog's field, a password field's name). Each looks in its own window now. The run on that tree is going.
+- 2026-12-24T01:10Z Steps 2b, 2c, 2d and macOS on the tree that has T1070 (kit/t820-later, arm64, hosted job gh-51475100241): it compiles; 569 checks pass, 2 fail, 4 are not judged (the runner's kernel).
+  - The backend's tests 57 of 57. The compositor's rule 321 of 321, and each of its lines seen to fail in one of four broken builds.
+  - The three failures were the checks' own: a press on a window that another covered, a test app that declared no folder, and a unit test of the core that expected a closed window to be gone at once.
+  - All three are repaired, the seventh tree (kit/joint-g0) is merged in, and a run of that head is going (gh-51479907442).
+- 2026-12-24T01:11Z The run of the merged head was ended: the seventh tree did not compile at that commit. Its repair (2b8fae0a8) is merged in, and a new run is going on f603429fc (gh-51480080273).
+- 2026-12-24T01:34Z Steps 2b, 2c, 2d on the seventh tree (gh-51480080273, arm64, f603429fc): 601 checks pass, none fails, 4 are not judged (the runner's kernel). The compositor's rule passes 321 of 321.
+  - Not green yet as a whole: the backend's own tests did not compile there (a test of the tree's, repaired on it since), and one test of the core still expected a removed window to be gone at once. Both are taken in or repaired on ce6900ee6.
+  - A short run of the tests, the parts with several windows, and a first reading of the new bench is going (gh-51483608352). The macOS run follows it.
+- 2026-12-24T01:51Z Steps 2b, 2c, 2d on the seventh tree are green on arm64: ce6900ee6.
+  - The parts: 601 checks pass and none fails (gh-51480080273), and 123 of 123 again on this head with the backend's tests, 61 of 61, the core's, and the compositor's rule, 321 of 321 (gh-51483608352).
+  - The first reading of the bench, on a machine without a graphics card: a second and a third window take nothing from the first one's frames, 62 a second with 16.2 ms at worst.
+  - The macOS run is started.

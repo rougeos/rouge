@@ -82,10 +82,43 @@ impl fmt::Display for SyntaxError {
 
 impl std::error::Error for SyntaxError {}
 
-/// The functions we read: numbers for plural, ordinal and exact choices, strings for a choice by name.
-const FUNCTIONS: [&str; 3] = ["integer", "number", "string"];
-/// What a number's `select` may be; no other option is followed, so none other is read.
+/// The functions we read, each with its options and what an option may be: any other is an error,
+/// so that none is read and ignored. Those under `kit:` are ours, as MF2 asks of custom ones; the
+/// others and their options are the standard's.
+const FUNCTIONS: [(&str, &[(&str, &[&str])]); 12] = [
+    ("integer", &[("select", &SELECTS)]),
+    ("number", &[("select", &SELECTS)]),
+    ("string", &[]),
+    ("percent", &[]),
+    ("currency", &[("currency", &[])]),
+    ("date", &[("fields", &DATE_FIELDS), ("length", &LENGTHS)]),
+    ("time", &[("precision", &PRECISIONS)]),
+    ("datetime", &[("dateFields", &DATE_FIELDS), ("dateLength", &LENGTHS), ("timePrecision", &PRECISIONS)]),
+    ("kit:relative", &[("style", &["long", "short"])]),
+    ("kit:list", &[("type", &["and", "or"])]),
+    ("kit:duration", &[("style", &["long", "short", "clock"])]),
+    ("kit:bytes", &[]),
+];
 const SELECTS: [&str; 3] = ["plural", "ordinal", "exact"];
+const DATE_FIELDS: [&str; 6] = ["year-month-day", "year-month-day-weekday", "month-day", "month-day-weekday", "year-month", "weekday"];
+const LENGTHS: [&str; 3] = ["long", "medium", "short"];
+const PRECISIONS: [&str; 2] = ["minute", "second"];
+
+/// What is wrong with a function's options, if anything.
+fn wrong_option(function: &str, options: &[(String, String)]) -> Option<String> {
+    let (_, known) = FUNCTIONS.iter().find(|(name, _)| *name == function)?;
+    // A currency is any code of three letters, and there is no default.
+    if function == "currency" {
+        return match options {
+            [(key, code)] if key == "currency" && code.len() == 3 && code.bytes().all(|b| b.is_ascii_uppercase()) => None,
+            _ => Some(":currency takes one option, the currency's code: currency=EUR".to_owned()),
+        };
+    }
+    let (key, value) = options.iter().find(|(key, value)| !known.iter().any(|(k, values)| k == key && values.contains(&value.as_str())))?;
+    let reads: Vec<String> = known.iter().map(|(key, values)| format!("{key}={}", values.join("|"))).collect();
+    let reads = if reads.is_empty() { "none".to_owned() } else { reads.join(" ") };
+    Some(format!("the option {key}={value} of :{function} is not supported (it reads {reads})"))
+}
 
 // ------------------------------------------------------------------ ids
 
@@ -256,13 +289,17 @@ impl Parser {
                 return self.fail("expected a space before the function");
             }
             self.at += 1;
-            let name = self.name()?;
-            if !FUNCTIONS.contains(&name.as_str()) {
-                return self.fail(format!("the function :{name} is not supported (only :integer, :number and :string)"));
+            let mut name = self.name()?;
+            if self.peek(":") {
+                self.at += 1;
+                name = format!("{name}:{}", self.name()?);
+            }
+            if !FUNCTIONS.iter().any(|(known, _)| *known == name) {
+                return self.fail(format!("the function :{name} is not supported"));
             }
             options = self.options()?;
-            if let Some((key, value)) = options.iter().find(|(key, value)| name == "string" || key != "select" || !SELECTS.contains(&value.as_str())) {
-                return self.fail(format!("the option {key}={value} of :{name} is not supported (only select, on a number: plural, ordinal or exact)"));
+            if let Some(wrong) = wrong_option(&name, &options) {
+                return self.fail(wrong);
             }
             function = Some(name);
             self.spaces();
@@ -406,8 +443,11 @@ impl Parser {
             }
             self.at += 1;
             let name = self.name()?;
-            if !inputs.iter().any(|i| i.name == name) {
+            let Some(input) = inputs.iter().find(|i| i.name == name) else {
                 return self.fail(format!("${name} is chosen on without a function: declare it with .input {{${name} :function}}"));
+            };
+            if !["integer", "number", "string"].contains(&input.function.as_str()) {
+                return self.fail(format!("${name} is chosen on with :{}: only :integer, :number and :string choose", input.function));
             }
             selectors.push(name);
         }

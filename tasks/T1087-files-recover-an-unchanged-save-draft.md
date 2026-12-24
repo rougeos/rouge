@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:47Z
-blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
+updated: 2026-12-24T02:26Z
+blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
 parent: T659
 ---
 
@@ -38,3 +38,5 @@ Keep the first observation through Replace. A refresh must never silently accept
 - 2026-12-23T22:46Z blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
 - 2026-12-23T22:46Z Reproduced the missing review and the lost retry after a failed answer. Checked the signed patch 160170240 against the replay and combined it with T1088. Linux arm64 passed 215 checks with one macOS-only skip. Files types and structure passed. Requested joint verification from Kit.
 - 2026-12-23T22:47Z Kit confirmed both changes are in the sixth combined tree. Its local types and Files checks passed. The full workflow is pending.
+- 2026-12-24T02:26Z Kit landed 482ac44b9 in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
+- 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.

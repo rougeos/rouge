@@ -175,6 +175,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D198](D198-subordinate-ids-from-a-fixed-rule.md) | An account's subordinate IDs, for its rootless containers, come from a fixed rule on its ID and are stored nowhere; 1,023 accounts on a machine | decided | 2026-12-22 |
 | [D404](D404-a-folders-shrink-is-made-cheap-and-leaves-the-sign-out.md) | A folder's resizing is kept and made cheap, the giving back leaves the sign-out, and the limit by quota keeps being tested | decided | 2026-12-23 |
 | [D407](D407-the-standard-folders-of-a-person.md) | A new account has Documents, Downloads and Projects, with capitalized English names on disk | decided | 2026-12-23 |
+| [D528](D528-first-setup-handoff.md) | Hand off first setup at sign-in | decided | 2026-12-24 |
 
 ### Apps
 
@@ -217,6 +218,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D408](D408-player-names-an-app-declares.md) | A media app may use the player names its own package declares | decided | 2026-12-23 |
 | [D410](D410-the-store-installs-without-a-system-question.md) | The App Store installs an app without a question from the system, which checks that the request comes from our signed store | decided | 2026-12-23 |
 | [D412](D412-vpn-apps-in-the-sandbox.md) | VPN apps such as Tailscale run as sandboxed apps, through an interface of the system | decided | 2026-12-23 |
+| [D413](D413-nothing-runs-outside-the-sandbox-but-our-own.md) | No program runs outside the sandbox except the system's own | decided | 2026-12-23 |
 
 ### App state and integrations
 
@@ -385,3 +387,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D236](D236-the-desktops-parts-are-one-program.md) | The desktop's parts are one program, and Files is an app of its own | decided | 2026-12-23 |
 | [D237](D237-apps-call-our-services-through-one-client.md) | Apps call our own services through one typed client in the framework | decided | 2026-12-23 |
 | [D238](D238-window-edge-and-wallpaper-tint.md) | Every window has a double line at its edge, and its chrome takes a tint of the wallpaper | decided | 2026-12-23 |
+| [D242](D242-apps-and-windows-come-back.md) | After a restart, the apps and their windows come back, each behind a picture of its window until it is ready | decided | 2026-12-24 |

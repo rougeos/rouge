@@ -5,7 +5,7 @@ status: in-progress
 owner: T807's agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:06Z
+updated: 2026-12-24T02:16Z
 parent: T277
 ---
 
@@ -17,7 +17,7 @@ Check on the image with the actual permission rules. Files cannot catch a Save t
 
 ## Done when
 
-- [ ] Save unique contents in an app using its own dialog and a portal-aware control. Distinguish a failed Save from apparent success. Check the bytes after normal exit and relaunch separately from a forced stop.
+- [x] Save unique contents in an app using its own dialog and a portal-aware control. Distinguish a failed Save from apparent success. Check the bytes after normal exit and relaunch separately from a forced stop.
 - [ ] If a successful Save vanishes, identify a way to avoid silent loss without giving access to the account home. Take any new storage or permissions decision to the owner. Tell Apps and Kit what the Store and Files can promise.
 
 ## Log
@@ -40,3 +40,30 @@ Check on the image with the actual permission rules. Files cannot catch a Save t
   - Saved in user/Documents through the same dialog, the file was on the disk and stayed. Every app may use that folder on our image.
   - gedit never asked for the desktop's file dialog.
   - Left: the control file again, an app that does ask, main's newest image, and the half page for the owner.
+- 2026-12-24T00:39Z The three choices are being tried by hand in the VM, with seven common apps (three text editors, an office suite, a code editor, an image editor, a video player).
+  - With the top of the home read-only, gedit says "Could not save the file", keeps the text in its window, and asks before it closes.
+  - With Flatpak's own kept home (persistent=.) the file is there after an exit and a new start, in the dialog too. It lies in the app's data folder, among the app's own files.
+  - Found on the way: LibreOffice does not start on our image, and says nothing. Our rules refuse it a name on the session bus that it asks for, and it ends. Without the need for that name it opens.
+- 2026-12-24T00:40Z LibreOffice, which does not start on our image for another reason, has a task of its own (T1138).
+- 2026-12-24T01:59Z The home's top level read-only, tried with a real save in five apps (same image, in a VM):
+  - gedit, KWrite, LibreOffice and VSCodium each say that the file could not be saved, and keep the text in the window. Text Editor opens no dialog, as today, and keeps the text as a draft.
+  - Removing gedit and installing it again: a file kept in the app's folder is still there, and the app shows it again. Removing it with its data takes the file too.
+  - GTK_USE_PORTAL=1 changes nothing for gedit: its own dialog opens, and the file is lost.
+  - Left: GIMP with its settings in its own folder, the kept home for KWrite, LibreOffice and VSCodium, and the half page.
+- 2026-12-24T02:04Z Correction to the entry before: VSCodium's error is not about the home. Its dialog opens in its own program folder, which is read-only, so it shows that error today as well. With the home's top level read-only, three apps say that the save failed and keep the text: gedit, KWrite and LibreOffice.
+  - GIMP keeps its settings in the home by a permission it asks for (its own folder under the person's settings). So they are lost at every exit today, and with the home refused GIMP does not start.
+  - 204 of Flathub's 4,224 apps ask to write in such a folder without asking for the whole home. How many of them would fail is not known.
+  - The half page is written; the choice it leans on (a folder of the app's own as its home) is being tried with five more apps first.
+- 2026-12-24T02:12Z The half page is ready for the coordinator (untracked: build/t1071/page.md). What the trials showed, on the arm64 test image of run 51387649102 in a VM:
+  - Kept, in a folder of the app's own that it sees as its home: documents of gedit, KWrite and LibreOffice stay on the disk. Six apps start with it, and GIMP keeps its settings, which it loses today.
+  - Refused: those three say that the save failed and keep the text. GIMP does not start.
+  - Led to Documents: nothing that was set moves where the dialog opens. The user folders can be put in the side list of gedit's dialog.
+  - Lean: keep them, in a folder of their own, so that Files can show them and name them before an app's data is erased.
+  - Not tried: x86_64, an image of today's main, removing an app other than gedit, Firefox and VLC. The VM is shut down.
+- 2026-12-24T02:15Z The half page is read by the coordinator. Lean: keep what an app saves in its own Home, in a folder of its own beside data, cache and tmp.
+  - It keeps the documents of all three apps, repairs GIMP's lost settings, and gives no app more of the person's files.
+  - Sent to the apps coordinator for the owner's question in T1082. Nothing is built before the owner's answer.
+- 2026-12-24T02:15Z checked: Save unique contents in an app using its own dialog and a portal-aware control. Distinguish a failed Save from apparent success. Check the bytes after normal exit and relaunch separately from a forced stop.
+- 2026-12-24T02:16Z How much disk the kept home takes, asked by the apps coordinator for the owner's question. From the trial's outputs, the documents I made left out:
+  - GIMP 312,979 bytes after its first start, all of it its settings. gedit, Text Editor, KWrite, LibreOffice and VSCodium 0 bytes: only empty folders.
+  - These are the files' sizes added up, after a short start with nothing done in the app. How the folder grows with use was not measured.

@@ -68,11 +68,20 @@ export type DialogResult =
 export type CheckChoice = (
   choice: { readonly path: string; readonly names: readonly string[]; readonly identities: DirectoryIdentities },
   signal: AbortSignal,
+  refreshChangedSave: () => Promise<void>,
 ) => Promise<boolean>;
 
 interface ChoiceCheck {
   readonly identify: typeof identifyEntries;
   readonly check: CheckChoice;
+}
+
+function validSaveEvidence({ directory, entries: [item] }: DirectoryIdentities, existingFile: boolean) {
+  if (!item || (directory.kind === "identified" && !directory.identity.length)) return false;
+  if (!existingFile) return directory.kind !== "failed" && item.kind === "missing";
+  // For a listed file Kit needs the original answer, including failed or unavailable.
+  if (item.kind === "invalidName" || item.kind === "missing") return false;
+  return item.kind !== "identified" || (directory.kind === "identified" && item.identity.length > 0);
 }
 
 // One transient view of the shared cache. The Files view owns its own Back,
@@ -81,12 +90,13 @@ export function dialogRequest(
   cache: FolderCache, dialog: Dialog, caller: AbortSignal, match = matchFilters, observer?: ChoiceCheck,
 ) {
   const isSaving = dialog.kind === "save";
-  const allowsSeveral = !isSaving && dialog.allowsSeveral;
+  const allowsSeveral = !isSaving && dialog.allowsSeveral === true;
   const expected = !isSaving && dialog.picks === "folders" ? "directory" : "file";
   const listeners = new Set<() => void>();
   let resolve!: (outcome: DialogResult) => void;
   const result = new Promise<DialogResult>(done => { resolve = done; });
   let state: DialogState | undefined;
+  let creating = false;
   let leave: (() => void) | undefined;
 
   const filters = dialog.filters ?? [];
@@ -108,42 +118,102 @@ export function dialogRequest(
 
   let selection: { controller: AbortController; read: Promise<DirectoryIdentities | undefined> } | undefined;
   let checking: AbortController | undefined;
+  let changedSave: AbortController | undefined;
 
   let draft: { cancel: () => void; read: () => Promise<DirectoryIdentities | undefined> } | undefined;
   let replaceable: DialogState | undefined;
+
+  function saveDestination(next: DialogState | undefined) {
+    if (!next?.snapshot || next.snapshot.error || !next.name || !isTextName(next.name)
+      || Buffer.byteLength(next.name) > 255) return;
+    const { name, path, snapshot } = next;
+    const row = folderIndex(snapshot).get(name);
+    if (!row || row.kind === "file") return { name, path, snapshot, existingFile: !!row };
+  }
 
   function observeDraft(next: DialogState | undefined, previous: DialogState | undefined, check: ChoiceCheck) {
     if (next && next.path === previous?.path && next.name === previous.name && next.snapshot === previous.snapshot) return;
     draft?.cancel();
     draft = undefined;
-    if (!next?.snapshot || next.snapshot.error || !next.name || !isTextName(next.name)
-      || Buffer.byteLength(next.name) > 255) return;
-    const { name, path, snapshot } = next;
     // A refresh with the same draft must not adopt the identity of a replacement.
-    if (previous?.snapshot && previous.name === name) return;
-    const row = folderIndex(snapshot).get(name);
-    if (row && row.kind !== "file") return;
+    if (previous?.snapshot && previous.name === next?.name) return;
+    const destination = saveDestination(next);
+    if (!destination) return;
+    const { name, path, snapshot, existingFile } = destination;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let answer: Promise<DirectoryIdentities | undefined> | undefined;
     const read = () => {
       clearTimeout(timer);
-      return answer ??= cache.observeSaveName(path, name, snapshot, controller.signal, check.identify).catch(() => undefined);
+      if (answer) return answer;
+      answer = cache.observeSaveName(path, name, snapshot, controller.signal, check.identify).catch(() => undefined);
+      void answer.then(result => {
+        // Retire only this draft. The unchanged name now needs an explicit review.
+        if (state && draft?.read === read && (!result || !validSaveEvidence(result, existingFile))) {
+          draft = undefined;
+          publish({ ...state });
+        }
+      });
+      return answer;
     };
     draft = { read, cancel: () => { clearTimeout(timer); controller.abort(); } };
     if (previous?.snapshot) timer = setTimeout(read, DRAFT_SETTLE_MS);
     else void read();
   }
 
-  function canChoose({ selected, visible }: DialogState) {
-    if (!visible || visible.error || !selected.length || selected.length > MAX_CHOICES
-      || (!allowsSeveral && selected.length !== 1) || new Set(selected).size !== selected.length) return false;
+  function choiceKind({ selected, visible }: DialogState) {
+    if (!visible || visible.error || !selected.length
+      || (!allowsSeveral && selected.length !== 1) || new Set(selected).size !== selected.length) return;
     const rows = folderIndex(visible);
-    return selected.every(name => rows.get(name)?.kind === expected);
+    if (!selected.every(name => rows.get(name)?.kind === expected)) return;
+    return selected.length > MAX_CHOICES ? "tooMany" : "eligible";
+  }
+
+  function openChoice(shown: DialogState) {
+    if (isSaving || shown !== state || shown.isMatching || !shown.snapshot
+      || cache.get(shown.path, true) !== shown.snapshot) return;
+    const kind = choiceKind(shown);
+    if (kind === "tooMany") return { kind, limit: MAX_CHOICES } as const;
+    // Narrowing an oversized selection cannot supply the missing evidence.
+    if (kind) return { kind: observer && !selection ? "reselect" : kind } as const;
   }
 
   function hasNavigationSelection({ selected, snapshot }: DialogState) {
     return selected.some(key => !snapshot || folderIndex(snapshot).get(key)?.kind !== "file");
+  }
+
+  // Kit can report a replacement before the watch fires, even when the
+  // folder still looks identical. Retire the evidence before awaiting I/O.
+  async function refreshChangedSave(shown: DialogState, attempt: AbortController) {
+    if (!isSaving || state !== shown || checking !== attempt || attempt.signal.aborted) return;
+    draft?.cancel();
+    draft = undefined;
+    replaceable = undefined;
+    changedSave = attempt;
+    checking = undefined;
+    await cache.prepareForOpen(shown.path);
+    if (state === shown) publish({ ...shown });
+  }
+
+  // Only an explicit review can replace evidence lost on refresh. The
+  // reviewed view still needs its own Save and, if occupied, Replace.
+  function reviewFor(shown: DialogState) {
+    if (!isSaving || !observer || draft || shown !== state || shown.isMatching || hasNavigationSelection(shown)) return;
+    const destination = saveDestination(shown);
+    if (!destination) return;
+    const { name, path, snapshot } = destination;
+    return async () => {
+      if (state !== shown || cache.get(path) !== snapshot || (checking && !checking.signal.aborted)) return;
+      const attempt = new AbortController();
+      checking = attempt;
+      const read = cache.observeSaveName(path, name, snapshot, attempt.signal, observer.identify).catch(() => undefined);
+      const answer = await read;
+      if (state !== shown || attempt.signal.aborted) return;
+      checking = undefined;
+      if (!answer || !validSaveEvidence(answer, destination.existingFile) || cache.get(path) !== snapshot) return;
+      draft = { read: () => read, cancel: () => attempt.abort() };
+      publish({ ...shown });
+    };
   }
 
   function publish(next: DialogState | undefined, didSelect = false) {
@@ -156,14 +226,27 @@ export function dialogRequest(
     if (observer && !isSaving && (didSelect || !next?.selected.length || next.snapshot !== previous?.snapshot)) {
       selection?.controller.abort();
       selection = undefined;
-      if (didSelect && next?.snapshot && canChoose(next)) {
+      if (didSelect && next?.snapshot && choiceKind(next) === "eligible") {
         const controller = new AbortController();
         const read = cache.observeChoice(next, next.snapshot, controller.signal, observer.identify).catch(() => undefined);
         selection = { controller, read };
+        // A failed read retires only its own selection, even across filter changes.
+        void read.then(answer => {
+          if (!answer && state && selection?.controller === controller) {
+            selection = undefined;
+            publish({ ...state });
+          }
+        });
       }
     }
     // An abort listener can immediately confirm the new selection.
     checking?.abort();
+    // Keep the change visible through the reload, until review or a new destination.
+    if (changedSave && (!next || draft || next.name !== previous?.name || next.path !== previous?.path)) {
+      const rejected = changedSave;
+      changedSave = undefined;
+      rejected.abort();
+    }
     listeners.forEach(notify => notify());
   }
 
@@ -345,6 +428,9 @@ export function dialogRequest(
   }
 
   return {
+    allowsSeveral,
+    openChoice,
+    reviewFor,
     result,
     cancel,
     dispose,
@@ -390,10 +476,26 @@ export function dialogRequest(
         return updated;
       }
     },
+    // Keep the operation on the request even if its view unmounts. The
+    // refreshed listing alone cannot prove which folder now has this name.
+    async createFolder(shown: DialogState, name: string) {
+      if (!isSaving || creating || !state || shown !== state || !shown.snapshot || shown.snapshot.error
+        || cache.get(shown.path) !== shown.snapshot) return false;
+      creating = true;
+      try {
+        // Retire a pending check or Replace before touching the directory.
+        publish({ ...shown });
+        if (!state || state.selected !== shown.selected) return false;
+        await cache.createFolder(shown.path, name);
+        return true;
+      } finally {
+        creating = false;
+      }
+    },
     // Only a checked Save can ask the caller to offer Replace. The answer
     // must refer to this same view, even if the next view looks identical.
     async confirm(shown: DialogState, replace?: "replace"): Promise<"askReplace" | undefined> {
-      if (!state || state !== shown || shown.isMatching || !shown.snapshot || shown.snapshot.error) {
+      if (creating || !state || state !== shown || shown.isMatching || !shown.snapshot || shown.snapshot.error) {
         return;
       }
       const snapshot = shown.snapshot;
@@ -402,7 +504,7 @@ export function dialogRequest(
       let names = shown.selected;
       let existingFile = false;
       if (isSaving) {
-        if (hasNavigationSelection(shown)) return;
+        if ((observer && !draft) || hasNavigationSelection(shown)) return;
         const { name } = shown;
         if (!name || !isTextName(name)) return;
         const existing = folderIndex(snapshot).get(name);
@@ -413,7 +515,7 @@ export function dialogRequest(
         names = [name];
         choice = { kind: "confirmed", target: target(name) };
       } else {
-        if (!canChoose(shown)) return;
+        if (openChoice(shown)?.kind !== "eligible") return;
         const { selected } = shown;
         choice = allowsSeveral
           ? { kind: "confirmed", targets: selected.map(target) }
@@ -431,22 +533,15 @@ export function dialogRequest(
           if (state !== shown || attempt.signal.aborted) return;
           const identities = await (isSaving ? draft?.read() : selection?.read);
           if (state !== shown || attempt.signal.aborted || !identities || cache.get(shown.path) !== snapshot) return;
-          if (isSaving) {
-            const { directory, entries: [item] } = identities;
-            if (!item || (directory.kind === "identified" && !directory.identity.length)) return;
-            if (existingFile) {
-              // Kit needs the original answer, including failed or unavailable.
-              if (item.kind === "invalidName" || item.kind === "missing") return;
-              if (item.kind === "identified" && (directory.kind !== "identified" || !item.identity.length)) return;
-              if (!replace) {
-                // First Save flushes any typing delay before asking to replace.
-                replaceable = shown;
-                return "askReplace";
-              }
-            } else if (directory.kind === "failed" || item.kind !== "missing") return;
+          if (isSaving && !validSaveEvidence(identities, existingFile)) return;
+          if (isSaving && existingFile && !replace) {
+            // First Save flushes any typing delay before asking to replace.
+            replaceable = shown;
+            return "askReplace";
           }
           const picked = { path: shown.path, names, identities };
-          if (!await observer.check(picked, attempt.signal) || attempt.signal.aborted) return;
+          const pin = attempt;
+          if (!await observer.check(picked, pin.signal, () => refreshChangedSave(shown, pin)) || pin.signal.aborted) return;
         }
         await cache.prepareForOpen(shown.path);
       } catch {

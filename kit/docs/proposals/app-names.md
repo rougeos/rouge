@@ -1,8 +1,10 @@
 # An app's name in the menu bar, from what it installed (T613, step 2)
 
-**Status: accepted by the kit coordinator as the direction on 2026-12-23, with the rulings of
-section 8, and built the same day. Section 10 says what was built otherwise than written here, and
-gives the numbers section 9 asks for. How it works now is in `kit/system/README.md`, "`apps`".**
+**State: built** (T613, 2026-12-23). How it works now is in
+[system/README.md](../../system/README.md), "`apps`".
+
+The kit coordinator accepted it as the direction on 2026-12-23, with the rulings of section 8.
+Section 10 says what was built otherwise than written here, and gives the numbers section 9 asks for.
 Step 1 of T613 named every app the image ships in the bar's own table
 (`apps/shell-menubar/src/focusedAppName.tsx`). This note is how the table goes.
 

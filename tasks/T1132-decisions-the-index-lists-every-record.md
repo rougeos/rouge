@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T00:28Z
+updated: 2026-12-24T00:36Z
 ---
 
 ## Goal
@@ -34,3 +34,9 @@ The records will be published, so a reader has to find each one from the index. 
   - It waits for the sixth tree on main and for the headers from apps-coordinator.
 - 2026-12-24T00:28Z apps-coordinator added the seven headers (89030c863 on main), with D519 refined by D526. The index written from main as it is now passes the whole check, with no stand-in left. Only the sixth tree is missing.
 - 2026-12-24T00:28Z All seven Apps headers are on main in 89030c863. Parsed their YAML, checked IDs, headings, linked specification files and dates. D519 links to D526 in both the header and text.
+- 2026-12-24T00:36Z Ready to land: branch kit/t1132-decisions-index, head 39c159712.
+  - The index has all 280 records, each row from its record's header, in its subject's group.
+  - The check is a command, tools/decisions, run by hand before a record is committed, and a small workflow of its own for a push without [skip ci]; it is in no other run, as agreed with the OS coordinator.
+  - Header lines were repaired in 54 records, each on its area's word.
+  - Seen to fail on eight faults, a missing record and a wrong state among them. The workflow itself has not run yet.
+  - D242 is not on main yet: its row is added when it lands.

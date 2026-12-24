@@ -56,14 +56,12 @@ const startFailed = (e) => {
 switch (cmd) {
   case "start": {
     // An installed app is started from its own folder, where its declaration is.
-    const { launch, takeKeptOpen } = await import("./launch.mjs");
-    const { absoluteStart, openPaths, startBytes } = await import("./open-paths.mjs");
+    const { launch } = await import("./launch.mjs");
+    const { checkAppFolder, openPaths, startBytes } = await import("./open-paths.mjs");
     try {
       // Against the folder the start was made in, before --app's: the bus's paths, nothing folded.
-      // The start of a kept app again is handed names that are not text beside its arguments.
-      const open = takeKeptOpen() ?? openPaths(own, process.cwd(), files, () => startBytes(argv));
-      // Made absolute once, here, for a start of the app again (launch.mjs, keptArenas).
-      process.argv = [...process.argv.slice(0, 3), ...absoluteStart(argv, process.cwd())];
+      const open = openPaths(own, process.cwd(), files, () => startBytes(argv));
+      checkAppFolder(own, process.cwd());
       if (opt("--app")) process.chdir(opt("--app"));
       await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), windowless: flag("--windowless"), fromBus: flag("--from-bus"), open, newInstance: flag("--new-instance"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
     } catch (e) {
