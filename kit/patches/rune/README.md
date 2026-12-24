@@ -2615,14 +2615,21 @@ size.
   - With no such layer, a frame has the same draws, passes and bytes as before, with a blur at rest in
     it or none.
   - On a paravirtual Apple GPU, the time on the GPU: 5.6 ms a frame before and 6.0 after at half
-    opacity, 5.4 and 5.7 tilted. 1 KB more memory. Not measured on a physical card.
+    opacity, 5.4 and 5.7 tilted. 1 KB more memory.
+  - On a desktop graphics card (Vulkan), read on 2026-12-24: 3% more time on the GPU for a frame, at half
+    opacity and tilted alike. With no such layer, the same draws, passes and bytes.
   - On Mesa's software driver: 245 and 258 ms at half opacity, 260 and 275 tilted.
   - The first frame of the first motion also compiles the one or two pipelines it draws with, about 30 ms
     of processor time each on a hosted Linux runner. The renderer's own first blur takes 40 there.
+  - On the graphics card that frame took a fifth longer than the one with the renderer's own first blur,
+    long enough to miss several frames at 60 Hz (it was read off screen). It happens once for each cache
+    the driver keeps. With the pipeline kept, it takes about a millisecond.
+  - Nothing compiles it ahead: our apps do not turn on the renderer's warming of effects, and this
+    pipeline is not among them. T1046 is the task for what a first opening waits for.
   - On the Mac the shader is compiled from source once, about a quarter of a second in the first run
     after an install. The system keeps it: 3 to 5 ms in later runs. Only a place in the renderer's
-    precompiled libraries would take that first one away, and those are binary files to make again at
-    each move of the pin.
+    precompiled libraries would take that first one away. T465 has them built again at the next move, and
+    this shader can be put among them then.
 - **Needs**: the renderer's runtime shader compiler, as its shader is not among the precompiled ones.
   An app's start registers it, and our build includes it.
 - **Not covered**: the software painter, as before. A layer that also filters, blends, masks or
