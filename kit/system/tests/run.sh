@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# The helper's whole check (README.md, "How it is built and checked"): build, the value's rules, the
-# power family against the stand-in on a private bus, the sound family against stand-ins for the
-# sound server's tools, the player family against stand-in players on a private bus (each with 10 s
-# at rest), the apps family against folders made for it, the artwork program and the helper's asking
-# of it, and the crates against their list with the licences cargo reads. The unit job's stage `system` (tests/ci/suite.sh).
+# The helper's whole check (README.md, "How it is built and checked"): build and the value's rules;
+# then, side by side, the power family against the stand-in on a private bus, the sound family
+# against stand-ins for the sound server's tools, the player family against stand-in players on a
+# private bus, the units family against a stand-in manager, the apps family against folders made for
+# it, and the artwork program with the helper's asking of it; and last the crates against their list with the licences cargo reads.
+# The unit job's stage `system` (tests/ci/suite.sh).
 # Prints PASS/FAIL lines; exits non-zero on any failure.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -13,11 +14,26 @@ cargo build --release --locked -q 2>&1 && echo "PASS system.build: kit-system in
   || { echo "FAIL system.build"; exit 1; }
 cargo test --release --locked -q 2>&1 | grep -E "^test result|FAILED|panicked" ; [ "${PIPESTATUS[0]}" = 0 ] \
   && echo "PASS system.cargo-test" || { echo "FAIL system.cargo-test"; failed=1; }
-python3 tests/power.py target/release || failed=1
-python3 tests/sound.py target/release || failed=1
-python3 tests/player.py target/release || failed=1
-python3 tests/units.py target/release || failed=1
-python3 tests/apps.py target/release || failed=1
-python3 tests/artwork.py target/release || failed=1
+# The families' checks, side by side, each with a bus and folders of its own, their time being mostly
+# waits (T1247). A new one is a name here; its lines begin `PASS name.`.
+parts=(power sound player units apps artwork)
+logs=$(mktemp -d)
+trap 'rm -rf "$logs"' EXIT
+pids=()
+for p in "${parts[@]}"; do
+  python3 -u "tests/$p.py" target/release >"$logs/$p" 2>&1 &
+  pids+=($!)
+done
+# Printed in this order, each whole; the one waited for as it goes, so that one that hangs shows
+# how far it came.
+for i in "${!parts[@]}"; do
+  p=${parts[i]}
+  tail -n +1 -s 0.1 --pid="${pids[i]}" -f "$logs/$p"
+  code=0; wait "${pids[i]}" || code=$?
+  passed=$(grep -c "^PASS $p\." "$logs/$p")
+  [ "$code" = 0 ] && [ "$passed" -gt 0 ] && continue
+  echo "FAIL system.$p: tests/$p.py exit $code, $passed lines passed"
+  failed=1
+done
 python3 tests/licences.py --metadata || failed=1
 exit "$failed"
