@@ -51,7 +51,7 @@ Already measured and waiting for it:
   - Second cut: on x86_64 about 8 minutes go into bringing the caches in before anything is built, on aarch64 about 4.
   - Third: a new desktop compiles the renderer for 12 to 18 minutes, once on the branch and again on main. Joining several builds of the desktop in one pin, as done since 12-24, is what helps.
   - Not worth anything: the products' job idles for 24 minutes beside the image's; nobody waits for it.
-- 2026-12-24T18:52Z The product, read on the test PC (image 1.20261224.4997). The machine area is not slow: the security chip answers in 0.2 s. At every start there is a stretch of about a second in which no program gets anything done, and its unit waits in it like all the others. The part of the start that is ours takes 4.1 s, so this is a quarter of it.
+- 2026-12-24T18:52Z The product, read on the test PC (image 1.20261224.4997). The machine area is not slow: the security chip answers in 0.2 s. At every start there is a stretch in which no program gets anything done, and its unit waits in it like all the others.
   - It begins when the graphics driver begins to load, and ends when that has finished. It was there before the machine area's change as well.
   - Loading the driver again on the running system, also with empty caches, holds up nobody: programs start, files are read and written, nothing over 40 ms. So it belongs to the start.
   - Next: a record of the start itself, of who waits where in the kernel. A task of its own if the first look shows a cause that is ours to change.
