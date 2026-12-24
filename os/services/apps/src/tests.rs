@@ -1306,7 +1306,10 @@ if grep -q Newer; then sleep 1; echo '{{"Newer":{{"apps":{newer},"is_shared":fal
     Played { jobs: Arc::new(jobs), say, tasks, errands }
 }
 
-/// Waits until the halves were asked for these, and nothing else.
+/// Waits until the halves were asked for these, and nothing else. A job
+/// prepares a moment before its first half is asked: what stops it in between
+/// leaves nothing asked, so a test that stops one waits for this and not for
+/// the step.
 fn has_asked(tasks: &Mutex<Vec<String>>, these: &[&str]) {
     let end = Instant::now() + Duration::from_secs(10);
     while tasks.lock().unwrap().len() < these.len() && Instant::now() < end {
@@ -1451,6 +1454,7 @@ fn a_download_of_the_services_own_makes_way() {
     say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
     until(&jobs, &theirs, is_end);
     assert_eq!(until(&jobs, a, |s| *s == JobStep::Preparing).waits_for, None);
+    has_asked(&tasks, &["pull org.example.A", "clean false", "pull org.example.C", "clean false", "pull org.example.A"]);
     // So does one of the service's that waits, once the person asks for it.
     assert_eq!(jobs.ask(update_of("B"), By::Person), Ok(b.clone()));
     until(&jobs, b, |s| *s == JobStep::Preparing);
@@ -1518,7 +1522,6 @@ fn a_setting_that_cannot_be_read_stops_updates_too() {
     jobs.begin().unwrap();
     let all = jobs.ask(Ask::All, By::Itself).unwrap();
     let its = parts_of(&jobs, &all).remove(0);
-    // A job prepares a moment before its first half is asked.
     has_asked(&tasks, &["pull org.example.A"]);
     // Nothing can be written or read in this place.
     std::fs::create_dir_all(state.join("updates/in-the-way")).unwrap();
@@ -1601,7 +1604,7 @@ fn updates_that_are_turned_off_stop() {
     // One that downloads, with one of the person's behind it.
     let all = own().unwrap();
     let its = its_part(&all);
-    until(&jobs, &its, |s| *s == JobStep::Preparing);
+    has_asked(&tasks, &["pull org.example.A"]);
     let theirs = jobs.ask(install_of("B"), By::Person).unwrap();
     off();
     for job in [&all, &its] {
@@ -1697,8 +1700,12 @@ fn a_cut_job_is_said_and_its_second_half_goes_on() {
     assert_eq!(until(&after.jobs, &again, is_end).step, DONE);
     // Nothing is downloaded again.
     has_asked(&after.tasks, &["clean true", "place 1", "clean false"]);
-    // Nothing is left to go on with.
-    assert_eq!(std::fs::read_to_string(state.join("jobs")).unwrap(), r#"{"jobs":[],"pulled":null,"is_unclean":false}"#);
+    // Nothing is left to go on with, which is written down after the cleaning.
+    let (left, end) = (|| std::fs::read_to_string(state.join("jobs")).unwrap(), Instant::now() + Duration::from_secs(10));
+    while left().contains(r#""is_unclean":true"#) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(left(), r#"{"jobs":[],"pulled":null,"is_unclean":false}"#);
 }
 
 #[test]
