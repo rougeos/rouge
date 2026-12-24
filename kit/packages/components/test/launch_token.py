@@ -28,8 +28,9 @@ launch to the running app and ends.
   @rouge-kit/apps): the app runs, and its window comes to the front with the keyboard.
 - `launch-token.app-first`: the same of an app that does not run and has a command line only: it is
   started, and its first window has the keyboard. Both lines have the time from the press to that.
-- `launch-token.app-opening`: the compositor was told which app that one is, at the press, and shows it as
-  opening (its `src/apps.rs`); not the first, which has a window.
+- `launch-token.app-opening`: the compositor was told which app each of the two is, at the press, and has it as
+  opening (its `src/apps.rs`). Also the one that runs: it is in no unit of its own here, so the compositor
+  does not know that the window is that app's.
 - `launch-token.start-only`: the token the app itself was started with is not in the environment
   its code sees, so nothing it starts is handed one; in its own thread and on the interface thread
   (KIT_THREAD=interface).
@@ -282,7 +283,7 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         check("launch-token.app-first", ready and said == ["started"] and s and s["focused"] and windows()[-1]["id"] == s["id"] and named() == before + 1,
               {"answer": said, "ms_to_window": took, "good_tokens": [before, named()], "window": s})
         opening = [open(log_path, errors="replace").read().count(f"{kit['id']}: opening, a token names it") for kit in (APP, LINE)]
-        check("launch-token.app-opening", opening == [0, 1], {"told_of": opening})
+        check("launch-token.app-opening", opening == [1, 1], {"told_of": opening})
         if by_line:
             os.kill(by_line, signal.SIGTERM)
             wait_for(lambda: not window_of(LINE["id"]), 10)
