@@ -11,6 +11,7 @@ Start with the parts that other apps need to work. A risk of losing a document t
    - T1432 checks the whole group before sending document paths to another app.
    - T1434 follows replies that arrive after a save replaces a document inside the same folder.
    - In T1423 the installed browser on x86_64 refused a mixed request without changing folders. The first frame took 201 ms at the median. It still showed a pending state.
+   - T1438 checks what the startup measurement calls pending and how to time the first correct folder listing.
 2. **Prove the app lifecycle on the image.** Prioritize installation and management across Store, Settings and Files (T118). The installed read-only check (T1330) and the Store controller’s Install, Update and Remove trial (T1349, OS T1335) passed on both architectures. Compare what starts, what remains on disk and what each app reports. Keep the five apps below moving together while designs are under review.
    - T1415 covered a fresh arm64 guest. The accounts job covered x86_64. Check the Store window separately.
    - In T1418 an app reopened its data after reinstalling from the same source. While the app was absent the installed list was empty. Files and Settings need the retained data record from OS T770.

@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:50Z
-blocked: Run 51575184298 is in progress. Compare both targets and the landing. The separate disk reader awaits T1379.
+updated: 2026-12-24T12:17Z
+blocked: Awaiting comparison on main. T1426 checks an independent way to land the fourteen changes that work with the current framework. T1384 remains outside both builds.
 parent: T118
 ---
 
@@ -50,3 +50,7 @@ Separate the measured controller results from the installed image and the screen
 - 2026-12-24T11:27Z blocked: Run 51575184298 is in progress. Compare both targets and the landing. The separate disk reader awaits T1379.
 - 2026-12-24T11:50Z Read job 159407984352 on 59361cc84. On arm64 all 849 applicable Apps tests passed and two cases for an absent picture helper skipped. All 113 expected additions appeared once. The changing folder check used 1.6 percent of a core.
   - I read all 65 Files checks in 159407984426. All three competing opens drew the correct first rows. None showed empty or stale content. The x86_64 build started after arm64.
+- 2026-12-24T12:17Z unblocked: Both targets completed successfully on 59361cc84.
+- 2026-12-24T12:17Z Read the remaining jobs in run 51575184298. Job 159421518760 on x86_64 passed all 849 applicable tests. All 113 additions ran once. Two absent-helper cases skipped. The changing-folder check used 1.7 percent of a core.
+  - Job 159421518959 passed the same 65 Files checks as arm64, including three correct first draws and no stale or empty rows. The run finished within 50 minutes.
+- 2026-12-24T12:17Z blocked: Awaiting comparison on main. T1426 checks an independent way to land the fourteen changes that work with the current framework. T1384 remains outside both builds.
