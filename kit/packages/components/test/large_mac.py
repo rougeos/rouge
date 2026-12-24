@@ -11,6 +11,7 @@ from large_images import COLORS, HEIGHT, WIDTH, png
 
 bf.BUNDLE = os.path.join(HERE, "app", "dist", "largeImages.mjs")
 bf.SIZE = "800x640"
+os.chdir(bf.KIT)  # the window's socket is a path from there
 name = sys.argv[1]
 work = tempfile.mkdtemp(prefix="li-", dir=os.path.join(bf.KIT, "target"))
 events = os.path.join(work, "events.txt")
