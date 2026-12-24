@@ -104,9 +104,9 @@ window, on an active one too. No glyph under the pointer, no press, and announce
 - **No answer is waited for.** With work set, the app simply stays. With none, a quit does not wait
   for the app's code, so an app that hangs with nothing to lose quits at once.
 - **An app that does not take the question up.** The framework sees whether the app's thread has
-  taken the event. After 2 s without, it counts as not responding, which the desktop shows with the
-  app's name and a way to end it (T662, not built). Until that exists, a second Quit after those 2 s
-  ends the app.
+  taken the event. After 3 s without, it is not answering, which the desktop shows with the app's name
+  and a way to end it ([app-states.md](app-states.md), T662, not built). Until that exists, a second
+  Quit ends the app, 2 s after the first as the code has it now.
 - **Found while reading: an app of ours has no way to quit.** **(R)** `role("quit")` is drawn
   disabled unless the app handles it, and nothing public ends the app. `role("close")` is the same
   for its window. This gives both roles their handler and exports `quit()`.
