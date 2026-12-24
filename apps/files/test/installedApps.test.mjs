@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { appsService } from "@rouge-kit/system";
+import { unreadableImage } from "@rouge-kit/system/testing";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 
@@ -36,7 +38,7 @@ const hidden = ["org.example.Hidden", "Hidden", 5];
 
 // Keep Kit's reader, subscriptions, request and result handling. Replace
 // the source of the lines and the native host before mounting any reader.
-async function browser(t) {
+async function browser(t, removal) {
   const source = apps.names;
   let publish, unavailable;
   t.mock.property(apps, "names", {
@@ -63,7 +65,7 @@ async function browser(t) {
   };
   let current, view;
   function Read() {
-    current = useInstalledApps();
+    current = useInstalledApps(removal);
     return null;
   }
   await act(() => { view = create(createElement(Read)); });
@@ -72,6 +74,7 @@ async function browser(t) {
   return {
     get current() { return current; },
     calls, close,
+    replace: next => act(() => { removal = next; view.update(createElement(Read)); }),
     list: (...rows) => act(() => publish(rows)),
     publish,
     unavailable: () => act(() => unavailable()),
@@ -90,6 +93,7 @@ test("image first, aliases, unlisted entries, namesakes and changed icons use th
   assert.equal(b.current.rows.value[0].isSystemApp, true);
   await b.list(alpha, beta, image, alias, hidden);
   const rows = b.current.rows.value;
+  assert.equal(b.current.select(rows[0]), undefined);
   assert.deepEqual(rows.map(row => row.id), [alpha[0], beta[0], image[0]]);
   assert.equal(rows[0].name, rows[1].name);
   assert.deepEqual(rows[0].icon, { folder: "/generated", file: "maps.png", stamp: "one" });
@@ -201,4 +205,185 @@ test("the same id can leave and return before the next render", async t => {
   await act(() => b.calls[0].answer({ kind: "appMissing" }));
   assert.equal(b.calls.length, 1);
   assert.equal(b.current.launch, undefined);
+});
+
+const record = { ...unreadableImage.List.apps[0], id: alpha[0], installation: "first", others: [] };
+const account = (...apps) => ({
+  kind: "done", value: appsService.list.read({ apps, sources: [], image_apps: "known" }),
+});
+
+function inventory() {
+  const reads = [];
+  const sends = [];
+  const removal = {
+    read(signal) {
+      const pending = Promise.withResolvers();
+      reads.push({ ...pending, signal });
+      return pending.promise;
+    },
+    async send(target, choice) {
+      sends.push({ target, choice });
+      return "refused";
+    },
+  };
+  function answer(request, result = account(record)) {
+    const pending = request();
+    reads.at(-1).resolve(result);
+    return pending;
+  }
+  return { removal, reads, sends, answer };
+}
+
+test("only a request for the current exact row reads List and launching does not wait on it", async t => {
+  const { removal, reads, sends, answer } = inventory();
+  const b = await browser(t, removal);
+  await b.list(alpha, beta, hidden, image, alias);
+  const { rows, select } = b.current;
+  const [a, namesake, builtIn] = rows.value;
+  assert.equal(select(builtIn), undefined);
+  for (const id of [a.id, hidden[0], alias[0]]) assert.equal(select({ ...a, id }), undefined);
+  const other = select(namesake);
+  assert.equal(reads.length, 0);
+  assert.equal(await answer(other), undefined);
+  const request = select(a);
+  const pending = request();
+  assert.equal(await request(), undefined);
+  await b.start(1);
+  assert.equal(b.calls[0].id, beta[0]);
+  assert.equal(reads.length, 2);
+  reads[1].resolve(account({ ...record, in_image: true }));
+  assert.equal(await pending, undefined);
+  await act(() => b.calls[0].answer({ kind: "appMissing" }));
+  assert.equal(b.current.launch.result.kind, "appMissing");
+  assert.deepEqual(sends, []);
+});
+
+test("each selection retires an earlier read, even A to B to A or A to A", async t => {
+  const { removal, reads, sends, answer } = inventory();
+  const b = await browser(t, removal);
+  await b.list(alpha, beta);
+  const { rows, select } = b.current;
+  const [a, other] = rows.value;
+  for (const between of [other, a, undefined]) {
+    const old = select(a);
+    const late = old();
+    const read = reads.at(-1);
+    select(between);
+    assert(read.signal.aborted);
+    const current = select(a);
+    const fresh = await answer(current);
+    read.resolve(account(record));
+    assert.equal(await late, undefined);
+    assert.equal(await old(), undefined);
+    assert.equal(fresh.isOpen, true);
+    select(undefined);
+    assert.equal(await fresh.confirm("keep"), "closed");
+  }
+  assert.equal(reads.length, 6);
+  assert.deepEqual(sends, []);
+});
+
+test("disappearing, hidden, system and unavailable reports retire questions before a render", async t => {
+  const { removal, reads, sends, answer } = inventory();
+  const b = await browser(t, removal);
+  await b.list(alpha);
+  for (const intermediate of [[], [[alpha[0], alpha[1], 5]], [[alpha[0], alpha[1], 3]]]) {
+    const old = b.current;
+    const row = old.rows.value[0];
+    const request = old.select(row);
+    const question = await answer(request);
+    await act(() => {
+      b.publish(intermediate);
+      assert.equal(question.isOpen, false);
+      b.publish([alpha]);
+      assert.equal(old.select(row), undefined);
+    });
+    assert.equal(await question.confirm("delete"), "closed");
+    assert.equal(await request(), undefined);
+    assert.equal(b.current.select(row), undefined);
+  }
+  const request = b.current.select(b.current.rows.value[0]);
+  const late = request();
+  await b.unavailable();
+  assert(reads.at(-1).signal.aborted);
+  await b.list(alpha);
+  reads.at(-1).resolve(account(record));
+  assert.equal(await late, undefined);
+  assert.equal(reads.length, 4);
+  assert.deepEqual(sends, []);
+});
+
+test("a fresh List retires a changed branch or a failed reading, and only the new set can be confirmed", async t => {
+  const { removal, sends, answer, reads } = inventory();
+  const b = await browser(t, removal);
+  await b.list(alpha);
+  const request = b.current.select(b.current.rows.value[0]);
+  const first = await answer(request);
+  const branch = { branch: "beta", source: record.source, installation: "second" };
+  const both = account({ ...record, others: [branch] });
+  const changed = await answer(request, both);
+  assert.equal(await first.confirm("keep"), "closed");
+  assert.equal(await answer(request, { kind: "notSent", reason: "noService" }), undefined);
+  assert.equal(await changed.confirm("delete"), "closed");
+  const held = await answer(request, both);
+  const failed = request();
+  reads.at(-1).reject(new Error("List unavailable"));
+  assert.equal(await failed, undefined);
+  assert.equal(await held.confirm("keep"), "closed");
+  assert.deepEqual(sends, []);
+  for (const choice of ["keep", "delete"]) {
+    const question = await answer(request, both);
+    assert.equal(question.defaultChoice, "keep");
+    assert.equal(await question.confirm(choice), "refused");
+    assert.equal(await question.confirm(choice), "closed");
+    assert.deepEqual(sends.at(-1), {
+      target: { id: alpha[0], source: record.source, place: "account", installations: ["first", "second"] }, choice,
+    });
+  }
+  assert.equal(reads.length, 7);
+  assert.equal(sends.length, 2);
+});
+
+test("removing the binding or unmounting cancels the visit and its pending read", async t => {
+  const { removal, sends, answer, reads } = inventory();
+  const b = await browser(t, removal);
+  await b.list(alpha);
+  const old = b.current;
+  const row = old.rows.value[0];
+  const question = await answer(old.select(row));
+  await b.replace(undefined);
+  assert.equal(await question.confirm("keep"), "closed");
+  assert.equal(old.select(row), undefined);
+  await b.replace(removal);
+  const request = b.current.select(row);
+  const last = await answer(request);
+  const pending = request();
+  await b.close();
+  assert(reads.at(-1).signal.aborted);
+  reads.at(-1).resolve(account(record));
+  assert.equal(await pending, undefined);
+  assert.equal(await request(), undefined);
+  assert.equal(await last.confirm("delete"), "closed");
+  assert.deepEqual(sends, []);
+});
+
+test("a stale selection before render still retires the previous question and pending List", async t => {
+  const { removal, sends, reads, answer } = inventory();
+  const b = await browser(t, removal);
+  await b.list(alpha, beta);
+  const { rows, select } = b.current;
+  const request = select(rows.value[0]);
+  const question = await answer(request);
+  const pending = request();
+  await act(() => {
+    b.publish([alpha, beta, image]);
+    assert.equal(select(rows.value[1]), undefined);
+    assert.equal(question.isOpen, false);
+    assert(reads.at(-1).signal.aborted);
+  });
+  reads.at(-1).resolve(account(record));
+  assert.equal(await pending, undefined);
+  assert.equal(await question.confirm("delete"), "closed");
+  assert.equal(await request(), undefined);
+  assert.deepEqual(sends, []);
 });
