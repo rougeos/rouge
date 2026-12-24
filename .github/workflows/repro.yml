@@ -24,7 +24,7 @@ jobs:
       with: {fetch-depth: 50}
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
-        ref: 3be34aea2
+        ref: 3be34aea24f2415cc9c39173dc5d81c53c22f34f
         path: main-tree
     - name: Prepare runner
       run: |
