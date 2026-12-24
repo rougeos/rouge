@@ -934,6 +934,15 @@ def desktop_messages_commands(a):
         key("Escape")
         settle()
 
+    def pick(row, can):
+        """Presses the row; one that cannot be pressed closes the menu instead, which would else stay
+        open over the window and hide what the check reads next."""
+        if can:
+            click(a, row)
+            settle()
+        else:
+            shut()
+
     def send_state():
         """The command, its button and its menu item: whether each can run."""
         command = next((c.get("isEnabled") for c in (a.inspect.call("commands") or {}).get("commands") or []
@@ -949,10 +958,9 @@ def desktop_messages_commands(a):
     typed("From the menu")
     settle()
     full = send_state()
-    row, _ = item("conversation", "conversation.send")
+    row, can = item("conversation", "conversation.send")
     others = [i for i in ("markAsRead", "markAsUnread", "delete") if not disabled(f"{bar}-conversation-menu-conversation.{i}")]
-    click(a, row)
-    settle()
+    pick(row, can)
     by_menu = [value(), "You: From the menu" in said()]
     # The field's Return runs the same send.
     click(a, field)
@@ -976,8 +984,7 @@ def desktop_messages_commands(a):
     settle()
     after_key = value()
     row, can = item("edit", "edit.selectAll")
-    click(a, row)
-    settle()
+    pick(row, can)
     typed("by menu")
     settle()
     after_menu = value()
