@@ -371,7 +371,6 @@ def t_baseline():
         record("B0", "Untouched sealed disk, Secure Boot on",
                "Logs in; Secure Boot enabled; /proc/cmdline equals the signed command line; root mounted with verity=require; every object of the store reads back; no fs-verity mismatch message",
                ok, f"login after {secs:.0f} s\nsigned cmdline: {signed}\n{fmt_state(st)}", boot_seconds=round(secs, 1))
-        trial_stop(v, 14)
         v.poweroff()
         A.baseline = st
         return st
@@ -719,7 +718,7 @@ def t_transient():
             "area opened from an image file in @machine (/var/lib/rouge/area and homed's directories) and, in the "
             "TEST image only, the journal (/var/log/journal, bound from @machine), which survive; /usr cannot be written; /var/lib/rouge/homes and the machine area are btrfs subvolume mounts; the "
             "machine ID is the same after the reboot, derived from the TPM, with no ID kept on @machine")
-    with vm(d, "E1", extra_args=smbios_cred("systemd.unit-dropin.serial-getty@ttyS0.service", TRIAL_SLOW_LOGIN)) as v:
+    with vm(d, "E1") as v:
         v.login(300)
         _, mounts = v.run("findmnt -rn -o TARGET,FSTYPE,OPTIONS | awk '$3 ~ /(^|,)rw(,|$)/ && $2 !~ /^(proc|sysfs|devtmpfs|devpts|cgroup2|securityfs|pstore|efivarfs|bpf|tracefs|debugfs|configfs|fusectl|mqueue|hugetlbfs|binfmt_misc|autofs|ramfs|tmpfs|selinuxfs)$/'")
         _, tmpfs = v.run("findmnt -rn -t tmpfs,overlay -o TARGET,FSTYPE,SOURCE | sort")
@@ -1614,18 +1613,6 @@ def _login_and_check(self, timeout=300):
 
 # Installed by main() only: other suites import this module for its helpers
 # (updates.py, part I) and must keep vmtest's own login.
-
-
-# TRIAL (T1136), reverted after one run: delays inside the guest, so that each
-# wait's limit is seen to fail.
-def trial_stop(v, seconds):
-    """A service whose stop takes `seconds`, so the shut-down does too."""
-    v.run("printf '%s\\n' '[Service]' Type=oneshot RemainAfterExit=yes ExecStart=/bin/true "
-          f"'ExecStop=/bin/sleep {seconds}' TimeoutStopSec=infinity > /run/systemd/system/trial-stop.service && "
-          "systemctl daemon-reload && systemctl start trial-stop.service", check=True)
-
-
-TRIAL_SLOW_LOGIN = "[Service]\nTimeoutStartSec=120\nExecStartPre=/bin/sleep 25\n"
 
 
 def sign_in_to_desktop(v, qsock, user, pw, folder):
@@ -2773,13 +2760,6 @@ def t_session():
 
         # Sign-out alone ends a running session.
         # Both timed to what the screen shows (T1136).
-        v.run("mkdir -p /run/systemd/user/rouge-compositor.service.d && printf '%s\\n' '[Service]' "
-              "'ExecStartPre=/bin/sleep 12' > /run/systemd/user/rouge-compositor.service.d/trial.conf", check=True)
-        # A sign-out kills the person's programs, so the wait is put where the
-        # screen goes back to the console: before the session unit's chvt.
-        v.run("mkdir -p /run/systemd/system/rouge-session@.service.d && printf '%s\\n' '[Service]' ExecStopPost= "
-              "'ExecStopPost=+/usr/bin/sleep 8' 'ExecStopPost=+-/usr/bin/chvt 1' "
-              "> /run/systemd/system/rouge-session@.service.d/trial.conf && systemctl daemon-reload", check=True)
         _, (rc, out) = sign_in_to_desktop(v, qsock, user, pw, "/run/g3")
         ev.append(f"--- second session (rc {rc})\n{out}")
         so = person_times.until_screen_changes(v, qsock, f"rouge-accounts signout {user} > /run/g3/so 2>&1",
@@ -6079,7 +6059,7 @@ def t_node():
                          "echo \"he=$(fc-match sans:lang=he)\"; echo \"emoji=$(fc-match emoji)\"; "
                          "echo \"emoji_char=$(fc-match ':charset=1f600')\"; du -sh /usr/share/fonts/* 2>/dev/null", timeout=120)
         ev.append(f"-- fonts (recorded)\n{fonts}")
-        v.stop()
+        v.poweroff()
     record("N1", "Node from source runs ES modules, SQLite, crypto, compression, Intl, workers, sockets and a native module; the framework's launcher refuses what it must",
            crit, ok, "\n".join(ev))
 
@@ -6255,7 +6235,6 @@ def t_fonts():
             v.run(f"printf '%s\\n' '{q}' >> /run/f1.q")
         _, out = v.run("bash /run/f1.sh /run/f1.q", timeout=300)
         _, old = v.run("bash /run/f1-old.sh /run/font-dates.py 2>&1", timeout=300)
-        trial_stop(v, "infinity")
         v.poweroff()
     ok, ev = f1_verdict(out + "\n" + old, cases, families)
     record("F1", "The image's font preferences: each generic family, script and Han variant by language gives the "
