@@ -22885,7 +22885,8 @@ STEP_SECONDS = {
     "connections": (7, 7),
     "buffers_held": (8, 8),
     "sandboxed": (3, 3), "copied_types": (2, 2),
-    "drag_picture": (30, 30),
+    # T1393: 39.7 s with each renderer on a hosted arm64 runner (gh-51649061251), 36 s on x86_64.
+    "drag_picture": (40, 40),
     "callback_times": (4, 4),
     # T764: 15.8 s with each renderer on the remote build machine (7 s of it
     # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
