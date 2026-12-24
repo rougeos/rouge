@@ -1358,7 +1358,8 @@ impl Comp {
                 }
                 // We are late ourselves: what held us up may have held up the
                 // client too, so it has the time once more.
-                let (now, late) = (std::time::Instant::now(), std::time::Instant::now().saturating_duration_since(due));
+                let now = std::time::Instant::now();
+                let late = now.saturating_duration_since(due);
                 if late > OWN_LATENESS {
                     tracing::info!("the answer to a ping is looked at {} ms late: the client has {} ms more", late.as_millis(), delay.as_millis());
                     due = now + delay;

@@ -159,6 +159,24 @@ fn rows<C: Clone>(members: &[Member<C>], who: &[Which]) -> BTreeMap<Which, Row<C
     of.into_iter().map(|(w, its)| (w.clone(), row(its))).collect()
 }
 
+/// Whether one more launch can be known.
+#[derive(Debug, PartialEq)]
+enum Room {
+    There,
+    /// Once this one has gone.
+    After(usize),
+    None,
+}
+
+/// Of `launches`, the oldest first, each a piece of the shell's or not: which
+/// gives way to one more. None of the shell's does to another's.
+fn gives_way(launches: &[bool], is_shells: bool) -> Room {
+    if launches.len() < LAUNCHES {
+        return Room::There;
+    }
+    launches.iter().position(|of_shell| is_shells || !of_shell).map_or(Room::None, Room::After)
+}
+
 /// What the piece says back on its feed (feed.rs), one line each:
 /// `{"apps":"ask"}`, `{"apps":"ask","id":"…"}`, `{"apps":"end","program":3}`.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize)]
@@ -397,10 +415,11 @@ impl Comp {
             l.is_shells |= is_shells;
             return;
         }
-        if self.apps.launches.len() >= LAUNCHES {
-            // The oldest goes, but none of the shell's for another's.
-            let Some(n) = self.apps.launches.iter().position(|l| is_shells || !l.is_shells) else { return };
-            self.apps.launches.remove(n);
+        let of_shell: Vec<bool> = self.apps.launches.iter().map(|l| l.is_shells).collect();
+        match gives_way(&of_shell, is_shells) {
+            Room::There => {}
+            Room::After(n) => _ = self.apps.launches.remove(n),
+            Room::None => return,
         }
         let (since, name) = (now(), id.to_string());
         let look = move |_: Instant, _: &mut (), state: &mut Comp| {
@@ -537,6 +556,16 @@ mod tests {
         assert_eq!(row(&[Member { is_opening: true, ..none.clone() }]).ask, []);
         // Its second window may take its time.
         assert_eq!(row(&[Member { is_new: true, is_opening: true, ..of(1, 7, Some(FILM), &[FILM]) }]).ask, [1]);
+    }
+
+    #[test]
+    fn a_launch_of_the_shells_gives_way_to_none_of_an_apps() {
+        let mut all = vec![true, false, true, false];
+        assert_eq!(gives_way(&all, false), Room::There);
+        all.resize(LAUNCHES, true);
+        assert_eq!(gives_way(&all, false), Room::After(1));
+        assert_eq!(gives_way(&all, true), Room::After(0));
+        assert_eq!(gives_way(&[true; LAUNCHES], false), Room::None);
     }
 
     #[test]
