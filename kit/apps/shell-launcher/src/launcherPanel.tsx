@@ -139,6 +139,8 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
   useIconsAhead(installed);
   const [state, setState] = useState(START);
 
+  // Also as the field loses the keyboard (below): the feed's word that the panel went comes on
+  // another way than the letters, and can be here before the last of them.
   useLayoutEffect(() => setState(START), [closings]);
 
   const { text, held } = state;
@@ -203,6 +205,7 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
           testID={`${testID}-field`}
           onChangeText={typed => setState({ ...START, text: typed })}
           onKey={onKey}
+          onBlur={() => setState(START)}
         />
         <Divider role="none" />
         {!isTyped ? (
