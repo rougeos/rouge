@@ -33,7 +33,7 @@ The machine area is a 128 MiB LUKS2 image with btrfs inside, `/var/lib/rouge/mac
 
 What it holds (read in our tree):
 
-- `shared/`: shared config. `shared/bluetooth/`: the paired Bluetooth devices and their keys, BlueZ's own files.
+- `shared/`: shared config. `shared/bluetooth/`: the paired Bluetooth devices and their keys, BlueZ's own files. `shared/networkmanager/`: the saved networks and their passwords, NetworkManager's own files (T897).
 - `accounts/`: the account service's durable files (section 2.2).
 - `crash/`: kernel crash records copied from pstore at boot (`os/files/crash-logs/rouge-crash-logs`).
 - `dev/ssh_host_ed25519_key`: on the TEST/dev image only, and only on a machine given a developer key (`os/files/test-dev/rouge-dev`, `host-key`).
