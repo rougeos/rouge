@@ -49,7 +49,7 @@ use smithay::{
             AbsolutePositionEvent, Axis, Event, GestureBeginEvent, GestureEndEvent, GesturePinchUpdateEvent, InputEvent, KeyboardKeyEvent,
             PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, SwitchToggleEvent,
         },
-        libinput::{LibinputInputBackend, LibinputSessionInterface},
+        libinput::LibinputInputBackend,
         renderer::{ImportDma, gles::GlesRenderer, pixman::PixmanRenderer},
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
         udev::{all_gpus, primary_gpu},
@@ -73,6 +73,7 @@ use smithay::{
 
 use crate::{
     backend::{Backend, RendererChoice},
+    devices::Devices,
     render::{BG, OutElem, ShrinkCache, compose_gles, compose_pixman},
     scene_input,
     scroll::{Kind, Step},
@@ -209,6 +210,8 @@ pub struct Udev {
     pub screen: Screen,
     pub renderer: ScreenRenderer,
     pub libinput: Libinput,
+    /// Shift was held as the input devices were opened first (devices.rs).
+    pub is_shift_down: bool,
     /// The DRM render node of a hardware GPU; none on a software path.
     pub render_node: Option<DrmNode>,
     pub renderer_desc: String,
@@ -709,10 +712,12 @@ impl UdevOpen {
             })
             .map_err(|e| format!("DRM events: {e}"))?;
 
-        let mut libinput = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(session.clone().into());
+        let is_shift_down = Rc::new(Cell::new(false));
+        let mut libinput = Libinput::new_with_udev(Devices { session: session.clone().into(), is_shift_down: is_shift_down.clone() });
         if active {
             libinput.udev_assign_seat(&session.seat()).map_err(|_| "libinput: cannot assign the seat".to_string())?;
         }
+        let is_shift_down = is_shift_down.get();
         handle
             .insert_source(LibinputInputBackend::new(libinput.clone()), |event, _, state| state.on_input(event))
             .map_err(|e| format!("libinput events: {e}"))?;
@@ -726,6 +731,7 @@ impl UdevOpen {
             screen,
             renderer,
             libinput,
+            is_shift_down,
             render_node,
             renderer_desc,
             device_path,

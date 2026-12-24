@@ -47,6 +47,11 @@ pub enum Backend {
 }
 
 impl Backend {
+    /// Whether Shift was held as this started.
+    pub fn is_shift_down(&self) -> bool {
+        matches!(self, Backend::Udev(u) if u.is_shift_down)
+    }
+
     /// linux-dmabuf is offered only with a hardware render node.
     pub fn dmabuf_offer(&self) -> Option<(DrmNode, FormatSet)> {
         match self {

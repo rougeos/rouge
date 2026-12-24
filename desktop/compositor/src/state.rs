@@ -82,7 +82,7 @@ use smithay::{
 use smithay::utils::IsAlive;
 
 use crate::{
-    activation::Stroke,
+    activation::{InFront, Stroke},
     backend::Backend,
     grabs::{self, MoveGrab, ResizeGrab},
     render::FrameLog,
@@ -421,6 +421,11 @@ pub struct Comp {
     pub foreign: crate::foreign::Foreign,
     /// The windows' names, and where each was (sessions.rs).
     pub sessions: crate::sessions::Sessions,
+    /// The last session's windows, as they come back (T426).
+    pub restore: crate::restore::Restore,
+    /// Who tells that the session ends (ending.rs).
+    pub callers: crate::ending::Callers,
+    _waiting: smithay::reexports::wayland_server::backend::GlobalId,
     /// rouge_material_v1's global (material.rs), and whether materials are
     /// drawn.
     pub material_global: crate::material::MaterialGlobal,
@@ -493,6 +498,7 @@ impl Comp {
         let dialog_state = smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<Self>(&dh);
         let foreign = crate::foreign::Foreign::new(&dh);
         let sessions = crate::sessions::Sessions::new(&dh);
+        let waiting = crate::waiting::global(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
         let leaving = crate::leaving::Leaving::new(&dh);
         let activation = crate::activation::Activation::new(&dh, &handle)?;
@@ -624,6 +630,9 @@ impl Comp {
             dialog_state,
             foreign,
             sessions,
+            restore: Default::default(),
+            callers: Default::default(),
+            _waiting: waiting,
             material_global,
             tint: Default::default(),
             leaving,
@@ -822,7 +831,8 @@ impl Comp {
         let before = self.usable_logged.replace(u);
         if before != Some(u) {
             tracing::info!("the usable area is now {},{} {}x{} (the layer surfaces' exclusive zones)", u.loc.x, u.loc.y, u.size.w, u.size.h);
-            self.sessions_room_changed();
+            // (The places are kept with it.)
+            self.sessions.changed();
         }
         // Maximized windows fill what is left.
         self.mode_refit();
@@ -2475,6 +2485,8 @@ impl Comp {
             return;
         }
         self.unmapped.remove(idx);
+        // It may be one of the last session's (restore.rs).
+        let back = self.restore_comes(window);
         // Maximized or fullscreen before it mapped: where its mode puts it.
         // A new window is never held back (T299): one too big for the area
         // is shown at once at its top left and asked, once, for the fitted
@@ -2491,7 +2503,10 @@ impl Comp {
             (d.mapped, d.waiting) = (true, None);
         }
         // Judged before it is shown, by who has the keyboard now.
-        let in_front = self.opens_in_front(window);
+        let in_front = match &back {
+            Some(entry) => self.restore_takes_keyboard(window, entry).then_some(InFront::Free),
+            None => self.opens_in_front(window),
+        };
         self.space.map_element(window.clone(), loc, false);
         if self.frames.first_window_ms.is_none() {
             self.frames.first_window_ms = Some(self.ms_since_start());
@@ -2501,7 +2516,7 @@ impl Comp {
         let grabbed = self.seat.get_keyboard().is_some_and(|k| k.is_grabbed())
             || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
         match in_front {
-            None => self.open_unasked(window),
+            None => self.open_unasked(window, back.is_some()),
             Some(how) => self.takes_keyboard(window, how),
         }
         // It may have kept the keyboard while unmapped: no focus_changed.
@@ -3089,6 +3104,7 @@ impl XdgShellHandler for Comp {
         let window = self.window_for_surface(surface.wl_surface());
         self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
         let Some(window) = window else { return };
+        self.restore_window_goes(&window);
         self.session_window_gone(&window);
         self.space.unmap_elem(&window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
@@ -3430,10 +3446,12 @@ impl SeatHandler for Comp {
             && let Some(d) = w.user_data().get::<RefCell<WinData>>()
         {
             let mut d = d.borrow_mut();
-            (d.attention, d.unasked) = (false, false);
+            (d.attention, d.unasked, d.session.rank) = (false, false, None);
         }
         self.feed_attention();
         self.feed_focus(focused);
+        // (Which one had it is written too: restore.rs.)
+        self.sessions.changed();
     }
 }
 

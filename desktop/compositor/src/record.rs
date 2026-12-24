@@ -1,6 +1,7 @@
 //! The record on the disk (T426; kit/docs/proposals/restoring-apps.md, "The
 //! record"): one small file, in the person's own encrypted folder. It holds ids,
-//! names and numbers, never a title or a path.
+//! names and numbers, never a title or a path: where the windows were
+//! (places.rs), which come back (entries.rs), and the person's setting for that.
 //!
 //! - **Where:** the folder that `STATE_DIRECTORY` names, one by its whole path,
 //!   if whoever starts the compositor sets it. Else, in a session, one of our own
@@ -14,6 +15,10 @@
 //!   whole file, aside, synced, then renamed over the old one, and the folder
 //!   synced. So the file is always a whole one. One state waits at the most, the
 //!   last given.
+//! - **The guard** (guard.rs) is written by the same thread: at the start before
+//!   the record is read, and from then on after the record that it was given with.
+//! - **Reading** is that thread's too, so that a slow disk holds up no picture
+//!   (`Record::opened`).
 //! - **A write that fails** leaves the old file, and stays due: the next change
 //!   writes again, and so does the end. The log says it once, until one succeeds.
 //! - **What was read and not understood** (not ours, of a newer version, too
@@ -21,7 +26,8 @@
 //!   none. What could not be read at all stays as it is, and nothing is written
 //!   over it: that may be a fault of the disk, and pass.
 //! - **What is written can be read again:** `MAX` is past the longest that
-//!   places.rs keeps.
+//!   places.rs and entries.rs keep.
+//! - **The version before** had the places alone, and is read.
 //! - **The end waits `LAST` for the disk**, and no longer: it is what the
 //!   session's end gives us. A disk that is slower than that loses what changed
 //!   since the last write, 2 s at the most (sessions.rs, `EVERY`).
@@ -40,25 +46,67 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::places::{Known, Places};
+use crate::{
+    entries::{Entry, Verdict},
+    guard::{self, Guard},
+    places::{Known, Places},
+};
 
 /// Our folder in the person's state folder.
 const OWN: &str = "rouge-compositor";
 const NAME: &str = "windows.json";
-const NEW: &str = "windows.json.new";
+/// What a file is written as before it has its name.
+const NEW: &str = ".new";
 const ASIDE: &str = "windows.json.unread";
 /// How many are kept aside, each under its number but for the first.
 const ASIDES: usize = 8;
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// The longest file read.
-const MAX: u64 = 4 << 20;
+const MAX: u64 = 8 << 20;
 /// How long the compositor waits for the last write as it leaves.
 const LAST: Duration = Duration::from_secs(1);
 
+/// What is kept.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kept {
+    pub places: Places,
+    /// From the front to the back.
+    pub entries: Vec<Entry>,
+    /// The person's setting: whether windows come back.
+    pub is_on: bool,
+}
+
+impl Default for Kept {
+    fn default() -> Self {
+        Kept { places: Places::default(), entries: Vec::new(), is_on: true }
+    }
+}
+
+/// What the last session left.
+pub struct Opened {
+    pub kept: Kept,
+    pub verdict: Verdict,
+    /// None: it cannot be written.
+    pub guard: Option<Guard>,
+}
+
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Written<'a> {
     version: u32,
+    is_on: bool,
+    entries: &'a [Entry],
     places: &'a [Known],
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Read2 {
+    #[serde(rename = "version")]
+    _version: u32,
+    is_on: bool,
+    entries: Vec<Entry>,
+    places: Vec<Known>,
 }
 
 #[derive(Deserialize)]
@@ -77,12 +125,23 @@ struct Version {
 /// What the compositor and the thread that writes have in common.
 #[derive(Default)]
 struct Slot {
-    /// The last state given that is not being written yet.
-    next: Option<Places>,
+    opened: Option<Opened>,
+    /// The last state given that is not being written yet, and the guard's.
+    next: Option<Kept>,
+    guard: Option<Guard>,
     is_writing: bool,
     has_failed: bool,
+    has_guard_failed: bool,
+    /// The record is not to be written over; the guard is all the same.
+    is_theirs: bool,
     /// Nothing more will be given.
     is_over: bool,
+}
+
+impl Slot {
+    fn is_behind(&self) -> bool {
+        self.next.is_some() || self.guard.is_some() || self.is_writing
+    }
 }
 
 #[derive(Default)]
@@ -130,9 +189,10 @@ pub fn folder(env: impl Fn(&str) -> Option<OsString>, is_in_session: bool) -> Op
     made.ok()
 }
 
-/// Our folder in `state`, made if it is missing: this person's alone, and no
-/// link, which would have us write somewhere else.
-fn own(state: &Path, person: u32) -> Result<PathBuf, String> {
+/// Our folder in `state` (or in the runtime folder, ending.rs), made if it is
+/// missing: this person's alone, and no link, which would have us write somewhere
+/// else.
+pub fn own(state: &Path, person: u32) -> Result<PathBuf, String> {
     let dir = state.join(OWN);
     let said = |e: io::Error| e.to_string();
     DirBuilder::new().recursive(true).mode(0o700).create(state).map_err(said)?;
@@ -153,24 +213,32 @@ fn own(state: &Path, person: u32) -> Result<PathBuf, String> {
     }
 }
 
-fn parse(text: &[u8]) -> Result<Places, String> {
-    let v: Version = serde_json::from_slice(text).map_err(|e| e.to_string())?;
-    if v.version != VERSION {
-        return Err(format!("it is of version {}, and this is {VERSION}", v.version));
+fn parse(text: &[u8]) -> Result<Kept, String> {
+    let said = |e: serde_json::Error| e.to_string();
+    match serde_json::from_slice::<Version>(text).map_err(said)?.version {
+        1 => {
+            let read: Read1 = serde_json::from_slice(text).map_err(said)?;
+            Ok(Kept { places: Places::from_disk(read.places), ..Kept::default() })
+        }
+        VERSION => {
+            let read: Read2 = serde_json::from_slice(text).map_err(said)?;
+            Ok(Kept { places: Places::from_disk(read.places), entries: read.entries, is_on: read.is_on })
+        }
+        v => Err(format!("it is of version {v}, and this is {VERSION}")),
     }
-    let read: Read1 = serde_json::from_slice(text).map_err(|e| e.to_string())?;
-    Ok(Places::from_disk(read.places))
 }
 
-enum Unread {
+#[derive(Debug)]
+pub enum Unread {
     /// Not read at all.
     Refused(String),
     NotUnderstood(String),
 }
 
-fn read(dir: &Path) -> Result<Option<Places>, Unread> {
+/// A file of ours, if it is there: no link, and `max` bytes at the most.
+pub fn read(dir: &Path, name: &str, max: u64) -> Result<Option<Vec<u8>>, Unread> {
     let refused = |e: io::Error| Unread::Refused(e.to_string());
-    let file = match OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(dir.join(NAME)) {
+    let file = match OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(dir.join(name)) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(refused(e)),
@@ -179,11 +247,16 @@ fn read(dir: &Path) -> Result<Option<Places>, Unread> {
         return Err(Unread::Refused("it is no file".into()));
     }
     let mut text = Vec::new();
-    file.take(MAX + 1).read_to_end(&mut text).map_err(refused)?;
-    if text.len() as u64 > MAX {
-        return Err(Unread::NotUnderstood(format!("it is longer than {MAX} bytes")));
+    file.take(max + 1).read_to_end(&mut text).map_err(refused)?;
+    if text.len() as u64 > max {
+        return Err(Unread::NotUnderstood(format!("it is longer than {max} bytes")));
     }
-    parse(&text).map(Some).map_err(Unread::NotUnderstood)
+    Ok(Some(text))
+}
+
+fn read_kept(dir: &Path) -> Result<Option<Kept>, Unread> {
+    let text = read(dir, NAME, MAX)?;
+    text.map(|t| parse(&t).map_err(Unread::NotUnderstood)).transpose()
 }
 
 /// Under the first name that is free, so that none kept aside before is lost.
@@ -196,17 +269,19 @@ fn put_aside(dir: &Path) -> io::Result<String> {
 }
 
 /// What is not on the disk, and what is there instead.
-struct Failed(io::Error, &'static str);
+#[derive(Debug)]
+pub struct Failed(pub io::Error, &'static str);
 
-fn write(dir: &Path, places: &Places) -> Result<(), Failed> {
-    replace(dir, places).map_err(|e| Failed(e, "the last ones written stay"))?;
+/// Whole, or not at all: aside, synced, under its name, and the folder synced.
+pub fn write(dir: &Path, name: &str, what: &impl Serialize) -> Result<(), Failed> {
+    replace(dir, name, what).map_err(|e| Failed(e, "the last ones written stay"))?;
     let synced = File::open(dir).and_then(|d| d.sync_all());
     synced.map_err(|e| Failed(e, "they are in the file, but the ones before may be there again after a power cut"))
 }
 
-fn replace(dir: &Path, places: &Places) -> io::Result<()> {
-    let text = serde_json::to_vec(&Written { version: VERSION, places: places.all() })?;
-    let new = dir.join(NEW);
+fn replace(dir: &Path, name: &str, what: &impl Serialize) -> io::Result<()> {
+    let text = serde_json::to_vec(what)?;
+    let new = dir.join(format!("{name}{NEW}"));
     // One left by an end in the middle of a write; never written through.
     match fs::remove_file(&new) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
@@ -215,60 +290,105 @@ fn replace(dir: &Path, places: &Places) -> io::Result<()> {
     let mut f = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?;
     f.write_all(&text)?;
     f.sync_all()?;
-    fs::rename(&new, dir.join(NAME))
+    fs::rename(&new, dir.join(name))
 }
 
-/// What the folder has, and who writes there from now on.
-pub fn open(dir: PathBuf) -> (Places, Option<Record>) {
-    let places = match read(&dir) {
-        Ok(places) => places.unwrap_or_default(),
+fn write_kept(dir: &Path, Kept { places, entries, is_on }: &Kept) -> Result<(), Failed> {
+    write(dir, NAME, &Written { version: VERSION, is_on: *is_on, entries, places: places.all() })
+}
+
+/// What the folder has, and whether it may be written over.
+fn open(dir: &Path) -> (Kept, bool) {
+    match read_kept(dir) {
+        Ok(kept) => (kept.unwrap_or_default(), true),
         Err(Unread::Refused(e)) => {
             tracing::warn!("windows' places: {NAME} cannot be read ({e}): it is left alone, and nothing is kept on the disk this time");
-            return (Places::default(), None);
+            (Kept::default(), false)
         }
-        Err(Unread::NotUnderstood(why)) => match put_aside(&dir) {
+        Err(Unread::NotUnderstood(why)) => match put_aside(dir) {
             Ok(name) => {
                 tracing::warn!("windows' places: {NAME} is not understood ({why}): it is put aside as {name}");
-                Places::default()
+                (Kept::default(), true)
             }
             Err(e) => {
                 tracing::warn!("windows' places: {NAME} is not understood ({why}), and cannot be put aside ({e}): nothing is kept on the disk this time");
-                return (Places::default(), None);
+                (Kept::default(), false)
             }
         },
-    };
+    }
+}
+
+/// Who reads the folder, and writes there from then on. `date`: in seconds since
+/// 1970. `tells` is called on its thread, once `Record::opened` has something and
+/// as each write is over.
+/// `slow`: for the check, a disk that takes that long to be read.
+pub fn start(dir: PathBuf, date: u64, slow: Option<Duration>, tells: impl Fn() + Send + 'static) -> Option<Record> {
     let shared = Arc::new(Shared::default());
     let its = shared.clone();
-    match thread::Builder::new().name("record".into()).spawn(move || writes(&dir, &its)) {
-        Ok(_) => (places, Some(Record(shared))),
+    let works = move || {
+        slow.into_iter().for_each(thread::sleep);
+        let (guard, verdict) = guard::start(&dir, date);
+        let (kept, is_ours) = open(&dir);
+        its.set(|s| {
+            s.opened = Some(Opened { kept, verdict, guard });
+            s.is_theirs = !is_ours;
+        });
+        tells();
+        writes(&dir, &its, &tells);
+    };
+    match thread::Builder::new().name("record".into()).spawn(works) {
+        Ok(_) => Some(Record(shared)),
         Err(e) => {
-            tracing::warn!("windows' places: no thread to write them ({e}): nothing is kept on the disk");
-            (places, None)
+            tracing::warn!("windows' places: no thread for them ({e}): nothing is kept on the disk");
+            None
         }
     }
 }
 
 /// Until nothing more is given, and all that was is written.
-fn writes(dir: &Path, shared: &Shared) {
+fn writes(dir: &Path, shared: &Shared, tells: &dyn Fn()) {
     loop {
-        let waits = |s: &mut Slot| s.next.is_none() && !s.is_over;
+        let waits = |s: &mut Slot| s.next.is_none() && s.guard.is_none() && !s.is_over;
         let mut slot = shared.changed.wait_while(shared.slot(), waits).unwrap_or_else(|e| e.into_inner());
-        let Some(places) = slot.next.take() else { return };
+        let (kept, guard) = (slot.next.take(), slot.guard.take());
+        if kept.is_none() && guard.is_none() {
+            return;
+        }
         slot.is_writing = true;
-        let had_failed = slot.has_failed;
+        let (had_failed, had_guard_failed) = (slot.has_failed, slot.has_guard_failed);
         drop(slot);
-        let failed = write(dir, &places).err();
-        if let Some(Failed(e, what_is_there)) = failed.as_ref().filter(|_| !had_failed) {
+        let failed = kept.as_ref().map(|k| write_kept(dir, k).err());
+        if let Some(Some(Failed(e, what_is_there))) = failed.as_ref().filter(|_| !had_failed) {
             tracing::warn!("windows' places: they cannot be written ({e}); {what_is_there}");
         }
-        shared.set(|s| (s.is_writing, s.has_failed) = (false, failed.is_some()));
+        let guard_failed = guard.as_ref().map(|g| g.write(dir).err());
+        if let Some(Some(Failed(e, _))) = guard_failed.as_ref().filter(|_| !had_guard_failed) {
+            tracing::warn!("the guard against a restore that fails cannot be written ({e})");
+        }
+        shared.set(|s| {
+            s.is_writing = false;
+            s.has_failed = failed.map_or(s.has_failed, |f| f.is_some());
+            s.has_guard_failed = guard_failed.map_or(s.has_guard_failed, |f| f.is_some());
+        });
+        tells();
     }
 }
 
 impl Record {
+    /// What the last session left, once: None if it is not read by then.
+    pub fn opened(&self, within: Duration) -> Option<Opened> {
+        let waited = self.0.changed.wait_timeout_while(self.0.slot(), within, |s| s.opened.is_none());
+        waited.unwrap_or_else(|e| e.into_inner()).0.opened.take()
+    }
+
     /// In the place of a state given before that waits still.
-    pub fn write(&self, places: Places) {
-        self.0.set(|s| s.next = Some(places));
+    pub fn write(&self, kept: Kept) {
+        self.0.set(|s| s.next = Some(kept).filter(|_| !s.is_theirs));
+    }
+
+    /// After a state that waits.
+    pub fn write_guard(&self, guard: Guard) {
+        self.0.set(|s| s.guard = Some(guard));
     }
 
     /// Whether the last write failed: what was given is to be given again.
@@ -276,11 +396,21 @@ impl Record {
         self.0.slot().has_failed
     }
 
+    /// Whether the guard that was given last is written, or could not be.
+    pub fn is_guarded(&self) -> bool {
+        let slot = self.0.slot();
+        slot.guard.is_none() && !slot.is_writing
+    }
+
+    /// Whether something given is not on the disk yet.
+    pub fn is_behind(&self) -> bool {
+        self.0.slot().is_behind()
+    }
+
     /// Waits until all that was given is on the disk, `LAST` at most.
     pub fn end(self) {
         self.0.set(|s| s.is_over = true);
-        let waits = |s: &mut Slot| s.next.is_some() || s.is_writing;
-        let waited = self.0.changed.wait_timeout_while(self.0.slot(), LAST, waits).unwrap_or_else(|e| e.into_inner());
+        let waited = self.0.changed.wait_timeout_while(self.0.slot(), LAST, |s| s.is_behind()).unwrap_or_else(|e| e.into_inner());
         if waited.1.timed_out() {
             tracing::warn!("windows' places: the last ones are not on the disk after {} ms", LAST.as_millis());
         }
@@ -294,15 +424,22 @@ impl Drop for Record {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
-    use crate::places::{Known, Owner, Place, Screen, longest};
+    use crate::{
+        entries::{self, Name},
+        places::{self, Owner, Place, Screen},
+    };
+
+    const DATE: u64 = 1_800_000_000;
+    /// What a disk that answers has done by then.
+    const SOON: Duration = Duration::from_secs(20);
 
     /// A folder of the test's own, gone at its end.
-    struct Folder(PathBuf);
+    pub struct Folder(pub PathBuf);
 
     impl Folder {
-        fn new(name: &str) -> Self {
+        pub fn new(name: &str) -> Self {
             let dir = std::env::temp_dir().join(format!("rouge-record-{}-{name}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir(&dir).unwrap();
@@ -322,63 +459,96 @@ mod tests {
         }
     }
 
-    fn places(names: &[&str]) -> Places {
-        let place = Place { rect: Some([1, 2, 3, 4]), room: [0, 0, 100, 100], is_maximized: true, is_fullscreen: false, screen: Screen::default() };
-        let known = |(n, name): (usize, &&str)| Known { app: Owner(Some("a".into())), session: "s".into(), name: (*name).into(), used: n as u64 + 1, place: place.clone() };
-        Places::from_disk(names.iter().enumerate().map(known).collect())
+    fn place() -> Place {
+        Place { rect: Some([1, 2, 3, 4]), room: [0, 0, 100, 100], is_maximized: true, is_fullscreen: false, screen: Screen::default() }
+    }
+
+    fn known(n: usize, name: &str) -> Known {
+        Known { app: Owner(Some("a".into())), session: "s".into(), name: name.into(), used: n as u64 + 1, place: place() }
+    }
+
+    /// Windows that are open, each with its place.
+    fn kept(names: &[&str]) -> Kept {
+        let entry = |name: &&str| Entry {
+            app: "a".into(),
+            name: Some(Name { session: "s".into(), name: (*name).into() }),
+            place: place(),
+            had_keyboard: true,
+            aside: Some(DATE),
+        };
+        let places = Places::from_disk(names.iter().enumerate().map(|(n, name)| known(n, name)).collect());
+        Kept { places, entries: names.iter().map(entry).collect(), is_on: false }
     }
 
     /// Waits until what was given is written, or could not be.
     fn settle(r: &Record) {
-        drop(r.0.changed.wait_while(r.0.slot(), |s| s.next.is_some() || s.is_writing).unwrap());
+        drop(r.0.changed.wait_while(r.0.slot(), |s| s.is_behind()).unwrap());
     }
 
-    fn there(dir: &Folder) -> Option<Places> {
-        read(&dir.0).unwrap_or_else(|_| panic!("it cannot be read"))
+    fn there(dir: &Folder) -> Option<Kept> {
+        read_kept(&dir.0).unwrap_or_else(|_| panic!("it cannot be read"))
+    }
+
+    fn starts(dir: &Folder) -> (Opened, Record) {
+        let record = start(dir.0.clone(), DATE, None, || ()).unwrap();
+        (record.opened(SOON).unwrap(), record)
     }
 
     #[test]
     fn what_is_written_is_read_again() {
         use std::os::unix::fs::PermissionsExt;
         let dir = Folder::new("again");
-        let (none, record) = open(dir.0.clone());
-        assert!(none.all().is_empty());
+        let (first, record) = starts(&dir);
+        assert!(first.kept == Kept::default() && first.guard.is_some() && record.opened(SOON / 1000).is_none());
         // Left by an end in the middle of a write.
-        fs::write(dir.0.join(NEW), "half").unwrap();
-        let record = record.unwrap();
+        fs::write(dir.0.join(format!("{NAME}{NEW}")), "half").unwrap();
+        let names = ["one", "two \"\\ \u{1f5d4}", "three"];
         for n in 1..=3 {
-            record.write(places(&["one", "two \"\\ \u{1f5d4}", "three"][..n]));
+            record.write(kept(&names[..n]));
         }
         record.end();
-        assert_eq!(dir.names(), [NAME]);
+        assert_eq!(dir.names(), ["guard.json", NAME]);
         assert_eq!(fs::metadata(dir.0.join(NAME)).unwrap().permissions().mode() & 0o777, 0o600);
-        assert_eq!(open(dir.0.clone()).0, places(&["one", "two \"\\ \u{1f5d4}", "three"]));
+        assert_eq!(starts(&dir).0.kept, kept(&names));
+    }
+
+    #[test]
+    fn a_file_of_the_version_before_gives_its_places() {
+        let dir = Folder::new("before");
+        let places = kept(&["one", "two"]).places;
+        let text = serde_json::json!({ "version": 1, "places": places.all() });
+        fs::write(dir.0.join(NAME), text.to_string()).unwrap();
+        assert_eq!(there(&dir), Some(Kept { places, ..Kept::default() }));
     }
 
     #[test]
     fn the_longest_there_can_be_is_written_and_read_again() {
         let dir = Folder::new("longest");
-        let (places, record) = (longest(), open(dir.0.clone()).1.unwrap());
-        record.write(places.clone());
-        record.end();
+        let (_, record) = starts(&dir);
+        let all = Kept { places: places::longest(), entries: entries::longest(), is_on: true };
+        record.write(all.clone());
+        settle(&record);
         let length = fs::metadata(dir.0.join(NAME)).unwrap().len();
         assert!(length <= MAX && length > MAX / 4, "{length}");
-        let mut again = there(&dir).unwrap().all().to_vec();
-        for (k, first) in again.iter_mut().zip(places.all()) {
+        let again = there(&dir).unwrap();
+        assert_eq!(again.entries, all.entries);
+        let mut again = again.places.all().to_vec();
+        for (k, first) in again.iter_mut().zip(all.places.all()) {
             k.used = first.used;
         }
-        assert_eq!(again, places.all());
+        assert_eq!(again, all.places.all());
     }
 
     #[test]
     fn what_is_not_understood_is_put_aside_and_never_written_over() {
-        let whole = String::from_utf8(serde_json::to_vec(&Written { version: VERSION, places: places(&["one"]).all() }).unwrap()).unwrap();
+        let Kept { places, entries, is_on } = kept(&["one"]);
+        let whole = serde_json::to_string(&Written { version: VERSION, is_on, entries: &entries, places: places.all() }).unwrap();
         let texts = [
             String::new(),
             "[]".into(),
             whole[..whole.len() - 1].into(),
-            whole.replace("\"version\":1", "\"version\":2"),
-            whole.replace("\"name\"", "\"more\":1,\"name\""),
+            whole.replace("\"version\":2", "\"version\":3"),
+            whole.replace("\"isOn\"", "\"more\":1,\"isOn\""),
             whole.replace("\"used\":1", "\"used\":-1"),
             format!("{whole}{}", " ".repeat(MAX as usize)),
             "one more".into(),
@@ -386,18 +556,20 @@ mod tests {
         // One after the other in one folder: each stays as it was.
         let dir = Folder::new("aside");
         assert_eq!(texts.len(), ASIDES);
-        let kept = |n: usize| dir.0.join(if n == 0 { ASIDE.into() } else { format!("{ASIDE}-{}", n + 1) });
+        assert!(texts.iter().all(|t| *t != whole));
+        let aside = |n: usize| dir.0.join(if n == 0 { ASIDE.into() } else { format!("{ASIDE}-{}", n + 1) });
         for (n, text) in texts.iter().enumerate() {
             fs::write(dir.0.join(NAME), text).unwrap();
-            let (read, record) = open(dir.0.clone());
-            assert!(read.all().is_empty() && !dir.0.join(NAME).exists(), "{n}");
-            assert!(texts[..=n].iter().enumerate().all(|(n, text)| fs::read_to_string(kept(n)).unwrap() == *text), "{n}");
-            record.unwrap().end();
+            let (read, is_ours) = open(&dir.0);
+            assert!(read == Kept::default() && is_ours && !dir.0.join(NAME).exists(), "{n}");
+            assert!(texts[..=n].iter().enumerate().all(|(n, text)| fs::read_to_string(aside(n)).unwrap() == *text), "{n}");
         }
         // With no name left for it, it stays where it is, and nothing is written there.
         fs::write(dir.0.join(NAME), "too many").unwrap();
-        assert!(open(dir.0.clone()).1.is_none());
-        assert_eq!((fs::read_to_string(dir.0.join(NAME)).unwrap().as_str(), dir.names().len()), ("too many", ASIDES + 1));
+        let (_, record) = starts(&dir);
+        record.write(kept(&["one"]));
+        record.end();
+        assert_eq!((fs::read_to_string(dir.0.join(NAME)).unwrap().as_str(), dir.names().len()), ("too many", ASIDES + 2));
     }
 
     #[test]
@@ -406,31 +578,30 @@ mod tests {
         let elsewhere = dir.0.join("elsewhere");
         fs::write(&elsewhere, "not ours").unwrap();
         std::os::unix::fs::symlink(&elsewhere, dir.0.join(NAME)).unwrap();
-        let (read, record) = open(dir.0.clone());
-        assert!(read.all().is_empty() && record.is_none());
+        assert_eq!(open(&dir.0), (Kept::default(), false));
         assert_eq!(dir.names(), ["elsewhere", NAME]);
         fs::remove_file(dir.0.join(NAME)).unwrap();
         fs::create_dir(dir.0.join(NAME)).unwrap();
-        assert!(open(dir.0.clone()).1.is_none());
+        assert_eq!(open(&dir.0), (Kept::default(), false));
         assert_eq!(dir.names(), ["elsewhere", NAME]);
     }
 
     #[test]
     fn a_write_that_fails_leaves_the_last_one_and_stays_due() {
         let dir = Folder::new("fails");
-        let record = open(dir.0.clone()).1.unwrap();
-        record.write(places(&["one"]));
+        let (_, record) = starts(&dir);
+        record.write(kept(&["one"]));
         settle(&record);
         assert!(!record.has_failed());
         // A folder where the new file goes: it can be neither removed nor made.
-        fs::create_dir(dir.0.join(NEW)).unwrap();
-        record.write(places(&["two"]));
+        fs::create_dir(dir.0.join(format!("{NAME}{NEW}"))).unwrap();
+        record.write(kept(&["two"]));
         settle(&record);
-        assert!(record.has_failed() && there(&dir) == Some(places(&["one"])));
-        fs::remove_dir(dir.0.join(NEW)).unwrap();
-        record.write(places(&["three"]));
+        assert!(record.has_failed() && there(&dir) == Some(kept(&["one"])));
+        fs::remove_dir(dir.0.join(format!("{NAME}{NEW}"))).unwrap();
+        record.write(kept(&["three"]));
         settle(&record);
-        assert!(!record.has_failed() && there(&dir) == Some(places(&["three"])));
+        assert!(!record.has_failed() && there(&dir) == Some(kept(&["three"])));
     }
 
     #[test]
@@ -439,29 +610,29 @@ mod tests {
         // (No thread yet: a disk that has not answered.)
         let record = Record(Arc::new(Shared::default()));
         for name in ["one", "two", "three"] {
-            record.write(places(&[name]));
+            record.write(kept(&[name]));
         }
-        assert_eq!(record.0.slot().next, Some(places(&["three"])));
+        assert_eq!(record.0.slot().next, Some(kept(&["three"])));
         record.0.set(|s| s.is_over = true);
-        writes(&dir.0, &record.0);
-        assert_eq!(there(&dir), Some(places(&["three"])));
+        writes(&dir.0, &record.0, &|| ());
+        assert_eq!(there(&dir), Some(kept(&["three"])));
     }
 
     #[test]
     fn the_log_says_what_is_there_after_a_write_that_failed() {
         use std::os::unix::fs::PermissionsExt;
         let dir = Folder::new("words");
-        let words = |dir: &Folder, names: &[&str]| write(&dir.0, &places(names)).err().map(|f| f.1.contains("they are in the file"));
+        let words = |dir: &Folder, names: &[&str]| write_kept(&dir.0, &kept(names)).err().map(|f| f.1.contains("they are in the file"));
         assert_eq!(words(&dir, &["one"]), None);
-        fs::create_dir(dir.0.join(NEW)).unwrap();
+        fs::create_dir(dir.0.join(format!("{NAME}{NEW}"))).unwrap();
         assert_eq!(words(&dir, &["two"]), Some(false));
-        assert_eq!(there(&dir), Some(places(&["one"])));
-        fs::remove_dir(dir.0.join(NEW)).unwrap();
+        assert_eq!(there(&dir), Some(kept(&["one"])));
+        fs::remove_dir(dir.0.join(format!("{NAME}{NEW}"))).unwrap();
         // It can be written to, and not opened to be synced (but by root).
         fs::set_permissions(&dir.0, fs::Permissions::from_mode(0o300)).unwrap();
         let (is_refused, said) = (File::open(&dir.0).is_err(), words(&dir, &["three"]));
         fs::set_permissions(&dir.0, fs::Permissions::from_mode(0o700)).unwrap();
-        assert_eq!((said, there(&dir)), (is_refused.then_some(true), Some(places(&["three"]))));
+        assert_eq!((said, there(&dir)), (is_refused.then_some(true), Some(kept(&["three"]))));
     }
 
     #[test]

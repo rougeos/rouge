@@ -352,6 +352,16 @@ impl Comp {
         Seen { of, rows, waiting: last, focus }
     }
 
+    /// Who a connection is.
+    pub fn which_of(&self, client: &ClientId) -> Option<Which> {
+        self.seen().of.remove(client)
+    }
+
+    /// Whether a program of the app is connected.
+    pub fn is_app_there(&self, id: &str) -> bool {
+        self.seen().has(id)
+    }
+
     /// The windows that never showed, and since when they are there.
     fn never_shown(&self) -> impl Iterator<Item = (&WlSurface, Duration)> {
         let since = |w: &Window| w.user_data().get::<RefCell<WinData>>()?.borrow().waiting;
