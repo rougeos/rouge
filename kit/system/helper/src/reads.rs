@@ -192,6 +192,8 @@ mod tests {
         assert_eq!(names(&mut reads, t + 500 * MS), ["a"], "once, however often it was wanted");
         reads.ended("a");
         assert_eq!((reads.begin(t + 900 * MS).len(), reads.next()), (0, None));
+        // Its rule taken, nothing is kept of it.
+        assert!(reads.forget("a"));
         assert!(reads.begin(t + 60_000 * MS).is_empty() && reads.places.is_empty(), "nothing is kept of it");
     }
 
