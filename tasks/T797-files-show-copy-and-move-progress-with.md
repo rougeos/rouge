@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T11:34Z
+updated: 2026-12-24T11:43Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t1416-files-copy-attention: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
@@ -107,3 +107,4 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-24T11:08Z Reviewed T1410 at 9277538c4 and registered a fourth example alongside the three existing entries. The two live sample rates add to 164.5 MB/s. The two finished moves remain visible without a retry action.
 - 2026-12-24T11:34Z preview: canvas kit/t1416-files-copy-attention: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
 - 2026-12-24T11:34Z T1416 at 43c5f2343 keeps all four entries. I reviewed the transfer warnings and speed totals in both appearances. The branch’s matching native module took 238 seconds to prepare. The progress control from T804 remains local to this preview.
+- 2026-12-24T11:43Z T1420 reproduced a missing result in the proposed interaction. Collapse the group, close the browser and finish the last active copy. The queue still holds the three warnings. T1421 will keep them visible and separate dismissal from minimizing.

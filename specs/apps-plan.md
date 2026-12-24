@@ -17,6 +17,7 @@ Start with the parts that other apps need to work. A risk of losing a document t
    - T1413 traces the current Preview package after the last window closes. Open one picture at a time and check the second launch.
    - T1417 prepares a read-only Preview package for an image trial without generating its entry point or choosing how concurrent documents open.
    - T1419 checks that package with the real image decoders in a disposable arm64 guest.
+   - T1422 targets the extension built with the image and compares the result with the earlier example package.
 5. **Build the next shared facilities.** Try independent Settings rows (T398, Q208) and settle the [shared data design](19-adapters.md) before a second app needs the same library or account. Keep the [app list](17-first-party-apps.md) as the source of platform commitments.
 
 ## Starting points from T387
@@ -40,6 +41,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1410 shows a completed move whose destination has changed or could not be confirmed. Preserve the speed of the other transfers.
   - T1416 shows a completed copy alongside those moves and keeps the active transfer rates visible in every view.
   - T1420 follows those warnings through the queue when the last browser closes or a transfer moves to its own window.
+  - T1421 keeps a completed warning visible after the last browser closes. Closing the result leaves transfers in other windows alone.
 - **Preview (T103).** The first image window is on main. Check motion and gestures in the approved layout (T643, T1120) and settle opening size (T685). Verify the installed viewer grant (T844), runtime (T1017) and PDF delivery (T701).
 
 ## Shared checks
