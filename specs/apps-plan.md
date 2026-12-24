@@ -7,6 +7,7 @@ Start with the parts that other apps need to work. A risk of losing a document t
 1. **Make Open and Save work across apps.** Files already browses Home. Connect its chooser (T659) to the system route (T935) after design review. Check links (T943), confirmation while a window is appearing (T948) and Quick Look for the selection (T650). Test with a second installed app. T929 asks how to handle a file changed before access arrives. T1082 covers documents at risk when an app saves to a temporary Home through its own dialog.
    - T1412 checks an open dialog after another window moves its folder. Keep the draft and confirm only the folder the person chose.
    - T1414 follows a newly created folder in Save only while it is still the one the person made.
+   - T1431 checks document Open in a window where the current folder has moved and the new listing has yet to arrive.
    - In T1423 the installed browser on x86_64 refused a mixed request without changing folders. The first frame took 201 ms at the median. It still showed a pending state.
 2. **Prove the app lifecycle on the image.** Prioritize installation and management across Store, Settings and Files (T118). The installed read-only check (T1330) and the Store controller’s Install, Update and Remove trial (T1349, OS T1335) passed on both architectures. Compare what starts, what remains on disk and what each app reports. Keep the five apps below moving together while designs are under review.
    - T1415 covered a fresh arm64 guest. The accounts job covered x86_64. Check the Store window separately.
