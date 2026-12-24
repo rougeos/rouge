@@ -15,7 +15,7 @@ use smithay::{
     backend::{
         allocator::Fourcc,
         renderer::{
-            Bind, ContextId, ExportMem, ImportAll, ImportMem, Offscreen, Renderer, Texture, TextureFilter,
+            Bind, ContextId, ExportMem, Frame, FrameContext, ImportAll, ImportMem, Offscreen, Renderer, Texture, TextureFilter,
             damage::OutputDamageTracker,
             utils::{CommitCounter, DamageBag, DamageSet, DamageSnapshot, OpaqueRegions, RendererSurfaceStateUserData},
             gles::{GlesRenderer, GlesTexture},
@@ -31,7 +31,7 @@ use smithay::{
         },
     },
     desktop::{
-        LayerSurface, PopupManager, Space, Window, layer_map_for_output,
+        LayerSurface, PopupKind, PopupManager, Space, Window, layer_map_for_output,
         utils::{
             OutputPresentationFeedback, surface_presentation_feedback_flags_from_states,
             surface_primary_scanout_output, update_surface_primary_scanout_output, with_surfaces_surface_tree,
@@ -49,6 +49,7 @@ use smithay::{
 use smithay::reexports::pixman;
 
 use crate::blur::MaterialDraw;
+use crate::damage::{App, Counted};
 use crate::state::Comp;
 
 /// How often a surface shown nowhere gets its frame callbacks.
@@ -66,9 +67,9 @@ smithay::backend::renderer::element::render_elements! {
     /// The cursor's arrow, the painter's pieces, frames' shadows and corners.
     Memory=MemoryRenderBufferRenderElement<R>,
     /// Clients' surfaces: windows, layers, popups, a cursor surface.
-    Surface=WaylandSurfaceRenderElement<R>,
+    Surface=Counted<WaylandSurfaceRenderElement<R>>,
     /// A framed window's surfaces, cut to its body (frames.rs).
-    Crop=CropRenderElement<WaylandSurfaceRenderElement<R>>,
+    Crop=Counted<CropRenderElement<WaylandSurfaceRenderElement<R>>>,
     /// A fullscreen window's black backdrop (mode.rs).
     Solid=SolidColorRenderElement,
     /// A framed window's parts, on the pixels its one rule gives them
@@ -78,7 +79,7 @@ smithay::backend::renderer::element::render_elements! {
     SnappedSolid=Snapped<SolidColorRenderElement>,
     /// A framed window's surfaces cut to its rounded rectangle on OpenGL
     /// ES (frames.rs, `Round`; T377).
-    Rounded=Rounded<CropRenderElement<WaylandSurfaceRenderElement<R>>>,
+    Rounded=Counted<Rounded<CropRenderElement<WaylandSurfaceRenderElement<R>>>>,
     /// A rounded window's dark layer, cut the same.
     RoundedLayer=Rounded<Snapped<MemoryRenderBufferRenderElement<R>>>,
     /// A picture over the whole of a pass: the shrink way's, composed at the
@@ -88,6 +89,8 @@ smithay::backend::renderer::element::render_elements! {
     Material=crate::blur::MaterialElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
     /// What a surface asked its material to be filled with, tinted (fill.rs).
     Fill=crate::fill::FillElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
+    /// A popup that has gone, as its picture (leaving.rs).
+    Leaving=crate::leaving::LeavingElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
 }
 
 /// The scene's elements for a renderer.
@@ -133,6 +136,10 @@ pub struct SceneInput<'a> {
     /// The window with the keyboard's focus (its popups' included): its
     /// materials take part before others' (schedule.rs, `taking_part`).
     pub focused: Option<Window>,
+    /// The popups that have gone and are still seen (leaving.rs).
+    pub gone: &'a [crate::leaving::Gone],
+    /// The front window is fullscreen, or a dialog over one (mode.rs).
+    pub front_full: bool,
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
@@ -141,6 +148,7 @@ pub struct SceneInput<'a> {
 macro_rules! scene_input {
     ($c:expr, $pointer:expr) => {{
         $c.painter_frame();
+        $c.redrawn.clear();
         $crate::render::SceneInput {
             space: &$c.space,
             output: &$c.output,
@@ -165,6 +173,8 @@ macro_rules! scene_input {
             tint: $c.tint,
             grabbed: $c.grab_window.as_ref(),
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
+            gone: &$c.leaving.gone,
+            front_full: $c.mode_front_fullscreen(),
         }
     }};
 }
@@ -276,6 +286,7 @@ where
 /// refused it.
 fn filters<R: Renderer>(r: &mut R, sharp: bool) -> bool {
     let up = if sharp { TextureFilter::Nearest } else { TextureFilter::Linear };
+    SHARP.set(sharp);
     match r.upscale_filter(up).and_then(|_| r.downscale_filter(TextureFilter::Linear)) {
         Ok(()) => true,
         Err(e) => {
@@ -859,8 +870,23 @@ impl<R: RoundDraw, E: RenderElement<R>> RenderElement<R> for Rounded<E> {
     }
 }
 
-/// How a renderer draws an element cut to a rounded rectangle.
+/// How a renderer draws a client's element: cut to a rounded rectangle, and
+/// out to its outermost pixels when it is enlarged.
 pub trait RoundDraw: Renderer + Sized {
+    /// `e` drawn as it is, each of its outermost pixels wholly the
+    /// picture's own (T904).
+    fn draw_to_ends<E: RenderElement<Self>>(
+        e: &E,
+        frame: &mut Self::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoords>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        cache: Option<&smithay::utils::user_data::UserDataMap>,
+    ) -> Result<(), Self::Error> {
+        e.draw(frame, src, dst, damage, opaque_regions, cache)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
@@ -875,10 +901,210 @@ pub trait RoundDraw: Renderer + Sized {
     ) -> Result<(), Self::Error>;
 }
 
-/// Pixman cannot clip a surface by a shape: its windows are rounded by the
-/// mask path (frames.rs), and never given a `Rounded` element; one is drawn
-/// as it is.
+/// Rectangles in the output's pixels.
+type Rects = Vec<Rectangle<i32, Physical>>;
+
+/// An element's damage split by the squares at the round corners (all
+/// relative to the element): what is drawn cut, and what is drawn as it is.
+/// Not where a surface in front of it is opaque (`hidden`): that one is
+/// seen, and cut, alone.
+fn split_damage(damage: &[Rectangle<i32, Physical>], squares: &[Rectangle<i32, Physical>], hidden: Rects) -> (Rects, Rects) {
+    let inside: Rects = damage.iter().flat_map(|d| squares.iter().filter_map(move |s| d.intersection(*s))).filter(|r| !r.is_empty()).collect();
+    let inside = if hidden.is_empty() { inside } else { Rectangle::subtract_rects_many(inside, hidden) };
+    let outside = Rectangle::subtract_rects_many(damage.iter().copied(), squares.iter().copied());
+    (inside, outside)
+}
+
+/// What of an element of `size` drawn from `from` pixels of its buffer is
+/// further in than its ends: where a pixel, smoothed, is read half a buffer's
+/// pixel or more inside the picture on every side. All of it when it is not
+/// enlarged.
+fn inside_ends(from: Size<i32, BufferCoords>, size: Size<i32, Physical>) -> Rectangle<i32, Physical> {
+    // How many of the output's pixels are read nearer than that to one end.
+    let end = |from: i32, to: i32| if from <= 0 || to <= from { 0 } else { (f64::from(to) / f64::from(from) / 2.0) as i32 + 1 };
+    let (x, y) = (end(from.w, size.w), end(from.h, size.h));
+    let left = |to: i32, n: i32| to.saturating_sub(n.saturating_mul(2)).max(0);
+    Rectangle::new((x, y).into(), (left(size.w, x), left(size.h, y)).into())
+}
+
+/// How many corners' coverages are kept (`corner_mask`): one a radius in
+/// pixels, and a few more while a window smaller than its corners need is
+/// resized.
+const CORNER_MASKS_MAX: usize = 8;
+
+/// What a corner's coverage depends on: the radius, half the shorter side
+/// where the curve reaches it (0 where it does not), and the square's side.
+type CornerKey = (u64, u64, i32);
+
+thread_local! {
+    /// Whether the pass enlarges by repeating pixels (`filters`): a frame
+    /// does not say which filter its renderer has.
+    static SHARP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+
+    /// The coverages last computed, the oldest first.
+    static CORNER_MASKS: std::cell::RefCell<Vec<(CornerKey, std::rc::Rc<[u8]>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The coverage (0 to 255) of a rounded rectangle's top-left corner square,
+/// `side` pixels, by rows: the curve everything else is cut with
+/// (corners.rs, `coverage`). The other corners are its mirror images. Kept,
+/// since the curve costs more than all the rest of the cut.
+fn corner_mask(clip: &RoundClip, side: i32) -> std::rc::Rc<[u8]> {
+    let m = clip.rect.size.w.min(clip.rect.size.h) as f64 / 2.0;
+    let key: CornerKey = (clip.radius.to_bits(), if 1.25 * clip.radius > m { m.to_bits() } else { 0 }, side);
+    CORNER_MASKS.with_borrow_mut(|kept| {
+        if let Some((_, mask)) = kept.iter().find(|(k, _)| *k == key) {
+            return mask.clone();
+        }
+        let whole = RoundClip { rect: Rectangle::from_size(clip.rect.size), corners: [true; 4], ..*clip };
+        let mask: std::rc::Rc<[u8]> = (0..side)
+            .flat_map(|y| (0..side).map(move |x| (x, y)))
+            .map(|(x, y)| (crate::corners::coverage(&whole, x as f64 + 0.5, y as f64 + 0.5) * 255.0).round() as u8)
+            .collect();
+        if kept.len() >= CORNER_MASKS_MAX {
+            kept.remove(0);
+        }
+        kept.push((key, mask.clone()));
+        mask
+    })
+}
+
+/// Cut pixels at a corner (premultiplied RGBA8 rows of `area`, inside the
+/// corner's square `side` pixels a side, from the square's own corner) as
+/// the program does: the dark layer over them, then the coverage. `right`,
+/// `bottom`: which corner it is.
+fn cut_corner(px: &mut [u8], area: Rectangle<i32, Physical>, side: i32, mask: &[u8], dim: f32, right: bool, bottom: bool) {
+    let (n, w) = (side.max(0) as usize, area.size.w.max(0) as usize);
+    let (x0, y0) = (area.loc.x.max(0) as usize, area.loc.y.max(0) as usize);
+    if n == 0 || w == 0 || x0 + w > n {
+        return;
+    }
+    let dim = (dim.clamp(0.0, 1.0) * 255.0).round() as u32;
+    let mul = |v: u32, by: u32| (v * by + 127) / 255;
+    for (y, row) in px.chunks_exact_mut(w * 4).enumerate().map(|(y, row)| (y0 + y, row)).take_while(|(y, _)| *y < n) {
+        let my = if bottom { n - 1 - y } else { y };
+        let Some(line) = mask.get(my * n..(my + 1) * n) else { return };
+        for (x, p) in row.as_chunks_mut::<4>().0.iter_mut().enumerate().map(|(x, p)| (x0 + x, p)) {
+            let on = line[if right { n - 1 - x } else { x }] as u32;
+            // Most of the square is wholly inside the curve.
+            if on == 255 && dim == 0 {
+                continue;
+            }
+            for (c, v) in p.iter_mut().enumerate() {
+                let dimmed = mul(*v as u32, 255 - dim) + if c == 3 { dim } else { 0 };
+                *v = mul(dimmed.min(255), on) as u8;
+            }
+        }
+    }
+}
+
+/// `e`, which the pass draws at `dst`, as it is in `area` (output pixels of
+/// the pass, inside the corner's `square`), cut: drawn into a picture of the
+/// area's size at the output's own pixels, by the same renderer, and
+/// multiplied by the coverage.
+fn corner_picture<E, R, T>(
+    e: &E,
+    r: &mut R,
+    src: Rectangle<f64, BufferCoords>,
+    dst: Rectangle<i32, Physical>,
+    (square, area): (Rectangle<i32, Physical>, Rectangle<i32, Physical>),
+    clip: &RoundClip,
+    cache: Option<&smithay::utils::user_data::UserDataMap>,
+) -> Result<R::TextureId, String>
+where
+    R: Renderer + Offscreen<T> + Bind<T> + ExportMem + ImportMem,
+    E: RenderElement<R>,
+{
+    let size = area.size;
+    let buffer: Size<i32, BufferCoords> = (size.w, size.h).into();
+    let mut img: T = r.create_buffer(Fourcc::Abgr8888, buffer).map_err(|e| format!("buffer: {e:?}"))?;
+    let mut px = {
+        let mut target = r.bind(&mut img).map_err(|e| format!("bind: {e:?}"))?;
+        let mut frame = r.render(&mut target, size, Transform::Normal).map_err(|e| format!("render: {e:?}"))?;
+        frame.clear(smithay::backend::renderer::Color32F::TRANSPARENT, &[Rectangle::from_size(size)]).map_err(|e| format!("clear: {e:?}"))?;
+        let to = Rectangle::new((dst.loc.x.saturating_sub(area.loc.x), dst.loc.y.saturating_sub(area.loc.y)).into(), dst.size);
+        let part: Vec<Rectangle<i32, Physical>> = relative([area], dst.loc).iter().filter_map(|s| s.intersection(Rectangle::from_size(dst.size))).collect();
+        e.draw(&mut frame, src, to, &part, &[], cache).map_err(|e| format!("draw: {e:?}"))?;
+        let _ = frame.finish().map_err(|e| format!("finish: {e:?}"))?;
+        read_back(r, &target, size)?
+    };
+    let (right, bottom) = (square.loc.x != clip.rect.loc.x, square.loc.y != clip.rect.loc.y);
+    let from = Rectangle::new((area.loc.x.saturating_sub(square.loc.x), area.loc.y.saturating_sub(square.loc.y)).into(), size);
+    cut_corner(&mut px, from, square.size.w, &corner_mask(clip, square.size.w), clip.dim, right, bottom);
+    r.import_memory(&px, Fourcc::Abgr8888, buffer, false).map_err(|e| format!("import: {e:?}"))
+}
+
+/// The damage inside the round corners (`inside`, relative to the element
+/// at `dst`), a square at a time: from its picture cut by the same curve
+/// (`picture`: `corner_picture` with the frame's renderer), put in place
+/// pixel for pixel (T563). Any buffer and any scale, and nothing is
+/// resampled that the element's own draw does not. The picture is no larger
+/// than what is damaged there, so that a client's many small surfaces over
+/// a corner cost what they cover; it is not kept. A corner that cannot be
+/// made is drawn uncut (`uncut`), said once in the log.
+fn draw_corners<F: Frame>(
+    frame: &mut F,
+    squares: Vec<Rectangle<i32, Physical>>,
+    dst: Rectangle<i32, Physical>,
+    inside: &[Rectangle<i32, Physical>],
+    mut picture: impl FnMut(&mut F, (Rectangle<i32, Physical>, Rectangle<i32, Physical>)) -> Result<F::TextureId, String>,
+    mut uncut: impl FnMut(&mut F, &[Rectangle<i32, Physical>]) -> Result<(), F::Error>,
+) -> Result<(), F::Error> {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    for square in squares {
+        // The square's place from the element's, and the damage in it.
+        let at: Point<i32, Physical> = (square.loc.x.saturating_sub(dst.loc.x), square.loc.y.saturating_sub(dst.loc.y)).into();
+        let own = Rectangle::new(at, square.size);
+        let part: Vec<Rectangle<i32, Physical>> = inside.iter().filter_map(|d| d.intersection(own)).filter(|d| !d.is_empty()).collect();
+        // All of the damage there, from the element's place, and on the output.
+        let Some(all) = part.iter().copied().reduce(|a, b| a.merge(b)) else { continue };
+        let area = Rectangle::new((all.loc.x.saturating_add(dst.loc.x), all.loc.y.saturating_add(dst.loc.y)).into(), all.size);
+        match picture(frame, (square, area)) {
+            Ok(tex) => {
+                let whole = Rectangle::from_size((all.size.w as f64, all.size.h as f64).into());
+                frame.render_texture_from_to(&tex, whole, area, &relative(part, all.loc), &[], Transform::Normal, 1.0)?;
+            }
+            Err(why) => {
+                SAID.call_once(|| tracing::warn!("a window's corner could not be cut ({why}): drawn square"));
+                uncut(frame, &part)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// pixman has no program to cut with, and Smithay's frame takes no mask but
+/// an opacity: each corner is cut on its own small picture (`draw_corners`).
 impl RoundDraw for PixmanRenderer {
+    /// Smithay's pixman reads clear outside a buffer, so the outermost pixels
+    /// of an enlarged one, read partly there, came out too dark. They are
+    /// drawn apart, from the nearest of the buffer's.
+    fn draw_to_ends<E: RenderElement<Self>>(
+        e: &E,
+        frame: &mut Self::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoords>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        cache: Option<&smithay::utils::user_data::UserDataMap>,
+    ) -> Result<(), Self::Error> {
+        let inside = inside_ends(e.transform().transform_size(src.to_i32_up::<i32>().size), dst.size);
+        if SHARP.get() || inside.size == dst.size {
+            return e.draw(frame, src, dst, damage, opaque_regions, cache);
+        }
+        let (inside, ends) = split_damage(damage, &[inside], Vec::new());
+        if !inside.is_empty() {
+            e.draw(frame, src, dst, &inside, opaque_regions, cache)?;
+        }
+        if ends.is_empty() {
+            return Ok(());
+        }
+        frame.renderer().as_mut().upscale_filter(TextureFilter::Nearest)?;
+        let drawn = e.draw(frame, src, dst, &ends, opaque_regions, cache);
+        frame.renderer().as_mut().upscale_filter(TextureFilter::Linear)?;
+        drawn
+    }
+
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
         frame: &mut Self::Frame<'_, '_>,
@@ -886,11 +1112,23 @@ impl RoundDraw for PixmanRenderer {
         dst: Rectangle<i32, Physical>,
         damage: &[Rectangle<i32, Physical>],
         opaque_regions: &[Rectangle<i32, Physical>],
-        _clip: &RoundClip,
-        _hidden: &[Rectangle<i32, Physical>],
+        clip: &RoundClip,
+        hidden: &[Rectangle<i32, Physical>],
         cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), Self::Error> {
-        e.draw(frame, src, dst, damage, opaque_regions, cache)
+        let squares = clip.squares();
+        let (inside, outside) = split_damage(damage, &relative(squares.iter().copied(), dst.loc), relative(hidden.iter().copied(), dst.loc));
+        if !outside.is_empty() {
+            e.draw(frame, src, dst, &outside, opaque_regions, cache)?;
+        }
+        draw_corners(
+            frame,
+            squares,
+            dst,
+            &inside,
+            |f, at| corner_picture::<E, Self, pixman::Image<'static, 'static>>(e, f.renderer().as_mut(), src, dst, at, clip, cache),
+            |f, part| e.draw(f, src, dst, part, &[], cache),
+        )
     }
 }
 
@@ -985,12 +1223,12 @@ void main() {
 }
 "#;
 
-/// Compile the rounding program into the renderer's context, once; false
-/// if it cannot be (windows are then rounded by the mask path).
-pub fn round_program(r: &mut GlesRenderer) -> bool {
+/// Compile the rounding program into the renderer's context, once. If it
+/// cannot be, windows' corners are cut without it (`draw_corners`).
+pub fn round_program(r: &mut GlesRenderer) {
     use smithay::backend::renderer::gles::{UniformName, UniformType};
     if r.egl_context().user_data().get::<RoundProgram>().is_some() {
-        return true;
+        return;
     }
     let names = [
         UniformName::new("to_px", UniformType::Matrix3x3),
@@ -1002,12 +1240,8 @@ pub fn round_program(r: &mut GlesRenderer) -> bool {
     match r.compile_custom_texture_shader(ROUND_FRAG, &names) {
         Ok(p) => {
             r.egl_context().user_data().insert_if_missing(|| RoundProgram(p));
-            true
         }
-        Err(e) => {
-            tracing::warn!("the rounding shader could not be compiled ({e}): windows are rounded by the mask path");
-            false
-        }
+        Err(e) => tracing::warn!("the rounding shader could not be compiled ({e}): windows' corners are cut on the processor"),
     }
 }
 
@@ -1053,7 +1287,9 @@ pub(crate) fn fragment_to_pixels(frame: &mut smithay::backend::renderer::gles::G
 /// the rounding program in place of the default texture program, the rest
 /// as usual; both in the same pass, on the same target (no pass of its
 /// own, no copy). An element that is not a texture (none is given) would
-/// be drawn uncut.
+/// be drawn uncut. Without the program (it did not compile), as pixman does
+/// (`draw_corners`): the same picture, slower, since what is drawn at a
+/// corner is read back.
 impl RoundDraw for GlesRenderer {
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
@@ -1068,23 +1304,25 @@ impl RoundDraw for GlesRenderer {
     ) -> Result<(), Self::Error> {
         use smithay::backend::renderer::gles::{Uniform, UniformValue};
         let squares = relative(clip.squares(), dst.loc);
-        let program = frame.egl_context().user_data().get::<RoundProgram>().cloned();
-        let to_px = if program.is_some() && !squares.is_empty() { fragment_to_pixels(frame) } else { None };
-        let (Some(program), Some(to_px)) = (program, to_px) else {
-            return e.draw(frame, src, dst, damage, opaque_regions, cache);
-        };
-        let inside: Vec<Rectangle<i32, Physical>> =
-            damage.iter().flat_map(|d| squares.iter().filter_map(move |s| d.intersection(*s))).filter(|r| !r.is_empty()).collect();
-        // Not where a surface in front of it is opaque: that one is seen,
-        // and cut, alone.
-        let inside = if hidden.is_empty() { inside } else { Rectangle::subtract_rects_many(inside, relative(hidden.iter().copied(), dst.loc)) };
-        let outside = Rectangle::subtract_rects_many(damage.iter().copied(), squares.iter().copied());
+        let (inside, outside) = split_damage(damage, &squares, relative(hidden.iter().copied(), dst.loc));
         if !outside.is_empty() {
             e.draw(frame, src, dst, &outside, opaque_regions, cache)?;
         }
         if inside.is_empty() {
             return Ok(());
         }
+        let program = frame.egl_context().user_data().get::<RoundProgram>().cloned();
+        let to_px = if program.is_some() { fragment_to_pixels(frame) } else { None };
+        let (Some(program), Some(to_px)) = (program, to_px) else {
+            return draw_corners(
+                frame,
+                clip.squares(),
+                dst,
+                &inside,
+                |f, at| corner_picture::<E, Self, GlesTexture>(e, f.renderer().as_mut(), src, dst, at, clip, cache),
+                |f, part| e.draw(f, src, dst, part, &[], cache),
+            );
+        };
         let r = clip.rect;
         let on = |i: usize| if clip.corners[i] { 1.0f32 } else { 0.0 };
         let uniforms = vec![
@@ -1171,6 +1409,7 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
+            crate::damage::share(&mut elems, outer);
             elems.push(OutElems::Full(cache.element(r.context_id(), tex, &plan)));
             Composed { elems, inner: Some(states), failed: None, whole }
         }
@@ -1279,6 +1518,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
+            crate::damage::share(&mut elems, outer);
             elems.push(OutElems::Full(cache.element(r.context_id(), tex, &plan)));
             Composed { elems, inner: Some(states), failed: None, whole }
         }
@@ -1369,10 +1609,11 @@ where
                     st.data_map.get::<CursorImageSurfaceData>().map(|d| d.lock().unwrap().hotspot).unwrap_or_default()
                 });
                 let loc = (pos - hotspot.to_f64()).to_physical(scale).to_i32_round();
+                let app = App::of(surface);
                 out.extend(
                     render_elements_from_surface_tree(r, surface, loc, scale, 1.0, Kind::Cursor)
                         .into_iter()
-                        .map(OutElems::Surface),
+                        .map(|e| OutElems::Surface(Counted::new(app, e))),
                 );
             }
         }
@@ -1406,11 +1647,11 @@ where
     // The overlay above everything; the top layer above the windows, unless
     // the front window is fullscreen (mode.rs): then below it.
     let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) = upper.into_iter().partition(|l| l.layer() == Layer::Overlay);
-    let front_full = s.space.elements().last().and_then(|w| s.frames.get(&crate::state::win_id(w))).is_some_and(|f| f.backdrop.is_some());
     let layer = |r: &mut R, out: &mut Vec<OutElem<R>>, l: &LayerSurface| {
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
-            out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface));
+            let app = App::of(l.wl_surface());
+            out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
             // A layer's material behind it, its fill first (its popups' are not drawn yet).
             let parts = crate::blur::parts_px(l.wl_surface(), loc, scale);
             out.extend(crate::fill::FillElement::new(l.wl_surface(), parts.clone(), None, s.tint).map(OutElems::Fill));
@@ -1424,7 +1665,7 @@ where
     for l in &overlay {
         layer(r, &mut out, l);
     }
-    if !front_full {
+    if !s.front_full {
         // The desktop's corners (corners.rs) under the top layer's surfaces
         // that reserve the top edge (the bar), above its others and the
         // windows; none under a full-screen window.
@@ -1465,26 +1706,31 @@ where
         let origin = loc - geo.loc + frame.map(|f| f.offset).unwrap_or_default();
         let bbox = Rectangle::new(origin + wbox.loc, wbox.size);
         let reach = frame
-            .map(|f| f.shadow.iter().chain(&f.bar).fold(bbox, |b, (_, _, at)| b.merge(*at)))
+            .map(|f| f.bar.iter().fold(f.shadow.as_ref().map_or(bbox, |s| bbox.merge(s.bounds(scale))), |b, (_, _, at)| b.merge(*at)))
             .map(|b| frame.and_then(|f| f.backdrop.as_ref()).map_or(b, |(r, _)| b.merge(*r)))
             .unwrap_or(bbox);
-        if !out_geo.overlaps(reach) {
+        let leaves = w.toplevel().is_some_and(|t| s.gone.iter().any(|g| g.root == *t.wl_surface()));
+        if !out_geo.overlaps(reach) && !leaves {
             continue;
         }
         let render_loc = (origin - out_geo.loc).to_physical_precise_round(scale);
         // A window with a material and no frame of ours is drawn the framed
-        // way, with nothing of a frame, so that its material has its place.
+        // way, with nothing of a frame, so that its material has its place;
+        // so is one that a popup is leaving from.
         let bare = crate::frames::Frame::default();
         let frame = match frame.filter(|f| f.draws()) {
-            None if has_material(w, s.material) => Some(&bare),
+            None if leaves || has_material(w, s.material) => Some(&bare),
             f => f,
         };
         match frame {
-            None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
-            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s.material, s.tint, s.grabbed == Some(w), s.focused.as_ref() == Some(w)),
+            None => {
+                let app = w.toplevel().map(|tl| App::of(tl.wl_surface())).unwrap_or_default();
+                out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+            }
+            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s),
         }
     }
-    if front_full {
+    if s.front_full {
         for l in &top {
             layer(r, &mut out, l);
         }
@@ -1514,8 +1760,24 @@ fn desktop_corners(s: &SceneInput<'_>, scale: f64) -> Vec<crate::corners::Piece>
     s.corners.pieces(Rectangle::new((0, top).into(), (w, h - top).into()), scale)
 }
 
-/// A framed window, front to back: its popups, its bar, a stuck window's
-/// spinner, its corners, a stuck window's dark layer, its surfaces cut to
+/// A popup's surface from its window's surface, in points: `offset` is its
+/// place from the window's geometry (Smithay's `popups_for_surface`).
+pub fn popup_from(w: &Window, popup: &PopupKind, offset: Point<i32, Logical>) -> Point<i32, Logical> {
+    crate::shape::geometry(w).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc - crate::shape::sane_rect(popup.geometry()).loc
+}
+
+/// Where that is in pixels, from `base`, the window's surface: by the
+/// window's one rule (frames.rs, `edge`), so that the popup meets the
+/// window's parts where they meet in points (6 of the outside reading of
+/// T352).
+pub fn popup_px(base: Point<i32, Physical>, from: Point<i32, Logical>, scale: f64) -> Point<i32, Physical> {
+    let e = |v: i32| crate::frames::edge(v as i64, scale);
+    (base.x.saturating_add(e(from.x)), base.y.saturating_add(e(from.y))).into()
+}
+
+/// A framed window, front to back: its popups (one that has gone and is
+/// still seen over the one it opened from, or under them all; leaving.rs),
+/// its bar, a stuck window's spinner, its corners, a stuck window's dark layer, its surfaces cut to
 /// its body (or whole), its shadow.
 #[allow(clippy::too_many_arguments)]
 fn window_framed<R>(
@@ -1526,28 +1788,26 @@ fn window_framed<R>(
     rel: Point<i32, Logical>,
     origin: Point<i32, Logical>,
     scale: f64,
-    material: bool,
-    tint: crate::fill::Tint,
-    grabbed: bool,
-    focused: bool,
+    s: &SceneInput<'_>,
 ) where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let Some(tl) = w.toplevel() else { return };
     let surface = tl.wl_surface();
+    let (material, tint) = (s.material, s.tint);
+    let (grabbed, focused) = (s.grabbed == Some(w), s.focused.as_ref() == Some(w));
+    // (Its popups' too: a popup is of its parent's client.)
+    let app = App::of(surface);
     // The window's surfaces' origin on the output, in points, and in
-    // pixels; a popup at its distance from that origin by the window's one
-    // rule (frames.rs, `edge`), so that it meets the window's parts where
-    // they meet in points (6 of the outside reading of T352).
+    // pixels.
     let render_loc: Point<i32, Physical> = rel.to_physical_precise_round(scale);
-    for (popup, offset) in PopupManager::popups_for_surface(surface) {
-        let d = crate::shape::geometry(w).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc
-            - crate::shape::sane_rect(popup.geometry()).loc;
-        let e = |v: i32| crate::frames::edge(v as i64, scale);
-        let at = Point::<i32, Physical>::from((render_loc.x.saturating_add(e(d.x)), render_loc.y.saturating_add(e(d.y))));
+    let popups: Vec<(PopupKind, Point<i32, Logical>)> = PopupManager::popups_for_surface(surface).collect();
+    for (popup, offset) in &popups {
+        crate::leaving::draw(r, out, s.gone, surface, render_loc, scale, |from| from == popup.wl_surface());
+        let at = popup_px(render_loc, popup_from(w, popup, *offset), scale);
         out.extend(
-            render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(OutElems::Surface),
+            render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))),
         );
         // A popup's material behind it: what is behind it may be its
         // window, another window or the desktop (blur.rs). Its fill first.
@@ -1561,6 +1821,7 @@ fn window_framed<R>(
             out.push(OutElems::Material(m));
         }
     }
+    crate::leaving::draw(r, out, s.gone, surface, render_loc, scale, |from| popups.iter().all(|(p, _)| p.wl_surface() != from));
     // Every part of the window on the pixels the one rule gives it, from
     // its surfaces' origin (frames.rs, `snap`; T352).
     let anchor = rel + origin;
@@ -1614,7 +1875,15 @@ fn window_framed<R>(
             out.len() - 1
         });
         let before = out.len();
-        memory(r, out, &f.shadow);
+        // By the pixel, not in points: its line beside the window's edge
+        // stays sharp and on it at a fractional scale (T622).
+        for (buf, src, geo) in f.shadow.iter().flat_map(|s| s.place(placed(s.around))) {
+            let size = geo.size.to_f64().to_logical(scale).to_i32_ceil();
+            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), &buf, None, Some(src), Some(size), Kind::Unspecified) {
+                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo })),
+                Err(e) => tracing::warn!("shadow: {e:?}"),
+            }
+        }
         let n = out.len() - before;
         if let Some(OutElems::Material(m)) = at.and_then(|i| out.get_mut(i)) {
             m.skip = n;
@@ -1624,11 +1893,10 @@ fn window_framed<R>(
     if let Some(s) = &f.spinner {
         memory(r, out, std::slice::from_ref(s));
     }
-    memory(r, out, &f.corners);
     let tree = |r: &mut R| -> Vec<WaylandSurfaceRenderElement<R>> {
         render_elements_from_surface_tree(r, surface, render_loc, scale, 1.0, Kind::Unspecified)
     };
-    // Cut to its rounded rectangle in a shader (OpenGL ES; T377): every
+    // Cut to its rounded rectangle (T377, T563): every
     // surface of its tree (subsurfaces too, not its popups) cut to the
     // rectangle, and to what the mode lets be seen; the dark layer the same.
     if let Some(round) = &f.round {
@@ -1660,21 +1928,32 @@ fn window_framed<R>(
             // already holds, and at most `HIDDEN_MAX` (past that, a surface
             // is cut where it is seen, as if nothing were in front of it:
             // its edge a little too opaque, never a wrong picture), so the
-            // work stays linear in the number of surfaces.
+            // work stays linear in the number of surfaces. One wholly behind
+            // an opaque rectangle of one in front (`whole`, as short) shows
+            // nothing, in the squares or out of them, and is left out: the
+            // library passes over it only out of the squares.
             let squares = clip.squares();
             let mut opaque: Vec<Rectangle<i32, Physical>> = Vec::new();
+            let mut whole: Vec<Rectangle<i32, Physical>> = Vec::new();
             for e in tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, cut)) {
+                let geo = e.geometry(Scale::from(scale));
+                if whole.iter().any(|w| w.contains_rect(geo)) {
+                    continue;
+                }
                 let hidden = opaque.clone();
-                let at = e.geometry(Scale::from(scale)).loc;
+                let at = geo.loc;
                 for o in e.opaque_regions(Scale::from(scale)) {
                     let o = Rectangle::new((o.loc.x.saturating_add(at.x), o.loc.y.saturating_add(at.y)).into(), o.size);
+                    if whole.len() < HIDDEN_MAX {
+                        whole.push(o);
+                    }
                     for part in squares.iter().filter_map(|s| s.intersection(o)) {
                         if opaque.len() < HIDDEN_MAX && !opaque.iter().any(|h| h.contains_rect(part)) {
                             opaque.push(part);
                         }
                     }
                 }
-                out.push(OutElems::Rounded(Rounded { inner: e, clip, was, hidden, outside_only: false, at }));
+                out.push(OutElems::Rounded(Counted::new(app, Rounded { inner: e, clip, was, hidden, outside_only: false, at })));
             }
         }
         shadow_behind(r, out, own());
@@ -1684,27 +1963,14 @@ fn window_framed<R>(
         }
         return;
     }
-    for (at, buf) in &f.dim {
+    if let Some((at, buf)) = &f.dim {
         let geo = placed(*at);
         out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
     }
-    // Cut to the body (round corners), and to what the mode lets be seen.
-    let mut cuts: Vec<Rectangle<i32, Logical>> = f.body.clone();
-    if let Some(c) = f.clip {
-        cuts = if cuts.is_empty() { vec![c] } else { cuts.iter().filter_map(|b| b.intersection(c)).collect() };
-        if cuts.is_empty() {
-            cuts.push(Rectangle::new(c.loc, Size::default()));
-        }
-    }
-    if cuts.is_empty() {
-        out.extend(tree(r).into_iter().map(OutElems::Surface));
-    } else {
-        // The elements are not Clone: the tree is taken once a rectangle
-        // (each element only refers to its surface's texture).
-        for b in &cuts {
-            let rect = placed(*b);
-            out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(OutElems::Crop));
-        }
+    // Cut to what the mode lets be seen.
+    match f.clip.map(placed) {
+        Some(rect) => out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(|e| OutElems::Crop(Counted::new(app, e)))),
+        None => out.extend(tree(r).into_iter().map(|e| OutElems::Surface(Counted::new(app, e)))),
     }
     shadow_behind(r, out, own());
     if let Some((at, buf)) = &f.backdrop {
@@ -1980,8 +2246,8 @@ impl Comp {
         }
     }
 
-    /// A frame could not be drawn: draw again later (sooner at first), and
-    /// send the frame callbacks anyway, so that no client waits on us.
+    /// A frame could not be drawn: draw again later (sooner at first). No
+    /// client waits on it: the frame callbacks went out at its start.
     pub fn frame_failed(&mut self, why: &str) {
         self.render_failures = self.render_failures.saturating_add(1);
         if self.render_failures <= 3 || self.render_failures.is_power_of_two() {
@@ -1992,7 +2258,7 @@ impl Comp {
         if !self.render_after(delay) {
             tracing::error!("cannot schedule a retry: the next event draws");
         }
-        self.send_frame_callbacks();
+        self.after_pass();
     }
 
     pub fn has_window(&self) -> bool {
@@ -2023,43 +2289,70 @@ impl Comp {
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
             with_surfaces_surface_tree(s, update);
         }
+        self.popups_shown();
     }
 
-    /// After a frame: frame callbacks. When nothing was drawn, they wait
-    /// one frame, so a client that commits without damage cannot make us
-    /// spin.
+    /// A pass begins, before anything of it is composed: now the clients may
+    /// draw their next frame, while we draw this one. So no client waits for
+    /// our drawing, and none is told by its callback how long that took (a
+    /// blur behind another's window). A client that commits without damage
+    /// cannot make us spin by it: passes that draw nothing are at most one a
+    /// refresh (`render`).
+    pub fn before_frame(&mut self) {
+        self.pass_began = self.clock.now();
+        // (Its step before the callbacks: the app draws it in that frame.)
+        self.glide_frame();
+        self.send_frame_callbacks();
+    }
+
+    /// After a frame, drawn or with nothing to draw.
     pub fn after_frame(&mut self, drawn: bool) {
+        self.glide_next(drawn);
         self.render_failures = 0;
         self.keep_awake_look();
         self.frames_shown();
         self.last_empty_pass = (!drawn).then(Instant::now);
-        if drawn {
-            self.callbacks_due = None;
-            self.send_frame_callbacks();
-        } else if self.callbacks_due.is_none() {
-            // A frame drawn meanwhile sends the callbacks itself and leaves
-            // this timer to end by itself, with nothing to do. It does not
-            // remove it: that frame's own timer (`render_after`) is due a
-            // moment earlier, so the loop often has both events in hand, and
-            // it warns of an event whose source is gone.
-            let due = Instant::now() + self.frame_duration();
-            let timed = self.handle.insert_source(Timer::from_deadline(due), move |_, _, state| {
-                if state.callbacks_due == Some(due) {
-                    state.callbacks_due = None;
-                    state.send_frame_callbacks();
-                }
-                TimeoutAction::Drop
-            });
-            self.callbacks_due = timed.is_ok().then_some(due);
+        // A popup that leaves (leaving.rs): the next frame, at the next
+        // refresh (on the screen, once this one's page flip is done).
+        if self.leaving.runs() {
+            self.schedule_redraw();
         }
+        self.after_pass();
     }
 
-    /// Frame callbacks: every surface shown on the output gets its own at
-    /// each frame (Smithay's, without its throttle); a surface shown nowhere
-    /// (covered) gets its pending ones once a second (`FRAME_THROTTLE`)
-    /// after its last, here, even when nothing is drawn: a client waiting
-    /// on one would otherwise wait for ever on an idle screen. The wake-up
-    /// is at the earliest such deadline.
+    /// A surface that this pass uncovered was not among those shown when the
+    /// pass began: its callbacks go out a refresh after that, if no other
+    /// pass sends them before.
+    fn after_pass(&mut self) {
+        let output = self.output.clone();
+        let mut owed = false;
+        let mut look = |surface: &WlSurface, states: &SurfaceData| {
+            owed |= surface_primary_scanout_output(surface, states).is_some_and(|o| o == output)
+                && !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty();
+        };
+        for w in self.space.elements() {
+            w.with_surfaces(&mut look);
+        }
+        for l in layer_map_for_output(&output).layers() {
+            l.with_surfaces(&mut look);
+        }
+        if owed {
+            let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.pass_began.into());
+            self.arm_overdue((self.start.elapsed() + self.frame_duration()).saturating_sub(ago));
+        }
+        self.space.refresh();
+        self.popups.cleanup();
+        layer_map_for_output(&output).cleanup();
+        let _ = self.dh.flush_clients();
+    }
+
+    /// Frame callbacks: every surface the last frame showed on the output
+    /// gets its own at each pass (Smithay's, without its throttle), and so
+    /// does one that never had any. A surface shown nowhere (covered) gets
+    /// its pending ones once a second (`FRAME_THROTTLE`) after its last,
+    /// here, even when nothing is drawn: a client waiting on one would
+    /// otherwise wait for ever on an idle screen. The wake-up is at the
+    /// earliest such deadline.
     pub fn send_frame_callbacks(&mut self) {
         let time = self.start.elapsed();
         let output = self.output.clone();
@@ -2115,9 +2408,6 @@ impl Comp {
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut covered);
         }
-        self.space.refresh();
-        self.popups.cleanup();
-        layer_map_for_output(&output).cleanup();
         let _ = self.dh.flush_clients();
         if let Some(at) = next {
             self.arm_overdue(at);
@@ -2127,6 +2417,10 @@ impl Comp {
     /// Wake at `at` (time since start) to send overdue callbacks, unless a
     /// wake-up is already set at or before it. A failed registration is
     /// logged; the next frame pass tries again.
+    ///
+    /// The loop warns of an event whose source is gone (T683). It has none in
+    /// hand of a wake-up removed here: that one is later than `at`, and `at`
+    /// is later than the beginning of the pass, or than now.
     fn arm_overdue(&mut self, at: Duration) {
         if let Some((token, when)) = self.overdue_timer {
             if when <= at {
@@ -2203,6 +2497,28 @@ pub fn encode_png(w: u32, h: u32, data: &[u8]) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
 
+    /// Further in than an element's ends, no pixel is read nearer than half
+    /// a buffer's pixel to one, and the ends are no wider than they need
+    /// be; nothing is apart when it is not enlarged (T904).
+    #[test]
+    fn the_ends_of_an_enlarged_element() {
+        for (from, to) in [(301, 376), (301, 452), (301, 527), (100, 200), (100, 290), (100, 300), (7, 100), (1, 40), (1000, 1001)] {
+            let r = inside_ends((from, from).into(), (to, to).into());
+            assert_eq!((r.loc.x, r.size.w), (r.loc.y, r.size.h));
+            let read = |x: i32| (f64::from(x) + 0.5) * f64::from(from) / f64::from(to);
+            if !r.is_empty() {
+                assert!(read(r.loc.x) > 0.5 && read(r.loc.x + r.size.w - 1) < f64::from(from) - 0.5, "{from} to {to}: {r:?}");
+            }
+            assert!(read(r.loc.x - 1) < 1.0, "{from} to {to}: the nearest pixel is not the outermost: {r:?}");
+        }
+        let whole = |w: i32, h: i32| Rectangle::from_size((w, h).into());
+        assert_eq!(inside_ends((300, 200).into(), (300, 200).into()), whole(300, 200), "one for one");
+        assert_eq!(inside_ends((300, 200).into(), (150, 199).into()), whole(150, 199), "shrunk");
+        assert_eq!(inside_ends((300, 100).into(), (300, 150).into()), Rectangle::new((0, 1).into(), (300, 148).into()), "enlarged one way");
+        assert_eq!(inside_ends((0, 0).into(), (9, 9).into()), whole(9, 9), "nothing to read");
+        assert!(inside_ends((1, 1).into(), (i32::MAX, i32::MAX).into()).size.w <= 1);
+    }
+
     /// A clip at the far ends of the coordinates (`place` saturates there):
     /// its squares are computed without overflow, and stay inside it.
     #[test]
@@ -2215,5 +2531,92 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A white window of `w`x`h` pixels at (`x`, `y`) cut with `radius`.
+    fn white(r: &mut PixmanRenderer, (x, y, w, h): (i32, i32, i32, i32), radius: f64, dim: f32) -> (RoundClip, OutElem<PixmanRenderer>) {
+        let buf = MemoryRenderBuffer::from_slice(&vec![255u8; (w * h * 4) as usize], Fourcc::Argb8888, (w, h), 1, Transform::Normal, None);
+        let geo = Rectangle::new((x, y).into(), (w, h).into());
+        let inner = MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), &buf, None, None, None, Kind::Unspecified).unwrap();
+        let clip = RoundClip { rect: geo, radius, corners: [true; 4], dim };
+        (clip, OutElems::RoundedLayer(Rounded { inner: Snapped { inner, geo }, clip, was: None, hidden: Vec::new(), outside_only: false, at: geo.loc }))
+    }
+
+    /// The largest difference (of 255) between the picture and the curve's
+    /// (corners.rs, `coverage`) for a window of the color `c` over the
+    /// background.
+    fn off_the_curve(px: &[u8], (w, h): (i32, i32), clip: &RoundClip, c: f64) -> f64 {
+        let bg = [BG[0], BG[1], BG[2]].map(|v| v as f64 * 255.0);
+        let mut worst = 0.0f64;
+        for y in 0..h {
+            for x in 0..w {
+                let on = crate::corners::coverage(clip, x as f64 + 0.5, y as f64 + 0.5);
+                for (k, b) in bg.iter().enumerate() {
+                    let v = px[((y * w + x) * 4) as usize + k] as f64;
+                    worst = worst.max((v - (b + (c - b) * on)).abs());
+                }
+            }
+        }
+        worst
+    }
+
+    /// pixman's corners are the design's curve at the output's own pixels
+    /// (T563): at the radii of scales 1 to 2, odd sizes, a window partly off
+    /// the output, one too small for its radius, and one that is darkened.
+    #[test]
+    fn pixman_cuts_the_curve() {
+        let mut r = PixmanRenderer::new().unwrap();
+        let out = (220, 160);
+        for (at, radius) in [
+            ((20, 15, 150, 100), 18.0),
+            ((20, 15, 151, 101), 22.5),
+            ((21, 14, 150, 101), 27.0),
+            ((20, 15, 150, 120), 31.5),
+            ((20, 15, 170, 121), 36.0),
+            ((-30, -20, 150, 100), 27.0),
+            ((130, 90, 150, 100), 27.0),
+            ((20, 15, 61, 40), 27.0),
+            ((20, 15, 9, 7), 18.0),
+        ] {
+            for dim in [0.0, 0.35] {
+                let (clip, e) = white(&mut r, at, radius, dim);
+                // (Outside the squares the dark layer is another element's.)
+                let squares = clip.squares();
+                let px = snapshot::<_, pixman::Image<'static, 'static>>(&mut r, out.into(), 1.0, &[e]).unwrap();
+                if dim == 0.0 {
+                    let worst = off_the_curve(&px, out, &clip, 255.0);
+                    assert!(worst <= 2.0, "{at:?} radius {radius}: {worst} of 255 off the curve");
+                } else if let Some(s) = squares.first().filter(|s| s.loc.x >= 0 && s.loc.y >= 0) {
+                    // The square's inner corner is wholly the window's.
+                    let (x, y) = (s.loc.x + s.size.w - 1, s.loc.y + s.size.h - 1);
+                    let on = crate::corners::coverage(&clip, x as f64 + 0.5, y as f64 + 0.5);
+                    let v = px[((y * out.0 + x) * 4) as usize] as f64;
+                    assert!(on < 1.0 || (v - 255.0 * 0.65).abs() <= 2.0, "{at:?} radius {radius}: darkened to {v}");
+                }
+            }
+        }
+    }
+
+    /// A frame that redraws part of a corner gives the same picture as one
+    /// that draws it whole: nothing is blended twice, nothing left out.
+    #[test]
+    fn pixman_redraws_part_of_a_corner() {
+        let mut r = PixmanRenderer::new().unwrap();
+        let out: Size<i32, Physical> = (120, 90).into();
+        let (clip, e) = white(&mut r, (10, 10, 100, 70), 22.5, 0.0);
+        let mut img = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(&mut r, Fourcc::Abgr8888, (out.w, out.h).into()).unwrap();
+        let mut target = r.bind(&mut img).unwrap();
+        let whole = Rectangle::from_size(out);
+        for area in [whole, Rectangle::new((12, 12).into(), (9, 5).into()), Rectangle::new((0, 60).into(), (60, 30).into())] {
+            let mut frame = r.render(&mut target, out, Transform::Normal).unwrap();
+            frame.clear(BG.into(), &[area]).unwrap();
+            let geo = e.geometry(Scale::from(1.0));
+            let damage: Vec<_> = area.intersection(geo).map(|a| relative([a], geo.loc)).unwrap_or_default();
+            e.draw(&mut frame, e.src(), geo, &damage, &[], None).unwrap();
+            let _ = frame.finish().unwrap();
+        }
+        let px = read_back(&mut r, &target, out).unwrap();
+        let worst = off_the_curve(&px, (out.w, out.h), &clip, 255.0);
+        assert!(worst <= 2.0, "{worst} of 255 off the curve");
     }
 }

@@ -7,7 +7,8 @@ the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a
 fakes the controller and shows the screen in any state with no service running. The design is
 D228; the study is [docs/proposals/system-values.md](../../docs/proposals/system-values.md).
 
-One plain call is here too: `appFolders()`, [the app's own folders](#the-apps-own-folders).
+Plain calls are here too: `appFolders()`, [the app's own folders](#the-apps-own-folders), and
+`callService` and `followService`, [calls to the system's own services](#calling-a-service-of-the-systems).
 
 ```ts
 // src/useBatteryStatus.ts
@@ -83,10 +84,11 @@ interface, MPRIS), which `useSystemWrite` also presses:
 | `isPresent` | false with no player. Not `noService` |
 | `player` | a number for the player shown; a write names it |
 | `track` | a number for its song; `player.artwork` names the song by it |
-| `name` | the player's own ("Music") |
+| `appId` | the id of the app behind the player; `undefined` where it is not known (below) |
 | `title`, `artist` | the item playing; the artists joined with ", " |
 | `state` | `playing`, `paused`, `stopped` |
 | `canPlay`, `canPause`, `canGoNext`, `canGoPrevious` | what the player says it can do now |
+| `canSeek` | whether it can go to a place in its track; never in a stream |
 | `length` | the track's length in seconds; `undefined` for a stream, or where the player does not say |
 | `position` | `{ seconds, rate, at }`: where the track was at `at` (the app's `performance.now()`), moving at `rate` (0 when it does not); `undefined` where the player does not say or did not answer in 2 s |
 
@@ -94,12 +96,17 @@ The player shown is the last to start playing; when it goes, the one before it. 
 start since the app began watching, the first playing one, then the first paused, then the first,
 in the order of their bus names: so two apps can show different players until one starts playing.
 
-The text is another app's: `name` is cut to 128 characters, `title` and `artist` to 256, control
-characters become a space, the bidirectional controls go, and nothing left is `undefined`. The
+**Which app plays** is found from the process behind the player: a sandboxed app, or an app of the
+image in its own unit. Any program can take a player's name and say it is another app, so what a
+player says of itself is not passed on. For a program that is no app (one started in a terminal)
+`appId` is `undefined`: show the track, and no app.
+
+The text is another app's: `title` and `artist` are cut to 256 characters, control characters
+become a space, the bidirectional controls go, and nothing left is `undefined`. The
 value changes at most ten times a second: a change after a quiet moment shows at once, and those
 that follow it within 100 ms are held to the end of the 100 ms, the last one winning.
 
-`noService` when there is no session bus. `unknown` while a player is there that the helper has not
+`noService` when there is no session bus, or none that answers. `unknown` while a player is there that the helper has not
 read (it did not answer, or more than 32 are there) and none of those read is playing.
 
 The position is a point in time, not a running count: a new one comes with each change of track,
@@ -137,6 +144,33 @@ The picture of the song that `player.current` shows (`MediaArtwork`):
   it where it is drawn, and nowhere else.
 - What gives a picture: a player that sends it inside its message, and a sandboxed app that names
   a file of its own. A web address, or a file elsewhere, gives none for now.
+
+### `apps.names`
+
+The apps installed (`AppNames`), their names and their icons, for showing which app a window is of:
+
+```tsx
+const installed = useSystemValue(apps.names);
+const name = installed.kind === "value" ? installed.value.names.get(window.appId) : undefined;
+```
+
+- `names` is a map from an app's id, as its window gives it, to its name: our apps' as they declare
+  it, any other's from its desktop entry, in the session's language. At most 64 characters.
+- `icons` is a map from the same ids to the icon's file (`AppIconFile`): its `folder`, its name in
+  it, `file`, and a `stamp` that is another when the file is. An app with no icon is not in it. Draw it
+  with `<AppIcon>` of `@rouge-kit/components`. The file comes from the app: nothing else may open it
+  but by `openRegularFile`, or decode it but by `readPicture`.
+- `apps` has each app once, by its own id: `isSystem` for one of the image, and `isUnlisted` for one
+  that a list of apps to start leaves out. The two maps above have the other ids of its windows too, so never make a list of
+  them.
+- An app installed, renamed or removed while yours runs is a new value, a moment later.
+- An id that is not there has no name to show. Show the whole id: a part of it could read as another
+  app's name.
+- **Show it, never trust it.** The id is what the window says of itself, and an app outside the image
+  names itself. Decide nothing by either.
+- `noService` never comes. `unknown` until the image's apps are read, a few milliseconds after the
+  helper starts. The first value holds those alone; the other apps' names come in the next, at most
+  100 ms later.
 
 ### `folders.standard`
 
@@ -256,15 +290,95 @@ export function openThumbnails() {
 - **A folder counts only by its place:** named `data` or `cache`, in a folder named by the app's id, there,
   no link, the person's own. The person's shared folders, another app's, and the cache that a sandboxed
   app has inside its data today are all `undefined`.
-- **In development both are `undefined`,** and on a Mac: `kit-react dev` runs under another id. A check
-  that wants them makes `<somewhere>/<id>/data` and `<somewhere>/<id>/cache` and names them in
-  `XDG_DATA_HOME` and `XDG_CACHE_HOME`, with the app's id in `KIT_APP_ID` when no launcher sets it.
+- **In development** the folders depend on how the app is started:
+
+  | Start | Its id | Its folders |
+  | --- | --- | --- |
+  | `kit-react dev`, on Linux | `<id>.Devel` | `~/.local/share/<id>.Devel/data` and `~/.cache/<id>.Devel/cache`, made by the launcher (T894); inside `XDG_DATA_HOME` and `XDG_CACHE_HOME` where these name the shared folders |
+  | `kit-react dev`, on a Mac | `<id>.Devel` | the same, but only inside a folder those two variables name: nothing goes in the home folder unasked, so without them both are `undefined` |
+  | `kit-react start` in a checkout | the installed app's | none, unless the environment gives them: it must not write in the installed app's |
+  | the canvas | no app's | none |
+
+- **A check that wants its own** makes `<somewhere>/<id>/data` and `<somewhere>/<id>/cache` and names them in
+  `XDG_DATA_HOME` and `XDG_CACHE_HOME`, with the app's id in `KIT_APP_ID` when no launcher sets it. With
+  `kit-react dev`, a new `HOME` is enough: the folders are made in it, and the installed app's are not touched.
 - **A helper of the app's** inherits what this reads: one in JavaScript calls it too. One in another
   language is given the folder as an argument, so that this stays the one reader of the rule.
 - **A finished file is written beside its destination** under another name and renamed there. A rename
   from `temporary` may fail: the three folders can be on different file systems.
 
 **Not yet on the image** (T756): until the system names the folders, both are `undefined` there too.
+
+## Calling a service of the system's
+
+A service of ours (its page is in `os/docs`) is asked over its socket, with no socket code in the app
+(T817, D237): `callService` for one answer, `followService` for a request that says how far it is.
+Both are called in a controller hook, so a canvas entry fakes the controller and needs no service.
+
+```ts
+// src/useInstalledApps.ts
+import { useCallback, useEffect, useRef, useState } from "react";
+import { controller } from "@rouge-kit/react";
+import { appsService, callService, type InstalledApps } from "@rouge-kit/system";
+
+export interface InstalledAppsController {
+  readonly installed: InstalledApps | undefined;
+  /** The last request did not get the list: `installed` is what an earlier one got. */
+  readonly isOutOfDate: boolean;
+  readonly readAgain: () => void;
+}
+
+export const useInstalledApps = controller(function useInstalledApps(): InstalledAppsController {
+  const [installed, setInstalled] = useState<InstalledApps | undefined>(undefined);
+  const [isOutOfDate, setIsOutOfDate] = useState(false);
+  const request = useRef<AbortController | undefined>(undefined);
+  const readAgain = useCallback(async () => {
+    request.current?.abort();
+    const own = new AbortController();
+    request.current = own;
+    const result = await callService(appsService.list, {}, { signal: own.signal });
+    if (own.signal.aborted) return;
+    if (result.kind === "done") setInstalled(result.value);
+    setIsOutOfDate(result.kind !== "done");
+  }, []);
+  useEffect(() => {
+    void readAgain();
+    return () => request.current?.abort();
+  }, [readAgain]);
+  return { installed, isOutOfDate, readAgain };
+});
+```
+
+A result says first whether the service may have acted:
+
+| `kind` | |
+| --- | --- |
+| `done` | `value`, the answer. Only this can say that a list is empty |
+| `failed` | the service's own error: `error`, its whole name, and `parameters`, as they came |
+| `notSent` | nothing reached the service. `reason`: `noService` (there is none, or the app cannot see it, as in a sandbox), `notAllowed` (the system does not let the app open the socket), `busy`, `tooLong` (over 4,096 bytes), `noConnection`, `stopped` |
+| `unknown` | the call went out and its end was not seen. `reason`: `closed` (the service ended, or was full), `timeout`, `unreadable`, `tooLarge`, `stopped` |
+
+- **Nothing is ever sent again by itself.** After `unknown`, a request that only reads may be asked
+  again. For one that changes something, the service's page says whether it may.
+- **Stopping stops the answers, not the work.** Abort `signal` when the view goes: the connection ends,
+  and nothing that comes later is delivered.
+- **`followService` takes `onProgress`**, called with each answer before the last. The last one is the
+  result.
+- **The limits are the method's own** (`timeoutMs`, `maxBytes`): 10 s for one answer, 30 s of silence
+  between two when followed, 1 MiB an answer.
+
+`appsService` is the apps service (`list`, `look`, `access`, `refresh`), for every app that asks it;
+`appsServiceError` turns a result's `error` into one of its own names. A field that the service could
+not give is a `Given`: its value, or the reason there is none.
+
+A service that only one app asks is described in that app, as a `ServiceMethod`: the interface and the
+socket as its page gives them, and `read`, which turns the answer's JSON into a type. `read` throws at
+what is not an answer and passes over a field it does not know. One that a second app needs moves here,
+with a test against the service's interface file.
+
+`@rouge-kit/system/testing` has `startFakeService`, a stand-in on a socket of its own for an app's
+tests. It answers as the test says: steps, errors, half an answer, a close. For a service that runs for
+each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_DIR`.
 
 ## Setting a value
 
@@ -308,6 +422,10 @@ write's, until the next:
 A write made while another of its kind is waiting replaces it: dragging a slider sends the last
 value, not every one, and a mute between two volume changes still happens.
 
+A place in the track is `set({ action: "seek", player, track, seconds })`, from the track's start; past
+its end is its end. It names the song it was pressed on, so that a press as the song changes moves
+nothing in the next one. Ask once, as the pointer lets go: the value read back is where the player is.
+
 A press on the player names the player it was made on, and is `superseded` if another is shown by
 then: a pause pressed as the shown player changes pauses nobody. A play replaces a waiting pause
 (or play); skips count, up to eight waiting. A press the player says it cannot do is refused at
@@ -324,6 +442,8 @@ export interface NowPlayingController {
   readonly onPlayPause: () => void;
   readonly onNext: () => void;
   readonly onPrevious: () => void;
+  /** To a place in the track, in seconds; nothing where `player.canSeek` is false. */
+  readonly onSeek: (seconds: number) => void;
 }
 
 export const useNowPlaying = controller(function useNowPlaying(): NowPlayingController {
@@ -340,6 +460,11 @@ export const useNowPlaying = controller(function useNowPlaying(): NowPlayingCont
     onPlayPause: () => press(p?.state === "playing" ? "pause" : "play"),
     onNext: () => press("next"),
     onPrevious: () => press("previous"),
+    onSeek: seconds => {
+      if (p?.player !== undefined && p.track !== undefined && p.canSeek) {
+        write.set({ action: "seek", player: p.player, track: p.track, seconds });
+      }
+    },
   };
 });
 ```
@@ -388,7 +513,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 ## What runs
 
 The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
-one process per family (`power`, `sound`, `player`), started at the family's first watch and ended after
+one process per family (`power`, `sound`, `player`, `apps`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 
@@ -421,5 +546,6 @@ stripping, which checks no type), then the helper's processes as the package run
 helper (`test/fakeHelper.mjs`), and the values read from its lines; then the standard folders over
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
 units made for the test, and, where the user has a service manager, over real units against its own
-count. The helper with an app's side
+count; then the calls to a service, against the package's fake one, and the apps service's readers
+against its interface file. The helper with an app's side
 (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.

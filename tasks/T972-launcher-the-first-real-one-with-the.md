@@ -1,0 +1,97 @@
+---
+id: T972
+title: Launcher: the first real one, with the installed apps
+status: in-progress
+owner: t616-emoji-picker
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T23:42Z
+---
+
+## Goal
+
+The launcher the owner chose in the canvas (D99) as a part of the desktop's one program, with the real installed apps.
+
+First step of T143, and the first of the desktop's pieces that opens apps. One panel: the apps as a grid with the large search field on top; typing finds an app by its name; Return or a click starts it.
+
+It has what it needs on main: the list of installed apps with names and icons (T869), starting one by its id (T850, T773), menus and panels in surfaces of their own (T879). Several surfaces in one program (T808, step 2) is about to land.
+
+Files, arithmetic, conversions and an app's menu items come after it, in T143 and T741.
+
+The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it, and is asked with the launcher in hand.
+
+## Done when
+
+- [x] One page on how it is built: the part, the surface, the key and who hears it, where it stands with and without a dock, what is kept warm, and how the time from the key to the picture is measured. Read by the coordinator before code
+- [ ] The key opens the panel with the field ready to type; Escape, the key again and a press outside close it
+- [ ] The grid and the results show the real installed apps, and an app installed or removed while it is open appears or goes
+- [ ] Return and a click start the app with the press's token, so that its window comes forward, and an app that cannot start says so
+- [ ] A list on the screen never changes under a selection the person has moved (D175)
+- [ ] Measured on the CPU painter and on a GPU: from the key to the first picture, and from a letter to its results, with 40 and with 500 apps
+- [ ] Checks under our compositor, each seen to fail first
+
+## Log
+
+- 2026-12-23T18:43Z started: The page first (kit/docs/proposals/launcher.md), nothing built. Branch kit/t972-launcher from main.
+- 2026-12-23T18:48Z The page is written and with the coordinator: kit/docs/proposals/launcher.md on kit/t972-launcher. Nothing is built.
+  - It proposes a surface that is always drawn and that the compositor shows itself at the key.
+  - Next, while it is read: a trial that measures it against the shell mounting the panel at the key.
+- 2026-12-23T18:50Z A trial runs on a hosted runner (gh-51411483945): the prototype's launcher in one program with a bar, under our compositor.
+  - It measures both ways from the key to the refresh that shows the panel, what becomes of letters typed at once, and what happens while the shell is busy.
+- 2026-12-23T18:54Z The coordinator has read the page and ruled (#7765), and the page has it:
+  - The surface that the compositor keeps back: yes, if the trial shows it clearly better.
+  - Ending the program when no panel comes: once, and not again until a panel has been shown since.
+  - The panel comes back for an app that could not start only within T455's hold. A later failure waits for the next opening.
+- 2026-12-23T18:54Z checked: One page on how it is built: the part, the surface, the key and who hears it, where it stands with and without a dock, what is kept warm, and how the time from the key to the picture is measured. Read by the coordinator before code
+- 2026-12-23T19:03Z The first trial of the two ways gave no figure, by a fault of the trial's own driver: a piece of the shell is started with a cleared environment, so the variables the trial needs never reached the program. The compositor's part of it compiles and the program starts. Repaired, and running again (gh-51414032524).
+- 2026-12-23T19:19Z The trial's figures (gh-51414032524; a stand-in panel, headless, a hosted runner, 30 openings a round; from the key to the refresh that shows it). The panel that is always drawn is clearly better, so it is built:
+  - Opening, median: mounted at the key 63 to 64 ms (worst 69), always drawn 17 ms, the next refresh.
+  - The first opening: 158 to 726 ms against 17 ms.
+  - Two letters typed at once: lost 24 times of 24 against kept 24 of 24.
+  - The shell busy for 1.5 s: 1,463 ms against 17 ms.
+  - Always drawn, the panel is ready 369 to 434 ms after the program's start. A key before that is remembered.
+  - Not measured yet: a real screen, and the real panel with its icons.
+- 2026-12-23T19:41Z Step 1, the compositor, is ready for both outside readers: branch kit/t972-compositor, 0a4aabc46.
+  - Green on hosted run gh-51419695775 before the merge of kit/base-d3: build, 280 unit tests, clippy, 12 steps of the headless check with both renderers.
+  - From the key to the screen: 17.2 and 17.3 ms at the median of 7, without a graphics card.
+  - Not run: the other steps, x86_64, a real screen. The merge itself is in a run now, with T455's first landing on top.
+- 2026-12-23T19:56Z The launcher's part had its first run (gh-51421731741): the compositor, the native module and the program built; the panel was never there, because the check's own data folder hid the graphics driver's files. Repaired in the check; the second run is going.
+  - It now holds the panel that comes back for an app that did not open, and a script for the times with 40 and 500 apps.
+- 2026-12-23T20:04Z Both outside readings of step 1 are in, with the coordinator's rulings on them: eleven repairs, a check for most of them, then one run of every step on both renderers. Started.
+- 2026-12-23T20:24Z Step 1, the repairs after the two outside readings: written, with a check step of its own (`launcher_edges`) and first run on a hosted machine.
+  - Found by the new check: every popup of a layer surface (the bar's menus too) was in the compositor's list twice, once from before it had its parent. So it was told twice that it is over, and one that was refused on the hidden panel came into the list all the same. Repaired in the same change.
+  - Also seen: the 33 ms from the key to the screen with the real panel came from the check's rhythm. It pressed the key while the frame of the closing was still going to the screen. Measured again after a pause.
+- 2026-12-23T20:37Z Step 1 with the repairs: kit/t972-compositor b1a60c025. Nine steps of the compositor's check pass on both renderers (gh-51430091232), and each repair that has a check was seen to fail without it.
+  - The whole check, every step on both renderers, runs now (gh-51432525300).
+  - From the key to the screen: 17 ms at the median, once the key does not come in the closing's own frame. That was the reason for the 33 ms, in the compositor's check at least; the real panel is measured again in its next run.
+- 2026-12-23T20:57Z The launcher's part under our compositor, with the repairs: all five parts pass (gh-51432755619).
+  - From the key to the screen 17 ms at the median and 18 at the most, with 40 and with 500 apps, without a graphics card. The first letter 44 and 52 ms, a later one 18 ms.
+  - The panel is ready at the same time as the bar, 2.6 to 3.0 s after the compositor's start there.
+- 2026-12-23T21:23Z Step 1 is in the fifth joint tree, as 963d87491 (the coordinator, 21:19Z). The whole check passed before that on both renderers (gh-51432525300).
+  - Next: T455's first landing on top of it, then the launcher's part itself.
+- 2026-12-23T21:32Z The launcher itself is ready to be read: kit/t972-framework 3f4ac9a6b, on T455's first landing and the fifth tree. Its five parts pass under our compositor (gh-51440409332).
+  - Open: the image still builds the bar alone, so it has no launcher until its element builds the desktop's program; the panel's background is opaque for now; the first letter takes three frames without a graphics card.
+- 2026-12-23T22:21Z On the hold's new head: the four small things of the reading, and the order of the first pictures.
+  - The app's name has the cell's whole width.
+  - The word that asks for the panel back names the opening that the app was started at.
+  - The panel is made only once the bar's first frame is on the screen, as one thread draws both. A line in the part `launcher` holds it.
+  - The five parts, the pictures and the order turned round run now.
+- 2026-12-23T22:36Z Pushed on the hold's head: kit/t972-framework, with the launcher's five parts green on a hosted arm64 runner (gh-51452173486).
+  - From the key to the screen: 17 ms at the median, 18 at the most, with 40 and with 500 apps.
+  - "Task Manager" is whole in the pictures.
+  - The bar's first frame is out before the panel is made; with the order turned round, that line fails.
+  - It waits for the full run of the compositor's check on the head below it (T455).
+- 2026-12-23T22:44Z Step 1, the compositor's half, is on main in d54e8c869.
+- 2026-12-23T23:10Z On that head, one thing more, as the coordinator asked: a double click on an app in the launcher.
+  - The second press falls on the window behind today, since the panel has gone. It takes the keyboard there, and the app opens behind. Now it reaches nothing, by the rule that a bar's double press has: half a second, and less than 4 points away. A press farther off or later counts as always.
+  - Its checks run now.
+- 2026-12-23T23:20Z Two rules are written and proven on a hosted runner, each a commit of its own.
+  - The second press of a double click on an app in the launcher reaches nothing, nor does its release (gh-51460552815).
+  - Escape is no typing: a dialog asked for right after it has the keyboard (gh-51460898120).
+  - They are pushed once two repairs where T455 and T664 meet are in the head below.
+- 2026-12-23T23:29Z Pushed: ee09c6e93 on kit/t972-framework, on T455's last head, with the double click and Escape.
+  - The one full desktop run on it is under way (51463737468), and the launcher's five parts with its pictures.
+- 2026-12-23T23:37Z The launcher's five parts pass on ee09c6e93 (gh-51463758999), and its pictures are the same as before.
+  - From the key to the screen: 17 ms at the median, 18 at the most, with 40 and with 500 apps. The first letter's results are there after 39 and 40 ms, a later letter's after 14 and 15.
+- 2026-12-23T23:42Z The full desktop run on ee09c6e93 is green: 158 of 158 steps, 0 failed (51463737468). With it T455, T1059, the double click and Escape are ready to land.
+  - Above it are two small commits, a sentence on a page and a measured time.

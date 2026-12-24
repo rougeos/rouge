@@ -27,14 +27,20 @@ use std::{
 use smithay::{
     desktop::Window,
     input::Seat,
-    reexports::wayland_server::{Resource, backend::ClientId, protocol::wl_surface::WlSurface},
+    reexports::{
+        calloop::{LoopHandle, ping::make_ping},
+        wayland_server::{Resource, backend::ClientId, protocol::wl_surface::WlSurface},
+    },
     utils::IsAlive,
     wayland::xdg_activation::{XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData},
 };
 
 use crate::{
     clients::Key,
-    state::{ClientState, Comp, WinData, win_id},
+    dialogs::parents,
+    feed::Owner,
+    launched::{Answer, Asked, Judge, Process, WAITING},
+    state::{ClientState, Comp, WinData, client_id, win_id},
 };
 
 /// How long a press counts. Longer than a slow start, because the next press
@@ -44,7 +50,12 @@ pub const PRESS_LIFE: Duration = Duration::from_secs(10);
 /// The tokens remembered for each maker (`clients::Key`: a process with all
 /// its connections, or an app with all its processes and sandboxes).
 const TOKENS_A_MAKER: usize = 16;
-/// The tokens remembered in all: past it, one that opens nothing is not kept.
+/// The tokens remembered in all, never more: past it, one that opens nothing
+/// is not kept, and one that opens something takes the place of the least
+/// worth, of the oldest when all open something: the programs started for one
+/// press are many makers. Of those not judged yet the first stay, and one more
+/// is not kept: few makers have such at a time (`launched::WAITING`), and only
+/// until they are judged.
 const TOKENS: usize = 1024;
 /// How long a token is remembered, for the attention it may still ask.
 const TOKEN_KEPT: Duration = Duration::from_secs(60);
@@ -52,9 +63,28 @@ const TOKEN_KEPT: Duration = Duration::from_secs(60);
 /// modifiers and releases that followed it to the same client.
 const SERIALS: usize = 16;
 
+/// Two plain keys this close are typing: no program that starts then was
+/// asked for (`Presses::launching`).
+const TYPING: Duration = Duration::from_secs(1);
+
+/// What a press is, as far as typing goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Stroke {
+    /// It asks for something: Return, a key with Ctrl, Alt or Super, a button.
+    Command,
+    Tab,
+    /// Right after a Tab it asks for something too: it presses the control
+    /// that the person went to.
+    Space,
+    /// Any other key.
+    Plain,
+}
+
 /// Why a token opens nothing. For the log and the tests, never told a client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
+    /// A new window that came with no token, and that nobody asked for.
+    NoToken,
     /// The request named no input event.
     NoSerial,
     /// The serial is not of the last press, or not of one sent to this client.
@@ -81,7 +111,13 @@ struct Press<C> {
     /// The serials that name it: its own first.
     serials: Vec<u32>,
     at: Instant,
+    /// The same moment as `at`, in the kernel's steps (`launched::step_now`):
+    /// taken with it, as one worked out later from another reading of the
+    /// clock is late by whatever held the loop up in between.
+    step: u64,
     used: bool,
+    /// One plain key after another: the person is typing.
+    typed: bool,
 }
 
 /// The person's presses, as far as the tokens go: the last one only.
@@ -89,20 +125,44 @@ struct Press<C> {
 pub struct Presses<C> {
     last: Option<Press<C>>,
     count: u64,
+    /// When the last press was a plain key: its time, and whether it was a
+    /// Tab; never which other.
+    plain: Option<(Instant, bool)>,
+    closed: Option<Closed<C>>,
+}
+
+/// A window that had the keyboard went: its app may open its next one in
+/// front (a splash screen, then the app's window).
+#[derive(Debug)]
+struct Closed<C> {
+    client: C,
+    at: Instant,
+    /// The last press then.
+    press: Option<u64>,
+    used: bool,
 }
 
 impl<C> Default for Presses<C> {
     fn default() -> Self {
-        Self { last: None, count: 0 }
+        Self { last: None, count: 0, plain: None, closed: None }
     }
 }
 
 impl<C: PartialEq> Presses<C> {
     /// The person pressed a key or a button, sent to no client so far. Every
-    /// token made before opens nothing from now on.
-    pub fn pressed(&mut self, now: Instant) {
+    /// token made before opens nothing from now on. `step`: now, in the
+    /// kernel's steps.
+    pub fn pressed(&mut self, now: Instant, step: u64, stroke: Stroke) {
         self.count += 1;
-        self.last = Some(Press { number: self.count, to: None, serials: Vec::new(), at: now, used: false });
+        let before = self.plain;
+        let is_plain = match stroke {
+            Stroke::Command => false,
+            Stroke::Space => before.is_none_or(|(_, was_tab)| !was_tab),
+            Stroke::Tab | Stroke::Plain => true,
+        };
+        let typed = is_plain && before.is_some_and(|(t, _)| now.saturating_duration_since(t) <= TYPING);
+        self.plain = is_plain.then_some((now, stroke == Stroke::Tab));
+        self.last = Some(Press { number: self.count, to: None, serials: Vec::new(), at: now, step, used: false, typed });
     }
 
     /// That press was sent to a client, with this serial.
@@ -126,22 +186,73 @@ impl<C: PartialEq> Presses<C> {
         }
     }
 
-    /// The person took the input back (the way out): no press counts.
+    /// The person took the input back (the way out), or the screen is locked,
+    /// once there is a lock: no press counts, nor a window that went.
     pub fn forget(&mut self) {
-        self.last = None;
+        (self.last, self.closed) = (None, None);
+    }
+
+    /// A dialog of `client`'s over another app's window gets the keyboard: what
+    /// was pressed elsewhere before has led to it, and leads to no window after
+    /// it; nor does one follow another client's that went.
+    pub fn led_to(&mut self, client: &C) {
+        self.last.take_if(|p| p.to.as_ref().is_some_and(|to| to != client));
+        self.closed.take_if(|c| c.client != *client);
+    }
+
+    /// A window of `client`'s goes that had the keyboard. However many go
+    /// with nothing pressed in between, one window follows them, and its time
+    /// starts with the last.
+    pub fn closes(&mut self, client: C, now: Instant) {
+        let press = self.last.as_ref().map(|p| p.number);
+        if self.closed.as_ref().is_none_or(|c| c.press != press || !c.used) {
+            self.closed = Some(Closed { client, at: now, press, used: false });
+        }
+    }
+
+    /// Whether a new window of `client`'s may be that one: nothing was
+    /// pressed since, and it comes soon enough. It is once it has the
+    /// keyboard (`followed_by_one`).
+    pub fn follows(&self, client: &C, now: Instant, life: Duration) -> bool {
+        let press = self.last.as_ref().map(|p| p.number);
+        self.closed.as_ref().is_some_and(|c| !c.used && c.client == *client && c.press == press && now.saturating_duration_since(c.at) <= life)
+    }
+
+    /// The window that follows has the keyboard: there is no second one.
+    pub fn followed_by_one(&mut self) {
+        if let Some(c) = &mut self.closed {
+            c.used = true;
+        }
+    }
+
+    /// Whether the person types: the last press was a plain key right after
+    /// another, and no longer ago than two of them are apart.
+    pub fn is_typing(&self, now: Instant) -> bool {
+        self.last.as_ref().is_some_and(|p| p.typed && now.saturating_duration_since(p.at) <= TYPING)
+    }
+
+    /// The press a program that connects now may have been started for: its
+    /// number, the client it went to and the kernel's step it was made in.
+    pub fn launching(&self, now: Instant, life: Duration) -> Option<(u64, &C, u64)> {
+        let p = self.last.as_ref().filter(|p| !p.typed && self.good(p.number, now, life).is_ok())?;
+        Some((p.number, p.to.as_ref()?, p.step))
     }
 
     /// A client asks for a token and names `serial`: the press it stands for.
-    pub fn request(&self, client: &C, serial: Option<u32>, answering: bool) -> Result<u64, Refusal> {
-        let serial = serial.ok_or(Refusal::NoSerial)?;
+    /// Of one `started_for` a press every request stands for that one: a new
+    /// program has no serial to name, and a toolkit names 0. A press that is
+    /// over, or has brought its window forward, gives no more than none.
+    pub fn request(&self, client: &C, serial: Option<u32>, started_for: Option<u64>, answering: bool, now: Instant, life: Duration) -> Result<u64, Refusal> {
+        let is_its = |p: &&Press<C>| p.to.as_ref() == Some(client) && serial.is_some_and(|s| p.serials.contains(&s));
         let p = self
             .last
             .as_ref()
-            .filter(|p| p.to.as_ref() == Some(client) && p.serials.contains(&serial))
-            .ok_or(Refusal::NotItsPress)?;
+            .filter(|p| started_for == Some(p.number) || is_its(p))
+            .ok_or(if serial.is_some() { Refusal::NotItsPress } else { Refusal::NoSerial })?;
         if !answering {
             return Err(Refusal::NotAnswering);
         }
+        self.good(p.number, now, life)?;
         Ok(p.number)
     }
 
@@ -151,29 +262,29 @@ impl<C: PartialEq> Presses<C> {
         if now.saturating_duration_since(p.at) > life { Err(Refusal::Old) } else { Ok(()) }
     }
 
+    /// Whether a token made for that press would open something now.
+    fn good(&self, press: u64, now: Instant, life: Duration) -> Result<(), Refusal> {
+        self.stands(press, now, life)?;
+        if self.last.as_ref().is_some_and(|p| p.used) { Err(Refusal::Used) } else { Ok(()) }
+    }
+
     /// A token made for `press` (None: for none) is used. One press brings
     /// one window forward, however many tokens were made from it.
     pub fn spend(&mut self, press: Option<u64>, now: Instant, life: Duration) -> Result<u64, Refusal> {
         let press = press.ok_or(Refusal::Powerless)?;
-        self.stands(press, now, life)?;
-        let p = self.last.as_mut().expect("it stands");
-        if p.used {
-            return Err(Refusal::Used);
-        }
-        p.used = true;
+        self.good(press, now, life)?;
+        self.last.as_mut().expect("it is good").used = true;
         Ok(press)
-    }
-
-    /// Whether a token made for `press` would open something now.
-    fn opens(&self, press: Option<u64>, now: Instant, life: Duration) -> bool {
-        press.is_some_and(|n| self.stands(n, now, life).is_ok()) && self.last.as_ref().is_some_and(|p| !p.used)
     }
 }
 
 /// What we keep of a token, in the library's record of it.
 struct Grant {
-    /// The press it was made for; none for one that never opens anything.
+    /// The press it was made for, good at that moment; none for one that never
+    /// opens anything.
     press: Option<u64>,
+    /// Of a program that may have been started for that press: whether it was.
+    answer: Option<Arc<Answer>>,
     /// Who it is counted with; none for a piece of the shell, which is
     /// counted by its connection.
     maker: Option<Key>,
@@ -182,22 +293,64 @@ struct Grant {
 }
 
 impl Grant {
+    /// The press it stands for as far as is known by now, and whether that is
+    /// sure. The answer may come at any moment: read once, so that both are
+    /// of the same one.
+    fn press(&self) -> (Option<u64>, bool) {
+        match self.answer.as_ref().map(|a| a.get()) {
+            None | Some(Some(true)) => (self.press, true),
+            Some(Some(false)) => (None, true),
+            Some(None) => (self.press, false),
+        }
+    }
+
+    /// What it is worth keeping for, made at `made`; `good`: whether a token
+    /// for that press would open something now.
+    fn worth(&self, made: Instant, good: impl Fn(u64) -> bool) -> Worth {
+        let (press, is_sure) = self.press();
+        let opens = match press {
+            Some(n) if good(n) => if is_sure { Opens::Yes } else { Opens::Unknown },
+            _ => Opens::No,
+        };
+        (opens, press.is_some(), made)
+    }
+
     /// Whether a token of this age is still remembered. One made for no press
     /// goes with its maker, so that connections opened and closed leave
     /// nothing; one made for a press stays, as a launcher may be gone before
     /// what it started uses it.
     fn remembered(&self, age: Duration) -> bool {
-        age < TOKEN_KEPT && (self.press.is_some() || !self.gone.load(Ordering::Relaxed))
+        age < TOKEN_KEPT && (self.press().0.is_some() || !self.gone.load(Ordering::Relaxed))
     }
 }
 
-/// Which of a maker's tokens (does it open something, when it was made, the
-/// token) go so that one more can be remembered: those that open nothing
-/// first, the oldest first. None: the new one is not worth the one to go.
-fn room_for<T>(mut own: Vec<(bool, Instant, T)>, opens: bool) -> Option<Vec<T>> {
-    own.sort_by_key(|(o, at, _)| (*o, *at));
+/// Whether a token opens something now, the least worth first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Opens {
+    No,
+    /// Who started its maker is not known yet.
+    Unknown,
+    Yes,
+}
+
+/// What a token is worth keeping for, the least first: whether it opens
+/// something now, whether it was made for a press, when it was made.
+type Worth = (Opens, bool, Instant);
+
+/// Which tokens go so that one more can be remembered: of the `own` of its
+/// maker, those over its share; of `all`, the `least` worth, when they are
+/// full. None: the new one, which `opens` something or not, is not worth it,
+/// and none goes: one that would go opens more or, of all, as much. Only a
+/// good one takes the place of another maker's that is as good.
+fn room_for<T>(mut own: Vec<(Worth, T)>, all: usize, least: Option<(Worth, T)>, opens: Opens) -> Option<Vec<T>> {
+    own.sort_by_key(|(w, _)| *w);
     own.truncate((own.len() + 1).saturating_sub(TOKENS_A_MAKER));
-    (opens || own.iter().all(|(o, ..)| !o)).then(|| own.into_iter().map(|(.., t)| t).collect())
+    let least = least.filter(|_| all - own.len() >= TOKENS);
+    let stays = |o: Opens| o > opens || (o == opens && opens != Opens::Yes);
+    if own.iter().any(|((o, ..), _)| *o > opens) || least.as_ref().is_some_and(|((o, ..), _)| stays(*o)) {
+        return None;
+    }
+    Some(own.into_iter().chain(least).map(|(_, t)| t).collect())
 }
 
 /// A window that may come forward: from a good token, until it is shown and
@@ -208,19 +361,64 @@ struct Consent {
     press: u64,
 }
 
+/// A window whose token was used before it was known who started the token's
+/// maker: judged once that is, or once the press no longer stands.
+struct Unanswered {
+    surface: WlSurface,
+    press: u64,
+    answer: Arc<Answer>,
+}
+
+/// How a new window takes the keyboard whether or not a press asked for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InFront {
+    /// Nothing has the keyboard, or a window of the same client.
+    Free,
+    /// One of its client's had it until it went: once (`Presses::follows`).
+    Follows,
+}
+
+/// A judge whose answers wake this loop. They have nothing else to do there:
+/// each turn of ours ends with `activation_follow`.
+fn judge_for<D>(handle: &LoopHandle<'static, D>) -> Result<Judge, String> {
+    let (wake, answers) = make_ping().map_err(|e| format!("no way to wake the event loop: {e}"))?;
+    handle.insert_source(answers, |_, _, _| {}).map_err(|e| format!("the answers on who starts a program: {e}"))?;
+    Ok(Judge::new(move || wake.ping()))
+}
+
 /// The compositor's side of the protocol.
 pub struct Activation {
     state: XdgActivationState,
     pub presses: Presses<ClientId>,
     /// One, as only the last press counts.
     consent: Option<Consent>,
+    /// `WAITING` at most, one for each surface, press and answer.
+    unanswered: Vec<Unanswered>,
     /// `PRESS_LIFE`; shorter for the check, through a test-only variable.
     pub life: Duration,
+    judge: Judge,
 }
 
 impl Activation {
-    pub fn new(dh: &smithay::reexports::wayland_server::DisplayHandle) -> Self {
-        Self { state: XdgActivationState::new::<Comp>(dh), presses: Presses::default(), consent: None, life: PRESS_LIFE }
+    pub fn new(dh: &smithay::reexports::wayland_server::DisplayHandle, handle: &LoopHandle<'static, Comp>) -> Result<Self, String> {
+        Ok(Self {
+            state: XdgActivationState::new::<Comp>(dh),
+            presses: Presses::default(),
+            consent: None,
+            unanswered: Vec::new(),
+            life: PRESS_LIFE,
+            judge: judge_for(handle)?,
+        })
+    }
+
+    /// For the check: a press of nobody's in particular, and a good token
+    /// for it, as the person's own start of an app gives one.
+    pub fn press_token(&mut self) -> String {
+        self.presses.pressed(Instant::now(), crate::launched::step_now(), Stroke::Command);
+        let press = self.presses.last.as_ref().map(|p| p.number);
+        let (token, data) = self.state.create_external_token(None::<XdgActivationTokenData>);
+        data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default() });
+        token.as_str().to_owned()
     }
 
     /// How many tokens are remembered (for the check).
@@ -230,37 +428,73 @@ impl Activation {
 
     /// Forgets what need not be remembered, and makes room for `new`, a
     /// token of `client`'s. Whether that one is remembered.
-    fn make_room(&mut self, client: &ClientId, new: &Grant) -> bool {
+    fn make_room(&mut self, client: &ClientId, new: &Grant, now: Instant) -> bool {
         let Self { state, presses, life, .. } = self;
-        let now = Instant::now();
-        let (mut all, mut own) = (0, Vec::new());
+        let worth = |g: &Grant, made| g.worth(made, |n| presses.good(n, now, *life).is_ok());
+        let (mut all, mut own, mut least) = (0, Vec::new(), None::<(Worth, XdgActivationToken)>);
         state.retain_tokens(|t, d| {
             let Some(g) = d.user_data.get::<Grant>().filter(|g| g.remembered(now.saturating_duration_since(d.timestamp))) else { return false };
             all += 1;
+            let worth = worth(g, d.timestamp);
+            if least.as_ref().is_none_or(|(w, _)| worth < *w) {
+                least = Some((worth, t.clone()));
+            }
             if g.maker == new.maker && (g.maker.is_some() || d.client_id.as_ref() == Some(client)) {
-                own.push((presses.opens(g.press, now, *life), d.timestamp, t.clone()));
+                own.push((worth, t.clone()));
             }
             true
         });
-        let Some(over) = room_for(own, presses.opens(new.press, now, *life)) else { return false };
+        let Some(over) = room_for(own, all, least, worth(new, now).0) else { return false };
         for t in &over {
             state.remove_token(t);
         }
-        new.press.is_some() || all - over.len() < TOKENS
+        true
+    }
+
+    /// The window of `surface` is judged once `answer` is there, or once
+    /// `press` no longer stands. False: too many wait. Another program's for
+    /// the same window waits beside it: either may be the one that was
+    /// started for the press.
+    fn wait_for(&mut self, surface: &WlSurface, press: u64, answer: &Arc<Answer>) -> bool {
+        let is_there = self.unanswered.iter().any(|u| u.surface == *surface && u.press == press && Arc::ptr_eq(&u.answer, answer));
+        if !is_there && self.unanswered.len() < WAITING {
+            self.unanswered.push(Unanswered { surface: surface.clone(), press, answer: answer.clone() });
+            return true;
+        }
+        is_there
+    }
+
+    /// Whether something may yet say that the person asked for the window of
+    /// `surface`: a good token that waits for the input, or an answer that is
+    /// not there, on a token's maker or on its own program.
+    fn is_open(&self, surface: &WlSurface) -> bool {
+        self.consent.as_ref().is_some_and(|c| c.surface == *surface) || self.unanswered.iter().any(|u| u.surface == *surface)
     }
 
     /// The window of `surface` has come forward, or is gone: nothing of a
     /// token waits for it any more.
     pub fn settled(&mut self, surface: &WlSurface) {
         self.consent.take_if(|c| c.surface == *surface);
+        self.unanswered.retain(|u| u.surface != *surface);
     }
 }
 
 impl Comp {
+    /// A process connects: whether the person's last press may have asked for
+    /// it is looked at (launched.rs).
+    pub fn started_for(&self, process: Process) -> Option<Asked> {
+        let now = Instant::now();
+        let (number, to, press) = self.activation.presses.launching(now, self.activation.life)?;
+        let app = self.dh.backend_handle().get_client_data(to.clone()).ok()?;
+        let app = app.downcast_ref::<ClientState>()?.process?;
+        self.activation.judge.ask(process, app, number, press)
+    }
+
     /// The window of a good token, once it is shown and nothing holds the
     /// input: raised, with the keyboard. From the request itself, and from
     /// the loop's pass while it waits. Never from inside a grab.
     pub fn activation_follow(&mut self) {
+        self.activation_answered();
         let Some(c) = &self.activation.consent else { return };
         let shown = self.window_for_surface(&c.surface).filter(|w| self.space.element_location(w).is_some());
         if let Err(why) = self.activation.presses.stands(c.press, Instant::now(), self.activation.life) {
@@ -286,10 +520,123 @@ impl Comp {
         self.pointer_recheck = true;
     }
 
+    /// The tokens that were used too early to judge, and can be by now: one
+    /// at a time, as the others still count for the same window (`is_open`).
+    fn activation_answered(&mut self) {
+        let now = Instant::now();
+        loop {
+            let Activation { unanswered, presses, life, .. } = &mut self.activation;
+            let Some(i) = unanswered.iter().position(|u| u.answer.get().is_some() || presses.stands(u.press, now, *life).is_err()) else { return };
+            let u = unanswered.remove(i);
+            // No answer: the press no longer stands, and that is the reason.
+            self.activation_use((u.answer.get() != Some(false)).then_some(u.press), u.surface);
+        }
+    }
+
+    /// A token made for `press` (None: for none) is used on `surface`.
+    fn activation_use(&mut self, press: Option<u64>, surface: WlSurface) {
+        match self.activation.presses.spend(press, Instant::now(), self.activation.life) {
+            Ok(press) => {
+                tracing::debug!("a good token for {:?}, from the person's press {press}", surface.id());
+                self.activation.consent = Some(Consent { surface, press });
+                self.activation_follow();
+            }
+            Err(why) => {
+                if let Some(w) = self.window_for_surface(&surface) {
+                    self.ask_attention(&w, why);
+                }
+            }
+        }
+    }
+
+    /// The window that has the keyboard, or gets it back when the layer
+    /// surface that holds it exclusively goes; `Err`: a layer surface has it
+    /// that no window waits for, or that a window would take it from.
+    pub(crate) fn keyboard_window(&self) -> Result<Option<Window>, ()> {
+        if self.exclusive_layer().is_some() {
+            return self.focus_return.as_ref().and_then(|s| self.window_of(s)).map(Some).ok_or(());
+        }
+        let Some(f) = self.seat.get_keyboard().and_then(|k| k.current_focus()).filter(|f| f.alive()) else { return Ok(None) };
+        match self.feed_owner(&f) {
+            Owner::Window(s) => Ok(self.window_for_surface(&s)),
+            Owner::Layer => Err(()),
+            Owner::Unknown => Ok(None),
+        }
+    }
+
+    /// Whether a new window takes the keyboard whether or not a press asked
+    /// for it. A window that waits for a layer surface to let the keyboard go
+    /// counts as having it, and the new one waits in its place
+    /// (`focus_window`).
+    ///
+    /// A dialog goes by the window it belongs to: it takes the keyboard from
+    /// that window, whichever app each is of; from another app's not while the
+    /// person types there. So a dialog of another app's window never comes
+    /// forward because its own app has the keyboard somewhere else. And no
+    /// window takes it by itself from another app's dialog but a dialog of that
+    /// one: not one that only has the same parent, nor for a press or a window
+    /// of before (`Presses::led_to`) (T664; dialogs.rs, rule 1).
+    pub fn opens_in_front(&self, window: &Window) -> Option<InFront> {
+        let client = client_id(window);
+        let Activation { presses, life, .. } = &self.activation;
+        let (now, is_others) = (Instant::now(), self.is_of_another_app(window));
+        match self.keyboard_window() {
+            Ok(None) => Some(InFront::Free),
+            Ok(Some(w)) if client_id(&w) == client && !is_others => Some(InFront::Free),
+            Ok(Some(w)) if parents(window).any(|p| p == w) && (client_id(&w) == client || !presses.is_typing(now)) => Some(InFront::Free),
+            Ok(Some(_)) => client.filter(|c| !is_others && presses.follows(c, now, *life)).map(|_| InFront::Follows),
+            Err(()) => None,
+        }
+    }
+
+    /// A new window that does not take the keyboard by itself, just shown: it
+    /// goes directly under the window that has it, or under the window that
+    /// one is a dialog of, so that it covers nothing the person is at; if it
+    /// is a dialog itself, directly over its parent (dialogs.rs, `stack`). If
+    /// the last press asked for it, by a token, by starting its program or by
+    /// going to its app, it comes forward from there before it is drawn; else it
+    /// asks for attention.
+    pub fn open_unasked(&mut self, window: &Window) {
+        self.stack(window);
+        if let Some(d) = window.user_data().get::<std::cell::RefCell<WinData>>() {
+            d.borrow_mut().unasked = true;
+        }
+        let Some(surface) = window.toplevel().map(|t| t.wl_surface().clone()) else { return };
+        let a = &self.activation;
+        if a.consent.as_ref().is_some_and(|c| c.surface == surface) {
+            self.activation_follow();
+            return;
+        }
+        // With no good token: the press may have been in its app, or its
+        // program started for it. A press that was typing is neither
+        // (`launching`): its app opens windows in front while it has the
+        // keyboard, and not once the person's own click has brought another
+        // window forward. Nor is a press in a window of its own app, or one that
+        // its program was started for, one for a dialog of another app's window
+        // (T664): the person was in that one.
+        let client = surface.client();
+        let is_others = self.is_of_another_app(window);
+        let its = a.presses.launching(Instant::now(), a.life).filter(|(_, to, _)| !is_others && client.as_ref().is_some_and(|c| c.id() == **to)).map(|(n, ..)| n);
+        if its.is_some() {
+            self.activation_use(its, surface);
+            return;
+        }
+        let asked = client.filter(|_| !is_others).and_then(|c| self.dh.backend_handle().get_client_data(c.id()).ok()).and_then(|d| d.downcast_ref::<ClientState>()?.asked.clone());
+        match asked.map(|a| (a.answer.get(), a)) {
+            Some((Some(true), a)) => self.activation_use(Some(a.press), surface),
+            Some((None, a)) if self.activation.wait_for(&surface, a.press, &a.answer) => {}
+            _ => self.ask_attention(window, Refusal::NoToken),
+        }
+    }
+
     /// The window asks for attention: its app wanted it forward and the
     /// person did not ask for it. Nothing moves. Until it has the keyboard,
-    /// or is no longer shown.
-    fn ask_attention(&mut self, w: &Window, why: Refusal) {
+    /// or is no longer shown. Every refusal ends here, and it is one only when
+    /// nothing is left that could still say that the person did ask.
+    pub(crate) fn ask_attention(&mut self, w: &Window, why: Refusal) {
+        if w.toplevel().is_some_and(|t| self.activation.is_open(t.wl_surface())) {
+            return;
+        }
         let focused = self.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| self.window_of(&f));
         if focused.as_ref() == Some(w) || self.space.element_location(w).is_none() {
             return;
@@ -297,7 +644,8 @@ impl Comp {
         if let Some(d) = w.user_data().get::<std::cell::RefCell<WinData>>()
             && !std::mem::replace(&mut d.borrow_mut().attention, true)
         {
-            tracing::debug!("window {}: asks for attention (its token opens nothing: {why:?})", win_id(w));
+            tracing::debug!("window {}: asks for attention ({why:?})", win_id(w));
+            self.feed_attention();
         }
     }
 }
@@ -312,13 +660,23 @@ impl XdgActivationHandler for Comp {
         let Ok(known) = self.dh.backend_handle().get_client_data(client.clone()) else { return false };
         let Some(known) = known.downcast_ref::<ClientState>() else { return false };
         let serial = data.serial.as_ref().filter(|(_, seat)| Seat::<Self>::from_resource(seat).is_some()).map(|(s, _)| u32::from(*s));
-        let press = self.activation.presses.request(&client, serial, !self.client_stuck(&client));
+        let now = Instant::now();
+        let answering = !self.client_stuck(&client);
+        let Activation { presses, life, .. } = &self.activation;
+        let mut press = presses.request(&client, serial, None, answering, now, *life);
+        // With no press of its own: that of the app that started it.
+        let mut answer = None;
+        if let Some(a) = known.asked.as_ref().filter(|a| press.is_err() && a.answer.get() != Some(false)) {
+            press = presses.request(&client, serial, Some(a.press), answering, now, *life);
+            answer = press.is_ok().then(|| a.answer.clone());
+        }
         match press {
+            Ok(n) if answer.is_some() => tracing::debug!("a token for the person's press {n}, to {client:?}, a program started for it"),
             Ok(n) => tracing::debug!("a token for the person's press {n}, to {client:?}"),
             Err(why) => tracing::debug!("a token that opens nothing, to {client:?}: {why:?}"),
         }
-        let grant = Grant { press: press.ok(), maker: crate::clients::key_of(known), gone: known.gone.clone() };
-        let remembered = self.activation.make_room(&client, &grant);
+        let grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone() };
+        let remembered = self.activation.make_room(&client, &grant, now);
         data.user_data.insert_if_missing_threadsafe(|| grant);
         remembered
     }
@@ -327,18 +685,13 @@ impl XdgActivationHandler for Comp {
         // One forgotten by now opens nothing and asks for nothing, whether or
         // not another token has been made since (`make_room`).
         let Some(grant) = data.user_data.get::<Grant>().filter(|g| g.remembered(data.timestamp.elapsed())) else { return };
-        match self.activation.presses.spend(grant.press, Instant::now(), self.activation.life) {
-            Ok(press) => {
-                tracing::debug!("a good token for {:?}, from the person's press {press}", surface.id());
-                self.activation.consent = Some(Consent { surface, press });
-                self.activation_follow();
-            }
-            Err(why) => {
-                if let Some(w) = self.window_for_surface(&surface) {
-                    self.ask_attention(&w, why);
-                }
-            }
+        let (press, is_sure) = grant.press();
+        if let (false, Some(press), Some(answer)) = (is_sure, press, &grant.answer)
+            && self.activation.wait_for(&surface, press, answer)
+        {
+            return;
         }
+        self.activation_use(press.filter(|_| is_sure), surface);
     }
 }
 
@@ -350,10 +703,12 @@ mod tests {
     const STRIP: u32 = 1;
     const MAIL: u32 = 2;
     const LIFE: Duration = PRESS_LIFE;
+    /// The kernel's step a press is made in.
+    const STEP: u64 = 5_000;
 
     /// A press sent to `to` with `serial`.
     fn press(p: &mut Presses<u32>, to: u32, serial: u32, now: Instant) {
-        p.pressed(now);
+        p.pressed(now, STEP, Stroke::Command);
         p.sent(to, serial);
     }
 
@@ -361,9 +716,98 @@ mod tests {
     fn a_press_gives_its_client_one_window_forward() {
         let (mut p, t) = (Presses::default(), Instant::now());
         press(&mut p, STRIP, 7, t);
-        let n = p.request(&STRIP, Some(7), true);
+        let n = p.request(&STRIP, Some(7), None, true, t, LIFE);
         assert_eq!(n, Ok(1));
         assert_eq!(p.spend(n.ok(), t, LIFE), Ok(1));
+    }
+
+    #[test]
+    fn one_window_follows_those_that_went_with_the_keyboard() {
+        let (mut p, t) = (Presses::default(), Instant::now());
+        let later = |s| t + Duration::from_secs(s);
+        assert!(!p.follows(&MAIL, t, LIFE), "none went");
+        // The way each starts: a press, then the window that has the keyboard goes.
+        let goes = |p: &mut Presses<u32>, n: u32| {
+            press(p, STRIP, n, t);
+            p.closes(MAIL, t);
+        };
+        goes(&mut p, 1);
+        assert!(!p.follows(&STRIP, t, LIFE), "another app's");
+        for _ in 0..2 {
+            assert!(p.follows(&MAIL, later(10), LIFE), "looked at, it is not used");
+        }
+        p.followed_by_one();
+        assert!(!p.follows(&MAIL, later(10), LIFE), "a second one");
+        p.closes(MAIL, t);
+        assert!(!p.follows(&MAIL, t, LIFE), "the one that followed went too");
+        p.closes(STRIP, t);
+        assert!(!p.follows(&STRIP, t, LIFE), "another's went after it");
+        goes(&mut p, 2);
+        p.closes(MAIL, later(9));
+        assert!(p.follows(&MAIL, later(19), LIFE), "10 s from the last that went");
+        assert!(!p.follows(&MAIL, later(20), LIFE), "and no more");
+        goes(&mut p, 3);
+        p.pressed(t, STEP, Stroke::Plain);
+        assert!(!p.follows(&MAIL, t, LIFE), "after a key");
+        goes(&mut p, 4);
+        p.forget();
+        assert!(!p.follows(&MAIL, t, LIFE), "after the way out");
+        // With no press at all: the session's first apps.
+        p.closes(MAIL, t);
+        assert!(p.follows(&MAIL, t, LIFE));
+        p.forget();
+        assert!(!p.follows(&MAIL, t, LIFE), "after the way out, with no press before it either");
+    }
+
+    #[test]
+    fn once_another_app_s_dialog_has_the_keyboard_no_press_of_before_opens_a_window() {
+        const FILES: u32 = 90;
+        let (mut p, t) = (Presses::default(), Instant::now());
+        press(&mut p, MAIL, 7, t);
+        p.closes(MAIL, t);
+        p.led_to(&FILES);
+        assert!(p.launching(t, LIFE).is_none() && !p.follows(&MAIL, t, LIFE));
+        assert!(p.request(&MAIL, Some(7), None, true, t, LIFE).is_err() && p.spend(Some(1), t, LIFE).is_err());
+        // The dialog's app's own, and the press on it before it is sent, stay.
+        press(&mut p, FILES, 8, t);
+        p.closes(FILES, t);
+        p.led_to(&FILES);
+        assert!(p.launching(t, LIFE).is_some() && p.follows(&FILES, t, LIFE));
+        p.pressed(t, STEP, Stroke::Command);
+        p.led_to(&FILES);
+        p.sent(FILES, 9);
+        assert_eq!(p.request(&FILES, Some(9), None, true, t, LIFE), Ok(3));
+    }
+
+    #[test]
+    fn two_plain_keys_soon_after_each_other_are_typing_for_a_moment() {
+        let (mut p, t) = (Presses::<u32>::default(), Instant::now());
+        let at = |ms| t + Duration::from_millis(ms);
+        assert!(!p.is_typing(t), "no press at all");
+        p.pressed(at(0), STEP, Stroke::Plain);
+        assert!(!p.is_typing(at(0)), "one key");
+        p.pressed(at(200), STEP, Stroke::Plain);
+        assert!(p.is_typing(at(200)) && p.is_typing(at(1200)));
+        assert!(!p.is_typing(at(1201)), "a while after the last");
+        p.pressed(at(400), STEP, Stroke::Command);
+        assert!(!p.is_typing(at(400)), "Return, a shortcut or a button ends it");
+    }
+
+    #[test]
+    fn a_space_after_a_tab_presses_a_control() {
+        use Stroke::{Command, Plain, Space, Tab};
+        let is_typing = |strokes: &[Stroke]| {
+            let (mut p, t) = (Presses::<u32>::default(), Instant::now());
+            strokes.iter().for_each(|s| p.pressed(t, STEP, *s));
+            p.is_typing(t)
+        };
+        assert!(!is_typing(&[Tab, Space]) && !is_typing(&[Plain, Plain, Tab, Tab, Space]));
+        assert!(!is_typing(&[Tab, Space, Plain]), "the count starts again");
+        assert!(is_typing(&[Tab, Space, Plain, Plain]));
+        // Where text is typed: a space after anything else.
+        assert!(is_typing(&[Plain, Space]) && is_typing(&[Tab, Plain, Space]) && is_typing(&[Space, Space]));
+        assert!(is_typing(&[Tab, Tab]) && is_typing(&[Plain, Tab]) && is_typing(&[Tab, Plain]));
+        assert!(!is_typing(&[Tab, Command]) && !is_typing(&[Tab, Command, Space]));
     }
 
     #[test]
@@ -373,14 +817,14 @@ mod tests {
         p.followed(&STRIP, 8);
         p.followed(&STRIP, 9);
         for s in [7, 8, 9] {
-            assert_eq!(p.request(&STRIP, Some(s), true), Ok(1), "serial {s}");
+            assert_eq!(p.request(&STRIP, Some(s), None, true, t, LIFE), Ok(1), "serial {s}");
         }
         // However many follow, the press's own serial and its release's stay.
         for s in 10..100 {
             p.followed(&STRIP, s);
         }
         for s in [7, 8, 99] {
-            assert_eq!(p.request(&STRIP, Some(s), true), Ok(1), "serial {s}, after 90 more");
+            assert_eq!(p.request(&STRIP, Some(s), None, true, t, LIFE), Ok(1), "serial {s}, after 90 more");
         }
         assert!(p.last.as_ref().unwrap().serials.len() <= SERIALS);
     }
@@ -389,12 +833,12 @@ mod tests {
     fn a_request_must_name_a_press_of_its_own_client() {
         let (mut p, t) = (Presses::default(), Instant::now());
         // Before any press.
-        assert_eq!(p.request(&STRIP, Some(1), true), Err(Refusal::NotItsPress));
+        assert_eq!(p.request(&STRIP, Some(1), None, true, t, LIFE), Err(Refusal::NotItsPress));
         press(&mut p, STRIP, 7, t);
-        assert_eq!(p.request(&STRIP, None, true), Err(Refusal::NoSerial));
-        assert_eq!(p.request(&STRIP, Some(6), true), Err(Refusal::NotItsPress), "a made-up serial, or a focus event's");
-        assert_eq!(p.request(&MAIL, Some(7), true), Err(Refusal::NotItsPress), "another client's serial");
-        assert_eq!(p.request(&STRIP, Some(7), false), Err(Refusal::NotAnswering));
+        assert_eq!(p.request(&STRIP, None, None, true, t, LIFE), Err(Refusal::NoSerial));
+        assert_eq!(p.request(&STRIP, Some(6), None, true, t, LIFE), Err(Refusal::NotItsPress), "a made-up serial, or a focus event's");
+        assert_eq!(p.request(&MAIL, Some(7), None, true, t, LIFE), Err(Refusal::NotItsPress), "another client's serial");
+        assert_eq!(p.request(&STRIP, Some(7), None, false, t, LIFE), Err(Refusal::NotAnswering));
     }
 
     #[test]
@@ -402,21 +846,21 @@ mod tests {
         let (mut p, t) = (Presses::default(), Instant::now());
         press(&mut p, STRIP, 7, t);
         p.followed(&MAIL, 8);
-        assert_eq!(p.request(&MAIL, Some(8), true), Err(Refusal::NotItsPress));
-        assert_eq!(p.request(&STRIP, Some(8), true), Err(Refusal::NotItsPress));
+        assert_eq!(p.request(&MAIL, Some(8), None, true, t, LIFE), Err(Refusal::NotItsPress));
+        assert_eq!(p.request(&STRIP, Some(8), None, true, t, LIFE), Err(Refusal::NotItsPress));
     }
 
     #[test]
     fn a_press_the_compositor_kept_gives_nobody_a_token() {
         let (mut p, t) = (Presses::default(), Instant::now());
         press(&mut p, MAIL, 7, t);
-        let before = p.request(&MAIL, Some(7), true).ok();
+        let before = p.request(&MAIL, Some(7), None, true, t, LIFE).ok();
         // On a frame, or the desktop: sent to nobody. Its release, or a
         // modifier's, may still reach a client.
-        p.pressed(t);
+        p.pressed(t, STEP, Stroke::Command);
         p.followed(&MAIL, 8);
-        assert_eq!(p.request(&MAIL, Some(8), true), Err(Refusal::NotItsPress));
-        assert_eq!(p.request(&MAIL, Some(7), true), Err(Refusal::NotItsPress));
+        assert_eq!(p.request(&MAIL, Some(8), None, true, t, LIFE), Err(Refusal::NotItsPress));
+        assert_eq!(p.request(&MAIL, Some(7), None, true, t, LIFE), Err(Refusal::NotItsPress));
         assert_eq!(p.spend(before, t, LIFE), Err(Refusal::PressedSince));
     }
 
@@ -424,10 +868,10 @@ mod tests {
     fn the_way_out_forgets_the_press_and_what_follows_it() {
         let (mut p, t) = (Presses::default(), Instant::now());
         press(&mut p, MAIL, 7, t);
-        let before = p.request(&MAIL, Some(7), true).ok();
+        let before = p.request(&MAIL, Some(7), None, true, t, LIFE).ok();
         p.forget();
         p.followed(&MAIL, 8);
-        assert_eq!(p.request(&MAIL, Some(8), true), Err(Refusal::NotItsPress));
+        assert_eq!(p.request(&MAIL, Some(8), None, true, t, LIFE), Err(Refusal::NotItsPress));
         assert_eq!(p.spend(before, t, LIFE), Err(Refusal::PressedSince));
         // The numbers go on: an old token never fits a new press.
         press(&mut p, MAIL, 9, t);
@@ -439,7 +883,7 @@ mod tests {
         for to in [STRIP, MAIL] {
             let (mut p, t) = (Presses::default(), Instant::now());
             press(&mut p, STRIP, 7, t);
-            let n = p.request(&STRIP, Some(7), true).ok();
+            let n = p.request(&STRIP, Some(7), None, true, t, LIFE).ok();
             press(&mut p, to, 8, t);
             assert_eq!(p.spend(n, t, LIFE), Err(Refusal::PressedSince), "the next press went to {to}");
         }
@@ -449,7 +893,7 @@ mod tests {
     fn one_press_brings_one_window_forward() {
         let (mut p, t) = (Presses::default(), Instant::now());
         press(&mut p, STRIP, 7, t);
-        let (a, b) = (p.request(&STRIP, Some(7), true).ok(), p.request(&STRIP, Some(7), true).ok());
+        let (a, b) = (p.request(&STRIP, Some(7), None, true, t, LIFE).ok(), p.request(&STRIP, Some(7), None, true, t, LIFE).ok());
         assert_eq!(p.spend(a, t, LIFE), Ok(1));
         assert_eq!(p.spend(a, t, LIFE), Err(Refusal::Used), "the same token again");
         assert_eq!(p.spend(b, t, LIFE), Err(Refusal::Used), "a second token of the same press");
@@ -461,7 +905,7 @@ mod tests {
     fn a_press_counts_for_ten_seconds() {
         let (mut p, t) = (Presses::default(), Instant::now());
         press(&mut p, STRIP, 7, t);
-        let n = p.request(&STRIP, Some(7), true).ok();
+        let n = p.request(&STRIP, Some(7), None, true, t, LIFE).ok();
         let (at_the_end, past) = (t + Duration::from_secs(10), t + Duration::from_millis(10_001));
         assert_eq!(p.stands(1, at_the_end, LIFE), Ok(()));
         assert_eq!(p.stands(1, past, LIFE), Err(Refusal::Old));
@@ -474,37 +918,181 @@ mod tests {
     fn a_token_opens_something_until_its_press_is_used_or_over() {
         let (mut p, t) = (Presses::default(), Instant::now());
         press(&mut p, STRIP, 7, t);
-        assert!(p.opens(Some(1), t, LIFE) && !p.opens(None, t, LIFE));
-        assert!(!p.opens(Some(1), t + LIFE + Duration::from_millis(1), LIFE));
+        let past = t + LIFE + Duration::from_millis(1);
+        assert_eq!(p.good(1, t, LIFE), Ok(()));
+        assert_eq!(p.good(1, past, LIFE), Err(Refusal::Old));
         assert_eq!(p.spend(Some(1), t, LIFE), Ok(1));
-        assert!(!p.opens(Some(1), t, LIFE), "used");
+        assert_eq!(p.good(1, t, LIFE), Err(Refusal::Used));
         press(&mut p, STRIP, 8, t);
-        assert!(!p.opens(Some(1), t, LIFE) && p.opens(Some(2), t, LIFE));
+        assert_eq!((p.good(1, t, LIFE), p.good(2, t, LIFE)), (Err(Refusal::PressedSince), Ok(())));
+    }
+
+    #[test]
+    fn a_press_that_is_used_or_over_gives_no_more_than_none() {
+        let (mut p, t) = (Presses::default(), Instant::now());
+        press(&mut p, STRIP, 7, t);
+        assert_eq!(p.request(&STRIP, Some(7), None, true, t + LIFE, LIFE), Ok(1));
+        assert_eq!(p.request(&STRIP, Some(7), None, true, t + LIFE + Duration::from_millis(1), LIFE), Err(Refusal::Old));
+        assert_eq!(p.spend(Some(1), t, LIFE), Ok(1));
+        assert_eq!(p.request(&STRIP, Some(7), None, true, t, LIFE), Err(Refusal::Used));
+    }
+
+    #[test]
+    fn a_program_started_for_a_press_asks_as_the_app_it_went_to() {
+        let (mut p, t) = (Presses::default(), Instant::now());
+        assert_eq!(p.launching(t, LIFE), None, "before any press");
+        press(&mut p, STRIP, 7, t);
+        assert_eq!(p.launching(t + LIFE, LIFE), Some((1, &STRIP, STEP)));
+        for serial in [None, Some(0), Some(7)] {
+            assert_eq!(p.request(&MAIL, serial, Some(1), true, t, LIFE), Ok(1), "it names {serial:?}");
+        }
+        assert_eq!(p.request(&MAIL, None, Some(1), false, t, LIFE), Err(Refusal::NotAnswering));
+        let past = t + LIFE + Duration::from_millis(1);
+        assert_eq!(p.launching(past, LIFE), None);
+        assert_eq!(p.request(&MAIL, None, Some(1), true, past, LIFE), Err(Refusal::Old));
+        // One press, one window: whoever uses it first.
+        assert_eq!(p.spend(Some(1), t, LIFE), Ok(1));
+        assert_eq!(p.launching(t, LIFE), None);
+        assert_eq!(p.request(&MAIL, None, Some(1), true, t, LIFE), Err(Refusal::Used));
+        // The person went on, in the same app or another.
+        press(&mut p, STRIP, 8, t);
+        assert_eq!(p.request(&MAIL, None, Some(1), true, t, LIFE), Err(Refusal::NoSerial));
+        assert_eq!(p.request(&MAIL, Some(0), Some(1), true, t, LIFE), Err(Refusal::NotItsPress));
+        // A press sent to nobody starts nothing.
+        p.pressed(t, STEP, Stroke::Command);
+        assert_eq!(p.launching(t, LIFE), None);
+    }
+
+    #[test]
+    fn nothing_that_starts_while_the_person_types_was_asked_for() {
+        let (mut p, t) = (Presses::default(), Instant::now());
+        let at = |ms| t + Duration::from_millis(ms);
+        let mut key = |ms, plain| {
+            p.pressed(at(ms), STEP, if plain { Stroke::Plain } else { Stroke::Command });
+            p.sent(STRIP, 1);
+            p.launching(at(ms), LIFE).is_some()
+        };
+        assert!(key(0, true), "one letter: a program that opens something with it");
+        assert!(!key(1_000, true), "the second within a second");
+        assert!(!key(1_100, true));
+        assert!(key(1_200, false), "Return, or a shortcut: it asks for something");
+        assert!(key(1_300, true), "and typing starts again after it");
+        assert!(key(2_301, true), "a second and more since the last");
+        // Typing says nothing of a token asked for with the press itself.
+        assert!(!key(2_400, true));
+        assert_eq!(p.request(&STRIP, Some(1), None, true, at(2_400), LIFE), Ok(7));
     }
 
     #[test]
     fn a_token_is_remembered_a_minute_and_one_for_no_press_only_while_its_maker_is_there() {
         let gone = Arc::new(AtomicBool::new(false));
-        let grant = |press| Grant { press, maker: Some(Key::Process(7)), gone: gone.clone() };
-        let (made_for_one, made_for_none) = (grant(Some(1)), grant(None));
+        let grant = |press, answer| Grant { press, answer, maker: Some(Key::Process(7)), gone: gone.clone() };
+        let (made_for_one, made_for_none) = (grant(Some(1), None), grant(None, None));
         let within = TOKEN_KEPT - Duration::from_millis(1);
         assert!(made_for_one.remembered(within) && made_for_none.remembered(within));
         assert!(!made_for_one.remembered(TOKEN_KEPT) && !made_for_none.remembered(TOKEN_KEPT));
         gone.store(true, Ordering::Relaxed);
         assert!(made_for_one.remembered(within) && !made_for_none.remembered(within));
+        // Of a program that may have been started for the press: as one made
+        // for it, until the answer is that it was not.
+        let answer = |yes: Option<bool>| {
+            let a = Arc::new(Answer::default());
+            yes.into_iter().for_each(|y| a.give(y));
+            grant(Some(1), Some(a))
+        };
+        for (yes, stays) in [(None, true), (Some(true), true), (Some(false), false)] {
+            let g = answer(yes);
+            assert_eq!((g.press(), g.remembered(within)), ((stays.then_some(1), yes.is_some()), stays), "{yes:?}");
+        }
     }
 
     #[test]
-    fn a_maker_keeps_sixteen_and_those_that_open_something_go_last() {
+    fn an_answer_that_comes_while_a_token_is_ranked_changes_nothing_of_its_rank() {
+        let (t, answer) = (Instant::now(), Arc::new(Answer::default()));
+        let g = Grant { press: Some(1), answer: Some(answer.clone()), maker: None, gone: Arc::default() };
+        let no_comes = |_| {
+            answer.give(false);
+            true
+        };
+        assert_eq!(g.worth(t, no_comes), (Opens::Unknown, true, t));
+        assert_eq!(g.worth(t, |_| true), (Opens::No, false, t), "and from then on it opens nothing");
+    }
+
+    #[test]
+    fn an_answer_wakes_the_loop_with_nothing_else_going_on() {
+        let mut one = smithay::reexports::calloop::EventLoop::<()>::try_new().unwrap();
+        let judge = judge_for(&one.handle()).unwrap();
+        let me = Process::connected_now(std::process::id() as _);
+        let asked = judge.ask(me, me, 1, 0).unwrap();
+        // It sleeps first, whether or not the answer is there already.
+        let (start, long) = (Instant::now(), Duration::from_secs(20));
+        one.dispatch(Some(long), &mut ()).unwrap();
+        while asked.answer.get().is_none() && start.elapsed() < long {
+            one.dispatch(Some(long), &mut ()).unwrap();
+        }
+        assert!(asked.answer.get().is_some() && start.elapsed() < long, "it slept for {:?}", start.elapsed());
+    }
+
+    /// `n` tokens of one maker, the oldest first, named by their place; of
+    /// each, whether it opens something and whether it was made for a press.
+    fn own(n: u32, what: fn(u32) -> (Opens, bool)) -> Vec<(Worth, u32)> {
         let t = Instant::now();
-        // `n` tokens, the oldest first, named by their place.
-        let own = |n: u32, opens: fn(u32) -> bool| (0..n).map(|i| (opens(i), t + Duration::from_secs(i.into()), i)).collect::<Vec<_>>();
-        assert_eq!(room_for(own(15, |_| false), false), Some(vec![]));
-        assert_eq!(room_for(own(16, |_| false), false), Some(vec![0]), "the oldest");
-        assert_eq!(room_for(own(16, |i| i == 0), false), Some(vec![1]), "the oldest is good: the next goes");
-        assert_eq!(room_for(own(16, |i| i < 15), true), Some(vec![15]), "however new the one that opens nothing");
-        assert_eq!(room_for(own(16, |_| true), true), Some(vec![0]));
-        assert_eq!(room_for(own(16, |_| true), false), None, "a good one never goes for one that opens nothing");
+        (0..n).map(|i| ((what(i).0, what(i).1, t + Duration::from_secs(i.into())), i)).collect()
+    }
+    /// One of all, the oldest.
+    fn other(what: (Opens, bool)) -> Option<(Worth, u32)> {
+        Some(((what.0, what.1, Instant::now()), 99))
+    }
+    const NOTHING: (Opens, bool) = (Opens::No, false);
+    /// Made for a press, which is over.
+    const OVER: (Opens, bool) = (Opens::No, true);
+    /// Made by a program that may have been started for the last press.
+    const UNKNOWN: (Opens, bool) = (Opens::Unknown, true);
+    const GOOD: (Opens, bool) = (Opens::Yes, true);
+
+    #[test]
+    fn a_maker_keeps_sixteen_and_those_that_open_something_go_last() {
+        let room = |own: Vec<_>, opens| room_for(own, 100, other(NOTHING), opens);
+        assert_eq!(room(own(15, |_| NOTHING), Opens::No), Some(vec![]));
+        assert_eq!(room(own(16, |_| NOTHING), Opens::No), Some(vec![0]), "the oldest");
+        assert_eq!(room(own(16, |i| if i == 0 { GOOD } else { NOTHING }), Opens::No), Some(vec![1]), "the oldest is good: the next goes");
+        assert_eq!(room(own(16, |i| if i == 0 { OVER } else { NOTHING }), Opens::No), Some(vec![1]), "the oldest was made for a press: the next goes");
+        assert_eq!(room(own(16, |i| if i < 15 { GOOD } else { NOTHING }), Opens::Yes), Some(vec![15]), "however new the one that opens nothing");
+        assert_eq!(room(own(16, |_| GOOD), Opens::Yes), Some(vec![0]));
+        assert_eq!(room(own(16, |_| GOOD), Opens::No), None, "a good one never goes for one that opens nothing");
+    }
+
+    #[test]
+    fn when_no_more_are_remembered_none_goes_for_a_token_that_is_not_kept() {
+        let room = |n, all, opens| room_for(own(n, |_| NOTHING), all, other(NOTHING), opens);
+        assert_eq!(room(3, TOKENS - 1, Opens::No), Some(vec![]), "the last place");
+        assert_eq!(room(3, TOKENS, Opens::No), None);
+        assert_eq!(room(16, TOKENS, Opens::No), Some(vec![0]), "in the place of its maker's own");
+        assert_eq!(room(16, TOKENS + 1, Opens::No), None, "its maker's oldest stays, as the new one is not kept");
+        assert_eq!(room(3, TOKENS, Opens::Yes), Some(vec![99]), "a good one: the least worth of all goes");
+        assert_eq!(room(16, TOKENS, Opens::Yes), Some(vec![0]), "one goes, not two");
+    }
+
+    #[test]
+    fn a_token_not_judged_yet_is_worth_more_than_nothing_and_less_than_a_good_one() {
+        let of_its_maker = |all: fn(u32) -> (Opens, bool), opens| room_for(own(16, all), 100, other(NOTHING), opens);
+        assert_eq!(of_its_maker(|i| if i == 0 { UNKNOWN } else { OVER }, Opens::Unknown), Some(vec![1]));
+        assert_eq!(of_its_maker(|_| UNKNOWN, Opens::No), None);
+        assert_eq!(of_its_maker(|_| GOOD, Opens::Unknown), None);
+        // Many programs at once push out neither a good one nor each other's.
+        let of_all = |least, opens| room_for(own(3, |_| UNKNOWN), TOKENS, other(least), opens);
+        assert_eq!(of_all(NOTHING, Opens::Unknown), Some(vec![99]));
+        assert_eq!(of_all(UNKNOWN, Opens::Unknown), None);
+        assert_eq!(of_all(UNKNOWN, Opens::Yes), Some(vec![99]));
+    }
+
+    #[test]
+    fn a_good_token_is_kept_when_all_are_good() {
+        // Of many programs started for one press, none with its share full.
+        let of_all = |least, opens| room_for(own(3, |_| GOOD), TOKENS, other(least), opens);
+        assert_eq!(of_all(GOOD, Opens::Yes), Some(vec![99]), "the oldest goes");
+        assert_eq!(of_all(GOOD, Opens::Unknown), None);
+        assert_eq!(of_all(GOOD, Opens::No), None);
     }
 
     #[test]

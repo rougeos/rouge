@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:07Z
-blocked: Waiting for owner feedback on iteration 4. The design uses generated apps. T836 handles the separate installation checks.
+updated: 2026-12-23T23:52Z
+blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
 ---
@@ -40,6 +40,9 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-23T14:50Z agent, iteration 4: Select Notes and choose Move to Trash. Keep data and settings is selected initially. Choose Delete data and settings to see the final button change. Cancel is the default.
   - Try deleting Mail with its data. In this example the app is removed but 286 MB remains. Files keeps the row selected and asks again before a separate deletion. Radio shows an unknown size. Calendar has no saved data.
   - These are examples only. Does the question make the outcome clear before you confirm?
+- 2026-12-23T23:51Z agent, iteration 5: Select Notes and choose Show App Data. The new warning names the app, explains that the files may be private and says you can copy them elsewhere. Cancel is the default.
+  - Try Music as well. Its saved data is still available after removal. Calendar has no data, so the action stays disabled.
+  - These examples use generated files. The administrator setting is separate in T1115. Is the warning clear before you open the folder?
 
 ## Done when
 
@@ -100,3 +103,17 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-23T14:50Z Posted iteration 4 on the existing Apps entry, signed locally at b86304bbc. Reviewed both choices, the unknown size, and the retained amount at 680 × 360. The question follows one selected installation in the sample. Real inventory and removal still require T817, T836 and T770.
 - 2026-12-23T14:50Z blocked: Waiting for owner feedback on iteration 4. The design uses generated apps. T836 handles the separate installation checks.
 - 2026-12-23T15:07Z The removal choice controller landed in 028faeb6b. Both Linux targets passed with a controlled recipient. The preview uses examples and cannot remove an installed app.
+- 2026-12-23T18:31Z The T965 rehearsal showed that deducing retained data from a missing desktop entry would mislabel two active installations while the account list loads. Kit emits the image entries first. Use the canonical list for launch and explicit service evidence for retained data and removal. Sent the finding to Kit and OS.
+- 2026-12-23T18:33Z T773 and T869 reached main at ccb7327f2. T968 connects installed rows and explicit launch requests independently of the pending layout review. Neither the launch list nor T817 can establish that an app was removed.
+- 2026-12-23T19:45Z The T997 review found the retained-data sample still requires T772. Give the row a short accessible name with its explanation as a description, following T544.
+- 2026-12-23T20:40Z The installed-list controller is on main. Both unit jobs passed its five checks. Before calling a real second launch verified, check Kit’s separate launches.copies.ran failure from x86_64 job 158915020575. T661 covers the packaged second start.
+- 2026-12-23T20:40Z Kit assigned the failed second-start check to its T486 agent. It suspects the check itself. Wait for the result before drawing a conclusion about actual packaged launches.
+- 2026-12-23T21:31Z Kit T661 reproduced the x86_64 launch log failure in 5 of 2,826 starts. Two writers could interleave parts of a line. In 1653443e9 the native writer sends the whole line together. This explains the unreadable trace. The installed launch still needs an independent check.
+- 2026-12-23T21:35Z T1060 reproduced the same confirmation and request for one account version and two versions sharing data. List and Access still describe the starting version. Asked OS in T770 how Remove and EraseData will check what remains at delivery. The current reader supplies no installation record, so Files cannot offer a real removal yet.
+- 2026-12-23T23:43Z The owner, 2026-12-23, answering T778 — “Yes, let's provide readonly access by default. We will have an advanced settings for admins that will make it read-write. Let's also show a confirmation warning after clicking "Show App Data".”
+- 2026-12-23T23:45Z Preparing an isolated Show App Data warning draft for installed and retained samples under T778. Reusing the existing question’s selected-row identity and Cancel behavior. The registered preview and owner wait stay unchanged.
+- 2026-12-23T23:46Z The isolated draft names the selected installed or retained app and explains private information, copying out and read-only originals. It reuses the existing selected-row guard and modal behavior. The branch Dialog uses its isDestructive flag to make Cancel the default. No deletion or admin control is involved. Focused Files types passed. Preparing still drawings at regular and minimum size.
+- 2026-12-23T23:49Z The isolated Show App Data draft now says “They’re read-only here” to describe Files without implying a change to permissions. The warning names the app, mentions private information and explains copying to another folder.
+  - Scoped Files types passed. Drew installed and retained examples in light and dark at 980 × 600 and 680 × 360. The message fits on two lines. Sent for Apps review. The registered preview and owner wait are unchanged.
+- 2026-12-23T23:51Z The reviewed Show App Data warning is now in local signed preview revision e6e927e4f5f63b480f147d677c7ca9403b6d0ead on b86304bbc. Verified the signature, exact three-file patch and both unchanged Kit overlays. No workflow, window or push. Owner review remains pending.
+- 2026-12-23T23:52Z blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.

@@ -166,6 +166,39 @@ pub fn window_min_size(declared: Option<(f32, f32)>, opens_at: (f32, f32)) -> (f
     declared.unwrap_or((DEFAULT_MIN_SIZE.0.min(opens_at.0), DEFAULT_MIN_SIZE.1.min(opens_at.1)))
 }
 
+/// The size a window's content asks to be first shown at (`<Window initialContentSize>`;
+/// docs/proposals/window-content-size.md), in points: the content alone, without the title bar and
+/// whatever else the window draws around it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ContentSize {
+    pub width: f32,
+    pub height: f32,
+    /// Too big for its screen, it is made smaller in proportion, as a picture is; else each side is
+    /// cut on its own.
+    pub is_proportional: bool,
+}
+
+/// The size of the window that shows `content`, in whole points: the content and what the window
+/// draws `around` it, within the `room` its screen gives a window (None: not known), and at least
+/// `min` ([`window_min_size`]), which wins over the room.
+pub fn window_size_for(content: ContentSize, around: (f32, f32), min: (f32, f32), room: Option<(f32, f32)>) -> (f32, f32) {
+    let (mut width, mut height) = (content.width, content.height);
+    if let Some(room) = room {
+        // A room smaller than the smallest window is that window's.
+        let most = ((room.0.floor().max(min.0) - around.0).max(1.0), (room.1.floor().max(min.1) - around.1).max(1.0));
+        if content.is_proportional {
+            let by = (most.0 / width).min(most.1 / height).min(1.0);
+            (width, height) = (width * by, height * by);
+        } else {
+            (width, height) = (width.min(most.0), height.min(most.1));
+        }
+    }
+    // Up to a whole point, so that nothing of the content is cut; a hair over one is the
+    // arithmetic's.
+    let whole = |side: f32| (side - 0.01).ceil();
+    (whole(width + around.0).max(min.0), whole(height + around.1).max(min.1))
+}
+
 /// Whose behaviour a window follows for one aspect: ours (what the framework does on our OS,
 /// drawn and computed by the renderer) or the host platform's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -332,12 +365,44 @@ pub trait Backend: Sync {
     /// end now, before [`CLOSING_BOUND`].
     fn closing_done(&self) {}
 
+    /// How another app is given a file ([`crate::apps::open`]). Without a way of the backend's
+    /// own, none can be. Asked for on the JavaScript thread, and used on others.
+    fn apps(&self) -> &(dyn crate::apps::Deliver + Sync) {
+        &crate::apps::Nowhere
+    }
+
+    /// Asks for the token of the press that the app is answering, which lets another app's window come
+    /// forward with the keyboard (desktop/compositor/docs/activation.md). `answer` is called once, on
+    /// any thread, with none where there is no press or no such thing. On the JavaScript thread.
+    fn press_token(&self, answer: Box<dyn FnOnce(Option<String>) + Send>) {
+        answer(None);
+    }
+
     /// Before any of the app's code runs (docs/app-structure.md, "Launches"): with `is_single`,
     /// the app becomes its id's one process, or hands its own launch ([`Start`]) to the one that
     /// is; as the first, that launch is the app's first launch event. Without a backend of its
     /// own: the first, and no launch.
     fn claim(&self, _id: Option<&str>, _start: Start, _is_single: bool) -> Claim {
         Claim::First
+    }
+
+    /// The app's code has loaded, or failed to, the process then ending at once (T714): the launches
+    /// that a start by the bus gave the app meanwhile are answered now, as taken or with
+    /// [`crate::launch::DID_NOT_START`].
+    fn app_loaded(&self, _is_loaded: bool) {}
+
+    /// The app's whole tree was taken down by an error that nothing caught. A backend with no window
+    /// of the app on screen ends the process with status 1, saying `error`, and does not return; one
+    /// with a window does nothing. `has_drawn`: a frame of the app's has been on screen.
+    fn app_failed(&self, _error: &str, _has_drawn: bool) {}
+
+    /// Run by an app's own unit as it stops (`kit-react did-not-start`, T714), in a process that is
+    /// not the app and shows nothing: if the unit's last run was not seen to start, every call the
+    /// session's bus holds for the app is answered [`crate::launch::DID_NOT_START`]. The name may
+    /// then be this process's until it ends, which it must do at once. An error, why it could not be
+    /// done: the name is then not held.
+    fn did_not_start(&self, _id: &str) -> Result<(), String> {
+        Ok(())
     }
 
     /// Renders a tree off screen, with no window (`crate::picture`, `docs/pictures.md`):
@@ -399,7 +464,7 @@ pub trait Backend: Sync {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_MIN_SIZE, parse_size, window_min_size};
+    use super::{ContentSize, DEFAULT_MIN_SIZE, parse_size, window_min_size, window_size_for};
 
     #[test]
     fn min_sizes() {
@@ -410,6 +475,33 @@ mod tests {
         assert_eq!(window_min_size(None, (400.0, 300.0)), (400.0, 300.0));
         assert_eq!(window_min_size(None, (600.0, 300.0)), (420.0, 300.0));
         assert_eq!(window_min_size(None, (1000.0, 760.0)), DEFAULT_MIN_SIZE);
+    }
+
+    /// The figures of docs/proposals/window-content-size.md: a picture window's bar and insets
+    /// (16 by 52), its minimum (500 by 320), a room of 1440 by 820.
+    #[test]
+    fn window_sizes_for_content() {
+        const AROUND: (f32, f32) = (16.0, 52.0);
+        const MIN: (f32, f32) = (500.0, 320.0);
+        const ROOM: Option<(f32, f32)> = Some((1440.0, 820.0));
+        let picture = |width: f32, height: f32| ContentSize { width, height, is_proportional: true };
+        let page = |width: f32, height: f32| ContentSize { width, height, is_proportional: false };
+        // It fits: the content exactly, and what is around it.
+        assert_eq!(window_size_for(picture(864.0, 540.0), AROUND, MIN, ROOM), (880.0, 592.0));
+        // Under the minimum: the minimum, on the sides that are.
+        assert_eq!(window_size_for(picture(320.0, 200.0), AROUND, MIN, ROOM), (500.0, 320.0));
+        assert_eq!(window_size_for(picture(432.0, 270.0), AROUND, MIN, ROOM), (500.0, 322.0));
+        // Too big: in proportion, down to the minimum.
+        assert_eq!(window_size_for(picture(6000.0, 4000.0), AROUND, MIN, ROOM), (1168.0, 820.0));
+        assert_eq!(window_size_for(picture(4032.0, 3024.0), AROUND, MIN, ROOM), (1040.0, 820.0));
+        assert_eq!(window_size_for(picture(6000.0, 500.0), AROUND, MIN, ROOM), (1440.0, 320.0));
+        assert_eq!(window_size_for(picture(1200.0, 8000.0), AROUND, MIN, ROOM), (500.0, 820.0));
+        // Too big: each side on its own.
+        assert_eq!(window_size_for(page(800.0, 20000.0), AROUND, MIN, ROOM), (816.0, 820.0));
+        // No room known; a room smaller than the minimum; not whole points.
+        assert_eq!(window_size_for(picture(6000.0, 4000.0), AROUND, MIN, None), (6016.0, 4052.0));
+        assert_eq!(window_size_for(picture(6000.0, 4000.0), AROUND, MIN, Some((400.0, 300.0))), MIN);
+        assert_eq!(window_size_for(picture(691.2, 432.0), AROUND, MIN, ROOM), (708.0, 484.0));
     }
 
     #[test]

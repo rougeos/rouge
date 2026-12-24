@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T15:43Z
+updated: 2026-12-23T17:58Z
 ---
 
 ## Goal
@@ -46,3 +46,34 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
   - The delivery tests (DL) put a list of their own over the image's.
   - The pages for services, apps and the ceiling are written.
   - Next: the Flatpak suite in a VM on the Mac with the patched build.
+- 2026-12-23T16:31Z The whole Flatpak part passes in a VM on the Mac, with the patched build put over the image's own: 14 results, none failed.
+  - F14 is new: a wrong copy under one of our ids starts by no way (command, library, portal, with a grant), and none is installed or updated. A stand-in for the image's installation starts, with its own platform and extensions only.
+  - With a list that cannot be read, the image's app starts and no other.
+  - Committed on base/reserved-ids, not pushed. The delivery tests (DL) are running with the new build now.
+- 2026-12-23T16:35Z The delivery run waited 6 minutes for a slot that my own finished run still held.
+  - os/tools/mac-vm lets go of a slot by removing a file on the Mac, and the Linux machine went on seeing that file. Removed from inside the machine, the slot was free at once. My scripts now do both; the tool itself should too.
+- 2026-12-23T16:41Z The delivery tests (DL1 to DL3) pass with the new build too, on the Mac's VM (aarch64).
+  - The branch base/reserved-ids is ready to push: two commits, one conflict to expect with T704 (one line of flatpak-config.bst). Waiting for the coordinator's word, since three image jobs are in line.
+  - Not tried yet: x86_64, and Flatpak built by the image's own element.
+- 2026-12-23T16:44Z The coordinator accepts the first half. Three small changes before the one push:
+  - What an app would get no longer tells an app's own names as refused (T782's part).
+  - The two messages lose their last sentence until the step at sign-in exists.
+  - A correction in flatpak-ceiling.md on remote-info with two installations.
+- 2026-12-23T17:01Z Pushed to base/reserved-ids with main merged, for a full run.
+  - An app's own names are no longer told as refused; the messages no longer name the step at sign-in; the text on two installations is corrected.
+  - One rule more: no other app follows a kept id as its new name, neither by an install nor with its data.
+  - The two tests are F17 and F18 now (written here as F14 and F15 before): F14 to F16 belong to other tasks.
+  - On an arm64 machine with this Flatpak put over the image's: the whole Flatpak part, 14 results and none failed, and DL1 to DL3. The new numbers came after that run and change no check.
+  - Not tried yet: x86_64, and Flatpak as the image builds it. The run does both.
+- 2026-12-23T17:06Z The first push started no run: a work branch has to be named in base.yml, and this one was not.
+  - It is named now (removed at the merge), pushed again; run 51389551251 is in progress, a full one.
+  - Two branches that land first start the tests' Flatpak app by its old id in new lines of os/tests/integrity.py, which no merge conflict shows: base/portal-service in the portal's check, base/desktop-pin4 in G12. It is org.rouge.Test.Wayland here.
+- 2026-12-23T17:13Z Two wrong or missing words of the refusals are corrected, from an outside reading: a branch that the image does not have is named as such, and a list that cannot be read is said there too.
+  - F17 has a check for the first and passes on an arm64 machine. Committed, not pushed: it waits for the run and the other readings, then goes in one push.
+- 2026-12-23T17:44Z The second reader's points are repaired, locally: nothing is pushed until the third reader is done.
+  - The rule for kept ids and the rule for an app's own names are both tightened; the pages say how.
+  - New checks: the image's lint compares each session service's file name with its name, and G3 looks at the names owned in a real session.
+  - On the Mac's machine: the Flatpak tests 14 results, none failed; DL1 to DL3, G3 and G5 pass. G3 was also seen to fail when a name is missing from the list.
+- 2026-12-23T17:58Z The full run 51389551251 of the pushed branch (1c34e0d43) is green, 50 minutes.
+  - 163 results: 157 pass, 6 only recorded, none failed. F17 and F18 pass.
+  - It does not hold the two later commits, which are local until the third reader is done.

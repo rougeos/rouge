@@ -1,12 +1,11 @@
 ---
 id: T885
 title: Store — Show what an app would get and what the installed copy can use
-status: in-progress
+status: done
 owner: t885-store-access
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:43Z
-blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
+updated: 2026-12-23T17:23Z
 parent: T508
 ---
 
@@ -19,7 +18,7 @@ Make unavailable information clear. An app can have access from the system or th
 ## Done when
 
 - [x] Exercise the T782 examples and the fourth case where the app requests only a right the image already grants. Preserve unknown kinds and conditions, partial access, a known empty answer and unavailable rules.
-- [ ] Check the source and commit when changing apps or receiving an update. Exercise delayed replies and keep unrelated details visible when permissions are unavailable. Verify with T817 on both Linux targets.
+- [x] Check the source and commit when changing apps or receiving an update. Exercise delayed replies and keep unrelated details visible when permissions are unavailable. Verify with T817 on both Linux targets.
 
 ## Log
 
@@ -44,3 +43,19 @@ Make unavailable information clear. An app can have access from the system or th
 - 2026-12-23T15:42Z Checking the required branch in both generated replies against the queued 5dfa68d00 reader and revised T817 at ad2c7b2fd. The original run stays untouched.
 - 2026-12-23T15:43Z Both generated replies now include a branch in the isolated trial. The listing offers beta and the installed answer uses stable. Six checks and strict types passed against both 5dfa68d00 and ad2c7b2fd. Updating the listing alone failed four checks in the installed access reader.
   - One extra scratch check passed for a branch change at the same source and commit. Reload kept the selected source and current installation separate and rejected delayed replies. Call reload when the catalogue changes. Kit is taking both fixture lines. No change to the queued branch or its run.
+- 2026-12-23T16:01Z blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
+- 2026-12-23T16:01Z Read the two changed replies on 1fb2b3752. Installed uses stable and the listing offers beta. The prior arm64 run passed six cases without the newly required fields.
+- 2026-12-23T16:30Z blocked: Kit 51375569159 passed the Apps suites on arm64. A Quick Look failure in Kit prevented x86_64. Waiting for both targets in 51380399829 at 2b074cd70 with the T102 fix. Check by 17:28 UTC.
+- 2026-12-23T16:45Z T782 verified the permission calculation for four installed applications on the lab image. Each matched its pre-install answer in 0.11 to 0.20 seconds. The Store will read Look and Access through the service. Wait for T527 before presenting refusal of names under the app’s own ID. The current system can misreport them.
+- 2026-12-23T16:54Z blocked: On main in f5142e2e2. Verified the Apps sources match 2b074cd70 in run 51380399829. The arm64 app suites passed. Waiting for the x86_64 result by 17:28 UTC before closing this check.
+- 2026-12-23T17:23Z unblocked: Checked the two unit logs from 51380399829 at 2b074cd70 against the Apps files on main.
+  - The five app suites passed 326 checks per Linux target. Two checks for a missing decoder skipped because it was present.
+  - The x86_64 job failed in the separate Kit app-name monitor. Kit confirmed the five-second delay is tracked in T937.
+- 2026-12-23T17:23Z checked: Check the source and commit when changing apps or receiving an update. Exercise delayed replies and keep unrelated details visible when permissions are unavailable. Verify with T817 on both Linux targets.
+- 2026-12-23T17:23Z done
+
+## Result
+
+The Store controller at f5142e2e2 keeps listing and installed permissions separate and rejects stale answers.
+
+Six tests passed on each Linux target with controlled replies. T931 checks the live inventory and installed permissions.

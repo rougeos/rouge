@@ -1,11 +1,11 @@
 ---
 id: T563
 title: Compositor: window corners at a fractional scale on the cpu painter
-status: in-progress
+status: done
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T15:16Z
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -95,3 +95,8 @@ It is not fixed inside the blur's work: the corner pieces are drawn for the outp
   - A surface behind an opaque one of its own window gets one callback a second and is back in the next frame; a false claim changes 0 pixels outside its window; the lists a surface sends are bounded. Both painters.
   - 6,000 small surfaces over a corner on the cpu painter: 4.28 ms, 4.20 ms in the middle of the window (15.76 and 6.43 in the run before).
   - Not verified: a real graphics card.
+- 2026-12-23T16:32Z done
+
+## Result
+
+Window corners are cut by the pixel at every scale, on both renderers. On main as 46d500b7d (kit run 51369987559 and desktop run 51369995958, both green).

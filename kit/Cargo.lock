@@ -114,6 +114,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
+name = "block-buffer"
+version = "0.10.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
+dependencies = [
+ "generic-array",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -289,12 +298,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "cpufeatures"
+version = "0.2.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ba106e844045ddc02c20768ac4b0b7cb45f2cc2ecbd833ac9f5dacb183c2055"
 dependencies = [
  "cfg-if",
+]
+
+[[package]]
+name = "crypto-common"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
+dependencies = [
+ "generic-array",
+ "typenum",
 ]
 
 [[package]]
@@ -311,6 +339,16 @@ name = "deranged"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
+
+[[package]]
+name = "digest"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
+dependencies = [
+ "block-buffer",
+ "crypto-common",
+]
 
 [[package]]
 name = "dispatch2"
@@ -420,6 +458,17 @@ name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
+
+[[package]]
+name = "fixed_decimal"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2214fb00f669ee96bee5bb29dfb1ddabe058b2bc426817efc79afa03c9bc55ae"
+dependencies = [
+ "displaydoc",
+ "smallvec",
+ "writeable",
+]
 
 [[package]]
 name = "flate2"
@@ -545,6 +594,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "generic-array"
+version = "0.14.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
+dependencies = [
+ "typenum",
+ "version_check",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -615,6 +674,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "icu_decimal"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1150ad5e272740670464934ee76facda43ef2e11f85c27b7ba76ccb33edf2d05"
+dependencies = [
+ "displaydoc",
+ "fixed_decimal",
+ "icu_decimal_data",
+ "icu_locale_core",
+ "icu_locale_fallback",
+ "icu_plurals",
+ "icu_provider",
+ "writeable",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_decimal_data"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5595ab78370d48abd24a062f3db115d5108dd0b65634352036cae532aebb0df8"
+
+[[package]]
 name = "icu_locale_core"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -622,10 +704,31 @@ checksum = "25d29b57c17c6528d0dc4c2141cfa2d08200465acb537a3909c8b9b8a4a984c0"
 dependencies = [
  "displaydoc",
  "litemap",
+ "serde",
  "tinystr",
  "writeable",
  "zerovec",
 ]
+
+[[package]]
+name = "icu_locale_fallback"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "406e9ae5b95d8aa37db6293405931b766a6172d1848daee22d70eb44aa78a43c"
+dependencies = [
+ "icu_locale_core",
+ "icu_locale_fallback_data",
+ "icu_provider",
+ "potential_utf",
+ "tinystr",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_locale_fallback_data"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3632ebbd0c5c3637ba1a40bdf8288f2cb9d2268e73441a69d5fc73d7cfbaa87c"
 
 [[package]]
 name = "icu_normalizer"
@@ -646,6 +749,25 @@ name = "icu_normalizer_data"
 version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1563da1ed3e0b3bf3d74c9b85917ac9c56464d2f57242270c09c9e752f8021a0"
+
+[[package]]
+name = "icu_plurals"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ef046647b445acf95ce0f8083fa292467d3df649959fa9a20f3f8abfd957c5d"
+dependencies = [
+ "fixed_decimal",
+ "icu_locale_fallback",
+ "icu_plurals_data",
+ "icu_provider",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_plurals_data"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d43ff7df2c1a1d41588a6ddcba354d513d4a3e10eec22c06fe56d13c12a848ea"
 
 [[package]]
 name = "icu_properties"
@@ -676,6 +798,8 @@ checksum = "413099315636c588ee8f011190b329b971a09a8fae9d157e01dcae8379468514"
 dependencies = [
  "displaydoc",
  "icu_locale_core",
+ "serde",
+ "stable_deref_trait",
  "writeable",
  "yoke",
  "zerofrom",
@@ -807,6 +931,21 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "kit-intl"
+version = "0.0.1"
+dependencies = [
+ "fixed_decimal",
+ "icu_decimal",
+ "icu_locale_core",
+ "icu_locale_fallback",
+ "icu_plurals",
+ "icu_provider",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -1112,6 +1251,8 @@ version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d83eb9bc6d8e5cf568e7a1101d60ee05e81ed50ea106026f3d18deeb046d7661"
 dependencies = [
+ "serde_core",
+ "writeable",
  "zerovec",
 ]
 
@@ -1133,7 +1274,7 @@ dependencies = [
 [[package]]
 name = "procwatch"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "libc",
 ]
@@ -1214,7 +1355,7 @@ dependencies = [
 [[package]]
 name = "rune"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "bytemuck",
  "js-sys",
@@ -1263,7 +1404,7 @@ dependencies = [
 [[package]]
 name = "rune-a11y"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "rune-core",
  "rune-dbus",
@@ -1274,12 +1415,12 @@ dependencies = [
 [[package]]
 name = "rune-alloc"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 
 [[package]]
 name = "rune-codecs"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "rune-deflate",
 ]
@@ -1287,7 +1428,7 @@ dependencies = [
 [[package]]
 name = "rune-core"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "js-sys",
  "libc",
@@ -1303,7 +1444,7 @@ dependencies = [
 [[package]]
 name = "rune-cpu-boot"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "bytemuck",
  "procwatch",
@@ -1316,7 +1457,7 @@ dependencies = [
 [[package]]
 name = "rune-dbus"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "libc",
  "rune-core",
@@ -1325,12 +1466,12 @@ dependencies = [
 [[package]]
 name = "rune-deflate"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 
 [[package]]
 name = "rune-devtools"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "bytemuck",
  "libc",
@@ -1358,7 +1499,7 @@ dependencies = [
 [[package]]
 name = "rune-edit"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "js-sys",
  "rune-core",
@@ -1369,7 +1510,7 @@ dependencies = [
 [[package]]
 name = "rune-el"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "procwatch",
  "rune-a11y",
@@ -1391,7 +1532,7 @@ dependencies = [
 [[package]]
 name = "rune-font"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "rune-alloc",
  "rune-unicode",
@@ -1400,7 +1541,7 @@ dependencies = [
 [[package]]
 name = "rune-gpu"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "bytemuck",
  "js-sys",
@@ -1421,7 +1562,7 @@ dependencies = [
 [[package]]
 name = "rune-headless"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "rune",
 ]
@@ -1429,7 +1570,7 @@ dependencies = [
 [[package]]
 name = "rune-host"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "bytemuck",
  "js-sys",
@@ -1468,12 +1609,12 @@ dependencies = [
 [[package]]
 name = "rune-hunspell"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 
 [[package]]
 name = "rune-image"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "js-sys",
  "procwatch",
@@ -1492,22 +1633,22 @@ dependencies = [
 [[package]]
 name = "rune-jpeg"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 
 [[package]]
 name = "rune-json"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 
 [[package]]
 name = "rune-justify"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 
 [[package]]
 name = "rune-kit-core"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "procwatch",
  "rune",
@@ -1520,12 +1661,12 @@ dependencies = [
 [[package]]
 name = "rune-layout"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 
 [[package]]
 name = "rune-media-av"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "bytemuck",
  "js-sys",
@@ -1545,7 +1686,7 @@ dependencies = [
 [[package]]
 name = "rune-media-surface"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "bytemuck",
  "js-sys",
@@ -1564,7 +1705,7 @@ dependencies = [
 [[package]]
 name = "rune-motion"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "rune-alloc",
 ]
@@ -1572,12 +1713,12 @@ dependencies = [
 [[package]]
 name = "rune-objc"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 
 [[package]]
 name = "rune-paint"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "bytemuck",
  "rune-core",
@@ -1587,7 +1728,7 @@ dependencies = [
 [[package]]
 name = "rune-present"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "bytemuck",
  "procwatch",
@@ -1599,7 +1740,7 @@ dependencies = [
 [[package]]
 name = "rune-preview"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "libc",
  "rune-json",
@@ -1608,7 +1749,7 @@ dependencies = [
 [[package]]
 name = "rune-render-core"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "bytemuck",
  "libc",
@@ -1628,7 +1769,7 @@ dependencies = [
 [[package]]
 name = "rune-render-fx"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "bytemuck",
  "procwatch",
@@ -1648,7 +1789,7 @@ dependencies = [
 [[package]]
 name = "rune-runtime"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "bytemuck",
  "procwatch",
@@ -1672,7 +1813,7 @@ dependencies = [
 [[package]]
 name = "rune-runtime-a11y"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "procwatch",
  "rune-a11y",
@@ -1688,7 +1829,7 @@ dependencies = [
 [[package]]
 name = "rune-runtime-paint"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "bytemuck",
  "procwatch",
@@ -1710,7 +1851,7 @@ dependencies = [
 [[package]]
 name = "rune-shape"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "rune-core",
 ]
@@ -1718,7 +1859,7 @@ dependencies = [
 [[package]]
 name = "rune-shell"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "js-sys",
  "libc",
@@ -1745,7 +1886,7 @@ dependencies = [
 [[package]]
 name = "rune-spell"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "js-sys",
  "procwatch",
@@ -1761,7 +1902,7 @@ dependencies = [
 [[package]]
 name = "rune-staging"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "rune-core",
  "rune-gpu",
@@ -1770,7 +1911,7 @@ dependencies = [
 [[package]]
 name = "rune-svg"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "rune-core",
  "rune-deflate",
@@ -1779,7 +1920,7 @@ dependencies = [
 [[package]]
 name = "rune-text"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "libc",
  "procwatch",
@@ -1803,7 +1944,7 @@ dependencies = [
 [[package]]
 name = "rune-text-fonts"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "libc",
  "procwatch",
@@ -1820,7 +1961,7 @@ dependencies = [
 [[package]]
 name = "rune-text-raster"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "bytemuck",
  "js-sys",
@@ -1844,7 +1985,7 @@ dependencies = [
 [[package]]
 name = "rune-text-types"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "js-sys",
  "rune-core",
@@ -1857,12 +1998,12 @@ dependencies = [
 [[package]]
 name = "rune-time"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 
 [[package]]
 name = "rune-transfer"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "js-sys",
  "libc",
@@ -1880,12 +2021,12 @@ dependencies = [
 [[package]]
 name = "rune-unicode"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 
 [[package]]
 name = "rune-unix"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "libc",
 ]
@@ -1893,7 +2034,7 @@ dependencies = [
 [[package]]
 name = "rune-vector"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "rune-core",
  "rune-deflate",
@@ -1905,7 +2046,7 @@ dependencies = [
 [[package]]
 name = "rune-vk-ffi"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "libc",
 ]
@@ -1913,7 +2054,7 @@ dependencies = [
 [[package]]
 name = "rune-wayland"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "libc",
 ]
@@ -1921,17 +2062,17 @@ dependencies = [
 [[package]]
 name = "rune-webp"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 
 [[package]]
 name = "rune-wgsl"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 
 [[package]]
 name = "rune-wgsl-gpu"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "rune-gpu",
  "rune-wgsl",
@@ -1940,7 +2081,7 @@ dependencies = [
 [[package]]
 name = "rune-win-com"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "rune-core",
  "rune-win32",
@@ -1949,12 +2090,12 @@ dependencies = [
 [[package]]
 name = "rune-win32"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 
 [[package]]
 name = "rune-window"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "js-sys",
  "libc",
@@ -1974,7 +2115,7 @@ dependencies = [
 [[package]]
 name = "rune-x11"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "libc",
 ]
@@ -1982,7 +2123,7 @@ dependencies = [
 [[package]]
 name = "rune-xkb"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e#0a1cf38f6c2ee6fdcc6f4b45b9c6443f0c29fc2e"
+source = "git+https://github.com/rougeos/rune?rev=24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb#24870d5b491b3ac7d9252cc0b3c7a60f31ead1eb"
 dependencies = [
  "libc",
 ]
@@ -2117,6 +2258,17 @@ name = "sha1_smol"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d"
+
+[[package]]
+name = "sha2"
+version = "0.10.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
+]
 
 [[package]]
 name = "shlex"
@@ -2286,6 +2438,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "abc840c238154d58f9e86b2792261edfde565a17696e1cda1a449de27979801a"
 dependencies = [
  "displaydoc",
+ "serde_core",
  "zerovec",
 ]
 
@@ -2342,6 +2495,12 @@ dependencies = [
  "termcolor",
  "toml",
 ]
+
+[[package]]
+name = "typenum"
+version = "1.20.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "unicode-ident"
@@ -2813,6 +2972,7 @@ dependencies = [
  "displaydoc",
  "yoke",
  "zerofrom",
+ "zerovec",
 ]
 
 [[package]]
@@ -2821,6 +2981,7 @@ version = "0.11.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f58a2799cfe9a1670c7ea8edbd52ef8edb93cb37a7f83bf31ba9e35d9dae6a40"
 dependencies = [
+ "serde",
  "yoke",
  "zerofrom",
  "zerovec-derive",

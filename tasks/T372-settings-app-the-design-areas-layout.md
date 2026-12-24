@@ -5,8 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T15:01Z
-waiting: the owner
+updated: 2026-12-23T23:39Z
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
 
@@ -61,6 +60,8 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - My own pass, from the stills: the page's big icon and title are gone (the name is in that header), and so are the small tiles on each section heading. The only tile left is the area's, in the sidebar. An app's page now has Back, and no longer shows its size twice.
   - The test without search is unchanged for the ten rooms (79 steps, nothing with no obvious place). 'By what you want to do' lost 5 places with its shorter lines.
   - your turn: is the sidebar calm enough now, or should the second line go entirely?
+- 2026-12-23T23:39Z owner: I'm not sure that all these groupings fully make sense. Get some review from other agents to tighten it up a little bit.
+- 2026-12-23T23:39Z agent, state: working on it: other agents review the groupings, first without seeing ours, then I tighten them; about 20 minutes
 
 ## Done when
 
@@ -169,3 +170,15 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Battery: a Last Sleep row under the history, absent with no battery or no record. Wi-Fi: the shared icon with each network's strength (T676).
   - Two faults found in the stills and fixed: the mark on a found setting stopped short of its panel's right edge (iteration 5 has it too), and 'sleep' would have put Last Sleep before Sleep After.
   - Checked: types, 26 entries drawn in light and dark, search over 1,279 words, and the test list unchanged (ten rooms 79 steps). Not checked: a live window, typing and zoom by hand.
+- 2026-12-23T15:56Z Iteration 6, still held, now has the setting T852 asked for: Update Apps Automatically, with the words proposed there.
+  - The line under the title says the state in the description's place, so the row keeps its height: saving, not saved, checking what was saved, cannot be read, service unavailable.
+  - When it cannot be read there is no switch, only Turn Off and Turn On with neither chosen. A search result turns the switch itself only when its value is known.
+  - Checked: types, 27 entries drawn in light and dark with the other 26 unchanged, and no first search result moved. Not checked: a live window.
+- 2026-12-23T15:58Z Update Apps While You're Away now waits for the switch above it, as the apps coordinator answered: off, unreadable or not settled pauses every automatic app update.
+  - Its switch then takes no press and keeps showing its own choice; changing the first never writes the second. It is marked as a proposal, since the update service has only the first switch so far.
+  - Checked over the 24 combinations of state and value, in the page and in search. In iteration 6, still held for the owner's answer to iteration 5.
+- 2026-12-23T18:03Z For posting iteration 6: the board's tool may refuse it because main's canvas has one change the branch lacks (T858). That change belongs to a merge of main with new framework code, so it is not taken by itself.
+  - If T823's repair is not in by then, the iteration is posted with the tool's own option for this, which says so in the thread. The branch has the zoom's repair (T674).
+- 2026-12-23T23:39Z The owner answered iteration 5: "I'm not sure that all these groupings fully make sense. Get some review from other agents to tighten it up a little bit."
+  - Three reviewers that did not make the design get the settings as a flat list and sort them, and say where they would look for each of the test's tasks from the sidebar alone. Then they read our groupings and say what is out of place.
+  - What they agree on goes into iteration 6, which waits for it.

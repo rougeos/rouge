@@ -1,11 +1,12 @@
 # Who gets the keyboard: activation tokens (T511)
 
-**The first part is built, the second is a design** (below, "In two parts"). What is decided is D225, point 4 (the
-owner): a window that opens without the person having asked for it opens without the keyboard and asks for
-attention. It never takes the keyboard from where the person is typing. Everything else here is proposed.
+**Both parts are built** (below, "In two parts"), but for a dialog over another app's window, which comes with the
+file dialogs (T625). What is decided is D225, point 4 (the owner): a window that opens without the person having
+asked for it opens without the keyboard and asks for attention. It never takes the keyboard from where the person is
+typing. Everything else here is proposed.
 
-Every new window still takes the keyboard when it opens: the second part ends that. An app that is already running
-comes forward with a token, since the first. The protocol for both is `xdg-activation-v1`.
+An app that is already running comes forward with a token, and a new window takes the keyboard with one, or by the
+exceptions below. The protocol for both is `xdg-activation-v1`.
 
 **(R)** marks what was read in the source or a public document. **(M)** marks what was measured. The rest is
 design.
@@ -51,7 +52,8 @@ protocol says so too **(R)**.
 
 Such a token is remembered all the same, for 60 s and for as long as the client that asked is connected. A window
 activated with it is marked as asking for attention, and nothing else happens. One made for a press is remembered
-for its 60 s even when its client is gone: a launcher may have closed before what it started uses it.
+for its 60 s even when its client is gone: a launcher may have closed before what it started uses it. A press
+that is over, or has already brought a window forward, counts as none here.
 
 ### Secrecy
 
@@ -78,7 +80,21 @@ for its 60 s even when its client is gone: a launcher may have closed before wha
 
 ## What a window without one does
 
-It opens at its usual place, **directly under the window that has the keyboard**, and asks for attention.
+It opens at its usual place, **directly under the window that has the keyboard**, and asks for attention. If the
+person is in a dialog, it opens under the window that the dialog belongs to. A dialog that nobody asked for opens
+directly over its own parent.
+
+**It does not get the keyboard when another window goes,** as long as there is one that the person did ask for or has
+been in: the keyboard goes to the topmost of those. Otherwise a window that opened while the person was in a dialog
+would take it as the dialog closes.
+
+The window that has the keyboard is also the one that gets it back when a menu or the launcher lets it go. A panel
+with a field, or a launcher that no window waits for, keeps the keyboard too, and the new window opens under the
+topmost one.
+
+**A program started for the press needs no token for its first window.** If the app with the last press started it
+("Started by another app"), its window opens in front although it never asked. While it is not known yet who started
+it, the window is under the others and has no mark; the answer brings it forward or marks it.
 
 It is not put on top without the keyboard, for two reasons:
 
@@ -87,41 +103,57 @@ It is not put on top without the keyboard, for two reasons:
 
 An open window that asks to come forward without a good token stays where it is and is marked.
 
+**A window is marked only when nothing is left that could still say the person asked for it.** Several things may:
+its own program started for the press, and each token used for it, whose maker may not be judged yet. Any one that
+says yes brings it forward, and the mark waits for the last to say no.
+
 ### Asking for attention, with no dock yet
 
 - The compositor keeps one mark for each window. It ends when the window gets the keyboard or closes.
-- The shell's feed gets a new key: `{"attention":[{"app_id":"…"}]}`. A piece that does not know the key
-  ignores it **(R)**. The strip can then mark the app's icon, and later the dock.
+- The shell's feed has a key for it in its state line: `{"attention":[{"app_id":"…"}],"focus":…}`. Each app is
+  named once, 32 at most, and with no such key none asks. A piece that does not know the key ignores it **(R)**.
+  The development strip names the apps that ask, in plain text; the dock's mark is T780.
 - The control socket says it for the checks.
 - There is no sound and no banner. A mark says no more than "this window asks", and an app can only mark its
   own windows.
 
-**A gap to know about:** under a maximized window, an unasked window cannot be seen at all until the strip
-draws the mark. The look of the mark is a visual change, so it is the owner's design round. The two should
-land close together.
+**A gap to know about:** under a maximized window, an unasked window cannot be seen at all. In an image with no strip
+and no dock, nothing on the screen says that it is there. The look of the mark is a visual change, so it is the
+owner's design round, with the dock (T780).
 
 ### Who takes the keyboard without a token
 
 | The window | Takes the keyboard |
 | --- | --- |
 | Any, when nothing has the keyboard (the first window, after a press on the desktop) | yes |
-| A new window or dialog of the client that has the keyboard | yes, as today |
-| A dialog whose parent is another app's window, and the parent has the keyboard (the file dialog, T625) | yes, unless the person is typing there. Then it opens above its parent, with the mark |
-| The same, and the parent does not have the keyboard | no. It opens above its parent, with the mark |
+| A new window or dialog of the client that has the keyboard | yes, as before |
+| The first window of a program that the person's last press started, with no token | yes |
+| A new window of the app that press went to, the press still good and not typing (a control in a window behind, or in the bar) | yes, and it uses the press |
+| A new window of a client whose window went with the keyboard, nothing pressed since, within 10 s of the last that went (a splash screen, then the app's window) | yes: one, however many went. One that opens while a menu or a held button has the input opens as any does then, on top without the keyboard, and another may still follow |
+| A dialog of a client that does not have the keyboard | no. It opens above its parent, with the mark |
+| A dialog whose parent is another app's window (the file dialog, T625, T664), and the parent has the keyboard | yes, unless the person is typing there. Then it opens above its parent, with the mark |
+| The same, and another dialog of the parent has the keyboard | no. It opens above its parent and under that dialog, with the mark |
+| The same, and the keyboard is elsewhere, also in a window of the dialog's own app | no. It opens above its parent, with the mark |
+| Any other window, and such a dialog has the keyboard | no, unless it is a dialog of that dialog. No press from before the dialog had the keyboard counts, for a token neither |
 | A popup | as today: only by its grab, with a press of its own |
 | Any, while a layer surface holds the keyboard | no, as today |
 | Any, while the screen is locked | never |
 
 **Typing** is two or more plain keys in the parent within the last second. A modifier does not count, and a
-shortcut sets the count to zero. The compositor keeps the count and the time, never which keys. This was
-agreed with the file dialogs' design (`kit/docs/proposals/file-dialogs.md`, section 7).
+shortcut sets the count to zero. The compositor keeps the count, the time and whether the last key was a Tab,
+never which other. This was agreed with the file dialogs' design (`kit/docs/proposals/file-dialogs.md`, section 7).
 
 Return sets the count to zero too, because it asks for something, as a shortcut does. Otherwise a command typed
 in a palette and sent with Return would open its dialog without the keyboard. The cost, accepted: in running
 text, a dialog that appears after a Return and before two more letters takes the keyboard.
 
-The client's own windows do not get the typing test. Someone who presses Ctrl+N and types on at once would
-end up in the old window.
+A Space right after a Tab does the same (T664): the person went to a control and pressed it. Otherwise "Open…" pressed
+quickly this way would open its dialog without the keyboard. The cost is as small: a Tab and then a Space in running
+text.
+
+The client's own windows do not get the typing test while it has the keyboard. Someone who presses Ctrl+N and
+types on at once would end up in the old window. Once the client has lost the keyboard, a press that was typing
+counts for nothing: the person's own click has brought another window forward, and theirs must not take it back.
 
 ## The values
 
@@ -130,9 +162,9 @@ All three are to be tuned, and are in one place in the code.
 | Value | Proposed | Why |
 | --- | --- | --- |
 | How long a press counts | 10 s | See below |
-| Typing | 2 plain keys in 1 s | Agreed with T625 |
-| Tokens kept for each app | 16; those that open nothing are dropped first, then the oldest | An app cannot fill the memory, or push out another's. Counted for a process with all its connections, or an app in a sandbox with all its processes and sandboxes, as its share of connections is (`clients.rs`) |
-| Tokens kept in all | 1,024; past it, only one made for a press is still added | The same, for many processes at once |
+| Typing | 2 plain keys in 1 s; Return, and a Space right after a Tab, are none | Agreed with T625; the Space, T664 |
+| Tokens kept for each app | 16; those that open nothing are dropped first, and of them those made for no press, then the oldest | An app cannot fill the memory, or push out another's. Counted for a process with all its connections, or an app in a sandbox with all its processes and sandboxes, as its share of connections is (`clients.rs`) |
+| Tokens kept in all | 1,024, never more; then one that opens nothing is not kept, and a good one takes the place of one that opens nothing, or of the oldest good one | The same, for many processes at once. All the good ones are of the last press, but not of one app: each program started for it counts for itself |
 
 **10 s is more than the "few seconds" T511 asks for** (accepted by the kit coordinator). The next press ends
 a token anyway, so the age only matters for someone who waits and touches nothing. For them a slow start
@@ -207,9 +239,7 @@ pose as another app once:
 | `--app` | not used | behind, with the mark, once the second landing's rule holds |
 | a new tab, started without a token | (none) | behind, with the mark |
 
-**An app started from a terminal** opens under the terminal, with the mark, and the keyboard stays in the
-terminal. A shell does not make tokens, and the compositor cannot tell a program the person just started from
-one that started itself. This is the visible cost of D225's point 4, for people who work in a terminal.
+**An app started from a terminal** has no token: a shell makes none. The next section is for it.
 
 **X11 apps.** There is no Xwayland in the compositor yet. When there is:
 
@@ -217,6 +247,96 @@ one that started itself. This is the visible cost of D225's point 4, for people 
   prevent it well: the time of the last input, by which X11 judges this, is the app's own claim **(R)**.
 - Between X11 and the rest, the rules hold. A startup id that is one of our tokens is taken as one. A request
   to come forward without it gives the mark.
+
+## Started by another app
+
+The owner, 2026-12-23: "I think we can count opening in a terminal (and more generally: launched by another app) as
+a signal that triggers the 10s. That was it doesn't appear behind the terminal."
+
+**A program that an app started after the person's last press, while that press was the app's, asks as that app
+would.** Its request needs no serial. The token it gets stands for that press, and is judged by the same five
+rules: the last press, used once, 10 s, and the rest.
+
+So a command typed in a terminal opens in front of it. If the person types on, or presses anything else, before
+the window is there, it opens as one nobody asked for.
+
+### How it is judged
+
+Once, when the program connects to the compositor. All of these must hold:
+
+1. **The last press went to a client,** is not used, and is at most 10 s old.
+2. **The person is not typing** in it (below).
+3. **The program started after that press,** and before it connected. The kernel tells the start in steps of 10 ms,
+   and one in the press's own step counts.
+4. **The app that got the press started it:** the app's process is among the program's parents, or among the
+   parents of its session's leader. The leader is the terminal's shell, which is still there when what started the
+   program in between has ended.
+
+A process's number is used again after it ends, so a number alone proves nothing. A parent that is younger than its
+child is another process, and so is one that started after the app connected. The chain ends at process 1, or after
+32 steps, and does not count then.
+
+A program that was already running when the press came does not count, whoever its parent is. A program that waits in
+a terminal and opens a window later, on its own, gets the mark.
+
+**Who connects is what the kernel says** of the connection, and nothing the program claims. A program in a sandbox is
+judged the same way, by its process as seen from outside.
+
+**The main loop does not read processes, and never waits for it.** A thread of its own does, as `/proc/<pid>/stat` can
+wait from Linux 7.2 on **(R)**: until a program that replaces itself has given back its old memory. The answer is nearly
+always there before the program's first request. A token used before it is there is judged when it comes, or when the
+press no longer stands: until then nothing moves and nothing is marked. Two programs that ask for the same window are
+each judged. At most 64 programs wait to be judged, and one more does not count.
+
+The moment of a press is written down with it, in the same 10 ms steps as a program's start. Worked out later, it would
+be late by as long as the loop was held up, and a program started for the press would look older than it.
+
+### Typing, and why Return ends it
+
+A terminal is where people type, so the count of plain keys (two within a second, as for a dialog) decides here too.
+Return sets it to zero, because it is how a command is given: without that, no command typed at a normal speed
+would open in front. A shortcut does the same, and a press of a button.
+
+So "typing" means keys after the Return. One key after it ends the press anyway, by rule 2 of a token. The count is
+for the app that starts a program at each key it is sent, a completion or a preview: that window never takes the
+keyboard in the middle of a word.
+
+**What it cannot tell:** which press in the same app started a program. If someone gives a command that opens its window
+later (`sleep 3; app`) and presses one more key or button in the terminal before the program starts, the program stands
+for that later press. Two keys within a second are typing, and it then does not count.
+
+### What a person sees of it
+
+**A program typed in a terminal opens in front of it,** whether or not it asks for a token. If the person types on
+before it opens, it opens under the terminal and is marked.
+
+**An app that is already open comes forward from a command typed in a terminal.** The command hands its launch to the
+running app, with the token it asked for (`command_token.rs` in the framework).
+
+### What counts, and what does not
+
+**(M)**, each typed in a real terminal (foot 1.27, tmux 3.8) under the compositor, with a test client that asks for
+a token as soon as it has connected. The times from Return to the token were 2 to 320 ms.
+
+| How the program is started | Counts |
+| --- | --- |
+| Typed; with `&`; from a script, or one that ends first; `(cmd &)` | yes |
+| By `gio open` or `gtk-launch` | yes |
+| In a sandbox of its own (`bwrap`), or typed in a terminal that is in one | yes |
+| By `setsid -f`: a session of its own, and nobody's child | no |
+| With `& exit`: the terminal's shell is gone too | no |
+| By the user's service manager (`systemd-run --user`) | no |
+| In tmux: a new one, or one that runs already | no: its server is nobody's child |
+| By `podman run`, or typed in the shell of a container that runs (`podman exec`) | no |
+
+`xdg-open` was not tried.
+
+Those that do not count open as a window nobody asked for: under the terminal, with the mark. No other rule can tell
+them from one that started itself.
+
+**A proposal for these, not built:** a token in the environment. The terminal, or a dev environment of ours, asks for one
+at Return and hands it to what it starts, as the launcher does. It needs a terminal that knows when a command is
+given (its shell can tell it), and for a container the way in to pass `XDG_ACTIVATION_TOKEN` on.
 
 ## For the table of globals (T609)
 
@@ -229,14 +349,16 @@ The global comes with the first part. Its commit is told to the OS coordinator, 
 
 ## In two parts
 
-Today every start gives the keyboard. If windows without a token lost it before our own starts carry one,
-every app started from the strip would open behind the current window. So:
+Before this work every start gave the keyboard. If windows without a token had lost it before our own starts carry
+one, every app started from the strip would have opened behind the current window. So it was built in this order:
 
 1. **Tokens are given and honored.** An open app comes forward, and a press in the strip works. A new window
-   without a token still takes the keyboard, as today. An open window that asks with a token that opens nothing
-   gets its mark.
-2. **The rule for windows without a token,** once the strip, the launcher and the image's opener pass tokens, and
-   GTK, Qt, Firefox and Chromium are measured. The feed's `attention` key comes with it.
+   without a token still took the keyboard. An open window that asks with a token that opens nothing gets its mark.
+2. **The rule for windows without a token,** with the feed's `attention` key and the development strip's plain mark.
+   The strip and the image's opener pass tokens, and GTK, Qt, Firefox and Chromium were measured.
+
+**A piece of the shell that starts programs must pass a token on:** the launcher and the menu bar too, when they come
+to start any (`launchEnvironment` in the framework). Without one, what they start opens under the window in front.
 
 ## What the library gives, and what is ours
 
@@ -256,7 +378,8 @@ Smithay's `xdg_activation`, at our pin **(R)**:
 
 Keys typed between a launch and its window go to the old window today, and here they also end the token. So
 someone who presses Return in the launcher and types at once keeps typing in the old window. T455 would hold
-those keys for the new window. A key that is held has gone nowhere, so it would not end the token.
+those keys for the new window. A key that is held has gone nowhere, so it would not end the token. The proposal, not
+built: [proposals/type-ahead.md](proposals/type-ahead.md).
 
 ## The checks
 
@@ -291,21 +414,47 @@ clients and input through the control socket. Each is seen to fail first.
 
 **A window with no token**
 
-21. Opens under the focused window. The keys typed meanwhile all reach the old one.
-22. Each row of the table of exceptions.
-23. Typing: one key, two keys, a shortcut, Return, Return and then one letter, a modifier, and the second gone by.
-24. The mark ends with the keyboard, and with the window.
+The check's own windows open as ones the person asked for: its client gets a token for a press from the control
+socket (`test_token`, headless only) and uses it. The cases below open theirs without.
+
+21. Opens under the focused window, after no press and after one that says nothing of it. The key typed then reaches
+    the old one, the window is marked, and the feed names its app until it is gone.
+22. Each row of the table of exceptions that is built; and under the window that waits for a menu or for the launcher.
+    A program's first window with no token: started since Return; by a shell that has ended; by another app; before
+    the press; followed by another key; and before it is known who started it, both ways. An app pressed in a window
+    behind that opens two: the first in front, after the button's release, and the second marked; both marked after a
+    key. Under a dialog's window, not only under the dialog; and no keyboard for it as the dialog goes, nor that window,
+    until no other is left. A window that follows one that went with the keyboard, and not after a key, nor when it
+    went without the keyboard, nor another app's, nor one more after it; one that opens while a button is held does
+    not use that up.
+23. Typing: one key, two keys, a shortcut, Return, Return and then one letter, a modifier, and the second gone by. A
+    Space after a Tab, and after a letter (T664, the step `dialogs`). A
+    window of the app that was typed in, once a click has brought another forward: behind, with the mark.
+24. The mark ends with the keyboard, and with the window. The feed says both. There is none while an answer is still to
+    come, whatever else was refused for the window, and one good reason is enough beside one not known yet.
 
 **Limits and secrecy**
 
 25. The refused request's answer has the same form as the good one's.
 26. 1,000 tokens from one client: 16 are kept, and another client's token still works. A client's good token
-    outlives seventeen that open nothing. Those of a client that is gone are forgotten.
+    outlives seventeen that open nothing. Those of a client that is gone are forgotten. With 1,024 remembered,
+    from 64 processes, a good one still works and there are never more.
 27. The log at its most detailed holds none of the tokens the check was given.
+
+**A program started by another app** (`programs.sock` in the check stands for the terminal's shell)
+
+28. Started since Return, with no serial and with 0: its token works. The same when the shell that started it has
+    ended, after a word and Return, and since a shortcut right after a letter.
+29. One press, two programs: the first one's window comes forward, the second's gets the mark. Both asking for one
+    window before either is judged: it comes forward when only one of them was started for the press.
+30. Refused: started before the press; by another app; in a session of its own; followed by another key; after the
+    time; while the person types.
+31. In the framework: `kit-react start` of an app that is open, typed in a terminal, brings it forward, and does not
+    when the person typed on. Kit's part `launch-token`.
 
 **The whole way**
 
-28. A press in the strip on an app already open brings it forward. This is the case that
+32. A press in the strip on an app already open brings it forward. This is the case that
     started this work. With a bar and an app of the framework's own: kit's part `launch-token`. In the image it
     needs the `os/` change.
-29. GTK, Qt, Firefox and Chromium, each started with a token and without, in `test/toolkits`.
+33. GTK, Qt, Firefox and Chromium, each started with a token and without, in `test/toolkits`.

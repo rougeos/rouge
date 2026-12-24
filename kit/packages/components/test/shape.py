@@ -11,6 +11,11 @@ inspect tree:
   lights, 8 apart);
 - the drag region is the frame's bar less the controls' element and the toolbar's controls (its
   button and its search field), to within a point along their edges;
+- the window's edge (T622): a dark line one point wide just outside it, from the compositor (here
+  with no painter, so in the shadow it makes itself), and a light one just inside it, from the
+  framework; when the window is drawn dark, it says so and the outside line is dark's (T812); no
+  line on the zoomed window, which fills the output; and a press on the toolbar's
+  button reaches it, the inside line lying over the whole window;
 - it is declared again when the bar changes: the toolbar's size switched, and the window zoomed by
   a double press in the region (as wide as the output);
 - the app stopped (SIGSTOP: it reads nothing), a drag in the region still moves the window, at
@@ -19,7 +24,10 @@ inspect tree:
 - the compositor reached through a proxy: when the first connection (the app's probe) gets no
   answer, the window opens anyway, with the compositor's frame and no shape, and the app says so
   in one line that names the wait, within the bound (300 ms, and less than a second); when it is
-  answered, the probe's connection is closed before the window's is opened.
+  answered, the probe's connection is closed before the window's is opened;
+- a frame and its shape are shown together (T812): when the window turns dark, and light again, the
+  app tells the compositor before that frame's own commit, by its own requests in their order, on
+  the processor and on the GPU.
 
 Then the same app in the session's compositor, which has no such protocol: nothing changes
 (the inspect interface's `window`: not shaped, not frameless).
@@ -33,15 +41,15 @@ Linux:
     python3 packages/components/test/shape.py     # after building test/app/appWindow.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import array, json, os, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import array, glob, json, os, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "appWindow.mjs")
 OUTPUT = (1000, 700)  # points
@@ -89,10 +97,15 @@ def stop(comp, log, log_path, saved_as):
     shutil.copy(log_path, os.path.join(saved, saved_as))
 
 
-def open_app(n, rt, display, extra_env=None, size=APP_SIZE, cwd=KIT):
-    env = dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=display, **(extra_env or {}))
-    a = App(bundle=BUNDLE, size=size, n=n, painter="cpu", env=env, cwd=cwd, args=("--title-bar", "hidden"))
-    a.wait_first_frame(30)
+def open_app(n, rt, display, extra_env=None, size=APP_SIZE, cwd=KIT, painter="cpu"):
+    # Opened as the person opens one, with a token for a press (T511): in front of those open.
+    # The compositor's own socket, whatever `display` goes through (a proxy).
+    [control] = glob.glob(os.path.join(rt, "*.control"))
+    token = ask(control, {"cmd": "test_token"})["token"]
+    env = dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=display, XDG_ACTIVATION_TOKEN=token, **(extra_env or {}))
+    a = App(bundle=BUNDLE, size=size, n=n, painter=painter, env=env, cwd=cwd, args=("--title-bar", "hidden"))
+    # The first frame can take long on a software GPU (drawn_on.py).
+    a.wait_first_frame(30 if painter == "cpu" else 90)
     a.wait_sockets()
     return a
 
@@ -132,6 +145,41 @@ def outlived(log):
             if kind == "wl_surface":
                 gone.add((kind, id_))
     return {"made": made, "kept": kept, "late": late}
+
+
+def requests(log, since=0):
+    """An app's own requests (WAYLAND_DEBUG=client) from a place in its log, in order."""
+    with open(log, errors="replace") as f:
+        f.seek(since)
+        return [m.groups() for m in map(REQUEST.search, f) if m]
+
+
+def told_first(a, change, what, value):
+    """`change`, made from rest: whether the compositor was told of it (the shape's request `what`, with
+    `value`) before the first commit of the window's surface after that, and what was asked up to the
+    third commit."""
+    size = lambda: os.path.getsize(a.err_path)
+    before = size()
+    for _ in range(20):
+        time.sleep(0.5)
+        at_rest, before = size() == before, size()
+        if at_rest:
+            break
+    # `get_xdg_surface(new id xdg_surface#5, wl_surface#4)`: the window's surface.
+    window = next((OBJECT.findall(args)[1][1] for _, _, what, args in requests(a.err_path) if what == "get_xdg_surface"), None)
+    change()
+
+    def asked():
+        got = []
+        for kind, id_, request, args in requests(a.err_path, before):
+            if (kind, request) == ("rouge_window_shape_v1", what):
+                got.append(f"{what}({args})")
+            elif (kind, id_, request) == ("wl_surface", window, "commit"):
+                got.append("commit")
+        return got
+    wait_for(lambda: "commit" in asked() and any(s != "commit" for s in asked()), 10)
+    got = asked()
+    return at_rest and got[:2] == [f"{what}({value})", "commit"], {"window": window, "asked": got[:4], "at_rest": at_rest}
 
 
 def cells(rects):
@@ -236,6 +284,23 @@ def settled(a, ctl, size, want_width=None, timeout=10):
     return wait_for(ready, timeout, 0.2)
 
 
+def edge(ctl, scale, w, bar, saved_as):
+    """The top edge in the compositor's picture, on a column 40 points in from the bar's end, by
+    rows: `beyond` the outside line, the line `outside`, the line `inside`, and the `body`. The
+    picture is kept among the results, to be looked at."""
+    png = ask(ctl, {"cmd": "picture"})["png"]
+    saved = os.path.join(KIT, "tests", "results", "shape")
+    os.makedirs(saved, exist_ok=True)
+    with open(os.path.join(saved, saved_as), "wb") as f:
+        f.write(png)
+    rows = png_rows(png)
+    x, y = round((w["x"] + bar[0] + bar[2] - 40) * scale), round(w["y"] * scale)
+    at = {"inside": y, "body": y + 3 * scale}
+    if y > scale:
+        at.update({"outside": y - 1, "beyond": y - scale - 1})
+    return {k: pixel(rows, x, v) for k, v in at.items()}
+
+
 def run(scale, work):
     name = f"kit-shape-{scale}"
     comp, log, log_path, rt, ctl = start(scale, work, name)
@@ -247,6 +312,32 @@ def run(scale, work):
         w, bar, holes = declared(a, ctl, tree, tag, "large")
         if not w or not bar:
             return
+        seen = {}
+
+        def both_lines():
+            seen.update(edge(ctl, scale, w, bar, f"edge-{scale}.png"))
+            # Against the shadow a pixel further out, the line takes about a quarter of what is
+            # left of the ground.
+            return "outside" in seen and sum(seen["outside"]) < 0.85 * sum(seen["beyond"]) and sum(seen["inside"]) > sum(seen["body"]) + 30
+        check(f"{tag}.edge", bool(wait_for(both_lines, 5)), dict(seen))
+        # Drawn dark, it says so, and its outside line is dark's, nearly solid; then light's again.
+        looks = {}
+
+        def told(dark):
+            shape = (the_window(ctl) or {}).get("shape") or {}
+            looks[dark] = dict(edge(ctl, scale, w, bar, f"edge-{'dark' if dark else 'light'}-{scale}.png"), told=shape.get("dark"))
+            solid = sum(looks[dark].get("outside", (255,) * 3)) < 0.4 * sum(looks[dark].get("beyond", (0,)))
+            return shape.get("dark") is dark and solid is dark
+        for dark in (True, False):
+            a.inspect.call("appearance", dark=dark)
+            check(f"{tag}.edge.{'dark' if dark else 'light-again'}", bool(wait_for(lambda: told(dark), 5)), looks.get(dark))
+        new = (find(tree, "win-new") or {}).get("bounds")
+        if new:
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + new[0] + new[2] / 2, "y": w["y"] + new[1] + new[3] / 2})
+
+        def pressed():
+            return (find(a.tree(), "win-presses") or {}).get("label") == "presses=1"
+        check(f"{tag}.press-reaches-button", new is not None and bool(wait_for(pressed, 5)), {"button": new, "presses": (find(a.tree(), "win-presses") or {}).get("label")})
         a.action("win-size-regular")
         tree = settled(a, ctl, "regular") or a.tree()
         w, bar, holes = declared(a, ctl, tree, tag, "regular")
@@ -293,7 +384,13 @@ def run(scale, work):
             w = the_window(ctl)
             check(f"{tag}.zoomed", tree is not None and w and abs(w["width"] - OUTPUT[0]) <= 1, {"width": w and w["width"], "output": OUTPUT[0]})
             if tree:
-                declared(a, ctl, tree, f"{tag}.zoomed", "regular")
+                w, bar, _ = declared(a, ctl, tree, f"{tag}.zoomed", "regular")
+                got = {}
+
+                def no_line():
+                    got.update(edge(ctl, scale, w, bar, f"edge-zoomed-{scale}.png"))
+                    return near(got["inside"], got["body"])
+                check(f"{tag}.zoomed.no-edge", bool(wait_for(no_line, 5)), {k: got.get(k) for k in ("inside", "body")})
     except Exception as e:  # noqa: BLE001
         check(f"{tag}.ran", False, repr(e))
     finally:
@@ -318,6 +415,7 @@ class Proxy:
         self.path, self.target, self.hold_first = path, target, hold_first
         self.events = []  # (time, n, "open" | "closed"), in the client's order
         self.lock = threading.Lock()
+        self.sending = (threading.Lock(), threading.Lock())  # to the clients, to the compositor
         self.clients = {}  # n: the client's end of connection n
         self.closed = set()  # the connections noted closed
         self.ours = set()  # the connections whose client's end we shut down ourselves
@@ -372,8 +470,14 @@ class Proxy:
         with self.lock:
             self.note(n, "closed")
 
+    def passing(self, data, n, from_client):
+        """What goes on of a piece from connection `n`: all of it. A check that holds something
+        back says so here (content_size.py)."""
+        return data
+
     def pump(self, src, dst, n, from_client):
         size = socket.CMSG_SPACE(28 * array.array("i").itemsize)
+        fds = array.array("i")
         while True:
             try:
                 data, anc, _, _ = src.recvmsg(65536, size)
@@ -381,20 +485,25 @@ class Proxy:
                 break
             if not data:
                 break
-            fds = array.array("i")
             for level, kind, d in anc:
                 if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:
                     fds.frombytes(d[:len(d) - len(d) % fds.itemsize])
             try:
-                if fds:
-                    dst.sendmsg([data], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, fds)])
-                else:
-                    dst.sendall(data)
+                with self.sending[from_client]:
+                    data = self.passing(data, n, from_client)
+                    if not data:
+                        continue  # its descriptors go with the next piece
+                    if fds:
+                        dst.sendmsg([data], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, fds)])
+                    else:
+                        dst.sendall(data)
             except OSError:
                 break
-            finally:
-                for f in fds:
-                    os.close(f)
+            for f in fds:
+                os.close(f)
+            fds = array.array("i")
+        for f in fds:
+            os.close(f)
         with self.lock:
             if from_client:
                 self.note(n, "closed")
@@ -459,6 +568,27 @@ def run_probe(work):
         stop(comp, log, log_path, "compositor-probe.log")
 
 
+def run_order(work):
+    """T812: what a frame changes in the shape is told before that frame's own commit."""
+    for n, painter in ((40, "cpu"), (41, "gpu")):
+        name, tag = f"kit-shape-order-{painter}", f"shape.order.{painter}"
+        comp, log, log_path, rt, ctl = start(1, work, name)
+        a = None
+        try:
+            a = open_app(n, rt, name, extra_env={"WAYLAND_DEBUG": "client"}, painter=painter)
+            settled(a, ctl, "large")
+            for dark in (True, False):
+                ok, seen = told_first(a, lambda: a.inspect.call("appearance", dark=dark), "set_appearance", int(dark))
+                on = (a.inspect.call("window").get("drawnOn") or {}).get("on") or ""
+                check(f"{tag}.{'dark' if dark else 'light-again'}", ok and on.startswith(painter), dict(seen, drawn_on=on))
+        except Exception as e:  # noqa: BLE001
+            check(f"{tag}.ran", False, repr(e))
+        finally:
+            if a:
+                a.stop()
+            stop(comp, log, log_path, f"compositor-order-{painter}.log")
+
+
 def run_elsewhere():
     """The session's compositor, which has no shape protocol: the window as before."""
     a = None
@@ -493,6 +623,7 @@ def main():
         for scale in (1, 2):
             run(scale, work)
         run_probe(work)
+        run_order(work)
         run_elsewhere()
     finally:
         shutil.rmtree(work, ignore_errors=True)

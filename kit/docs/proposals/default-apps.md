@@ -112,6 +112,10 @@ act, through this entry point or the portal (apps and OS coordinators).
 - A choice there is used once and changes nothing.
 - "Always open [kind] with…" is separate and explicit. It sets the person's default for that
   kind (apps coordinator).
+- **Opening and "always" are two requests** (kit coordinator, 2026-12-23). The file is opened first, since that is
+  what the person asked for. The choice is saved beside it and never holds the opening back. Each has its own
+  answer, and neither is tried again by itself. A save that ran out of time is said to be not known, and the next
+  look at the list shows what is true.
 - **No reset in the first build.** `gio mime` sets a default and has no call that removes one
   (OS coordinator, read on the image). So the first build offers "choose another app", and
   shows no "reset" label anywhere. A real way back to the system's choice is tracked apart
@@ -148,6 +152,20 @@ own group. A handler for a scheme is valid only when an installed entry declares
 schemes are checked on their own, apart from the MIME database of local files (apps
 coordinator). Settings, Files and the desktop read the same effective choice, and each reads it
 again after a change made elsewhere.
+
+Settings reads it with no file at hand, by `openableKinds` and `appsForKind` of `@rouge-kit/apps` (T999, asked for by
+the apps coordinator):
+
+- **One resolver.** The apps, the default and its reason come from the code that answers for a file, so Settings
+  cannot say one thing and Files do another.
+- **The list** holds the kinds that an installed app opens and those the person chose an app for, the web and mail
+  always. A kind that nothing opens is not in it: a row with nothing to choose helps nobody (kit coordinator). A link
+  can still lead to one.
+- **The web is one choice.** `x-scheme-handler/https` stands for http too, and what saves the choice writes both.
+- **A kind's readable name** is the MIME database's own (`<comment>` in `/usr/share/mime/<type>/<subtype>.xml`), in
+  the session's language, and its endings are those that give a file that kind here.
+- **A kind that is asked for is untrusted text.** It is looked for among the kinds a file here can have, and the
+  answer has the system's name for it, never the text. A scheme of ours is none of them.
 
 ## What must never be reachable this way
 
@@ -204,8 +222,9 @@ StartupNotify=false
   the image's, so an entry there with the same name would take its place. Flatpak installs only
   entries named after the app's id, and an id has at least two dots: no app can ship this name. A
   name such as `com.rougeos.NotOpened.desktop` could be taken by an app of that id.
-- **`NoDisplay=true`, never `Hidden=true`.** The first keeps it out of every list of apps and still
-  lets it be a default; the second means "deleted", and GIO would pass over it.
+- **`NoDisplay=true`, never `Hidden=true`.** The first keeps it out of the menus of apps and still
+  lets it be a default; the second means "deleted", and GIO would pass over it. It does not keep an app
+  out of Open With, where entries made only to open files belong: ours leaves this one out by its name.
 - **No `MimeType=`.** The image's stand-in had none and was used every time. With one, the entry
   would be offered as an app for those kinds, and T564's lint rightly refuses three of them.
 - **No `DBusActivatable=`.** That needs a bus name, so a name with dots.
@@ -269,18 +288,37 @@ which is why the list cannot simply name the whole database.
 
 The database puts 37 text kinds below programs: scripts, but also JSON, notebooks and glTF models,
 through JavaScript. Leaving them off has an effect of its own. For a kind that no app declares, GIO
-climbs to its parents, and some of these meet `application/x-executable` before `text/plain`: 13 at
-least, shell and Python scripts among them, and 36 at most, JSON with them. Which depends on the
-order in which the database keeps a kind's parents (computed, not tried). So with only an editor that
-declares `text/plain`, a Python script clicked in a sandboxed app gets the refusal. An app that
-declares the kind itself, or the person's own choice, comes first. When we ship a text editor, the
-list can name it for these 37, which the same rule computes.
+climbs to its parents in the order the database keeps them, and meets `application/x-executable` before
+`text/plain` (by GIO's source and the database). So with an editor that declares only `text/plain`, a
+script or a JSON file clicked in a sandboxed app is refused: 36 of the 37 are, all but `text/x-vala`
+(read in a container of the image, T576).
+
+**The remedy: a MIME package of ours in the image** that names `text/plain` as a parent of those 37
+kinds, in `/usr/share/mime/packages/`.
+- The database tool keeps a kind's parents in the order it reads them, and reads the packages by
+  file name: ours must sort before `freedesktop.org.xml`.
+- The rule that derives the list derives these kinds too: each kind left off it that has a listed kind
+  above it. The lint checks that GIO meets `text/plain` before any listed kind for each of them.
+- It takes nothing from the protection. Programs stay refused, a script opens as text in an editor,
+  and with no editor it is refused.
+- **The trial with the real tools holds** (T576, 2026-12-23, one run in a container of the image). With a
+  text editor, all 37 go to it and a program is still refused; with none, all 37 are refused. The list is
+  the same, and no name's kind changed. With a file name that sorts after `freedesktop.org.xml`, only 24
+  of the 37 reach the editor, so the lint must hold the order.
+- The base system builds it with T576's list, as `00-rouge-text-first.xml`. The 37 kinds are in the image,
+  one a line, in `/usr/share/rouge/default-apps/text-kinds.list`: that file is the one to read, never a
+  copy of it here. Its set is the one derived here (compared, 2026-12-23). Our entry point reads it, so
+  that a double click in Files and the platform's own tools offer the same editor.
+
+A shorter list was weighed and set aside. Without `application/x-executable` on it, an installed app
+can take programs, and 7 of the 37 still reach no editor.
 
 ### What stays uncovered
 
 A kind the list does not name can still be taken, in GIO's readers only, by an installed app that
-made it a subclass of its own kind, as long as no app declares it and the person has not chosen. The
-app then gets that one file, inside its sandbox. It covers:
+made it a subclass or an alias of its own kind (the alias read by T576, for pdf), as long as no app
+declares it and the person has not chosen. The app then gets that one file, inside its sandbox. It
+covers:
 - the 37 text kinds;
 - every ordinary kind: documents, pictures, archives, packages, keys;
 - **links** (`x-scheme-handler/…`), by reading. This is the one that matters most: with no browser
@@ -289,7 +327,17 @@ app then gets that one file, inside its sandbox. It covers:
 A list cannot close these. The place that can is the install: Flatpak already strips `magic` from
 an app's MIME package and lowers its globs, and could drop there each `sub-class-of` and `alias`
 line about a kind the image already knows. That is a patch to carry, or a step of ours after an
-install: the base system's to weigh, not chosen here.
+install. It is later work, wanted first of all for the links: such an app receives whole addresses.
+
+**A known limit, accepted** (the kit and OS coordinators, 2026-12-23). One installed package that
+declares its own kind as an alias of a program and of pdf makes pdf stop opening from sandboxed apps,
+even with a pdf app installed (read by T576). The cause, by reading: both names now stand for the app's
+kind, so the list's line for the program holds for pdf too.
+- The app gets no file by it, and our own entry point is not affected.
+- The person's saved choice wins over it, and removing the app undoes it.
+- A shorter list does not help, since one listed kind is enough.
+- Settings' page of default apps shows such a kind as having no working app, so that the person can
+  repair it there (T645).
 
 ### A line proposed beside them: folders
 
@@ -299,6 +347,10 @@ is read first (by reading), and our entry point would ask, there being two. The 
 word is needed.
 
 ### To be read on the image
+
+All four are read (T576): the first two are above; an app that gives `https` a parent or an alias of its
+own is handed web addresses when no browser is installed; and with the line for folders, Files stays
+their default.
 
 - With the list in place and one entry that declares `text/plain`: what GIO answers for
   `application/json`, `text/x-python3` and `application/x-perl`.
@@ -317,6 +369,33 @@ through a shell, as the system values for sound are written.
 - The kind is checked against the registered kinds (the MIME database).
 - The app's id is checked against the installed entries that declare that kind.
 - Only Settings and the chooser's "always" do it.
+- **Built** as `saveDefaultApp` of `@rouge-kit/apps` (T625, 2026-12-23; `kit/crates/core/src/apps/save.rs`). The
+  chooser's window is not.
+- **Nothing is written over a list that cannot be read** (the kit coordinator, 2026-12-23). The platform's
+  tool does write over it: when it cannot load the person's list, or one line of it is of no known form,
+  it starts from an empty one, and every other choice is lost (read in GLib 2.88). So the writer looks
+  first, by the tool's own strict rule and not by our reader's, which passes over a bad line. If the list
+  would not load, it writes nothing and says why.
+  - The same for a list that loads and has none of the tool's groups: it starts from an empty one then too.
+  - A check gives the tool itself 1,832 lists, each one byte or one line away from a good one, and holds that none
+    that we call whole loses a choice.
+- **A list that is a link** is written where it leads. The tool follows links by itself and looks for a path that is not
+  whole in the folder it runs in, so it is run in the list's. A chain of links that it would follow to another file
+  is not written.
+- **The choice is read back**, and only then said to be saved. The tool is ended if it takes more than 10 s; it
+  replaces the list in one step, so the list is then the old one or the new one.
+- **One save at a time for the person, over all processes** (T1051; the rule is the kit coordinator's, 2026-12-23). The
+  tool reads the whole list and writes it again, so of two at once one would be lost. A lock on
+  `$XDG_RUNTIME_DIR/rouge-default-apps.lock` is held around the reading, the tool and the reading back.
+  - It is held by what does the work: the thread that reads and writes, and the tool itself, which inherits it. A
+    caller that stops waiting does not let it go. Neither does a process that ends while its tool runs: the lock
+    goes when the tool has ended too.
+  - A save waits for it at most 10 s. Then it is said to be not known, and it writes nothing later: the person may
+    have chosen again meanwhile.
+  - With no run-time folder, or no lock to be had in it, nothing is written.
+  - **Not covered: another maker's program that writes the list,** `gio mime` typed by hand among them. It takes no
+    lock of ours. So the reading back also looks whether the choices for other kinds are what they were just before.
+    If not, the answer says it, and nothing is put back.
 
 The image has GIO's: `/usr/bin/gio`; the freedesktop `xdg-mime` is not on it (OS coordinator,
 tried on the image in a throwaway account, 2026-12-22). What was seen:

@@ -6,6 +6,7 @@ import type { FC } from "react";
 import { ShellSurface } from "@rouge-kit/react";
 import { Button, Row } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
+import { useAskingApps } from "./useAskingApps.ts";
 import { useDevApps } from "./useDevApps.ts";
 
 //
@@ -36,12 +37,23 @@ const Caption = tiwi.text`
   text-secondary
 `;
 
+// One line whatever an app calls itself, and a paragraph of its own.
+const Asking = tiwi.text`
+  flex-1
+  min-w-0
+  text-xs
+  font-semibold
+  text-end
+  truncate
+`;
+
 //
 // Component.
 //
 
 export const DevStrip: FC = () => {
   const { apps, listProblem, open } = useDevApps();
+  const { ids } = useAskingApps();
 
   return (
     <ShellSurface name="dev-strip" level="aboveWindows" edge="bottom" isSpaceReserved thickness={THICKNESS} keyboard="never">
@@ -53,6 +65,7 @@ export const DevStrip: FC = () => {
           </Button>
         ))}
         {listProblem !== undefined && <Caption>No list of apps: {listProblem}</Caption>}
+        {ids.length > 0 && <Asking testID="asking">Asking for attention: {ids.join(", ")}</Asking>}
       </Strip>
     </ShellSurface>
   );

@@ -54,7 +54,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 sys.path.insert(0, TASKS_TEST)
 from kitapp import RUN, App, centre, find, pointer, send_input  # noqa: E402
-from key_delay import FIELD, TEXT, TOOL, prepare  # noqa: E402
+from key_delay import FIELD, TEXT, TOOL, open_task, prepare  # noqa: E402
 
 KEYS = 45
 GAP_MS = 1000 / 15
@@ -149,16 +149,8 @@ def walk(n):
 
 
 def select(a, file):
-    """Shows the task in the details pane and puts the keyboard in its answer field. The task list
-    is a virtual list (rows off its view are not in the tree): it is scrolled to the row first."""
-    y = 0
-    for _ in range(60):
-        if find(a.tree(), f"tasks-list-{file}"):
-            break
-        y += 300
-        a.inspect.call("scroll", id="tasks-list-list", y=y)
-        time.sleep(0.15)
-    a.action(f"tasks-list-{file}")
+    """Shows the task in the details pane and puts the keyboard in its answer field."""
+    open_task(a.inspect.call, file)
     for _ in range(200):
         if find(a.tree(), FIELD):
             break
