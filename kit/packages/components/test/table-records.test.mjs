@@ -1,6 +1,7 @@
 // When a table prepares its rows' records (src/table.tsx, src/selectable.ts), and which it sends: not
 // again for a render that changes nothing, whatever new arrays, rows and columns the app gives, and for
-// a picture that arrives though the app's columns are the same ones. The table and the reconciler are bundled
+// a picture that arrives though the app's columns are the same ones; and what presses leave when the app
+// holds the selection and its handler throws or renders at once (T1217). The table and the reconciler are bundled
 // together, as an app is built, against a fake native host.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +9,7 @@ import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createElement as h, Fragment, useEffect } from "react";
+import { createElement as h, Fragment, useEffect, useState } from "react";
 import { styleCompilerEsbuild } from "../../style/src/plugins.mjs";
 
 const pkg = fileURLToPath(new URL("..", import.meta.url));
@@ -20,7 +21,7 @@ await build({
   stdin: {
     contents: `
       export { Table } from "./src/table.tsx";
-      export { decodedImage, render } from "@rouge-kit/react";
+      export { decodedImage, instantly, render } from "@rouge-kit/react";
       export { file, folder } from "@rouge-kit/icons";`,
     resolveDir: pkg,
     loader: "ts",
@@ -48,7 +49,7 @@ globalThis.__kitHost = {
     return { id, release() {} };
   },
 };
-const { Table, decodedImage, render, file, folder } = await import(pathToFileURL(join(dir, "table.mjs")).href);
+const { Table, decodedImage, instantly, render, file, folder } = await import(pathToFileURL(join(dir, "table.mjs")).href);
 
 /** Beside a table: tells that the render it is part of is on screen. */
 const Rendered = ({ tell }) => { useEffect(tell); return null; };
@@ -215,4 +216,68 @@ test("a row whose record is not sent again calls the handlers given last", async
   calls.length = 0;
   event({ t: "row", id: sent.id, key: "b", action: 1 });
   assert.deepEqual(calls, [["second", ["b"]], ["second", "open", ["b"]]]);
+});
+
+/** A table whose app holds "a" and \`takes\` what it is told, its presses sent as the host does. */
+async function pressed(takes) {
+  const app = { opened: [], selected: ["a"], cursor: undefined };
+  const sent = table();
+  const App = () => {
+    const [selected, setSelected] = useState(["a"]);
+    app.selected = selected;
+    app.set = setSelected;
+    return h(Table, { label: "Files", rowKey, columns: COLUMNS, rows: ROWS, selected, onOpen: (keys) => app.opened.push(...keys), onSelectionChange: (keys) => takes(keys, setSelected) });
+  };
+  const settle = async () => {
+    // Commits what the event asked for now: a later turn of React's own may not be the next one.
+    instantly(() => {});
+    await new Promise((r) => setImmediate(r));
+    for (const record of batches.splice(0).flatMap((b) => b.ops).flatMap((o) => (o[0] === "rd" ? o[4] : []))) {
+      if (record.isCursor) app.cursor = record.key;
+    }
+  };
+  await new Promise((tell) => render(h(Fragment, null, h(App, { key: ++tables }), h(Rendered, { tell: () => tell() }))));
+  await new Promise((r) => setImmediate(r));
+  const ops = batches.splice(0).flatMap((b) => b.ops);
+  // The last: the table of the test before may still have sent in this time.
+  const list = ops.findLast((o) => o[0] === "rd")[1];
+  // The row's handlers by number: 0 its press, 1 its Open action.
+  app.press = async (key, more = {}, action = 0) => {
+    event({ t: "row", id: list, key, action, ...more });
+    await settle();
+  };
+  app.later = async (keys) => {
+    instantly(() => app.set(keys));
+    await settle();
+  };
+  return app;
+}
+
+test("a press the app's handler throws at opens nothing, and the next Shift-press goes from the selection", async (t) => {
+  let refuses = false;
+  t.mock.method(console, "error", () => {});
+  const app = await pressed((keys, set) => {
+    if (refuses) throw new Error("busy");
+    set(keys);
+  });
+  await app.press("a");
+  refuses = true;
+  await app.press("c", { count: 2 });
+  await app.press("c", {}, 1);
+  refuses = false;
+  assert.deepEqual(app.opened, []);
+  assert.deepEqual(app.selected, ["a"]);
+  await app.press("b", { shift: true });
+  assert.deepEqual(app.selected, ["a", "b"]);
+  await app.press("c", { count: 2 });
+  assert.deepEqual(app.opened, ["c"], "the same press, once the app takes it");
+});
+
+test("an app that renders at once in its handler keeps the list's anchor and cursor", async () => {
+  const app = await pressed((keys, set) => instantly(() => set(keys)));
+  await app.press("a");
+  await app.press("c", { shift: true });
+  assert.equal(app.cursor, "c");
+  await app.press("b", { shift: true });
+  assert.deepEqual(app.selected, ["a", "b"]);
 });
