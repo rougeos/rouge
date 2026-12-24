@@ -21,6 +21,9 @@ on, on GitHub's runners (4 processors, no graphics card). Every program has the 
 pools (`MALLOC_ARENA_MAX=2`, T522) unless a line says otherwise. So all but the part on the collection
 at rest tells of a program that has just started, not of one that stays open.
 
+Files was read in a home without the folder it opens, so its figures up to there are of a window that shows
+an error. Over a folder it held 43 to 45 MB soon after its start (gh-51472183866, gh-51473208068).
+
 ## By kind of memory
 
 The image's own build (1.20261223.3842): its Node, launcher, native module and apps, taken out of the
