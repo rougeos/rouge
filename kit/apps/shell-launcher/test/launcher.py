@@ -540,6 +540,17 @@ def pointer_and_closing():
         check("launcher.letters-as-it-closes-are-gone", not stayed, {"rounds": 16, "stayed": stayed})
         check("launcher.letters-after-an-opening-are-all-there", not lost, {"rounds": 16, "lost": lost})
 
+        # By the keys to the second page, so that the field has not been pressed away from before the tile is (first,
+        # while it still hears the key).
+        opened()
+        d.key(PAGE_DOWN)
+        second = wait_for(lambda: "org.example.ZuluTwo" in d.listed()[0], 3, 0.02)
+        if second:
+            press_on("launcher-org.example.ZuluTwo")
+        ran = started()
+        check("launcher.pointer.a-tile-of-a-page-reached-by-key-starts", bool(second) and ran == ["org.example.ZuluTwo"] and d.is_closed(), {"second_page": bool(second), "started": ran, "open": d.now()["open"]})
+        closed()
+
         opened()
         d.type("zu")
         found = d.shows(["org.example.ZuluOne", "org.example.ZuluTwo"])
@@ -551,7 +562,8 @@ def pointer_and_closing():
         opened()
         press_on("launcher-page-2")
         second = wait_for(lambda: "org.example.ZuluOne" in d.listed()[0], 3, 0.02)
-        press_on("launcher-org.example.ZuluOne")
+        if second:
+            press_on("launcher-org.example.ZuluOne")
         ran = started()
         check("launcher.pointer.a-tile-of-the-second-page-starts", bool(second) and ran == ["org.example.ZuluOne"] and d.is_closed(), {"second_page": bool(second), "started": ran, "open": d.now()["open"]})
         closed()
@@ -561,15 +573,6 @@ def pointer_and_closing():
         d.type("z")
         typed = wait_for(lambda: d.field() == "z", 3, 0.02)
         check("launcher.pointer.letters-after-a-dot", bool(typed) and d.now()["open"], {"field": d.field(), "open": d.now()["open"]})
-        closed()
-
-        # By the keys to the second page, so that the field has not been pressed away from before the tile is.
-        opened()
-        d.key(PAGE_DOWN)
-        second = wait_for(lambda: "org.example.ZuluTwo" in d.listed()[0], 3, 0.02)
-        press_on("launcher-org.example.ZuluTwo")
-        ran = started()
-        check("launcher.pointer.a-tile-of-a-page-reached-by-key-starts", bool(second) and ran == ["org.example.ZuluTwo"] and d.is_closed(), {"second_page": bool(second), "started": ran, "open": d.now()["open"]})
         closed()
     finally:
         d.stop("pointer")
