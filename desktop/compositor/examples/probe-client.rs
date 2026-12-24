@@ -8,6 +8,7 @@
 //!   toplevel W H RRGGBB [maximized] [feedback] [nobuffer]
 //!                                                map a window (nobuffer: configure only; feedback: ask
 //!                                                presentation feedback for its first frame)
+//!   toplevel ... app=ID                          its app id
 //!   unmap                                        commit a null buffer
 //!   remap                                        map it again (initial commit, configure, buffer)
 //!   maximize                                     set_maximized; answers "configures N"
@@ -289,10 +290,10 @@
 //!   crowd-frame D O RRGGBB FRAMES                all of them drawn again FRAMES times, each with 1 or 64 damages (D)
 //!                                                and an opaque region of O rectangles (0: none): "ok ms T"
 //!   damages-kept COMMITS N SIDE STEP              COMMITS with N of them each and no buffer, then its picture
-//!   token last|release|enter|none|N              xdg-activation-v1: a token asked with the serial of the last
+//!   token last|release|enter|none|N [APP]        xdg-activation-v1: a token asked with the serial of the last
 //!                                                press, the last release or the last pointer enter, with none,
-//!                                                or with N, and the window's surface if there is one:
-//!                                                "token TEXT"
+//!                                                or with N, for the app APP, and with the window's surface if
+//!                                                there is one: "token TEXT"
 //!   start PATH [left|apart]                      another of these, driven through the socket at PATH, as a
 //!                                                terminal starts a program: "started PID"
 //!   tokens N                                     N tokens asked with no serial: "tokens FIRST LAST"
@@ -1123,7 +1124,7 @@ fn main() {
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let toplevel = xdg.get_toplevel(&cx.qh, ());
                 toplevel.set_title("probe".into());
-                toplevel.set_app_id("org.rouge.CompositorProbe".into());
+                toplevel.set_app_id(flags.iter().find_map(|f| f.strip_prefix("app=")).unwrap_or("org.rouge.CompositorProbe").into());
                 if flags.contains(&"maximized") {
                     toplevel.set_maximized();
                 }
@@ -2758,7 +2759,7 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["token", which] => {
+            ["token", which, app @ ..] => {
                 let seat = cx.state.seat.clone().unwrap();
                 let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
                 let t = act.get_activation_token(&cx.qh, ());
@@ -2771,6 +2772,9 @@ fn main() {
                 };
                 if let Some(s) = serial {
                     t.set_serial(s, &seat);
+                }
+                if let [app] = app {
+                    t.set_app_id(app.to_string());
                 }
                 if let Some(wn) = win.as_ref() {
                     t.set_surface(&wn.surface);

@@ -128,7 +128,7 @@ fn decide(desktop: bool, apps: impl IntoIterator<Item = String>, told: bool, is_
 
 /// An app's id: elements of letters, digits, `_` and `-`, two at the least,
 /// with a dot between them.
-fn is_app_id(id: &str) -> bool {
+pub fn is_app_id(id: &str) -> bool {
     id.len() <= MAX_ID
         && id.split('.').count() >= 2
         && id.split('.').all(|e| !e.is_empty() && e.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-'))
@@ -189,7 +189,7 @@ fn group_in(text: &str) -> Option<&str> {
 }
 
 /// The kernel's descriptor of the process that connected.
-fn process_of(stream: &UnixStream) -> Option<OwnedFd> {
+pub fn process_of(stream: &UnixStream) -> Option<OwnedFd> {
     let mut fd: libc::c_int = -1;
     let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
     // SAFETY: reads one int into a value of its size.
@@ -199,7 +199,7 @@ fn process_of(stream: &UnixStream) -> Option<OwnedFd> {
 }
 
 /// (Such a descriptor is readable once its process has ended.)
-fn still_runs(process: &OwnedFd) -> bool {
+pub fn still_runs(process: &OwnedFd) -> bool {
     let mut ask = libc::pollfd { fd: process.as_raw_fd(), events: libc::POLLIN, revents: 0 };
     // SAFETY: one pollfd of ours, and no wait.
     unsafe { libc::poll(&mut ask, 1, 0) == 0 }
@@ -257,7 +257,7 @@ fn first_time_told(surface: &WlSurface) -> bool {
 }
 
 /// The app a program is, for all that is here: its sandbox's id, or its unit's.
-fn id_of(client: &ClientState) -> Option<&str> {
+pub fn id_of(client: &ClientState) -> Option<&str> {
     match (&client.app, &client.app_by_unit) {
         (Some(app), _) => app.id.as_deref().filter(|id| is_app_id(id)),
         (None, by_unit) => by_unit.as_deref(),
@@ -361,10 +361,10 @@ impl Comp {
         self.keep_awake_look();
     }
 
-    /// Programs went, if any did: asked after each turn of theirs. A stop ends
-    /// with the last connection of its app.
+    /// Programs went (`clients_left`). A stop ends with the last connection of
+    /// its app.
     pub fn awake_left(&mut self) {
-        if !self.peers.left.swap(false, Ordering::Relaxed) || self.awake.stops.is_empty() {
+        if self.awake.stops.is_empty() {
             return;
         }
         let handle = self.dh.backend_handle();

@@ -115,6 +115,20 @@
 //!   No app keeps the screen on either until the piece has read its first
 //!   state, nor once something sent has waited `TAKEN_WITHIN` for it to read,
 //!   until it has read all: what it shows is not what is.
+//! - **How each app is** (T662, apps.rs): for a piece whose file also says
+//!   `apps = yes`, the state line carries two lists, whole at each change:
+//!   `"apps":[{"id":"org.example.Mail","windows":2,"answers":true}]`, every app
+//!   that runs here or is opening, and `"programs":[{"program":3,"app_id":"…",
+//!   "title":"…","windows":1,"answers":false}]`, every program with a window
+//!   that is no app's, its two strings the claims of its window in front. An
+//!   app that opens has `"opening":{"since":8123456,"late":false}` too: since
+//!   when, in milliseconds of the machine's time without its sleep
+//!   (CLOCK_MONOTONIC), and whether it takes long. The `focus` says which it
+//!   is, `"id"` or `"program"`, beside the claims.
+//!   That piece can say, by the rules above, `{"apps":"ask","id":"…"}` at a
+//!   press on that app's icon or menu, `{"apps":"ask"}` once a second while it
+//!   shows a list of them: whether they answer is looked at then. And
+//!   `{"apps":"end","program":3}` for a Force Quit: that program is ended.
 //! - **The launcher** (T972, launcher.rs): the piece whose file gives a
 //!   `launcher` has `"launcher":"closed"` or `"launcher":"opened"` in its state
 //!   line: whether its panel is on the screen. So it says from the first line
@@ -137,7 +151,7 @@
 
 use std::{
     cell::RefCell,
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{BTreeSet, HashMap, HashSet, VecDeque},
     io::{ErrorKind, Read, Write},
     time::{Duration, Instant},
     net::Shutdown,
@@ -164,6 +178,7 @@ use smithay::{
 };
 
 use crate::{
+    apps::{self, Which},
     awake::Say,
     state::{Comp, WinData},
 };
@@ -291,6 +306,8 @@ struct Conn {
     keys: bool,
     /// Its file says `awake = yes`.
     awake: bool,
+    /// Its file says `apps = yes`.
+    apps: bool,
     /// Its file gives a `launcher`.
     launcher: bool,
     /// What it says is read; the line not yet whole.
@@ -304,12 +321,13 @@ struct Conn {
 }
 
 /// What a piece's state line holds beside the focus: Caps Lock (it has the
-/// keys), what keeps the screen on, and how the launcher's panel stands.
-type Kind = (bool, bool, bool);
+/// keys), what keeps the screen on, how the launcher's panel stands, and how
+/// each app is.
+type Kind = (bool, bool, bool, bool);
 
 impl Conn {
     fn kind(&self) -> Kind {
-        (self.keys, self.awake, self.launcher)
+        (self.keys, self.awake, self.launcher, self.apps)
     }
 
     /// What the piece said, a turn's at most. Err: it is not heard any more,
@@ -323,6 +341,7 @@ impl Conn {
                 let is_its = |s: &Said| match s {
                     Said::Awake(_) => self.awake,
                     Said::Launcher(_) => self.launcher,
+                    Said::Apps(_) => self.apps,
                 };
                 if said.iter().all(is_its) { Ok(said) } else { Err(NOT_KNOWN) }
             }
@@ -515,6 +534,8 @@ enum Said {
     Awake(Say),
     /// Of the piece that has the launcher (launcher.rs).
     Launcher(Ask),
+    /// Of a piece with `apps = yes` (apps.rs).
+    Apps(apps::Say),
 }
 
 /// `{"launcher":"open","opening":N}`: its panel is asked for again, for an app
@@ -590,7 +611,7 @@ fn clean(s: &str, max: usize) -> String {
 
 /// The app id and the title a window's client says, ready for a line. Empty
 /// for a surface that is no toplevel.
-fn claims(s: &WlSurface) -> (String, String) {
+pub fn claims(s: &WlSurface) -> (String, String) {
     with_states(s, |st| {
         let said = st.data_map.get::<XdgToplevelSurfaceData>().map(|d| {
             // A lock poisoned by a panic elsewhere is still read: the
@@ -608,11 +629,11 @@ impl Comp {
     /// now are its first lines. An earlier end of the same piece is closed.
     pub fn feed_attach(&mut self, i: usize, generation: u64, stream: UnixStream) {
         self.feed_detach(i);
-        let (keys, awake, launcher) = (self.shell[i].keys, self.shell[i].awake, self.shell[i].launcher.is_some());
-        let queue = Queue::new(self.feed_line((keys, awake, launcher)));
-        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
+        let (keys, awake, launcher, apps) = (self.shell[i].keys, self.shell[i].awake, self.shell[i].launcher.is_some(), self.shell[i].apps);
+        let queue = Queue::new(self.feed_line((keys, awake, launcher, apps)));
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, apps, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
-        if awake || launcher {
+        if awake || launcher || apps {
             self.feed_listen(i);
         }
         self.feed_flush(i);
@@ -644,13 +665,15 @@ impl Comp {
         let Some(c) = self.feed.conns.get_mut(&i).filter(|c| c.is_heard) else { return false };
         let why = match c.hear() {
             Ok(said) => {
-                let mut awake = Vec::new();
+                let (mut awake, mut apps) = (Vec::new(), BTreeSet::new());
                 for s in said {
                     match s {
                         Said::Awake(s) => awake.push(s),
                         Said::Launcher(a) => self.launcher_asked(a.opening),
+                        Said::Apps(s) => _ = apps.insert(s),
                     }
                 }
+                self.apps_said(apps);
                 if !awake.is_empty() {
                     self.awake_said(awake);
                 }
@@ -748,10 +771,19 @@ impl Comp {
         if c.keys {
             self.key_repeat_stop();
         }
-        if c.awake {
-            // The panel went with it: that word is of no use now.
-            self.awake_said(said.into_iter().filter_map(|s| if let Said::Awake(s) = s { Some(s) } else { None }).collect());
+        // (The panel went with it: a word on that is of no use now.)
+        let (mut awake, mut apps) = (Vec::new(), BTreeSet::new());
+        for s in said {
+            match s {
+                Said::Awake(s) => awake.push(s),
+                Said::Launcher(_) => {}
+                Said::Apps(s) => _ = apps.insert(s),
+            }
         }
+        if c.awake {
+            self.awake_said(awake);
+        }
+        self.apps_said(apps);
     }
 
     /// The piece's end is broken while it runs (it closed its end, or the
@@ -814,6 +846,13 @@ impl Comp {
             queued |= self.feed.conns.contains_key(&i);
         }
         queued
+    }
+
+    /// How an app is may have changed (apps.rs).
+    pub fn feed_apps(&mut self) {
+        if self.feed.conns.values().any(|c| c.apps) {
+            self.feed_update();
+        }
     }
 
     /// The launcher's panel came or went (launcher.rs): the state of the piece
@@ -912,10 +951,11 @@ impl Comp {
     }
 
     /// A window's title or app id changed: a line only if it has the focus,
-    /// or asks for attention under another app id.
+    /// asks for attention under another app id, or is of a program that is told
+    /// by its title.
     pub fn feed_changed(&mut self, surface: &WlSurface) {
         self.feed_attention();
-        if self.feed.focus.as_ref() == Some(surface) {
+        if self.feed.focus.as_ref() == Some(surface) || (self.feed.conns.values().any(|c| c.apps) && self.is_by_itself(surface)) {
             self.feed_update();
         }
     }
@@ -996,11 +1036,21 @@ impl Comp {
     }
 
     /// The state line of a piece of that kind.
-    fn feed_line(&self, (keys, awake, launcher): Kind) -> String {
-        let mut v = match self.feed.focus.as_ref().filter(|s| self.feed_is_mapped(s)).map(claims) {
+    fn feed_line(&self, (keys, awake, launcher, apps): Kind) -> String {
+        let focus = self.feed.focus.as_ref().filter(|s| self.feed_is_mapped(s));
+        let mut v = match focus.map(claims) {
             Some((app_id, title)) => serde_json::json!({"focus": {"app_id": app_id, "title": title}}),
             None => serde_json::json!({"focus": null}),
         };
+        if apps {
+            let told = self.apps_told(focus);
+            (v["apps"], v["programs"]) = (told.apps, told.programs);
+            match told.focus {
+                Some(Which::App(id)) => v["focus"]["id"] = id.into(),
+                Some(Which::Program(n)) => v["focus"]["program"] = n.into(),
+                None => {}
+            }
+        }
         if !self.feed.attention.is_empty() {
             v["attention"] = self.feed.attention.iter().map(|a| serde_json::json!({"app_id": a})).collect();
         }
@@ -1109,6 +1159,9 @@ mod tests {
             assert_eq!(heard(b"\n", n), (0, Err("a line that is not known")), "{n}");
             assert_eq!(heard(b"\xff\n", n), (0, Err("a line that is not known")), "{n}");
         }
+        // A word on the apps (apps.rs).
+        assert_eq!(heard(b"{\"apps\":\"ask\"}\n{\"apps\":\"end\",\"program\":3}\n", CHUNK), (2, Ok(())));
+        assert_eq!(heard(b"{\"apps\":\"end\"}\n", CHUNK), (0, Err("a line that is not known")));
         // The launcher's word, and nothing like it.
         assert_eq!(heard(b"{\"launcher\":\"open\",\"opening\":3}\n", CHUNK), (1, Ok(())));
         for bad in [

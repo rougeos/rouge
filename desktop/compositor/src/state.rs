@@ -9,6 +9,7 @@ use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
     path::PathBuf,
+    rc::Rc,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -91,6 +92,8 @@ pub struct WinData {
     pub id: u64,
     /// Placed and shown (its first commit with content has arrived).
     pub mapped: bool,
+    /// It has been, once (apps.rs).
+    pub shown: bool,
     /// Its step in the cascade from the centre, while it is shown there.
     pub step: Option<i32>,
     /// Its corner radius in points, as declared (for now by the check's
@@ -206,6 +209,8 @@ pub struct Comp {
     pub idle: crate::idle::Idle,
     /// What keeps the screen on, and which apps the person stopped (awake.rs).
     pub awake: crate::awake::Awake,
+    /// How each app is, for the shell's piece that shows it (apps.rs).
+    pub apps: crate::apps::Apps,
 
     pub space: crate::placed::PlacedWindows,
     pub popups: PopupManager,
@@ -512,6 +517,7 @@ impl Comp {
             contexts,
             idle,
             awake,
+            apps: Default::default(),
             space,
             popups: PopupManager::default(),
             output,
@@ -1302,16 +1308,22 @@ impl Comp {
     /// answered without one: its press was pinged when it was delivered).
     /// One exception: as a dialog begins to hold a window (`hold_begins`), so
     /// that one that hangs at once does not hold it until the next press.
+    /// An app is also asked, with a window or none, as the person starts it
+    /// again or acts on it in the shell (apps.rs).
     pub fn ping_window(&mut self, w: &Window) {
-        let Some(tl) = w.toplevel() else { return };
-        let Some(id) = client_id(w) else { return };
-        let shell = tl.client();
+        if let (Some(tl), Some(id)) = (w.toplevel(), client_id(w)) {
+            self.ping(id, Rc::new(tl.client()));
+        }
+    }
+
+    /// Ping a client through `shell`, a bind of its.
+    pub fn ping(&mut self, id: ClientId, shell: Rc<ShellClient>) {
         if !shell.alive() {
             return;
         }
         let backend = self.dh.backend_handle();
         self.pings.retain(|k, _| backend.get_client_data(k.clone()).is_ok());
-        let p = self.pings.entry(id.clone()).or_insert_with(|| Ping { shell: tl.client(), pending: None, last: None, answering: true });
+        let p = self.pings.entry(id.clone()).or_insert_with(|| Ping { shell: shell.clone(), pending: None, last: None, answering: true });
         // A ping sent through a bind since destroyed can never be answered:
         // forgotten, and this one goes through the window's own bind.
         if p.pending.is_some() && !p.shell.alive() {
@@ -1337,6 +1349,7 @@ impl Comp {
         p.pending = Some(serial);
         p.last = Some(now);
         let delay = self.ping_delay;
+        let mut due = now + delay;
         let timer = smithay::reexports::calloop::timer::Timer::from_duration(delay);
         let inserted = self.handle.insert_source(timer, move |_, _, state| {
             // A client gone: its record goes, and nothing is said.
@@ -1354,10 +1367,18 @@ impl Comp {
                     p.pending = None;
                     return smithay::reexports::calloop::timer::TimeoutAction::Drop;
                 }
+                // We are late ourselves: what held us up may have held up the
+                // client too, so it has the time once more.
+                let (now, late) = (std::time::Instant::now(), std::time::Instant::now().saturating_duration_since(due));
+                if late > OWN_LATENESS {
+                    tracing::info!("the answer to a ping is looked at {} ms late: the client has {} ms more", late.as_millis(), delay.as_millis());
+                    due = now + delay;
+                    return smithay::reexports::calloop::timer::TimeoutAction::ToDuration(delay);
+                }
                 p.answering = false;
-                let ids = state.client_windows(&id);
-                tracing::warn!("windows {ids:?}: their client did not answer a ping within {} ms: not answering", delay.as_millis());
+                tracing::warn!("{} did not answer a ping within {} ms: not answering", state.client_named(&id), delay.as_millis());
                 state.stuck_started(&id);
+                state.feed_apps();
             }
             smithay::reexports::calloop::timer::TimeoutAction::Drop
         });
@@ -1398,9 +1419,16 @@ impl Comp {
         }
     }
 
-    /// The ids of a client's windows, for the log.
-    fn client_windows(&self, id: &ClientId) -> Vec<u64> {
-        self.space.elements().filter(|w| client_id(w).as_ref() == Some(id)).map(win_id).collect()
+    /// A client by the ids of its windows, for the log; of one with none, by
+    /// its process or its app.
+    fn client_named(&self, id: &ClientId) -> String {
+        let ids: Vec<u64> = self.space.elements().filter(|w| client_id(w).as_ref() == Some(id)).map(win_id).collect();
+        if !ids.is_empty() {
+            return format!("windows {ids:?}: their client");
+        }
+        let data = self.dh.backend_handle().get_client_data(id.clone()).ok();
+        let peer = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()).and_then(|c| c.peer.as_ref());
+        peer.map_or("a piece of the shell".into(), |p| format!("{p}, which has no window,"))
     }
 
     /// A press with `window_modifiers` held on a window: the compositor
@@ -2071,6 +2099,9 @@ pub struct KeyRepeat {
 pub const PING_DELAY: std::time::Duration = std::time::Duration::from_secs(3);
 /// No more than one ping a second to a client (so to a window).
 pub const PING_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+/// How much later than asked for the compositor may look whether the answer
+/// came, and still judge the client by it.
+const OWN_LATENESS: std::time::Duration = std::time::Duration::from_millis(500);
 /// Within this many points of a window's edge, a modifier drag resizes
 /// from that edge (from the corner where two meet).
 pub const EDGE_BAND: f64 = 8.0;
@@ -2087,7 +2118,7 @@ pub fn window_modifiers(m: &smithay::input::keyboard::ModifiersState) -> bool {
 /// there), the one waiting for its pong, when the last was sent, and
 /// whether it answers.
 pub struct Ping {
-    pub shell: ShellClient,
+    pub shell: Rc<ShellClient>,
     pub pending: Option<Serial>,
     pub last: Option<std::time::Instant>,
     pub answering: bool,
@@ -2376,7 +2407,8 @@ impl Comp {
             None => (self.place(window), self.first_fit(window)),
         };
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
-            d.borrow_mut().mapped = true;
+            let mut d = d.borrow_mut();
+            (d.mapped, d.shown) = (true, true);
         }
         // Judged before it is shown, by who has the keyboard now.
         let in_front = self.opens_in_front(window);
@@ -2394,6 +2426,7 @@ impl Comp {
         }
         // It may have kept the keyboard while unmapped: no focus_changed.
         self.feed_sync();
+        self.app_shown(window);
         // After its activation's configure: one configure with the fitted
         // size. It stays pending until a configure carrying it is
         // acknowledged (`fit_acked`), so that a configure sent or held back
@@ -2446,6 +2479,7 @@ impl Comp {
         }
         // The mark goes with the picture.
         self.feed_attention();
+        self.feed_apps();
         self.unmapped.push(window.clone());
         self.dialogs_move_up(window);
         self.focus_after_loss(window);
@@ -2888,15 +2922,19 @@ impl XdgShellHandler for Comp {
         &mut self.xdg_shell_state
     }
 
+    fn new_client(&mut self, client: ShellClient) {
+        self.app_bound(client);
+    }
+
     fn client_pong(&mut self, client: ShellClient) {
         // The record whose last ping went through this xdg_wm_base.
-        let Some((id, p)) = self.pings.iter_mut().find(|(_, p)| p.shell == client) else { return };
+        let Some((id, p)) = self.pings.iter_mut().find(|(_, p)| *p.shell == client) else { return };
         let id = id.clone();
         p.pending = None;
         if !p.answering {
             p.answering = true;
-            let ids = self.client_windows(&id);
-            tracing::info!("windows {ids:?}: their client answers again");
+            tracing::info!("{} answers again", self.client_named(&id));
+            self.feed_apps();
             // Its windows' dark layers go now, shown or not (S4).
             for w in self.space.elements().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(&id)) {
                 if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
@@ -2934,13 +2972,15 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, shown: false, step: None, radius: None, frame: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None }));
         self.unmapped.push(window);
     }
 
-    /// The focused window's app id goes to the shell's pieces (feed.rs).
+    /// The focused window's app id goes to the shell's pieces (feed.rs), and
+    /// says whether a program is its unit's app (apps.rs).
     fn app_id_changed(&mut self, surface: ToplevelSurface) {
         self.feed_changed(surface.wl_surface());
+        self.feed_apps();
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
@@ -2967,6 +3007,7 @@ impl XdgShellHandler for Comp {
         }
         self.dialogs_move_up(&window);
         self.feed_attention();
+        self.apps_look();
         self.end_move_resize(&window);
         self.focus_after_loss(&window);
         self.dialog_gone(&window);
@@ -3392,6 +3433,8 @@ where
 
 impl<I: Resource, U: GlobalDispatch2<I, Comp>> GlobalDispatch<I, U> for Comp {
     fn bind(state: &mut Self, dh: &DisplayHandle, client: &Client, resource: New<I>, data: &U, init: &mut DataInit<'_, Self>) {
+        // (Handed to the library, which does not say whose it is: `new_client`.)
+        state.apps.binds = (I::interface().name == "xdg_wm_base").then(|| client.id());
         data.bind(state, dh, client, resource, init);
     }
 

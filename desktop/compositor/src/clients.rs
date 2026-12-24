@@ -178,12 +178,24 @@ impl std::fmt::Display for Key {
 #[derive(Debug)]
 pub struct Peer {
     key: Key,
+    /// Its number for the shell's piece that shows the apps, never given again
+    /// (apps.rs).
+    pub number: u64,
+    /// The kernel's descriptor of the process whose connection was its first
+    /// (of an app in a sandbox, which its unit ends, none).
+    pub process: Option<OwnedFd>,
     /// One of its connections was refused, and the log says so.
     told: AtomicBool,
     /// The buffers it destroyed that may still be held here.
     kept: Mutex<Kept>,
     /// `Peers::left`, set when a connection of its goes.
     pub left: Arc<AtomicBool>,
+}
+
+impl std::fmt::Display for Peer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.key.fmt(f)
+    }
 }
 
 /// What a buffer holds of ours.
@@ -259,15 +271,17 @@ pub struct Peers {
     known: HashMap<Key, Weak<Peer>>,
     /// The last number given to a process that has none.
     unknown: libc::pid_t,
+    /// The last `Peer::number`.
+    last: u64,
     /// A client that has gone already, kept ready for `clear_away`.
     ghost: Option<UnixStream>,
-    /// A connection went since this was last asked (awake.rs).
+    /// A connection went since this was last asked (`clients_left`).
     pub left: Arc<AtomicBool>,
 }
 
 impl Peers {
     pub fn new(limit: libc::rlim_t) -> Self {
-        Peers { ceiling: ceiling(limit), known: HashMap::new(), unknown: 0, ghost: ghost().ok(), left: Arc::default() }
+        Peers { ceiling: ceiling(limit), known: HashMap::new(), unknown: 0, last: 0, ghost: ghost().ok(), left: Arc::default() }
     }
 
     /// The key of a process. One of another namespace has no number here
@@ -281,11 +295,14 @@ impl Peers {
     }
 
     /// Their record for one more connection, or None: they have their share.
-    fn one_more(&mut self, key: Key) -> Option<Arc<Peer>> {
+    /// `process`: who connects, asked for only with the first.
+    fn one_more(&mut self, key: Key, process: impl FnOnce() -> Option<OwnedFd>) -> Option<Arc<Peer>> {
         self.known.retain(|_, p| p.strong_count() > 0);
         let share = key.share();
         let Some(peer) = self.known.get(&key).and_then(Weak::upgrade) else {
-            let peer = Arc::new(Peer { key: key.clone(), told: AtomicBool::new(false), kept: Mutex::default(), left: self.left.clone() });
+            self.last += 1;
+            let process = if matches!(key, Key::App(..)) { None } else { process() };
+            let peer = Arc::new(Peer { key: key.clone(), number: self.last, process, told: AtomicBool::new(false), kept: Mutex::default(), left: self.left.clone() });
             self.known.insert(key, Arc::downgrade(&peer));
             return Some(peer);
         };
@@ -408,7 +425,7 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
                 }
             },
         };
-        let Some(peer) = state.peers.one_more(key) else { continue };
+        let Some(peer) = state.peers.one_more(key, || awake::process_of(&stream)) else { continue };
         let pid = pid.ok();
         let app_by_unit = pid.filter(|_| app.is_none()).and_then(|pid| awake::app_by_unit(&stream, pid, &state.awake.places));
         // The process itself, in a sandbox or not: who started it is outside.
@@ -418,8 +435,19 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
         if let Err(e) = state.dh.insert_client(stream, Arc::new(data)) {
             tracing::warn!("client: {e}");
         }
+        state.feed_apps();
     }
     Ok(())
+}
+
+impl Comp {
+    /// Whether programs went: looked at after each turn of theirs.
+    pub fn clients_left(&mut self) {
+        if self.peers.left.swap(false, Ordering::Relaxed) {
+            self.awake_left();
+            self.apps_left();
+        }
+    }
 }
 
 /// Whether a request of this interface can leave us a descriptor.

@@ -49,6 +49,11 @@ impl Process {
     pub fn pid(self) -> Option<libc::pid_t> {
         (self.pid > 0).then_some(self.pid)
     }
+
+    /// Whether it connected no longer ago than that.
+    pub fn connected_within(self, time: Duration) -> bool {
+        step_now().saturating_sub(self.connected) < steps(time)
+    }
 }
 
 /// The machine's time, suspended or not: what a process's start is told in.

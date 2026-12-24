@@ -738,10 +738,16 @@ impl XdgActivationHandler for Comp {
         // its window is there (opening.rs).
         let opens = press.ok().filter(|_| answer.is_none() && known.shell.is_some());
         let grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone() };
+        // The app that it is for, if it opens something for sure (apps.rs). One
+        // in a sandbox names nobody.
+        let names = data.app_id.clone().filter(|id| known.app.is_none() && crate::awake::is_app_id(id) && matches!(grant.press(), (Some(_), true)));
         let remembered = self.activation.make_room(&client, &grant, now);
         data.user_data.insert_if_missing_threadsafe(|| grant);
         if let Some(press) = opens.filter(|_| remembered) {
             self.opening_begins(press);
+        }
+        if let Some(id) = names.filter(|_| remembered) {
+            self.launch_begins(id, known.shell.is_some());
         }
         remembered
     }
@@ -751,6 +757,9 @@ impl XdgActivationHandler for Comp {
         // not another token has been made since (`make_room`).
         let Some(grant) = data.user_data.get::<Grant>().filter(|g| g.remembered(data.timestamp.elapsed())) else { return };
         let (press, is_sure) = grant.press();
+        if let Some(id) = &data.app_id {
+            self.launch_taken(id, &surface);
+        }
         if let (false, Some(press), Some(answer)) = (is_sure, press, &grant.answer)
             && self.activation.wait_for(&surface, press, answer)
         {
