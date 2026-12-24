@@ -96,10 +96,15 @@ config:
   # all, a cache made under an older image stayed valid after an update and
   # hid the new image's fonts. normalize-layers, below, carries these times
   # into the layer, where build-oci writes one time on everything.
+  # fc-cache also links each cache to the names that older versions of
+  # fontconfig look for. They go (T1169): 2.17.1, in the apps' 25.08
+  # platform, reads beyond its table of languages on such a cache and
+  # crashes. Without them an app's older fontconfig makes its own, once.
   - |
     if [ -d /layer%{datadir}/fonts ]; then
       python3 %{libexecdir}/rouge/font-dates /layer%{datadir}/fonts
       fc-cache -rs --sysroot /layer
+      find /layer%{indep-libdir}/fontconfig/cache -type l -name '*.cache-*' -delete
     fi
   # bootc images must ship /etc only, never /usr/etc.
   - test ! -e /layer/usr/etc

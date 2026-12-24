@@ -6135,7 +6135,8 @@ def t_fonts():
             "file's serif (Noto Naskh Arabic, Noto Serif Hebrew, Thai, Devanagari) with serif. "
             f"{F1_CONF} leads to {F1_FILE} and fc-conflist lists it as read; no fontconfig call writes anything on "
             "stderr; a first fontconfig call with an empty cache folder writes no cache (every cache in the image is "
-            "valid); with an old cache, made under an older image with other fonts, a person's fontconfig and a "
+            "valid), and the image has caches under one version's name only (T1169); with an "
+            "old cache, made under an older image with other fonts, a person's fontconfig and a "
             "sandboxed app's give every font of this image and none that is gone; "
             "no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
             "listed")
@@ -6188,6 +6189,8 @@ def f1_verdict(out, cases, families):
         "fc-conflist lists it as read": read,
         "nothing on stderr (fc-conflist, fc-list)": not other.get("stderr fc-conflist") and not other.get("stderr fc-list"),
         "a first call wrote no cache": other.get("cache written") == "0",
+        f"the caches have one version's name only ({other.get('cache versions') or 'not read'})":
+            len((other.get("cache versions") or "").split()) == 1,
         "an old cache hides no font and names none that is gone (a person, an app, an app with only its own caches)":
             all(who in old and old[who][0] != "0" and old[who][1:] == ("0", "0") for who in ("person", "app", "app-own")),
         "no journal line names fontconfig": val.get("journal_lines") == "0",

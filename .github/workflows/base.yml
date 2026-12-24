@@ -1802,7 +1802,8 @@ jobs:
     # The font preferences (task T373, os/docs/fonts.md) in every image: the
     # file under /usr, linked from /etc/fonts/conf.d and read by fontconfig
     # with nothing on stderr; and the image's font caches valid, so that a
-    # first call with an empty cache folder writes no cache. Integration test
+    # first call with an empty cache folder writes no cache; and no cache under
+    # another fontconfig version's name (T1169). Integration test
     # F1 checks what they give in the booted TEST image. A step of its own:
     # "Lint and measure" is at GitHub's limit for one run block.
     - name: Font preferences and caches of each image
@@ -1817,7 +1818,9 @@ jobs:
               fc-conflist 2>> $t.err | grep -q "^+ /etc/fonts/conf.d/52-rouge-fonts.conf:" || { echo "fc-conflist does not read it"; exit 1; }
               [ ! -s $t.err ] || { echo "fontconfig wrote: $(cat $t.err)"; exit 1; }
               [ "$n" = 0 ] || { echo "a first call wrote $n cache files"; exit 1; }
-              echo "sans-serif=$fam fonts=$(fc-list | wc -l)"'); then
+              v=$(ls /usr/lib/fontconfig/cache | sed -n "s/.*\.cache-//p" | sort -u | tr "\n" " ")
+              [ "$(echo $v | wc -w)" = 1 ] || { echo "font caches under the names of versions $v(T1169)"; exit 1; }
+              echo "sans-serif=$fam fonts=$(fc-list | wc -l) cache-version=$v"'); then
             echo "$v: the font preferences or caches: $fonts" >&2; exit 1
           fi
           echo "fonts_$v: $fonts" | tee -a out/image-${{ matrix.arch }}.txt
