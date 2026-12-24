@@ -168,7 +168,6 @@ fn said<T: Serialize>(result: Result<T, Reason>) -> Said {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     /// Whether a process is there and not only waiting to be counted.
     fn is_alive(pid: &str) -> bool {
@@ -182,8 +181,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rouge-apps-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let program = dir.join("worker");
-        std::fs::write(&program, format!("#!/bin/bash\n{script}\n")).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::tests::program(&program, script);
         let s = Duration::from_secs(1);
         let limits = Limits { silence: s, total: s };
         let worker = Worker { program: program.clone(), apps: Apps::of_account(dir.clone(), dir.join("rules")), one: limits, refresh: limits };

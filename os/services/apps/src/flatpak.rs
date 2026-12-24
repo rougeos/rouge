@@ -98,6 +98,7 @@ mod ffi {
     extern "C" {
         pub fn flatpak_get_default_arch() -> Text;
         pub fn flatpak_installation_new_for_path(path: Object, is_user: c_int, c: Object, e: Failure) -> Object;
+        pub fn flatpak_installation_get_default_languages(i: Object, e: Failure) -> Texts;
         pub fn flatpak_installation_list_installed_refs(i: Object, c: Object, e: Failure) -> *mut GPtrArray;
         pub fn flatpak_installation_list_unused_refs(i: Object, arch: *const c_char, c: Object, e: Failure) -> *mut GPtrArray;
         pub fn flatpak_installation_list_remotes(i: Object, c: Object, e: Failure) -> *mut GPtrArray;
@@ -364,6 +365,10 @@ impl std::fmt::Display for Piece {
     }
 }
 
+/// The end of a translation's name, which begins with the name of what it
+/// translates.
+const TRANSLATION: &str = ".Locale";
+
 /// An installed app or runtime.
 pub struct Installed {
     pub piece: Piece,
@@ -384,6 +389,22 @@ impl Installed {
     /// Whether these parts of it are here. None is all of it.
     pub fn has(&self, paths: &[String]) -> bool {
         self.paths.is_empty() || !paths.is_empty() && paths.iter().all(|p| self.paths.contains(p))
+    }
+
+    pub fn is_translation(&self) -> bool {
+        self.piece.kind == Kind::Runtime && self.piece.id.ends_with(TRANSLATION)
+    }
+
+    /// Whether it is a translation without one of these languages: then its
+    /// update takes that language too, as the same build.
+    pub fn lacks(&self, languages: &[String]) -> bool {
+        self.is_translation() && !self.has(languages)
+    }
+
+    /// Whether it is the translation of this app.
+    pub fn translates(&self, app: &Installed) -> bool {
+        let (its, of) = (&self.piece, &app.piece);
+        (its.kind, of.kind, &its.arch, &its.branch, &self.source) == (Kind::Runtime, Kind::App, &of.arch, &of.branch, &app.source) && its.id.strip_suffix(TRANSLATION) == Some(&of.id)
     }
 
     /// The app's own file of what it is and asks for, of this very build.
@@ -560,6 +581,16 @@ impl Installation {
     pub fn unused(&self) -> Result<Vec<Piece>, Error> {
         let all = call(|e| unsafe { ffi::flatpak_installation_list_unused_refs(self.0.ptr(), null(), null_mut(), e) })?;
         Ok(objects(all).iter().map(Piece::of).collect())
+    }
+
+    /// The person's languages, as the parts of a translation. None is all of
+    /// them.
+    pub fn languages(&self) -> Result<Vec<String>, Error> {
+        let all = call(|e| unsafe { ffi::flatpak_installation_get_default_languages(self.0.ptr(), e) })?;
+        // SAFETY: a list that is ours.
+        let all = unsafe { texts(all.as_ptr()) };
+        // One that somebody set may have its slash already.
+        Ok(all.into_iter().map(|l| if l.starts_with('/') { l } else { format!("/{l}") }).collect())
     }
 
     pub fn installed(&self) -> Result<Vec<Installed>, Error> {

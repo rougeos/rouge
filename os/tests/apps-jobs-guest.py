@@ -9,7 +9,7 @@ import time
 
 import fg
 
-ONE, TWO, MAKER = (f"org.rouge.Test.Jobs.{n}" for n in ("One", "Two", "Maker"))
+ONE, TWO, MAKER, LOST, SPEAKS = (f"org.rouge.Test.Jobs.{n}" for n in ("One", "Two", "Maker", "Lost", "Speaks"))
 RUNTIME = "org.rouge.Test.Platform"
 UNITS = ["rouge-apps-pull", "rouge-apps-place", "rouge-apps-bus"]
 STORE = "org.freedesktop.impl.portal.PermissionStore /org/freedesktop/impl/portal/PermissionStore org.freedesktop.impl.portal.PermissionStore"
@@ -85,14 +85,17 @@ if platform.machine() == "x86_64":
     tried("socketcall, 32 bits", lambda: in_32_bits("socketcall"))
 os.write(0, json.dumps(said).encode())
 """
-# Adds three apps to the test's repository, or newer builds of them: One has a
-# bus service and opens a kind of file; Maker has a script of its maker's that
-# unpacks a file that the source does not carry, and writes down what it sees.
+# Adds apps to the test's repository, or newer builds of them: One has a bus
+# service and opens a kind of file; Maker has a script of its maker's that
+# unpacks a file that the source does not carry, and writes down what it sees;
+# Lost needs a runtime that no source has; Speaks has a translation of its own,
+# as its runtime has (WORDS in apps-service-guest.py).
 APPS = r"""
-dir=$1 repo=$2/repo version=$3 port=$4 arch=$(flatpak --default-arch) p=org.rouge.Test.Platform; shift 4
+dir=$1 repo=$2/repo version=$3 port=$4 arch=$(flatpak --default-arch); shift 4
 sign=(--gpg-sign="$(gpg --homedir "$repo/../gnupg" --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ { print $10; exit }')" --gpg-homedir="$repo/../gnupg")
 [ -e "$repo/maker" ] || head -c 300000 /dev/urandom > "$repo/maker"
 for id; do
+  case $id in *.Lost) p=org.rouge.Test.Nowhere ;; *.Speaks) p=org.rouge.Test.WordsRt ;; *) p=org.rouge.Test.Platform ;; esac
   d="$dir/$id"; rm -rf "$d"; mkdir -p "$d/files/bin" "$d/files/extra" "$d/export/share/applications" "$d/export/share/dbus-1/services"
   head -c 3000000 /dev/urandom > "$d/files/data"; echo "$version" > "$d/files/version"
   printf '[Application]\nname=%s\nruntime=%s/%s/1\nsdk=%s/%s/1\ncommand=bash\n' $id $p $arch $p $arch > "$d/metadata"
@@ -109,6 +112,11 @@ for d in "$HOME" "$HOME"/* "$HOME"/*/* /home /run/user /run/user/*; do echo "$d:
 [ -s maker ] && echo "its file" >> seen
 E
     sed -i "s/PORT/$port/" "$d/files/bin/apply_extra"; chmod 755 "$d/files/bin/apply_extra" ;;
+  *.Speaks)
+    printf '\n[Extension %s.Locale]\ndirectory=share/locale\nautodelete=true\nlocale-subset=true\n' $id >> "$d/metadata"; mkdir -p "$d/files/share/locale"
+    l="$d.Locale"; rm -rf "$l"; mkdir -p "$l/files/en" "$l/files/de"; echo Hello > "$l/files/en/x"; echo Hallo > "$l/files/de/x"
+    printf '[Runtime]\nname=%s.Locale\n\n[ExtensionOf]\nref=app/%s/%s/stable\n' $id $id $arch > "$l/metadata"
+    flatpak build-export --runtime --files=files "${sign[@]}" "$repo" "$l" stable > /dev/null ;;
   esac
   flatpak build-export --disable-sandbox "${sign[@]}" "$repo" "$d" stable > /dev/null
 done
@@ -137,6 +145,10 @@ def changes(s, note, evidence, source, repo, work, port):
     def do(method, parameters=None, keep=None):
         job = begin(method, parameters, keep)
         return {"row": {}, "error": job} if "." in str(job) else follow(job)
+
+    def built(app):
+        """The newest build in the source, while Look cannot be asked."""
+        return fg.sh(f"cat {repo}/repo/refs/heads/app/{app}/$(flatpak --default-arch)/stable")[1]
 
     def install(app):
         look = s.one("Look", {"id": app, "source": source})[0]
@@ -211,7 +223,7 @@ def changes(s, note, evidence, source, repo, work, port):
     def lock():
         return fg.sh(f"stat -c %i {flat}/repo-lock")
     web("STOP")
-    job = begin("Install", {**wanted, "id": TWO, "commit": fg.sh(f"cat {repo}/repo/refs/heads/app/{TWO}/$(flatpak --default-arch)/stable")[1]})
+    job = begin("Install", {**wanted, "id": TWO, "commit": built(TWO)})
     at = follow(job, "preparing", "downloading")
     time.sleep(2)
     held = lock()
@@ -325,6 +337,62 @@ def changes(s, note, evidence, source, repo, work, port):
     note("the first half cannot make such a socket", ways["rouge-apps-pull", "its filter"].get("connect") in ("EAFNOSUPPORT", "EPERM")
          and ways["rouge-apps-pull", "its filter"].get("io_uring") == "EPERM" and ways["rouge-apps-bus", "its filter"].get("io_uring") == "EPERM", ways)
 
+    # Flathub does not answer, in two ways: its name is looked for in vain, or
+    # its address is there and says nothing. A network device that leads
+    # nowhere does both, also in a machine with a network.
+    def flathub(line=""):
+        # The name service looks at the file every two seconds.
+        return fg.sh(f"{{ cat {work}/hosts; echo '{line}'; }} > /etc/hosts; sleep 3")
+    nowhere = fg.sh("ip link add as-nowhere type dummy && ip address add 192.0.2.1/24 dev as-nowhere && ip link set as-nowhere up && resolvectl dns as-nowhere 192.0.2.53 && resolvectl domain as-nowhere '~.'")
+    waited = []
+    for how, line in (("its name is not found out", ""), ("its address does not answer", "192.0.2.7 dl.flathub.org")):
+        flathub(line)
+        silent = fg.sh("timeout 3 python3 -c 'import socket; socket.create_connection((\"dl.flathub.org\", 443))'")
+        begun = time.time()
+        end = do("Install", {"id": ONE, "source": source, "commit": built(ONE)})
+        took, here = round(time.time() - begun, 1), fg.as_user(user, "flatpak list --user --columns=application")[1].split()
+        waited.append(f"{how}: the install took {took} s")
+        note(f"an app and its runtime come from their own source while another is silent: {how}", nowhere[0] == 0 and silent[0] == 124
+             and is_done(end) and took < 15 and {ONE, RUNTIME} <= set(here), (nowhere, silent, took, end, here))
+        do("Remove", {"id": ONE, "installations": guard(apps().get(ONE, {}))})
+
+    # The runtime is in no source that answers, and the silent one may have it.
+    made = publish(1, LOST, SPEAKS)
+    lost = {"id": LOST, "source": source, "commit": built(LOST)}
+    s.restart()
+    job = begin("Install", lost)
+    for _ in range(20):
+        rows = s.one("Watch", keep="watch-waits-for")[0].get("jobs", [])
+        if any("waits_for" in r for r in rows):
+            break
+        time.sleep(0.5)
+    begun = time.time()
+    s.one("Cancel", {"job": job})
+    end, took = follow(job), round(time.time() - begun, 1)
+    note("a job says which other source it waits for, and can be cancelled", made[0] == 0 and [(r["job"], r["step"], r.get("waits_for")) for r in rows] == [(job, "preparing", "flathub")]
+         and end["row"].get("step") == "cancelled" and "waits_for" not in end["row"] and took < 10, (made, job, rows, end, took))
+    flathub("127.0.0.1 dl.flathub.org")
+    fg.sh("ip link delete as-nowhere")
+    begun, end = time.time(), do("Install", lost)
+    note("it fails when that source does", end["row"].get("error") == "SourceDown" and "waits_for" not in end["row"] and time.time() - begun < 30, end)
+
+    # A language is added: no new build, and yet something to fetch.
+    def spoken():
+        """The languages of each translation that is here, as Flatpak has them."""
+        said = {i: fg.as_user(user, f"flatpak info --user {i}.Locale | sed -n 's/^ *Subdirectories: *//p'")[1] for i in (SPEAKS, "org.rouge.Test.WordsRt")}
+        return {i: sorted(p for p in v.replace(",", ";").split(";") if p) for i, v in said.items()}
+    first, was = do("Install", install(SPEAKS)), spoken()
+    quiet = apps()[SPEAKS].get("update"), do("UpdateAll")["row"].get("changed")
+    fg.as_user(user, "flatpak config --user --set languages 'en;de'")
+    offered, all_of_them, now = apps()[SPEAKS].get("update"), do("UpdateAll"), spoken()
+    note("a language that was added comes for an app and its runtime", is_done(first) and set(map(tuple, was.values())) == {("/en",)} and quiet == (False, False)
+         and offered is True and is_done(all_of_them, kind="update_all") and set(map(tuple, now.values())) == {("/de", "/en")}, (first, was, quiet, offered, all_of_them, now))
+    again = apps()[SPEAKS].get("update"), do("UpdateAll")
+    note("and the next round has nothing to do", again[0] is False and again[1]["row"].get("step") == "done" and again[1]["row"].get("changed") is False, again)
+    fg.as_user(user, "flatpak config --user --unset languages")
+    do("Remove", {"id": SPEAKS, "installations": guard(apps()[SPEAKS])})
+
+    evidence.append(f"--- while another source is silent (recorded; the limit is 15 s)\n{waited}")
     evidence.append(f"--- what the units of a small install took (recorded, not judged)\n{costs[-1500:]}")
     fg.as_user(user, f"rm -rf {home}/apps/{ONE} {home}/apps/{TWO} {home}/apps/{MAKER} {home}/config/xdg/mimeapps.list {run}/as-line {run}/as-said; "
                      f"busctl --user call {STORE} Delete ss as-jobs as-jobs")
