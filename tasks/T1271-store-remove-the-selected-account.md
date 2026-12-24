@@ -1,11 +1,11 @@
 ---
 id: T1271
 title: Store — Remove the selected account installation and keep app data
-status: queued
+status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:07Z
+updated: 2026-12-24T06:10Z
 parent: T851
 ---
 
@@ -19,3 +19,7 @@ Use a controlled recipient and generated rows only. No real Remove, no new data 
 
 - [ ] Bind the action to the shown app, source, page and full set of installation IDs. Recheck an account app with a system copy, unreadable image inventory, stable and beta branches, changed or ambiguous installations and a new visit. Refuse a stale press and an image-only row.
 - [ ] Send the exact set once. Exercise Changed, an open app, a lost reply, a completed job with no change or source, and replacement by the image copy. Reconcile locally and ask again on changed evidence. Never infer erasure or send another request by itself.
+
+## Log
+
+- 2026-12-24T06:10Z started

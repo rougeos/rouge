@@ -1,11 +1,11 @@
 ---
 id: T1270
 title: Settings — Keep file sizes and disk usage separate when files share space
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:08Z
+updated: 2026-12-24T06:10Z
 parent: T802
 ---
 
@@ -32,3 +32,12 @@ Use the saved generated readings only. Prepare a private model comparison. Do no
   - The T1129 model retained all 155 account transitions compared with 14 for current Settings. The controlled reader discarded a late answer. Deliberately merging a new total into an old answer preserved private details.
   - Run bash build/t1270/replay. The report in build/t1270/README.md records where OS must supply shared scope and freshness. Presentation and ranking remain for T802. No production, preview or service change.
 - 2026-12-24T06:08Z checked: Check missing or partial measurements, a stale entry, repeated IDs, sparse files, and account changes. Preserve valid independent readings, keep the bar honest and leave no earlier account details in the new reading. Identify what still needs OS or design work.
+- 2026-12-24T06:10Z The coordinator repeated both sets of 20 checks and all seven comparisons. With the supplied readings we can show both names and count each file once. Counting each file once still overstated live storage by 8 MiB.
+  - The example deliberately treats live extents as separate from other account categories. Only OS can confirm that for real readings.
+- 2026-12-24T06:10Z done
+
+## Result
+
+Replayed ten saved disk states and 155 changes from administrator to ordinary account with equal totals. The trial kept distinct entries and discarded stale or ambiguous rows without losing the rest. All 47 checks passed.
+
+OS evidence for category boundaries and account freshness remains in T803. The trial changed no product behavior. T802 holds the design.

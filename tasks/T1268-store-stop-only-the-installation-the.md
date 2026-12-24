@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:08Z
-blocked: Awaiting Apps review and joint checks with T1264, T1261 and Kit T1254.
+updated: 2026-12-24T06:10Z
+blocked: Waiting for the shared Linux run with T516, Kit T1254, T1261 and T1264 before landing.
 parent: T851
 ---
 
@@ -34,3 +34,6 @@ Keep this to one installation and generated Kit replies. No live request, design
   - Replay with bash build/t1268/replay. Only two Store files differ from 0a838b5f0. Both temporary dependencies were verified and removed from the worktree. No service, installation, design or live interaction was exercised.
 - 2026-12-24T06:08Z checked: Try installation starting just ahead of Cancel, a lost reply and a job that leaves the list. Keep the service outcome and the action reply separate. Prove that disconnection, cancellation and leaving the page never repeat an install or cancel by themselves.
 - 2026-12-24T06:08Z blocked: Awaiting Apps review and joint checks with T1264, T1261 and Kit T1254.
+- 2026-12-24T06:10Z Reviewed and signed 06d2a5e6b on the local work branch. All 69 Store checks passed again with types and structure.
+  - A separate generated local socket received List, Watch, Look, one Install, one Cancel and a local List. Losing the Cancel reply left the job pending until Watch reported cancellation. Repeated and stale presses sent no more writes. All connections closed.
+- 2026-12-24T06:10Z blocked: Waiting for the shared Linux run with T516, Kit T1254, T1261 and T1264 before landing.

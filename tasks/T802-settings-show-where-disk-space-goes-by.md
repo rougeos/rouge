@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:21Z
+updated: 2026-12-24T06:11Z
 blocked: Waiting for the owner’s review of iteration 2.
 waiting: the owner
 parent: T498
@@ -108,3 +108,6 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - Deleting one of two names for a 5 MiB file returned nothing. A snapshot also kept all 8 MiB of another deleted file. The ranking describes file allocations and cannot predict savings. The trial used a generated uncompressed Linux volume.
 - 2026-12-24T05:21Z OS accepted the T1243 requirements in T803. It will measure the files total separately, distinguish logical and allocated sizes, and separate row IDs from file identities. Rows must not promise how much space deletion will free.
   - The first service step after T617 is account totals. The large-file listing follows.
+- 2026-12-24T06:10Z T1270 measured why the storage bar needs a separate figure. On the first test disk, five names represent four files holding 120 MiB, taking 16 MiB plus 8 KiB in distinct live data. Counting the allocation once per file still adds 8 MiB twice.
+  - The private model preserved file details and app data independently and cleared details on account changes. What people see and which number sorts the files still await the design.
+- 2026-12-24T06:11Z OS confirmed in T803 that only figures known to be separate belong in the account bar. A change of account or access replaces the complete reading. OS starts that work once T617 lands.
