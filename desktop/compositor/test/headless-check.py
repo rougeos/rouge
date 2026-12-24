@@ -3460,6 +3460,12 @@ def windows_come_back(renderer, target, work):
         ran("s drop tool")
         for p, w in ((film, "d"), (film, "x"), (term, "t2"), (other, "o"), (ran, "r")):
             p(f"s close {w}")
+        last = app(LAST)
+        last("s get last - 1")
+        last("s open l 200 100 aa5533 server")
+        settled()
+        says(on_disk() == FIVE, f"nor a window without a name of an app that names its windows, with none of those open: {on_disk()}")
+        last("s close l")
         was = {w: at(w) for w in ("m1", "m2", "t1", "f1", "f2")}
         order = shown()
         text = open(record).read()
@@ -3578,10 +3584,12 @@ def windows_come_back(renderer, target, work):
         film = app(FILM)
         film("s get early - 1")
         film("s open e 200 100 aa5533 in=early server name=early")
+        film("s open g 200 100 aa5533 in=early server name=gone")
+        film("s close g")
         r = r, comes(([], [FILM, TERM, MANY]))
         film(f"s get one {ids[FILM]} 1")
         film("s open f1 " + OPEN + "one")
-        says(r == (([], []), ([], [FILM, TERM, MANY])) and at("f1") == was["f1"] and settled() and len(on_disk()) == 6 and {"early", "one"} <= {k["name"] for k in places()["places"]},
+        says(r == (([], []), ([], [FILM, TERM, MANY])) and at("f1") == was["f1"] and settled() and len(on_disk()) == 6 and {"early", "gone", "one"} <= {k["name"] for k in places()["places"]},
              f"a record that is read late starts nothing, and is offered; the places are had, and nothing of now is lost: {r}, {at('f1')}, {on_disk()}")
         end()
 
@@ -3725,7 +3733,7 @@ def windows_come_back(renderer, target, work):
 
         # Who calls, and how.
         begin()
-        r = [answer(call(b)) for b in (b'{"method":"org.varlink.service.GetInfo"}\0', b'nothing\0', b"x" * 5000, b"")]
+        r = [answer(call(b)) for b in (b'{"method":"org.varlink.service.GetInfo"}\0', b'nothing\0', b'{"method":"com.rougeos.Session.Ending"' + b" " * 5000 + b"}\0", b"")]
         says(b"MethodNotFound" in r[0] and b"InvalidParameter" in r[1] and r[2] in (b"", "ConnectionResetError") and r[3] == b"" and not places()["restore"]["ends"], f"another method, no call, one that is too long and one that says nothing: {r}")
         quiet = [call(b"") for _ in range(12)]
         r = [answer(s) for s in quiet]
@@ -3766,18 +3774,20 @@ def windows_come_back(renderer, target, work):
         fills()
         begin()
         many, term, film = fill()
+        last = app(LAST)
+        last("s open l 200 100 aa5533 server")
         x, y, w, _ = at("t1")
         ask(now["ctl"], {"cmd": "test_click", "x": x + 15, "y": y - 14})
         term("s told")
         settled()
-        for p in (term, film):
+        for p in (term, film, last):
             p.close()
         many("s close m1")
         wait_for(lambda: shown()[0] == ["m2"], 3)
         settled()
         r = [e[:2] for e in on_disk()]
         end()
-        says(r == [("Many", "two")] and sorted(e[:2] for e in on_disk()) == [("Film", "one"), ("Film", "two"), ("Many", "two")], f"an app that went just before the end counts as open, but not a window that the person closed, nor one of an app that runs on: {r}, then {on_disk()}")
+        says(r == [("Many", "two")] and sorted(e[:2] for e in on_disk()) == [("Film", "one"), ("Film", "two"), ("Last", None), ("Many", "two")], f"an app that went just before the end counts as open, whether it names its windows or not, but not a window that the person closed, nor one of an app that runs on: {r}, then {on_disk()}")
         fills()
         begin(speed=20)
         many, term, film = fill()
@@ -22482,7 +22492,8 @@ STEP_SECONDS = {
     "bar_menus": (20, 20),
     # T426: on a hosted arm64 runner (gh-51536777979).
     "windows_return": (10, 12),
-    "windows_come_back": (60, 60),
+    # T426: 36 s on a hosted arm64 runner (gh-51643615200); nothing with gles.
+    "windows_come_back": (36, 0),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),

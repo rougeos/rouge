@@ -451,7 +451,9 @@ impl Comp {
     /// one without a name if its app names others.
     fn entry_of(&self, w: &Window, name: Option<Name>, had_keyboard: bool) -> Option<Entry> {
         let app = sessions::with(w, |s| s.app.clone()).flatten()?;
-        if name.is_none() && self.sessions.are_used_by(&w.toplevel()?.wl_surface().client()?.id()) {
+        // (Its program may have ended already, and its connection with it.)
+        let client = w.toplevel()?.wl_surface().client();
+        if name.is_none() && client.is_some_and(|c| self.sessions.are_used_by(&c.id())) {
             return None;
         }
         Some(Entry { app, name, place: self.place_now(w)?, had_keyboard, aside: None })

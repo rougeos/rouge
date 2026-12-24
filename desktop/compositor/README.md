@@ -1630,6 +1630,11 @@ What a client can and cannot do today:
   - **What is offered instead** is told to the same piece, for 7 days: after a fault while they came back, or the
     third fault within 10 minutes; with Shift held as the person signs in; and when the record was not read 100 ms
     after the first picture could have been drawn.
+  - **On the feed** its state line carries `"restore":{"on":true,"start":["org.example.Mail"],"offer":[]}`: the
+    setting, the apps to start now, and those that are offered. An app is in `start` until the piece says
+    `{"restore":"started","id":"…"}` or `"failed"`. The person's words are `"open"` and `"dismiss"` for the offer,
+    `{"restore":"setting","on":false}`, and `{"restore":"end","on":false}` for an end after which nothing is to come
+    back (`src/feed.rs`).
   - **The guard** is `guard.json` beside the record, written and synced before the record is read. One mark in it
     says that windows come back, until a minute after the last; one that the compositor runs. An end on purpose
     takes both out. If it cannot be written or read, nothing comes back by itself.
