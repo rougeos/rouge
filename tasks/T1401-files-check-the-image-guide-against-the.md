@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:39Z
+updated: 2026-12-24T10:42Z
 parent: T118
 ---
 
@@ -24,3 +24,5 @@ Distinguish what ships on the development image, what main supports with a suppl
 
 - 2026-12-24T10:39Z started
 - 2026-12-24T10:39Z The guide still names version two. The store upgrades through version four and checks for version four on each write. Comparing the image pins with the current source, including the new desktop entry field.
+- 2026-12-24T10:42Z Ran the guide’s offline build and service commands on Linux arm64 without the network. Staged three app files and generated three service files for each of the current image pin, the T1335 pin and main. The two newer desktop entries add X-Rouge-OnBus.
+  - All 46 window store tests passed on each tree with the native fixture. Checks include upgrading v1 through v3, a newer version, an interrupted upgrade, saved sizes and a late selection. This did not run a desktop.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:38Z
+updated: 2026-12-24T10:43Z
 blocked: Awaiting the combined Kit checks on both Linux targets and comparison with main.
 parent: T1130
 ---
@@ -36,3 +36,4 @@ Check the live folder cache and change notifications. Keep an empty file distinc
   - T1399 measures what remains in progress during scrolling and sorting. This does not connect the window yet.
 - 2026-12-24T10:36Z blocked: Awaiting the combined Kit checks on both Linux targets and comparison with main.
 - 2026-12-24T10:38Z T1399 found that changing to twelve disjoint sets of visible rows during held replies can keep twelve directory handles open until those replies return. No stale publication was observed. I asked Kit to hold this change while we check a limit on outstanding batches.
+- 2026-12-24T10:43Z Kit can take 1616839f8 together with the T1400 limit in 4884316f4. Linux arm64 passed the eight checks four times with both changes.
