@@ -6,7 +6,7 @@ Start with the parts that other apps need to work. A risk of losing a document t
 
 1. **Make Open and Save work across apps.** Files already browses Home. Connect its chooser (T659) to the system route (T935) after design review. Check links (T943), confirmation while a window is appearing (T948) and Quick Look for the selection (T650). Test with a second installed app. T929 asks how to handle a file changed before access arrives. T1082 covers documents at risk when an app saves to a temporary Home through its own dialog.
 2. **Prove the app lifecycle on the image.** Prioritize installation and management across Store, Settings and Files (T118). The installed read-only check passed on both architectures (T1330). Next run Install, Update and Remove in a disposable account (T1349, OS T1335). Compare what starts, what remains on disk and what each app reports. Keep the five apps below moving together while designs are under review.
-3. **Make file operations recoverable.** In T1405 move the containing folder in a second window and check what can be recovered. Check the progress controls and competing operations below before exposing them in the browser.
+3. **Make file operations recoverable.** T1405 reproduced a false move confirmation after a second window moved the containing folder. Check the progress controls and competing operations below before exposing them in the browser.
    - T1409 checks whether a completed move arrived at its original destination before reporting success. Keep an uncertain result visible without trying the move again.
 4. **Finish viewing and delivery.** Quick Look comes before the separate Preview window. Open an image and a PDF from Files and prove read-only access on the installed system. Check the same launch after closing every window.
 5. **Build the next shared facilities.** Try independent Settings rows (T398, Q208) and settle the [shared data design](19-adapters.md) before a second app needs the same library or account. Keep the [app list](17-first-party-apps.md) as the source of platform commitments.
@@ -18,7 +18,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - **Store (T508).** Search a catalog with thousands of entries, explain access on the app page and show when an update will run (T851). Keep the automatic update setting in Settings (T852). Open questions cover saving the index (T892), screenshot hosts (T893), the catalog reader (T1003) and Update All during an automatic update (T1338).
 - **Settings (T498).** Connect battery, power and updates to the T372 layout. Check defaults reached from Files (T645) and a viewer replaced during a choice (T1291, Kit T1290).
   - For Storage (T802, T1129), use the account report from OS T803 through Kit T1379. Show what is available now and what apps, files and users take up. Keep incomplete figures visible. Count shared app data once and require evidence that a named app owns it (T1404). T1115 asks what an administrator can see.
-  - In T1407 find the largest files across nested folders in the active account. Check exact identities before Show in Files and wait for the actual result (Kit T1041).
+  - T1398 covers one folder. The nested Large Files trial (T1407) is on hold. Check exact identities before Show in Files and wait for the actual result (Kit T1041).
 - **Task Manager (T506).** Compare live CPU and memory with session counters on the image (T961, OS T853). Decide what Quit affects for multiple launches (T1148).
 - **Notes (T496).** Reopen the local library and preserve an edit through selection changes and rejected writes (T970, T978). The recovery-copy policy is open (T977).
 - **Onboarding (T497).** Derive progress from saved answers and explicit skips. Check a restart while an answer is being edited.
@@ -34,7 +34,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 ## Shared checks
 
 - T1373 covers Trash, Put Back, conflicting moves, window placement and removal questions (T1355, T1361, T1362, T1367, T1368).
-- In T1408 check existing screens and open designs against the new Kit rules for window placement and right-to-left names.
+- T1408 is on hold. Beyond the T1367 checks, existing screens still need review for window placement and right-to-left names.
 - T1388 follows with Store returns, search and artwork (T1375, T1385, T1387), interrupted destination choices (T1381), on-demand Files details (T1391 with T1400), and independent disk and app readings (T1384, T1395). Include T1384 when the Kit reader is available.
 - For each build read both Linux results and compare the app sources on main. Recheck [existing work](apps-review-2026-12-23.md) against [Kit changes](../kit/docs/changes.md). Repeat performance and organization reviews weekly (T717, T718). T1328 covers the 24 December report.
 
