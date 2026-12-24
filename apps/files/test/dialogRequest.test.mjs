@@ -921,11 +921,41 @@ test("Save never infers absence or replacement from a failed or contradictory ob
     const shown = await listed(request);
     assert.equal(await request.confirm(shown), undefined);
     assert.equal(await request.confirm(shown, "replace"), undefined);
-    assert.equal(request.get(), shown);
+    const retry = request.get();
+    assert.deepEqual(retry, shown);
+    assert.equal(request.reviewFor(shown), undefined);
+    assert.equal(typeof request.reviewFor(retry), "function");
+    assert.equal(await request.confirm(retry), undefined);
+    assert.equal(await request.confirm(retry, "replace"), undefined);
+    assert.equal(request.get(), retry);
     assert.equal(check.mock.callCount(), 0);
     assert.equal(identify.mock.callCount(), 1);
     request.cancel();
   }
+});
+
+test("Save retries a failed suggestion only on request and requires a fresh confirmation", async t => {
+  withoutWatch(t);
+  const { cache, home } = await fixture(t);
+  const identify = t.mock.fn(async () => draftProof);
+  identify.mock.mockImplementationOnce(async () => { throw new Error("read failed"); });
+  const check = t.mock.fn(async () => true);
+  const request = dialogRequest(cache, { ...save, folder: join(home, "Work"), filters, filter: 1 },
+    new AbortController().signal, async () => ({ kind: "matched", matches: { fits: () => false } }), { identify, check });
+  const first = await listed(request);
+  await request.confirm(first);
+  const shown = request.get();
+  assert.deepEqual([shown.name, shown.path, shown.filter], [save.name, "Work", 1]);
+  await request.confirm(shown);
+  assert.equal(identify.mock.callCount(), 1);
+  assert.equal(typeof request.reviewFor(shown), "function");
+  await request.reviewFor(shown)();
+  await request.confirm(shown);
+  assert.equal(check.mock.callCount(), 0);
+  await request.confirm(request.get());
+  assert.deepEqual(await request.result, { kind: "confirmed", target: "Work/Draft.txt", filter: 1 });
+  assert.equal(identify.mock.callCount(), 2);
+  assert.equal(check.mock.callCount(), 1);
 });
 
 test("a refresh never substitutes new evidence for a changed Save destination", async t => {
@@ -1139,6 +1169,13 @@ test("a pending Save observation cannot survive a new draft, a visit or cancella
     assert.equal(await pending, undefined);
     assert.equal(held.fd, -1);
     assert.equal(check.mock.callCount(), 0);
+    if (action === "edit") {
+      // The old read ended without evidence. The same name has a new draft.
+      const current = request.get();
+      assert.equal(request.reviewFor(current), undefined);
+      assert.equal(await request.confirm(current), "askReplace");
+      assert.equal(identify.mock.callCount(), 2);
+    }
     request.cancel();
   }
 });
