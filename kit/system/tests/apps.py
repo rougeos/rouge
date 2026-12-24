@@ -665,7 +665,11 @@ def without_end():
         told.append(took if got else None)
     share = (h.cpu() - cpu) / (time.monotonic() - t)
     writer.stop()
-    last, took, _ = h.names_once(lambda n: n.get("churn") == f"Churn {writer.count - 1}", 20)
+    with open(f"{persons}/churn.desktop") as f:
+        written = f.read().split("Name=")[1].split("\n")[0]
+    # The last one may have been told before the writer was stopped: then no line comes after it.
+    told = {row[0]: row[1] for row in h.value["apps"]}
+    last, took = (told, 0) if told.get("churn") == written else h.names_once(lambda n: n.get("churn") == written, 20)[:2]
     report(is_read and share < 0.03 and None not in told and last, "written-to-without-end",
            f"{share:.1%} of a core, {len(told)} changes beside it told in {max((x or 20 for x in told)):.1f} s at most, "
            f"the last of {writer.count} files named {took:.1f} s after it")
