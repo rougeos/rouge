@@ -27,6 +27,10 @@ reading (tests/lib/session.sh assistive on):
 - `assistive.table`: the table in the same window, four rows under a header (T1122). It says that it
   has four rows, and an arrow key that selects the next row makes the table tell a change of its
   selection, which holds that row: without it Orca says nothing as the arrows move.
+- `assistive.table.count`: test/app/rowCount.tsx, a table whose rows change. Each change of the count
+  makes the table say that its attributes changed, after which its NRows is the new one; without that
+  Orca goes on saying the count it first read. A change that keeps the count says nothing, and nor does
+  scrolling 12,000 rows (`.scrolled`, T1226).
 
 A stored tree differs on any change of the renderer's accessibility or of its bridge. A renderer
 move lists each difference and judges it before the file moves
@@ -202,6 +206,15 @@ def rows():
                 c.call(row[3], "org.a11y.atspi.Component.ScrollTo", "6")  # anywhere in view
                 a.inspect.idle(5)
 
+            if kind == "table":
+                with c.events() as e:
+                    for y in range(0, 6000, 240):
+                        a.inspect.call("scroll", id="table-list", y=y)
+                    a.inspect.idle(5)
+                told = sum("AttributesChanged" in l for l in e.lines)
+                check("assistive.table.count.scrolled", bool(e.lines) and not told, {"signals": len(e.lines), "attributes_changed": told})
+                a.inspect.call("scroll", id="table-list", y=0)
+                a.inspect.idle(5)
             now = holder and read()
             begins = bool(now) and now[0][0] == 1
             goes_on = True
@@ -280,10 +293,36 @@ def table():
         a.stop()
 
 
+def count():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "rowCount.mjs"), size="700x500")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid)
+        time.sleep(1.0)
+        path = next(n["path"] for n in c.walk() if "Table" in n["ifaces"])
+        seen = []
+        # The press, the rows after it, and whether that is another count than before (not judged for
+        # a press that shows two one after the other, the second of which may bring the first count back).
+        for press, rows, changes in (("to-study", 1, True), ("to-home", 3, True), ("to-home", 3, False), ("to-grown", 5, True),
+                                     ("shrinkGrow", 5, None), ("emptyFill", 3, True), ("to-shrunk", 1, True)):
+            with c.events() as e:
+                click(a, press)
+                time.sleep(0.3)
+                a.inspect.idle(5)
+            told = any(l.split(":")[0].strip() == path and "AttributesChanged" in l for l in e.lines)
+            now = c.prop(path, "Table", "NRows")
+            seen.append([press, now, told, now == f"(<{rows}>,)" and changes in (None, told)])
+        check("assistive.table.count", all(s[-1] for s in seen), {"press_nrows_told_right": seen})
+    finally:
+        a.stop()
+
+
 def main():
     assistive(True)
     try:
-        for part in (controls, tables, rows, chosen, table):
+        for part in (controls, tables, rows, chosen, table, count):
             try:
                 part()
             except Exception as e:  # noqa: BLE001

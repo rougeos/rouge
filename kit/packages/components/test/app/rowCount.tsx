@@ -1,5 +1,6 @@
 // A table whose rows change under a screen reader, for the count it says (T1226): the same table with
-// other rows, as a folder opened in it, and with rows added and taken away in place.
+// other rows, as a folder opened in it, with rows added and taken away in place, and with two changes
+// within a tenth of a second.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -30,7 +31,10 @@ const SHOWN: Record<string, Shown> = {
   study: { label: "Study", rows: entries(["Marker"]) },
   shrunk: { label: "Home", rows: entries(["Alpha"]) },
   grown: { label: "Home", rows: entries(["Alpha", "Bravo", "Charlie", "Delta", "Echo"]) },
+  empty: { label: "Home", rows: [] },
 };
+// What a press shows one after the other, 30 ms apart.
+const BURSTS: Record<string, readonly [string, string]> = { shrinkGrow: ["study", "grown"], emptyFill: ["empty", "home"] };
 
 //
 // Style.
@@ -60,6 +64,9 @@ const App: FC = () => {
     <Layout>
       <Buttons>
         {Object.keys(SHOWN).map((to) => <Button key={to} testID={`to-${to}`} onPress={() => setName(to)}>{to}</Button>)}
+        {Object.entries(BURSTS).map(([id, [first, then]]) => (
+          <Button key={id} testID={id} onPress={() => { setName(first); setTimeout(() => setName(then), 30); }}>{id}</Button>
+        ))}
       </Buttons>
       <Table testID="table" label={shown.label} rows={shown.rows} rowKey={(r) => r.id} columns={COLUMNS} className="grow" />
     </Layout>
