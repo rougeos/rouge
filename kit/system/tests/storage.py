@@ -103,7 +103,12 @@ def shows(name, what, check, detail=""):
     """Puts `what`, and judges the next line."""
     put(what)
     line = out.next()
-    report(line is not None and check(line), name, detail or json.dumps(line))
+    try:
+        ok = line is not None and check(line)
+    except (KeyError, TypeError):
+        # A line of another shape than the one looked for.
+        ok = False
+    report(ok, name, detail or json.dumps(line))
 
 
 def silent(name, what, seconds=1.0):
