@@ -27,7 +27,7 @@ A branch's runs restore `main`'s cache entries and save their own (below); a bra
 
 ## Naming the jobs a push wants
 
-A push to a work branch runs every job (about 27, 45 to 60 minutes) unless its head commit's message names the jobs it wants, with words in square brackets anywhere in the message (task T327):
+A push to a work branch runs every job (about 50, 45 to 60 minutes) unless its head commit's message names the jobs it wants, with words in square brackets anywhere in the message (task T327):
 
 | Word | Runs, beside the x86_64 image (which always runs) |
 | --- | --- |
