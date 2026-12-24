@@ -508,6 +508,7 @@ impl Comp {
         self.release_input(&touched, None);
         self.recent_input.clear();
         self.activation.presses.forget();
+        self.opening_over("the way out");
         self.launcher_forget();
         for w in &full {
             if under.as_ref() == Some(w) {
@@ -558,7 +559,7 @@ impl Comp {
                 None => (false, false, None),
             },
         };
-        let nobody = self.client_grab.as_ref().is_some_and(|g| g.nobody);
+        let had = self.client_grab.as_ref().and_then(|g| g.had.clone());
         if client.is_none() || self.client_grab.as_ref().is_some_and(|g| Some(&g.client) == client) {
             self.client_grab = None;
         }
@@ -579,7 +580,7 @@ impl Comp {
                 let bar = self.layer_of(&root).is_some() && !self.layer_takes_keyboard(&root);
                 let on_popup = keyboard.current_focus().is_some_and(|f| if f == root { bar } else { !f.is_alive() || f.client().map(|c| c.id()).as_ref() == client });
                 if on_popup {
-                    self.keyboard_after_menu(Some(root), nobody);
+                    self.keyboard_after_menu(Some(root), had);
                 }
             }
         }

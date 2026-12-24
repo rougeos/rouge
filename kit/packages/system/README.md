@@ -270,7 +270,7 @@ starts, in `main.tsx`.
 | --- | --- |
 | `data` | what the app must not lose: its database. `undefined` where the system gives the app none |
 | `cache` | what the app can make again. In no history and no backup, and empty after a restore. `undefined` where there is none |
-| `temporary` | files of the moment, gone once the app has ended. The same as Node's `os.tmpdir()`, passed on as the system gives it, with no check of its place |
+| `temporary` | files of the moment. Count on none after the app has ended; the system clears the folder at sign-in, and what is left from long before while the person stays signed in. The same as Node's `os.tmpdir()`, passed on as the system gives it, with no check of its place |
 
 ```ts
 // src/openThumbnails.ts
@@ -307,7 +307,8 @@ export function openThumbnails() {
 - **A finished file is written beside its destination** under another name and renamed there. A rename
   from `temporary` may fail: the three folders can be on different file systems.
 
-**Not yet on the image** (T756): until the system names the folders, both are `undefined` there too.
+**On the image** (T756) an installed app has all three, a Flatpak and an app of the image's own alike. `data`
+and `cache` are still `undefined` when the system could not make them, so the answer is asked for each time.
 
 ## Calling a service of the system's
 
@@ -359,7 +360,9 @@ A result says first whether the service may have acted:
 | `unknown` | the call went out and its end was not seen. `reason`: `closed` (the service ended, or was full), `timeout`, `unreadable`, `tooLarge`, `stopped` |
 
 - **Nothing is ever sent again by itself.** After `unknown`, a request that only reads may be asked
-  again. For one that changes something, the service's page says whether it may.
+  again. For one that changes something, the service's page says whether it may. The one exception does
+  nothing twice: a service that has been renamed (`formerInterface`) is asked by its former name when it
+  answers that it does not know the new one.
 - **Stopping stops the answers, not the work.** Abort `signal` when the view goes: the connection ends,
   and nothing that comes later is delivered.
 - **`followService` takes `onProgress`**, called with each answer before the last. The last one is the

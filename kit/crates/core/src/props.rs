@@ -1,7 +1,10 @@
 //! A node's props, decoded from the JSON object an interface sends. Each is defined by what it
 //! means; `docs/protocol.md` lists them.
 
+use std::sync::{Arc, LazyLock};
+
 use serde::Deserialize;
+use serde::de::value::MapDeserializer;
 
 use crate::role::Role;
 use crate::style::Style;
@@ -283,15 +286,77 @@ pub enum Reveal {
     Rest,
 }
 
-/// What a window of the app is called (the `window` prop of a `window` node).
-#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+/// What the app says of one of its windows (the `window` prop of a `window` node).
+#[derive(Deserialize, Clone, PartialEq)]
 #[serde(default)]
-pub struct WindowName {
+pub struct WindowProps {
     /// The app's own name for it, the same after a restart. None in an app with one window.
     pub id: Option<String>,
     /// What a person reads and hears it called: where the desktop lists windows, in the platform's
     /// title bar, by a screen reader. None: the app's name.
     pub title: Option<String>,
+    /// It shows its loading state (`isLoading`): its first present waits a little more for its
+    /// content while it does (docs/proposals/first-content.md).
+    pub loading: bool,
+    /// The person may close it.
+    pub closable: bool,
+    /// The person may minimize it.
+    pub minimizable: bool,
+    /// The size it is first shown at (`initialSize`), its width and height in points; over
+    /// `content_size`. What counts is what it says when it is shown.
+    pub first_size: Option<(f32, f32)>,
+    /// The size its content has, for its first size (`initialContentSize`;
+    /// docs/proposals/window-content-size.md).
+    pub content_size: Option<crate::backend::ContentSize>,
+    /// The smallest it may be made (`minSize`), in points. None: the one the app declares
+    /// ([`crate::backend::window_min_size`]).
+    pub min_size: Option<(f32, f32)>,
+    /// The interface runs in development: a `content_size` that comes too late to be used, or one
+    /// used while the window's layout was still changing, is said in the app's log.
+    pub tells_late_size: bool,
+    /// The handle of the window that this one belongs to, one of another program
+    /// (`wayland:...`), as it came. None: it belongs to none.
+    pub parent: Option<String>,
+    /// Whether it holds that window while it is open. Without one, nothing.
+    pub modal: bool,
+}
+
+/// Without the handle: whoever has it can hold that window, so it is in no log.
+impl std::fmt::Debug for WindowProps {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let WindowProps { id, title, loading, closable, minimizable, first_size, content_size, min_size, tells_late_size, parent, modal } = self;
+        f.debug_struct("WindowProps")
+            .field("id", id)
+            .field("title", title)
+            .field("loading", loading)
+            .field("closable", closable)
+            .field("minimizable", minimizable)
+            .field("first_size", first_size)
+            .field("content_size", content_size)
+            .field("min_size", min_size)
+            .field("tells_late_size", tells_late_size)
+            .field("has_parent", &parent.is_some())
+            .field("modal", modal)
+            .finish()
+    }
+}
+
+impl Default for WindowProps {
+    fn default() -> WindowProps {
+        WindowProps {
+            id: None,
+            title: None,
+            loading: false,
+            closable: true,
+            minimizable: true,
+            first_size: None,
+            content_size: None,
+            min_size: None,
+            tells_late_size: false,
+            parent: None,
+            modal: false,
+        }
+    }
 }
 
 /// How a trackpad gesture moves a scroll area that scrolls both ways.
@@ -314,20 +379,55 @@ pub enum SortDirection {
     Descending,
 }
 
-#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(default)]
+/// Makes the two types a node's props are kept in, and the one they are read as: what is sent is one
+/// flat object, whatever is kept where.
+macro_rules! kept_apart {
+    ($(#[$of_props:meta])* pub struct Props { $($(#[$a:meta])* pub $f:ident: $t:ty,)* }
+     $(#[$of_rare:meta])* pub struct Rare { $($(#[$b:meta])* pub $g:ident: $u:ty,)* }) => {
+        $(#[$of_props])*
+        #[derive(Clone, Debug, Default, PartialEq)]
+        pub struct Props {
+            $($(#[$a])* pub $f: $t,)*
+            /// The props few elements have, when this one has any: read as if they were here.
+            pub rare: Option<Arc<Rare>>,
+        }
+
+        $(#[$of_rare])*
+        #[derive(Clone, Debug, Default, PartialEq)]
+        pub struct Rare { $($(#[$b])* pub $g: $u,)* }
+
+        impl<'de> Deserialize<'de> for Props {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                #[derive(Deserialize, Default)]
+                #[serde(default)]
+                struct Sent { $($f: $t,)* $($g: $u,)* }
+                let Sent { $($f,)* $($g,)* } = Sent::deserialize(d)?;
+                let rare = Rare { $($g,)* };
+                let rare = (rare != *NONE_RARE).then(|| Arc::new(rare));
+                Ok(Props { $($f,)* rare })
+            }
+        }
+    };
+}
+
+/// What an element with none of the rare props reads.
+static NONE_RARE: LazyLock<Rare> = LazyLock::new(Rare::default);
+
+kept_apart! {
+/// An element's props. Every element in every open app holds one of these, and so does each row a
+/// list keeps, so it is small (T566): what few elements have is in [`Rare`], and a style or a
+/// drawing is one for all the rows of a list. A new prop goes in `Rare`, unless most elements have
+/// it or it is a flag; the test `an_element_stays_small` holds the size.
 pub struct Props {
     /// Compiled classes.
-    pub tw: Option<Style>,
+    pub tw: Option<Arc<Style>>,
     /// Inline style, the same shape; merged after `tw`.
-    pub style: Option<Style>,
+    pub style: Option<Arc<Style>>,
     /// The stable id for agents, tests and accessibility (React's `testID`).
     pub id: Option<String>,
     pub role: Option<Role>,
     /// The accessible name.
     pub label: Option<String>,
-    /// The accessible description: a longer text that assistive technology offers after the name.
-    pub description: Option<String>,
     pub checked: Option<bool>,
     /// Neither on nor off (a checkbox for some of a group); `checked` is then true for styles.
     pub mixed: bool,
@@ -345,22 +445,10 @@ pub struct Props {
     pub sort: Option<SortDirection>,
     /// Several of the options or rows inside may be selected at once (a list or a table).
     pub multiselectable: bool,
-    /// What assistive technology can do with the node beside pressing it, by name, in the order of
-    /// the interface's list ([`crate::protocol::Event::Action`] carries the place in it). Neither
-    /// the pointer nor a key reaches them. None while the node is disabled. An action that is not to
-    /// be had now has no name (`null`) and is not offered; it keeps its place.
-    #[serde(default)]
-    pub actions: Vec<Option<String>>,
     /// A press selects the node and does nothing else (a list's row). It is then reported as
     /// selected or not selected, and assistive technology is offered the press only while it is not:
     /// the platforms ask to take a node out of the selection by pressing it.
-    #[serde(default)]
     pub press_selects: bool,
-    /// Where a list, a scroll area or a multi-line input shows from when it is built, applied
-    /// before its first frame is drawn (a thread opening at its end, a table showing the row the
-    /// user came back to, a document where it was left). Read when the node is created; later, the
-    /// `show` op moves it.
-    pub scroll_start: Option<ScrollPlace>,
     /// A template list that follows its end, as a conversation or a log does: it opens at its
     /// end (unless `scroll_start` says otherwise), and while it is at its end, records added
     /// there are drawn in view in their first frame; scrolled away from the end, it stays where
@@ -382,8 +470,6 @@ pub struct Props {
     pub ev: u32,
     /// A text node's text.
     pub text: Option<String>,
-    pub value: Option<String>,
-    pub placeholder: Option<String>,
     /// A password field.
     pub secure: bool,
     pub multiline: bool,
@@ -393,10 +479,6 @@ pub struct Props {
     /// What the input does with misspelled words, as asked. Read through
     /// [`Props::effective_spelling`], which keeps a secure input out whatever it is given.
     pub spelling: Spelling,
-    /// A part of the text the input selects before it first takes the focus ([`InitialSelection`],
-    /// T639). Spent at that first focus, however it comes: focus by code, Tab or `autofocus`
-    /// shows it; a click places its own caret.
-    pub initial_selection: Option<InitialSelection>,
     /// The element takes the keyboard focus as it appears (a field, or a focusable element such as
     /// a list): the first such element a batch creates, when nothing in the window has the focus
     /// and the batch moves none, never inside an `ignores_autofocus` element.
@@ -406,31 +488,8 @@ pub struct Props {
     /// else changes: a press, Tab, a focus the app asks for and a dialog's own focus as it opens
     /// work as everywhere.
     pub ignores_autofocus: bool,
-    // Motion that is not a style
-    /// The spring for this node's layout and paint changes: duration, bounce.
-    pub spring: Option<[f32; 2]>,
-    /// Shared-element transition id: an element leaving and one arriving with the same id
-    /// morph into each other.
-    pub matched: Option<String>,
     /// Animate changes of position and size.
     pub layout: bool,
-    // Virtual list
-    /// Number of rows.
-    pub count: Option<usize>,
-    /// Row height in points.
-    pub estimate: Option<f32>,
-    /// A row's index, on a child of a virtual list.
-    pub index: Option<usize>,
-    // UI-thread bindings
-    /// Publish this scroll area's vertical offset as a shared value of this name.
-    pub scroll_value: Option<String>,
-    pub bind: Option<Vec<Bind>>,
-    pub drag: Option<Drag>,
-    /// The user drags this node: how it is held and where it may go ([`crate::drag`]).
-    pub draggable: Option<crate::drag::Draggable>,
-    /// A press on this node drags the `draggable` node of this id (itself, when it has no handle
-    /// of its own).
-    pub handle_of: Option<crate::NodeId>,
     /// Tell the client this node's laid-out size ([`crate::protocol::Event::Size`]).
     pub follows_size: bool,
     /// A scroll area that scrolls horizontally; with `vertical` too, both ways.
@@ -444,6 +503,90 @@ pub struct Props {
     pub no_scroll_bar: bool,
     /// Publish the drawn rectangle for [`crate::protocol::Request::Rect`].
     pub measure: bool,
+    /// What an `icon` element draws.
+    pub glyph: Option<Arc<Glyph>>,
+    /// The width of an icon's outline strokes, in grid units (Lucide's own is 2).
+    pub stroke: Option<f32>,
+    /// Draw the icon's filled form, when it has one.
+    pub filled: bool,
+    /// Arrow keys move focus among the focusable elements inside; Tab enters at the selected one.
+    pub focus_group: bool,
+    /// In a focus group, moving focus also presses the element focused (selection follows focus).
+    pub focus_follows: bool,
+    /// The window's default action: Return presses it unless the focused control uses Return.
+    pub default_action: bool,
+    /// The window's cancel action: Escape presses it unless something inside (a field, a popup)
+    /// uses Escape first.
+    pub cancel_action: bool,
+    /// Assistive technology is told that this element has the focus, wherever the keyboard's is: a
+    /// submenu's highlighted row, whose keys come through the menu it opened from.
+    pub reader_focus: bool,
+    /// Pressing and dragging this element moves the window, as a title bar does; the controls and
+    /// fields inside it keep their presses, and a double press does what the platform does on a
+    /// title bar.
+    pub moves_window: bool,
+    /// In a shell surface whose pointer is by regions (`shell::Pointer::Regions`): this
+    /// element's box takes presses and hovering; elsewhere they go through to what is under the
+    /// surface. Elsewhere it does nothing (T555).
+    pub takes_pointer: bool,
+    /// A panel beside the work (Quick Look): a press on it stops at it and leaves the keyboard
+    /// focus where it is, also a press on a control in it that takes no focus.
+    pub floating_panel: bool,
+    /// This element's background is the window's material: where the platform blurs what is
+    /// behind a window (our compositor), it is asked to do so behind this element's rectangle,
+    /// cut to the window's corners, and `translucent:` styles apply. Elsewhere it does nothing.
+    pub is_window_material: bool,
+    /// This element is the window's content, inside its bar and insets: the size the window is to
+    /// be first shown at (`Batch::content_size`) is this element's. Of one inside another, the
+    /// inner counts; none marked: the whole window.
+    pub is_window_content: bool,
+    /// The pointer's shape while it is over this element (or a descendant that names none) and
+    /// while a press on it is held: a column's resize handle. Absent: what the role gives.
+    pub cursor: Option<crate::surface::Cursor>,
+}
+
+/// The props that few elements have (under 1 in 100, over our apps and the canvas): apart, so that
+/// the others pay one empty pointer for them. Read through [`Props`] (`props.overlay`), changed
+/// through [`Props::rare_mut`].
+pub struct Rare {
+    /// The accessible description: a longer text that assistive technology offers after the name.
+    pub description: Option<String>,
+    /// What assistive technology can do with the node beside pressing it, by name, in the order of
+    /// the interface's list ([`crate::protocol::Event::Action`] carries the place in it). Neither
+    /// the pointer nor a key reaches them. None while the node is disabled. An action that is not to
+    /// be had now has no name (`null`) and is not offered; it keeps its place.
+    pub actions: Vec<Option<String>>,
+    /// Where a list, a scroll area or a multi-line input shows from when it is built, applied
+    /// before its first frame is drawn (a thread opening at its end, a table showing the row the
+    /// user came back to, a document where it was left). Read when the node is created; later, the
+    /// `show` op moves it.
+    pub scroll_start: Option<ScrollPlace>,
+    pub value: Option<String>,
+    pub placeholder: Option<String>,
+    /// A part of the text the input selects before it first takes the focus ([`InitialSelection`],
+    /// T639). Spent at that first focus, however it comes: focus by code, Tab or `autofocus`
+    /// shows it; a click places its own caret.
+    pub initial_selection: Option<InitialSelection>,
+    /// The spring for this node's layout and paint changes: duration, bounce.
+    pub spring: Option<[f32; 2]>,
+    /// Shared-element transition id: an element leaving and one arriving with the same id
+    /// morph into each other.
+    pub matched: Option<String>,
+    /// Number of rows.
+    pub count: Option<usize>,
+    /// Row height in points.
+    pub estimate: Option<f32>,
+    /// A row's index, on a child of a virtual list.
+    pub index: Option<usize>,
+    /// Publish this scroll area's vertical offset as a shared value of this name.
+    pub scroll_value: Option<String>,
+    pub bind: Option<Vec<Bind>>,
+    pub drag: Option<Drag>,
+    /// The user drags this node: how it is held and where it may go ([`crate::drag`]).
+    pub draggable: Option<crate::drag::Draggable>,
+    /// A press on this node drags the `draggable` node of this id (itself, when it has no handle
+    /// of its own).
+    pub handle_of: Option<crate::NodeId>,
     /// A surface's source: the name its producer presents frames under ([`crate::surface`]).
     pub source: Option<String>,
     /// A scene element's built-in scene, by name (`dust`).
@@ -456,21 +599,13 @@ pub struct Props {
     pub shape: Option<String>,
     /// A shell surface's place on the display ([`crate::shell::ShellSurface`]).
     pub shell: Option<crate::shell::ShellSurface>,
-    /// What a `window` node says of its window ([`WindowName`]).
-    pub window: Option<WindowName>,
+    /// What a `window` node says of its window ([`WindowProps`]).
+    pub window: Option<Box<WindowProps>>,
     /// An image element's picture: where from, how it fits, where it sits ([`crate::image`]).
     pub image: Option<crate::image::Image>,
     /// A run's name for its place in a message (a paragraph's arrangement names it;
     /// [`crate::paragraph`]).
     pub slot: Option<String>,
-    // The icon element
-    /// What an `icon` element draws.
-    pub glyph: Option<Glyph>,
-    /// The width of an icon's outline strokes, in grid units (Lucide's own is 2).
-    pub stroke: Option<f32>,
-    /// Draw the icon's filled form, when it has one.
-    pub filled: bool,
-    // Keyboard
     /// Keys this element handles while it or a descendant has focus: names as in the `key` event
     /// (`ArrowUp`, `Escape`, `Enter`, ` ` for Space, a character). Each sends `keydown` and does
     /// nothing else. A name claims the key without the shortcut modifier (Command on macOS,
@@ -478,58 +613,35 @@ pub struct Props {
     /// so (`Mod+a`), and on macOS Control is `Ctrl+`. Every other chord goes on to the window, as
     /// a focused text field passes them on ([`claims_key`]).
     pub keys: Option<Vec<String>>,
-    /// Arrow keys move focus among the focusable elements inside; Tab enters at the selected one.
-    pub focus_group: bool,
-    /// In a focus group, moving focus also presses the element focused (selection follows focus).
-    pub focus_follows: bool,
-    /// The window's default action: Return presses it unless the focused control uses Return.
-    pub default_action: bool,
-    /// The window's cancel action: Escape presses it unless something inside (a field, a popup)
-    /// uses Escape first.
-    pub cancel_action: bool,
     /// The kind of popup this element opens (`menu`, `listbox`, `dialog`), for assistive
     /// technology; with `expanded`, whether it is open.
     pub popup: Option<String>,
     /// The key of the element inside that is the active one while this one has the focus (a menu's
     /// highlighted row), for assistive technology: ARIA's `activedescendant`.
     pub active_descendant: Option<String>,
-    /// Assistive technology is told that this element has the focus, wherever the keyboard's is: a
-    /// submenu's highlighted row, whose keys come through the menu it opened from.
-    pub reader_focus: bool,
     /// Interaction states painted regardless of input (`press`, `focus`), for previews.
     pub force: Option<Vec<String>>,
     /// Drawn in the window's overlay layer, placed against an anchor (`crate::overlay`).
     pub overlay: Option<crate::overlay::Overlay>,
     /// A range control's value, for assistive technology (a slider's, a progress bar's).
     pub range: Option<RangeValue>,
-    // The window's own bar (a window opened without its title bar, `backend::TitleBar`)
-    /// Pressing and dragging this element moves the window, as a title bar does; the controls and
-    /// fields inside it keep their presses, and a double press does what the platform does on a
-    /// title bar.
-    pub moves_window: bool,
-    /// In a shell surface whose pointer is by regions (`shell::Pointer::Regions`): this
-    /// element's box takes presses and hovering; elsewhere they go through to what is under the
-    /// surface. Elsewhere it does nothing (T555).
-    pub takes_pointer: bool,
-    /// A panel beside the work (Quick Look): a press on it stops at it and leaves the keyboard
-    /// focus where it is, also a press on a control in it that takes no focus.
-    pub floating_panel: bool,
     /// The window's own controls go here ([`WindowControls`]).
     pub window_controls: Option<WindowControls>,
     /// The window's corners are this round, in points, where the platform rounds and shades the
     /// window for the app (a window opened without its title bar). Elsewhere it does nothing.
     pub window_radius: Option<f32>,
-    /// This element's background is the window's material: where the platform blurs what is
-    /// behind a window (our compositor), it is asked to do so behind this element's rectangle,
-    /// cut to the window's corners, and `translucent:` styles apply. Elsewhere it does nothing.
-    pub is_window_material: bool,
-    /// This element is the window's content, inside its bar and insets: the size the window is to
-    /// be first shown at (`Batch::content_size`) is this element's. Of one inside another, the
-    /// inner counts; none marked: the whole window.
-    pub is_window_content: bool,
-    /// The pointer's shape while it is over this element (or a descendant that names none) and
-    /// while a press on it is held: a column's resize handle. Absent: what the role gives.
-    pub cursor: Option<crate::surface::Cursor>,
+}
+}
+
+impl std::ops::Deref for Props {
+    type Target = Rare;
+
+    fn deref(&self) -> &Rare {
+        match &self.rare {
+            Some(rare) => rare,
+            None => &NONE_RARE,
+        }
+    }
 }
 
 /// Where the window's own controls (macOS's three buttons) go, in a window opened without its
@@ -559,6 +671,35 @@ impl Props {
     /// create and patch (T075).
     pub fn decode(raw: &serde_json::Map<String, serde_json::Value>) -> Result<Props, String> {
         Props::deserialize(raw).map_err(|e| format!("bad props: {e}"))
+    }
+
+    /// The names of the props that are shared, not copied: a patch that changes none of them has
+    /// them from the element as it was ([`Props::decode_again`]).
+    pub const SHARED: [&str; 3] = ["tw", "style", "glyph"];
+
+    /// Decodes the props of an element that was `was`, after a patch: `is_changed` says which of
+    /// [`Props::SHARED`] it names. The others are not read again: a class list is most of what an
+    /// element is sent, and most patches change a text or a flag beside it.
+    pub fn decode_again(raw: &serde_json::Map<String, serde_json::Value>, was: &Props, is_changed: [bool; 3]) -> Result<Props, String> {
+        let is_read = |key: &str| Self::SHARED.iter().zip(is_changed).all(|(shared, is_changed)| is_changed || key != *shared);
+        let read = raw.iter().filter(|(key, _)| is_read(key)).map(|(key, value)| (key.as_str(), value));
+        let mut props = Props::deserialize(MapDeserializer::<_, serde_json::Error>::new(read)).map_err(|e| format!("bad props: {e}"))?;
+        let [tw, style, glyph] = is_changed;
+        if !tw {
+            props.tw = was.tw.clone();
+        }
+        if !style {
+            props.style = was.style.clone();
+        }
+        if !glyph {
+            props.glyph = was.glyph.clone();
+        }
+        Ok(props)
+    }
+
+    /// The rare props, to change one: this element's own from then on, if a list's rows shared them.
+    pub fn rare_mut(&mut self) -> &mut Rare {
+        Arc::make_mut(self.rare.get_or_insert_default())
     }
 
     pub fn listens(&self, bit: u32) -> bool {

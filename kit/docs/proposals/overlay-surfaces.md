@@ -1,7 +1,9 @@
 # Overlays in a surface of their own (T535)
 
-Status: the proposal, kept for its reasons. It is built behind a switch (`KIT_OVERLAY_SURFACES=1`):
-how it works is in [overlays.md](../overlays.md). What is the owner's to decide is listed at the end
+**State: built**, behind a switch (T535; `KIT_OVERLAY_SURFACES=1`). How it works now is in
+[overlays.md](../overlays.md).
+
+Kept for its reasons. What is the owner's to decide is listed at the end
 (section 14).
 
 The owner, 2026-12-22: "I don't think it should be a requirement that menus are drawn within
@@ -182,10 +184,14 @@ a shortening are read from it and sent as `placed`. Nothing else is needed from 
 
 - No entrance motion by default, as today (D62). The renderer maps a popup only once a drawn
   buffer is committed, so it never shows empty or unplaced (D70 holds, one round trip later).
-- Where an overlay asks for the standard `CrossFade`, it fades in inside the popup's runtime; to
-  fade out, the backend keeps the surface after the node is removed, until the fade ends. An open
-  animation's origin comes from `placed`. A chosen macOS menu item blinks and the menu fades
-  out (R): not proposed.
+- **A popup closes at once** (kit coordinator, 2026-12-23, T760), though a menu drawn in the window
+  fades as it leaves ([overlays.md](../overlays.md), "Leaving"). An earlier version of this section
+  had the backend keep the surface until the fade ended. That would swallow the next press and the
+  next keys: the popup holds the pointer and the keyboard until it is destroyed.
+- The fade is the compositor's to draw, from the popup's last picture once the popup is gone. That is
+  a task of its own; whether the switch's default waits for it is open.
+- Where an overlay asks for an entrance, it plays inside the popup's runtime. An open animation's
+  origin comes from `placed`. A chosen macOS menu item blinks (R): not proposed.
 
 ## 10. macOS
 
@@ -213,8 +219,8 @@ interface and real mouse and key events, a 360 by 240 window near the screen's m
   lights under the pointer.
 - Down lights the first row; Down, Down, Return picks the second.
 - Escape, or a press outside, closes it about 210 ms after the release (a fade). A row chosen
-  with Return closes about 370 ms after (the row blinks, then the fade). Our menus close at once
-  today (D62); that difference is the owner's, not this proposal's.
+  with Return closes about 370 ms after (the row blinks, then the fade). Our menus drawn in the
+  window fade for 0.2 s since T760, with no blink.
 
 ## 11. The menu bar (T430)
 

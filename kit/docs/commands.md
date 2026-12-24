@@ -388,7 +388,8 @@ is the next step of D80 and is not built (the desktop prototype calls the regist
 
 ## What the inspect interface reports
 
-`{"op":"commands"}` answers the window's last published document (or `null`):
+`{"op":"commands"}` answers the window's last published document (or `null`), in an app of several
+windows that of the one named with `"surface"`, or else of the one used last:
 
 ```json
 {

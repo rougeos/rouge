@@ -33,7 +33,7 @@ use crate::props::Glyph;
 #[derive(Debug)]
 pub struct Drawing {
     pub number: u64,
-    pub glyph: Glyph,
+    pub glyph: Arc<Glyph>,
 }
 
 impl PartialEq for Drawing {
@@ -123,7 +123,7 @@ impl StyleTable {
         if let Some(d) = self.drawings.get(&id) {
             return Some(d.clone());
         }
-        let glyph = Glyph::deserialize(self.glyphs.get(&id)?).ok()?;
+        let glyph = Arc::new(Glyph::deserialize(self.glyphs.get(&id)?).ok()?);
         let d = Arc::new(Drawing { number: NEXT.fetch_add(1, Ordering::Relaxed), glyph });
         self.drawings.insert(id, d.clone());
         Some(d)

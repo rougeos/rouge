@@ -29,6 +29,67 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. The battery drawn to its level: `batteryLevel(82, isCharging)`** of `@rouge-kit/icons` (T619): the
+  menu bar's own drawing, for an `Icon` or anything that takes one.
+  - It is only filled, so it needs no `isFilled`. Name the level in the icon's `label`.
+  - An app that kept its own copy of the bar's battery should use this one.
+- **Note. A closed menu fades for 0.2 s, and a popover appears and leaves with the standard motion**
+  (T760; [overlays.md](overlays.md), "Leaving"). Menus, context menus and a select's list still open
+  at once. Nothing to change in an app that uses the library's controls.
+  - A closed menu is only a picture: it is out of the tree at once, and the next press and the next
+    key go where they went before.
+  - A test that takes a picture right after a close waits for the window to be idle first.
+  - An overlay of your own can have an exit too (`exit-scale`, `exit-fade`). It is drawn under what
+    opens after it, and goes at once when a menu opens in the same change.
+
+- **Note. `readPicture` and `readPixels` are ready for an app in a Flatpak** (T1016;
+  [proposals/pictures.md](proposals/pictures.md), section 5). The calls are the same, and nothing is
+  declared for them.
+  - The answer there is still `unsupported` until the framework's Flatpak extension carries the picture
+    helper (T1017), and for a PDF also after that.
+  - A picture then takes 20 to 70 ms longer than on the image, for the start of its sandbox.
+  - Four helpers run at once there at most, and a read with `onFacts` is two. Any more reads wait for their turn.
+
+- **Note. A box that clips its content shows its own shadow** (T1047), as in CSS. A `<view>` with both
+  `overflow-hidden` and a `shadow-*` class drew no shadow at all.
+  - An app that worked around it, with a box for the shadow around the box that clips, can take that out.
+  - Look at a box of yours that has both: its shadow is there now. Its content has the places it had.
+  - Quick Look has the shadow it always asked for. To use it: build the native module again.
+- **New. `<Window parent isModal>` puts a window over another app's** (T1070;
+  [app-structure.md](app-structure.md), "A dialog that another app asked for"): for an app that shows file
+  dialogs for others, with what a `FileRequest` has under the same two names. The dialog stands over the
+  window that asked and, with `isModal`, holds it until it closes. Without a parent, or where the desktop
+  cannot do it, it is an ordinary window and the app does nothing about it.
+- **Note. Escape closes a Quick Look panel before it reaches a Cancel button** (T1070): in a window with a
+  `<Button isCancel>`, such as a file dialog, one Escape did both. It goes from the top down, one thing at
+  each: a menu or a dialog over the panel, the panel, Cancel. `onClose` comes once for a panel, however
+  fast Escape is pressed.
+- **Note. The type `WindowParent` is `@rouge-kit/react`'s** (T1070): `@rouge-kit/apps` still exports it.
+
+- **Note. An app holds less memory for what it shows** (T566; [lists.md](lists.md), "What an element
+  weighs"): 13 to 15 MB less in Files after some scrolling, 3 to 4 in Tasks, 25 for a list of 1,200 rows scrolled
+  to its end. Nothing to change in an app. Build the native module again.
+
+- **Note. Thai and Korean are drawn in fonts made to stand beside Inter** (T251, D232). They come
+  after Inter and before the system's fonts, so Latin letters and digits in a Thai or Korean line are
+  still Inter's. Each one's file is opened with the first text in its script an app draws, and not
+  before.
+  - Thai letters are drawn without loops, as in the system's font that drew them until now.
+  - Nothing to change in an app: name no font for them. A Thai or Korean line's width changes a
+    little, so a picture or a width measured with such text in it is to be made again.
+
+- **New. An app may show several windows** (T820; [app-structure.md](app-structure.md), "Several windows"):
+  each `<Window>` at the top of the tree is a window of its own, with its own `id`, title, sizes, focus,
+  menus and close.
+  - They open and close as they are rendered and removed, in any order, the app's first too.
+  - A second `<Window>` was not drawn until now. It is, when it has an `id` that no open one has. Two without
+    an `id` still count as one.
+  - The page says what a view keeps and loses when it moves into a window of its own.
+  - A launch brings the window used last forward, as before. Choosing another, and bringing one forward from
+    the app, come next.
+  - The commands of each `<CommandWindow>` are kept by window: a second one's no longer replace the first's.
+  - The checks name a window by its `id` in the inspect interface (`"surface"`).
+
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of
@@ -36,6 +97,21 @@ Each entry says what changed, and one of:
 - **Act, if your `<Window>` is inside an element. A `<Window>` is at the top of the app's tree** (T820):
   components and contexts may be around it, a `<Column>` or any other element may not. It is refused
   there, with a line in the log. No app on `main` does it.
+- **Note. The lock file has two more packages of ours**, `@rouge-kit/shell-feed` and
+  `@rouge-kit/shell-launcher` (T972): run `npm ci` after taking this. They are the desktop's own; no app
+  uses them. New for the desktop too ([shell-surfaces.md](shell-surfaces.md), "The launcher's panel"):
+  - `launcherSurface` in the declaration: the surface that the compositor shows at Command-Space.
+  - `comesBackOn` on `<Part>`: a part that failed comes back when something asks for it.
+
+- **Note. While an app opens, no window has the keyboard** (T455;
+  [type-ahead.md](../../desktop/compositor/docs/proposals/type-ahead.md), "The rules, as built"). It is so
+  from the press that starts an app in a part of the desktop (the launcher), until its window is there, for
+  5 s at most.
+  - The window behind is told that it is not active, and what is typed meanwhile goes to nobody. Then it is
+    told that it is active again, or the new window is.
+  - A dialog that opens in that time does not take the keyboard. It gets it when its window would.
+  - Show the window early, with what is slow still on its way: from then on the keys are the app's.
+
 - **New. Saving the app that a person chose for a kind: `saveDefaultApp(kind, appId)`** of `@rouge-kit/apps`
   (T625; [packages/apps/README.md](../packages/apps/README.md), "Saving the person's choice"). For Settings'
   Default Apps and "Always open with…".
@@ -72,6 +148,14 @@ Each entry says what changed, and one of:
 
 - **Note. Only `kit-react build` says that an id is outside `com.rougeos`** (T883). A trial package no longer
   says it at each start.
+- **Note. Every installed app runs with two of the C library's memory pools** (T522;
+  [environment.md](environment.md), "The memory pools"). 34 to 42 MB less private memory an app on arm64
+  and 1 to 4 on x86_64, with starts and frames as before. The scripts that start an app set it, on the
+  image and in a Flatpak; nothing is declared.
+  - A program your app starts is no longer handed `MALLOC_ARENA_MAX`, whoever set it.
+  - An app that runs without a window no longer starts itself a second time, which cost about 14 ms.
+  - The desktop's own programs and the system helper have the limit too: 70 MB less on arm64, 2 on x86_64.
+  - `npx kit-react start` in a checkout does not set the limit, so an app reads heavier there.
 
 - **New. On macOS an app hears Control-Tab and Shift-Control-Tab** (T991), as on Linux: `Ctrl+Tab` in
   a table of shortcuts works there, for the next tab for example. The system kept them for itself.
@@ -203,6 +287,9 @@ Each entry says what changed, and one of:
   [crates/intl/README.md](../crates/intl/README.md)). A system service says what happened as an id
   and values, and the program that shows it finds the text in the person's languages. The same
   message gives the same id and the same text as in TSX.
+  - It writes dates, times, relative times, lists, durations, percents, currencies and sizes of files
+    too, in the person's language and region, from one file of data that programs share. TSX gets the
+    same from it as `fmt` later (stage 5 of the localization plan).
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
   desktop's own parts; an app with a window sees no difference. An element with no motion of its own
   faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:
@@ -563,6 +650,8 @@ Each entry says what changed, and one of:
     or `unknown`. An empty list is only ever a `done`. Nothing is sent again by itself.
   - `appsService` is the apps service (T807): `list`, `look`, `access` and `refresh`, typed, for the App
     Store, Settings and Files. No image has the service yet: the answer there is `notSent`, `noService`.
+    Its interface is now `com.rougeos.Apps`; one that knows only `io.rouge.Apps` is asked by that name.
+    Name an error with `appsServiceError`, never by its whole text.
   - What an app may do is in `look` (the build the source offers) and in `access` (the
     installed one, as it is now): what it gets without asking the person, what it asked for and is
     refused, and what it gets of that.
@@ -841,8 +930,8 @@ Each entry says what changed, and one of:
   `@rouge-kit/system` ([README](../packages/system/README.md#the-apps-own-folders)).
   - `cache` is `undefined` where the system gives the app none. The app then goes on with memory: it does
     not write such files in `data`, in the person's shared cache or in a folder it makes itself.
-  - On the image `data` and `cache` are both `undefined` until the base names the folders (T756). An app
-    that has a database today keeps opening it as it does until then; the path will be the same.
+  - On the image the base names all three since 2026-12-24 (T756; until then `data` and `cache` were
+    `undefined` there). An app that has a database keeps its path.
   - An app that starts programs: a tool for its own work inherits the folders, another app must not
     ([making-an-app.md](making-an-app.md#writing-it)).
 

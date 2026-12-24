@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:07Z
+updated: 2026-12-24T00:34Z
 blocked: Waiting for the owner’s review of iteration 2.
 waiting: the owner
 parent: T498
@@ -98,3 +98,7 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-23T21:09Z T1042 showed how to reveal a file hidden by the current search and return to the search with Back. The visit can store the proof it matched once. Kit T1041 proposes waiting for the frame that shows the selection. OS T803 still needs a comparable identity.
   - Forward could select a later replacement by name. T1049 checks whether ordinary history has the same problem.
 - 2026-12-23T23:07Z In T1097 a reinstall during measurement could make Settings mislabel active data as retained. Withhold obsolete program lists entirely and treat the corresponding bytes as unmatched until measured together. T803 has the request for consistent readings. This used generated answers only.
+- 2026-12-24T00:03Z Owner, 2026-12-24 UTC, answering T805
+  - Only administrators see individual account totals. Everyone else sees a combined total for other users.
+  - The existing Storage with account totals sample is the administrator view. Storage shows the combined amount. Neither presentation opens another account.
+- 2026-12-24T00:34Z The trial in T1129 shows why both the group total and each administrator row need to distinguish a complete number, a lower bound and a missing reading. Do not present a partial zero as a complete zero. Keep the current design round unchanged until feedback.

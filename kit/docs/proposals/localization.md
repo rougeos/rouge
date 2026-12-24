@@ -1,6 +1,10 @@
 # Localization: the interface, the tooling and the files (a proposal)
 
-For the owner's review (T165, 2026-12-18). Nothing here is built yet. It answers the owner's request:
+**State: partly built** (T165; decided in D95 and D217). Built: the TSX side
+([packages/intl](../../packages/intl/README.md)) and the start of the Rust side
+([crates/intl](../../crates/intl/README.md), T171). Not yet: other languages' rules and catalogs.
+
+Written for the owner's review on 2026-12-18. It answers the owner's request:
 
 > "I want a devX where we can just specify components directly with an english text, and have
 > tooling that can generate the translation files from this, so that agents can then just fill

@@ -13,6 +13,7 @@ import { addonPath } from "@rouge-kit/react/addon";
 import { build } from "esbuild";
 import { createElement, useLayoutEffect } from "react";
 import { act, create } from "react-test-renderer";
+import { provisionData } from "./appData.mjs";
 
 // Replace only the launch boundary and the view. Use the real Files startup,
 // controller subscriptions, directory reads and SQLite writes.
@@ -55,7 +56,9 @@ await build({
           import { useFolder } from "./src/useFolder.ts";
           import { useNavigation } from "./src/useNavigation.ts";
           import { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
-          export const host = { launchMain: () => import("./src/main.tsx") };
+          export const host = { launchMain: () => import("./src/main.tsx"), setUnfinishedWork: () => true, quit: () => {} };
+          export const setUnfinishedWork = work => host.setUnfinishedWork(work);
+          export const quit = () => host.quit();
           export const homedir = () => host.home;
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
           export const onClosing = fn => { host.finish = fn; return () => {}; };
@@ -99,7 +102,8 @@ for (const [name, launches, expected] of [
     const home = await mkdtemp(join(dir, "home-"));
     const user = join(home, "user");
     await mkdir(join(user, "Work"), { recursive: true });
-    const db = await openFilesDb(home);
+    await provisionData(home);
+    const db = await openFilesDb();
     const windows = new FilesWindows(db);
     const key = name.startsWith("restore") ? windows.create("Work") : undefined;
     let renderer;
@@ -128,7 +132,7 @@ for (const [name, launches, expected] of [
     }
     await act(() => renderer.unmount());
     if (!ended) host.finish("ended");
-    const reopened = await openFilesDb(home);
+    const reopened = await openFilesDb();
     try {
       const saved = new FilesWindows(reopened);
       assert.deepEqual(saved.keys().map(id => saved.get(id).path), expected === undefined ? [] : [expected]);
@@ -143,7 +147,8 @@ async function sizeSession(t, { restore = false, windowless = false } = {}) {
   const home = await mkdtemp(join(dir, "size-"));
   const user = join(home, "user");
   await mkdir(join(user, "Work"), { recursive: true });
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   const windows = new FilesWindows(db);
   const key = windows.create();
   const saved = { width: 2700.5, height: 1520.25 };
@@ -247,7 +252,8 @@ test("session ends after opening a folder but before React subscribes", async ()
   const user = join(home, "user");
   const work = join(user, "Work");
   await mkdir(work, { recursive: true });
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   let renderer;
   let key;
   await act(async () => {
@@ -262,7 +268,7 @@ test("session ends after opening a folder but before React subscribes", async ()
   });
   delete host.onMount;
   await act(() => renderer.unmount());
-  const reopened = await openFilesDb(home);
+  const reopened = await openFilesDb();
   try {
     const saved = new FilesWindows(reopened);
     assert.deepEqual(saved.keys(), [key]);
@@ -279,7 +285,8 @@ for (const search of ["", "one"]) {
     await mkdir(user);
     await writeFile(join(user, "one"), "edited");
     await writeFile(join(user, "two"), "replacement");
-    const db = await openFilesDb(home);
+    await provisionData(home);
+    const db = await openFilesDb();
     const parent = Uint8Array.of(1);
     const same = Uint8Array.of(0, 255, 2);
     const first = new FilesWindows(db).open(undefined, async () => ({ parent, items: [same, same, same] }));
@@ -336,7 +343,8 @@ for (const choose of [false, true]) {
     const user = join(home, "user");
     await mkdir(user);
     for (const name of ["saved", "new"]) await writeFile(join(user, name), "");
-    const db = await openFilesDb(home);
+    await provisionData(home);
+    const db = await openFilesDb();
     const parent = Uint8Array.of(1);
     const first = new FilesWindows(db).open(undefined, async () => ({ parent, items: [Uint8Array.of(2)] }));
     first.update({ selected: ["saved"] });
@@ -405,7 +413,8 @@ for (const choose of [false, true]) {
 // Start a fresh session and drive Kit's launch callback. main.tsx supplies
 // no key. A test can supply one at the existing startFiles boundary.
 async function visit(home, { main, key, identify, paths }, run) {
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   let renderer;
   let window;
   host.home = home;
@@ -470,7 +479,8 @@ test("Linux main saves native proof but only a supplied key can restore it", { s
   const user = join(home, "user");
   const names = ["same", "replaced", "gone"];
   for (const name of names) await writeFile(join(user, name), name);
-  const seed = await openFilesDb(home);
+  await provisionData(home);
+  const seed = await openFilesDb();
   const older = new FilesWindows(seed).create();
   seed.raw.close();
   let key;
@@ -666,7 +676,8 @@ async function windowlessSession(t, identify) {
   const user = join(home, "user");
   await mkdir(join(user, "Work"), { recursive: true });
   await writeFile(join(user, "note"), "original");
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   const windows = new FilesWindows(db);
   let renderer;
   let session;
@@ -733,7 +744,8 @@ async function transferSession(t, windowless = true) {
   const user = join(home, "user");
   await mkdir(join(user, "Work"), { recursive: true });
   await writeFile(join(user, "note"), "original");
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   const windows = new FilesWindows(db);
   const key = windows.create();
   let tree;
@@ -779,6 +791,51 @@ async function transferSession(t, windowless = true) {
   });
   const show = (...ids) => act(() => { separate = new Set(ids); host.render(root); });
   return { session, queue, windows, key, calls, commits, start, show };
+}
+
+for (const choice of ["finish", "stop"]) {
+  test("session transfers keep Quit answerable after browser close and Cancel, then " + choice, async t => {
+    const work = [];
+    t.mock.method(host, "setUnfinishedWork", value => { work.push(value); return true; });
+    const quit = t.mock.method(host, "quit");
+    const { session, queue, calls, start, show } = await transferSession(t);
+    await show();
+    await act(() => session.open());
+    const caller = new AbortController();
+    const chooser = session.requestDialog({ kind: "open" }, caller.signal);
+    await listed(chooser);
+    assert.deepEqual(work, []);
+    await act(() => { start("private"); });
+    await act(() => host.close());
+    caller.abort();
+    assert.equal((await chooser.result).kind, "cancelled");
+    assert.deepEqual(work.map(entry => entry?.summary), ["Copying 1 item"]);
+    await act(() => work[0].onQuitRequest());
+    const first = queue.snapshot().quit;
+    assert.equal(first.phase, "question");
+    await act(() => work[0].onQuitRequest());
+    assert.equal(queue.snapshot().quit, first);
+    await act(() => queue.answerQuit(first, "cancel"));
+    await act(() => { start("another"); });
+    assert.equal(work.at(-1).summary, "Copying 2 items");
+    await act(() => work.at(-1).onQuitRequest());
+    const second = queue.snapshot().quit;
+    assert.equal(second.phase, "question");
+    assert.notEqual(second, first);
+    await act(() => queue.answerQuit(first, "stop"));
+    assert.equal(queue.snapshot().quit, second);
+    await act(() => queue.answerQuit(second, choice));
+    assert.deepEqual(calls.map(call => call.signal.aborted), [choice === "stop", choice === "stop"]);
+    // A committed copy still counts even if Stop raced its reply.
+    await act(async () => calls[0].finish({ kind: "copied", isShared: false, completedBytes: 8 }));
+    assert.equal(work.at(-1).summary, "Copying 1 item");
+    assert.equal(quit.mock.callCount(), 0);
+    const last = choice === "stop" ? { kind: "canceled" } : { kind: "copied", isShared: false, completedBytes: 8 };
+    await act(async () => calls[1].finish(last));
+    assert.deepEqual(queue.snapshot().transfers.map(row => row.result.kind), ["copied", last.kind]);
+    assert.equal(work.at(-1), undefined);
+    assert.equal(quit.mock.callCount(), 1);
+  });
 }
 
 test("one session reader follows live browsers and separate transfers through a refused Open", async t => {
@@ -865,8 +922,10 @@ test("a rapid failure stays reachable across browser and separate views until a 
   assert.equal(calls.length, 2);
 });
 
-for (const result of ["queued", "canceled", "staleListing"]) {
-  test("a copy finishing preparation after browser close is " + result, {
+for (const [operation, result] of [
+  ["copy", "queued"], ["copy", "canceled"], ["copy", "staleListing"], ["copy", "refused by Kit"], ["move", "refused by Kit"],
+]) {
+  test(`a ${operation} finishing preparation after browser close is ${result}`, {
     skip: process.platform !== "linux", timeout: 5000,
   }, async t => {
     const { session, queue, windows, key, calls, commits, show } = await transferSession(t);
@@ -891,7 +950,7 @@ for (const result of ["queued", "canceled", "staleListing"]) {
       },
     };
     const caller = new AbortController();
-    const pending = cache.startCopies(
+    const pending = cache[operation === "copy" ? "startCopies" : "startMoves"](
       { path: "", listing, entries }, { path: "Work", listing: cache.get("Work") }, caller.signal,
     );
     await began.promise;
@@ -901,13 +960,21 @@ for (const result of ["queued", "canceled", "staleListing"]) {
     assert.ok(commits.every(reason => reason === undefined));
     assert.equal(calls.length, 0);
     if (result === "canceled") caller.abort();
+    // Quit can already be accepted before Kit delivers the closing notice.
+    const refused = result === "refused by Kit";
+    if (refused) t.mock.method(host, "setUnfinishedWork", () => false);
     await act(async () => {
       release.resolve();
-      assert.equal((await pending).kind, result);
+      assert.equal((await pending).kind, refused ? "canceled" : result);
     });
     assert.equal(calls.length, result === "queued" ? 1 : 0);
     assert.equal(commits.at(-1), result === "queued" ? "work" : undefined);
-    assert.equal(queue.snapshot().transfers.length, calls.length);
+    if (refused) {
+      assert.equal(queue.snapshot().quit.phase, "ended");
+      assert.deepEqual(queue.snapshot().transfers.map(row => row.result.kind), ["canceled"]);
+    } else {
+      assert.equal(queue.snapshot().transfers.length, calls.length);
+    }
     await act(() => host.finish("ended"));
     assert.equal(commits.at(-1), undefined);
     if (calls.length) {
@@ -1634,6 +1701,69 @@ test("only the current pin of a draft can win, and a slow check keeps Cancel ava
   assert.equal(pins.length, 3);
   assert.deepEqual(pins[2].items, [{ name: Buffer.from("draft"), identity: { kind: "missing" } }]);
   assert.deepEqual(released, [1]);
+});
+
+test("a Save timeout keeps the original evidence available for a deliberate retry", { timeout: 5000 }, async t => {
+  const identify = t.mock.fn(async () => ({ directory: identified(1), entries: [identified(2)] }));
+  const { session } = await windowlessSession(t, identify);
+  const { server, get } = fileRequestServer(session);
+  const { pins, turn, next } = chooserTurn();
+  const result = server.choose({ kind: "save", name: "note", id: "a", filters: [] }, turn);
+  const { dialog } = get()[0];
+  const shown = await listed(dialog);
+  assert.equal(await dialog.confirm(shown), "askReplace");
+  const started = next();
+  const pending = dialog.confirm(shown, "replace");
+  (await started)({ kind: "noAnswer" });
+  await pending;
+  assert.equal(get()[0].check.kind, "noAnswer");
+  assert.equal(dialog.get(), shown);
+  assert.equal(dialog.reviewFor(shown), undefined);
+  assert.equal(pins.length, 1);
+  const second = next();
+  const retry = dialog.confirm(shown, "replace");
+  (await second)({ kind: "pinned", choice: {} });
+  await retry;
+  assert.equal((await result).kind, "chosen");
+  assert.equal(identify.mock.callCount(), 1);
+  assert.equal(pins[1].items[0].identity, pins[0].items[0].identity);
+});
+
+test("a changed Save retires Replace before reload and respects an edit or caller loss", { timeout: 5000 }, async t => {
+  const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [identified(2)] }));
+  const { server, get } = fileRequestServer(session);
+  for (const id of ["edit", "cancel"]) {
+    const { caller, turn, next, pins, released } = chooserTurn();
+    const result = server.choose({ id, kind: "save", name: "note", filters: [] }, turn);
+    const { dialog } = get()[0];
+    const shown = await listed(dialog);
+    assert.equal(await dialog.confirm(shown), "askReplace");
+    const started = next();
+    const pending = dialog.confirm(shown, "replace");
+    const pin = await started;
+    const entered = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    const refresh = t.mock.method(session.cache, "prepareForOpen", () => { entered.resolve(); return gate.promise; });
+    pin({ kind: "changed", items: [0] });
+    await entered.promise;
+    refresh.mock.restore();
+    await dialog.confirm(shown, "replace");
+    assert.equal(pins.length, 1);
+    if (id === "edit") dialog.update(dialog.get(), { name: "other" });
+    else caller.abort();
+    const current = dialog.get();
+    gate.resolve();
+    await pending;
+    assert.equal(dialog.get(), current);
+    assert.equal(get()[0]?.check, undefined);
+    if (id === "edit") {
+      assert.equal(current.name, "other");
+      assert.equal(dialog.reviewFor(current), undefined);
+      dialog.cancel();
+    }
+    assert.deepEqual(await result, { kind: "canceled" });
+    assert.deepEqual(released, []);
+  }
 });
 
 test("caller loss, local Cancel and shutdown retire pins without confusing the next request", { timeout: 5000 }, async t => {

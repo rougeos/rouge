@@ -7,6 +7,7 @@
     "hasWindow",
     "icon",
     "id",
+    "launcherSurface",
     "links",
     "minSize",
     "name",
@@ -31,7 +32,8 @@
   ],
   "fonts": [
     "KIT_FONT_CODE",
-    "KIT_FONT_INTERFACE"
+    "KIT_FONT_INTERFACE",
+    "KIT_FONT_SCRIPTS"
   ],
   "forms": {
     "HeldPixels": {

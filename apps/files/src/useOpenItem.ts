@@ -48,9 +48,11 @@ export const useOpenItem = controller(function useOpenItem(
   // request, while sorting or redrawing with the same row changes nothing.
   const target = useMemo(() => home !== undefined && item?.kind === "file"
     ? filePath(home, folder, item.name) : undefined, [home, folder, item]);
-  const [display, setDisplay] = useState<Display>();
-  const shown = display?.target === target ? display : undefined;
-  const state = shown?.state;
+  const [last, setDisplay] = useState<Display>();
+  // A row invoked during selection may open in the first layout with its
+  // new target. Neither its state nor its request guard uses the old reply.
+  const display = last?.target === target ? last : undefined;
+  const state = display?.state;
   const current = useRef<Buffer | undefined>(undefined);
   const latest = useRef<Display | undefined>(undefined);
 
@@ -145,10 +147,10 @@ export const useOpenItem = controller(function useOpenItem(
   };
 
   return {
-    canOpen: !!target && !shown?.pending
+    canOpen: !!target && !display?.pending
       && state?.kind !== "noAnswer" && state?.kind !== "apps" && state?.kind !== "needsChoice",
     state,
-    saveState: shown?.saveState,
+    saveState: display?.saveState,
     open: () => request("open"),
     listApps: () => request("list"),
     openWith: appId => request({ appId, isDefaultChange: false }),

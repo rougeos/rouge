@@ -2,7 +2,6 @@
 // and device scale.
 import { execFileSync } from "node:child_process";
 import { resolveTarget } from "./targets.mjs";
-import { sleep } from "./helpers.mjs";
 
 export function stage(cx) {
   const { ins, app, mode } = cx;
@@ -48,6 +47,8 @@ export function stage(cx) {
   // request and the compositor's answer, measured 2 to 17 ms on the remote machine, T410); the
   // rest is room for a loaded runner.
   const FIT_MS = 2000;
+  // The same for a change of the device scale.
+  const SCALE_MS = 3000;
   let swayOutput = null;
   async function fitWindow() {
     const info = app().info();
@@ -76,21 +77,17 @@ export function stage(cx) {
     if (at(layout.window)) return false;
     await fitOutput(want, layout.scale);
     const given = await ins.call({ op: "resize", width: want[0], height: want[1] });
-    const end = Date.now() + FIT_MS;
     let l = layout;
-    while (Date.now() < end) {
-      l = await ins.call({ op: "layout" });
-      if (at(l.window)) break;
-      await sleep(20);
-    }
-    if (!at(l.window)) {
-      const why = given && (Math.abs(given.width - want[0]) >= 1 || Math.abs(given.height - want[1]) >= 1)
-        ? `the window was given ${given.width}x${given.height} (its minimum size; kit/docs/shell-surfaces.md, minSize)`
-        : "the compositor or the window did not apply it";
-      const msg = `kit-canvas: the stage's window did not take ${want[0]}x${want[1]} points within ${FIT_MS} ms: it is ${l.window[0]}x${l.window[1]}; ${why}`;
-      console.error(msg);
-      throw new Error(msg);
-    }
+    await cx.waitUntil("canvas.size", async () => at((l = await ins.call({ op: "layout" })).window), {
+      ms: FIT_MS,
+      isFault: true,
+      why: () => {
+        const why = given && (Math.abs(given.width - want[0]) >= 1 || Math.abs(given.height - want[1]) >= 1)
+          ? `the window was given ${given.width}x${given.height} (its minimum size; kit/docs/shell-surfaces.md, minSize)`
+          : "the compositor or the window did not apply it";
+        return `kit-canvas: the stage's window did not take ${want[0]}x${want[1]} points within ${FIT_MS} ms: it is ${l.window[0]}x${l.window[1]}; ${why}`;
+      },
+    });
     await cx.settle();
     return true;
   }
@@ -116,11 +113,14 @@ export function stage(cx) {
     if (mode !== "agent") throw new Error(`the device scale of a canvas on a screen is the screen's (${layout.scale}); use the headless canvas (kit-canvas start) for other scales`);
     swayOutput = null;
     await fitOutput(layout.window, s);
-    for (let i = 0; i < 150; i++) {
-      const l = await ins.call({ op: "layout" });
-      if (l.scale === s) break;
-      await sleep(20);
-    }
+    // As a size that does not take: a stage at another scale than asked would be measured and
+    // pictured wrong.
+    let at = layout.scale;
+    await cx.waitUntil("canvas.scale", async () => (at = (await ins.call({ op: "layout" })).scale) === s, {
+      ms: SCALE_MS,
+      isFault: true,
+      why: () => `kit-canvas: the stage's window did not take the device scale ${s} within ${SCALE_MS} ms: it is ${at}`,
+    });
     await cx.settle();
   }
 

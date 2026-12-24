@@ -1,19 +1,21 @@
-// The app's window, for an app that runs without one (`"runsWithoutWindow": true` in the `kit`
-// section of its package.json; docs/app-structure.md, "An app that runs without a window"). Its
-// window is open while a `<Window>` is mounted and open: rendered, it opens; removed, it closes;
-// closed by the person, its content is taken down, `onClose` is called, and the process goes on.
-// The app removes it there, and renders it again when it wants a window again. One at a time for
-// now: a second is not drawn, and a line says so.
+// A window of the app. Rendered, it opens; removed, it closes; closed by the person, its content is
+// taken down and `onClose` is called, where the app removes it. An app renders as many as it wants to
+// show, each with an `id` of its own; a second with the `id` of one that is open is not drawn, and a
+// line says so. The windows are parts of one tree: state above them is shared by all of them
+// (docs/app-structure.md, "Several windows").
 //
-// In any other app the window is its process's: a `<Window>` renders its content, and the
-// window's close ends the process as before (`onClosing`, reason `closed`).
+// An app that runs without a window (`"runsWithoutWindow": true` in the `kit` section of its
+// package.json; docs/app-structure.md, "An app that runs without a window") goes on when the last one
+// closes. Any other ends with it (`onClosing`, reason `closed`), and `onClose` is not called for that
+// one; it has a window from its start on, which its first `<Window>` takes.
 //
 // It is an element at the top of the app's tree, never inside another one.
-import { useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
 import type { Text } from "@rouge-kit/intl";
-import {
-  claimWindow, limitWindow, loadWindow, openWindowAt, releaseWindow, setWindowControls, showWindow, sizeWindow, type WindowClaim,
-} from "./reconciler.ts";
+import { newSurface } from "./displayScale.ts";
+import { claimWindow, releaseWindow, showWindow, type HostNode, type WindowClaim } from "./reconciler.ts";
+import { mountSurface, SurfaceContext } from "./surfaces.ts";
+import { closeWindow, WindowActionsContext } from "./unfinishedWork.ts";
 
 //
 // Props.
@@ -36,14 +38,29 @@ export interface WindowSize {
   readonly height: number;
 }
 
+/** Another program's window, as the desktop names it: what a request that comes from it says (`FileRequest.parent`,
+ *  @rouge-kit/apps). For `<Window parent>` alone: never shown, and never logged. */
+export interface WindowParent {
+  readonly handle: string;
+}
+
 export interface WindowProps {
   /** The app's own name for the window (`browser`, a document's key), the same after a restart. An app
-   *  with one window needs none. */
+   *  with one window needs none. The same `id` is the same window: a `<Window>` that takes another's
+   *  place in one commit, with its `id`, is drawn in the window that is there, which stays where the
+   *  person put it. */
   readonly id?: string;
   /** What the window is called: where the desktop lists windows, in a platform's own title bar, and by
    *  a screen reader. What it shows, as its title bar says it: a folder's or a document's name. Left
    *  out, the app's name. */
   readonly title?: Text;
+  /** The window that this one belongs to: it is shown over that one, and stays over it. For a dialog
+   *  that another app asked for. Left out, or where that window is gone or the desktop cannot do it,
+   *  the window is an ordinary one, and the app has nothing to do about it. */
+  readonly parent?: WindowParent;
+  /** Whether it holds the window it belongs to while it is open: that one takes no press and no key.
+   *  Default false; without a `parent` it holds nothing. */
+  readonly isModal?: boolean;
   /** Whether the person may close the window; default true. False for a window that has to stay
    *  while it is the one place to see work under way: its close control is disabled, a close by a
    *  key or a menu does nothing, and `onClose` is not called. The app says true again, or removes
@@ -103,32 +120,35 @@ export interface WindowProps {
 
 export const Window: FC<WindowProps> = props => {
   const {
-    id, title, isClosable = true, isMinimizable = true, isShown = true, isLoading = false, initialContentSize, initialSize,
+    id, title, parent, isModal = false, isClosable = true, isMinimizable = true, isShown = true, isLoading = false, initialContentSize, initialSize,
     minSize, onClose, onResizeEnd, children,
   } = props;
 
   const [isOpen, setOpen] = useState(true);
-  const closeRef = useRef(onClose);
-  const resizeRef = useRef(onResizeEnd);
+  const element = useRef<HostNode>(null);
   const claimRef = useRef<WindowClaim | undefined>(undefined);
   const isClosedRef = useRef(false);
-  const isShownRef = useRef(isShown);
-  const isLoadingRef = useRef(isLoading);
-  const contentSizeRef = useRef(initialContentSize);
+  const latest = useRef({ id, isShown, onClose, onResizeEnd });
 
   useLayoutEffect(() => {
-    closeRef.current = onClose;
-    resizeRef.current = onResizeEnd;
+    latest.current = { id, isShown, onClose, onResizeEnd };
+    if (claimRef.current) claimRef.current.id = id;
   });
 
   useLayoutEffect(() => {
-    const claim = claimWindow(() => {
-      isClosedRef.current = true;
-      setOpen(false);
-    }, () => closeRef.current(), isShownRef.current, isLoadingRef.current, isClosedRef.current, contentSizeRef.current);
+    const claim = claimWindow({
+      id: latest.current.id,
+      element,
+      isShown: latest.current.isShown,
+      gone: () => {
+        isClosedRef.current = true;
+        setOpen(false);
+      },
+      told: () => latest.current.onClose(),
+      resized: size => latest.current.onResizeEnd?.(size),
+    }, isClosedRef.current);
     claimRef.current = claim;
-    if (claim) claim.resized = size => resizeRef.current?.(size);
-    else setOpen(false);
+    if (!claim) setOpen(false);
     return () => {
       claimRef.current = undefined;
       if (claim) releaseWindow(claim);
@@ -136,34 +156,23 @@ export const Window: FC<WindowProps> = props => {
   }, []);
 
   useLayoutEffect(() => {
-    isShownRef.current = isShown;
     if (claimRef.current && claimRef.current.isShown !== isShown) showWindow(claimRef.current, isShown);
   }, [isShown]);
 
-  // After the claim's effect above, so that a window's first commit says it too; and again after
-  // strict mode's second mount, whose claim is new.
-  useLayoutEffect(() => {
-    if (claimRef.current) setWindowControls(claimRef.current, isClosable, isMinimizable);
-  }, [isClosable, isMinimizable]);
+  // What the backend tells of the window reaches the components in it, and what they ask of their
+  // window is asked of this one.
+  const isDrawn = isOpen && isShown;
+  const [surface] = useState(newSurface);
+  useLayoutEffect(() => (isDrawn && element.current ? mountSurface(element.current.id, surface) : undefined), [isDrawn, surface]);
+  const around = useContext(WindowActionsContext);
+  const actions = useMemo(() => around && { ...around, close: () => closeWindow(element.current?.id) }, [around]);
 
-  useLayoutEffect(() => {
-    if (claimRef.current) limitWindow(claimRef.current, minSize);
-  }, [minSize?.width, minSize?.height]);
-
-  useLayoutEffect(() => {
-    if (claimRef.current) openWindowAt(claimRef.current, initialSize);
-  }, [initialSize?.width, initialSize?.height]);
-
-  useLayoutEffect(() => {
-    isLoadingRef.current = isLoading;
-    if (claimRef.current && claimRef.current.isLoading !== isLoading) loadWindow(claimRef.current, isLoading);
-  }, [isLoading]);
-
-  useLayoutEffect(() => {
-    contentSizeRef.current = initialContentSize;
-    if (claimRef.current && claimRef.current.contentSize !== initialContentSize) sizeWindow(claimRef.current, initialContentSize);
-  }, [initialContentSize?.width, initialContentSize?.height, initialContentSize?.isProportional]);
-
-  if (!isOpen || !isShown) return null;
-  return <window window={id === undefined && title === undefined ? undefined : { id, title }}>{children}</window>;
+  if (!isDrawn) return null;
+  return (
+    <window ref={element} window={{ id, title, isClosable, isMinimizable, isLoading, initialSize, initialContentSize, minSize, parent, isModal }}>
+      <SurfaceContext value={surface}>
+        <WindowActionsContext value={actions}>{children}</WindowActionsContext>
+      </SurfaceContext>
+    </window>
+  );
 };

@@ -83,6 +83,8 @@ test("a value, the same object until it changes; the last watch's end closes the
   stop();
   assert.deepEqual(current(s), { kind: "unknown" });
   await until(() => ended("steady"), "the helper to end");
+  assert.match(readFileSync(logFile, "utf8"), /^steady pools 2$/m, "started with two memory pools (T522)");
+  assert.equal(process.env.MALLOC_ARENA_MAX, undefined, "and the app itself is not changed");
   await sleep(1200);
   assert.equal(starts("steady"), 1, "not started again after the last watch");
 });

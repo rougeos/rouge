@@ -1,11 +1,11 @@
 ---
 id: T778
 title: Files — What should Show App Data allow?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:45Z
+updated: 2026-12-23T23:46Z
 parent: T771
 ---
 
@@ -43,3 +43,8 @@ Lean: 1
 - 2026-12-23T23:43Z The owner, 2026-12-23, answering T778 — “Yes, let's provide readonly access by default. We will have an advanced settings for admins that will make it read-write. Let's also show a confirmation warning after clicking "Show App Data".”
 - 2026-12-23T23:45Z Recorded D525 in the Files and Settings specs. OS and Kit were notified. OS confirmed Files can make its own view read-only without changing permissions or the limits on file dialogs. The setting’s scope is in T1115. T771 is preparing the warning for review.
 - 2026-12-23T23:45Z checked: Record the owner’s choice in the Files spec and tell OS for Q31 and T770. Keep the app list and launching independent.
+- 2026-12-23T23:46Z done
+
+## Result
+
+D525 records the warning and read-only default, plus an advanced option for administrators. OS and Kit received the decision. T771 covers the preview. T1115 asks about scope and duration. No permission changed.

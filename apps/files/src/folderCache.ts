@@ -14,7 +14,7 @@ import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem
 import type { WindowState } from "./windowState.ts";
 
 import { transferProducer } from "./transferProducer.ts";
-import { TransferQueue, type TransferRequest } from "./transferQueue.ts";
+import { TransferQueue, type TransferHost, type TransferProducer, type TransferRequest } from "./transferQueue.ts";
 
 export interface FolderEntry {
   readonly label?: string;
@@ -91,16 +91,11 @@ export class FolderCache {
   private reads = 0;
   private closed = false;
 
-  // Do not create a listing or revive a watcher just for a transfer.
-  readonly transfers = new TransferQueue(process.platform === "linux"
-    ? transferProducer(path => {
-      if (this.closed) throw staleEntry();
-      return this.openDirectory(path);
-    }, this.refreshEdit.bind(this))
-    : async () => ({ kind: "unsupported" }));
+  readonly transfers: TransferQueue;
 
   constructor(
     home: string, renameEntry = renameWithoutReplacing, openFile = openRegularFile, moveEntry = moveWithoutReplacing,
+    transferHost?: TransferHost,
   ) {
     if (!isAbsolute(home)) {
       throw new TypeError("Expected an absolute Home path");
@@ -109,6 +104,15 @@ export class FolderCache {
     this.renameEntry = renameEntry;
     this.openFile = openFile;
     this.moveEntry = moveEntry;
+
+    // Do not create a listing or revive a watcher just for a transfer.
+    const produce: TransferProducer = process.platform === "linux"
+      ? transferProducer(path => {
+        if (this.closed) throw staleEntry();
+        return this.openDirectory(path);
+      }, this.refreshEdit.bind(this))
+      : async () => ({ kind: "unsupported" });
+    this.transfers = new TransferQueue(produce, undefined, transferHost);
   }
 
   // A reader already displaying this folder may keep the last complete listing
@@ -1059,7 +1063,9 @@ export class FolderCache {
     } catch (error) {
       folder.watcher?.close();
       folder.watcher = undefined;
-      snapshot = { entries: [], error: (error as NodeJS.ErrnoException).code ?? "EIO" };
+      // Keep an unchanged failure stable. A new reader may still need to wake below.
+      const code = (error as NodeJS.ErrnoException).code ?? "EIO";
+      snapshot = folder.snapshot?.error === code ? folder.snapshot : { entries: [], error: code };
     } finally {
       await handle?.close();
     }

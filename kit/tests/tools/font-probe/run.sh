@@ -30,6 +30,8 @@ fi
 out=$kit/tests/results/font-probe
 if [ $# -gt 0 ] && [ "$1" != "--" ]; then out=$1; shift; fi
 [ "${1:-}" = "--" ] && shift
+# The app's own files for one script each, as the launcher gives them.
+export KIT_FONT_SCRIPTS=${KIT_FONT_SCRIPTS-$(node "$kit/packages/cli/node/fonts.mjs" get KIT_FONT_SCRIPTS)}
 eval "$("$kit/tests/lib/session.sh" start 1)"
 trap '"$kit/tests/lib/session.sh" stop >/dev/null 2>&1 || true' EXIT
 python3 "$here/probe.py" --bundle "$app/dist/fontProbe.mjs" --out "$out" "$@"

@@ -1,8 +1,12 @@
 # Several windows in one app (T820)
 
-**Status: accepted by the kit coordinator, 2026-12-23. Step 1 is being built** (section 8). Today an app
-draws one window; a second `<Window>` is not drawn, and the app's log says so. Files needs several: New
-Window, transfers in a window of their own, and one dialog for each app that asks for a file (T935).
+**State: partly built** (T820). Steps 1 and 2a of section 8 are built; the rest of step 2 is being
+built. How an app uses several windows is in [app-structure.md](../app-structure.md), "Several
+windows"; this page is the design and its reasons.
+
+Accepted by the kit coordinator on 2026-12-23. Before it an app drew one window; a second `<Window>`
+was not drawn, and the app's log said so. Files needs several: New Window, transfers in a window of
+their own, and one dialog for each app that asks for a file (T935).
 
 It stands on [several-surfaces.md](several-surfaces.md) (T808), which made the tree, the protocol and
 the state of the drawing side ready for several roots.
@@ -252,6 +256,11 @@ Two more events name their window, for T949, which gives them their public form:
 window whose frame is on the screen, where today it names a batch; and one for the keyboard that comes to
 a window or leaves it, with room for the cause.
 
+A batch that changed several windows is on the screen (`presented`) as the first of them shows it. For
+shell surfaces it waits for all (T808); a window that another covers whole is given no frame until it is
+seen again, so waiting for all of an app's might never end (M, on sway: a start with one window over the
+other had no first frame).
+
 **The backend** keeps these once for the program today, and must keep them for each window (R):
 
 | What | Where |
@@ -280,8 +289,8 @@ The renderer hands out each window's own, and it uses that.
 
 - **A window kept where it was on the screen** (T423). It needs the `id` of section 1 and nothing else
   from here.
-- **A dialog that belongs to another app's window** (T664, T935): the `parent` of a `<Window>`, with the
-  compositor's part. It is one more prop on what is built here.
+- **A dialog that belongs to another app's window** (T664, T935): two more props on what is built here
+  (section 9).
 - **Dragging a file from one window to another.** The framework has no drag of files yet; when it comes,
   a window of the same app is a place to drop like any other.
 
@@ -321,10 +330,78 @@ Under our compositor and on macOS, each seen to fail on today's code first:
    asks reaches it by that root. Nothing to see. Its time to the first frame and its memory are held to
    today's. `<Window>` takes `id` and `title` from here on, so an app with one window can already be
    written to section 1.
-2. **Several**: the table of section 5, `id`, `title`, closing. Then the reading on the test PC (section 4).
-3. **Launches, `bringForward`, commands by window.**
-4. **macOS**, and one graphics device for an app's windows, if the reading asks for it.
-5. **The pages for authors**, with the example of section 2, and `changes.md`. Files moves to it.
+2. **Several**, in four parts that land one by one:
+   - 2a. A second window and any number: the table of section 5, the settings and the close of each, the
+     app's own window closed before the others, and the page for authors with its example. A launch brings
+     forward the window used last. This is what the file dialogs wait for.
+   - 2b. `presented` for each window and the keyboard's coming and going, for T949.
+   - 2c. The rest of closing: one window handing over to another in one commit while others are open
+     (section 3), and unfinished work that names its window.
+   - 2d. Launches by the app's answer, `bringForward`, commands by window.
+3. **macOS** (the window's buttons differ), then the reading on the test PC (section 4), and one graphics
+   device for an app's windows, if it asks for that.
+
+## 9. A dialog over another program's window (T1070)
+
+**Status: accepted by the kit coordinator, 2026-12-23, and built.** Files shows the Open and Save dialogs
+of other apps (T935). Each is a window of Files that belongs to the window of the app that asked: it stands
+over that window and, when it is modal, holds it.
+
+```tsx
+<Window
+  key={request.id}
+  id={`dialog:${request.id}`}
+  title={request.title ?? t`Open`}
+  parent={request.parent}
+  isModal={request.isModal}
+  onClose={cancel}
+>
+  <Chooser request={request} />
+</Window>
+```
+
+| New | What it is |
+| --- | --- |
+| `parent` | The window that this one belongs to, as the request names it. Left out: none |
+| `isModal` | Whether it holds its parent while it is open. Default false; without a parent it holds nothing |
+
+Everything else of a `<Window>` is as in section 1, its size too: nothing here is a `Dialog`, which is drawn
+inside a window.
+
+- **An app does not ask whether it worked.** With a parent that is gone or refused, one of an X11 program, or a
+  desktop that cannot do this, it is an ordinary window. One line in the log says which, never the parent's
+  handle. On a Mac both props are left alone, without a line.
+- **A parent that goes later** leaves the dialog open, as an ordinary window. Whether the request is over, the
+  request itself says (its `signal`).
+- **Where it stands and who has the keyboard** is the desktop's
+  ([foreign-dialogs.md](../../../desktop/compositor/docs/proposals/foreign-dialogs.md)).
+- **An app that is stuck lets go.** Once its code has not answered for 3 seconds, its modal windows hold nothing,
+  until it answers. The portal's question whether the app is there counts as something to answer. The compositor
+  cannot see this by itself: the thread that draws still answers it. What the keyboard does as the window is held again
+  is its rule 4.
+- **A launch never takes a dialog for the app's window.** "The window used last" (section 3) is never one that has
+  a parent. With only such ones open, a launch finds the app as if it had no window.
+- **Escape is the content's**, as in any window: a panel open in it takes the first, and the dialog's own Cancel the
+  next.
+
+**How it is built.**
+
+- **The renderer** can open a window over a handle and as modal, says both before the first picture and reports how
+  it went (R). It cannot change them on a window that exists. Two things need that: the app's own window, made before
+  the app has said anything (section 5), and letting go while the app is stuck. That is one small patch.
+- **The core**: two more fields of the element's `window` prop. The backend passes them on in the batch that brings
+  them, ahead of the window's first picture. So every window goes the same way, whoever made it.
+- Each window has a parent and a mark of its own, the app's own window like any other. An app that is stuck
+  lets go with all of them, and holds again what each held.
+
+**Not in it.** A dialog over another window of the same app would be another form of `parent`. A handle of a window of
+ours, for our apps when they are the ones that ask, is a task of its own.
+
+**The checks**, under our compositor, each seen to fail without its line: the dialog as the app's only window, made
+before its code runs and opened later; every way that it lets go, and the hold again once a stuck app answers; every case
+of an ordinary window with its log line, and the next window without a parent; a list with a Quick Look panel, the focus
+in the list, Escape twice; two dialogs for two apps beside a window of the app's own, where one changes or
+closes alone and a launch passes over both.
 
 ## Ruled
 

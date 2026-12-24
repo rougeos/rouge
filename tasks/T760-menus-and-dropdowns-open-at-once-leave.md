@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:49Z
+updated: 2026-12-24T00:32Z
 preview: canvas kit/t760-round: Menus: how they leave (compare)
 ---
 
@@ -152,3 +152,7 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
 - 2026-12-23T23:49Z Both branches are merged with main and the sixth tree (kit/joint-f0) and pushed: kit/t760-layer 603d0ec6f, kit/t769-framework 5eb6dc32d on top of it.
   - One thing changed in the merge: main now draws several surfaces from one tree, so the open overlays are kept once for the program, each with the root it is in. A menu that opens in one surface leaves a menu closing in another its fade. A unit test covers it.
   - A hosted check of both runs (gh-51467110663).
+- 2026-12-24T00:11Z Checked on the sixth tree together with T769's framework half (gh-51467110663, arm64): types clean, no plain test fails, the 4 overlay unit tests pass, and so do the eight behaviour parts for menus, popups and surfaces (menu-exit 22 checks). Ready for the seventh tree: 603d0ec6f.
+- 2026-12-24T00:15Z Both heads are in the seventh tree. The coordinator asks for one more check once that tree is on main, not as a condition: two surfaces, a menu closing in one while another opens in the other.
+- 2026-12-24T00:18Z The check with two surfaces is written on kit/t760-two-surfaces (390ce75b4), on the head that is in the seventh tree: a menu closed in the dock as another opens in the panel still fades, and one closed as another opens in the dock itself goes at once. A hosted job runs it whole three times and with two faults (gh-51471672835).
+- 2026-12-24T00:32Z The two-surface check passes three times of three (gh-51471672835, arm64), and each of the two faults put in on purpose fails its own case: one rule for all surfaces, and nothing going at once. kit/t760-two-surfaces 390ce75b4 is ready for when the seventh tree is on main.
