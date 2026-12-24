@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# One macOS job alone, for renderer patches that are not in the pin (T991). It lives on branches named
+# kit/<task>-mac-trial, which are never merged: kit.yml is cut down to this job there.
+#
+# What a branch tries is in mac-trial.list beside this file, read as bash (3.2, macOS's own):
+#
+#   patches=(NAME.patch …)         files of kit/patches/rune/proposed/, applied in this order
+#   keep=(PATH …)                  files kept beside the module, from the repository's root
+#   parts() { … }                  what runs, from the repository's root, KIT_ADDON set, npm ci done:
+#     bundle ENTRY.tsx OUT.mjs       builds an app of packages/components/test/app into its dist/
+#     part NAME SECONDS COMMAND …    a check: its lines are printed; exit 2 is UNJUDGED, a warning
+#
+#   kit/tests/ci/mac-trial build      # patches the pinned renderer where cargo keeps it, and builds
+#   kit/tests/ci/mac-trial check      # npm ci, then every part, whatever the ones before it said
+#   kit/tests/ci/mac-trial keep DIR   # the module and the files of `keep`, into DIR
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../../.." && pwd); kit=$root/kit
+patches=(); keep=()
+source "$here/mac-trial.list"
+logs=${KIT_CI_LOGS:-$root/build/ci-logs}; mkdir -p "$logs"
+summary=${GITHUB_STEP_SUMMARY:-/dev/null}
+addon=$kit/target/addon/kit_node_host.node
+say() { printf '%s\n' "$1"; printf '%s\n' "$1" >> "$summary"; }
+
+patch_renderer() {
+  cd "$kit"
+  local rev src p dir name
+  rev=$(grep -m1 -oE 'rougeos/rune", rev = "[0-9a-f]+' Cargo.toml | grep -oE '[0-9a-f]{40}')
+  cargo fetch -q --locked --target aarch64-apple-darwin
+  src=$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/rune-*/"${rev:0:7}"*)
+  for p in ${patches[@]+"${patches[@]}"}; do
+    git -C "$src" apply "$kit/patches/rune/proposed/$p"
+    say "renderer ${rev:0:8}: $p applied"
+  done
+  # A build carried from an earlier run has these crates without the patches, and cargo does not
+  # look for changes in the sources it fetched.
+  [ -d target/release ] || return 0
+  git -C "$src" status --porcelain -uall | cut -c4- | { grep -oE '^(crates|vendor)/[^/]+' || true; } | sort -u | while read -r dir; do
+    name=$(sed -n 's/^name = "\(.*\)"/\1/p' "$src/$dir/Cargo.toml" | head -1)
+    cargo clean --release -p "$name" || echo "$name is not in this build: its patch changes nothing here"
+  done
+}
+
+build() {
+  patch_renderer
+  build_one || return
+  # T1146: the base's own code too, on the same machine, for the figures without the repair.
+  mkdir -p "$kit/target/two"; cp "$addon" "$kit/target/two/new.node"
+  git -C "$root" fetch -q --depth 1 origin "$base" && git -C "$root" checkout -q FETCH_HEAD -- kit/crates
+  ! grep -q take_up "$kit/crates/backend-rune/src/image.rs" || { say "FAIL the base's own code is not there"; return 1; }
+  build_one || return
+  cp "$addon" "$kit/target/two/base.node"
+  ! cmp -s "$kit/target/two/new.node" "$kit/target/two/base.node" || { say "FAIL the two modules are one"; return 1; }
+  git -C "$root" checkout -q HEAD -- kit/crates; cp "$kit/target/two/new.node" "$addon"
+}
+
+build_one() {
+  local t code=0; t=$(date +%s)
+  CARGO_BUILD_JOBS=3 "$kit/crates/node-host/build-addon.sh" >"$logs/macos.log" 2>&1 || code=$?
+  tail -20 "$logs/macos.log"
+  t=$(( $(date +%s) - t ))
+  if [ "$code" = 0 ]; then
+    say "PASS macos.native-module: built in $((t / 60))m$((t % 60))s"
+    # What it was built from, written where it was built (dev/addon-inputs), so that a checkout can
+    # tell whether it is its own. Never for a patched renderer, which no stamp names.
+    [ ${#patches[@]} -gt 0 ] || "$kit/apps/canvas/dev/addon-inputs" stamp "$root" "$kit/target/release/libkit_node_host.d" "$addon"
+  else
+    grep -E '^error' -A 12 "$logs/macos.log" | head -80 || true
+    say "FAIL macos.native-module: does not build (exit $code, after $((t / 60))m$((t % 60))s)"
+  fi
+  return "$code"
+}
+
+bundle() {
+  (cd "$kit/packages/components/test/app" && node ../../../cli/node/cli.mjs build --entry "$1" --css app.css --out "dist/$2") >"$logs/$2.log" 2>&1 && return
+  failed=1; tail -20 "$logs/$2.log"; say "FAIL $2: does not build"
+}
+
+part() {
+  local name=$1 limit=$2 t code=0 out; shift 2; t=$(date +%s)
+  # macOS has no timeout(1): perl's alarm ends it (exit 142).
+  out=$(perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$limit" "$@" 2>"$logs/$name.log") || code=$?
+  if [ -z "$out" ]; then
+    # Never a pass, nor UNJUDGED: Python exits 2 too when it cannot open its script.
+    [ "$code" != 0 ] && [ "$code" != 2 ] || code=1
+    out="FAIL $name: printed nothing (exit $code): $(tail -3 "$logs/$name.log" | tr '\n' ' ' | cut -c1-600)"
+  fi
+  say "$out"
+  { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=$name UNJUDGED::${l:0:900}"; done
+  say "$name: $(( $(date +%s) - t ))s, exit $code"
+  [ "$code" = 0 ] || [ "$code" = 2 ] || failed=1
+}
+
+check() {
+  cd "$root"
+  npm ci --no-audit --no-fund >"$logs/npm.log" 2>&1 || { tail -20 "$logs/npm.log"; say "FAIL npm ci"; return 1; }
+  export KIT_ADDON=$addon
+  failed=0
+  set +e; parts; set -e
+  return "$failed"
+}
+
+keep_files() {
+  mkdir -p "$1"; cp "$addon" "$1/"
+  [ ! -f "$addon.inputs" ] || cp "$addon.inputs" "$1/"
+  local f; cd "$root"
+  for f in ${keep[@]+"${keep[@]}"}; do cp "$f" "$1/"; done
+  (cd "$1" && shasum -a 256 ./*)
+}
+
+case "${1:-}" in
+  build) build ;;
+  check) check ;;
+  keep) keep_files "$2" ;;
+  *) sed -n '2,17p' "$0"; exit 2 ;;
+esac

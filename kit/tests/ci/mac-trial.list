@@ -1,0 +1,14 @@
+# What this branch tries: see mac-trial beside this file. T1146: the picture tool's shots of a large
+# image with the repair and without, a window that is given pictures of 24 megapixels, and the time
+# the framework's own entries take. The renderer is the pin's own.
+patches=()
+keep=()
+base=b94bf98f0661ede60d62fc3d3fe264c2614f371c
+parts() {
+  local two=$kit/target/two blank=kit/packages/canvas/test/blank-shot
+  bundle largeImages.tsx largeImages.mjs
+  KIT_ADDON=$two/new.node part repair 700 node $blank/run.mjs "$root/build/ci-logs/repair" repair
+  KIT_ADDON=$two/base.node part base 700 node $blank/run.mjs "$root/build/ci-logs/base" base
+  for m in new base new base; do KIT_ADDON=$two/$m.node part "large-$m" 90 python3 kit/packages/components/test/large_mac.py "$m"; done
+  part entries 900 node $blank/entries-time.mjs "$RUNNER_TEMP/entries" "$two/new.node" "$two/base.node"
+}
