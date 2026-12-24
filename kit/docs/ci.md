@@ -734,6 +734,7 @@ and a sidebar as a screen reader does (`macrows.swift`, compiled by the check): 
 children, an arrow key tells what VoiceOver follows, and a reader's press selects a row. In a list and a
 table of 12,000 rows and a long sidebar it goes from row to row by the index each states, as VoiceOver
 does, over the first 60 and the last 60 and back, with only the rows near the view told (T1121).
+Under a field, a result that an arrow key chooses is told as the focused element (T1122).
 `--whole` walks every row of the list, down and back, and is not run here. No screen reader runs: what
 VoiceOver says was heard by hand on the macOS test VM. UNJUDGED where a press or a key did not reach the
 window, or the system does not let the check read other apps.
