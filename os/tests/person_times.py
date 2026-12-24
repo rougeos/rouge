@@ -213,9 +213,8 @@ def screen(qsock, folder):
 
 
 def changed(before, after):
-    """Both the strip along the top and the middle of the screen are another
-    picture than before: more than half of the points looked at in each. It
-    does not matter what either picture looks like."""
+    """Both a band under the top edge and the middle of the screen are another
+    picture than before: more than half of the points looked at in each."""
     def points(picture, x0, x1, y0, y1):
         w, h, px = picture
         for j in range(16):
@@ -228,8 +227,9 @@ def changed(before, after):
         n = sum(max(abs(a - b) for a, b in zip(p, q)) > 16 for p, q in zip(points(before, *area), points(after, *area)))
         return n > 64 * 16 / 2
 
-    # The top 3 % is inside a menu bar of 28 rows on 800.
-    return differs((0, 1, 0.005, 0.03)) and differs((0.35, 0.65, 0.35, 0.65))
+    # The band is under the menu bar (28 rows of 800), which is black as the
+    # console is: a band inside it never changed at a sign-out.
+    return differs((0, 1, 0.06, 0.14)) and differs((0.35, 0.65, 0.35, 0.65))
 
 
 def until_screen_changes(v, qsock, line, kind, clock=time.monotonic, grab=screen, pause=time.sleep):

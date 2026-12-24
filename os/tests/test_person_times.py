@@ -243,10 +243,12 @@ class Judged(Fresh):
         self.assertIn("read every 0.2 s", evidence)
 
 
-def picture(colour, strip=None, middle=None, w=200, h=800):
-    """A screen of one colour; `strip` and `middle`: another one there."""
+def picture(colour, bar=None, band=None, middle=None, w=200, h=800):
+    """A screen of one colour; `bar` (the menu bar's rows), `band` (under it)
+    and `middle`: another one there."""
     px = bytearray(bytes(colour) * (w * h))
-    for other, rows, columns in ((strip, range(0, 28), range(w)), (middle, range(240, 560), range(60, 140))):
+    for other, rows, columns in ((bar, range(0, 28), range(w)), (band, range(40, 120), range(w)),
+                                 (middle, range(240, 560), range(60, 140))):
         if other:
             for y in rows:
                 for x in columns:
@@ -255,7 +257,8 @@ def picture(colour, strip=None, middle=None, w=200, h=800):
 
 
 CONSOLE = picture((0, 0, 0))
-DESKTOP = picture((80, 90, 100), strip=(220, 220, 220))
+# As the session draws it: the menu bar is black, as the console is.
+DESKTOP = picture((80, 90, 100), bar=(0, 0, 0))
 
 
 class Screen(Fresh):
@@ -263,7 +266,7 @@ class Screen(Fresh):
         self.assertTrue(P.changed(CONSOLE, DESKTOP))
         self.assertTrue(P.changed(DESKTOP, CONSOLE))
         self.assertFalse(P.changed(CONSOLE, CONSOLE))
-        self.assertFalse(P.changed(CONSOLE, picture((0, 0, 0), strip=(220, 220, 220))))
+        self.assertFalse(P.changed(CONSOLE, picture((0, 0, 0), band=(220, 220, 220))))
         self.assertFalse(P.changed(CONSOLE, picture((0, 0, 0), middle=(220, 220, 220))))
 
     def timed(self, pictures, done_at):
