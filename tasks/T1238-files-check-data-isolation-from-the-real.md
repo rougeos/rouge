@@ -5,8 +5,7 @@ status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:15Z
-blocked: Awaiting the OS T1312 command and matching arm64 run for the disposable installed comparison. The x86_64 test passed.
+updated: 2026-12-24T08:35Z
 parent: T891
 ---
 
@@ -63,3 +62,11 @@ Check what can run now from the existing ingredients. Record any missing packagi
 - 2026-12-24T08:06Z The driver reached the test guest but its repository disk was incomplete. OS corrected the transfer and is retrying on 51523003288. I requested the next available VM slot after that trial.
 - 2026-12-24T08:15Z The first arm64 trial in OS T1313 found a short app disk copy before the comparison. OS corrected its copy step and is testing again. The verified image and repository from run 51523003288 can be reused for the independent Apps check.
   - The retry has occupied the shared VM for over eight minutes. I requested the next slot and continued checking T1320, T1327, T1329 and T1330.
+- 2026-12-24T08:31Z I read the third OS trial. DL1 through DL4 passed. DL5 installed the trial and read the Home marker. The image copy opened and changed just its own saved window count from zero to one.
+  - The trial step stopped computing a button position with a missing coordinate, before the next data comparison. A listed window can precede its placement. Sent the fault and suggested a bounded wait to OS. No conclusion about trial data yet.
+- 2026-12-24T08:32Z unblocked
+- 2026-12-24T08:32Z Started the independent arm64 run at 08:32 UTC with 9e2b96b51 and both artifacts from 51523003288, commit 4f9997b20. Compared the guest script with x86_64. The new wait treats a listed window without coordinates as an incomplete reading. The seven comparisons are unchanged.
+  - OS measured 15 minutes 39 seconds including 222 seconds of checks. Expect the result by 08:58 UTC.
+- 2026-12-24T08:35Z Replayed the previous coordinate error with generated compositor replies and ran the same guest function from 9e2b96b51. All 28 launch and 8 close cases passed, including coordinates at zero, partial placement, an unreadable window list and a timed out launch.
+  - An unplaced window never counted as a completed close. This exercises the test driver alone.
+- 2026-12-24T08:35Z Three minutes after starting, the image step still awaits one of three shared build slots. No Apps guest is running. OS has released its planned short trial and I have reported the queue.
