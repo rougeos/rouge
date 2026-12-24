@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:51Z
+updated: 2026-12-24T01:50Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -116,3 +116,27 @@ A firmware update being written always holds a restart, whatever you choose here
   - 15 tests of its own pass. In a container with the real login service every call answers as designed: a restart that is taken back is said after 5 s, a sign-out that hangs after 45 s.
   - That trial found one fault that the tests had missed: the login service answers with nothing where its description promises an error, and every restart would have been called failed. Repaired, and the tests now answer as it does.
   - The script of LV2 ran in the container too, with a stand-in for the account service.
+- 2026-12-24T01:32Z The service has been read, and the round of changes is made on the branch. It is not pushed: the first run is still going.
+  - The name is com.rougeos.Leave. The contract is on T933, for the desktop's menu.
+  - Everyone else with unfinished work is named, also when only their programs are left.
+  - Connections that say nothing no longer keep the person at the screen out (tried with four other accounts, 16 connections).
+  - 21 tests of its own pass. The image test's script passes in a container with the real login service and a stand-in for the account service.
+  - That script had two faults, both repaired: it could call a missing file whole, and its sign-in could come before the sign-out had begun.
+- 2026-12-24T01:32Z For the plan of the dev environments: the units that run one have to state their own TimeoutStopSec, because 5 s is short for a database.
+  - At most 30 s, and those are shared by all units that stop one after another.
+  - The comment in 50-rouge-user-stop.conf says so now.
+- 2026-12-24T01:46Z The service's first run on the image (51476908076, at 21f217ac1): everything is green but LV2, the service's own test.
+  - LV1 passes again: the folder is closed 6.3 s after a restart is asked for. The guard on a user manager's stop holds: 3.2 s at the slowest, its mark is 4.5 s.
+  - In LV2 the service answered as designed to every caller, and a restart with two people signed in stopped it after 0.4 s and the account service after 0.7 s.
+  - What was not as wanted, and why:
+  - An account service that stands still altogether: the answer came after 25 s as "failed", not after 45 s as "not yet". It is true: polkit asks that service about groups, so the sign-out is never started. The test and the document now say so, and a sign-out that only takes long is a case of its own.
+  - The sandboxed app did not start: a session at the screen has a capability that bwrap refuses. The test takes it away first.
+  - Ann's folder was already closed at the restart. The likely cause is the test's own race, repaired in this push; the next run has to show it.
+  - Two counts were wrong in the test: root's own session, and the restart that was taken back.
+  - Pushed: 47b88ec9b, with the round of changes from the readings. A run is going for [accounts] and [integrity].
+- 2026-12-24T01:49Z The stop limits land first, on a branch of their own: base/stop-limits at 1b536485a, from today's main.
+  - Why: the service rouge-leave waits for the owner's answer, and the limits do not. T1136 (limits for start, sign-in, restart, shutdown) waits for exactly these.
+  - In it: 5 s for each program, 5 s for a program in the login session itself, 30 s for all of a person's programs; the restart test LV1; and the guard on a user manager's stop. Nothing of the service.
+  - A full run is going: 51485791812.
+  - The coordinator has read the service's round (47b88ec9b) and accepts it. Its second run is still going (51485400818). After the limits have landed, base/leave merges main and holds the service alone.
+- 2026-12-24T01:50Z The three stop limits, LV1 and the guard on a user manager's stop go first, on a branch of their own (base/stop-limits), since only the service waits for the owner's answer. The difference is read by the coordinator and accepted; it lands when its full run is green.

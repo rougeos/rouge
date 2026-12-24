@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T01:17Z
+updated: 2026-12-24T01:37Z
 parent: T1107
 ---
 
@@ -68,3 +68,6 @@ T1107 keeps its own two tests of the cause. This task is the net under all the o
   - In a repeat a sign-in took 5.7 s in the first hard condition: the test asked for commits without any pause, and the service's lock was hardly ever free. The test now leaves 50 ms between them; three repeats run, one on main's unrepaired image
 - 2026-12-24T01:17Z From T1135: the limits for two accounts at once become 15 s, not 10 (the coordinator's decision: a hosted runner is slower than a real computer)
   - Proposed: the T1135 agent changes the two rows of request_times.py in its own branch, once this task's file is on main. Say so here if you would rather do it
+- 2026-12-24T01:27Z Today's main is merged into the branch, and run 51482500312 builds that image with T1107's repair and runs all the accounts tests on it
+  - Two repeats found a fault of the test itself: the sign-out after a kill sometimes reached the service that was still dying. The test now waits until it is gone; repeat 51482498095 checks it
+- 2026-12-24T01:37Z The hard conditions as they are to land: red on main's unrepaired image (run 51480490219, the first condition only), green on the repaired one (run 51482498095). Three more repeats run, to see their spread

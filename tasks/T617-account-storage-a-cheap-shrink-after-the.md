@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T01:17Z
+updated: 2026-12-24T02:07Z
 ---
 
 ## Goal
@@ -320,3 +320,7 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - 2026-12-24T00:22Z The review's repairs are committed locally on base/full-mark (9fe37d63e). 127 of 127 unit tests pass, and six root tests: the two new ones and four that go through the repair
   - One root test failed at its own guard, a_sign_out_taken_back: its first attempt met the short reading of T922, and in the second the sign-out's shrink, refused six times, ran out of its 60 s on the busy Mac, which the guard did not take for a refusal. A shrink cut short leaves the same mark, so the guard now looks at the folder: asked, and its size as it was. It runs again
 - 2026-12-24T01:17Z base/full-mark, local: the corrected guard of the taken-back sign-out's test (5463f91af; it passes), and the sign-out's commit is off its shrink's time (1b878c8a3, not compiled yet). Waits for T1107's landing
+- 2026-12-24T01:37Z base/full-mark and base/commit-stall joined locally: compiled; 127 unit tests pass, and 6 root tests of both branches (50 of 50 commits asked for again, 0.6 s at most; signed in after 2.5 s beside such commits)
+- 2026-12-24T01:51Z base/signout-cut, local: merged by three-way with the sources of base/full-mark and base/commit-stall, and compiled; 131 unit tests and its 6 root tests pass. It is not on a branch yet and waits for both landings
+  - A test of it showed something about base/full-mark's repair: after a shrink the image keeps up to 63 MiB set aside beyond the folder's end, and the repair uses that first. So a folder can mostly be repaired on a full partition too, without new space
+- 2026-12-24T02:07Z base/full-mark, local at 190013715: joined with base/commit-stall it compiles; 127 unit tests and 9 root tests pass. After T1107's landing: merge main, one full run, and the hosted root tests beside it

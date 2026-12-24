@@ -1,0 +1,38 @@
+---
+id: T1169
+title: Fonts: apps on an older platform crash on the image's font cache (Firefox on aarch64)
+status: in-progress
+owner: t576-default-apps
+area: os
+created: 2026-12-24
+updated: 2026-12-24T02:02Z
+parent: T1147
+---
+
+## Goal
+
+Firefox 162 ends at its start on our aarch64 image in most tries: it stayed up in 6 of 23. Zen, on the same platform, ends too.
+
+Found in the trials for T1138. It is no rule of ours for apps: with every permission opened Firefox ended as well. The image offers its font cache, made by a new version of the font library, also under the names of older versions, as links. The older library in the app's platform (25.08) reads it and crashes. With the links hidden Firefox stayed up in 6 of 6 and Zen in 3 of 3.
+
+On the x86_64 lab PC, with the same links, Firefox stayed up in 13 of 13. Seen on aarch64 only so far, so it matters first for the Mac.
+
+It goes with T1147: that repair makes apps leave their own old caches, and more of them would then read these links.
+
+## Done when
+
+- [ ] The image offers its font cache only under the version that wrote it, checked in the tests
+- [ ] An app with an older font library makes its own cache once, in its own folder, and finds every font
+- [ ] Firefox and Zen stay up in ten starts of ten on an aarch64 image with the repair
+
+## Log
+
+- 2026-12-24T01:58Z started
+- 2026-12-24T02:02Z Why the older library crashes, read in the source and shown with a memory checker (2.17.1 built here, over the dev image's real caches):
+  - 2.18.4 links its version 12 caches to the names of versions 9 to 11, on purpose, for older readers.
+  - 2.18 knows 339 languages, 2.17.1 knows 281. The first seven new ones fall in the free bits of the older version's last word of 32.
+  - When 2.17.1 writes a font's languages as text (FcNameUnparseLangSet, fclang.c:784) it takes those bits too, and reads beyond its table. What lies there depends on how the program is laid out, so x86_64 has the same fault and may only be lucky.
+  - On our caches: a crash at the 20th font. Without the links: all 713 faces, no wrong read.
+  - So leaving the links out is right.
+  - The cost for an app with an older library, once: 11 files, 1.4 MB, 95 to 788 ms (the last with nothing in memory). The next call takes 10 ms.
+  - The image step removes the links. F1 and lint ask that the caches have one version's name. The row is in os/docs/upstream.md. Pushed together with T1147; Firefox and Zen are next.

@@ -5,7 +5,7 @@ status: in-progress
 owner: T807's agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:40Z
+updated: 2026-12-24T02:04Z
 parent: T277
 ---
 
@@ -45,3 +45,12 @@ Check on the image with the actual permission rules. Files cannot catch a Save t
   - With Flatpak's own kept home (persistent=.) the file is there after an exit and a new start, in the dialog too. It lies in the app's data folder, among the app's own files.
   - Found on the way: LibreOffice does not start on our image, and says nothing. Our rules refuse it a name on the session bus that it asks for, and it ends. Without the need for that name it opens.
 - 2026-12-24T00:40Z LibreOffice, which does not start on our image for another reason, has a task of its own (T1138).
+- 2026-12-24T01:59Z The home's top level read-only, tried with a real save in five apps (same image, in a VM):
+  - gedit, KWrite, LibreOffice and VSCodium each say that the file could not be saved, and keep the text in the window. Text Editor opens no dialog, as today, and keeps the text as a draft.
+  - Removing gedit and installing it again: a file kept in the app's folder is still there, and the app shows it again. Removing it with its data takes the file too.
+  - GTK_USE_PORTAL=1 changes nothing for gedit: its own dialog opens, and the file is lost.
+  - Left: GIMP with its settings in its own folder, the kept home for KWrite, LibreOffice and VSCodium, and the half page.
+- 2026-12-24T02:04Z Correction to the entry before: VSCodium's error is not about the home. Its dialog opens in its own program folder, which is read-only, so it shows that error today as well. With the home's top level read-only, three apps say that the save failed and keep the text: gedit, KWrite and LibreOffice.
+  - GIMP keeps its settings in the home by a permission it asks for (its own folder under the person's settings). So they are lost at every exit today, and with the home refused GIMP does not start.
+  - 204 of Flathub's 4,224 apps ask to write in such a folder without asking for the whole home. How many of them would fail is not known.
+  - The half page is written; the choice it leans on (a folder of the app's own as its home) is being tried with five more apps first.

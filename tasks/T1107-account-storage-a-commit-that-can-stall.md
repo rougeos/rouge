@@ -5,7 +5,7 @@ status: in-progress
 owner: t617 agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T01:17Z
+updated: 2026-12-24T02:07Z
 parent: T617
 ---
 
@@ -52,3 +52,6 @@ On main since 2026-12-16. Seen in a raced trial, 2 of 81 commits; it is the like
 - 2026-12-24T01:17Z Pushed for the full run: base/commit-stall at 652649976 (57e7e356d, then main merged in), base run 51480867023, no job named
   - The two checks on main's form: a commit 30.6 s; signed in after 47.5 s. On this form: 50 of 50 commits asked for again, the longest 0.7 s; signed in after 2.2 and 2.4 s, and 14.1 s once while the Mac was busy, with 9 to 19 further requests made by the passes beside it
   - The second check's limit is 30 s and not 20 s: one lost request takes longer than that by itself, and a busy disk does not
+- 2026-12-24T02:07Z Full run 51480867023 on 652649976: green, every job. Accounts: 82 entries, 80 pass and 2 only recorded (O27, F8), as on main; F16 is new and came with main (T756). Integrity and updates: no fail and none unjudged
+  - Times against main's run 51463178689: O 32.1 min for 32.0, short-1 21.8 for 21.5, short-2 20.9 for 20.2, short-3 19.7 for 20.1, CT 12.1 for 13.1. A sign-in's median 1.39 s for 1.31, a sign-out's 0.17 s for 0.14; three runs of main lie between 1.26 and 1.88, and 0.14 and 0.17
+  - Ready to land
