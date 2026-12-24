@@ -476,21 +476,25 @@ def icons_are_there():
         time.sleep(1)
         check("launcher.icons.only-the-new-app-s", bool(one_more) and [n[0] for n in reads()[60:]] == ["org.example.App60"], {"read": [n[0] for n in reads()[60:]]})
 
-        # Another scale, so all of them anew: with the panel open, only what it shows.
+        # Another scale, so all of them anew. Twice the panel is opened before they are: before any is read
+        # ahead, and once the first of them is. Both times only what it shows is read while it is open.
+        others = lambda since=0: [n[0] for n in reads(60) if n[2] > since and n[0] not in page]
         ask(d.ctl, {"cmd": "set_scale", "scale": 1.25})
-        d.is_ready()
-        d.chord()
-        opened = wait_for(lambda: d.now()["open"], 3, 0.005)
-        since = time.time() + 0.15
-        time.sleep(2.5)
-        page = d.listed()[0]
-        behind = [n[0] for n in reads(60) if n[2] > since and n[0] not in page]
-        meanwhile = len(reads(60))
-        d.chord()
+        saw = {}
+        for when, seconds in (("before", 2), ("amid", 1)):
+            d.is_ready()
+            begun = when == "before" or wait_for(others, 5, 0.005)
+            d.chord()
+            opened = wait_for(lambda: d.now()["open"], 3, 0.005)
+            # What had begun by then may end.
+            since = time.time() + 0.15
+            time.sleep(seconds)
+            saw[when] = {"open": bool(opened and begun), "read_by_then": len(reads(60)), "begun_for_others": others(since)}
+            d.chord()
         all_anew = wait_for(lambda: len(reads(60)) >= 61, 20)
         time.sleep(1)
-        check("launcher.icons.none-ahead-while-it-is-open", bool(opened and all_anew) and behind == [] and meanwhile < 61 and sorted(n[0] for n in reads(60)) == sorted(colors) and len(reads()) == 61,
-              {"open": bool(opened), "read_for_others": behind, "read_while_open": meanwhile, "read_at_last": len(reads(60)), "at_the_scale_before": len(reads())})
+        check("launcher.icons.none-ahead-while-it-is-open", bool(all_anew) and all(s["open"] and s["begun_for_others"] == [] for s in saw.values()) and saw["before"]["read_by_then"] == len(page) < saw["amid"]["read_by_then"] < 61
+              and sorted(n[0] for n in reads(60)) == sorted(colors) and len(reads()) == 61, {**saw, "read_at_last": len(reads(60)), "at_the_scale_before": len(reads())})
     finally:
         d.stop("icons")
         shutil.rmtree(work, ignore_errors=True)

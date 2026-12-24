@@ -182,6 +182,9 @@ The program is never ended then either.
   - They are read while nobody sees the panel, from a second after it is made, and only while no icon that is
     shown is left to read. Each once: then nothing runs, until an app comes or changes. At another scale all
     of them are read anew, and the pictures of the scale before go.
+  - What it costs once, of one processor, with the base's own helper at 96 pixels, two at a time (M,
+    2026-12-24, one run on a desktop machine of 24 processors): 0.28 s for 40 PNGs, 0.45 s for 40 SVGs, 4.4 s
+    for 500 of both. By the clock 0.1, 0.2 and 2.0 s, at the helper's lower priority. Not measured on a laptop.
   - Before that, each app's icon was decoded the first time it was found, two at a time and at a size of its
     own: with 500 apps the first letter's last icon came after 177 ms at the median, and after 48 ms, with its
     results, once they are read ahead (M, gh-51530335653: hosted, with a stand-in for the picture helper).
