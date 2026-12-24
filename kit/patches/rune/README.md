@@ -2385,6 +2385,21 @@ size.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `06c272d1` (in `44833b14`, tag `pin-2026-12-24i`), on `5e470ddd`.
 
+
+### A launch from an ordinary window carries a token (T1191)
+
+- **What**: `proposed/window-launch-token.patch`, on `54b0b517d` (also applies on `5a8a5e42` with
+  `wayland-ping-hook.patch` and `overlay-token-app-id.patch`). `AppHandle::launch_press()` takes the person's last
+  press or key, on any thread, and `AppHandle::activation_token(press, app_id, reply)` asks for a token with it,
+  once the app that is launched is known. `reply` is called once, with none where no token can be had.
+- **Why**: without one, an app that runs only asks for attention when an ordinary window launches it, and nothing
+  shows as opening.
+- **The press is kept apart** (`rune-window`, `latest_launch_serial`): the serial the renderer had is forgotten as
+  the pointer or the keyboard leaves, which a press near an edge or on a menu's item does before a busy app has acted.
+- **The request is the app's, not a window's**: the window of the press may close meanwhile.
+- **With it, in kit**: `backend-rune`'s `launches.rs` (`ask_token`, `press_token`). It compiles only with the patch.
+- **Tests**: none in the renderer. Behaviour `launch-token`, `packages/apps/test/openFile.test.mjs`.
+- **Upstream**: a candidate.
 ### Linux: an application's name for assistive clients (T981)
 
 - **What**: `linux-app-name.patch` (the fork's commit `df9f0069`). `rune_a11y::linux::set_app_name(name)`

@@ -1035,8 +1035,9 @@ type Launch =
   window it brings forward or opens within ten seconds; the app never sees it, in its environment
   either. A launch without a good one does not bring an open window forward: the window asks for
   attention instead.
-- **A piece of the shell that starts a program** passes `await launchEnvironment()` on in the
-  program's environment, asked first thing in the press's handler.
+- **A window or a piece of the shell that starts a program** passes `await launchEnvironment()` on
+  in the program's environment, asked first thing in the press's handler. `startApp`, `openFile`,
+  `openFileWith`, `openFiles` and `openSettings` (@rouge-kit/apps) do this themselves.
 - **macOS: not yet.** Nothing of this runs there: an app is not single-instance on macOS yet, and a
   second start starts a second process.
 - **For tests:** `--new-instance` (or `KIT_NEW_INSTANCE=1`) starts a second process of the app
