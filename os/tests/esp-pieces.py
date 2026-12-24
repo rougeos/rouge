@@ -18,7 +18,7 @@ back at 0 after one start, as after a fallback's good start.
               step; confirmed once boot-complete.target is reached); a
               rollback; a skipped bundle written once more, then given up; no
               room on the partition (the update is held back); a power cut
-              between our write and bootc's step; and the update after it.
+              between our write and bootc's step; an older version installed again.
   C (cuts)    `esp-pieces put` replaces stand-in bundles over and over;
               QEMU is killed at a random moment; at the next start there is
               a whole confirmed bundle, no untried file without its marker,
@@ -146,7 +146,10 @@ def make_images(src, dst):
     selector = file("selector", SELECTOR)
     selector_unit = file("selector.service", SELECTOR_UNIT)
     wants = file("wants.conf", f"[Unit]\nWants=rouge-test-selector.service {' '.join(UNITS)}\n")
-    env = file("env.conf", "[Service]\nEnvironment=ROUGE_ESP_PIECES_CHOSEN=/run/rouge-test-chosen\n")
+    # The console too, for this test only: what is said during a shutdown is
+    # read there (the image's /var is in memory).
+    env = file("env.conf", "[Service]\nEnvironment=ROUGE_ESP_PIECES_CHOSEN=/run/rouge-test-chosen\n"
+               "StandardOutput=journal+console\nStandardError=journal+console\n")
     base = f"/usr/lib/rouge/variants/{VARIANT}"
     units = "/usr/lib/systemd/system"
     files = os.path.join(HERE, "..", "files")
@@ -371,12 +374,15 @@ def t_bundle():
              took and paused and st == ("B", {1: ("A", False), 5: ("C", False)}) and "started 5," in log,
              f"switch: {out}\nshutdown console:\n{lines(text)}\nafter the cut {st}\n{log}")
 
-        took, out = switch(v, "pc")
-        restart(m, v)
+        # An older version installed again: A's bundle is there under a lower
+        # number than the one that started, so shutdown deletes nothing.
+        took, out = switch(v, "pa")
+        text, _ = restart(m, v)
         st = state(v)
-        step("E9 the update to C again: C runs on its bundle, already there",
-             took and st == ("C", {1: ("A", False), 5: ("C", False)}),
-             f"switch: {out}\nafter the restart {st}\n{ours_log(v)}")
+        log = ours_log(v)
+        step("E9 A installed again over C: nothing is deleted at shutdown; A starts on C's bundle, then it is deleted",
+             took and "nothing is deleted until" in lines(text) and "started 5," in log and st == ("A", {1: ("A", False)}),
+             f"switch: {out}\nshutdown console:\n{lines(text)}\nafter the restart {st}\n{log}")
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         ok = False

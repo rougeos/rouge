@@ -188,7 +188,7 @@ path = "vendorfw/firmware.cpio"
 
 These are rules between your selector and our tool.
 
-- **Files.** In the folder: `boot-<seq>-<first 16 hex digits of the content's SHA-256>.bin`, one for each bundle, and an empty `pending-<seq>` for one being tried. `<seq>` is decimal, 1 to 2^32-1, without leading zeros. Files are only created and deleted, never rewritten or renamed. We touch no other name in the folder.
+- **Files.** In the folder: `boot-<seq>-<first 16 hex digits of the content's SHA-256>.bin`, one for each bundle, and an empty `pending-<seq>` for one being tried. `<seq>` is decimal, 1 to 2^32-1, without leading zeros. Files are only created and deleted, never rewritten or renamed. We touch no other name in the folder, one with a larger number included.
 - **The choice.** The selector goes through the valid names from the highest `<seq>` down and starts the first that passes both: (a) it has no pending marker while the machine's error count is 1 or more, and (b) its content fits its name.
 - **What it tells us**, in the device tree's `/chosen`: `rouge,stage2-seq`, one big-endian 32-bit cell with the number of the bundle it started; `rouge,stage2-skipped`, a row of big-endian 32-bit cells, one for each number skipped by rule (a), highest first, the property missing or empty when none was. A bundle whose content does not fit its name (a torn write) is not listed, so it never counts as a failed try.
 - **The error count** is back at 0 after a good start of the bundle it fell back to, so a bundle written again is really tried.
@@ -197,7 +197,7 @@ Without `rouge,stage2-seq` the tool writes and deletes nothing.
 
 ### What happens
 
-- **An update.** At shutdown, before bootc's own last step, the staged image's bundle is written as a new, pending one. If that fails (no room, for one), the update is held back for this restart and the machine starts its current image again; `rouge-update status` says why. A bundle already on the partition, or given up, is not written again, and the update goes on.
+- **An update.** At shutdown, before bootc's own last step, the staged image's bundle is written as a new, pending one. If that fails (no room, for one), the update is held back for this restart and the machine starts its current image again; `rouge-update status` says why. A bundle already on the partition, or given up, is not written again, and the update goes on. The bundle that started the machine is never deleted at shutdown: when the staged image's is there under a lower number (an older version installed again), nothing is deleted until that image has started.
 - **A good start** is systemd's `boot-complete.target`, with `multi-user.target` reached: then the bundle that started is confirmed (its marker deleted). What must hold for a start to be good puts itself before that target. Today nothing does, so nothing of the screen, the sign-in or any device is checked: **a bundle that leaves the display dead is confirmed.**
 - **A failed try.** A skipped bundle is written once more under a new number. Skipped again, it is given up: deleted, never written again, said in the journal and in `rouge-update status`. A power cut during a first try counts as a try.
 - **A rollback** of the image writes nothing at shutdown: the old image first starts on the newer bundle. Once it runs, the newer bundle is deleted so that the selector takes the old one again (or the old image's is written as a new, pending one, if it is gone).

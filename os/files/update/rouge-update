@@ -1588,7 +1588,7 @@ def boot_bundle(path=None):
         with open(path or BOOT_RECORD, "rb") as f:
             v = json_object(f.read(64 << 10), "the boot bundle record")
         given_up = sorted(text(h, 16) for h, e in v["bundles"].items() if e["given_up"])
-        problem = v["problem"] and text(v["problem"], 300)
+        problem = v["problem"] and text(v["problem"]["text"], 300)
     except (OSError, *SHAPE_ERRORS):
         return None
     return {"problem": problem, "given_up": given_up}
@@ -2609,7 +2609,7 @@ def self_test_t265(check, stops):
         path = os.path.join(d, "record.json")
         check("T261 status: no boot bundle record: null", lambda: boot_bundle(path) is None and sv["boot_bundle"] is None)
         with open(path, "w") as f:
-            json.dump({"problem": "the update was held back: no room", "bundles":
+            json.dump({"problem": {"of": "update", "text": "the update was held back: no room"}, "bundles":
                        {"a" * 16: {"skipped": [2, 3], "given_up": True}, "b" * 16: {"skipped": [4], "given_up": False}}}, f)
         boot = boot_bundle(path)
         check("T261 status: the problem and what was given up",

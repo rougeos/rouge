@@ -16,8 +16,8 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStop=/usr/libexec/rouge/esp-pieces shutdown
 TimeoutStopSec=2min
-StandardOutput=journal+console
-StandardError=journal+console
+StandardOutput=journal
+StandardError=journal
 # Root, with no more taken from it than this: the program mounts the EFI
 # partition and another deployment's tree and writes /run/composefs
 # (os/docs/service.md, "The system unit").

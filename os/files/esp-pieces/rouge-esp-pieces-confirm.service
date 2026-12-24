@@ -12,8 +12,8 @@ Before=bootc-fetch-apply-updates.service rouge-update.service
 Type=oneshot
 ExecStart=/usr/libexec/rouge/esp-pieces start
 TimeoutStartSec=2min
-StandardOutput=journal+console
-StandardError=journal+console
+StandardOutput=journal
+StandardError=journal
 # As rouge-esp-pieces.service.
 NoNewPrivileges=yes
 PrivateNetwork=yes

@@ -389,6 +389,89 @@ class Folder(unittest.TestCase):
         for n in ("sub", "boot-1-zz.bin", "pending-x", "BOOT.BIN", "selector.bin"):
             self.assertIn(n, os.listdir(self.dir))
 
+    def installed_a_b(self):
+        """A, then B tried and confirmed: the machine started on B (2)."""
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        self.start(self.B)
+
+    def test_shutdown_never_deletes_the_started_one(self):
+        # A, B, then A's image staged again: nothing moves at shutdown, and
+        # the new image's first start takes the newer one away.
+        self.installed_a_b()
+        before = self.ours()
+        self.assertFalse(self.cut_at(1, lambda: E.make_newest(self.dfd, self.A, self.record(), 2, at_shutdown=True)))
+        self.assertEqual(self.ours(), before)
+        self.assertEqual(self.start(self.A), 2)
+        self.assertEqual(self.ours(), {1: (self.A, False)})
+
+    def test_cuts_at_the_first_start_after_an_older_version(self):
+        def prepare():
+            self.installed_a_b()
+            E.make_newest(self.dfd, self.A, self.record(), 2, at_shutdown=True)
+
+        def after(step):
+            self.start(self.A)
+            self.assertEqual(self.ours(), {1: (self.A, False)}, step)
+
+        # The one change there is (the newer file, which has no marker), cut
+        # before and after it.
+        for step in (1, 2):
+            self.tearDown()
+            self.setUp()
+            prepare()
+            self.cut_at(step, lambda: self.start(self.A))
+            self.assertIn(self.select()[0], (1, 2), step)
+            after(step)
+
+    def test_cuts_in_a_write_at_shutdown_keep_the_started_one(self):
+        def after(step):
+            self.assertEqual(self.ours()[2], (self.B, False), step)
+
+        self.cuts(self.installed_a_b,
+                  lambda: E.make_newest(self.dfd, self.C, self.record(), 2, at_shutdown=True), after)
+
+    def test_newer_than_the_started_one_goes_at_shutdown(self):
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        E.make_newest(self.dfd, self.A, self.record(), 1, at_shutdown=True)
+        self.assertEqual(self.ours(), {1: (self.A, False)})
+
+    def test_the_last_number(self):
+        self.install()
+        last = E.SEQ_MAX
+        for n in (last, last + 1):
+            for name, data in ((f"boot-{n}-{h16(self.B)}.bin", self.B), (f"pending-{n}", b"")):
+                with open(f"{self.dir}/{name}", "wb") as f:
+                    f.write(data)
+        self.assertEqual(sorted(E.scan(self.dfd)[0]), [1, last])
+        E.delete(self.dfd, last)
+        r = self.record()
+        r.data["last_seq"] = last
+        before = sorted(os.listdir(self.dir))
+        with self.assertRaisesRegex(E.Refused, "more than the selector reads"):
+            E.write(self.dfd, self.C, r, set())
+        self.assertEqual(sorted(os.listdir(self.dir)), before)
+        r.data["last_seq"] = last - 1
+        self.assertEqual(E.write(self.dfd, self.C, r, {1}), last)
+        self.assertIn(f"boot-{last + 1}-{h16(self.B)}.bin", os.listdir(self.dir))
+
+    def test_how_a_problem_ends(self):
+        def of():
+            return (self.record().data["problem"] or {}).get("of")
+        self.record().problem("start", "no room")
+        self.record().settled("start")
+        self.assertIsNone(of())
+        self.record().problem("update", "held back")
+        self.record().problem("start", "no room")
+        self.assertEqual(of(), "update")
+        self.record().settled("start")
+        self.assertEqual(of(), "update")
+        E.write(self.dfd, self.A, self.record(), set())
+        self.assertEqual(of(), "update")
+        self.record().settled("update")
+        self.assertIsNone(of())
+
     def cut_at(self, step, action):
         """ACTION with the machine dead from its STEP'th change of the disk:
         True when it was reached."""
@@ -505,8 +588,11 @@ class Machine(unittest.TestCase):
         test = self
 
         class Record:
-            def problem(self, text):
-                test.calls.append(("problem", text))
+            def problem(self, of, text):
+                test.calls.append(("problem", of, text))
+
+            def settled(self, by):
+                test.calls.append(("settled", by))
         E.Record = Record
         E.say = lambda msg, level=6: None
         E.hold_back = lambda v: self.calls.append(("hold", v))
@@ -525,7 +611,10 @@ class Machine(unittest.TestCase):
             self.calls.append(("folder", f))
             yield "/nowhere", -1
         E.deployment_tree, E.bundle_folder = tree, folder
-        E.make_newest = lambda dfd, data, record, started: self.calls.append(("newest", started))
+        def newest(dfd, data, record, started, at_shutdown=False):
+            self.calls.append(("newest", started, at_shutdown))
+            return True
+        E.make_newest = newest
         E.tidy = E.confirm = E.skips = lambda *a: None
         E.staged = lambda: (V3, True)
 
@@ -538,7 +627,9 @@ class Machine(unittest.TestCase):
 
     def test_shutdown_writes_the_staged_images(self):
         self.assertEqual(E.cmd_shutdown(), 0)
-        self.assertEqual(self.kinds(), ["folder", "newest", "problem"])
+        self.assertEqual(self.kinds(), ["folder", "newest", "settled"])
+        self.assertIn(("newest", 4, True), self.calls)
+        self.assertEqual(self.calls[-1], ("settled", "update"))
 
     def test_shutdown_writes_nothing_otherwise(self):
         for s in (None, (V3, False)):
@@ -551,14 +642,15 @@ class Machine(unittest.TestCase):
         self.assertEqual(E.cmd_shutdown(), 0)
         self.assertEqual(self.calls, [])
 
-    def boom(self, *a):
+    def boom(self, *a, **_):
         raise E.Refused("not enough room")
 
     def test_a_failure_holds_the_update_back(self):
         E.make_newest = self.boom
         self.assertEqual(E.cmd_shutdown(), 1)
         self.assertIn(("hold", V3), self.calls)
-        self.assertIn("not enough room", self.calls[-1][1])
+        self.assertEqual(self.calls[-1][1], "update")
+        self.assertIn("not enough room", self.calls[-1][2])
 
     def test_a_failure_never_stops_an_update_elsewhere(self):
         E.make_newest = self.boom
@@ -567,8 +659,13 @@ class Machine(unittest.TestCase):
         self.assertNotIn("hold", self.kinds())
 
     def test_start(self):
+        # An image staged: nothing ends a problem.
         self.assertEqual(E.cmd_start(), 0)
         self.assertEqual(self.kinds(), ["folder", "newest"])
+        self.calls.clear()
+        E.staged = lambda: None
+        self.assertEqual(E.cmd_start(), 0)
+        self.assertEqual(self.calls[-1], ("settled", "start"))
         self.calls.clear()
         E.next_entry = lambda: (V2, "one shot")
         self.assertEqual(E.cmd_start(), 0)
@@ -611,8 +708,12 @@ class Machine(unittest.TestCase):
                 E.finalize_pending = lambda: False
                 self.assertEqual(E.staged(), (V3, False))
                 E.finalize_pending = lambda: True
+                with open(E.STAGED, "w") as f:
+                    f.write(f'{{"depl_id":"{V3}","finalization_locked":false,"later":[1]}}')
                 E.hold_back(V3)
                 self.assertEqual(E.staged(), (V3, False))
+                with open(E.STAGED) as f:
+                    self.assertEqual(json.load(f)["later"], [1])
                 with open(E.STAGED, "w") as f:
                     f.write('{"depl_id":"x","finalization_locked":false}')
                 with self.assertRaises(E.Refused):
