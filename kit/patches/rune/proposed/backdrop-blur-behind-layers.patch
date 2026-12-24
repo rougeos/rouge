@@ -1,0 +1,1111 @@
+diff --git a/crates/rune-render-core/src/damaged/hazards/in_place.rs b/crates/rune-render-core/src/damaged/hazards/in_place.rs
+index 37ad932f7..668367958 100644
+--- a/crates/rune-render-core/src/damaged/hazards/in_place.rs
++++ b/crates/rune-render-core/src/damaged/hazards/in_place.rs
+@@ -148,15 +148,23 @@ impl Renderer {
+                 .layers
+                 .enclosing_layer_sig_for_instance(at)
+                 .ok_or("backdrop blur")?;
+-            let Some(plan) = rune_paint::backdrop_math::plan_region(inst, self.layers.viewport) else {
+-                continue;
+-            };
+             let clipped_rect = [
+                 inst.rect[0].max(inst.clip[0]),
+                 inst.rect[1].max(inst.clip[1]),
+                 (inst.rect[0] + inst.rect[2]).min(inst.clip[2]),
+                 (inst.rect[1] + inst.rect[3]).min(inst.clip[3]),
+             ];
++            let Some(plan) = rune_paint::backdrop_math::plan_region(inst, self.layers.viewport) else {
++                // Outside the window as it lies, but a layer may still turn it into view, where
++                // what is behind that layer is blurred.
++                let shown = target
++                    .and_then(|k| self.layers.transform_edges_to_screen(k, clipped_rect, true))
++                    .and_then(|r| padded_edges_to_i32(r, 1.0, size));
++                if shown.is_some_and(|r| r != [0; 4]) {
++                    return Err("backdrop blur");
++                }
++                continue;
++            };
+             let mut rect_bounds =
+                 padded_edges_to_i32(clipped_rect, 1.0, size).ok_or("backdrop blur")?;
+             let mut bounds = padded_edges_to_i32(plan.region, 1.0, size).ok_or("backdrop blur")?;
+@@ -177,6 +185,13 @@ impl Renderer {
+                 let screen_bounds =
+                     padded_edges_to_i32(screen_edges, 1.0, size).ok_or("backdrop blur")?;
+                 bounds = rect_union(bounds, screen_bounds);
++                // What is behind the layer is read as well (`backdrop_blur::through`), as far out
++                // on the screen as the blur itself reaches.
++                let reach = inst.rect[0]
++                    - rune_paint::backdrop_math::blur_source_reach(inst).ok_or("backdrop blur")?[0];
++                let [x0, y0, x1, y1] = screen_rect;
++                let behind = [x0 - reach, y0 - reach, x1 + reach, y1 + reach];
++                bounds = rect_union(bounds, padded_edges_to_i32(behind, 1.0, size).ok_or("backdrop blur")?);
+             }
+             let mut instance_words = [0u32; INSTANCE_WORDS];
+             instance_words.copy_from_slice(bytemuck::cast_slice(std::slice::from_ref(inst)));
+diff --git a/crates/rune-render-core/src/pipelines/cache/compact.rs b/crates/rune-render-core/src/pipelines/cache/compact.rs
+index 64c22cf07..29697b653 100644
+--- a/crates/rune-render-core/src/pipelines/cache/compact.rs
++++ b/crates/rune-render-core/src/pipelines/cache/compact.rs
+@@ -1,7 +1,7 @@
+ //! Compact glyph and filtered backdrop-blur entries for [`super::DevicePipelineCache`].
+ 
+ use super::{
+-    BackdropFilterBase, BackdropFilterPipelines, BoundedList, CompactGlyphBase,
++    BackdropCompositePipelines, BackdropFilterBase, BackdropFilterPipelines, BoundedList, CompactGlyphBase,
+     DevicePipelineCache, UberKey,
+ };
+ use crate::dxbc;
+@@ -22,6 +22,10 @@ pub(super) struct CompactStore {
+     pub(super) backdrop_filter_base: BoundedList<(UberKey, bool), BackdropFilterBase>,
+     pub(super) backdrop_filter_pipelines:
+         BoundedList<(UberKey, rune_gpu::TextureFormat, bool), BackdropFilterPipelines>,
++    /// What draws a backdrop blur behind the layer it is in (`backdrop_blur::through`).
++    pub(super) backdrop_through_base: BoundedList<(UberKey, bool), BackdropFilterBase>,
++    pub(super) backdrop_through_pipelines:
++        BoundedList<(UberKey, rune_gpu::TextureFormat, bool), BackdropCompositePipelines>,
+     #[cfg(target_os = "windows")]
+     pub(super) warp_layer_composites:
+         BoundedList<(rune_gpu::TextureFormat, rune_gpu::BlendState), rune_gpu::RenderPipeline>,
+@@ -51,7 +55,7 @@ impl CompactStore {
+             }
+             b.lcd_gray_shaders_precompiled = false;
+         }
+-        for (_, b) in &mut self.backdrop_filter_base.entries {
++        for (_, b) in self.backdrop_filter_base.entries.iter_mut().chain(&mut self.backdrop_through_base.entries) {
+             if let Some(sh) = b.shaders.take() {
+                 dropped.push(sh);
+             }
+@@ -68,7 +72,9 @@ impl CompactStore {
+             + self.compact_glyph_lcd_unfaded_pipelines.len()
+             + self.compact_glyph_lcd_gray_pipelines.len()
+             + self.backdrop_filter_base.len()
+-            + self.backdrop_filter_pipelines.len();
++            + self.backdrop_filter_pipelines.len()
++            + self.backdrop_through_base.len()
++            + self.backdrop_through_pipelines.len();
+         #[cfg(target_os = "windows")]
+         let count = count + self.warp_layer_composites.len();
+         count
+@@ -83,7 +89,9 @@ impl CompactStore {
+             .saturating_add(lb(self.compact_glyph_lcd_unfaded_pipelines.entries.capacity(), std::mem::size_of::<((UberKey, rune_gpu::TextureFormat), rune_gpu::RenderPipeline)>()))
+             .saturating_add(lb(self.compact_glyph_lcd_gray_pipelines.entries.capacity(), std::mem::size_of::<((UberKey, rune_gpu::TextureFormat), rune_gpu::RenderPipeline)>()))
+             .saturating_add(lb(self.backdrop_filter_base.entries.capacity(), std::mem::size_of::<((UberKey, bool), BackdropFilterBase)>()))
+-            .saturating_add(lb(self.backdrop_filter_pipelines.entries.capacity(), std::mem::size_of::<((UberKey, rune_gpu::TextureFormat, bool), BackdropFilterPipelines)>()));
++            .saturating_add(lb(self.backdrop_filter_pipelines.entries.capacity(), std::mem::size_of::<((UberKey, rune_gpu::TextureFormat, bool), BackdropFilterPipelines)>()))
++            .saturating_add(lb(self.backdrop_through_base.entries.capacity(), std::mem::size_of::<((UberKey, bool), BackdropFilterBase)>()))
++            .saturating_add(lb(self.backdrop_through_pipelines.entries.capacity(), std::mem::size_of::<((UberKey, rune_gpu::TextureFormat, bool), BackdropCompositePipelines)>()));
+         #[cfg(target_os = "windows")]
+         let bytes = bytes.saturating_add(lb(
+             self.warp_layer_composites.entries.capacity(),
+@@ -98,7 +106,8 @@ impl CompactStore {
+             + self.compact_glyph_lcd_pipelines.entries.len()
+             + self.compact_glyph_lcd_unfaded_pipelines.entries.len()
+             + self.compact_glyph_lcd_gray_pipelines.entries.len()
+-            + self.backdrop_filter_pipelines.entries.len() * 2;
++            + self.backdrop_filter_pipelines.entries.len() * 2
++            + self.backdrop_through_pipelines.entries.len() * 3;
+         #[cfg(target_os = "windows")]
+         let count = count + self.warp_layer_composites.entries.len();
+         count
+@@ -121,6 +130,7 @@ impl CompactStore {
+             .backdrop_filter_base
+             .entries
+             .iter()
++            .chain(&self.backdrop_through_base.entries)
+             .filter_map(|(_, b)| b.shaders.as_ref())
+             .map(count_fn)
+             .sum();
+@@ -128,7 +138,7 @@ impl CompactStore {
+     }
+ 
+     pub(super) fn layout_count(&self) -> usize {
+-        self.compact_glyph_base.entries.len() * 2 + self.backdrop_filter_base.entries.len() * 2
++        (self.compact_glyph_base.entries.len() + self.backdrop_filter_base.entries.len() + self.backdrop_through_base.entries.len()) * 2
+     }
+ }
+ 
+@@ -162,6 +172,8 @@ compact_accessors! {
+     compact_glyph_lcd_gray_pipelines: get_compact_glyph_lcd_gray_pipeline / put_compact_glyph_lcd_gray_pipeline (uber: UberKey, format: rune_gpu::TextureFormat) -> rune_gpu::RenderPipeline;
+     backdrop_filter_base: get_backdrop_filter_base / put_backdrop_filter_base (uber: UberKey, precompiled: bool) -> BackdropFilterBase;
+     backdrop_filter_pipelines: get_backdrop_filter_pipeline / put_backdrop_filter_pipeline (uber: UberKey, format: rune_gpu::TextureFormat, precompiled: bool) -> BackdropFilterPipelines;
++    backdrop_through_base: get_backdrop_through_base / put_backdrop_through_base (uber: UberKey, precompiled: bool) -> BackdropFilterBase;
++    backdrop_through_pipelines: get_backdrop_through_pipeline / put_backdrop_through_pipeline (uber: UberKey, format: rune_gpu::TextureFormat, precompiled: bool) -> BackdropCompositePipelines;
+ }
+ 
+ #[cfg(target_os = "windows")]
+diff --git a/crates/rune-render-fx/src/backdrop_blur.rs b/crates/rune-render-fx/src/backdrop_blur.rs
+index 91615ee0f..10a714c47 100644
+--- a/crates/rune-render-fx/src/backdrop_blur.rs
++++ b/crates/rune-render-fx/src/backdrop_blur.rs
+@@ -14,6 +14,7 @@ pub mod hooks;
+ pub mod pipelines;
+ pub mod plan;
+ pub(crate) mod prefix;
++pub mod through;
+ 
+ pub use hooks::register_backdrop_blur;
+ #[cfg(any(test, feature = "test-hooks"))]
+@@ -201,6 +202,10 @@ pub struct BackdropBlur {
+     pub prev_unsubmitted_flush: bool,
+     /// Lazily allocated colour-matrix composite pipelines and uniforms (none on plain blurs).
+     pub filter: Option<filter::BackdropFilterGpu>,
++    /// The blurs also drawn behind the layers they are in, whose records are the last ones.
++    pub throughs: Vec<through::Through>,
++    /// Lazily allocated pipelines and uniforms for `throughs` (none while no such layer moves).
++    pub through: Option<through::ThroughGpu>,
+     pub cpu_gauge: procwatch::Lease,
+     #[cfg(any(test, feature = "test-hooks"))]
+     pub encoded_passes: std::sync::atomic::AtomicU64,
+@@ -244,6 +249,7 @@ impl BackdropBlur {
+             first: Vec::new(), records: Vec::new(), batches: Vec::new(), batch_members: Vec::new(),
+             batch_regions: Vec::new(), inputs: Vec::new(), surface_positions: Vec::new(), levels: Vec::new(),
+             prepared_prefix_sig: None, prepared_image_gen: 0, prev_unsubmitted_flush: false, filter: None,
++            throughs: Vec::new(), through: None,
+             cpu_gauge: procwatch::Lease::empty(&BACKDROP_BLUR_CPU_GAUGE),
+             #[cfg(any(test, feature = "test-hooks"))]
+             encoded_passes: std::sync::atomic::AtomicU64::new(0),
+@@ -282,6 +288,8 @@ impl BackdropBlur {
+     pub fn drop_pyramid(&mut self) {
+         self.pyramid = None;
+         if let Some(f) = &mut self.filter { f.drop_result(); }
++        if let Some(t) = &mut self.through { t.drop_result(); }
++        self.throughs = Vec::new();
+         self.pyramid_retention = pass::BackdropRetention::Active;
+         self.records = Vec::new();
+         self.inputs = Vec::new();
+@@ -350,7 +358,9 @@ impl BackdropBlur {
+ 
+     /// Estimated retained Rust-heap capacity of CPU-side vectors on this `BackdropBlur`.
+     pub fn cpu_heap_bytes(&self) -> usize {
+-        let filter_bytes = self.filter.as_ref().map_or(0, filter::BackdropFilterGpu::cpu_heap_bytes);
++        let filter_bytes = self.filter.as_ref().map_or(0, filter::BackdropFilterGpu::cpu_heap_bytes)
++            + self.through.as_ref().map_or(0, through::ThroughGpu::cpu_heap_bytes)
++            + self.throughs.capacity() * std::mem::size_of::<through::Through>();
+         self.warmed.composites.capacity()
+             * std::mem::size_of::<(rune_gpu::TextureFormat, crate::pipelines::cache::BackdropCompositePipelines)>()
+             + self.first.capacity() * std::mem::size_of::<(rune_gpu::TextureFormat, rune_gpu::BindGroup)>()
+@@ -394,6 +404,8 @@ impl BackdropBlur {
+             (down.saturating_add(up), 2)
+         });
+         let (filter_bytes, filter_allocs) = self.filter.as_ref().map_or((0, 0), |f| (f.uniforms.size(), 1));
++        let (through_bytes, through_allocs) = self.through.as_ref().map_or((0, 0), |t| (t.uniforms.size(), 1));
++        let (filter_bytes, filter_allocs) = (filter_bytes + through_bytes, filter_allocs + through_allocs);
+         (pyr_bytes, pyr_allocs, super::residency::texture_logical_bytes(&self.white).saturating_add(bpp), self.uniforms.size().saturating_add(filter_bytes), filter_allocs)
+     }
+ 
+@@ -401,6 +413,7 @@ impl BackdropBlur {
+     pub fn drop_shader_module(&mut self) {
+         self.warmed.drop_shader_module();
+         if let Some(f) = &mut self.filter { f.drop_shader_module(); }
++        if let Some(t) = &mut self.through { t.drop_shader_module(); }
+     }
+ 
+     /// Points the first down pass at the pooled backdrop of `format` (new or resized).
+diff --git a/crates/rune-render-fx/src/backdrop_blur/draw.rs b/crates/rune-render-fx/src/backdrop_blur/draw.rs
+index 93a270411..a681887b4 100644
+--- a/crates/rune-render-fx/src/backdrop_blur/draw.rs
++++ b/crates/rune-render-fx/src/backdrop_blur/draw.rs
+@@ -108,17 +108,33 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
+             b.prepared_prefix_sig = None;
+             b.prev_unsubmitted_flush = unsubmitted_flush;
+         }
++        let mut surface_positions = self
++            .backdrop_blur
++            .blur_mut()
++            .map_or_else(Vec::new, |b| std::mem::take(&mut b.surface_positions));
++        surface_positions.clear();
++        #[cfg(feature = "media")]
++        if let Some(s) = &self.surfaces {
++            surface_positions.extend((0..s.len()).map(|i| s.before_instance(i)));
++        }
++        let mut throughs = self
++            .backdrop_blur
++            .blur_mut()
++            .map_or_else(Vec::new, |b| std::mem::take(&mut b.throughs));
++        through::find(self, (vw, vh), instances, &surface_positions, &mut throughs);
+         let any = vw > 0
+             && vh > 0
+-            && self.effects.iter().any(|(at, i)| {
++            && (!throughs.is_empty() || self.effects.iter().any(|(at, i)| {
+                 i.kind() == Some(Kind::BackdropBlur)
+                     && self.effect_target(*at).is_some_and(|(target, _)| {
+                         !(target.is_none() && self.root_blur_occluded(*at, cull_root_blurs))
+                     })
+                     && plan_region(i, (vw, vh)).is_some()
+-            });
++            }));
+         if !any {
+             if let Some(blur) = self.backdrop_blur.blur_mut() {
++                blur.surface_positions = surface_positions;
++                blur.throughs = throughs;
+                 if unsubmitted_flush || blur_pyramid_in_flight(blur) {
+                     blur.white_uploaded = false;
+                 }
+@@ -142,6 +158,13 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
+             if i.kind() != Some(Kind::BackdropBlur) { continue; }
+             let Some((target, _)) = self.effect_target(*at) else { continue };
+             if target.is_none() && self.root_blur_occluded(*at, cull_root_blurs) { continue; }
++            // Nothing drawn yet in the layer it is in: what is behind that layer is all it shows.
++            if let (Some(p), Some(fx)) = (target, self.layers.fx.layers_ref())
++                && !throughs.is_empty()
++                && !through::draws_between(instances, &surface_positions, fx.plan[p].begin, *at)
++            {
++                continue;
++            }
+             let Some(plan) = plan_region(i, (vw, vh)) else { continue };
+             let batchable = match target {
+                 None => true,
+@@ -152,15 +175,6 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
+             };
+             inputs.push(plan::PreparedInput { at: *at, target, batchable, plan });
+         }
+-        let mut surface_positions = self
+-            .backdrop_blur
+-            .blur_mut()
+-            .map_or_else(Vec::new, |b| std::mem::take(&mut b.surface_positions));
+-        surface_positions.clear();
+-        #[cfg(feature = "media")]
+-        if let Some(s) = &self.surfaces {
+-            surface_positions.extend((0..s.len()).map(|i| s.before_instance(i)));
+-        }
+         let staging = self.uploads.staging(device, queue);
+         let layer_fmt = self.layer_format();
+         let created_blur = self.backdrop_blur.is_none();
+@@ -209,18 +223,20 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
+         let any_layer_target = layers.fx.layers_ref().is_some_and(|fx| fx.targets.iter().any(Option::is_some));
+         if any_layer_target { blur.ensure_composite(device, layer_fmt); }
+         let slots = if rotate_in_flight {
+-            recreate_uniforms_cold(blur, device, inputs.len(), &self.backdrops)
++            recreate_uniforms_cold(blur, device, inputs.len() + throughs.len(), &self.backdrops)
+         } else {
+-            blur.ensure_capacity(device, inputs.len(), &self.backdrops)
++            blur.ensure_capacity(device, inputs.len() + throughs.len(), &self.backdrops)
+         };
+         inputs.truncate(slots);
+-        if inputs.is_empty() {
++        throughs.truncate(slots - inputs.len());
++        if inputs.is_empty() && throughs.is_empty() {
+             blur.inputs = inputs;
++            blur.throughs = throughs;
+             blur.surface_positions = surface_positions;
+             blur.sync_cpu_gauge();
+             return;
+         }
+-        let groups = plan::plan_batches(
++        let mut groups = plan::plan_batches(
+             &inputs,
+             instances,
+             &surface_positions,
+@@ -234,6 +250,17 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
+             need[0] = need[0].max(g.total_size[0]);
+             need[1] = need[1].max(g.total_size[1]);
+         }
++        let own = inputs.len();
++        if !throughs.is_empty() {
++            let before = groups.len();
++            through::plan_groups(&throughs, own, need, max_dim, max_area, &mut groups);
++            for g in &groups[before..] {
++                need = [need[0].max(g.total_size[0]), need[1].max(g.total_size[1])];
++            }
++            inputs.extend(throughs.iter().map(|t| plan::PreparedInput {
++                at: through::THROUGH_AT, target: t.target, batchable: true, plan: t.plan,
++            }));
++        }
+         let cap = plan::pyramid_cap(need, max_dim);
+         let _retention = blur.pyramid_retention.step(pass::BackdropRetentionEvent::Used);
+         if rotate_in_flight {
+@@ -244,6 +271,7 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
+         }
+         let Some(pyramid_size) = blur.pyramid.as_ref().map(|p| p.size) else {
+             blur.inputs = inputs;
++            blur.throughs = Vec::new();
+             blur.surface_positions = surface_positions;
+             blur.sync_cpu_gauge();
+             return;
+@@ -274,6 +302,7 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
+             .as_mut()
+             .map_or_else(Vec::new, |f| std::mem::take(&mut f.pending_records));
+         filtered.clear();
++        let mut uniforms: Vec<through::Uniform> = Vec::new();
+         for (batch_idx, group) in groups.iter().enumerate() {
+             let batched = group.members.len() > 1;
+             for (&input_idx, &tile) in group.members.iter().zip(&group.tiles) {
+@@ -298,6 +327,13 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
+                 };
+                 blur.records[input_idx] = rec;
+                 let place = write_record_uniforms(&mut blur.levels, &rec, inp.plan.share, pyramid_size, corner, held);
++                if input_idx >= own {
++                    // In the throughs' own order, as their groups are.
++                    let t = &throughs[input_idx - own];
++                    let filter = pending_filters.binary_search_by_key(&t.at, |f| f.instance).ok().map(|k| pending_filters[k].matrix);
++                    uniforms.push(through::Uniform::new(t, place, filter.filter(|m| m.is_finite() && !m.is_identity())));
++                    continue;
++                }
+                 if !pending_filters.is_empty()
+                     && instances.get(inp.at as usize).is_some_and(|inst| inst.params[2] == BACKDROP_FILTER_PARAM)
+                     && let Ok(fi) = pending_filters.binary_search_by_key(&inp.at, |f| f.instance)
+@@ -343,6 +379,20 @@ impl BackdropBlurDrawFxExt for crate::Renderer {
+         if let Some(filter_gpu) = &mut blur.filter {
+             filter_gpu.pending_records = filtered;
+         }
++        if !uniforms.is_empty() {
++            let gpu = blur.through.get_or_insert_with(|| through::ThroughGpu::new(device, bind_layout, blur.warmed.uber_key));
++            if throughs.iter().any(|t| t.target.is_none()) {
++                gpu.ensure_composite(device, main_format);
++                for (format, _) in extra { gpu.ensure_composite(device, *format); }
++            }
++            if throughs.iter().any(|t| t.target.is_some()) { gpu.ensure_composite(device, layer_fmt); }
++            if let Some(pyramid) = &blur.pyramid {
++                gpu.prepare(device, &staging, pyramid, &blur.warmed.sampler, &uniforms, rotate_in_flight);
++            }
++        } else if rotate_in_flight && let Some(gpu) = &mut blur.through {
++            gpu.rotate_pending = true;
++        }
++        blur.throughs = throughs;
+         blur.inputs = inputs;
+         blur.surface_positions = surface_positions;
+         staging.write_buffer(&blur.uniforms, 0, &blur.levels);
+diff --git a/crates/rune-render-fx/src/backdrop_blur/hooks.rs b/crates/rune-render-fx/src/backdrop_blur/hooks.rs
+index ca1d8f8da..6358e1bd9 100644
+--- a/crates/rune-render-fx/src/backdrop_blur/hooks.rs
++++ b/crates/rune-render-fx/src/backdrop_blur/hooks.rs
+@@ -27,6 +27,8 @@ pub(crate) struct BackdropBlurHooks {
+         Option<usize>,
+         u32,
+     ),
++    pub(crate) draw_through:
++        fn(&Renderer, &mut ActivePass<'_, '_>, rune_gpu::TextureFormat, usize, Option<usize>, &rune_gpu::BindGroup),
+     pub(crate) from_warmed: fn(&rune_gpu::Device, WarmedBackdropBlur) -> BackdropBlur,
+     pub(crate) bind_backdrop:
+         fn(&mut BackdropBlur, &rune_gpu::Device, rune_gpu::TextureFormat, &rune_gpu::TextureView),
+@@ -69,6 +71,7 @@ fn register_backdrop_blur_cold() {
+             has_active_backdrop_blur: Renderer::has_active_backdrop_blur_impl,
+             prepare_backdrop_blur: Renderer::prepare_backdrop_blur_impl,
+             draw_backdrop_blur: Renderer::draw_backdrop_blur_impl,
++            draw_through: super::through::draw_through,
+             from_warmed: BackdropBlur::from_warmed,
+             bind_backdrop: BackdropBlur::bind_backdrop,
+             unbind_backdrop: BackdropBlur::unbind_backdrop,
+@@ -115,6 +118,21 @@ pub(crate) fn from_warmed(
+     get().map(|h| Box::new((h.from_warmed)(device, warmed)) as Box<dyn crate::layers_core::BackdropBlurBackend>)
+ }
+ 
++/// Draws what is behind layer `layer`, blurred where the blurs inside it are, before it is laid down.
++#[inline]
++pub(crate) fn draw_through(
++    renderer: &Renderer,
++    pass: &mut ActivePass<'_, '_>,
++    format: rune_gpu::TextureFormat,
++    layer: usize,
++    target: Option<usize>,
++    picture: &rune_gpu::BindGroup,
++) {
++    if let Some(h) = get() {
++        (h.draw_through)(renderer, pass, format, layer, target, picture);
++    }
++}
++
+ #[inline]
+ pub(crate) fn bind_backdrop(
+     blur: &mut BackdropBlur,
+diff --git a/crates/rune-render-fx/src/backdrop_blur/pipelines.rs b/crates/rune-render-fx/src/backdrop_blur/pipelines.rs
+index cc41a2255..788b0cc1e 100644
+--- a/crates/rune-render-fx/src/backdrop_blur/pipelines.rs
++++ b/crates/rune-render-fx/src/backdrop_blur/pipelines.rs
+@@ -2,7 +2,7 @@
+ use super::*;
+ 
+ /// Scales destination RGBA by `1 - src.a` (`1 - cov` when sampling the 1x1 white mask).
+-const ERASE_BLEND: rune_gpu::BlendState = rune_gpu::BlendState {
++pub(super) const ERASE_BLEND: rune_gpu::BlendState = rune_gpu::BlendState {
+     color: rune_gpu::BlendComponent {
+         src_factor: rune_gpu::BlendFactor::Zero,
+         dst_factor: rune_gpu::BlendFactor::OneMinusSrcAlpha,
+diff --git a/crates/rune-render-fx/src/backdrop_blur/through.rs b/crates/rune-render-fx/src/backdrop_blur/through.rs
+new file mode 100644
+index 000000000..6416c9b77
+--- /dev/null
++++ b/crates/rune-render-fx/src/backdrop_blur/through.rs
+@@ -0,0 +1,606 @@
++//! What is behind a layer that fades or moves, blurred where a backdrop blur inside that layer is.
++//!
++//! A `Kind::BackdropBlur` inside a layer drawn into a target of its own (an ancestor below full
++//! opacity, a turn, a scale along one axis) reads what that layer has drawn so far, CSS's Backdrop
++//! Root. Behind the chrome of a window that opens or closes, that is nothing: its blur would be
++//! gone for exactly as long as the window moves.
++//!
++//! So, just before such a layer is laid down, the pass splits as it does for any blur, and what is
++//! behind the layer is blurred there first, in the blur's own shape and through the layer's own
++//! transform. The layer itself is drawn as it always was, and laid down on top. With `o` the
++//! layer's opacity, `t` its own coverage at a pixel and `a` the blur's, what is behind is replaced
++//! by its blur by `o (a - t) / (1 - o t)`: over it, the layer lets `1 - o t` through, so that the
++//! blur ends up with `o (a - t)` of the pixel and what is sharp with `1 - o a`. Those are the
++//! shares of a blur inside a window that fades as one.
++//!
++//! When the pass can't split (a caller's own pass, a target that can't be copied), nothing is drawn
++//! here and the blur reads its layer alone.
++
++use std::mem::size_of;
++
++use rune_paint::homography;
++
++use super::plan::{MAX_BATCH_MEMBERS, PackedTile, pack_batch, single_batch_item};
++use super::*;
++use crate::layers::plan::{Disposition, Layer};
++use crate::layers::{Layers, LayersFxSlotExt as _};
++
++/// `PreparedInput::at` and `Record::at` of what is drawn behind a layer: it has no place of its own
++/// in the instance stream, and sorts after everything that has one.
++pub const THROUGH_AT: u32 = u32::MAX;
++
++const IDENTITY: [f64; 9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
++
++/// One backdrop blur drawn behind one of the layers around it.
++#[derive(Clone, Copy, Debug)]
++pub struct Through {
++    /// The layer it is drawn behind, in `Layers::plan`.
++    pub layer: usize,
++    /// The pass the layer is laid down in: `None` for the frame's own.
++    pub target: Option<usize>,
++    /// The blur's own record.
++    pub at: u32,
++    /// The blur's shape in that pass, inside its clips: `[x0, y0, x1, y1]`.
++    pub bounds: [f32; 4],
++    pub plan: Plan,
++    /// The blur's place from the pass's, and the layer's from the pass's: row-major homographies.
++    to_blur: [f32; 9],
++    to_layer: [f32; 9],
++    /// The layer's target in the layer's own pixels: `[x, y, w, h]`.
++    held: [f32; 4],
++    /// The clips between the blur's own and the layer, in the blur's own pixels.
++    clip: [f32; 4],
++    /// The opacities between the blur and the layer.
++    inner: f32,
++    /// The layer's own.
++    opacity: f32,
++}
++
++/// Whether all `l` does to what is inside it is to fade it, move it and cut it to whole pixels, so
++/// that a blur inside it means what is behind it.
++fn only_fades_or_moves(l: &Layer) -> bool {
++    l.opacity > 0.0
++        && l.opacity <= 1.0
++        && l.blend == Blend::SourceOver
++        && l.blend_mode.is_normal()
++        && !l.isolated
++        && !l.mips
++        && l.blur == 0.0
++        && !l.blur_atlas
++        && l.shader.is_none()
++        && l.mask.is_none()
++        && l.motion_blur.is_none()
++        && l.scroll_fade_blur.is_none()
++        && l.drop_shadow.is_none()
++        && l.fade_stops.is_none()
++        && l.cache.is_none()
++        && l.hole == [0.0; 4]
++        && rune_paint::is_scissor_clip(l.clip, l.fade)
++}
++
++fn mul(a: [f64; 9], b: [f64; 9]) -> [f64; 9] {
++    std::array::from_fn(|i| {
++        let (r, c) = (i / 3 * 3, i % 3);
++        a[r] * b[c] + a[r + 1] * b[c + 3] + a[r + 2] * b[c + 6]
++    })
++}
++
++fn meet(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
++    [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])]
++}
++
++fn empty(r: [f32; 4]) -> bool {
++    !(r[2] > r[0] && r[3] > r[1])
++}
++
++/// Takes a clip around the blur into the next layers' share of it. A clip outside a transform has no
++/// upright place in the blur's own pixels, so nothing is drawn behind the layers further out.
++fn cut(clip: &mut [f32; 4], inner: &mut f32, by: [f32; 4], to_pass: [f64; 9]) {
++    if to_pass == IDENTITY {
++        *clip = meet(*clip, by);
++    } else {
++        *inner = 0.0;
++    }
++}
++
++/// Calls `each` for every layer around the blur `blur` at `at` that it is to be drawn behind, the
++/// innermost first. Nothing for a blur no layer isolates, which reads the frame itself.
++pub fn each_through(layers: &Layers, at: u32, blur: &Instance, viewport: (u32, u32), mut each: impl FnMut(Through)) {
++    let mut next = layers.plan.iter().rposition(|l| at > l.begin && at < l.end);
++    let r = blur.rect;
++    let own = meet([r[0], r[1], r[0] + r[2], r[1] + r[3]], blur.clip);
++    let (mut to_pass, mut clip, mut inner) = (IDENTITY, NO_CLIP, blur.fill[3]);
++    // What is found for a layer waits here for the pass that layer is laid down in.
++    let mut found: Option<Through> = None;
++    while let Some(index) = next {
++        let l = &layers.plan[index];
++        next = l.parent;
++        match layers.planner.dispositions.get(index) {
++            Some(Disposition::Inline) => {
++                // Around a layer this is the pass's scissor when the layer is laid down.
++                if l.clip != NO_CLIP {
++                    cut(&mut clip, &mut inner, l.clip, to_pass);
++                }
++            }
++            Some(Disposition::Render { rect, cache: None }) if layers.targets[index].is_some() => {
++                if let Some(mut t) = found.take() {
++                    t.target = Some(index);
++                    each(t);
++                }
++                if !(inner > 0.0) || !only_fades_or_moves(l) {
++                    return;
++                }
++                let turn = l.turn.map_or(IDENTITY, |t| t.to_homography().map(f64::from));
++                let whole = mul(turn, to_pass);
++                let edges = meet(own, clip);
++                let inverse = |m: [f64; 9]| homography::invert_homography_3x3(m.map(|v| v as f32)).map(|m| m.map(|v| v as f32));
++                let (Some(to_blur), Some(to_layer)) = (inverse(whole), inverse(turn)) else { return };
++                let bounds = if empty(edges) { None } else { homography::homography_bounds_f64(edges, whole) };
++                let bounds = bounds
++                    .map(|b| meet(meet(b, l.clip), [0.0, 0.0, viewport.0 as f32, viewport.1 as f32]))
++                    .filter(|b| !empty(*b));
++                if let Some(bounds) = bounds {
++                    let mut read = *blur;
++                    read.rect = [bounds[0], bounds[1], bounds[2] - bounds[0], bounds[3] - bounds[1]];
++                    found = plan_region(&read, viewport).map(|plan| Through {
++                        layer: index, target: None, at, bounds, plan, to_blur, to_layer, held: *rect, clip, inner,
++                        opacity: l.opacity,
++                    });
++                }
++                inner *= l.opacity;
++                to_pass = whole;
++                if l.clip != NO_CLIP {
++                    cut(&mut clip, &mut inner, l.clip, to_pass);
++                }
++            }
++            // Nothing is laid down here from its own target this frame, or it is kept from another.
++            _ => return,
++        }
++    }
++    if let Some(t) = found {
++        each(t);
++    }
++}
++
++/// Whether anything is drawn between the instances `from` and `to` but blurs, which draw nothing
++/// over nothing.
++pub fn draws_between(instances: &[Instance], surfaces: &[u32], from: u32, to: u32) -> bool {
++    surfaces.iter().any(|&before| before > from && before <= to)
++        || instances.get(from as usize + 1..to as usize).is_none_or(|between| {
++            between
++                .iter()
++                .any(|i| !matches!(i.kind(), Some(Kind::Layer | Kind::LayerEnd | Kind::BackdropBlur)))
++        })
++}
++
++/// Groups what is drawn behind each layer into batches, all of one layer's blurs in one split
++/// where they fit. `throughs` is sorted by layer, and its first is input `first`.
++pub fn plan_groups(throughs: &[Through], first: usize, mut need: [u32; 2], max_dim: u32, max_area: u64, out: &mut Vec<plan::BatchGroup>) {
++    let mut start = 0;
++    while start < throughs.len() {
++        let layer = throughs[start].layer;
++        let len = throughs[start..].iter().take(MAX_BATCH_MEMBERS).take_while(|t| t.layer == layer).count();
++        let plans: Vec<Plan> = throughs[start..start + len].iter().map(|t| t.plan).collect();
++        for p in &plans {
++            need = [need[0].max(p.size[0]), need[1].max(p.size[1])];
++        }
++        if let Some(packed) = pack_batch(&plans, need, max_dim, max_area) {
++            out.push(plan::BatchGroup {
++                members: (first + start..first + start + len).collect(),
++                tiles: packed.tiles,
++                total_size: packed.total_size,
++            });
++        } else {
++            out.extend(plans.iter().enumerate().map(|(k, p)| plan::BatchGroup {
++                members: single_batch_item(first + start + k),
++                tiles: single_batch_item(PackedTile { origin: p.origin, tile_origin: [0, 0], tile_size: p.size }),
++                total_size: p.size,
++            }));
++        }
++        start += len;
++    }
++}
++
++/// The shader's uniforms: see `WGSL`.
++#[repr(C)]
++#[derive(Clone, Copy)]
++pub struct Uniform {
++    place: [f32; 4],
++    to_blur: [[f32; 4]; 3],
++    to_layer: [[f32; 4]; 3],
++    held: [f32; 4],
++    clip: [f32; 4],
++    /// The opacities inside the layer, the layer's own, and 1 when the matrix below is applied.
++    share: [f32; 4],
++    rows: [[f32; 4]; 4],
++    bias: [f32; 4],
++}
++
++const _: () = assert!(size_of::<Uniform>() == 240 && size_of::<Uniform>() <= SLOT as usize);
++crate::pod::impl_pod_zeroable!(Uniform {
++    place: [f32; 4], to_blur: [[f32; 4]; 3], to_layer: [[f32; 4]; 3], held: [f32; 4], clip: [f32; 4],
++    share: [f32; 4], rows: [[f32; 4]; 4], bias: [f32; 4]
++});
++
++impl Uniform {
++    /// `place` is where the pyramid sits in the pass; `matrix` is the blur's own color filter.
++    pub fn new(t: &Through, place: [f32; 4], matrix: Option<rune_core::ColorMatrix>) -> Self {
++        let rows = |m: [f32; 9]| [[m[0], m[1], m[2], 0.0], [m[3], m[4], m[5], 0.0], [m[6], m[7], m[8], 0.0]];
++        let m = matrix.map_or([0.0; 20], |m| m.to_array());
++        Self {
++            place,
++            to_blur: rows(t.to_blur),
++            to_layer: rows(t.to_layer),
++            held: t.held,
++            clip: t.clip,
++            share: [t.inner, t.opacity, if matrix.is_some() { 1.0 } else { 0.0 }, 0.0],
++            rows: std::array::from_fn(|r| std::array::from_fn(|c| m[r * 5 + c])),
++            bias: std::array::from_fn(|r| m[r * 5 + 4]),
++        }
++    }
++}
++
++/// Appended to `clip.wgsl`. Group 0 is the layer's own composite: its picture, in the pass it is
++/// laid down in. The instance is the blur's record, so the shape is the one it has at rest.
++pub const WGSL: &str = r#"
++struct Globals {
++    viewport: vec2<f32>,
++    pad: vec2<f32>,
++    flags: vec4<f32>,
++};
++
++@group(0) @binding(0) var<uniform> g: Globals;
++@group(0) @binding(2) var layer: texture_2d<f32>;
++@group(0) @binding(3) var<uniform> projection: vec4<f32>;
++@group(1) @binding(0) var blurred: texture_2d<f32>;
++@group(1) @binding(1) var smp: sampler;
++
++struct Through {
++    place: vec4<f32>,
++    to_blur: array<vec4<f32>, 3>,
++    to_layer: array<vec4<f32>, 3>,
++    held: vec4<f32>,
++    clip: vec4<f32>,
++    share: vec4<f32>,
++    rows: array<vec4<f32>, 4>,
++    bias: vec4<f32>,
++};
++@group(1) @binding(2) var<uniform> u: Through;
++
++struct In {
++    @builtin(vertex_index) vi: u32,
++    @location(0) rect: vec4<f32>,
++    @location(1) radii: vec4<f32>,
++    @location(6) clip: vec4<f32>,
++    @location(7) fade: vec4<u32>,
++};
++
++struct Out {
++    @builtin(position) pos: vec4<f32>,
++    @location(0) @interpolate(flat) rect: vec4<f32>,
++    @location(1) @interpolate(flat) radii: vec4<f32>,
++    @location(2) @interpolate(flat) clip: vec4<f32>,
++    @location(3) @interpolate(flat) fade: vec4<u32>,
++};
++
++// The whole pass: the scissor is the shape's bounds.
++@vertex
++fn vs(i: In) -> Out {
++    var o: Out;
++    o.pos = vec4<f32>(f32(i.vi & 1u) * 2.0 - 1.0, 1.0 - f32(i.vi >> 1u) * 2.0, 0.0, 1.0);
++    o.rect = i.rect;
++    o.radii = i.radii;
++    o.clip = i.clip;
++    o.fade = i.fade;
++    return o;
++}
++
++fn layer_alpha(t: vec2<i32>) -> f32 {
++    if (any(t < vec2<i32>(0)) || any(t >= vec2<i32>(u.held.zw))) { return 0.0; }
++    return clamp(textureLoad(layer, t, 0).a, 0.0, 1.0);
++}
++
++// How much of what is behind the layer its blur replaces, at `screen`.
++fn share_at(screen: vec2<f32>, i: Out) -> f32 {
++    let s = vec3<f32>(screen, 1.0);
++    let b = vec3<f32>(dot(u.to_blur[0].xyz, s), dot(u.to_blur[1].xyz, s), dot(u.to_blur[2].xyz, s));
++    let p = b.xy / max(b.z, 1e-6);
++    let half = i.rect.zw * 0.5;
++    let d = sd_rounded(p - (i.rect.xy + half), half, i.radii);
++    // A pixel of the pass in the blur's own pixels: 1 where nothing turns or scales.
++    let px = max(length(vec2<f32>(dpdx(d), dpdy(d))), 1e-4);
++    let dp = max(fwidth(p), vec2<f32>(1e-4));
++    let edge = min((p - u.clip.xy) / dp, (u.clip.zw - p) / dp);
++    var a = clamp(0.5 - d / px, 0.0, 1.0) * clamp(min(edge.x, edge.y) + 0.5, 0.0, 1.0);
++    a = a * clip_alpha_stops(p, i.clip, i.fade, g.flags.zw) * u.share.x;
++
++    let l = vec3<f32>(dot(u.to_layer[0].xyz, s), dot(u.to_layer[1].xyz, s), dot(u.to_layer[2].xyz, s));
++    if (b.z <= 1e-6 || l.z <= 1e-6) { return 0.0; }
++    let q = l.xy / l.z - u.held.xy - vec2<f32>(0.5);
++    let base = floor(q);
++    let f = q - base;
++    let t0 = vec2<i32>(base);
++    let t = mix(
++        mix(layer_alpha(t0), layer_alpha(t0 + vec2<i32>(1, 0)), f.x),
++        mix(layer_alpha(t0 + vec2<i32>(0, 1)), layer_alpha(t0 + vec2<i32>(1, 1)), f.x),
++        f.y,
++    );
++    let o = u.share.y;
++    return clamp(o * max(a - t, 0.0) / max(1.0 - o * t, 1e-4), 0.0, 1.0);
++}
++
++fn encode(v: vec3<f32>) -> vec3<f32> {
++    let a = abs(v);
++    let e = select(1.055 * pow(max(a, vec3<f32>(1e-6)), vec3<f32>(1.0 / 2.4)) - 0.055, a * 12.92, a <= vec3<f32>(0.0031308));
++    return select(e, -e, v < vec3<f32>(0.0));
++}
++
++fn decode(v: vec3<f32>) -> vec3<f32> {
++    return select(pow((v + 0.055) / 1.055, vec3<f32>(2.4)), v / 12.92, v <= vec3<f32>(0.04045));
++}
++
++// The blur's color filter, on straight sRGB values as `rune_core::ColorMatrix::apply_premul`.
++fn filtered(c: vec4<f32>) -> vec4<f32> {
++    let srgb = g.flags.x > 0.5;
++    var v = vec4<f32>(0.0);
++    if (c.a > 1e-6) {
++        let rgb = c.rgb / c.a;
++        v = vec4<f32>(select(encode(rgb), rgb, srgb), clamp(c.a, 0.0, 1.0));
++    }
++    let m = vec4<f32>(dot(u.rows[0], v), dot(u.rows[1], v), dot(u.rows[2], v), dot(u.rows[3], v)) + u.bias;
++    let r = clamp(m, vec4<f32>(0.0), vec4<f32>(1.0));
++    return vec4<f32>(select(decode(r.rgb), r.rgb, srgb) * r.a, r.a);
++}
++
++@fragment
++fn fs(i: Out) -> @location(0) vec4<f32> {
++    let screen = i.pos.xy + projection.xy;
++    let share = share_at(screen, i);
++    var col = textureSampleLevel(blurred, smp, (screen - u.place.xy) / u.place.zw, 0.0);
++    if (u.share.z > 0.5) { col = filtered(col); }
++    return col * share;
++}
++
++@fragment
++fn fs_erase(i: Out) -> @location(0) vec4<f32> {
++    return vec4<f32>(share_at(i.pos.xy + projection.xy, i));
++}
++"#;
++
++type Pipelines = crate::pipelines::cache::BackdropCompositePipelines;
++type Base = crate::pipelines::cache::BackdropFilterBase;
++
++fn base(device: &rune_gpu::Device, uber: &rune_gpu::BindGroupLayout, uber_key: crate::pipelines::cache::UberKey) -> Base {
++    use crate::pipelines::cache;
++    let device_cache = cache::for_device(device);
++    let precompiled = cache::pass_precompiled();
++    if let Some(base) = device_cache.as_ref().and_then(|c| c.get_backdrop_through_base(uber_key, precompiled)) {
++        return base;
++    }
++    let mut entries = filter::filter_bind_entries();
++    entries[2].ty = rune_gpu::BindingType::Buffer {
++        ty: rune_gpu::BufferBindingType::Uniform,
++        has_dynamic_offset: true,
++        min_binding_size: rune_gpu::BufferSize::new(size_of::<Uniform>() as u64),
++    };
++    let bind_layout = device.create_bind_group_layout(&rune_gpu::BindGroupLayoutDescriptor {
++        label: Some("backdrop blur through a layer"),
++        entries: &entries,
++    });
++    let pipeline_layout = device.create_pipeline_layout(&rune_gpu::PipelineLayoutDescriptor {
++        label: Some("backdrop blur through a layer"),
++        bind_group_layouts: &[Some(uber), Some(&bind_layout)],
++        immediate_size: 0,
++    });
++    let base = Base { bind_layout, pipeline_layout, shaders: None, shaders_precompiled: false };
++    if let Some(c) = &device_cache {
++        c.put_backdrop_through_base(uber_key, precompiled, base.clone());
++    }
++    base
++}
++
++/// The pipelines for `format`, from the device's cache or compiled now. `base` keeps the shaders
++/// for the next format.
++fn pipelines(device: &rune_gpu::Device, uber_key: crate::pipelines::cache::UberKey, base: &mut Base, format: rune_gpu::TextureFormat) -> Pipelines {
++    use crate::pipelines::{cache, fullscreen::{FullscreenPipeline, fullscreen_pipeline}};
++    let device_cache = cache::for_device(device);
++    let precompiled = cache::pass_precompiled();
++    if let Some(p) = device_cache.as_ref().and_then(|c| c.get_backdrop_through_pipeline(uber_key, format, precompiled)) {
++        return p;
++    }
++    let shaders = base.shaders.get_or_insert_with(|| {
++        crate::dxbc::Shaders::from_effect_wgsl(device, Some("backdrop blur through a layer"), &[CLIP_WGSL, "\n", WGSL].concat())
++    });
++    let make = |label, entry, blend| {
++        fullscreen_pipeline(
++            device,
++            FullscreenPipeline::shaders(label, &base.pipeline_layout, shaders, format)
++                .fragment_entry(entry)
++                .uber(&[Some(metallib::uber_vertex_layout())], metallib::uber_primitive())
++                .blend(blend),
++        )
++    };
++    let made = Pipelines {
++        source_over: make("backdrop blur through a layer", "fs", crate::blend_state(Blend::SourceOver)),
++        erase: make("backdrop blur through a layer erase", "fs_erase", super::pipelines::ERASE_BLEND),
++        add: make("backdrop blur through a layer add", "fs", super::pipelines::ADD_BLEND),
++    };
++    if let Some(c) = &device_cache {
++        c.put_backdrop_through_pipeline(uber_key, format, precompiled, made.clone());
++    }
++    made
++}
++
++/// What drawing behind a layer needs of the GPU, made by the first frame that does.
++pub struct ThroughGpu {
++    uber_key: crate::pipelines::cache::UberKey,
++    base: Base,
++    pub composites: Vec<(rune_gpu::TextureFormat, Pipelines)>,
++    pub uniforms: rune_staging::OwnedBuffer,
++    capacity: usize,
++    pub result: Option<rune_gpu::BindGroup>,
++    /// The pyramid `result` reads.
++    generation: u64,
++    scratch: Vec<u8>,
++    /// Set by a frame that drew nothing here while an earlier one was in flight.
++    pub(super) rotate_pending: bool,
++}
++
++impl ThroughGpu {
++    fn buffer(device: &rune_gpu::Device, capacity: usize) -> rune_staging::OwnedBuffer {
++        device
++            .create_buffer(&rune_gpu::BufferDescriptor {
++                label: Some("backdrop blur through a layer"),
++                size: capacity as u64 * SLOT,
++                usage: rune_gpu::BufferUsages::UNIFORM | rune_gpu::BufferUsages::COPY_DST,
++                mapped_at_creation: false,
++            })
++            .into()
++    }
++
++    pub fn new(device: &rune_gpu::Device, uber: &rune_gpu::BindGroupLayout, uber_key: crate::pipelines::cache::UberKey) -> Self {
++        let capacity = MAX_BACKDROP_BLURS;
++        Self {
++            uber_key,
++            base: base(device, uber, uber_key),
++            composites: Vec::new(),
++            uniforms: Self::buffer(device, capacity),
++            capacity,
++            result: None,
++            generation: 0,
++            scratch: Vec::new(),
++            rotate_pending: false,
++        }
++    }
++
++    pub fn ensure_composite(&mut self, device: &rune_gpu::Device, format: rune_gpu::TextureFormat) {
++        if !self.composites.iter().any(|(f, _)| *f == format) {
++            let made = pipelines(device, self.uber_key, &mut self.base, format);
++            self.composites.push((format, made));
++        }
++    }
++
++    /// Writes this frame's uniforms and binds them with the pyramid. `in_flight` says that an
++    /// earlier frame's writes may not be submitted yet, so they get a buffer of their own.
++    pub fn prepare(&mut self, device: &rune_gpu::Device, staging: &rune_staging::Staging, pyramid: &Pyramid, sampler: &rune_gpu::Sampler, uniforms: &[Uniform], in_flight: bool) {
++        if in_flight || std::mem::take(&mut self.rotate_pending) || uniforms.len() > self.capacity {
++            self.capacity = self.capacity.max(uniforms.len().next_power_of_two());
++            self.uniforms = Self::buffer(device, self.capacity);
++            self.result = None;
++        }
++        self.scratch.clear();
++        self.scratch.resize(uniforms.len() * SLOT as usize, 0);
++        for (slot, u) in self.scratch.chunks_exact_mut(SLOT as usize).zip(uniforms) {
++            slot[..size_of::<Uniform>()].copy_from_slice(bytemuck::bytes_of(u));
++        }
++        staging.write_buffer(&self.uniforms, 0, &self.scratch);
++        if self.result.is_some() && self.generation == pyramid.generation {
++            return;
++        }
++        self.generation = pyramid.generation;
++        self.result = Some(device.create_bind_group(&rune_gpu::BindGroupDescriptor {
++            label: Some("backdrop blur through a layer"),
++            layout: &self.base.bind_layout,
++            entries: &[
++                rune_gpu::BindGroupEntry { binding: 0, resource: rune_gpu::BindingResource::TextureView(&pyramid.up[0]) },
++                rune_gpu::BindGroupEntry { binding: 1, resource: rune_gpu::BindingResource::Sampler(sampler) },
++                rune_gpu::BindGroupEntry {
++                    binding: 2,
++                    resource: rune_gpu::BindingResource::Buffer(rune_gpu::BufferBinding {
++                        buffer: &self.uniforms,
++                        offset: 0,
++                        size: rune_gpu::BufferSize::new(size_of::<Uniform>() as u64),
++                    }),
++                },
++            ],
++        }));
++    }
++
++    pub fn drop_result(&mut self) {
++        self.result = None;
++        self.scratch = Vec::new();
++    }
++
++    pub fn drop_shader_module(&mut self) {
++        self.base.shaders = None;
++    }
++
++    pub fn cpu_heap_bytes(&self) -> usize {
++        self.composites.capacity() * size_of::<(rune_gpu::TextureFormat, Pipelines)>() + self.scratch.capacity()
++    }
++}
++
++/// Draws, in the pass `layer` is about to be laid down in, the blur of what is behind it.
++/// `picture` is the layer's own composite bind group.
++pub(crate) fn draw_through(renderer: &crate::Renderer, pass: &mut ActivePass<'_, '_>, format: rune_gpu::TextureFormat, layer: usize, target: Option<usize>, picture: &rune_gpu::BindGroup) {
++    let Some(blur) = renderer.backdrop_blur.blur_ref() else { return };
++    let first = blur.throughs.partition_point(|t| t.layer < layer);
++    let count = blur.throughs[first..].iter().take_while(|t| t.layer == layer && t.target == target).count();
++    if count == 0 {
++        return;
++    }
++    let Some(gpu) = &blur.through else { return };
++    let Some((_, pipelines)) = gpu.composites.iter().find(|(f, _)| *f == format) else { return };
++    let Some(result) = &gpu.result else { return };
++    let (origin, size) = renderer.target_frame(target);
++    let pass_size = draw::active_pass_size(pass, size);
++    // The throughs' records are the last ones, in the same order.
++    let records = &blur.records[blur.records.len() - blur.throughs.len()..];
++    for index in first..first + count {
++        let (t, record) = (&blur.throughs[index], &records[index]);
++        let b = t.bounds;
++        let rect = [b[0], b[1], b[2] - b[0], b[3] - b[1]];
++        let Some(([x, y, w, h], scope)) = draw::clamp_blur_scissor(rect, NO_CLIP, origin, pass_size, pass.scissor(), pass.bound()) else {
++            continue;
++        };
++        if pass.blur_batch() != Some(record.batch) {
++            let range = record.batch_pos as usize..blur.batches[record.batch as usize].end as usize;
++            let (members, regions) = (&blur.batch_members[range.clone()], &blur.batch_regions[range]);
++            if let ActivePass::Owned(owned) = &mut *pass {
++                owned.scissor = scope;
++            }
++            let ctx = renderer.live_descriptor_ctx();
++            let mut encoded = false;
++            let split = pass.split_raw(renderer, format, origin, size, target.is_some(), Some(regions), |encoder, behind| {
++                encoded = blur.encode_batch(encoder, &renderer.layers.encode_tracker, behind.format, target.is_some(), members, None, None, ctx);
++            });
++            if split.is_none() || !encoded {
++                return;
++            }
++            pass.set_blur_batch(Some(record.batch));
++        }
++        let offset = [(index as u64 * SLOT) as u32];
++        pass.set_scissor_rect(x, y, w, h);
++        pass.set_bind_group(0, picture, &[]);
++        pass.set_vertex_buffer(0, renderer.instances.slice(..));
++        pass.set_bind_group(1, result, &offset);
++        if target.is_none() && pass.is_opaque() {
++            pass.set_pipeline(&pipelines.source_over);
++            pass.draw(0..4, t.at..t.at + 1);
++        } else {
++            for pipeline in [&pipelines.erase, &pipelines.add] {
++                pass.set_pipeline(pipeline);
++                pass.draw(0..4, t.at..t.at + 1);
++            }
++        }
++        pass.set_scissor(scope, pass_size);
++    }
++}
++
++/// The blurs of this frame that are to be drawn behind a layer, sorted by layer.
++pub(crate) fn find(renderer: &crate::Renderer, viewport: (u32, u32), instances: &[Instance], surfaces: &[u32], out: &mut Vec<Through>) {
++    out.clear();
++    let Some(layers) = renderer.layers.fx.layers_ref() else { return };
++    for (at, blur) in &renderer.effects {
++        if blur.kind() == Some(Kind::BackdropBlur) {
++            each_through(layers, *at, blur, viewport, |t| {
++                // Inside another layer, only when that one has drawn something behind this one.
++                let behind = |p: usize| draws_between(instances, surfaces, layers.plan[p].begin, layers.plan[t.layer].begin);
++                if t.target.is_none_or(behind) {
++                    out.push(t);
++                }
++            });
++        }
++    }
++    rune_core::sort::small_sort_unstable_by(out, |a, b| (a.layer, a.at) < (b.layer, b.at));
++}
+diff --git a/crates/rune-render-fx/src/layers/encode.rs b/crates/rune-render-fx/src/layers/encode.rs
+index 71296498f..5558bfe9c 100644
+--- a/crates/rune-render-fx/src/layers/encode.rs
++++ b/crates/rune-render-fx/src/layers/encode.rs
+@@ -439,6 +439,9 @@ impl LayersEncodeFxExt for crate::Renderer {
+             self.draw_plain(pass, format, cursor..l.begin, target, true, hook);
+             let disposition = fx.planner.dispositions.get(index).copied().unwrap_or(Disposition::Skip);
+             if let (Disposition::Render { .. } | Disposition::Cached { .. }, Some(t)) = (disposition, &fx.targets[index]) {
++                if self.backdrop_blur.blur_ref().is_some_and(|b| !b.throughs.is_empty()) {
++                    backdrop_blur::hooks::draw_through(self, pass, format, index, target, &t.composite);
++                }
+                 let blend_mode = if !l.blend_mode.is_normal() {
+                     l.blend_mode
+                 } else {
+diff --git a/crates/rune-render-fx/src/layers/rest.rs b/crates/rune-render-fx/src/layers/rest.rs
+index 8dc6100b0..43f5ccf51 100644
+--- a/crates/rune-render-fx/src/layers/rest.rs
++++ b/crates/rune-render-fx/src/layers/rest.rs
+@@ -268,8 +268,20 @@ impl LayersRestFxExt for crate::Renderer {
+     /// 2560x1440 window keeps kilobytes where two copies of the window were 43 MB.)
+     fn backdrop_frame(&self, (vw, vh): (u32, u32), cull_root_blurs: bool) -> ([u32; 2], [u32; 2]) {
+         let mut reads: Option<[u32; 4]> = None;
++        let pixels = |r: [f32; 4]| {
++            [
++                r[0].floor().max(0.0) as u32,
++                r[1].floor().max(0.0) as u32,
++                (r[2].ceil().max(0.0) as u32).min(vw),
++                (r[3].ceil().max(0.0) as u32).min(vh),
++            ]
++        };
++        let union = |a: Option<[u32; 4]>, b: [u32; 4]| Some(a.map_or(b, |a| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]));
+         for (at, i) in &self.effects {
+             let is_blur = i.kind() == Some(Kind::BackdropBlur);
++            if is_blur && let Some(fx) = self.layers.fx.layers_ref() {
++                backdrop_blur::through::each_through(fx, *at, i, (vw, vh), |t| reads = union(reads, pixels(t.plan.region)));
++            }
+             if !is_blur && i.params[0] == 0.0 {
+                 continue;
+             }
+@@ -277,20 +289,11 @@ impl LayersRestFxExt for crate::Renderer {
+             if is_blur && target.is_none() && self.root_blur_occluded(*at, cull_root_blurs) { continue; }
+             let rect = if is_blur {
+                 let Some(plan) = backdrop_blur::plan_region(i, (vw, vh)) else { continue };
+-                let r = plan.region;
+-                [
+-                    r[0].floor().max(0.0) as u32,
+-                    r[1].floor().max(0.0) as u32,
+-                    (r[2].ceil().max(0.0) as u32).min(vw),
+-                    (r[3].ceil().max(0.0) as u32).min(vh),
+-                ]
++                pixels(plan.region)
+             } else {
+                 return ([0, 0], [vw.max(1), vh.max(1)]);
+             };
+-            reads = Some(match reads {
+-                Some(b) => [b[0].min(rect[0]), b[1].min(rect[1]), b[2].max(rect[2]), b[3].max(rect[3])],
+-                None => rect,
+-            });
++            reads = union(reads, rect);
+         }
+         let b = reads.unwrap_or([0, 0, 1, 1]);
+         let need = [b[2].saturating_sub(b[0]), b[3].saturating_sub(b[1])]
+@@ -334,6 +337,12 @@ impl LayersRestFxExt for crate::Renderer {
+             if !is_blur && i.params[0] == 0.0 {
+                 continue;
+             }
++            if is_blur && bb_hooked && let Some(fx) = self.layers.fx.layers_ref() {
++                backdrop_blur::through::each_through(fx, at, i, viewport, |t| match t.target {
++                    Some(_) => layer_used = true,
++                    None => main_used = true,
++                });
++            }
+             if is_blur && (!bb_hooked || backdrop_blur::plan_region(i, viewport).is_none()) {
+                 continue;
+             }
