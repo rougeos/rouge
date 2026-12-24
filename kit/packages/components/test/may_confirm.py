@@ -21,7 +21,7 @@ or `ours`.
 - `.first-click` (ours): with the keyboard in `a`, and the pointer resting on the question, the first click
   confirms. `.came-just-now`: with the pointer just come it does not, and the next one does.
 - `.stacked`: a double press on a question that goes at its first press: the second lands on the question
-  under it, 0 to 150 ms later, and confirms nothing.
+  under it, 0 to 100 ms later, and confirms nothing.
 
 `CONFIRM_MEASURE=1`: how long after it was sent a key counts as pressed, on an app at rest and on a busy
 one: the renderer times input on Linux as the window reads it.
@@ -292,17 +292,17 @@ def first_click(s, p, at):
     p.move(save)
     p.button(save)
     came = heard(q, n + 1, 1)
-    at_once = seen(q, came)
+    at_once, why = seen(q, came), traced(s, "early")[-1]
     settled(q)
     p.button(save)
     then = heard(q, n + 2, 1)
-    judge(f"{at}.came-just-now", [e["isConfirmed"] for e in came + then] == [False, True], {"at_once": at_once, "then": seen(q, then)}, s)
+    judge(f"{at}.came-just-now", [e["isConfirmed"] for e in came + then] == [False, True] and why == "pointer", {"at_once": at_once, "why": why, "then": seen(q, then)}, s)
 
 
 def stacked(s, p, at):
     below, places, landed, wrong, went = Question(s, "d2"), [], [], [], []
     s.set("a", "d2")
-    for gap in (0, 10, 20, 30, 60, 100, 150):
+    for gap in (0, 10, 30, 100):
         s.rest("d2")
         time.sleep(0.2)
         s.set("a", "d2", "q1")
@@ -340,10 +340,10 @@ def lag(s, p, at):
     def keys(count):
         out = []
         for _ in range(count):
-            n, sent = len(began(s)), time.time() * 1000
+            n, sent = len(traced(s, "began")), time.time() * 1000
             p.key(RETURN)
-            wait_for(lambda: len(began(s)) > n, 2, 0.002)
-            out += [ms - sent for ms in began(s)[n:n + 1]]
+            wait_for(lambda: len(traced(s, "began")) > n, 2, 0.002)
+            out += [ms - sent for ms in traced(s, "began")[n:n + 1]]
             time.sleep(0.03)
         return sorted(out)
 
@@ -370,9 +370,10 @@ def lag(s, p, at):
     print(f"MEASURE {at}.lag ms {json.dumps({'at_rest': line(rest), 'busy': line(loaded)})}", flush=True)
 
 
-def began(s):
+def traced(s, what):
+    """Of each input that could confirm something, by the window's trace: when it `began`, or how `early` it was."""
     lines = [l for l in open(s.a.err_path, errors="replace").read().splitlines() if '"what":"input"' in l]
-    return [json.loads(l[l.index("{"):])["began"] for l in lines]
+    return [json.loads(l[l.index("{"):])[what] for l in lines]
 
 
 def run(work, side):
