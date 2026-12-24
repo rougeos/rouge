@@ -1,0 +1,264 @@
+// The review of the base controls' spaces (T454): one entry a family, today at the left and by the
+// recipes (kit/docs/spacing.md) at the right, with a switch that draws the spaces in color. What
+// already follows the recipes is drawn once, under them. Each page has a hidden entry with the
+// switch on, for the pictures.
+import { entry } from "@rouge-kit/canvas";
+import { t } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
+import { Button, ButtonGroup, Checkbox, Column, IconButton, RadioGroup, Row, Select, Slider, Switch, ToolbarGroup } from "@rouge-kit/components";
+import { chevronLeft, chevronRight } from "@rouge-kit/icons";
+import { CopyBar } from "./copyBar.tsx";
+import { CopyCodeView } from "./copyCodeView.tsx";
+import { CopyDialog } from "./copyDialog.tsx";
+import { CopyField } from "./copyField.tsx";
+import { CopyList } from "./copyList.tsx";
+import { CopyMenu } from "./copyMenu.tsx";
+import { CopyPopover } from "./copyPopover.tsx";
+import { CopyQuickLook } from "./copyQuickLook.tsx";
+import { CopySegments } from "./copySegments.tsx";
+import { CopySidebar } from "./copySidebar.tsx";
+import { CopyTable } from "./copyTable.tsx";
+import { CopyTextArea } from "./copyTextArea.tsx";
+import { CopyToolbar } from "./copyToolbar.tsx";
+import { CopyTooltip } from "./copyTooltip.tsx";
+import { Marked } from "./marked.tsx";
+import { MarkedButton } from "./markedButton.tsx";
+import { ReviewPage } from "./reviewPage.tsx";
+import { ReviewPair } from "./reviewPair.tsx";
+import { ReviewSame } from "./reviewSame.tsx";
+import { SpaceMark } from "./spaceMark.tsx";
+
+//
+// Constants.
+//
+
+const PAGE = { group: "Foundations/Spacing", background: "sunken" as const, padding: 24 };
+const LAB = { ...PAGE, group: "Lab/Spacing", hidden: true };
+
+const VIEWS = [
+  { key: "list", label: t`List` },
+  { key: "grid", label: t`Grid` },
+  { key: "columns", label: t`Columns` },
+];
+
+const FORMATS = [{ value: "pdf", label: t`PDF` }];
+
+const SORTS = [
+  { value: "name", label: t`Name` },
+  { value: "date", label: t`Date` },
+];
+
+//
+// Style.
+//
+
+const Form = tiwi(Row)`
+  items-start
+  gap-10
+`;
+
+const Fields = tiwi(Column)`
+  gap-3
+  w-[240px]
+`;
+
+const Rows = tiwi(Column)`
+  gap-6
+  w-[280px]
+`;
+
+const TableBox = tiwi(Column)`
+  w-[560px]
+  pb-3
+`;
+
+const SliderBox = tiwi(Column)`
+  w-[160px]
+`;
+
+//
+// Pages.
+//
+
+const buttons = (isShown: boolean) => (
+  <ReviewPage isInitiallyShown={isShown}>
+    <ReviewPair
+      title={t`Text field, text area`}
+      today={t`"Quarterly Report" starts 1 pt after "PDF" under it. The area starts 3 pt lower than the field.`}
+      proposed={t`One line down the left, one line across. The area is 6 pt shorter (62 to 56).`}
+    >
+      <Form>
+        <Fields>
+          <CopyField text={t`Quarterly Report`} size="regular" />
+          <Select label={t`Format`} options={FORMATS} defaultValue="pdf" />
+        </Fields>
+        <Fields><CopyTextArea /></Fields>
+      </Form>
+    </ReviewPair>
+    <ReviewSame title={t`Already right`} note={t`Buttons, icon buttons, joined buttons, a select, groups of buttons: nothing changes.`}>
+      <MarkedButton size="small" />
+      <MarkedButton size="regular" />
+      <MarkedButton size="large" />
+      <ButtonGroup>
+        <Button>Cancel</Button>
+        <Marked>
+          <Button variant="primary">Save</Button>
+          <SpaceMark value={8} left={-8} top={0} width={8} height={24} number="below" />
+        </Marked>
+      </ButtonGroup>
+      <ToolbarGroup label={t`Navigation`}>
+        <IconButton icon={chevronLeft} label={t`Back`} />
+        <Marked>
+          <IconButton icon={chevronRight} label={t`Forward`} />
+          <SpaceMark value={4} left={-4} top={0} width={4} height={24} number="below" />
+        </Marked>
+      </ToolbarGroup>
+    </ReviewSame>
+  </ReviewPage>
+);
+
+const choices = (isShown: boolean) => (
+  <ReviewPage isInitiallyShown={isShown}>
+    <ReviewPair
+      title={t`Segmented control`}
+      today={t`Its first label is 10 pt in, a button's is 8.`}
+      proposed={t`8 pt in, as a button's. Each segment is 4 pt narrower: 12 pt over these three.`}
+    >
+      <Form>
+        <CopySegments segments={VIEWS} size="regular" />
+        <MarkedButton size="regular" />
+      </Form>
+    </ReviewPair>
+    <ReviewSame title={t`Already right`} note={t`Checkbox, radio buttons, switch, slider: nothing changes.`}>
+      <Marked>
+        <Checkbox isInitiallyChecked>Include comments</Checkbox>
+        <SpaceMark value={6} left={14} top={0} width={6} height={24} number="below" />
+      </Marked>
+      <Marked>
+        <RadioGroup label={t`Sort by`} options={SORTS} defaultValue="name" />
+        <SpaceMark value={6} left={14} top={0} width={6} height={48} number="below" />
+      </Marked>
+      <Marked>
+        <Switch isInitiallyChecked>Wi-Fi</Switch>
+        <SpaceMark value={6} right={38} top={0} width={6} height={24} number="below" />
+      </Marked>
+      <SliderBox><Slider label={t`Volume`} max={100} defaultValue={40} /></SliderBox>
+    </ReviewSame>
+  </ReviewPage>
+);
+
+const lists = (isShown: boolean) => (
+  <ReviewPage isInitiallyShown={isShown}>
+    <ReviewPair
+      title={t`Sidebar, list, table: one row for all three`}
+      today={t`Icons at 16, 19 and 21 pt from the edge; names at 38, 38 and 44.`}
+      proposed={t`Icons at 16, names at 38, in all three. The list is 2 pt taller; its text does not move.`}
+    >
+      <Rows>
+        <CopySidebar />
+        <CopyList />
+        <CopyTable rows={3} isNameOnly />
+      </Rows>
+    </ReviewPair>
+    <ReviewPair
+      title={t`A question: the menu`}
+      today={t`9 pt from the icon to its label, as you settled it (T337). It stays, unless you say so.`}
+      proposed={t`6 pt, as in every other row. The menu could be 3 pt narrower.`}
+    >
+      <CopyMenu />
+    </ReviewPair>
+  </ReviewPage>
+);
+
+const tables = (isShown: boolean) => (
+  <ReviewPage isInitiallyShown={isShown}>
+    <ReviewPair
+      title={t`Table`}
+      today={t`"Name" starts at 18, its icons at 21, its names at 44. Two columns' texts are 16 pt apart.`}
+      proposed={t`Title and icons at 16, names at 38: 6 pt more for a name. Texts 12 pt apart.`}
+    >
+      <TableBox><CopyTable rows={5} isNameOnly={false} /></TableBox>
+    </ReviewPair>
+  </ReviewPage>
+);
+
+const panels = (isShown: boolean) => (
+  <ReviewPage isInitiallyShown={isShown}>
+    <ReviewPair
+      title={t`Dialog`}
+      today={t`14 pt at its top, 16 at its sides and bottom.`}
+      proposed={t`20 on every side, macOS's edge: 22 pt taller.`}
+      other={t`16 on every side: 10 pt taller.`}
+    >
+      <CopyDialog />
+    </ReviewPair>
+    <ReviewPair
+      title={t`Popover`}
+      today={t`4 pt from its button; a menu and a tooltip are 2.`}
+      proposed={t`2 pt, as they are.`}
+    >
+      <CopyPopover />
+    </ReviewPair>
+    <ReviewPair
+      title={t`Quick Look's header`}
+      today={t`10 pt around its buttons; a toolbar has 8.`}
+      proposed={t`8 pt, as a toolbar: 4 pt shorter.`}
+    >
+      <CopyQuickLook />
+    </ReviewPair>
+    <ReviewPair
+      title={t`Code view`}
+      today={t`Copy is 8 pt from the top and 6 from the end. The numbers are 20 pt from the code.`}
+      proposed={t`8 and 8; the code 8 pt nearer its numbers. The note is a box of text: 4 pt taller.`}
+    >
+      <CopyCodeView />
+    </ReviewPair>
+  </ReviewPage>
+);
+
+const toolbars = (isShown: boolean) => (
+  <ReviewPage isInitiallyShown={isShown}>
+    <ReviewPair
+      title={t`Toolbar`}
+      today={t`10 pt between its items, 8 around them.`}
+      proposed={t`8 and 8. With the narrower segments, 18 pt more room for the title.`}
+    >
+      <CopyToolbar />
+    </ReviewPair>
+    <ReviewPair
+      title={t`A bar with no window controls: full screen`}
+      today={t`12 pt before the first control, 8 after the last.`}
+      proposed={t`8 and 8.`}
+    >
+      <CopyBar />
+    </ReviewPair>
+  </ReviewPage>
+);
+
+const feedback = (isShown: boolean) => (
+  <ReviewPage isInitiallyShown={isShown}>
+    <ReviewSame title={t`Already right`} note={t`Tooltip and key caps: nothing changes. An empty state has its own round (T951) and takes the recipe.`}>
+      <CopyTooltip />
+    </ReviewSame>
+  </ReviewPage>
+);
+
+//
+// Entries.
+//
+
+export const Buttons = entry("Spacing review: buttons and fields", () => buttons(false), { ...PAGE, size: [1312, 300] });
+export const Choices = entry("Spacing review: choices", () => choices(false), { ...PAGE, size: [1312, 290] });
+export const Lists = entry("Spacing review: menus and lists", () => lists(false), { ...PAGE, size: [1312, 720] });
+export const Tables = entry("Spacing review: tables", () => tables(false), { ...PAGE, size: [1312, 310] });
+export const Panels = entry("Spacing review: panels and dialogs", () => panels(false), { ...PAGE, size: [1312, 1030] });
+export const Toolbars = entry("Spacing review: toolbars", () => toolbars(false), { ...PAGE, size: [1312, 370] });
+export const Feedback = entry("Spacing review: feedback", () => feedback(false), { ...PAGE, size: [1312, 190] });
+
+export const ButtonsShown = entry("Spaces shown: buttons and fields", () => buttons(true), { ...LAB, size: [1312, 300] });
+export const ChoicesShown = entry("Spaces shown: choices", () => choices(true), { ...LAB, size: [1312, 290] });
+export const ListsShown = entry("Spaces shown: menus and lists", () => lists(true), { ...LAB, size: [1312, 720] });
+export const TablesShown = entry("Spaces shown: tables", () => tables(true), { ...LAB, size: [1312, 310] });
+export const PanelsShown = entry("Spaces shown: panels and dialogs", () => panels(true), { ...LAB, size: [1312, 1030] });
+export const ToolbarsShown = entry("Spaces shown: toolbars", () => toolbars(true), { ...LAB, size: [1312, 370] });
+export const FeedbackShown = entry("Spaces shown: feedback", () => feedback(true), { ...LAB, size: [1312, 190] });

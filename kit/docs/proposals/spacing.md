@@ -1,9 +1,13 @@
 # One set of spacing values and rules (T454)
 
-A proposal, written 2026-12-22 for the owner to choose from, with scale D added on 2026-12-23 at
-the owner's ask (section 4a). Nothing in the library or the apps has
-changed: the proposed values are drawn only in the canvas entry "Spacing: one scale (compare)"
-(`kit/apps/prototypes/spacing/`), on copies of five screens.
+**The scale is chosen: A** (2, 4, 6, 8, 10, 12, 16, 20, 24, 32). The owner, 2026-12-24: "Let's keep
+the macOS steps for now."
+
+What follows from it is in two newer documents: the recipes a designing agent applies,
+[spacing.md](../spacing.md), and the review of the base controls,
+[spacing-controls.md](spacing-controls.md). This one is the comparison the choice was made from,
+written 2026-12-22, with scale D added on 2026-12-23 at the owner's ask (section 4a). Where a value
+here and a recipe differ, the recipe is the newer one.
 
 The owner, 2026-12-22: "I think we should start work on standardizing the padding/margin options
 used throughout kit. Have the coordinator have a new task+agent for that. Things are all over the
@@ -333,6 +337,10 @@ numbers; the 8 and 20 are the older documented defaults.
 
 ## 10. The canvas entry
 
+The entry "Spacing: one scale (compare)" was removed once the scale was chosen; the history of the
+branch `kit/t454-spacing` keeps it. The entries of the review replace it
+([spacing-controls.md](spacing-controls.md)). It was made so:
+
 **"Spacing: one scale (compare)"**, in Foundations/Spacing, on branch `kit/t454-spacing`. A switch
 at its top: Today, A, B, C, and D twice, with a page's and a dialog's edge at 16 and at 24. It
 opens on D with 16. Five screens, each a copy in `kit/apps/prototypes/spacing/` that takes
@@ -365,6 +373,10 @@ title bar without a toolbar. Today's copies were compared by eye with the librar
 sidebar entries at scale 1 (the menu's icon and label land on the same points); not pixel by pixel.
 
 ## 11. For the owner
+
+Answered on 2026-12-24: scale A. The dialog's edge and the menu are asked again in
+[spacing-controls.md](spacing-controls.md), now that both can be seen side by side. The questions as
+they were asked:
 
 Asked first, on 2026-12-22. The owner answered "Not yet" and asked for D (section 4a).
 
