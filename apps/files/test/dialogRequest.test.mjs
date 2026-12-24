@@ -1707,7 +1707,7 @@ test("Save folder retires an outstanding check and blocks reentrant Save until c
   assert.equal(check.mock.callCount(), 1);
   assert.ok(request.get());
   finish.resolve();
-  assert.equal(await creating, true);
+  assert.deepEqual(await creating, { confirmed: undefined });
   assert.equal(await request.createFolder(shown, "Stale"), false);
   request.subscribe(request.cancel);
   assert.equal(await request.createFolder(request.get(), "Canceled"), false);

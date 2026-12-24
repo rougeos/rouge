@@ -426,10 +426,11 @@ export class FolderCache {
     }
   }
 
-  // Save creates immediately. A browser prompt must keep the parent that
-  // was shown when naming began, even if the listing has since refreshed.
-  async createFolder(path: string, name: string): Promise<void> {
-    await this.makeFolder(path, name);
+  // Save creates immediately. Only the exact listing checked against
+  // the new handle can supply a selection after creation.
+  async createFolder(path: string, name: string): Promise<FolderSnapshot | undefined> {
+    const result = await this.makeFolder(path, name);
+    return typeof result === "string" ? undefined : result;
   }
 
   async prepareCreateFolder(path: string, shown: FolderSnapshot, signal: AbortSignal) {
@@ -442,7 +443,10 @@ export class FolderCache {
       throw Object.assign(new Error(), { code: "ENOTSUP" });
     }
     const original = { identity: directory.identity, signal };
-    return (name: string) => this.makeFolder(path, name, original);
+    return async (name: string) => {
+      const result = await this.makeFolder(path, name, original);
+      return typeof result === "string" ? result : "confirmed" as const;
+    };
   }
 
   private async makeFolder(path: string, name: string, original?: { identity: Uint8Array; signal: AbortSignal }) {
@@ -467,54 +471,53 @@ export class FolderCache {
       if (original) {
         await this.checkEditParent(path, handle, original.identity);
         if (original.signal.aborted || this.closed) throw staleEntry();
-        const made = await createFolder(handle, name);
-        switch (made.kind) {
-          case "created": case "unproven": break;
-          case "exists": throw Object.assign(new Error(), { code: "EEXIST" });
-          case "invalidName": throw Object.assign(new TypeError(), { code: "EINVAL" });
-          case "unsupported": throw Object.assign(new Error(), { code: "ENOTSUP" });
-          case "noSpace": throw Object.assign(new Error(), { code: "ENOSPC" });
-          case "failed": throw Object.assign(new Error(), { code: made.code });
-        }
-        // Both outcomes may have left a folder. Never retry or remove it by name.
-        try {
-          await this.refreshEdit(path, undefined, path, name);
-          if (made.kind === "unproven") return "unverified" as const;
-          refreshed = folder.snapshot;
-          if (!refreshed || refreshed.error || folderIndex(refreshed).get(name)?.kind !== "directory") {
-            return "unverified" as const;
-          }
-          const { directory: child } = await this.identify(made.folder, []);
-          if (child.kind !== "identified" || !child.identity.length || !await this.currentStamp(path, handle)) {
-            return "unverified" as const;
-          }
-          // Keep the child open through the last comparison. A later action
-          // still has to check its own target, as a name can change again.
-          const status = await movedItem({ directory: handle, name }, child.identity, this.identify);
-          if (status !== "confirmed") return status;
-        } catch {
+      }
+      const made = await createFolder(handle, name);
+      switch (made.kind) {
+        case "created": case "unproven": break;
+        case "exists": throw Object.assign(new Error(), { code: "EEXIST" });
+        case "invalidName": throw Object.assign(new TypeError(), { code: "EINVAL" });
+        case "unsupported":
+          // Kit made nothing. Only immediate Save can create without proof,
+          // and that result must never be selected.
+          if (original) throw Object.assign(new Error(), { code: "ENOTSUP" });
+          if (!await this.currentStamp(path, handle) || this.closed || this.folders.get(path) !== folder
+            || folder.identity !== identity || folder.isStale) throw staleEntry();
+          await mkdir(`/proc/self/fd/${handle.fd}/${name}`);
+          break;
+        case "noSpace": throw Object.assign(new Error(), { code: "ENOSPC" });
+        case "failed": throw Object.assign(new Error(), { code: made.code });
+      }
+      // Creation is final. Never retry or remove it by name.
+      try {
+        await this.refreshEdit(path, undefined, path, name);
+        if (made.kind !== "created") return "unverified" as const;
+        refreshed = folder.snapshot;
+        if (!refreshed || refreshed.error || folderIndex(refreshed).get(name)?.kind !== "directory") {
           return "unverified" as const;
-        } finally {
-          if (made.kind === "created") await made.folder.close().catch(() => {});
         }
-      } else {
-        await mkdir(`/proc/self/fd/${handle.fd}/${name}`);
+        const { directory: child } = await this.identify(made.folder, []);
+        if (child.kind !== "identified" || !child.identity.length) return "unverified" as const;
+        // Keep the child open through the last comparison. A later action
+        // still has to check its own target, as a name can change again.
+        const status = await movedItem({ directory: handle, name }, child.identity, this.identify);
+        if (status !== "confirmed") return status;
+        if (!await this.currentStamp(path, handle)) return "unverified" as const;
+      } catch {
+        return "unverified" as const;
+      } finally {
+        if (made.kind === "created") await made.folder.close().catch(() => {});
       }
     } finally {
-      if (original) await handle.close().catch(() => {});
-      else await handle.close();
+      await handle.close().catch(() => {});
     }
-    if (original) {
-      // A late watch may be for our own write. Give it one read to confirm
-      // the same listing, after the last identity read and both closes.
-      if (folder.isStale && folder.pending) await folder.pending.promise;
-      if (this.folders.get(path) !== folder || folder.isStale || folder.snapshot !== refreshed) {
-        return "unverified" as const;
-      }
-    } else {
-      await this.refreshEdit(path, undefined, path, name);
+    // A late watch may be for our own write. Give it one read to confirm
+    // the same listing, after the last identity read and both closes.
+    if (folder.isStale && folder.pending) await folder.pending.promise;
+    if (this.folders.get(path) !== folder || folder.isStale || folder.snapshot !== refreshed) {
+      return "unverified" as const;
     }
-    return "confirmed" as const;
+    return refreshed;
   }
 
   private async checkEditParent(path: string, parent: FileHandle, identity: Uint8Array) {
