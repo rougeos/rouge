@@ -1576,7 +1576,7 @@ What a client can and cannot do today:
   - **Limits:** a name of 128 bytes, 16 sessions and 64 places for an app, 500 places for all. Where there is no
     room, the place of the closed window used longest ago goes: of the app that filled its share, or of all. The
     place of an open window never goes; with no closed one to make room, the new one is not kept. No app is told.
-  - **The file** is `windows.json` in the folder that `STATE_DIRECTORY` names: app ids, sessions' ids,
+  - **The file** is `windows.json` in the compositor's state folder ("Run"): app ids, sessions' ids,
     names and numbers, never a title or a path. It is written aside, synced and renamed by a thread of its own,
     at most every 2 s while something changes, and once more as the compositor ends, for 1 s at most. A write that
     failed is made again at the next change, or at the end. One that was read and not understood is put aside as
@@ -1919,9 +1919,11 @@ session: `rouge-compositor`. Options:
 
 Logs go to stderr (the journal under systemd). The filter is `ROUGE_COMPOSITOR_LOG`, by default
 `warn,rouge_compositor=info`. `STATE_DIRECTORY`, one folder by its whole path, is where the windows' places
-are kept. Whoever starts the compositor makes the folder (0700) and sets it: its unit by `StateDirectory=`, a
-program that starts it as its child by itself. `ROUGE_COMPOSITOR_RENDERER=gles|pixman` overrides the renderer's
-choice; it is for tests only (a drop-in's `Environment=`), and the session never sets it.
+are kept, if whoever starts the compositor sets it. Else, in a session (`NOTIFY_SOCKET`), they are in its own,
+`$XDG_STATE_HOME/rouge-compositor` or `~/.local/state/rouge-compositor`, made with the rights 0700. One that is
+there with other rights, of another owner, or as a link, is not used: a line in the log, and no places are kept.
+Nested and headless, nothing is kept without `STATE_DIRECTORY`. `ROUGE_COMPOSITOR_RENDERER=gles|pixman`
+overrides the renderer's choice; it is for tests only (a drop-in's `Environment=`), and the session never sets it.
 
 On the dev image, until the element exists (as root; `dev` is signed in):
 

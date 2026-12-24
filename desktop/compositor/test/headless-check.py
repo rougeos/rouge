@@ -410,7 +410,8 @@ def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=
     behind windows is one color (BG) that a step can compare with."""
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, **(extra_env or {}))
     env.pop("WAYLAND_DISPLAY", None)
-    env.pop("NOTIFY_SOCKET", None)
+    if "NOTIFY_SOCKET" not in (extra_env or {}):
+        env.pop("NOTIFY_SOCKET", None)
     log = open(os.path.join(rt, name + ".log"), "w")
     comp = subprocess.Popen(
         [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
@@ -3241,17 +3242,27 @@ def windows_return(renderer, target, work):
     listener.bind(os.path.join(rt, "bar.sock"))
     listener.listen(4)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    # What a session has: who is told that it is ready, and the manager's tool.
+    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    note.bind(os.path.join(rt, "notify"))
+    tools = os.path.join(rt, "bin")
+    os.mkdir(tools)
+    with open(os.path.join(tools, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(tools, "systemctl"), 0o755)
     now, probes, n = {}, [], [0]
 
     def says(ok, what):
         check(ok, f"{renderer}: {what} (T423)")
 
-    def begin(*args, folder=kept):
-        """A compositor, with what the last one left on the disk."""
+    def begin(*args, folder=kept, state=None):
+        """A compositor, with what the last one left on the disk. `state`: in a
+        session, with that for the person's state folder and none named."""
         n[0] += 1
         env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "100"}
+        where = {"NOTIFY_SOCKET": note.getsockname(), "XDG_STATE_HOME": state, "PATH": tools + ":" + os.environ.get("PATH", "")} if state else {"STATE_DIRECTORY": folder}
         now["name"] = f"wayland-return-{n[0]}"
-        now["comp"], now["ctl"], now["env"], now["log"] = start(renderer, target, rt, now["name"], dict(env, STATE_DIRECTORY=folder), ("--no-shell-folders", *args))
+        now["comp"], now["ctl"], now["env"], now["log"] = start(renderer, target, rt, now["name"], dict(env, **where), ("--no-shell-folders", *args))
 
     def end(kill=False):
         if kill:
@@ -3706,6 +3717,36 @@ def windows_return(renderer, target, work):
         says(r == "created" and os.path.islink(record) and open(other).read() == whole and os.listdir(kept) == ["windows.json"], f"one that cannot be read at all is left alone, and nothing is written in its place: {r}, {sorted(os.listdir(kept))}")
         os.remove(record)
         os.rename(other, record)
+        # In a session that names no folder: its own, in the person's state folder.
+        person = os.path.join(rt, "person", "state")
+        own, elsewhere = os.path.join(person, "rouge-compositor"), os.path.join(rt, "elsewhere")
+        begin(state=person)
+        p = app()
+        mine = p("s get one - 1").split()[-1]
+        p("s open a " + OPEN + "doc")
+        drag("a", 33, 21)
+        was = at("a")
+        end()
+        made = os.lstat(own).st_mode
+        begin(state=person)
+        p = app()
+        r = p(f"s get one {mine} 1"), p("s open a " + OPEN + "doc"), at("a")
+        end()
+        says(made == 0o40700 and os.listdir(own) == ["windows.json"] and r == ("restored", "300x200 max=false full=false window-restored", was),
+             f"with no folder named, a session makes its own, and the place is there the next time: {made:o}, {r}, was {was}")
+        os.rename(own, elsewhere)
+        os.symlink(elsewhere, own)
+        text = open(os.path.join(elsewhere, "windows.json")).read()
+        begin(state=person)
+        p = app()
+        r = p(f"s get one {mine} 1").split()[0], places()["on_disk"]
+        p("s open a " + OPEN + "doc")
+        drag("a", 12, 8)
+        time.sleep(0.05)
+        settled()
+        end()
+        says(r == ("created", False) and os.path.islink(own) and os.listdir(elsewhere) == ["windows.json"] and open(os.path.join(elsewhere, "windows.json")).read() == text,
+             f"a link in its place is not followed, and nothing is written through it: {r}, {os.listdir(elsewhere)}")
         # With no folder, and so nothing that looks at the windows now and then:
         # a place is the one of the very end, however a window goes.
         begin(folder="not/one:folder")
@@ -3764,6 +3805,7 @@ def windows_return(renderer, target, work):
             p.close()
         stop(now["comp"], now["log"])
         listener.close()
+        note.close()
 
 
 def session_ready(renderer, target, work):
@@ -3791,7 +3833,7 @@ def session_ready(renderer, target, work):
         note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         note.bind(ns)
         env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=ns, PATH=bindir + ":" + os.environ.get("PATH", ""),
-                   ROUGE_COMPOSITOR_TEST_INPUT="1")
+                   XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_TEST_INPUT="1")
         env.pop("WAYLAND_DISPLAY", None)
         args = ["--no-shell-folders"]
         reserving = False
