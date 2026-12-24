@@ -6,9 +6,14 @@ Hardware-agnostic Stage 1 signal-path speaker protection service for Rouge (`T60
 
 `rouge-audio-dsp` enforces speaker protection exclusively in the audio signal path (`kernel_guard.kind = "alsa_signal_path_lease"`). The legacy timer-only `alsa_volume_lock` path has been removed (`S2`).
 
-1. **Stage 1 fixed-ceiling limiter (`src/limiter.rs`, `S1`)**:
-   - One limit: a 2nd-order Butterworth DC-blocking high-pass filter (`20 Hz`) followed by fixed per-sample scaling and hard `[-max_sample, +max_sample]` clamping (`ceiling_cdb`, with truncation toward zero and explicit post-block ceiling verification).
-   - Digital silence tracking (`idle_release_ms = 500 ms`) and an unforgeable single-use `ProcessedBlock` token.
+1. **Stage 1 fixed-ceiling limiter & optional Phase 2 acoustic DSP shaping (`src/limiter.rs`, `S1`)**:
+   - **Sole safety backstop (Stage 1, unchanged)**: fixed per-sample ceiling scaling (`ceiling_cdb`), hard `[-max_sample, +max_sample]` clamping with truncation toward zero, and explicit post-block `CeilingViolation` verification before issuing the unforgeable single-use `ProcessedBlock` token. Digital silence tracking (`idle_release_ms = 500 ms`) resets filter and envelope memory on silence release.
+   - **Exact Stage 1 identity when `limiter.dsp` is omitted**: when a profile omits `limiter.dsp` (including `j313.json`, which stays at `-30.00 dB` with no `dsp` section), `process_block` executes only the 2nd-order Butterworth DC-blocking high-pass filter (`20 Hz`), fixed ceiling gain, hard clamp, and post-block verifier bit-for-bit.
+   - **Optional Phase 2 acoustic shaping (`limiter.dsp`)**: strictly validated at load (invalid fields, unknown JSON keys, > 8 EQ bands, out-of-range frequencies/Q/gains, unstable biquad poles, or envelope thresholds above `ceiling_db` fail closed and refuse the profile). When declared, runs zero-allocation fixed-size stages before the Stage 1 hard ceiling clamp:
+     - Optional 4th-order Linkwitz-Riley excursion high-pass (`excursion_hp_hz`, `20..=500 Hz`, two cascaded 2nd-order Butterworth high-pass sections, `24 dB/oct`; falls back to the single 2nd-order `dc_blocker_hz` filter when omitted).
+     - Up to `MAX_EQ_BANDS = 8` declarative per-channel `f64` Audio EQ Cookbook biquad bands (`peaking`, `low_shelf`, `high_shelf`, `high_pass`, `low_pass`), each pole-stability validated at load (`|pole| < 1 - 1e-9`).
+     - Optional stereo-linked soft peak + slow RMS envelope shaper (`peak_threshold_db`, `rms_target_db` in output dBFS `<= ceiling_db`; attenuation-only gain in `(0.0, 1.0]`).
+     - Only the Stage 1 hard ceiling clamp and post-block verifier carry the speaker safety claim; the Phase 2 filter and envelope stages provide acoustic shaping only. All filter and envelope states reset on silence release, explicit `reset()` (lease release, error teardown, capture re-prepare), and any non-finite intermediate sample.
 2. **Compiled-in per-model safety bounds (`src/profiles.rs`, `S3`, `R7`)**:
    - The binary itself holds `KnownModelBounds` (for `j313`: exact `compatible = "apple,j313"`, `max_ceiling_cdb = -3000` (`-30.00 dB`) for the first staged soak, exact PCM geometry `48000 Hz / 2 ch / 256 period / 2048 buffer`, exact `lease_ms = 100` / `refresh_interval_ms = 30`, exact 4-word TLV and `(min, max)` integer ranges for volume and amp-gain controls, and the full non-optional control list).
    - Profiles are discovered only under `/usr/share/rouge/variants/<variant>/audio-dsp/*.json` (or `--profiles-dir` in tests); there is no secondary override directory. Any unknown model ID, family compatible, omitted control, or ceiling above the compiled bound is refused at load.
@@ -29,6 +34,7 @@ Hardware-agnostic Stage 1 signal-path speaker protection service for Rouge (`T60
 ## Verification Gates (`G1`–`G3`)
 
 - **C ABI check**: `tests/abi_check.c` statically verifies every ALSA control and PCM UAPI struct size, field offset, and ioctl number against kernel headers.
+- **Offline Phase 2 DSP block benchmark**: `cargo test --release --test dsp_bench -- --ignored --nocapture` runs 10,000 consecutive 256-frame stereo 48 kHz blocks with all sections active (4th-order LR excursion HP + 8 EQ bands + peak/RMS envelope shaper + Stage 1 hard ceiling) and asserts `max_us < 5333 us` with zero ceiling violations.
 - **`G1` dual-`snd-aloop` end-to-end harness**: `tests/g1_dual_loopback.py` runs the real compiled binary against two kernel `snd-aloop` cards (`RougeSpkLoop` + mock `AppleJ313` with exact `tas2770`/`macaudio` TLV & ranges) using uniquely numbered full-scale stereo blocks and verifies time-to-sound `< 1 s`, 10-minute continuous playback with `0` underruns, every recorded sample `<= -30.00 dB`, 200 random `SIGSTOP` pauses of `26–120 ms` with zero pre-stall blocks played after resume, and clean `SIGSTOP` (100 ms & 5 s), `SIGKILL`, `SIGTERM`, route-change, and stopped-source behavior.
 - **`G2` / `G3`**: outside security readings on the slimmed Stage 1 code, then explicit owner approval before any bare-metal test.
 

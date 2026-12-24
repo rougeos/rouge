@@ -63,6 +63,7 @@ fn j313_test_profile() -> SignalPathProfile {
             ceiling_cdb: -3000,
             dc_blocker_hz: 20,
             idle_release_ms: 500,
+            dsp: None,
         },
     }
 }

@@ -12,7 +12,9 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use crate::json::{self, JsonValue};
-use crate::limiter::{LimiterConfig, LimiterError};
+use crate::limiter::{
+    DspConfig, EnvelopeConfig, EqBandConfig, EqBandKind, LimiterConfig, LimiterError, MAX_EQ_BANDS,
+};
 
 pub const MAX_PROFILE_BYTES: usize = 64 * 1024;
 pub const MAX_DT_BYTES: usize = 64 * 1024;
@@ -158,6 +160,16 @@ const SIGNAL_PATH_LIMITER_FIELDS: &[&str] = &[
     "ceiling_db",
     "dc_blocker_hz",
     "idle_release_ms",
+    "dsp",
+];
+const SIGNAL_PATH_DSP_FIELDS: &[&str] = &["excursion_hp_hz", "eq", "envelope"];
+const SIGNAL_PATH_EQ_BAND_FIELDS: &[&str] = &["kind", "freq_hz", "q", "gain_db"];
+const SIGNAL_PATH_ENVELOPE_FIELDS: &[&str] = &[
+    "peak_threshold_db",
+    "attack_ms",
+    "release_ms",
+    "rms_target_db",
+    "rms_window_ms",
 ];
 
 fn check_ctl_name(name: &str, field: &str) -> Result<(), String> {
@@ -360,7 +372,7 @@ impl SignalPathGuardConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SignalPathLimiterParams {
     pub sample_rate_hz: u32,
     pub channels: usize,
@@ -369,6 +381,7 @@ pub struct SignalPathLimiterParams {
     pub ceiling_cdb: i32,
     pub dc_blocker_hz: u32,
     pub idle_release_ms: u32,
+    pub dsp: Option<DspConfig>,
 }
 
 impl SignalPathLimiterParams {
@@ -380,6 +393,7 @@ impl SignalPathLimiterParams {
             ceiling_cdb: self.ceiling_cdb,
             dc_blocker_hz: self.dc_blocker_hz,
             idle_release_ms: self.idle_release_ms,
+            dsp: self.dsp.clone(),
         };
         cfg.validate()?;
         Ok(cfg)
@@ -423,7 +437,76 @@ impl SignalPathLimiterParams {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+fn parse_dsp_config(v: &JsonValue) -> Result<DspConfig, String> {
+    v.require_known_fields(SIGNAL_PATH_DSP_FIELDS, "limiter.dsp")?;
+    let excursion_hp_hz = v.get_opt_u32("excursion_hp_hz")?;
+
+    let eq = match v.get_opt("eq")? {
+        None => Vec::new(),
+        Some(arr_val) => {
+            let items = arr_val
+                .as_array()
+                .map_err(|e| format!("limiter.dsp.eq: {e}"))?;
+            if items.len() > MAX_EQ_BANDS {
+                return Err(format!(
+                    "limiter.dsp.eq: {} bands exceeds MAX_EQ_BANDS ({MAX_EQ_BANDS})",
+                    items.len()
+                ));
+            }
+            let mut bands = Vec::with_capacity(items.len());
+            for (idx, item) in items.iter().enumerate() {
+                let ctx = format!("limiter.dsp.eq[{idx}]");
+                item.require_known_fields(SIGNAL_PATH_EQ_BAND_FIELDS, &ctx)?;
+                let kind_str = item.get_str("kind").map_err(|e| format!("{ctx}: {e}"))?;
+                let kind = EqBandKind::from_json_name(kind_str)
+                    .ok_or_else(|| format!("{ctx}: unsupported eq kind '{kind_str}'"))?;
+                let freq_hz = item
+                    .get_decimal_f64("freq_hz")
+                    .map_err(|e| format!("{ctx}: {e}"))?;
+                let q = item
+                    .get_decimal_f64("q")
+                    .map_err(|e| format!("{ctx}: {e}"))?;
+                let gain_db = if kind.uses_gain() {
+                    item.get_decimal_f64("gain_db")
+                        .map_err(|e| format!("{ctx}: {e}"))?
+                } else {
+                    item.get_opt_decimal_f64("gain_db")
+                        .map_err(|e| format!("{ctx}: {e}"))?
+                        .unwrap_or(0.0)
+                };
+                bands.push(EqBandConfig {
+                    kind,
+                    freq_hz,
+                    q,
+                    gain_db,
+                });
+            }
+            bands
+        }
+    };
+
+    let envelope = match v.get_opt("envelope")? {
+        None => None,
+        Some(env_val) => {
+            env_val.require_known_fields(SIGNAL_PATH_ENVELOPE_FIELDS, "limiter.dsp.envelope")?;
+            Some(EnvelopeConfig {
+                peak_threshold_cdb: env_val.get_cdb_str_or_num("peak_threshold_db")?,
+                attack_ms: env_val.get_u32("attack_ms")?,
+                release_ms: env_val.get_u32("release_ms")?,
+                rms_target_cdb: env_val.get_cdb_str_or_num("rms_target_db")?,
+                rms_window_ms: env_val.get_u32("rms_window_ms")?,
+            })
+        }
+    };
+
+    Ok(DspConfig {
+        excursion_hp_hz,
+        eq,
+        envelope,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct SignalPathProfile {
     pub id: String,
     pub compatibles: Vec<String>,
@@ -457,6 +540,10 @@ impl SignalPathProfile {
         let sense_switches = parse_str_array(kg, "sense_switches")?;
         let lim = v.get("limiter")?;
         lim.require_known_fields(SIGNAL_PATH_LIMITER_FIELDS, "limiter")?;
+        let dsp = match lim.get_opt("dsp")? {
+            Some(dsp_val) => Some(parse_dsp_config(dsp_val)?),
+            None => None,
+        };
 
         let profile = Self {
             id: v.get_str("id")?.to_string(),
@@ -490,6 +577,7 @@ impl SignalPathProfile {
                 ceiling_cdb: lim.get_cdb_str_or_num("ceiling_db")?,
                 dc_blocker_hz: lim.get_u32("dc_blocker_hz")?,
                 idle_release_ms: lim.get_u32("idle_release_ms")?,
+                dsp,
             },
         };
         profile.validate()?;
@@ -794,6 +882,156 @@ pub fn match_profile<'a>(
                 "ambiguous profiles claiming this machine: {}",
                 names.join(", ")
             ))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn profile_json_with_dsp(dsp_field: &str) -> String {
+        format!(
+            r#"{{
+  "id": "j313",
+  "compatibles": ["apple,j313"],
+  "model_name": "MacBook Air (M1, 2020)",
+  "kernel_guard": {{
+    "kind": "alsa_signal_path_lease",
+    "hw_card_id": "AppleJ313",
+    "hw_playback_device": 1,
+    "loopback_card_id": "RougeSpkLoop",
+    "loopback_capture_device": 1,
+    "interface_control": "Speaker Protection Interface",
+    "interface_value": "Speaker Protection",
+    "lease_control": "Speaker Protection",
+    "sleeps_control": "Speaker Protection Sleeps",
+    "lease_ms": 100,
+    "refresh_interval_ms": 30,
+    "route_control": "Speaker Playback Mux",
+    "route_value": "Secondary",
+    "crossover_control": "Speaker Protection Crossover",
+    "speaker_switch": "Speaker Switch",
+    "volume_controls": [
+      "Left Speaker Playback Volume",
+      "Right Speaker Playback Volume"
+    ],
+    "amp_gain_controls": [
+      "Left Amp Gain Volume",
+      "Right Amp Gain Volume"
+    ],
+    "sense_switches": [
+      "Left ISENSE Switch",
+      "Left VSENSE Switch",
+      "Right ISENSE Switch",
+      "Right VSENSE Switch"
+    ]
+  }},
+  "limiter": {{
+    "sample_rate_hz": 48000,
+    "channels": 2,
+    "period_frames": 256,
+    "hw_buffer_frames": 2048,
+    "ceiling_db": "-30.00",
+    "dc_blocker_hz": 20,
+    "idle_release_ms": 500{dsp_field}
+  }}
+}}"#
+        )
+    }
+
+    #[test]
+    fn parses_profile_without_dsp_as_none() {
+        let p = SignalPathProfile::from_json_str(&profile_json_with_dsp("")).expect("parse");
+        assert!(p.limiter.dsp.is_none());
+        let lcfg = p.to_limiter_config().expect("limiter config");
+        assert!(lcfg.dsp.is_none());
+    }
+
+    #[test]
+    fn parses_valid_full_dsp_profile() {
+        let dsp = r#",
+    "dsp": {
+      "excursion_hp_hz": 120,
+      "eq": [
+        {"kind": "low_shelf", "freq_hz": 180.0, "q": 0.7071, "gain_db": -3.5},
+        {"kind": "peaking", "freq_hz": 420, "q": 1.4, "gain_db": -2.25},
+        {"kind": "peaking", "freq_hz": "1250.5", "q": "2.0", "gain_db": "3.0"},
+        {"kind": "high_shelf", "freq_hz": 6500.0, "q": 0.7071, "gain_db": 2.0},
+        {"kind": "high_pass", "freq_hz": 80.0, "q": 0.7071},
+        {"kind": "low_pass", "freq_hz": 18000.0, "q": 0.7071, "gain_db": 0}
+      ],
+      "envelope": {
+        "peak_threshold_db": "-31.00",
+        "attack_ms": 2,
+        "release_ms": 80,
+        "rms_target_db": "-34.50",
+        "rms_window_ms": 3000
+      }
+    }"#;
+        let p = SignalPathProfile::from_json_str(&profile_json_with_dsp(dsp)).expect("parse");
+        let parsed_dsp = p.limiter.dsp.as_ref().expect("dsp present");
+        assert_eq!(parsed_dsp.excursion_hp_hz, Some(120));
+        assert_eq!(parsed_dsp.eq.len(), 6);
+        assert_eq!(parsed_dsp.eq[0].kind, EqBandKind::LowShelf);
+        assert_eq!(parsed_dsp.eq[4].kind, EqBandKind::HighPass);
+        assert_eq!(parsed_dsp.eq[4].gain_db, 0.0);
+        let env = parsed_dsp.envelope.expect("envelope present");
+        assert_eq!(env.peak_threshold_cdb, -3100);
+        assert_eq!(env.attack_ms, 2);
+        assert_eq!(env.release_ms, 80);
+        assert_eq!(env.rms_target_cdb, -3450);
+        assert_eq!(env.rms_window_ms, 3000);
+        let _ = p.to_limiter_config().expect("valid limiter config");
+    }
+
+    #[test]
+    fn refuses_every_invalid_dsp_json_fail_closed() {
+        let nine_bands = vec![
+            r#"{"kind": "peaking", "freq_hz": 1000, "q": 1.0, "gain_db": 0}"#;
+            MAX_EQ_BANDS + 1
+        ]
+        .join(",");
+        let nine_bands_dsp = format!(r#", "dsp": {{"eq": [{nine_bands}]}}"#);
+
+        let bad_cases: &[(&str, &str)] = &[
+            ("dsp null", r#", "dsp": null"#),
+            ("unknown dsp key", r#", "dsp": {"bogus": 1}"#),
+            ("excursion_hp_hz too low", r#", "dsp": {"excursion_hp_hz": 19}"#),
+            ("excursion_hp_hz too high", r#", "dsp": {"excursion_hp_hz": 501}"#),
+            ("excursion_hp_hz float", r#", "dsp": {"excursion_hp_hz": 120.5}"#),
+            ("unknown eq kind", r#", "dsp": {"eq": [{"kind": "notch", "freq_hz": 1000, "q": 1.0, "gain_db": 0}]}"#),
+            ("unknown eq field", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1000, "q": 1.0, "gain_db": 0, "extra": 1}]}"#),
+            ("eq freq too low", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 9.5, "q": 1.0, "gain_db": 0}]}"#),
+            ("eq freq above 0.45*fs", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 21601, "q": 1.0, "gain_db": 0}]}"#),
+            ("eq freq scientific notation", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1e3, "q": 1.0, "gain_db": 0}]}"#),
+            ("eq freq NaN string", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": "NaN", "q": 1.0, "gain_db": 0}]}"#),
+            ("eq q too low", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1000, "q": 0.05, "gain_db": 0}]}"#),
+            ("eq q too high", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1000, "q": 20.5, "gain_db": 0}]}"#),
+            ("eq gain too low", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1000, "q": 1.0, "gain_db": -18.5}]}"#),
+            ("eq gain too high", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1000, "q": 1.0, "gain_db": 12.5}]}"#),
+            ("peaking missing gain_db", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1000, "q": 1.0}]}"#),
+            ("high_pass non-zero gain", r#", "dsp": {"eq": [{"kind": "high_pass", "freq_hz": 120, "q": 0.707, "gain_db": 2.0}]}"#),
+            ("low_pass non-zero gain", r#", "dsp": {"eq": [{"kind": "low_pass", "freq_hz": 10000, "q": 0.707, "gain_db": -1.0}]}"#),
+            ("envelope unknown field", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 2, "release_ms": 80, "rms_target_db": "-34.00", "rms_window_ms": 3000, "extra": 1}}"#),
+            ("peak_threshold above ceiling", r#", "dsp": {"envelope": {"peak_threshold_db": "-29.99", "attack_ms": 2, "release_ms": 80, "rms_target_db": "-34.00", "rms_window_ms": 3000}}"#),
+            ("rms_target above ceiling", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 2, "release_ms": 80, "rms_target_db": "-29.00", "rms_window_ms": 3000}}"#),
+            ("attack_ms 0", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 0, "release_ms": 80, "rms_target_db": "-34.00", "rms_window_ms": 3000}}"#),
+            ("attack_ms 51", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 51, "release_ms": 80, "rms_target_db": "-34.00", "rms_window_ms": 3000}}"#),
+            ("release_ms 9", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 2, "release_ms": 9, "rms_target_db": "-34.00", "rms_window_ms": 3000}}"#),
+            ("release_ms 1001", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 2, "release_ms": 1001, "rms_target_db": "-34.00", "rms_window_ms": 3000}}"#),
+            ("rms_window_ms 499", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 2, "release_ms": 80, "rms_target_db": "-34.00", "rms_window_ms": 499}}"#),
+            ("rms_window_ms 30001", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 2, "release_ms": 80, "rms_target_db": "-34.00", "rms_window_ms": 30001}}"#),
+            ("missing envelope field", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 2, "release_ms": 80, "rms_target_db": "-34.00"}}"#),
+            ("more than 8 eq bands", nine_bands_dsp.as_str()),
+        ];
+
+        for &(label, dsp_snippet) in bad_cases {
+            let json = profile_json_with_dsp(dsp_snippet);
+            assert!(
+                SignalPathProfile::from_json_str(&json).is_err(),
+                "must fail closed on {label}"
+            );
         }
     }
 }

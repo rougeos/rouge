@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MIT
-//! Minimal RFC 8259 JSON parser (zero deps, zero `f64`, depth limit, no duplicate keys).
+//! Minimal RFC 8259 JSON parser (zero deps, depth limit, no duplicate keys).
+//!
+//! dB ceiling/threshold fields use zero-float exact integer `cdB` parsing
+//! (`parse_cdb_decimal`); acoustic EQ filter parameters use strict finite
+//! decimal parsing (`parse_decimal_f64`) that rejects scientific notation,
+//! leading `+`, and non-finite tokens.
 
 use std::fmt;
 
 const MAX_DEPTH: usize = 32;
 const MAX_NUM_LEN: usize = 64;
 const MAX_ABS_DB: i64 = 1_000;
+const MAX_DECIMAL_FRAC_DIGITS: usize = 6;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JsonValue {
@@ -63,6 +69,45 @@ pub fn parse_cdb_decimal(raw: &str) -> Result<i32, String> {
     i32::try_from(signed).map_err(|_| format!("dB '{raw}' out of i32"))
 }
 
+/// Parse a strict finite decimal token (e.g. `"120"`, `"0.7071"`, `"-3.5"`) into `f64`.
+/// Rejects scientific notation, `+`, leading zeros, > 6 fractional digits, and non-finite values.
+pub fn parse_decimal_f64(raw: &str) -> Result<f64, String> {
+    if raw.is_empty()
+        || raw.len() > MAX_NUM_LEN
+        || raw.bytes().any(|b| matches!(b, b'e' | b'E' | b'+'))
+    {
+        return Err(format!("invalid decimal '{raw}'"));
+    }
+    let rest = raw.strip_prefix('-').unwrap_or(raw);
+    let (int_p, frac_p) = match rest.split_once('.') {
+        Some((i, f)) if !f.contains('.') && (1..=MAX_DECIMAL_FRAC_DIGITS).contains(&f.len()) => {
+            (i, f)
+        }
+        Some(_) => {
+            return Err(format!(
+                "decimal '{raw}': need 1-{MAX_DECIMAL_FRAC_DIGITS} fractional digits"
+            ))
+        }
+        None => (rest, ""),
+    };
+    if int_p.is_empty()
+        || (int_p.len() > 1 && int_p.starts_with('0'))
+        || !int_p
+            .bytes()
+            .chain(frac_p.bytes())
+            .all(|b| b.is_ascii_digit())
+    {
+        return Err(format!("bad decimal '{raw}'"));
+    }
+    let v: f64 = raw
+        .parse()
+        .map_err(|_| format!("unparseable decimal '{raw}'"))?;
+    if !v.is_finite() {
+        return Err(format!("non-finite decimal '{raw}'"));
+    }
+    Ok(if v == 0.0 { 0.0 } else { v })
+}
+
 impl JsonValue {
     pub fn as_object(&self) -> Result<&[(String, JsonValue)], String> {
         if let JsonValue::Object(e) = self { Ok(e) } else { Err("expected object".into()) }
@@ -88,6 +133,9 @@ impl JsonValue {
         self.as_object()?.iter().find(|(k, _)| k == key).map(|(_, v)| v)
             .ok_or_else(|| format!("missing '{key}'"))
     }
+    pub fn get_opt(&self, key: &str) -> Result<Option<&JsonValue>, String> {
+        Ok(self.as_object()?.iter().find(|(k, _)| k == key).map(|(_, v)| v))
+    }
     pub fn get_str(&self, key: &str) -> Result<&str, String> {
         self.get(key)?.as_str().map_err(|e| format!("'{key}': {e}"))
     }
@@ -100,6 +148,24 @@ impl JsonValue {
         };
         parse_cdb_decimal(raw).map_err(|e| format!("'{key}': {e}"))
     }
+    /// Parse a strict finite decimal number or string into `f64`.
+    pub fn get_decimal_f64(&self, key: &str) -> Result<f64, String> {
+        let raw = match self.get(key)? {
+            JsonValue::String(s) | JsonValue::Number(s) => s.as_str(),
+            _ => return Err(format!("'{key}': expected decimal string or number")),
+        };
+        parse_decimal_f64(raw).map_err(|e| format!("'{key}': {e}"))
+    }
+    /// Parse an optional strict finite decimal number or string into `Option<f64>`.
+    pub fn get_opt_decimal_f64(&self, key: &str) -> Result<Option<f64>, String> {
+        match self.get_opt(key)? {
+            None => Ok(None),
+            Some(JsonValue::String(s) | JsonValue::Number(s)) => {
+                parse_decimal_f64(s).map(Some).map_err(|e| format!("'{key}': {e}"))
+            }
+            Some(_) => Err(format!("'{key}': expected decimal string or number")),
+        }
+    }
     fn get_uint(&self, key: &str) -> Result<&str, String> {
         let raw = self.get(key)?.as_number_str().map_err(|e| format!("'{key}': {e}"))?;
         if !raw.bytes().all(|b| b.is_ascii_digit()) {
@@ -109,6 +175,12 @@ impl JsonValue {
     }
     pub fn get_u32(&self, key: &str) -> Result<u32, String> {
         self.get_uint(key)?.parse().map_err(|_| format!("'{key}': u32 overflow"))
+    }
+    pub fn get_opt_u32(&self, key: &str) -> Result<Option<u32>, String> {
+        match self.get_opt(key)? {
+            None => Ok(None),
+            Some(_) => self.get_u32(key).map(Some),
+        }
     }
     pub fn get_array(&self, key: &str) -> Result<&[JsonValue], String> {
         self.get(key)?.as_array().map_err(|e| format!("'{key}': {e}"))

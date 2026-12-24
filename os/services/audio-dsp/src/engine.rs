@@ -260,7 +260,7 @@ impl EngineState {
             let _ = backend.drop_loopback_capture();
             self.loopback_running = false;
         }
-        limiter.reset_state();
+        limiter.reset();
         match revoke_err {
             Some(e) => Err(e),
             None => Ok(()),
@@ -388,6 +388,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
 
         if !st.loopback_running {
             backend.prepare_and_start_loopback_capture()?;
+            limiter.reset();
             st.loopback_running = true;
         }
 
@@ -464,7 +465,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
 
         let starting_new_grant = !st.granted;
         if starting_new_grant {
-            limiter.reset_state();
+            limiter.reset();
         }
 
         let block: ProcessedBlock = limiter
