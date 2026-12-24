@@ -9,13 +9,21 @@ export interface StoreJobsController {
   readonly page: readonly AppJob[] | undefined;
 }
 
+export interface StoreJobsSource extends OwnSource<AppJobs> {
+  /** An unanswered first Watch and a dropped one both read as unknown. */
+  readonly interruptions: number;
+}
+
 // One source per Store process. Kit starts it for the first reader and stops it
 // after the last. Only the read is repeated when the connection is lost.
-export function storeJobs(follow = followService): OwnSource<AppJobs> {
+export function storeJobs(follow = followService): StoreJobsSource {
+  let interruptions = 0;
   return {
     family: "store.jobs",
     name: "store.jobs",
+    get interruptions() { return interruptions; },
     observe(onValue, onNoService, onUnknown) {
+      interruptions = 0;
       let current: AbortController;
       let retry: ReturnType<typeof setTimeout>;
       let delay = 1_000;
@@ -39,6 +47,7 @@ export function storeJobs(follow = followService): OwnSource<AppJobs> {
         });
         if (signal.aborted) return;
         current.abort();
+        interruptions++;
         retry = setTimeout(connect, delay);
         delay = Math.min(delay * 2, 30_000);
         if (end.kind === "notSent" && end.reason === "noService") onNoService();

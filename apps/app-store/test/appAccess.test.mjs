@@ -442,6 +442,8 @@ test("a refusal stays visible without a reload or automatic resubmission", async
   assert.equal(s.current.request.isPending, false);
   await act(press);
   assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Install"]);
+  await act(s.current.install);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Install", "Install"]);
 });
 
 test("a lost reply needs a fresh Watch even with identical heartbeats, then a local List", async t => {
@@ -1010,6 +1012,86 @@ test("a service missing before the first Watch answer can also hide a change", a
   assert.equal(s.current.remove, undefined);
   assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "Watch", "List"]);
 });
+
+test("a dropped initial Watch checks the old offer once, with or without the completed job", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const rows of [[], [completed]]) {
+    const s = await session(t, useStoreActions);
+    await s.select(page);
+    await s.calls[0].answer(available);
+    await s.calls[2].answer(offered);
+    await s.calls[1].finish({ kind: "unknown", reason: "closed" });
+    await act(() => t.mock.timers.tick(1_000));
+    const retry = s.calls.at(-1);
+    await retry.progress(snapshot(...rows));
+    assert.equal(s.current.install, undefined);
+    await s.calls.at(-1).answer(currentList);
+    await retry.progress(snapshot(...rows));
+    await retry.progress({ jobs: rows, updates: "off" });
+    assert.equal(s.current.store.page.installed.commit, account.commit);
+    assert.equal(s.current.store.page.isLookDeferred, true);
+    assert.equal(s.current.cancel, undefined);
+    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Watch", "List", "Access"]);
+    await s.unmount();
+  }
+});
+
+test("an initial Watch can be Busy until the installation has left the job list", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const s = await session(t, useStoreActions);
+  await s.select(page);
+  await s.calls[0].answer(available);
+  await s.calls[2].answer(offered);
+  let watch = s.calls[1];
+  for (let elapsed = 0; elapsed <= 600_000; elapsed += 30_000) {
+    await watch.finish({ kind: "failed", error: "com.rougeos.Apps.Busy", parameters: {} });
+    assert.equal(s.current.install, undefined);
+    await act(() => t.mock.timers.tick(30_000));
+    assert.notEqual(s.calls.at(-1), watch);
+    watch = s.calls.at(-1);
+  }
+  await watch.progress(snapshot());
+  assert.equal(s.current.install, undefined);
+  await s.calls.at(-1).answer(currentList);
+  assert.equal(s.current.store.page.installed.commit, account.commit);
+  assert.deepEqual(s.calls.map(c => c.method).filter(m => m !== "Watch"), ["List", "Look", "List", "Access"]);
+});
+
+test("an initial Watch gap also refreshes the inventory without a selected page", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const s = await session(t, useStoreActions);
+  await s.calls[0].answer(available);
+  await s.calls[1].finish({ kind: "unknown", reason: "timeout" });
+  await act(() => t.mock.timers.tick(1_000));
+  await s.calls[2].progress(snapshot());
+  assert.equal(s.current.store.isStale, true);
+  await s.calls.at(-1).answer(currentList);
+  assert.equal(s.current.store.inventory.apps[0].commit, account.commit);
+  await s.select({ id });
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Watch", "List", "Access"]);
+});
+
+for (const [error, copy] of [
+  ["AlreadyInstalled", { ...account, in_image: false }],
+  ["OtherSource", { ...account, source: "second", in_image: false }],
+  ["InImage", { ...account, place: "image", source: "system" }],
+]) {
+  test(`${error} after a healthy initial Watch retires Install and checks the local copy`, async t => {
+    const s = await installing(t);
+    const press = s.current.install;
+    await act(press);
+    const refusal = { kind: "failed", error: "com.rougeos.Apps." + error, parameters: {} };
+    await s.calls.at(-1).finish(refusal);
+    assert.equal(s.current.install, undefined);
+    await act(press);
+    await s.calls.at(-1).answer({ ...available, apps: [copy] });
+    await act(press);
+    assert.deepEqual(s.current.request.reply, refusal);
+    assert.equal(s.current.store.page.installed.source, copy.source);
+    assert.equal(s.current.store.page.installed.place, copy.place);
+    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Install", "List", "Access"]);
+  });
+}
 
 const automatic = { ...updating, job: "automatic", by: "itself" };
 const updated = { ...automatic, step: "done", changed: true, restart: true };
