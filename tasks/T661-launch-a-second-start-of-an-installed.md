@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:07Z
+updated: 2026-12-23T23:22Z
 blocked: the next desktop pin in the image: then the second start is tried on the test PC
 ---
 
@@ -167,3 +167,7 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - Seen with a stand-in for the bus that gives such a long answer: the old check does not find the name, the new one does. The part itself was not started.
 - 2026-12-23T23:07Z The cut answer: proved on arm64 with a bus past 10,000 connections (gh-51459159072), 2 FAIL as it was and 0 with more room. The coordinator has given the final form of it to t656-app-package (judge the whole answer, cut only what is printed), so b7f8f5c06 is there to use or to leave.
   - The fifth tree on x86_64 (run 51450202634): launches green, 775 trace lines, none broken.
+- 2026-12-23T23:22Z The launch checks' whole answer (4475201b5) is seen on a real bus that has given out more than 10,000 names (run 51461222700, arm64)
+  - The whole answer judged: 18 PASS, 0 FAIL. The old 240 characters, on the same bus: 16 PASS, 2 FAIL (root-stalls and stuck-cap).
+  - The whole part on a new bus: 194 PASS, 0 FAIL. Main has three checks more, which came after this branch began.
+  - Two runs before it checked nothing, by faults of the job's script, and count for nothing (51460255901 and 51460473134).

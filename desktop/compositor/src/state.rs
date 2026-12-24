@@ -92,8 +92,8 @@ pub struct WinData {
     pub id: u64,
     /// Placed and shown (its first commit with content has arrived).
     pub mapped: bool,
-    /// It has been, once (apps.rs).
-    pub shown: bool,
+    /// It never has been, since then (apps.rs, `now`).
+    pub waiting: Option<std::time::Duration>,
     /// Its step in the cascade from the centre, while it is shown there.
     pub step: Option<i32>,
     /// Its corner radius in points, as declared (for now by the check's
@@ -257,6 +257,9 @@ pub struct Comp {
     pub cursor_arrow: MemoryRenderBuffer,
     /// The last drag's icon (told the scale at a change while it lives).
     pub drag_icon: Option<WlSurface>,
+    /// Apps drawn smaller, by app id (app_scale.rs, a trial): none unless a
+    /// start option names one.
+    pub app_scales: Vec<(String, f64)>,
     /// The renderer's largest texture side (the shrink way's bound; set
     /// from the backend at the start, lowered by `test_max_texture`).
     pub max_texture: i32,
@@ -547,6 +550,7 @@ impl Comp {
             pictures: crate::recognize::Pictures::off(),
             cursor_arrow: crate::cursor::arrow(scale),
             drag_icon: None,
+            app_scales: Vec::new(),
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
             redrawn: Default::default(),
             backend,
@@ -1093,7 +1097,9 @@ impl Comp {
     pub(crate) fn tell_room(&self, window: &Window, size: Size<i32, Logical>) {
         if let Some(tl) = window.toplevel() {
             let room = self.room_told(tl);
-            tl.with_pending_state(|s| s.bounds = Some((room.w.max(size.w), room.h.max(size.h)).into()));
+            // (In its app's points: app_scale.rs.)
+            let own = crate::app_scale::ask_within(tl, (room.w.max(size.w), room.h.max(size.h)).into());
+            tl.with_pending_state(|s| s.bounds = Some(own));
         }
     }
 
@@ -1153,8 +1159,11 @@ impl Comp {
         if let Some(window) = self.window_for_surface(&root)
             && let Some(geo) = self.space.element_geometry(&window)
         {
+            // From the window's place, in its app's points (app_scale.rs).
             target = self.usable_rect();
-            target.loc = sub(target.loc, add(get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())), geo.loc));
+            target.loc = sub(target.loc, geo.loc);
+            target = crate::app_scale::own_area(target, crate::app_scale::of(&root));
+            target.loc = sub(target.loc, get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())));
         } else {
             let map = layer_map_for_output(&self.output);
             if let Some(l) = map.layer_for_surface(&root, WindowSurfaceType::TOPLEVEL)
@@ -1245,7 +1254,7 @@ impl Comp {
         }
         // And the client has the input now, not only a moment ago.
         let has = |f: Option<WlSurface>| f.and_then(|f| f.client()).is_some_and(|c| c.id() == client);
-        if !(holds_grab || has(keyboard.current_focus()) || has(pointer.current_focus())) {
+        if !(holds_grab || has(keyboard.current_focus()) || has(pointer.current_focus().map(|f| f.0))) {
             return Err("the client has neither the keyboard nor the pointer");
         }
         if keyboard.is_grabbed() && !(holds_grab || keyboard.has_grab(serial)) {
@@ -1285,7 +1294,7 @@ impl Comp {
             client.as_ref().is_none_or(|c| !self.client_stuck(c)),
             who(keyboard.current_focus()),
             keyboard.is_grabbed(),
-            who(pointer.current_focus()),
+            who(pointer.current_focus().map(|f| f.0)),
             pointer.is_grabbed(),
             window.map_or("none (not mapped, or a layer surface's)".to_string(), |w| format!(
                 "{} mapped {} mode {:?}",
@@ -1321,15 +1330,7 @@ impl Comp {
         if !shell.alive() {
             return;
         }
-        let backend = self.dh.backend_handle();
-        self.pings.retain(|k, _| backend.get_client_data(k.clone()).is_ok());
         let p = self.pings.entry(id.clone()).or_insert_with(|| Ping { shell: shell.clone(), pending: None, last: None, answering: true });
-        // A ping sent through a bind since destroyed can never be answered:
-        // forgotten, and this one goes through the window's own bind.
-        if p.pending.is_some() && !p.shell.alive() {
-            p.pending = None;
-            p.last = None;
-        }
         let now = std::time::Instant::now();
         if p.pending.is_some() || p.last.is_some_and(|t| now.duration_since(t) < PING_EVERY) {
             return;
@@ -1338,7 +1339,9 @@ impl Comp {
         // Its timer first: a ping with no end would be waited for always, and
         // no other sent.
         let delay = self.ping_delay;
-        let mut due = now + delay;
+        let due = now + delay;
+        let mut has_more = false;
+        let client = id.clone();
         let timer = smithay::reexports::calloop::timer::Timer::from_duration(delay);
         let inserted = self.handle.insert_source(timer, move |_, _, state| {
             // A client gone: its record goes, and nothing is said.
@@ -1350,19 +1353,12 @@ impl Comp {
                 && p.pending == Some(serial)
                 && p.answering
             {
-                // Sent through a bind since destroyed: no pong could come,
-                // so it marks nothing.
-                if !p.shell.alive() {
-                    p.pending = None;
-                    return smithay::reexports::calloop::timer::TimeoutAction::Drop;
-                }
                 // We are late ourselves: what held us up may have held up the
-                // client too, so it has the time once more.
-                let now = std::time::Instant::now();
-                let late = now.saturating_duration_since(due);
-                if late > OWN_LATENESS {
+                // client too, so it has the time once more, and no third time.
+                let late = std::time::Instant::now().saturating_duration_since(due);
+                if late > OWN_LATENESS && !has_more {
                     tracing::info!("the answer to a ping is looked at {} ms late: the client has {} ms more", late.as_millis(), delay.as_millis());
-                    due = now + delay;
+                    has_more = true;
                     return smithay::reexports::calloop::timer::TimeoutAction::ToDuration(delay);
                 }
                 p.answering = false;
@@ -1389,10 +1385,39 @@ impl Comp {
         // against the client (T357: CI's GLES runs marked an answering
         // client and lost its menu). Its pong, read before an expired
         // timer is (calloop), then counts.
-        let _ = self.dh.flush_clients();
+        let _ = self.dh.backend_handle().flush(Some(client));
         p.shell = shell;
         p.pending = Some(serial);
         p.last = Some(now);
+    }
+
+    /// The client answered through this bind of its, if it was asked there last.
+    fn answered(&mut self, shell: ShellClient) {
+        let Some((id, p)) = self.pings.iter_mut().find(|(_, p)| *p.shell == shell) else { return };
+        let is_there = self.dh.backend_handle().get_client_data(id.clone()).is_ok_and(|d| d.downcast_ref::<ClientState>().is_some_and(|c| !c.gone.load(Ordering::Relaxed)));
+        if !is_there {
+            return;
+        }
+        let id = id.clone();
+        p.pending = None;
+        if !p.answering {
+            p.answering = true;
+            tracing::info!("{} answers again", self.client_named(&id));
+            self.feed_apps();
+            // Its windows' dark layers go now, shown or not (S4).
+            for w in self.space.elements().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(&id)) {
+                if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+                    d.borrow_mut().frame.stuck_ended();
+                }
+            }
+            self.pointer_recheck = true;
+            self.schedule_redraw();
+            // Its modal dialogs hold their windows again.
+            let its: Vec<Window> = self.space.elements().filter(|w| crate::dialogs::is_modal(w) && client_id(w).as_ref() == Some(&id)).cloned().collect();
+            for w in its {
+                self.holds_now(&w);
+            }
+        }
     }
 
     /// A client has just been marked not answering (D202, S1): what it
@@ -1876,7 +1901,7 @@ impl Comp {
         // (mode.rs), and only if the press is delivered to it.
         let hit = if pressed && !grabbed { self.surface_under(pos).map(|(s, _)| s) } else { None };
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-        let target = pointer.current_focus();
+        let target = pointer.current_focus().map(|f| f.0);
         if pressed {
             self.note_input(serial, target.as_ref());
             if target.as_ref().is_some_and(|s| self.in_popup(s)) && self.menu_presses.len() < 32 {
@@ -2022,7 +2047,7 @@ impl Comp {
         }
         let moved = std::mem::take(&mut self.pointer_moved);
         self.pointer_recheck = false;
-        if moved || self.surface_under(pointer.current_location()).map(|(s, _)| s) != pointer.current_focus() {
+        if moved || self.surface_under(pointer.current_location()).map(|(s, _)| s) != pointer.current_focus().map(|f| f.0) {
             self.refresh_pointer_focus();
         }
     }
@@ -2031,6 +2056,7 @@ impl Comp {
     pub fn pointer_to(&mut self, pos: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
         let under = self.surface_under(pos);
         self.glide_over(under.as_ref().map(|u| &u.0));
+        let under = under.map(|(s, p)| (s.into(), p));
         let pointer = self.seat.get_pointer().unwrap();
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
@@ -2165,6 +2191,7 @@ pub const FIT_MARGIN: i32 = 8;
 fn fit_acked(w: &Window, tl: &ToplevelSurface, acked: PendingSize) {
     let Some(d) = w.user_data().get::<RefCell<WinData>>() else { return };
     let Some((fit, before)) = d.borrow().fit else { return };
+    let fit = crate::app_scale::ask(tl, fit);
     let pending = tl.with_pending_state(|s| s.size);
     if pending != Some(fit) {
         d.borrow_mut().fit = None;
@@ -2246,6 +2273,8 @@ pub struct ClientState {
     /// The process or the app it is of, for a connection taken from a
     /// socket (clients.rs).
     pub peer: Option<Arc<crate::clients::Peer>>,
+    /// When it connected (apps.rs, `now`).
+    pub came: std::time::Duration,
     /// What it draws with (toolkit.rs).
     pub toolkit: std::sync::Mutex<crate::toolkit::Known>,
     /// The app it is, for one from a sandbox's socket (sandbox.rs).
@@ -2270,6 +2299,9 @@ pub struct ClientState {
     /// The client has bound the painter's global, once in its life
     /// (painter.rs: a second bind is a protocol error).
     pub painter_bound: AtomicBool,
+    /// How much smaller than it draws itself the client is shown
+    /// (app_scale.rs).
+    pub factor: crate::app_scale::Factor,
 }
 
 impl ClientData for ClientState {
@@ -2416,7 +2448,7 @@ impl Comp {
         };
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             let mut d = d.borrow_mut();
-            (d.mapped, d.shown) = (true, true);
+            (d.mapped, d.waiting) = (true, None);
         }
         // Judged before it is shown, by who has the keyboard now.
         let in_front = self.opens_in_front(window);
@@ -2443,7 +2475,8 @@ impl Comp {
         if let Some(size) = fit
             && let Some(tl) = window.toplevel()
         {
-            let before = tl.with_pending_state(|s| s.size.replace(size));
+            let own = crate::app_scale::ask(tl, size);
+            let before = tl.with_pending_state(|s| s.size.replace(own));
             if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
                 d.borrow_mut().fit = Some((size, before));
             }
@@ -2738,12 +2771,15 @@ impl Comp {
     /// it.
     pub(crate) fn menu_presses_end(&mut self, window: &Window) {
         let Some(surface) = window.toplevel().map(|t| t.wl_surface().clone()) else { return };
-        let at = self.space.element_location(window).unwrap_or_default() - window.geometry().loc + self.mode_offset(window);
+        // Its surface's origin, as `win_hit` has it: its geometry is in its
+        // app's points (app_scale.rs).
+        let from = window.geometry().loc.to_f64().upscale(crate::app_scale::of_window(window));
+        let at = (self.space.element_location(window).unwrap_or_default() + self.mode_offset(window)).to_f64() - from;
         let pointer = self.seat.get_pointer().unwrap();
         let time = smithay::backend::input::InputTime::now();
         let down = self.buttons_down.iter().copied().filter(|b| !self.kept_presses.contains(b));
         let (in_menu, in_window): (Vec<u32>, Vec<u32>) = down.partition(|b| self.menu_presses.contains(b));
-        for (buttons, focus) in [(in_menu, None), (in_window, Some((surface, at.to_f64())))] {
+        for (buttons, focus) in [(in_menu, None), (in_window, Some((surface.into(), at)))] {
             if buttons.is_empty() {
                 continue;
             }
@@ -2775,6 +2811,7 @@ impl Comp {
         let pos = pointer.current_location();
         let under = self.surface_under(pos);
         self.glide_over(under.as_ref().map(|u| &u.0));
+        let under = under.map(|(s, p)| (s.into(), p));
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         let time = smithay::backend::input::InputTime::now();
         pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
@@ -2845,7 +2882,7 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         });
         // (With its client's toolkit known, toolkit.rs.)
         if !sent && state.toolkit_first(surface) {
-            let bounds = state.room_told(toplevel);
+            let bounds = crate::app_scale::ask_within(toplevel, state.room_told(toplevel));
             toplevel.with_pending_state(|s| s.bounds = Some(bounds));
             toplevel.send_configure();
         }
@@ -2935,28 +2972,14 @@ impl XdgShellHandler for Comp {
     }
 
     fn client_pong(&mut self, client: ShellClient) {
-        // The record whose last ping went through this xdg_wm_base.
-        let Some((id, p)) = self.pings.iter_mut().find(|(_, p)| *p.shell == client) else { return };
-        let id = id.clone();
-        p.pending = None;
-        if !p.answering {
-            p.answering = true;
-            tracing::info!("{} answers again", self.client_named(&id));
-            self.feed_apps();
-            // Its windows' dark layers go now, shown or not (S4).
-            for w in self.space.elements().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(&id)) {
-                if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
-                    d.borrow_mut().frame.stuck_ended();
-                }
-            }
-            self.pointer_recheck = true;
-            self.schedule_redraw();
-            // Its modal dialogs hold their windows again.
-            let its: Vec<Window> = self.space.elements().filter(|w| crate::dialogs::is_modal(w) && client_id(w).as_ref() == Some(&id)).cloned().collect();
-            for w in its {
-                self.holds_now(&w);
-            }
-        }
+        self.answered(client);
+    }
+
+    /// Who destroys the bind that it was asked through runs, as one that sent
+    /// the pong, and none can come through it any more. (Not one that has gone,
+    /// and its binds with it.)
+    fn client_destroyed(&mut self, client: ShellClient) {
+        self.answered(client);
     }
 
     /// (Called when it changed, or was refused for a loop.)
@@ -2965,10 +2988,15 @@ impl XdgShellHandler for Comp {
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        // Its client's factor at the scale drawn at now: the scale may have
+        // changed while it had no window (app_scale.rs).
+        if let Some(d) = surface.wl_surface().client().as_ref().and_then(|c| c.get_data::<ClientState>()) {
+            d.factor.refresh(self.draw_scale());
+        }
         // Bounds: what a window may fill (xdg_toplevel.configure_bounds), so
         // that a client choosing its own size stays on the output: the same
         // as at its first configure (`room_told`).
-        let bounds = self.room_told(&surface);
+        let bounds = crate::app_scale::ask_within(&surface, self.room_told(&surface));
         surface.with_pending_state(|s| {
             s.bounds = Some(bounds);
             s.decoration_mode = Some(DecorationMode::ClientSide);
@@ -2980,15 +3008,15 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, shown: false, step: None, radius: None, frame: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, waiting: Some(crate::apps::now()), step: None, radius: None, frame: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None }));
         self.unmapped.push(window);
     }
 
     /// The focused window's app id goes to the shell's pieces (feed.rs), and
     /// says whether a program is its unit's app (apps.rs).
     fn app_id_changed(&mut self, surface: ToplevelSurface) {
+        self.trial_app_scale(&surface);
         self.feed_changed(surface.wl_surface());
-        self.feed_apps();
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
@@ -3319,7 +3347,8 @@ impl FractionalScaleHandler for Comp {
 
 impl SeatHandler for Comp {
     type KeyboardFocus = WlSurface;
-    type PointerFocus = WlSurface;
+    /// Sent what happens in its app's points (app_scale.rs).
+    type PointerFocus = crate::app_scale::Under;
     type TouchFocus = WlSurface;
 
     fn seat_state(&mut self) -> &mut SeatState<Comp> {
@@ -3374,7 +3403,7 @@ impl WaylandDndGrabHandler for Comp {
     fn dnd_requested<S: Source>(&mut self, source: S, icon: Option<WlSurface>, seat: Seat<Self>, serial: Serial, type_: GrabType) {
         // The icon is told the scale, now and at a change (scale.rs).
         if let Some(i) = &icon {
-            self.tell_scale_tree(i, self.draw_scale());
+            self.tell_scale_tree(i, self.draw_scale() * crate::app_scale::of(i));
         }
         self.drag_icon = icon;
         match type_ {

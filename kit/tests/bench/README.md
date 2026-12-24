@@ -23,6 +23,7 @@ task's log, in `tasks/`.
 | `key_cost.sh` (`key_cost.py`) | What a key costs with much else in the window. Run at each port of the renderer | T297 |
 | `launches.py` | A launch that reaches an app that is running, against a cold start | [app-lifetime.md](../../docs/proposals/app-lifetime.md) |
 | `lifetime.py` | What an app that stays without a window gains, and the memory it keeps | [app-lifetime.md](../../docs/proposals/app-lifetime.md) |
+| `several_windows.sh` | What a second and a third window of an app cost, and what they do to the first one's frames. `--pack` packs it for a machine with no checkout | T820 |
 | `hmr.sh` (`hmr.py`) | Hot reload: from the save to the frame. It edits the demo and puts it back | none kept |
 | `live_writes.mjs` | What a write costs through a live query. Node alone, no session | none kept (T394) |
 | `shell_memory.py` | What the desktop's programs cost in memory, headless, under our compositor | [D236](../../../decisions/D236-the-desktops-parts-are-one-program.md) |

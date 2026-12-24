@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:11Z
+updated: 2026-12-24T01:48Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ A store app cannot open or save any file until these dialogs are there (tried on
 
 ## Done when
 
-- [ ] A <Window> takes the request's parent and isModal; written in the page on several windows, with what happens without a parent, with one that is gone, and where the desktop has no such protocol
+- [x] A <Window> takes the request's parent and isModal; written in the page on several windows, with what happens without a parent, with one that is gone, and where the desktop has no such protocol
 - [ ] Under our compositor: the dialog stands over the asking window, holds it when it is modal, and lets go when it closes, is taken away by its app, or its app ends; each seen to fail without its line
-- [ ] An example as Files will write it: a wide window with a list and a Quick Look panel, the focus in it at the start; Escape closes the panel first, and only the next one cancels the dialog
+- [x] An example as Files will write it: a wide window with a list and a Quick Look panel, the focus in it at the start; Escape closes the panel first, and only the next one cancels the dialog
 - [ ] Two dialogs for two apps at once, an open window of the same app unchanged; the apps' coordinator told, with the entry in changes.md
 
 ## Log
@@ -60,3 +60,42 @@ A store app cannot open or save any file until these dialogs are there (tried on
   - The coordinator pushes the renderer's commit; then the pin moves on this branch and one hosted build runs on it.
 - 2026-12-23T23:11Z The renderer's commit is on the fork, 5a8a5e42, tag pin-2026-12-23h. The branch has that pin: kit/t1070-window-parent a082d8445, with main merged and the time of the part in the page on CI.
   - Job gh-51460732003 builds it as it is to land, nothing patched and the lock file kept, and runs the whole part, its neighbors, first-content, content-size and launches, and the two better breaks of Escape's order. When it is read, the head goes to the coordinator for the sixth joint tree.
+- 2026-12-23T23:31Z checked: A <Window> takes the request's parent and isModal; written in the page on several windows, with what happens without a parent, with one that is gone, and where the desktop has no such protocol
+- 2026-12-23T23:31Z checked: An example as Files will write it: a wide window with a list and a Quick Look panel, the focus in it at the start; Escape closes the panel first, and only the next one cancels the dialog
+- 2026-12-23T23:31Z The build on the real pin is read: job gh-51460732003 at a082d8445, arm64, nothing patched, the lock file kept.
+  - Behaviour: window-parent, quick-look, dialogs, focus-dismiss, first-content, content-size and launches, 366 pass, 0 fail, 4 not judged (launches: that runner's kernel refuses a namespace). kit-core's own tests, the types and 254 plain tests pass.
+  - The order of Escape is seen to fail both ways now: a dialog and a menu over Quick Look that leave Escape to the panel.
+  - The head for the sixth joint tree is 2fdeed4f4: the same, with a comment beside the check's wait. Main has nothing new under kit/ or desktop/ since the merge.
+  - Left open on the second item: the letting go when a dialog closes or its app ends passes, but was not seen to fail, as no line of the framework does it; the compositor does.
+  - Left open on the fourth: an open window of the same app beside two dialogs. The check is written on T820's second step and has not run.
+- 2026-12-23T23:55Z 2a is green (kit/t820-several 53ffd6b78). By the coordinator's order the next step is a branch of its own on the sixth joint tree, kit/t820-on-f: 2a as one commit with each window's own parent, then the check for a second window.
+- 2026-12-23T23:59Z kit/t820-on-f is pushed (140fccef0): step 2a of T820 with each window's own parent on the sixth tree, then the wider check.
+  - The check now has an ordinary window and two dialogs of one app: each dialog's parent and mark before its first picture, the mark of one changed alone, both let go while the app is stuck, one closed alone, and a launch that passes over them.
+  - The wait of a second between two Escapes is gone, as the compositor counts Escape as a command now (T972).
+  - Hosted job gh-51468573682 compiles it and runs its parts.
+- 2026-12-24T00:26Z The sixth tree's run was red in window-parent once (GPU painter). The check took a dialog on its way out for the next one: its parent is let go a frame before it closes.
+  - The check's repair is 7da40353c on kit/t1070-check-on-f; gh-51472958297 runs it 20 times beside 20 of the old one.
+  - kit/t820-on-f (140fccef0) compiled in gh-51468573682: core and backend tests, several-windows 53, dialogs, launches, closing, lifetime, overlay-surfaces, shell-menus, first-content and content-size pass. One line of window-parent failed, the launch beside a dialog, by the check's own fault.
+- 2026-12-24T00:44Z gh-51472958297, the sixth tree with the GPU painter: the old check is red in 1 of 20 with the run's own error, the repaired one in 0 of 20; the whole part passes 23 of 23.
+  - No picture was drawn between letting go and closing in 40 rounds, so the new check of that on kit/t820-on-f counted the wrong thing. It is to read the order in which the parent and the window go.
+- 2026-12-24T00:54Z kit/t820-on-f is green at b9a3c246a and sent to the coordinator for the seventh tree.
+  - window-parent 31 of 31 with a second and a third window of one app (gh-51473229729), several-windows and launches 246, and 40 rounds with the GPU painter without a red one.
+  - Five breaks, each caught by its own check (gh-51473251658).
+  - Left: a better measure for the check that a closing dialog keeps its parent.
+- 2026-12-24T01:01Z A correction: a closing dialog does not keep its parent to its end on kit/t820-on-f either. The renderer lets go of the parent just before it destroys the window: 0.1 ms with the CPU painter, up to 2.7 ms with the GPU one (gh-51477303176).
+  - The compositor cannot let such a window leave as a dialog, which T1116 needs. Next: a small patch of the renderer for the pin after h, and a check of the order.
+- 2026-12-24T01:04Z The renderer's change is written: nine lines, a closing dialog is unmapped before its parent is let go. It is a proposed patch on kit/t1070-leaves, cut from the seventh tree, with a check of the order.
+  - Changing the order in which the two are dropped would not have helped: the window is destroyed on the loop's next pass.
+  - gh-51478932893 builds it without the patch and with it, and runs the parts that open and close windows.
+- 2026-12-24T01:07Z The seventh tree had a red plain test from my head: severalWindows.tsx had its props outside their section. Repaired in 9a152f572 on kit/t820-g0-sections, a commit by itself. I had not run component-structure before I sent the head.
+- 2026-12-24T01:09Z The seventh tree at 9afc139f0 did not compile: T760's popup_exit.rs uses a constant that several windows had taken away. Repaired in 0e63cd340 on kit/t820-g0-sections and sent to the coordinator.
+  - gh-51479750640 compiles it, then runs the renderer's patch for a closing dialog on top.
+- 2026-12-24T01:21Z On today's pin the new check fails on both painters, both windows (gh-51479750640): a closing dialog is still on the screen as its parent goes. The patch did not compile there, an import was missing; it is repaired.
+  - kit/t1070-leaves stands on the coordinator's newest head (cce66ee2b) and differs from it by the patch, its note, the check and the part's time. gh-51481543624 runs it.
+  - The part takes 71 s now, and 59 s on the same machine without the app of several windows.
+- 2026-12-24T01:48Z The renderer's patch is final: a dialog leaves the screen while it still has its parent. Hosted job gh-51481543624, arm64, with the patch on the pin as it is today.
+  - The check leaves-as-a-dialog passes on both painters. Without the patch it fails on both (gh-51479750640).
+  - window-parent: 31 of 31. Closed 20 times more with the GPU painter: none red.
+  - several-windows, launches, closing and lifetime: 353 pass, none fails, 4 unjudged (the runner's kernel). dialogs, quick-look, first-content and content-size: 136 pass.
+  - The check fails on a pin without the patch, so the branch lands only together with the pin that has it.
+  - Not shown: x86_64.

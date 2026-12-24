@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:32Z
-blocked: Waiting for T1112 to correct first Open and for a Linux session with a screen reader. The public action list and selection checks passed.
+updated: 2026-12-23T23:49Z
+blocked: Waiting on an actual Linux screen reader and an installed image. The trial verified the public actions and selection. Speech and braille remain unverified.
 parent: T118
 ---
 
@@ -37,3 +37,5 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-23T23:32Z On Linux arm64 gh-51463933150, both first Open attempts with a document selected only selected the folder. Starting with the folder selected entered it and one Back returned. Tracked in T1112. The session had no Orca, speech dispatcher or braille service.
 - 2026-12-23T23:32Z checked: Read the actions and names for files and folders with an assistive client. Confirm a selectable document has no Open, a folder offers it once and a change of kind updates the actions. Keep keyboard and ordinary selection usable.
 - 2026-12-23T23:32Z blocked: Waiting for T1112 to correct first Open and for a Linux session with a screen reader. The public action list and selection checks passed.
+- 2026-12-23T23:49Z With the T1112 trial on Linux arm64, public Open and one Back succeeded in all three cases in gh-51466578287. The changed row kind, keyboard and pointer checks passed. No screen reader was available.
+- 2026-12-23T23:49Z blocked: Waiting on an actual Linux screen reader and an installed image. The trial verified the public actions and selection. Speech and braille remain unverified.

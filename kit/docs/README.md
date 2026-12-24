@@ -78,6 +78,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | [macos-scrolling-values.md](macos-scrolling-values.md) | macOS scrolling's constants and formulas, as the target for ours |
 | [perf-review/2026-12-22.md](perf-review/2026-12-22.md) | The first weekly review of the framework's and the compositor's bottlenecks, the build system and the product, with its ranked cuts (T389) |
 | [organization-review/2026-12-23.md](organization-review/2026-12-23.md) | The weekly review of how kit and the desktop are organized, ranked, with what to do about each (T1022) |
+| [renderer-upstream/2026-12-24.md](renderer-upstream/2026-12-24.md) | What the renderer's upstream did since 2026-12-21, a trial of our patches on its head, and when to move (T385) |
 | [renderer-upstream/2026-12-21.md](renderer-upstream/2026-12-21.md) | Where the renderer's upstream went in a week, against what we build on it (T042) |
 | [proposals/pill-ends.md](proposals/pill-ends.md) | The longer end of a pill, as designed with the owner (T347) |
 | [proposals/wallpaper-tint.md](proposals/wallpaper-tint.md) | The round on windows tinted by the wallpaper (T612); how the tint works is in [protocol.md](protocol.md) |
@@ -102,6 +103,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | [proposals/app-icons.md](proposals/app-icons.md) | An installed app's icon, beside its name (T869) |
 | [proposals/system-values.md](proposals/system-values.md) | The study behind `@rouge-kit/system` (T556, D228) |
 | [proposals/system-menus.md](proposals/system-menus.md) | The Mac's own menus on a Mac (T624) |
+| [proposals/menu-exit.md](proposals/menu-exit.md) | Menus and popovers that leave with the standard exit: what a closed menu still does while it fades, a menu that takes another's place, what to look at, the checks (T760, 2026-12-23) |
 | [proposals/overlay-surfaces.md](proposals/overlay-surfaces.md) | Menus and popups in a surface of their own, past the window's edge (T535); built behind a switch ([overlays.md](overlays.md)) |
 | [proposals/offscreen-pictures.md](proposals/offscreen-pictures.md) | The design behind [pictures.md](pictures.md) and [painter.md](painter.md) (T258) |
 | [proposals/image.md](proposals/image.md), [shell-surfaces.md](proposals/shell-surfaces.md) | Two proposals replaced by the references of the same names ([images.md](images.md), [shell-surfaces.md](shell-surfaces.md)); their text is in the files' history (T252, T242) |
@@ -129,7 +131,9 @@ reference; the parts dated in their text are records.
 | [proposals/now-playing-artwork.md](proposals/now-playing-artwork.md) | The picture of what is playing: who finds, fetches and decodes what a player names, which addresses are followed, the bounds, and what is seen (T677, 2026-12-23) |
 | [proposals/pictures.md](proposals/pictures.md) | Pictures and PDF pages an app did not make: the one call to the base's confined helper, what is believed of its answer, the panel's and the Flatpak's steps after it (T681) | `packages/pictures` |
 | [proposals/several-windows.md](proposals/several-windows.md) | Several windows in one app (T820): what an app writes, what a view keeps when it moves to a window of its own, closing, launches and commands with several, what each window costs, how it is built and in what order (accepted, being built) |
-| [proposals/restoring-apps.md](proposals/restoring-apps.md) | The apps and their windows come back after a restart (T426, T423; a design, nothing built): who remembers what, the order they come back in, a window's `id` on its way to the compositor, a display that is gone, what stops a restore that fails |
+| [proposals/restoring-apps.md](proposals/restoring-apps.md) | The apps and their windows come back after a restart (T426, T423; a design, nothing built): who remembers what, the order they come back in, the picture of each window until it is there, a window's `id` on its way to the compositor, a display that is gone, what stops a restore that fails |
+| [proposals/copying-a-folder.md](proposals/copying-a-folder.md) | Copying a folder with all it holds (T1164): what Files does with what there is, the one operation that was missing (built), what can come between two calls, how a copy never goes into itself, each case, the bounds, what a stopped copy leaves |
+| [proposals/hidden-from-captures.md](proposals/hidden-from-captures.md) | A window that stays out of recordings, screenshots and the pictures kept for a restart (T1139; a proposal, nothing built): who sets the mark, what a capture shows instead, and which apps' windows are pictured |
 | [proposals/desktop-program.md](proposals/desktop-program.md) | The desktop's one program (T809, D236): how a part is written and started, and the order they are built in; the menu bar runs in it |
 | [proposals/bar-center-piece.md](proposals/bar-center-piece.md) | The bar's middle as a real part of the shell (T555): where its values come from |
 | [proposals/app-commands-on-the-desktop.md](proposals/app-commands-on-the-desktop.md) | An app's commands in the desktop's launcher and in a list of every shortcut (T741): what an app says, who may ask, how one is run; nothing built |

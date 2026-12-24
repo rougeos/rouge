@@ -27,6 +27,43 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-24
+
+- **New. System values: automatic brightness, read and set** (T1137;
+  [packages/system/README.md](../packages/system/README.md#brightnessautomatic)). `useSystemValue(brightness.automatic)`
+  gives `{ isPresent, isOn }` for the display and the keys together, and `useSystemWrite` sets `{ isOn }`.
+  - It waits for the system's power service (T601), which is not on `main` yet: until then the value is `noService`,
+    and an app shows no control. `startFakePower` stands in for it in a test.
+  - **Note.** `WritableSource` is now one of two kinds, a helper's or an app's own. An app that only passes
+    one to `useSystemWrite` changes nothing.
+- **Note. An app's package says which framework interface it needs** (T427;
+  [interface-number.md](interface-number.md), "Before the download"): `kit-react package` writes it into the
+  Flatpak metadata, so that the apps service can refuse an app before anything is downloaded. Nothing to
+  change. Package an app again to have it: the service will refuse one that does not say it.
+
+- **New. Making a folder and having it open: `createFolder` of `@rouge-kit/fs`** (T1164;
+  [packages/fs/README.md](../packages/fs/README.md#createfolderdirectory-name--mode-)), for an app that copies
+  a folder with all it holds.
+  - It gives the folder that was made, open, also if another program takes its name at once. A taken name is
+    `exists`, and nothing is merged.
+  - After `unproven` a folder can have been left: tell the person, and do not remove it by its name.
+  - `unsupported`, before anything is made: on a share, on a FAT or exFAT stick, and always on macOS.
+  - The README has the rule that keeps a copy out of itself: compare each folder of the source with every
+    folder that the copy has made. A look before the start is not enough.
+  - Every operation of the package takes the open folder as its `directory`. The type of such a parameter is
+    now `OpenDirectory`: a `FileHandle`, that folder, or a descriptor.
+- **Act, in an app that reads `InstalledApp.isInImage`: it can be `undefined`, for "not known"** (T1159;
+  [packages/system/README.md](../packages/system/README.md), "Calling a service of the system's"). The apps
+  that come with the system cannot always be read, and the list then used to say that there are none.
+  - Compare with `true` and `false`. `undefined` is shown as "not known", never as "not there", and nothing
+    that needs a no (removing an app for good) goes on with it. `!isInImage` is now wrong.
+  - **New: `InstalledApps.imageApps`** is `known` or `not-known`. With `not-known`, an app that is not in
+    the list may still be there. Known and none in the list is a system that comes with none.
+  - `hasUpdate` and an offer's `can` say `not-known` then. Only `can: "yes"` lets an app offer an install.
+  - With a service from before this, every list is `not-known`, and a no is `undefined`.
+  - An id is in the list once: a second row of one is left out, and the log says so.
+  - For tests: `unreadableImage` of `@rouge-kit/system/testing`.
+
 ## 2026-12-23
 
 - **New. `apps.runs` and `forceQuit` in `@rouge-kit/system`** (T662;
@@ -47,6 +84,31 @@ Each entry says what changed, and one of:
   - A second Quit ends an app that has not reached its question after 3 s, where it was 2.
   - To have it: build the native module again.
 
+- **Note. A disabled row's icon in a table is dimmed with its text** (T1150; `table.tsx`), as in a list. It
+  kept its tone: a folder in the accent looked as if it could be opened. Nothing to change. An icon with no
+  `iconTone` is dimmed too: it had the secondary ink beside a tertiary text.
+- **New. The battery drawn to its level: `batteryLevel(82, isCharging)`** of `@rouge-kit/icons` (T619): the
+  menu bar's own drawing, for an `Icon` or anything that takes one.
+  - It is only filled, so it needs no `isFilled`. Name the level in the icon's `label`.
+  - An app that kept its own copy of the bar's battery should use this one.
+- **Note. A closed menu fades for 0.2 s, and a popover appears and leaves with the standard motion**
+  (T760; [overlays.md](overlays.md), "Leaving"). Menus, context menus and a select's list still open
+  at once. Nothing to change in an app that uses the library's controls.
+  - A closed menu is only a picture: it is out of the tree at once, and the next press and the next
+    key go where they went before.
+  - A test that takes a picture right after a close waits for the window to be idle first.
+  - An overlay of your own can have an exit too (`exit-scale`, `exit-fade`). It is drawn under what
+    opens after it, and goes at once when a menu opens in the same change.
+
+- **New. A list's row can have a filled icon and a tone: `ListItem.isIconFilled` and `ListItem.iconTone`**
+  (T1141; `list.tsx`). They are the table's two words, on the item, beside its `icon`: a list has no columns.
+  - `isIconFilled: true` draws the icon's filled twin in the outline's place. A glyph with none keeps its
+    outline.
+  - `iconTone` is `"primary"`, `"secondary"` or `"accent"`. Without it the icon has its title's ink, as
+    before: that is `primary`, where a table's default is `secondary`. Files beside folders in the accent
+    want `"secondary"`, said for each.
+  - On a selected row as in a table: the title's ink on the accent and on the tint, its own tone on a gray
+    fill. A disabled row's icon is dimmed with its title. Canvas: "List: filled icons".
 - **Note. `readPicture` and `readPixels` are ready for an app in a Flatpak** (T1016;
   [proposals/pictures.md](proposals/pictures.md), section 5). The calls are the same, and nothing is
   declared for them.
@@ -70,6 +132,19 @@ Each entry says what changed, and one of:
   each: a menu or a dialog over the panel, the panel, Cancel. `onClose` comes once for a panel, however
   fast Escape is pressed.
 - **Note. The type `WindowParent` is `@rouge-kit/react`'s** (T1070): `@rouge-kit/apps` still exports it.
+
+- **Note. An app holds less memory for what it shows** (T566; [lists.md](lists.md), "What an element
+  weighs"): 13 to 15 MB less in Files after some scrolling, 3 to 4 in Tasks, 25 for a list of 1,200 rows scrolled
+  to its end. Nothing to change in an app. Build the native module again.
+
+- **Note. Thai and Korean are drawn in fonts made to stand beside Inter** (T251, D232). They come
+  after Inter and before the system's fonts, so Latin letters and digits in a Thai or Korean line are
+  still Inter's. Each one's file is opened with the first text in its script an app draws, and not
+  before.
+  - Thai letters are drawn without loops, as in the system's font that drew them until now.
+  - Nothing to change in an app: name no font for them. A Thai or Korean line's width changes a
+    little, so a picture or a width measured with such text in it is to be made again.
+
 - **New. An app may show several windows** (T820; [app-structure.md](app-structure.md), "Several windows"):
   each `<Window>` at the top of the tree is a window of its own, with its own `id`, title, sizes, focus,
   menus and close.
@@ -648,6 +723,8 @@ Each entry says what changed, and one of:
     or `unknown`. An empty list is only ever a `done`. Nothing is sent again by itself.
   - `appsService` is the apps service (T807): `list`, `look`, `access` and `refresh`, typed, for the App
     Store, Settings and Files. No image has the service yet: the answer there is `notSent`, `noService`.
+    Its interface is now `com.rougeos.Apps`; one that knows only `io.rouge.Apps` is asked by that name.
+    Name an error with `appsServiceError`, never by its whole text.
   - What an app may do is in `look` (the build the source offers) and in `access` (the
     installed one, as it is now): what it gets without asking the person, what it asked for and is
     refused, and what it gets of that.
@@ -926,8 +1003,8 @@ Each entry says what changed, and one of:
   `@rouge-kit/system` ([README](../packages/system/README.md#the-apps-own-folders)).
   - `cache` is `undefined` where the system gives the app none. The app then goes on with memory: it does
     not write such files in `data`, in the person's shared cache or in a folder it makes itself.
-  - On the image `data` and `cache` are both `undefined` until the base names the folders (T756). An app
-    that has a database today keeps opening it as it does until then; the path will be the same.
+  - On the image the base names all three since 2026-12-24 (T756; until then `data` and `cache` were
+    `undefined` there). An app that has a database keeps its path.
   - An app that starts programs: a tool for its own work inherits the folders, another app must not
     ([making-an-app.md](making-an-app.md#writing-it)).
 

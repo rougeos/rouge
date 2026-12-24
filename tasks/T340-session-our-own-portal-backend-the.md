@@ -5,7 +5,8 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T22:14Z
+updated: 2026-12-23T23:54Z
+blocked: waiting for the kit coordinator to hand out the next step
 ---
 
 ## Goal
@@ -98,3 +99,8 @@ Placed behind the session's bar, dock and Settings app.
 - 2026-12-23T18:46Z No step of its own at the moment: the work is on T935, the file dialogs' half of this service. The later interfaces wait for their order.
 - 2026-12-23T20:29Z The portal's own parts are on main; its agent works on the file dialogs of the same program (T935) tonight, whose log has the progress. This task goes on after them.
 - 2026-12-23T22:14Z Nothing under way here: the first step, the settings portal, is on main since earlier today. The later steps (keeping the screen on, notifications) wait until they are handed out. The file dialogs, in the same program, are T935 and are being worked on.
+- 2026-12-23T23:54Z The first step is in the TEST and development images since today (T341, 7ea169eed). No work is under way: what is left waits for others.
+  - One setting for our apps, a GTK app and a Qt app on the image, changed while they run: not checked yet for our own apps and a Qt app.
+  - Where the setting is stored and who may change it: with the Settings app's design.
+  - Keeping the screen on (D241) and notifications: to be handed out.
+- 2026-12-23T23:54Z blocked: waiting for the kit coordinator to hand out the next step
