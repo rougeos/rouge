@@ -137,6 +137,8 @@
 //!   first-configure                              how many ms the last window mapped waited for its first
 //!                                                configure
 //!   scrolled                                     "axis H V stops S discrete DH DV sources A,B": the
+//!                                                (with PROBE_V120, the seat is bound at 8, and the
+//!                                                wheel's angle sent follows as " v120 H V")
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
 //!   scrolled-reset                               the scroll received forgotten; "ok"
@@ -521,6 +523,7 @@ struct State {
     axis: [f64; 2],
     axis_stops: u32,
     axis_discrete: [i32; 2],
+    axis_v120: [i32; 2],
     axis_sources: Vec<String>,
     /// The holds received (T449): begins, ends, of them cancelled, and the
     /// last begin's fingers.
@@ -1327,7 +1330,7 @@ fn main() {
     let compositor: WlCompositor = globals.bind(&qh, 4..=6, ()).expect("wl_compositor");
     let wm: XdgWmBase = globals.bind(&qh, 1..=6, ()).expect("xdg_wm_base");
     let shm: WlShm = globals.bind(&qh, 1..=1, ()).expect("wl_shm");
-    let seat: WlSeat = globals.bind(&qh, 1..=7, ()).expect("wl_seat");
+    let seat: WlSeat = globals.bind(&qh, 1..=if std::env::var_os("PROBE_V120").is_some() { 8 } else { 7 }, ()).expect("wl_seat");
     let mut cx = Ctx { conn, queue, qh, globals, compositor, wm, shm, state: State { seat: Some(seat), ..State::default() } };
     cx.roundtrip();
 
@@ -2678,7 +2681,7 @@ fn main() {
                     "axis {} {} stops {} discrete {} {} sources {}",
                     st.axis[0], st.axis[1], st.axis_stops, st.axis_discrete[0], st.axis_discrete[1],
                     if st.axis_sources.is_empty() { "-".to_string() } else { st.axis_sources.join(",") }
-                )
+                ) + &std::env::var("PROBE_V120").map_or(String::new(), |_| format!(" v120 {} {}", st.axis_v120[0], st.axis_v120[1]))
             }
             ["hold"] if cx.state.hold.is_some() => "ok".into(),
             ["hold"] => {
@@ -2720,6 +2723,7 @@ fn main() {
                 cx.state.axis = [0.0; 2];
                 cx.state.axis_stops = 0;
                 cx.state.axis_discrete = [0; 2];
+                cx.state.axis_v120 = [0; 2];
                 cx.state.axis_sources.clear();
                 "ok".into()
             }
@@ -4363,6 +4367,9 @@ impl Dispatch<WlPointer, ()> for State {
                 let i = usize::from(a == wl_pointer::Axis::VerticalScroll);
                 st.axis_discrete[i] += discrete;
                 st.log_axis.discrete[i] = Some(st.log_axis.discrete[i].unwrap_or(0) + discrete);
+            }
+            wl_pointer::Event::AxisValue120 { axis: WEnum::Value(a), value120 } => {
+                st.axis_v120[usize::from(a == wl_pointer::Axis::VerticalScroll)] += value120;
             }
             wl_pointer::Event::AxisSource { axis_source: WEnum::Value(src) } => {
                 let name = format!("{src:?}").to_lowercase();
