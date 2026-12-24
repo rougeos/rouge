@@ -323,6 +323,9 @@ struct Grant {
     maker: Option<Key>,
     /// Its maker's connection is gone (`ClientState::gone`).
     gone: Arc<AtomicBool>,
+    /// The launch that it began (apps.rs), by its number: no other token says
+    /// anything of that one, whatever app it names.
+    launch: Option<u64>,
 }
 
 impl Grant {
@@ -450,7 +453,7 @@ impl Activation {
         self.presses.pressed(Instant::now(), crate::launched::step_now(), Stroke::Command);
         let press = self.presses.last.as_ref().map(|p| p.number);
         let (token, data) = self.state.create_external_token(None::<XdgActivationTokenData>);
-        data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default() });
+        data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default(), launch: None });
         token.as_str().to_owned()
     }
 
@@ -742,12 +745,19 @@ impl XdgActivationHandler for Comp {
         // The person opens an app from the shell: nobody has the keyboard until
         // its window is there (opening.rs).
         let opens = press.ok().filter(|_| answer.is_none() && known.shell.is_some());
-        let grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone() };
+        let mut grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone(), launch: None };
+        // Only one that opens something for sure names an app, and none that an
+        // app in a sandbox asked for.
+        let is_sure = matches!(grant.press(), (Some(_), true));
+        let names = data.app_id.clone().filter(|id| known.app.is_none() && is_sure && crate::awake::is_app_id(id));
         let remembered = self.activation.make_room(&client, &grant, now);
-        data.user_data.insert_if_missing_threadsafe(|| grant);
         if let Some(press) = opens.filter(|_| remembered) {
             self.opening_begins(press);
         }
+        if let Some(id) = names.filter(|_| remembered) {
+            grant.launch = self.launch_begins(id, known.shell.is_some());
+        }
+        data.user_data.insert_if_missing_threadsafe(|| grant);
         remembered
     }
 
@@ -756,6 +766,9 @@ impl XdgActivationHandler for Comp {
         // not another token has been made since (`make_room`).
         let Some(grant) = data.user_data.get::<Grant>().filter(|g| g.remembered(data.timestamp.elapsed())) else { return };
         let (press, is_sure) = grant.press();
+        if let Some(launch) = grant.launch {
+            self.launch_taken(launch, &surface);
+        }
         if let (false, Some(press), Some(answer)) = (is_sure, press, &grant.answer)
             && self.activation.wait_for(&surface, press, answer)
         {
@@ -1068,7 +1081,7 @@ mod tests {
     #[test]
     fn a_token_is_remembered_a_minute_and_one_for_no_press_only_while_its_maker_is_there() {
         let gone = Arc::new(AtomicBool::new(false));
-        let grant = |press, answer| Grant { press, answer, maker: Some(Key::Process(7)), gone: gone.clone() };
+        let grant = |press, answer| Grant { press, answer, maker: Some(Key::Process(7)), gone: gone.clone(), launch: None };
         let (made_for_one, made_for_none) = (grant(Some(1), None), grant(None, None));
         let within = TOKEN_KEPT - Duration::from_millis(1);
         assert!(made_for_one.remembered(within) && made_for_none.remembered(within));
@@ -1091,7 +1104,7 @@ mod tests {
     #[test]
     fn an_answer_that_comes_while_a_token_is_ranked_changes_nothing_of_its_rank() {
         let (t, answer) = (Instant::now(), Arc::new(Answer::default()));
-        let g = Grant { press: Some(1), answer: Some(answer.clone()), maker: None, gone: Arc::default() };
+        let g = Grant { press: Some(1), answer: Some(answer.clone()), maker: None, gone: Arc::default(), launch: None };
         let no_comes = |_| {
             answer.give(false);
             true

@@ -500,6 +500,9 @@ shares no build with the renderer.
       feed which apps keep the screen on, and can stop one there (below, "Keeping the screen on").
       One piece has it, the first that asks: the menu bar, once it shows it (T868). While none has
       it, no app keeps the screen on.
+    - `apps` (optional, `yes` or `no`, default `no`; needs `feed = yes`): the piece is told on its feed
+      how each app is, and may have one asked whether it answers, or a program ended, there (below, "How
+      each app is"). One piece has it, the first that asks: the desktop's one program (T662).
     - `launcher` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's
       that is the launcher's panel, `com.example.Shell.launcher` say (letters, digits, `.`, `-` and
       `_`, at most 128). It is kept off the screen and shown at the launcher's key (below, "The
@@ -622,7 +625,12 @@ shares no build with the renderer.
   a key to it, a move or resize request, a close), at most once a second a client (`PING_EVERY`),
   one ping at a time. No pong within 3 s (`PING_DELAY`, a default awaiting the owner) marks the
   client *not answering*, in the log and in the control socket's `windows` (`answering`); its
-  pong unmarks it. Its look and its input are in "A window handled without its app" above; Force
+  pong unmarks it. If the compositor itself looks for the pong more than 0.5 s late
+  (`OWN_LATENESS`), the client has the time once more, and no third time, as what held us up may have held it
+  up too. A client that destroys the `xdg_wm_base` it was asked through has answered: it runs, and no pong can
+  come there any more.
+  An app is also pinged at a launch that names it and at the shell's word ("How each app is",
+  below). Its look and its input are in "A window handled without its app" above; Force
   Quit is stage 5.
 - **The painter** (task T120, stage 2 (i); the protocol in
   [protocols/rouge-painter-v1.xml](protocols/rouge-painter-v1.xml), all of its handling in
@@ -1118,6 +1126,39 @@ shares no build with the renderer.
     - 1,024 such requests at once from one client; one more, and an id that is no app's, count for
       nothing. An app in a sandbox is not offered this.
   - It is about the screen only. A closed lid and the person's own Sleep win, whatever an app asked.
+- **How each app is** (T662, `src/apps.rs`; the design is
+  [app-states.md](../../kit/docs/proposals/app-states.md)), for the piece with `apps = yes`:
+  - Its state line carries `"apps":[{"id":"org.example.Mail","windows":2,"answers":true}]`: every app with a
+    connection here, whether it has a window or not. Which app it is, is found as above.
+  - What is in no app's unit is a program by itself, one for each process, and is in a second list while it
+    has a window: `"programs":[{"program":3,"app_id":"…","title":"…","windows":1,"answers":true}]`. The number
+    is ours and never given again; the two strings are what its window in front claims. So is a program outside a
+    sandbox whose windows all claim another app id than its unit's: a copy started in a terminal is not the
+    terminal. At most 64 are told, the oldest first, and the focused one with them.
+  - The focus says which of them it is: `"id"` or `"program"` beside the claims.
+  - An app whose sandbox gave it no id, or one that is none, is in neither list, and its window has neither word.
+  - **An app that opens** has `"opening":{"since":8123456,"late":false}`, with or without a connection. It
+    begins with a token that opens something (`docs/activation.md`) and names the app
+    (`xdg_activation_token_v1.set_app_id`), if the app has no window. `since` is in milliseconds of
+    `CLOCK_MONOTONIC`. It ends as a window of the app shows, or one that took the token. After 10 s it ends
+    by itself, or is `late` if such a window was made since it began and still waits to be shown.
+  - One more token for that app gives it its 10 s anew, with a new `since`. If programs of the app connected
+    since it began and the last has gone, it ends 1 s later, unless one connects again: some programs look at
+    the display once, from a connection or a process of its own, before they really start.
+  - A token of an app in a sandbox names nobody. 64 launches are known at once, and one of the shell's
+    never goes for another's.
+  - **Whether it answers** is the ping's word (above, "A window whose app is not answering"). An app is also
+    asked as a token names it, and when the piece says so: `{"apps":"ask","id":"…"}` at a press on its icon or its
+    menu, `{"apps":"ask"}` once a second while a list of the apps is open. The compositor has no timer of its own
+    for it.
+  - One with windows is asked, and judged, through the connections that have one, and each has to answer. One with
+    none is asked through all of them, and one that answers is enough: there may be another that nobody reads.
+  - A connection that only opens is not asked: it came less than 10 s ago, or has a window that never showed, made
+    less than 10 s ago or since a launch that still goes on.
+  - **A program is ended** with `{"apps":"end","program":3}`: SIGTERM, and SIGKILL 2 s later if it still runs,
+    through the kernel's descriptor of the process, taken when it connected. It is the program that opened the
+    connection: one that hands it to another is ended in its place. No app is ended here: those go through the
+    person's service manager.
 - **The control socket** is a development and test tool, off unless `--control` is given. It is
   `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control`, made with mode 0600 (a `--control-path` outside
   `XDG_RUNTIME_DIR` is refused), and its start is logged as a warning:
@@ -1135,7 +1176,7 @@ shares no build with the renderer.
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
-  `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs`) and
+  `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs` and `src/apps.rs`) and
   `test_lookup` (what is under the pointer, found the quick way and the long one, over the whole output) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`. `test_token` (an activation
   token for a press made there, so that a check's window opens in front) answers on every headless one.
@@ -1230,6 +1271,17 @@ What a client can and cannot do today:
     in one turn of the loop at most.
   - A unit's name is read from the kernel for the process that connected, held by a descriptor
     meanwhile (`SO_PEERPIDFD`), so a process number used again names nobody.
+- **How each app is** (T662, `src/apps.rs`) is told to one piece of the shell, by its file, and to no app: which
+  apps run, and what a window claims, is private.
+  - That piece may write three words on its feed, under the rules above. Two have an app asked whether it
+    answers, at most once a second each, whoever asks. The third ends a program that the piece is told of: one in
+    no app's unit, by our number, never by its own. It gives that piece no new power, as it runs as the person.
+    The signal goes through a descriptor of the process, so never to another that has its number since. An app
+    in a sandbox and one with a unit cannot be ended so.
+  - A program outside a sandbox can name any app in its token. That app is then told as opening for 10 s, if
+    it has no window, and is asked once whether it answers. Nothing is ended for it.
+  - A program outside a sandbox can put itself in a unit named after any app (D183), and is then told as that
+    one. What its windows claim can only take it out of its unit's app, into a program by itself.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
   a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
   touchpad without moving, whether one or two, and when they lift or start to move (the event
@@ -1279,8 +1331,8 @@ What a client can and cannot do today:
     Wayland request is at most 4096 bytes, so a title is, and finding the focus scans the mapped
     windows. The control socket's `built` counts the sends prepared from the idle, not the line
     of an attach.
-  - A piece cannot write to it (its side is shut for writing, but for the one with `awake = yes`,
-    above) and cannot hold the compositor:
+  - A piece cannot write to it (its side is shut for writing, but for those with `awake = yes`,
+    `apps = yes` or a `launcher`, above) and cannot hold the compositor:
     nothing is written blocking, and a write never raises SIGPIPE (`send` with `MSG_NOSIGNAL`).
     The compositor's own queue for a piece is at most the rest of the line being sent (at the
     start, the version line) and the latest state not yet started; a newer one replaces it, and

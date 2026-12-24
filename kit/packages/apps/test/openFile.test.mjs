@@ -938,6 +938,15 @@ test("the press's token goes to the app that is opened, by each of the three way
     assert.equal(await said(), "none");
     await openFiles([other, a]);
     assert.equal(await said(), "of-the-press");
+    // The desktop is told which app it is for, where the caller says which (T662).
+    process.env.KIT_TEST_PRESS_TOKEN = "for-{app}";
+    await startApp(line);
+    assert.equal(await said(), `for-${line}`);
+    await openFileWith(other, line);
+    assert.equal(await said(), `for-${line}`);
+    await openFile(other);
+    assert.equal(await said(), "for-nobody");
+    process.env.KIT_TEST_PRESS_TOKEN = "of-the-press";
     manager = await standIn("manager", at("asked.json"));
     await startApp(line);
     assert.deepEqual(JSON.parse(readFileSync(at("asked.json"), "utf8")).properties.Environment, ["XDG_ACTIVATION_TOKEN=of-the-press"]);

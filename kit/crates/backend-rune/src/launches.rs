@@ -381,24 +381,28 @@ pub(crate) fn show(app: &rune::AppHandle<Host>) {
 
 /// Answers with one `activationtoken` (kit-core's protocol.rs), by [`ask_token`].
 pub(crate) fn give_token(req: u64) {
-    ask_token(move |token| crate::emit(Event::ActivationToken { req, token }));
+    ask_token(None, move |token| crate::emit(Event::ActivationToken { req, token }));
 }
 
 /// Asks the compositor for a token for a program the app starts now. From the shell surface the
 /// person last used, whose last press or key the renderer names; none anywhere else for now: the
-/// renderer has no such call for an ordinary window. The behaviour checks' build has it from
-/// `KIT_TEST_PRESS_TOKEN`, where there is no compositor. On the JavaScript thread.
-pub(crate) fn ask_token(answer: impl FnOnce(Option<String>) + Send + 'static) {
+/// renderer has no such call for an ordinary window. `app`: the one that the token is for, which our
+/// compositor then shows as opening. The behaviour checks' build has it from `KIT_TEST_PRESS_TOKEN`,
+/// where there is no compositor, with the app's id for its `{app}`. On the JavaScript thread.
+pub(crate) fn ask_token(app: Option<&str>, answer: impl FnOnce(Option<String>) + Send + 'static) {
     let answer = move |token: Option<String>| answer(token.as_deref().and_then(kit_core::launch::token).map(str::to_string));
+    // Longer than a name on the bus can be it is no app's, and may be more than a request can carry.
+    let app = app.filter(|id| id.len() <= 255).map(str::to_string);
     #[cfg(feature = "test-hooks")]
     if let Ok(token) = std::env::var("KIT_TEST_PRESS_TOKEN") {
-        return answer(Some(token));
+        return answer(Some(token.replace("{app}", app.as_deref().unwrap_or("nobody"))));
     }
     let Some(h) = crate::HANDLE.get().filter(|_| crate::shell::active()) else { return answer(None) };
     h.app.update_if(move |h, _tx| {
-        match crate::shell::last_used(h) {
-            Some(o) => o.activation_token(answer),
-            None => answer(None),
+        match (crate::shell::last_used(h), app) {
+            (Some(o), Some(app)) => o.activation_token_for(app, answer),
+            (Some(o), None) => o.activation_token(answer),
+            (None, _) => answer(None),
         }
         false
     });

@@ -178,12 +178,24 @@ impl std::fmt::Display for Key {
 #[derive(Debug)]
 pub struct Peer {
     key: Key,
+    /// Its number for the shell's piece that shows the apps, never given again
+    /// (apps.rs).
+    pub number: u64,
+    /// The kernel's descriptor of the process whose connection was its first;
+    /// none for who came through a sandbox, whatever that says of it.
+    pub process: Option<OwnedFd>,
     /// One of its connections was refused, and the log says so.
     told: AtomicBool,
     /// The buffers it destroyed that may still be held here.
     kept: Mutex<Kept>,
     /// `Peers::left`, set when a connection of its goes.
     pub left: Arc<AtomicBool>,
+}
+
+impl std::fmt::Display for Peer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.key.fmt(f)
+    }
 }
 
 /// What a buffer holds of ours.
@@ -259,15 +271,17 @@ pub struct Peers {
     known: HashMap<Key, Weak<Peer>>,
     /// The last number given to a process that has none.
     unknown: libc::pid_t,
+    /// The last `Peer::number`.
+    last: u64,
     /// A client that has gone already, kept ready for `clear_away`.
     ghost: Option<UnixStream>,
-    /// A connection went since this was last asked (awake.rs).
+    /// A connection went since this was last asked (`clients_left`).
     pub left: Arc<AtomicBool>,
 }
 
 impl Peers {
     pub fn new(limit: libc::rlim_t) -> Self {
-        Peers { ceiling: ceiling(limit), known: HashMap::new(), unknown: 0, ghost: ghost().ok(), left: Arc::default() }
+        Peers { ceiling: ceiling(limit), known: HashMap::new(), unknown: 0, last: 0, ghost: ghost().ok(), left: Arc::default() }
     }
 
     /// The key of a process. One of another namespace has no number here
@@ -281,11 +295,17 @@ impl Peers {
     }
 
     /// Their record for one more connection, or None: they have their share.
-    fn one_more(&mut self, key: Key) -> Option<Arc<Peer>> {
+    /// `process`: who connects, asked for only with the first.
+    fn one_more(&mut self, key: Key, process: impl FnOnce() -> Option<OwnedFd>) -> Option<Arc<Peer>> {
         self.known.retain(|_, p| p.strong_count() > 0);
         let share = key.share();
-        let Some(peer) = self.known.get(&key).and_then(Weak::upgrade) else {
-            let peer = Arc::new(Peer { key: key.clone(), told: AtomicBool::new(false), kept: Mutex::default(), left: self.left.clone() });
+        // A process that has ended may have left its connections to another, and
+        // its number may be a third one's since: who comes now is not it.
+        let is_it = |p: &Arc<Peer>| p.process.as_ref().is_none_or(awake::still_runs);
+        let Some(peer) = self.known.get(&key).and_then(Weak::upgrade).filter(is_it) else {
+            self.last += 1;
+            let process = if matches!(key, Key::Process(_)) { process() } else { None };
+            let peer = Arc::new(Peer { key: key.clone(), number: self.last, process, told: AtomicBool::new(false), kept: Mutex::default(), left: self.left.clone() });
             self.known.insert(key, Arc::downgrade(&peer));
             return Some(peer);
         };
@@ -408,19 +428,30 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
                 }
             },
         };
-        let Some(peer) = state.peers.one_more(key) else { continue };
+        let Some(peer) = state.peers.one_more(key, || awake::process_of(&stream)) else { continue };
         let pid = pid.ok();
         let app_by_unit = pid.filter(|_| app.is_none()).and_then(|pid| awake::app_by_unit(&stream, pid, &state.awake.places));
         // The process itself, in a sandbox or not: who started it is outside.
         let process = pid.map(Process::connected_now);
         let asked = process.and_then(|p| state.started_for(p));
         let raised = crate::app_scale::Raised::read(state.scale_switch.as_deref());
-        let data = ClientState { peer: Some(peer), app: app.cloned(), app_by_unit, process, asked, raised, ..ClientState::default() };
-        if let Err(e) = state.dh.insert_client(stream, Arc::new(data)) {
-            tracing::warn!("client: {e}");
+        let data = Arc::new(ClientState { peer: Some(peer), came: crate::apps::now(), app: app.cloned(), app_by_unit, process, asked, raised, ..ClientState::default() });
+        match state.dh.insert_client(stream, data.clone()) {
+            Ok(_) => state.app_came(&data),
+            Err(e) => tracing::warn!("client: {e}"),
         }
     }
     Ok(())
+}
+
+impl Comp {
+    /// Whether programs went: looked at after each turn of theirs.
+    pub fn clients_left(&mut self) {
+        if self.peers.left.swap(false, Ordering::Relaxed) {
+            self.awake_left();
+            self.apps_left();
+        }
+    }
 }
 
 /// Whether a request of this interface can leave us a descriptor.
@@ -586,15 +617,41 @@ mod tests {
     #[test]
     fn a_process_has_its_share_and_gets_it_back() {
         let mut peers = Peers::new(1024);
-        let mut held: Vec<_> = (0..PER_PROCESS).map(|_| peers.one_more(Key::Process(7)).unwrap()).collect();
-        assert!(peers.one_more(Key::Process(7)).is_none());
-        assert!(peers.one_more(Key::Process(8)).is_some());
+        let mut held: Vec<_> = (0..PER_PROCESS).map(|_| peers.one_more(Key::Process(7), || None).unwrap()).collect();
+        assert!(peers.one_more(Key::Process(7), || None).is_none());
+        assert!(peers.one_more(Key::Process(8), || None).is_some());
         held.pop();
-        held.push(peers.one_more(Key::Process(7)).unwrap());
-        assert!(peers.one_more(Key::Process(7)).is_none());
+        held.push(peers.one_more(Key::Process(7), || None).unwrap());
+        assert!(peers.one_more(Key::Process(7), || None).is_none());
         held.clear();
-        assert!(peers.one_more(Key::Process(9)).is_some());
+        assert!(peers.one_more(Key::Process(9), || None).is_some());
         assert!(!peers.known.contains_key(&Key::Process(7)));
+    }
+
+    #[test]
+    fn a_number_used_again_is_another_process() {
+        use std::os::fd::FromRawFd;
+        let mut child = Command::new("sleep").arg("60").spawn().unwrap();
+        // SAFETY: the number of a child not waited for yet; a new descriptor, given to us.
+        let process = unsafe { OwnedFd::from_raw_fd(libc::syscall(libc::SYS_pidfd_open, child.id(), 0) as libc::c_int) };
+        let mut peers = Peers::new(1024);
+        let first = peers.one_more(Key::Process(7), || Some(process)).unwrap();
+        assert_eq!(peers.one_more(Key::Process(7), || None).unwrap().number, first.number);
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let second = peers.one_more(Key::Process(7), || None).unwrap();
+        assert_ne!(second.number, first.number);
+        assert_eq!(peers.one_more(Key::Process(7), || None).unwrap().number, second.number);
+    }
+
+    #[test]
+    fn who_comes_through_a_sandbox_is_no_process_to_end() {
+        let mut peers = Peers::new(1024);
+        for id in [None, Some("org.example.Film")] {
+            let app = App { engine: Some("s".into()), id: id.map(str::to_string), instance: None, context: 1 };
+            let peer = peers.one_more(Key::of_app(&app), || panic!("its process is asked for: {id:?}")).unwrap();
+            assert!(peer.process.is_none());
+        }
     }
 
     #[test]
@@ -640,15 +697,15 @@ mod tests {
         let mut peers = Peers::new(1024);
         // Two contexts of one app, turn about: its share is one.
         let two = [app("s", Some("a")), app("s", Some("a"))];
-        let _held: Vec<_> = (0..PER_APP).map(|i| peers.one_more(two[i % 2].clone()).unwrap()).collect();
-        assert!(peers.one_more(two[0].clone()).is_none());
-        assert!(peers.one_more(two[1].clone()).is_none());
-        assert!(peers.one_more(app("s", Some("b"))).is_some());
-        assert!(peers.one_more(app("t", Some("a"))).is_some());
+        let _held: Vec<_> = (0..PER_APP).map(|i| peers.one_more(two[i % 2].clone(), || None).unwrap()).collect();
+        assert!(peers.one_more(two[0].clone(), || None).is_none());
+        assert!(peers.one_more(two[1].clone(), || None).is_none());
+        assert!(peers.one_more(app("s", Some("b")), || None).is_some());
+        assert!(peers.one_more(app("t", Some("a")), || None).is_some());
         // With no id, each context is one of its own.
         let (c, d) = (app("s", None), app("s", None));
-        let _held: Vec<_> = (0..PER_APP).map(|_| peers.one_more(c.clone()).unwrap()).collect();
-        assert!(peers.one_more(c).is_none());
-        assert!(peers.one_more(d).is_some());
+        let _held: Vec<_> = (0..PER_APP).map(|_| peers.one_more(c.clone(), || None).unwrap()).collect();
+        assert!(peers.one_more(c, || None).is_none());
+        assert!(peers.one_more(d, || None).is_some());
     }
 }

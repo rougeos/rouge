@@ -385,8 +385,9 @@ pub trait Backend: Sync {
 
     /// Asks for the token of the press that the app is answering, which lets another app's window come
     /// forward with the keyboard (desktop/compositor/docs/activation.md). `answer` is called once, on
-    /// any thread, with none where there is no press or no such thing. On the JavaScript thread.
-    fn press_token(&self, answer: Box<dyn FnOnce(Option<String>) + Send>) {
+    /// any thread, with none where there is no press or no such thing. `app`: the one that is opened, by
+    /// its id where that is known by now: the desktop shows it as opening. On the JavaScript thread.
+    fn press_token(&self, _app: Option<&str>, answer: Box<dyn FnOnce(Option<String>) + Send>) {
         answer(None);
     }
 
