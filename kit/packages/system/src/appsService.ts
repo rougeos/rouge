@@ -223,7 +223,8 @@ export type AppJob = {
   readonly kind: "install" | "update" | "update_all" | "remove" | "not-known";
   /** `many`: all of `updateAll`. `shared`: an update of what several apps need. */
   readonly appId: Given<string, "many" | "shared">;
-  /** There when the job is about one app. */
+  /** The source of a job about one app. None for `updateAll`'s own, and for a `remove` made again
+   *  after the app was removed (its job is `done`, `hasChanged` false). */
   readonly source: string | undefined;
   /** `itself`: the service's own updates. Who else asked reads as `person`. */
   readonly by: "person" | "itself";
@@ -298,8 +299,8 @@ export const appsService: {
   updateAll: { service, method: "UpdateAll", read: readStarted },
   remove: { service, method: "Remove", read: readStarted },
   cancel: { service, method: "Cancel", read: readNothing },
-  // The service's page: with no answer in 30 s, it is not known which holds.
-  setUpdates: { service, method: "SetUpdates", read: readSetting, timeoutMs: 30_000 },
+  // It can take up to 30 s; only after that is it not known which value holds.
+  setUpdates: { service, method: "SetUpdates", read: readSetting, timeoutMs: 35_000 },
 };
 
 /** Which of the service's errors `error` names (a result's `error`); `Failed` for one not known. */

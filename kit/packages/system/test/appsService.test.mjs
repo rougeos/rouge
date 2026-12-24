@@ -353,6 +353,10 @@ test("jobs: words of a later service, a job that waits again, and what breaks th
   assert.deepEqual(jobOf({ id: undefined, id_missing: "shared" }).appId, { kind: "missing", reason: "shared" });
   assert.deepEqual(jobOf({ id: undefined, id_missing: "several" }).appId, { kind: "missing", reason: "not-known" });
 
+  // A removal made again, as the service writes it: done, about an app, and no source.
+  const again = jobOf({ kind: "remove", source: undefined, step: "done", percent: undefined, changed: false, restart: false });
+  assert.deepEqual([again.appId.value, again.source, again.step, again.hasChanged], [JOB.id, undefined, "done", false]);
+
   // Downloading, waiting again, and from the start: no percent while it waits.
   assert.deepEqual([jobOf({ by: "itself" }), jobOf({ by: "itself", step: "waiting", percent: undefined }), jobOf({ by: "itself", percent: 0 })]
     .map((job) => [job.step, job.percent]), [["downloading", 41], ["waiting", undefined], ["downloading", 0]]);
