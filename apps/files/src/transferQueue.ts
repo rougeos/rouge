@@ -132,8 +132,8 @@ export class TransferQueue {
   private readonly produce: TransferProducer;
   private readonly now: () => number;
   private readonly meter = new TransferMeter();
-  private readonly jobs = new Map<string, Job>();
-  private readonly waiting = new Set<Job>();
+  private jobs = new Map<string, Job>();
+  private waiting = new Set<Job>();
   private readonly listeners = new Set<() => void>();
   private isScheduling = false;
   private scheduleAgain = false;
@@ -189,9 +189,14 @@ export class TransferQueue {
         continue;
       }
       const { request, controller, result } = job;
-      const row = {
+      const progress = this.meter.get(request.id, now);
+      const row: QueuedTransfer = {
         ...request,
-        ...this.meter.get(request.id, now)!,
+        phase: progress?.phase ?? (result ? resultPhase(result) : "discovering"),
+        completedBytes: progress?.completedBytes ?? 0,
+        totalBytes: progress?.totalBytes,
+        fraction: progress?.fraction,
+        bytesPerSecond: progress?.bytesPerSecond,
         isQueued: !controller && !result,
         isCanceling: controller?.signal.aborted ?? false,
         result,
@@ -308,25 +313,55 @@ export class TransferQueue {
     return this.enqueueAll([{ request, binding }])?.[0];
   }
 
-  // Stage the entire selection before a producer, a quit handler or a view
-  // can observe the queue. The jobs are independent once admitted.
+  get canEnqueue() {
+    return !this.quit || this.quit.phase === "question";
+  }
+
   enqueueAll(selection: readonly {
     readonly request: TransferRequest;
     readonly binding: TransferBinding | undefined;
   }[]): readonly string[] | undefined {
-    if (this.quit && this.quit.phase !== "question") return undefined;
-    const ids = selection.map(({ request, binding }) => {
-      const id = String(this.nextId++);
-      const { operation, source, destination, name } = request;
-      this.stage({ operation, source, destination, name, id, attempt: 1, targetName: name },
-        binding?.sourceParent?.byteLength && binding.item?.byteLength && binding.destinationParent?.byteLength
-          ? copyBinding(binding) : undefined);
-      return id;
-    });
-    this.schedule();
-    // A later refusal cannot erase the ids of jobs that already started.
-    if (this.isStopping && ids.every(id => this.jobs.get(id)?.result?.kind === "canceled")) return undefined;
-    return ids;
+    if (!this.canEnqueue) return undefined;
+    const group = this.beginGroup();
+    for (const { request, binding } of selection) group.add(request, binding);
+    return group.admit();
+  }
+
+  // A large selection can span many identity reads. Only this group owns
+  // its jobs until the caller rechecks both folders and admits it once.
+  beginGroup() {
+    const jobs = new Map<string, Job>();
+    const waiting = new Set<Job>();
+    const ids: string[] = [];
+    let submitted = false;
+    return {
+      add: (request: TransferRequest, binding: TransferBinding | undefined) => {
+        if (submitted) return;
+        const id = String(this.nextId++);
+        const { operation, source, destination, name } = request;
+        const proof = binding?.sourceParent?.byteLength && binding.item?.byteLength && binding.destinationParent?.byteLength
+          ? copyBinding(binding) : undefined;
+        this.stage({ operation, source, destination, name, id, attempt: 1, targetName: name }, proof, jobs, waiting);
+        ids.push(id);
+      },
+      admit: (): readonly string[] | undefined => {
+        if (submitted) return undefined;
+        submitted = true;
+        if (!this.canEnqueue) return undefined;
+        // Other groups may have arrived while this one was preparing.
+        if (this.jobs.size) {
+          for (const [id, job] of jobs) this.jobs.set(id, job);
+          for (const job of waiting) this.waiting.add(job);
+        } else {
+          this.jobs = jobs;
+          this.waiting = waiting;
+        }
+        this.schedule();
+        // A later refusal cannot erase the ids of jobs that already started.
+        if (this.isStopping && ids.every(id => this.jobs.get(id)?.result?.kind === "canceled")) return undefined;
+        return ids;
+      },
+    };
   }
 
   // A progress tick keeps a pending action valid. A result or a fresh
@@ -372,7 +407,7 @@ export class TransferQueue {
   }
 
   retry(shown: QueuedTransfer) {
-    if (this.quit && this.quit.phase !== "question") return;
+    if (!this.canEnqueue) return;
     const job = this.current(shown);
     if (job?.result && resultPhase(job.result) === "failed") {
       this.stage({ ...job.request, attempt: shown.attempt + 1 }, job.binding);
@@ -393,9 +428,11 @@ export class TransferQueue {
     this.listeners.forEach(listener => listener());
   }
 
-  private stage(request: TransferAttempt, binding: TransferBinding | undefined) {
+  private stage(
+    request: TransferAttempt, binding: TransferBinding | undefined, jobs = this.jobs, waiting = this.waiting,
+  ) {
     const job = { request, binding };
-    this.jobs.set(request.id, job);
+    jobs.set(request.id, job);
     const { source, destination, name, targetName } = request;
     if (!isNameKey(name) || (source !== "" && !source.split("/").every(isNameKey))) {
       this.record(job, { kind: "invalidName", name: "from" });
@@ -409,9 +446,8 @@ export class TransferQueue {
       this.record(job, { kind: "unsupported" });
       return;
     }
-    this.waiting.add(job);
-    this.meter.remove(request.id);
-    this.meter.observe({ id: request.id, phase: "discovering", completedBytes: 0 }, this.now());
+    // A waiting job has no samples. Allocate a meter only on progress.
+    waiting.add(job);
   }
 
   private schedule() {
@@ -487,6 +523,8 @@ export class TransferQueue {
     // A partial, unpublished copy contributes no bytes to the summary.
     const written = result.kind === "copied" && !result.isShared ? result.completedBytes : undefined;
     this.meter.remove(id);
-    this.meter.observe({ id, phase: resultPhase(result), completedBytes: written ?? 0, totalBytes: written }, this.now());
+    if (written !== undefined) {
+      this.meter.observe({ id, phase: "completed", completedBytes: written, totalBytes: written }, this.now());
+    }
   }
 }

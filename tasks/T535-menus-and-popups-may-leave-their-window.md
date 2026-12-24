@@ -5,7 +5,8 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T22:44Z
+updated: 2026-12-24T03:17Z
+blocked: Waits for the blur behind a surface (T530) and for one frame at 60 Hz measured on the laptop, before the switch becomes the default.
 ---
 
 ## Goal
@@ -625,3 +626,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Not checked: any automatic check that listens on macOS, a submenu of a submenu, a real screen reader on Linux, x86_64, the full kit run.
   - Left for a task of its own: VoiceOver's press in a select's list that we draw.
 - 2026-12-23T22:44Z On main: a screen reader follows the focus into a submenu (bc1342b51), and macOS readers read our menus (1cdb7ed05). Left: the owner opens a menu that leaves its window on both systems.
+- 2026-12-24T03:17Z blocked: Waits for the blur behind a surface (T530) and for one frame at 60 Hz measured on the laptop, before the switch becomes the default.

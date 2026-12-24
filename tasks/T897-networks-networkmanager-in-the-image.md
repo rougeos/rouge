@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T02:18Z
+updated: 2026-12-24T02:49Z
+blocked: The owner's answer to Q400: which network software we ship. The work is ready on base/network-manager and rests until then.
 parent: T197
 ---
 
@@ -19,10 +20,10 @@ The lab machine and every dev image are reached over the network, so a start wit
 
 ## Done when
 
-- [ ] With two virtual radios in a VM: a network is joined, and after a restart it is joined again with nobody signed in
-- [ ] A cable works as today, from the first start, and SSH on the dev image with it
-- [ ] The image grows by no more than about 10 MB, and memory at rest is measured before and after
-- [ ] No bus or permission rule lets an account read a saved password
+- [x] With two virtual radios in a VM: a network is joined, and after a restart it is joined again with nobody signed in
+- [x] A cable works as today, from the first start, and SSH on the dev image with it
+- [x] The image grows by no more than about 10 MB, and memory at rest is measured before and after
+- [x] No bus or permission rule lets an account read a saved password
 
 ## Log
 
@@ -68,3 +69,15 @@ The lab machine and every dev image are reached over the network, so a start wit
   - On a person's machine the area is closed only at shutdown, after the services that keep files in it. Each has After=rouge-machine-area.service, which systemd reverses when it stops. The logs of run 51482816710 show that order at each shutdown with the area open. It is written in os/docs/sealing.md.
   - NW2 prints the network service's journal on the radio when it fails.
   - After this run the branch rests until the owner has answered Q400.
+- 2026-12-24T02:49Z checked: With two virtual radios in a VM: a network is joined, and after a restart it is joined again with nobody signed in
+- 2026-12-24T02:49Z checked: A cable works as today, from the first start, and SSH on the dev image with it
+- 2026-12-24T02:49Z checked: The image grows by no more than about 10 MB, and memory at rest is measured before and after
+- 2026-12-24T02:49Z checked: No bus or permission rule lets an account read a saved password
+- 2026-12-24T02:49Z Run 51490033752 at c79519388 is green, 30.9 minutes: MS1, MS2, NW1, NW2 and NW3 pass.
+  - Who holds the machine area with every service running: NetworkManager alone, with no open file and one mount of its own, in both tests. With it and the account service stopped, nobody holds it, each time it was closed.
+  - A Wi-Fi network joined once is joined again after a real restart, with nobody signed in (NW2, x86_64). The base station's radio was left alone from the start and stayed up.
+  - With the run before (51482816710: the groups boot, graphics and memory, and U3, MS3 and BT1 of machine) each test named for this branch has passed at least once. D1 reaches the dev image over SSH from its first start.
+  - The size item: about 4 MB packed, measured on the aarch64 files and not on a download; 11 MB unpacked in the x86_64 image.
+  - Before it lands: the owner's answer to Q400; main merged in; U3's memory readings and the branch's entry in base.yml taken out; a full run, which has not been made. A correction to os/docs/sealing.md is in local commit 900059780, not pushed.
+- 2026-12-24T02:49Z blocked: The owner's answer to Q400: which network software we ship. The work is ready on base/network-manager and rests until then.
+- 2026-12-24T02:49Z The second narrowed run is read by the coordinator: green, the two tests of the machine area among them. It rests until the owner's answer on the network software; then main is merged in and one full run goes, since there has been none on the final head.

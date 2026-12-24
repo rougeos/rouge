@@ -29,6 +29,24 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **Note. Icons are sharper on a display at scale 1** (T041; [icons-at-1x.md](icons-at-1x.md)). The
+  `icon` element fits the stems of an icon of up to 16 pt to whole pixels there, outline and filled.
+  A line on the icon's center, such as a plus, stays centered and soft.
+  - Nothing changes at any other scale, and no icon changes its size or its place.
+  - An app's pictures made at scale 1 change wherever they show such an icon.
+  - An icon larger than 16 pt, or whose size is not a whole number of points, is drawn as before.
+  - `KIT_ICON_FIT=0` in the app's environment draws icons as before, to compare. To use it: build the
+    native module again.
+- **Note. `onLoad` of a large picture comes when it is drawn, and the picture before it stays until then**
+  (T1146; [images.md](images.md), "Off the frame's path"). A picture with a side over 512 pixels goes to
+  the GPU after it is decoded. It was told as loaded before that, and could be missing from the next frames.
+  - `onLoad` is later for such a picture, by 15 to 75 ms at 24 megapixels. Smaller pictures are as before.
+  - An `<Image>` given another `source` shows the one before it until the new one can be drawn. It never shows
+    its empty box in between, so an app needs no second `<Image>` or cover for that. To show the empty box
+    at once, give the element another `key`.
+  - Each picture still ends in one `onLoad` or one `onError`, unless it is replaced or taken away first.
+  - A shot of the canvas, and a test that waits for the window to be idle, now has its large pictures. If one
+    is still loading when the wait ends, inspect's `idle` says so with an error; it answered as idle before.
 - **New. System values: automatic brightness, read and set** (T1137;
   [packages/system/README.md](../packages/system/README.md#brightnessautomatic)). `useSystemValue(brightness.automatic)`
   gives `{ isPresent, isOn }` for the display and the keys together, and `useSystemWrite` sets `{ isOn }`.
@@ -40,7 +58,6 @@ Each entry says what changed, and one of:
   [interface-number.md](interface-number.md), "Before the download"): `kit-react package` writes it into the
   Flatpak metadata, so that the apps service can refuse an app before anything is downloaded. Nothing to
   change. Package an app again to have it: the service will refuse one that does not say it.
-
 - **New. Making a folder and having it open: `createFolder` of `@rouge-kit/fs`** (T1164;
   [packages/fs/README.md](../packages/fs/README.md#createfolderdirectory-name--mode-)), for an app that copies
   a folder with all it holds.
@@ -63,6 +80,25 @@ Each entry says what changed, and one of:
   - With a service from before this, every list is `not-known`, and a no is `undefined`.
   - An id is in the list once: a second row of one is left out, and the log says so.
   - For tests: `unreadableImage` of `@rouge-kit/system/testing`.
+- **New. Undo, Redo, Cut, Copy, Paste and Select All in a menu work in the text field with the focus**
+  (T1094; [commands.md](commands.md), "The field with the focus"). `role("copy")` in the menu bar, in a
+  button's menu or in a context menu does what the key does there, and is enabled only when the field can
+  do it.
+  - Nothing to do for a menu made of the standard commands. An app that worked around it (a handler for
+    Copy or Paste that acts on its field) can drop that handler.
+  - The app's own Copy, of a list or a table, runs as before when no field has the focus.
+  - A press on what opens a menu no longer takes the focus from a text field, and the field has it again
+    once the menu has closed. So a menu's button that was pressed over a field does not have the focus
+    after its menu, as it did: a test that looked for it there looks for the field.
+  - Corrected in the page: the Copy key in a field with nothing selected does nothing. It never went on
+    to the window's Copy.
+- **Note. A full run of the checks answers in about 19 minutes instead of 32** (T1127;
+  [ci.md](ci.md), "The behaviour shards").
+  - The behavior checks run in five shards. `unit-pictures` is now two jobs, `unit` and `pictures`: those are the
+    names in `ci status` and of the logs to download.
+  - A branch that adds a part to the behavior checks merges `main` first. A part may be in any shard, also one
+    that needs our compositor.
+  - `kit/tests/tools/ci wait` ends at the first red job and says what still runs. `ci wait --rest` reads the others.
 
 ## 2026-12-23
 
@@ -84,6 +120,13 @@ Each entry says what changed, and one of:
   - A second Quit ends an app that has not reached its question after 3 s, where it was 2.
   - To have it: build the native module again.
 
+- **New, for the desktop's own surfaces. An element in a `<ShellSurface>` can be the material** (T1068;
+  [shell-surfaces.md](shell-surfaces.md), "The material"), in the words a window has: `isWindowMaterial`,
+  with `bg-chrome translucent:bg-material`. The launcher's panel has it.
+  - Its corners are its own: `corner-continuous`, one radius of whole points, at most 32. With others
+    it stays opaque.
+  - It is opaque where nothing is blurred, as everywhere.
+  - To use it: build the native module again.
 - **Note. A disabled row's icon in a table is dimmed with its text** (T1150; `table.tsx`), as in a list. It
   kept its tone: a folder in the accent looked as if it could be opened. Nothing to change. An icon with no
   `iconTone` is dimmed too: it had the secondary ink beside a tertiary text.
@@ -133,6 +176,11 @@ Each entry says what changed, and one of:
   fast Escape is pressed.
 - **Note. The type `WindowParent` is `@rouge-kit/react`'s** (T1070): `@rouge-kit/apps` still exports it.
 
+- **Note. A list's records take a quarter of the memory** (T1145; [lists.md](lists.md), "What a record
+  weighs"): 7 to 8 MB less in Files over 3,000 files, and a folder's rows are read faster. Nothing to change in
+  an app. Records with the same fields share their names, so write `null` for a field one has not, and do
+  not leave it out. Build the native module again.
+
 - **Note. An app holds less memory for what it shows** (T566; [lists.md](lists.md), "What an element
   weighs"): 13 to 15 MB less in Files after some scrolling, 3 to 4 in Tasks, 25 for a list of 1,200 rows scrolled
   to its end. Nothing to change in an app. Build the native module again.
@@ -163,6 +211,30 @@ Each entry says what changed, and one of:
   - With one window there is nothing to change. For an `open`, a link or an action it comes forward as the
     handler returns, no longer before it is called; for an `activate`, at once as before.
   - Act, if your handler returns `false` for another reason: that now means that the app refused.
+- **New. A row far down a list says its true place to a screen reader** (T1121; [lists.md](lists.md), "A row's
+  place, for assistive technology"): "row 18 of 40", though only the rows near the view exist. Nothing to
+  change where a row of a `TemplateList` is one `row`, `option`, `treeitem`, `listitem` or `article`.
+  - Rows that are no items, such as headings between them, are left out of the count with `countedField`: the
+    name of a record field that is `true` for the rows that count. `Sidebar` does so by itself.
+  - On macOS VoiceOver's cursor walks a long list, table and sidebar to the last row and back, and a table's
+    header is no longer its first row.
+  - For that a `List` is an outline to macOS, as the system's own lists are. The inspect tree on a Mac says so:
+    `tree` and `treeitem`. A check there that looks for `listbox` or `option` in a list has to follow. A row
+    says its `aria-label` alone, as before. On Linux nothing changes.
+- **Note. On macOS, VoiceOver says the row that the arrow keys select in a list, a table and a sidebar** (T1084),
+  and its press on a table's cell selects the row. Nothing to change in an app.
+  - Give each row its name as before. A row's icon without a name of its own is not read on macOS.
+  - VoiceOver's cursor selects no row as it comes to it. The person presses the row.
+  - The row's place ("Row 3 of 12,000") is said as VoiceOver steps into the list, and its name alone at each
+    row after that, as in the system's own table.
+  - Linux is as it was, but for tables: the next entry but one.
+- **New. A result that the arrow keys choose under a field is said by a screen reader when the field names it**
+  (T1122; [lists.md](lists.md), "Results under a field, for assistive technology"): `aria-activedescendant` on
+  the field, with the `testID` of the chosen row. The focus stays in the field. Without the name
+  VoiceOver says nothing of the choice, so an app with a search field over its results should have it.
+- **Note. On Linux a screen reader says the row that the arrow keys select in a `Table`** (T1122). Before, it said
+  the table's name and nothing after. It counts the rows without the header: "table with 4 rows". Nothing to
+  change in an app.
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of

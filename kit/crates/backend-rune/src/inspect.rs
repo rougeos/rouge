@@ -589,7 +589,10 @@ impl Inspector for RuneInspector {
         if !crate::image::loading() {
             return Ok(());
         }
-        while crate::image::loading() && std::time::Instant::now() < end {
+        while crate::image::loading() {
+            if std::time::Instant::now() >= end {
+                return Err(format!("not idle after {timeout_s} s: a picture is still loading"));
+            }
             std::thread::sleep(Duration::from_millis(20));
         }
         self.wait_windows_idle(surface, end)
@@ -676,8 +679,14 @@ impl Inspector for RuneInspector {
     }
 
     fn frames(&self, surface: Option<&str>) -> Result<u64, String> {
-        if !crate::shell::active()
-            && let Target::Window(slot) = target(surface)?
+        // A program of shell surfaces has no window of its own to count (the renderer's `hello`
+        // stays at 0): the frames of all its surfaces, the ones not on the screen included.
+        if crate::shell::active() {
+            let r = self.call("windows", Value::Null, Duration::from_secs(5))?;
+            let all = r.get("windows").and_then(Value::as_array).ok_or("the renderer lists no overlays")?;
+            return Ok(all.iter().filter_map(|w| w.get("frame").and_then(Value::as_u64)).sum());
+        }
+        if let Target::Window(slot) = target(surface)?
             && let Some(key) = windows::key(slot)
         {
             let r = self.call("windows", Value::Null, Duration::from_secs(5))?;

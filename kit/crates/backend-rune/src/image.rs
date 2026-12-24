@@ -6,9 +6,16 @@
 //! again from its source if the GPU loses it), and no smaller levels are built: a picture is
 //! drawn at the size it was decoded for, or decoded again.
 //!
-//! Until a picture is ready, and when it fails, the element draws its style alone. When the
-//! renderer has settled one, it calls the cache's waker; the view runs again ([`revision`]) and
-//! the element's `load` or `loadfailed` event goes out.
+//! Until its first picture can be drawn, and when one fails, the element draws its style alone. When
+//! the renderer has settled one, it calls the cache's waker; the view runs again ([`revision`]) and
+//! the element's `load` or `loadfailed` event goes out. An element that is given another picture, or
+//! whose picture is decoded again for a larger box, keeps the one it draws until the new one can take
+//! its place ([`Entry::drawn`]).
+//!
+//! On a GPU, a picture with a side over [`APART`] pixels is not there yet once it is decoded: the
+//! renderer puts it on the GPU on a thread of its own, and leaves it out of the frames until then. So
+//! it is asked for there, and told as shown only once it is there ([`can_be_drawn`], T1146): the
+//! renderer's thread wakes us as it ends. [`UPLOAD_LIMIT`] is for one that never does.
 //!
 //! When one fails, what kind of failure it is (`notFound`, `corrupt`, ...) is found out from the
 //! source itself, on a thread of its own ([`classify`]): the renderer's error is text, and only
@@ -47,6 +54,38 @@ use crate::view::Host;
 /// A box as laid out, in points, and the display's scale.
 type Laid = ([f32; 2], f32);
 
+/// A picture with a side over this many pixels goes to the GPU apart from the frames. The renderer's
+/// own limit.
+const APART: u32 = rune_image::STANDALONE_IMAGE_THRESHOLD;
+
+/// How long a decoded picture is waited for on its way to the GPU: one of 24 megapixels takes a
+/// fraction of it. Past it the picture is told as shown all the same, and the renderer draws it as
+/// soon as it can.
+const UPLOAD_LIMIT: Duration = Duration::from_secs(2);
+
+/// While pictures are on their way to the GPU, they are looked at again this often, in case the
+/// thread that takes them there ended without a word. No longer than a box is waited for: one timer
+/// serves both ([`arm`]).
+const UPLOAD_LOOK: Duration = Duration::from_millis(ki::RESIZE_SETTLE_MS);
+
+/// What an element draws.
+#[derive(Clone)]
+enum Drawn {
+    Picture(Picture),
+    /// Decoded elsewhere, and their size.
+    Pixels(Pixels, [u32; 2]),
+}
+
+impl Drawn {
+    /// What the renderer draws, and the picture's own size.
+    fn parts(&self) -> (Pixels, Option<[f32; 2]>) {
+        match self {
+            Drawn::Picture(p) => (p.pixels().clone(), p.intrinsic_size()),
+            Drawn::Pixels(p, size) => (p.clone(), Some(size.map(|v| v as f32))),
+        }
+    }
+}
+
 struct Entry {
     spec: ki::Image,
     key: String,
@@ -61,6 +100,11 @@ struct Entry {
     /// The size asked for, in device pixels, and the picture.
     held: Option<[u32; 2]>,
     picture: Option<Picture>,
+    /// What the element draws: the last picture that could be drawn. It stays until the one asked for
+    /// can be, or has failed.
+    drawn: Option<Drawn>,
+    /// Since when the picture asked for is decoded and on its way to the GPU.
+    uploading: Option<Instant>,
     state: State,
     reported: bool,
     /// How many times a picture has been asked for: a failure's kind, found out on another thread,
@@ -203,6 +247,8 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
             moved: None,
             held: None,
             picture: None,
+            drawn: None,
+            uploading: None,
             state: State::Loading,
             reported: false,
             asked: 0,
@@ -215,9 +261,10 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
         // again, so nothing would ask for the new picture later.
         entry.spec = spec.clone();
         if is_other {
-            // Another picture, or decoded otherwise.
+            // Another picture, or decoded otherwise. What is drawn stays.
             entry.held = None;
             entry.picture = None;
+            entry.uploading = None;
             entry.state = State::Loading;
             entry.reported = false;
             if entry.laid.is_some() && decoded.is_none() {
@@ -234,18 +281,18 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
                 };
                 told = true;
             }
-            publish(entry);
-            return found.as_ref().map(|p| (pixels(p), Some(p.size.map(|v| v as f32)), entry.laid));
+            entry.drawn = found.as_ref().map(|p| Drawn::Pixels(pixels(p), p.size));
+        } else {
+            take_up(entry);
         }
         publish(entry);
-        let pic = entry.picture.as_ref().filter(|p| p.is_ready() && p.error().is_none());
-        pic.map(|p| (p.pixels().clone(), p.intrinsic_size(), entry.laid))
+        entry.drawn.as_ref().map(|d| (d.parts(), entry.laid))
     });
     if told {
         wake();
     }
     e = e.on_layout_any(move |r: [f32; 4], tx: &mut Tx| laid_out(id, [r[2], r[3]], tx.scale()));
-    let Some((pixels, intrinsic, laid)) = drawn else { return e };
+    let Some(((pixels, intrinsic), laid)) = drawn else { return e };
     let [h, v] = [renderer_align(spec.align.horizontal), renderer_align(spec.align.vertical)];
     if spec.fit == Fit::None {
         // At its own size, a pixel a point, placed by `align` in the box and clipped by it.
@@ -312,6 +359,54 @@ fn laid_out(id: NodeId, size: [f32; 2], scale: f32) {
     });
 }
 
+/// The picture asked for takes the place of what the element draws, if the next frame can draw it.
+fn take_up(entry: &mut Entry) -> bool {
+    let Some(p) = entry.picture.as_ref().filter(|p| p.is_ready() && p.error().is_none()) else { return false };
+    if matches!(&entry.drawn, Some(Drawn::Picture(d)) if d.id() == p.id()) {
+        return true;
+    }
+    if !can_be_drawn(p, &entry.key, &mut entry.uploading) {
+        return false;
+    }
+    entry.uploading = None;
+    entry.drawn = Some(Drawn::Picture(p.clone()));
+    true
+}
+
+/// Whether the next frame draws a decoded picture. A large one has to be on the GPU first: it is asked
+/// for there, `uploading` from then on, and past [`UPLOAD_LIMIT`] it is not waited for any more.
+fn can_be_drawn(p: &Picture, key: &str, uploading: &mut Option<Instant>) -> bool {
+    let is_apart = p.size().is_some_and(|[w, h]| w.max(h) > APART);
+    if !is_apart || !crate::window::is_on_gpu() || (p.is_resident() && !never_up()) {
+        return true;
+    }
+    // Asked again while it is on its way, this does nothing; it matters when the GPU was not ready
+    // for the first, or has lost the picture since.
+    p.warm();
+    let since = *uploading.get_or_insert_with(|| {
+        if trace() {
+            eprintln!("kit: image upload {key} {:?} at {:.1}", p.size().unwrap_or_default(), crate::now_ms());
+        }
+        Instant::now()
+    });
+    let is_late = since.elapsed() >= UPLOAD_LIMIT;
+    if is_late {
+        eprintln!("kit: image {key}: not on the GPU {} ms after it was decoded, and not waited for any more", UPLOAD_LIMIT.as_millis());
+    }
+    is_late
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_UPLOADS_NEVER_END, no picture is ever seen to
+/// have come to the GPU.
+#[cfg(feature = "test-hooks")]
+fn never_up() -> bool {
+    std::env::var_os("KIT_TEST_UPLOADS_NEVER_END").is_some()
+}
+#[cfg(not(feature = "test-hooks"))]
+fn never_up() -> bool {
+    false
+}
+
 /// Asks the renderer for the entry's picture at its laid-out box.
 fn request(entry: &mut Entry) {
     let Some((size, scale)) = entry.laid else { return };
@@ -328,6 +423,7 @@ fn request(entry: &mut Entry) {
         (Source::Pixels(_), _) => None,
     });
     entry.held = Some(target);
+    entry.uploading = None;
     entry.moved = None;
     entry.reported = false;
     entry.asked += 1;
@@ -403,6 +499,7 @@ pub fn settle(h: &Host) -> Vec<NodeId> {
         for (id, asked, kind) in std::mem::take(&mut *CLASSIFIED.lock().unwrap()) {
             let Some(e) = m.get_mut(&id).filter(|e| is_alive(h, id) && e.asked == asked && e.classifying) else { continue };
             e.classifying = false;
+            e.drawn = None;
             let detail = e.picture.as_ref().and_then(|p| p.error()).map(|err| err.to_string()).unwrap_or_default();
             e.state = State::Failed { kind, detail };
             report(id, e);
@@ -449,6 +546,10 @@ pub fn settle(h: &Host) -> Vec<NodeId> {
                 continue;
             }
             let [w, h] = p.intrinsic_size().unwrap_or([0.0, 0.0]);
+            if !take_up(e) {
+                next = Some(next.map_or(UPLOAD_LOOK, |n| n.min(UPLOAD_LOOK)));
+                continue;
+            }
             e.state = State::Shown { width: w.round() as u32, height: h.round() as u32 };
             report(id, e);
             publish(e);

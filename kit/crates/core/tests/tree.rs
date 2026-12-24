@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use kit_core::props::Spelling;
-use kit_core::protocol::{Kind, Op, decode_batch};
+use kit_core::protocol::{FieldEdit, Kind, Op, decode_batch};
 use kit_core::tree::{Effect, Place, Tree};
 use serde_json::{Map, Value, json};
 
@@ -111,7 +111,7 @@ fn an_unreadable_value_in_a_template_costs_only_itself() {
             {"kind": "text", "props": {"text": "new"}, "bind": {"shown": {"shout": {"f": "name"}}}}]});
     t.apply(Op::Create { id: 1, kind: Kind::TList, props: props(json!({"template": template, "key": "name"})) }).unwrap();
     let row = t.lists[&1].template.clone().expect("the template is kept");
-    let rec = json!({"name": "Bread", "on": "true"});
+    let rec = json!({"name": "Bread", "on": "true"}).into();
     let p = row.props_for(&rec, 0.0).unwrap();
     assert_eq!(p.label.as_deref(), Some("Bread"));
     let kept = kit_core::props::Props::decode(&props(json!({"tw": {"h": 24, "opacity": 0.5}}))).unwrap();
@@ -238,6 +238,30 @@ fn a_text_is_inserted_in_an_input_that_takes_typing() {
 }
 
 #[test]
+fn an_edit_goes_to_an_input_that_takes_the_persons_own() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{"id":"a"}],["c",2,"input",{"id":"b","disabled":true}],["c",3,"view"],["c",4,"input",{"id":"d","secure":true}]]"#);
+    t.take_effects();
+    // A secure one too: Paste and Select All are the person's there.
+    for id in [1, 4] {
+        assert_eq!(t.apply(Op::Edit { id, edit: FieldEdit::Paste }), Ok(true));
+        assert_eq!(t.take_effects(), vec![Effect::Edit(id, FieldEdit::Paste)]);
+    }
+    for id in [2, 3, 9] {
+        assert_eq!(t.apply(Op::Edit { id, edit: FieldEdit::Paste }), Ok(false));
+    }
+    assert_eq!(t.take_effects(), vec![]);
+}
+
+#[test]
+fn a_menu_holds_its_rows_and_its_submenus() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{"role":"menu"}],["c",2,"view",{"role":"menuitem"}],["c",3,"text",{"text":"Copy"}],["c",4,"input",{}],
+        ["a",0,1,0],["a",1,2,0],["a",2,3,0],["a",0,4,0]]"#);
+    assert_eq!([1, 2, 3, 4, 9].map(|id| t.is_in_menu(id)), [true, true, true, false, false]);
+}
+
+#[test]
 fn a_list_is_built_at_its_place_and_shown_by_op() {
     use kit_core::props::{ScrollOffset, ScrollPlace};
     let mut t = Tree::default();
@@ -290,6 +314,34 @@ fn a_selects_list_is_a_menu_on_macos() {
     let told: Vec<_> = (1..=9).map(|id| t.mac_role(id)).collect();
     let (menu, item, list, option) = (Some(Role::Menu), Some(Role::MenuItem), Some(Role::ListBox), Some(Role::Option));
     assert_eq!(told, [menu, Some(Role::None), item, list, option, option, Some(Role::Button), None, None]);
+}
+
+#[test]
+fn a_list_of_the_page_is_an_outline_on_macos() {
+    use kit_core::role::Role;
+    let mut t = Tree::default();
+    // Over a template list each: a list box of the page's own, a select's (an overlay), and a list,
+    // where nothing can be chosen. And a list box with an option of its own.
+    apply(&mut t, r#"[["c",1,"view",{"role":"listbox"}],["c",2,"view",{}],["c",3,"tlist",{"template":{"kind":"view"},"key":"id"}],
+        ["c",4,"view",{"role":"listbox","overlay":{"anchor":"size"}}],["c",5,"tlist",{"template":{"kind":"view"},"key":"id"}],
+        ["c",6,"view",{"role":"list"}],["c",7,"tlist",{"template":{"kind":"view"},"key":"id"}],
+        ["c",8,"view",{"role":"listbox"}],["c",9,"view",{"role":"option"}],
+        ["a",0,1,0],["a",1,2,0],["a",2,3,0],["a",0,4,1],["a",4,5,0],["a",0,6,2],["a",6,7,0],["a",0,8,3],["a",8,9,0]]"#);
+    let told: Vec<_> = [1, 4, 6, 8, 9].map(|id| t.mac_role(id).unwrap()).into();
+    assert_eq!(told, [Role::Tree, Role::Menu, Role::List, Role::ListBox, Role::Option]);
+    let around = [3, 5, 7].map(|list| t.mac_list_around(list));
+    assert_eq!(around, [Some(Role::Tree), Some(Role::Menu), None]);
+
+    // The rows are in a tree of their own, which knows the list box by that. An outline's row says
+    // its label, so nothing inside it is told; one with no label is read by what it holds.
+    let mut rows = Tree::default();
+    apply(&mut rows, r#"[["c",1,"view",{"role":"option","label":"Ada, 2 unread"}],["c",2,"text",{}],["c",3,"view",{"role":"option"}],["c",4,"text",{}],
+        ["a",0,1,0],["a",1,2,0],["a",0,3,1],["a",3,4,0]]"#);
+    for (of, row) in around.into_iter().zip([Role::TreeItem, Role::MenuItem, Role::Option]) {
+        rows.rows_of = of;
+        assert_eq!(rows.mac_role(1), Some(row));
+        assert_eq!([1, 2, 4].map(|id| rows.is_in_mac_row(id)), [false, row == Role::TreeItem, false]);
+    }
 }
 
 #[test]

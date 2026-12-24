@@ -1,12 +1,11 @@
 ---
 id: T1002
 title: Files — Open the document invoked during a selection change
-status: in-progress
+status: done
 owner: t1002-files-invoke
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:26Z
-blocked: Awaiting the x86_64 result for T1054. T644 retains the visible action and installed checks.
+updated: 2026-12-24T03:02Z
 parent: T644
 ---
 
@@ -20,7 +19,7 @@ Use existing Files controllers in an isolated nonvisual trial. Do not open actua
 
 - [x] Exercise invoking a different row in a single turn. Deliver only that item once. Cover an obsolete request after navigation, replacement at the same name, explicit deselection, rapid changes and unmount.
 - [x] Keep single-file, folder and explicit multi-document actions distinct. Preserve exact names and T921 ordering. Avoid a second launch when a response is delayed.
-- [ ] Review the integration against T644 before landing and retain the installed and accessibility checks for the approved design.
+- [x] Review the integration against T644 before landing and retain the installed and accessibility checks for the approved design.
 
 ## Log
 
@@ -55,3 +54,13 @@ Use existing Files controllers in an isolated nonvisual trial. Do not open actua
 - 2026-12-23T23:02Z blocked: Waiting for T1054 joint verification. The visible action and installed checks remain with T644.
 - 2026-12-24T02:26Z T1054 is on main at cc7ecc8ab. Its x86_64 verification is still pending in 51486420154.
 - 2026-12-24T02:26Z blocked: Awaiting the x86_64 result for T1054. T644 retains the visible action and installed checks.
+- 2026-12-24T03:02Z Run 51486420154 on 584242e90 passed on both Linux targets. Kit reported 492 Files tests passed and one skipped per target, with no failures.
+  - The apps and kit directories match the merge at b6fe0bf4e. Kit agreed to wait for both results before the next merge.
+- 2026-12-24T03:02Z checked: Review the integration against T644 before landing and retain the installed and accessibility checks for the approved design.
+- 2026-12-24T03:02Z done
+
+## Result
+
+Reviewed how the invoked row reaches Open before T1054 landed at cc7ecc8ab. The controller preserves the intended document when the selection changes. T644 retains real input, the installed check and assistive technology.
+
+Both Linux suites passed. Kit landed the change before the x86_64 result.

@@ -23,6 +23,7 @@ use kit_core::tree::{Effect, Place, Tree};
 use rune::{Spring, TextEdit, Tx};
 
 use crate::drawers::{self, Drawer};
+use crate::field_edits::FieldEdits;
 use crate::live::shared;
 use crate::{STATS, emit, now_ms};
 
@@ -253,6 +254,8 @@ pub struct Host {
     pub(crate) carets: RefCell<HashMap<NodeId, (usize, usize, u64)>>,
     /// Texts the app inserts at an input's caret and that are not in it yet (`insert_waiting`).
     pub(crate) waiting_inserts: Vec<(NodeId, String)>,
+    /// The input with the focus, for the edits asked of it from outside it (field_edits.rs).
+    pub(crate) field_edits: FieldEdits,
     pub(crate) built: Cell<u64>,
     /// The window is not the active one, for `inactive:` (activation.rs).
     pub window_inactive: bool,
@@ -391,6 +394,7 @@ impl Host {
             Some(Drawer::Surface(o)) => {
                 #[cfg(feature = "overlay-surfaces")]
                 crate::popups::surface_closing(self);
+                crate::material::forget(self.slot);
                 o.close();
                 return false;
             }
@@ -447,13 +451,18 @@ impl Host {
                 e.paste(&text);
             }
             is_changed = true;
-            let v = e.text.clone();
-            let seq = self.tree_mut().input_edited(id, &v);
-            if let Some(seq) = seq {
-                emit(Event::Input { id, v, seq })
-            }
+            self.tell_text(id);
         }
         is_changed
+    }
+
+    /// Tells the app an input's text, which its editor has just changed.
+    pub(crate) fn tell_text(&self, id: NodeId) {
+        let Some(v) = self.editors.get(&id).map(|e| e.text.clone()) else { return };
+        let seq = self.tree_mut().input_edited(id, &v);
+        if let Some(seq) = seq {
+            emit(Event::Input { id, v, seq })
+        }
     }
 
     /// An input's initial selection set on its editor, while it is not spent (T639): the range
@@ -580,7 +589,7 @@ impl Host {
     }
 
     /// A node's key, while it is in the tree.
-    fn key(&self, id: NodeId) -> Option<String> {
+    pub(crate) fn key(&self, id: NodeId) -> Option<String> {
         self.tree().nodes.get(&id).map(|n| n.key.clone())
     }
 
@@ -670,6 +679,7 @@ impl Host {
                 self.waiting_inserts.push((id, text));
                 self.insert_waiting();
             }
+            Effect::Edit(id, edit) => self.edit_field(id, edit, tx),
             // A scroll asked for by the app jumps, as it did before batches could be animated
             // (`tx.scroll_to` glides in an animated commit).
             Effect::ScrollTo(key, id, x, y) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),

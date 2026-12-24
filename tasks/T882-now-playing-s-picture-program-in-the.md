@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:35Z
+updated: 2026-12-24T04:47Z
 blocked: Waits for the desktop's pin (T1110) on main, then one full run
 ---
 
@@ -77,3 +77,9 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
 - 2026-12-24T00:35Z blocked: Waits for the desktop's pin (T1110) on main, then one full run
 - 2026-12-24T00:35Z The coordinator read the last changes (112f67cc2) and accepts them. They wait for the desktop's next pin (T1110), then one full run and the landing.
   - The test is not loosened for the largest pictures: if one runs out of its 3 seconds on a hosted runner, that is a finding about the program or the limit, and is looked at as one.
+- 2026-12-24T04:42Z started
+- 2026-12-24T04:42Z The desktop's pin is on main, and the coordinator gave the word: merge main, the local checks, one push, one full run.
+- 2026-12-24T04:44Z Merged main with the desktop's pin (four conflicts, both sides kept), and pushed the work branch once, for one full run of everything.
+  - Before the push: the harness's unit tests, the service check with its own tests, the element lists, the group plan, and the count of crates against the framework's table (58) all pass on the merged tree.
+- 2026-12-24T04:46Z The full run is 51511654341, on the branch's head 54865321b1. Waiting for it with an end: 75 minutes, the usual length plus ten. Then its reports are read, G14's first.
+- 2026-12-24T04:47Z Main is merged (the desktop's pin with it) and the full run is under way: 51511654341. The two units and the page are as both outside readers read them on 2026-12-23, so no new reading is needed.

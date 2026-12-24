@@ -1,12 +1,11 @@
 ---
 id: T1078
 title: Files — Use the chooser’s visible rows for Quick Look
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:26Z
-blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
+updated: 2026-12-24T03:02Z
 parent: T659
 ---
 
@@ -43,3 +42,12 @@ Connect the real chooser controllers so the table, folder actions and picture re
 - 2026-12-23T22:20Z Kit confirmed 6ab033e20 is queued for the next combined run. The current build continues separately.
 - 2026-12-24T02:26Z Kit landed 50b7ee925 in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
 - 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
+- 2026-12-24T03:02Z Run 51486420154 on 584242e90 passed on both Linux targets. Kit reported 492 Files tests passed and one skipped per target, with no failures.
+  - The apps and kit directories match the merge at b6fe0bf4e. Kit agreed to wait for both results before the next merge.
+- 2026-12-24T03:02Z done
+
+## Result
+
+Quick Look and thumbnails in the chooser follow the same filtered rows as navigation. A retired search cannot bring back an old picture. T659 retains the visible chooser. Landed at 50b7ee925.
+
+Both Linux suites passed. The final item remains unchecked because x86_64 finished after landing.

@@ -5,8 +5,8 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:33Z
-blocked: The coordinator's commit: kit/t820-on-f goes into the seventh tree first, then this is carried onto it.
+updated: 2026-12-24T02:39Z
+blocked: The coordinator's landing: the renderer patch on the fork and the pin moved first, then the whole check.
 ---
 
 ## Goal
@@ -102,3 +102,21 @@ The blur's own cost is part of it: the launcher must stay on the screen one refr
   - Red: the new series of two windows, by the check's own fault (the windows' frames were not the material in that app). Repaired.
   - The crate's own tests did not compile there, by the tree's fault that b0a37d6cf repairs. That tree is merged now.
   - Found, and older than the port: at another scale the launcher's hidden panel does not hear that the blur is off, so its first picture is the translucent form with nothing blurred. The check passed over it. A trace of it, the five breaks and the crate's tests are in the second job (gh-51483505422).
+- 2026-12-24T02:09Z Merged the seventh joint tree again (b6bda7b5b, with T820's later steps) into kit/t1068-on-g: a04afc32a.
+  - Read before it, both on hosted arm64 runners:
+  - gh-51480425302: every line of the material in a window and in a shell surface, the launcher, several surfaces and the desktop program pass. From the key to the screen with 500 apps: 17.3 ms at the median, 17.7 at the 95th percentile, the same with the blur off.
+  - gh-51483505422: the backend's own tests (58) and the new check of two windows with the material pass, and the five breaks put in on purpose are each seen by their line.
+  - A third job runs on the merged head: compile, those parts again, clippy, which is a gate of the tree now, and one break whose line of the check was made stricter.
+- 2026-12-24T02:28Z Finished on my side: head c9d304e48 on kit/t1068-on-g, on the seventh tree at b6bda7b5b. Only the checks' page changed after the job.
+  - The job on the merged head is green (gh-51488872368, hosted arm64, at a04afc32a): 234 lines pass in material, surface-material, several-windows, launcher, several-surfaces and desktop-program; the backend's own tests, 62; clippy finds nothing in the backend and core crates.
+  - The answer handed to one window only is still seen by its line, which is stricter now. The other four breaks were seen on the head before the merge (gh-51483505422) and were not run again.
+  - To land it, the proposed renderer patch (overlay-wayland-surface) has to be on the fork and the pin moved first.
+  - Not run: the whole headless check, x86_64, a graphics card, scale 2 for the times. No line judges that a closed shell surface's entry in the table is let go, only that nothing breaks over closings.
+  - An older fault of the launcher's, not made here and not repaired: when the scale changes so that the screen is shorter than its panel (680 points), the hidden panel does not draw again until it has been opened once. Its first picture can then be out of date.
+  - A correction to what I took it for: a screen that is that short from the start is not affected in its start. There the panel is ready, and the key opens it.
+- 2026-12-24T02:28Z blocked: The coordinator's landing: the renderer patch on the fork and the pin moved first, then the whole check.
+- 2026-12-24T02:35Z The coordinator has the head (c9d304e48): it goes in with the renderer's next pin, which has the proposed patch already.
+  - The launcher's older fault at a change of scale is T1185, with an agent of its own.
+- 2026-12-24T02:39Z Merged the seventh joint tree at d2bd2d65c into kit/t1068-on-g: 2cf05c8d1. One conflict, in the text of the checks' page.
+  - Nothing in the merge touches the material. The merged head was not compiled: the types and the plain test of the window's report pass.
+  - T1185's agent has the script of the hosted job and the trace of the launcher's fault.

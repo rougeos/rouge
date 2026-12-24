@@ -19,6 +19,6 @@ For each:
 None of them says what the app will ask at its first start.
 
 - The rules are the test's own strict ceiling (`CEIL_STRICT` in `os/tests/flatpak-guest.py`) and the TEST image's overrides, so that a change of the image's list does not change them.
-- `filesystems=~/user;` is in every `gets`: the image's override gives it to every app. Only `every` asks for it, and `none` still gets something.
+- `~/user` and the two GTK style files, to read (`xdg-config/gtk-3.0/gtk.css:ro`, `xdg-config/gtk-4.0/gtk.css:ro`), are in every `gets`: the image's override gives them to every app. Only `every` asks for `~/user`, and `none` still gets something.
 - An empty file is an answer: nothing is refused.
 - The order of the entries means nothing.

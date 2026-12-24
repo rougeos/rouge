@@ -5,7 +5,8 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:43Z
+updated: 2026-12-24T03:28Z
+blocked: Accepted. Closes when the joint tree kit/joint-g1 lands.
 ---
 
 ## Goal
@@ -37,8 +38,8 @@ The plain arrow keys do go on past the edge: they move the selection, and the li
 ## Done when
 
 - [x] A log entry or a page says what each platform's reader needs from a long list, with the public guidance of both, before any code.
-- [ ] On macOS and on Linux a row says its true place and the list's true size, in a list, a table and a sidebar longer than its view.
-- [ ] A reader's own step past the last row in view scrolls the list and comes to the next row, up to the last, and back up to the first.
+- [x] On macOS and on Linux a row says its true place and the list's true size, in a list, a table and a sidebar longer than its view.
+- [x] A reader's own step past the last row in view scrolls the list and comes to the next row, up to the last, and back up to the first.
 - [x] The template list of 12,000 rows does not send its rows to anybody: the number of rows told to a reader is measured, before and after.
 - [x] With no reader there is no more work done than before, counted.
 
@@ -125,3 +126,23 @@ The plain arrow keys do go on past the edge: they move the selection, and the li
 - 2026-12-24T01:41Z checked: With no reader there is no more work done than before, counted.
 - 2026-12-24T01:43Z The number of rows told on macOS, before the patches and after, in the same window with 17 rows in view: list 19 and 19, table 19 with its header and 19, sidebar 17 and 17. No row more is told than before. On the way through the whole list it is at most 26.
 - 2026-12-24T01:43Z checked: The template list of 12,000 rows does not send its rows to anybody: the number of rows told to a reader is measured, before and after.
+- 2026-12-24T02:04Z macOS trial 3 is read (51482869239, on ae950fe42; the header as a group): 55 PASS, 1 FAIL. The failure is the check's own: it took the header's group for a level between the table and its rows. Repaired.
+  - In it the table of 12,000 has 12,000 rows and no more, and the whole list was walked again, down and back, with at most 26 rows told.
+  - Heard on the macOS test VM with that module:
+  - The long table is walked past the last row in view, to Row 27, and back up. Stepping in says "Row 3 of 12,000 Name Row 3, selected". Before, it stuck at Row 19 and counted the header.
+  - Control-Option-Shift-Backslash goes to the header ("Name, cell, In headers"), Control-Option-Space there sorts, and the same command goes back to the row. The short sidebar says "Row 1 of 4".
+  - A fault found, older than this task: a sidebar whose items have no icon is walked but not said. The room kept for the missing icon was told as an empty group, and VoiceOver reads a row by the first thing in it.
+  - Repaired in the framework: an icon with no glyph is told as nothing. The check now wants each row to begin with its name. Not run yet.
+- 2026-12-24T02:07Z macOS trial 4 is read (51486934688, the check repaired): 55 PASS, 0 FAIL, 1 KNOWN (T621, older). Without the walk of the whole list the part takes 34 s.
+  - Trial 5 is started with the icon's repair (an icon with no glyph is told as nothing), and a Linux job on the same head (gh-51488180303).
+- 2026-12-24T02:24Z checked: On macOS and on Linux a row says its true place and the list's true size, in a list, a table and a sidebar longer than its view.
+- 2026-12-24T02:24Z checked: A reader's own step past the last row in view scrolls the list and comes to the next row, up to the last, and back up to the first.
+- 2026-12-24T02:24Z Done on this side, all five items. The branch to land is kit/t1121-mac-lists (b6fc27c4c); it holds the first piece too.
+  - macOS trial 5 (51488327739): 55 PASS, 0 FAIL, 1 KNOWN (T621, older). Each row of the long list, table and sidebar begins with its name.
+  - Heard with its module: the sidebar without icons says each row, from Row 3 to Row 21 past the last one in view, and back up to Row 5. Stepping in says "Row 3 of 60 Row 3, selected".
+  - Linux (gh-51488180303, on b6fc27c4c): 340 PASS, 0 FAIL over the reader checks, tables, lists and the main part; the core's unit tests pass; the two stored trees are unchanged.
+  - Not verified: a real screen reader on Linux (tried next, under T1122), the renderer's own tests (written, never compiled here), a Mac with an x86 processor.
+- 2026-12-24T02:38Z Received by the kit coordinator (2026-12-24, #9186): both pieces land together, b6fc27c4c, in the seventh tree. The two new patches are read before they go on the renderer's next pin.
+- 2026-12-24T03:17Z blocked: Finished. Waits for the kit coordinator's reading of its renderer patches, and for the pin that carries them.
+- 2026-12-24T03:28Z Accepted by the kit coordinator (2026-12-24, #9296): in the joint tree kit/joint-g1, with its patches in the pin. The task closes when that tree lands.
+- 2026-12-24T03:28Z blocked: Accepted. Closes when the joint tree kit/joint-g1 lands.

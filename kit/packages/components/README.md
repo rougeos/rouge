@@ -40,11 +40,10 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 Shared parts: `preview.tsx` (`<Preview>` and forced states, below), `scale.ts` (control sizes,
 their metrics, and the size a control takes where it is given none), `focus.ts` (the one focus ring), `selection.ts` and `selectable.ts` (the selection,
 keys and type-select a list and a table share). The library's own words are messages, each a `t`
-at its use (D75, D95; `kit/docs/component-style.md`, "Text"). `icon-fit.ts` and `icon-fit-cases.ts` serve the "Icons at 1x" entries only
-(T041), not a control.
+at its use (D75, D95; `kit/docs/component-style.md`, "Text").
 
 Some entry files measure or compare rather than show a component: `Contrast`, `Focus`,
-`Foundations`, `Perf`, `Scale`, `Shadows`, `IconsAt1x` (`*.canvas.tsx`).
+`Foundations`, `Perf`, `Scale`, `Shadows` (`*.canvas.tsx`).
 
 ## States
 
@@ -98,10 +97,11 @@ Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
   the count of those is printed in the summary line; its library is `picture.mjs`;
   `overflow.test.mjs` holds the rule),
   `window-corner.mjs`, `clipped-shadow.mjs`, `toolbar-size.mjs`, `window-layout.mjs`, `blur.mjs`, `code-view.mjs` (the
-  code view's syntax colors, at scale 2), and
+  code view's syntax colors, at scale 2), `icon-fit.mjs` (icons up to 16 pt on whole pixels at scale 1, and as they
+  are at any other: `docs/icons-at-1x.md`), and
   `blur-scroll.mjs` (a blur follows what scrolls under it). `cap-centring.mjs` (labels centered
   by their cap height) runs in the same job.
 - **Run by hand**, for measurements and comparisons: `icons-vs-resvg.mjs` (our icons against
   resvg's; given a resvg binary, `snapshots.sh` runs it), `corners-vs-reference.mjs`,
-  `shadows-vs-browser.mjs`, `icons-at-1x-drawn.mjs` and `icons-at-1x.ts` (T041), `perf.sh`
+  `shadows-vs-browser.mjs`, `perf.sh`
   (mount time and memory of 500 buttons and 500 switches against plain boxes; `test/perf/`).

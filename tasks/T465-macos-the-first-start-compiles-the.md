@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T01:40Z
+updated: 2026-12-24T02:04Z
 blocked: queued behind T385 (the renderer's next move to upstream), the coordinator's decision
 ---
 
@@ -71,3 +71,8 @@ Find what regenerating them takes without running the renderer's own tests (whic
 - 2026-12-24T01:30Z blocked: queued behind T385 (the renderer's next move to upstream), the coordinator's decision
 - 2026-12-24T01:40Z The coordinator wants the macOS jobs of kit.yml on the Node we ship, 26.15.0, in place of the image's 22. One step after the checkout, pinned by version and sha256, on kit/t465-node-mac.
   - A trial runs both macOS jobs' checks with it (kit/t465-node-mac-trial, never lands), on the module that run 51473038232 built and checked with Node 22.
+- 2026-12-24T02:03Z The macOS jobs' Node: kit/t465-node-mac at 4f636862c, to land after the OS coordinator has read its lines in kit.yml.
+  - Both jobs' checks are green with Node 26.15.0 on macOS 15 and 27 (trial run 51484563128); the step takes 5 s. The images' own are 22 and 24.
+  - One check, os.mac.present, took 118 s against 79 there. By turns, eight times (51486172687), it takes 76 to 92 s with Node 22 and 76 to 95 s with 26: not Node.
+  - This task then waits for T385 only.
+- 2026-12-24T02:04Z The OS coordinator has read 4f636862c and has no objection. Told both coordinators that the macOS jobs download Node in every run, where the container does so only when its image is made.
