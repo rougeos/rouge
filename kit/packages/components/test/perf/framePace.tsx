@@ -19,10 +19,11 @@ const SETTLE_MS = 600;
 const MEASURE_MS = Number(process.env.PACE_MS ?? 1000);
 /** A frame that is later than this is none: the window is covered, or the screen is off. */
 const TOO_LATE_MS = 1000;
-/** Each smaller than the one before, so that none is covered whole. */
-const SIZES = { a: { width: 900, height: 640 }, b: { width: 640, height: 480 }, c: { width: 420, height: 360 } };
+/** Each smaller than the one before, so that none is covered whole; `beside` is taller than the first, which
+ *  may be in front of it or behind. */
+const SIZES = { a: { width: 900, height: 640 }, b: { width: 640, height: 480 }, c: { width: 420, height: 360 }, beside: { width: 320, height: 740 } };
 /** Lines of text in each: no two windows are alike, so the frame log tells them apart. */
-const LINES = { a: 24, b: 16, c: 10 };
+const LINES = { a: 24, b: 16, c: 10, beside: 13 };
 /** The windows of each step, those that move, and the one that is asked. */
 const STEPS: readonly Step[] = [
   { name: "one-asked", ids: ["a"], moving: [], asked: "a" },
@@ -34,7 +35,7 @@ const STEPS: readonly Step[] = [
   { name: "three-move", ids: ["a", "b", "c"], moving: ["a", "b", "c"] },
 ];
 /** For a second program beside one that runs the first steps: only when PACE_STEPS names it. */
-const BESIDE: Step = { name: "b-alone-moves", ids: ["b"], moving: ["b"] };
+const BESIDE: Step = { name: "beside-moves", ids: ["beside"], moving: ["beside"] };
 
 const only = process.env.PACE_STEPS?.split(",");
 const ASKED = only ? [...STEPS, BESIDE].filter(({ name }) => only.includes(name)) : STEPS;

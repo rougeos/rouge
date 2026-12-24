@@ -8,6 +8,7 @@
 //
 //   KIT_ADDON            the native module as it is shipped
 //   KIT_ADDON_LOGGED     one built with the feature `frame-profile`, for the time a frame waits for the card
+//   KIT_ADDON_OTHER      another one built so, to compare with it: the variant `other`, just after `logged`
 //
 // What it reads, for each window (T: the screen's refresh):
 //   drawn     frames the window gave to the desktop, a second (wl_surface.commit with a buffer)
@@ -29,7 +30,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SHIPPED = process.env.KIT_ADDON, LOGGED = process.env.KIT_ADDON_LOGGED;
+const SHIPPED = process.env.KIT_ADDON, LOGGED = process.env.KIT_ADDON_LOGGED, OTHER = process.env.KIT_ADDON_OTHER;
 const TOO_LONG_MS = 40_000;
 const TRACED = { WAYLAND_DEBUG: "client" };
 /** What runs, in order: each one or more programs at once, with what is set for each. */
@@ -37,6 +38,7 @@ const VARIANTS = {
   "as-it-is": [{}],
   "as-it-is-traced": [TRACED],
   logged: [{ ...TRACED, log: true }],
+  other: [{ ...TRACED, log: true }],
   mailbox: [{ ...TRACED, log: true, RUNE_PRESENT_MODE: "mailbox" }],
   fifo: [{ ...TRACED, log: true, RUNE_PRESENT_MODE: "fifo" }],
   immediate: [{ ...TRACED, log: true, RUNE_PRESENT_MODE: "immediate" }],
@@ -44,7 +46,7 @@ const VARIANTS = {
   gl: [{ ...TRACED, log: true, RUNE_GPU_BACKEND: "gl" }],
   "two-programs": [
     { ...TRACED, PACE_STEPS: "one-asked,one-moves", PACE_MS: "2000" },
-    { ...TRACED, PACE_STEPS: "b-alone-moves", PACE_MS: "6000" },
+    { ...TRACED, PACE_STEPS: "beside-moves", PACE_MS: "6000" },
   ],
 };
 
@@ -238,7 +240,7 @@ function table(name, program, stderr, log, seen) {
 
 async function run(name) {
   const programs = VARIANTS[name];
-  if (programs.some(p => p.log) && !LOGGED) return [`${name}: not run, there is no module with the frame log`];
+  if (programs.some(p => p.log && !(name === "other" ? OTHER : LOGGED))) return [`${name}: not run, there is no such module`];
   const stop = { now: false };
   // Not beside the run that nothing is to disturb.
   const passing = programs[0].WAYLAND_DEBUG ? passes(stop) : Promise.resolve([]);
@@ -247,7 +249,7 @@ async function run(name) {
     const fd = openSync(stderr, "w");
     const child = spawn(process.execPath, [join(HERE, "kit-react.mjs"), "start", "--bundle", "app.mjs"], {
       cwd: HERE, stdio: ["ignore", fd, fd],
-      env: { ...process.env, KIT_NEW_INSTANCE: "1", ...env, KIT_ADDON: log ? LOGGED : SHIPPED, ...(log && { RUNE_FRAME_LOG: frames }) },
+      env: { ...process.env, KIT_NEW_INSTANCE: "1", ...env, KIT_ADDON: log ? (name === "other" ? OTHER : LOGGED) : SHIPPED, ...(log && { RUNE_FRAME_LOG: frames }) },
     });
     const timer = setTimeout(() => child.kill("SIGKILL"), TOO_LONG_MS);
     return new Promise(done => child.on("exit", (code, signal) => (clearTimeout(timer), closeSync(fd), done({ stderr, frames, code: code ?? signal }))));

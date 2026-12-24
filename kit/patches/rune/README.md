@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), the blur of what is behind a layer that fades or moves (`backdrop-blur-behind-layers.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), the blur of what is behind a layer that fades or moves (`backdrop-blur-behind-layers.patch`; its note is below), the second frame that a window drew once somebody was told of its first (`after-presented-quiet.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -375,6 +375,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A linear gradient's parts drawn over their own stretch only (`gradient-segment-quads.patch`, `0e794089`, in the pin from `432b3e09`): the same pixels for less work on the GPU | behaviour `gpu-pictures.gradients` holds the pixels. Nothing fails without the patch: gradients of several stops only cost more | T684 |
 | A see-through window opens on the CPU painter on Wayland (`wayland-transparent-cpu-first.patch`, `432b3e09`, tag `pin-2026-12-23d`): its first frame as early as an opaque window's | behaviour `see-through-start.on-cpu` and `.no-later`, which fail without the patch | T766 |
 | A macOS window drawn on the CPU says when a frame was shown (`macos-cpu-after-presented.patch`, `34f1f335`, and `macos-cpu-after-presented-unchanged.patch`, `f17fb003`, in the pin from `f17fb003`): one frame asked for is one frame drawn | macOS job `os.mac.present.cpu.*` | T843 |
+| A window at rest draws nothing once `after_presented` has answered (`proposed/after-presented-quiet.patch`, not in the pin yet): one frame for each that somebody waits on | behaviour `presented`: `presented.gpu.asked`, `presented.gpu.chain` | T1377 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -463,6 +464,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A linear gradient's parts drawn over their own stretch only (`gradient-segment-quads.patch`, `0e794089`) | yes | the same pixels for less work, no change of interface |
 | A see-through window opens on the CPU painter on Wayland (`wayland-transparent-cpu-first.patch`, `432b3e09`) | yes | any see-through window opens earlier; the setting that turns the painter off still holds |
 | A macOS window drawn on the CPU answers `after_presented` (`macos-cpu-after-presented.patch`, `34f1f335`, with `macos-cpu-after-presented-unchanged.patch`, `f17fb003`) | yes | a plain fault: the callback is never called, and the window goes on drawing |
+| A window at rest draws nothing once `after_presented` has answered (`proposed/after-presented-quiet.patch`) | yes | a plain slip: a method that asks, called where the one that acts was meant |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -1651,6 +1653,24 @@ that fades or moves", below, is its successor, written anew (T1123).
   handover that failed is sent again by the same rule. Without it `os.mac.present.cpu.after-idle` and
   `.confirmed` fail.
 - **In the pin** since 2026-12-23: `34f1f335` and, last of its commits, `f17fb003` (tag `pin-2026-12-23e`).
+
+### A window at rest draws nothing once `after_presented` has answered
+
+- **What**: `proposed/after-presented-quiet.patch`. When the word comes that a frame is on the screen, the
+  window's next frame is a quiet one: what the callbacks changed is built first, and nothing is drawn or
+  presented when that is what the screen shows already. One line, and a `must_use` on the method that was
+  called in its place.
+- **Why**: T1377. The place was meant to do this ("arming a quiet redraw check") and called
+  `TimerFrame::quiet`, which only asks. So a window drawn on the card presented each frame that kit asks
+  about twice: its first, those of `present`, and every one an app waits for (`notifyOnNextCommit`). The
+  second took the window's frame callback, and the next change waited for another refresh.
+- **Not changed**: a window drawn on the CPU, whose own path presents nothing for a frame that changed
+  nothing. A window that moves draws at each refresh with the patch and without it.
+- **Tests**: none in the renderer. In the framework: behaviour `presented` (`presented.gpu.asked` and
+  `presented.gpu.chain` fail without the patch; `presented.*.meanwhile` holds that a change made meanwhile
+  is drawn).
+- **Upstream**: a candidate, a plain slip.
+- **Status**: proposed, not in the pin. Written on `pin-2026-12-24l`; it applies to `pin-2026-12-24i` too.
 
 ### Scrolling: a finger scroll in surface points, one for one
 

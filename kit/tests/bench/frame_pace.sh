@@ -4,9 +4,11 @@
 #
 #   tests/bench/frame_pace.sh OUT [VARIANT ...]            in the session it is started in. KIT_ADDON is the
 #                                                         native module, else the one built here
-#   tests/bench/frame_pace.sh --pack LOGGED OUT.tar        for a machine with no checkout, whose image has a
-#                                                         module of this commit. LOGGED is a module built here
-#                                                         with KIT_ADDON_FEATURES=frame-profile
+#   tests/bench/frame_pace.sh --pack OUT.tar LOGGED [OTHER]
+#                                                         for a machine with no checkout. LOGGED is a module
+#                                                         built here with KIT_ADDON_FEATURES=frame-profile, and
+#                                                         OTHER one to compare with it, such as with a change
+#                                                         of the renderer's
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$kit"
@@ -22,11 +24,12 @@ build() { # FOLDER
 J
 }
 if [ "${1:-}" = --pack ]; then
-  logged=$(realpath "$2") out=$(realpath -m "$3") work=$(mktemp -d)
+  out=$(realpath -m "$2") logged=$(realpath "$3") other=${4:+$(realpath "$4")} work=$(mktemp -d)
   trap 'rm -rf "${work:?}"' EXIT
   mkdir "$work/frame-pace"
   build "$work/frame-pace"
   cp "$logged" "$work/frame-pace/logged.node"
+  [ -z "$other" ] || cp "$other" "$work/frame-pace/other.node"
   git rev-parse HEAD >"$work/frame-pace/commit"
   cp tests/bench/frame_pace.run.sh "$work/frame-pace/run.sh"
   tar -cf "$out" -C "$work" frame-pace

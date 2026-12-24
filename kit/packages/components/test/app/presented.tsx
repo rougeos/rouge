@@ -1,0 +1,69 @@
+// An app that asks when its changes are on the screen (test/presented.py; T1377). The window is one flat
+// color, another with each change, so a picture of the desktop says which change it shows.
+import { rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { useEffect, useState, type FC } from "react";
+import { notifyOnNextCommit, render } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+
+const SOCK = process.env.PRESENTED_SOCK ?? "";
+
+/** One after the other, by the number of the change: presented.py has the same list. */
+const COLORS = ["red", "green", "blue", "yellow"] as const;
+
+const Page = tiwi.view`
+  w-full
+  h-full
+  ${{
+    color: {
+      red: "bg-[#c02020]",
+      green: "bg-[#20a020]",
+      blue: "bg-[#2040c0]",
+      yellow: "bg-[#d0b020]",
+    },
+  }}
+`;
+
+const app: { change: () => void } = { change: () => {} };
+let changes = 0;
+
+const App: FC = () => {
+  const [change, setChange] = useState(0);
+  useEffect(() => {
+    app.change = () => setChange((changes += 1));
+  }, []);
+  return <Page $color={COLORS[change % COLORS.length]} />;
+};
+
+/** A change, and when it was on the screen. */
+function asked(): Promise<number> {
+  const shown = notifyOnNextCommit();
+  app.change();
+  return shown.then(({ ms }) => ms);
+}
+
+/** So many changes, each made as the word comes that the one before is on the screen. */
+async function chain(times: number) {
+  const at: number[] = [];
+  for (let i = 0; i < times; i++) at.push(await asked());
+  return { words: at.length, between: at.slice(1).map((ms, i) => Math.round((ms - at[i]!) * 10) / 10), changes };
+}
+
+/** A change that is asked about, and another one `after` ms later that nobody asks about. */
+async function meanwhile(after: number) {
+  const word = asked();
+  await new Promise(done => setTimeout(done, after));
+  app.change();
+  await word;
+  return { changes };
+}
+
+rmSync(SOCK, { force: true });
+createServer(c => {
+  c.once("data", d => {
+    const { cmd, times, after } = JSON.parse(String(d));
+    void (cmd === "chain" ? chain(times) : meanwhile(after)).then(said => c.end(`${JSON.stringify(said)}\n`));
+  });
+}).listen(SOCK);
+
+render(<App />);
