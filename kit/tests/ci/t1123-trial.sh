@@ -19,6 +19,9 @@ if [ "$1" = patched ]; then
   grep -E '^warning' -A 6 "$out/build.log" | grep -E 'backdrop_blur|hazards|compact|rest\.rs|encode\.rs' -B 2 -A 4 | head -60
 fi
 ls -la target/addon/kit_node_host.node
+[ -x target/release/vinput ] || CI=true cargo build --release -q -p vinput 2>&1 | tail -5
+timeout 600 packages/components/test/behaviour.sh --only blur-layers 2>&1 | tail -25
+cp -r tests/results/blur-layers "$out/" 2>/dev/null
 export RUNE_CPU_FIRST=off
 code=0
 timeout 600 node packages/canvas/node/cli.mjs snapshot apps/prototypes/windows --only "Held" --out "$out/held" 2>&1 | tail -15

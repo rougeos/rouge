@@ -424,7 +424,7 @@ index cc41a2255..788b0cc1e 100644
          dst_factor: rune_gpu::BlendFactor::OneMinusSrcAlpha,
 diff --git a/crates/rune-render-fx/src/backdrop_blur/through.rs b/crates/rune-render-fx/src/backdrop_blur/through.rs
 new file mode 100644
-index 000000000..6416c9b77
+index 000000000..5e61ad7ba
 --- /dev/null
 +++ b/crates/rune-render-fx/src/backdrop_blur/through.rs
 @@ -0,0 +1,606 @@
@@ -448,7 +448,7 @@ index 000000000..6416c9b77
 +
 +use std::mem::size_of;
 +
-+use rune_paint::homography;
++use rune_paint::{homography_bounds_f64, invert_homography_3x3};
 +
 +use super::plan::{MAX_BATCH_MEMBERS, PackedTile, pack_batch, single_batch_item};
 +use super::*;
@@ -563,9 +563,9 @@ index 000000000..6416c9b77
 +                let turn = l.turn.map_or(IDENTITY, |t| t.to_homography().map(f64::from));
 +                let whole = mul(turn, to_pass);
 +                let edges = meet(own, clip);
-+                let inverse = |m: [f64; 9]| homography::invert_homography_3x3(m.map(|v| v as f32)).map(|m| m.map(|v| v as f32));
++                let inverse = |m: [f64; 9]| invert_homography_3x3(m.map(|v| v as f32)).map(|m| m.map(|v| v as f32));
 +                let (Some(to_blur), Some(to_layer)) = (inverse(whole), inverse(turn)) else { return };
-+                let bounds = if empty(edges) { None } else { homography::homography_bounds_f64(edges, whole) };
++                let bounds = if empty(edges) { None } else { homography_bounds_f64(edges, whole) };
 +                let bounds = bounds
 +                    .map(|b| meet(meet(b, l.clip), [0.0, 0.0, viewport.0 as f32, viewport.1 as f32]))
 +                    .filter(|b| !empty(*b));
@@ -1035,16 +1035,14 @@ index 000000000..6416c9b77
 +    rune_core::sort::small_sort_unstable_by(out, |a, b| (a.layer, a.at) < (b.layer, b.at));
 +}
 diff --git a/crates/rune-render-fx/src/layers/encode.rs b/crates/rune-render-fx/src/layers/encode.rs
-index 71296498f..5558bfe9c 100644
+index 71296498f..ecd7ad980 100644
 --- a/crates/rune-render-fx/src/layers/encode.rs
 +++ b/crates/rune-render-fx/src/layers/encode.rs
-@@ -439,6 +439,9 @@ impl LayersEncodeFxExt for crate::Renderer {
+@@ -439,6 +439,7 @@ impl LayersEncodeFxExt for crate::Renderer {
              self.draw_plain(pass, format, cursor..l.begin, target, true, hook);
              let disposition = fx.planner.dispositions.get(index).copied().unwrap_or(Disposition::Skip);
              if let (Disposition::Render { .. } | Disposition::Cached { .. }, Some(t)) = (disposition, &fx.targets[index]) {
-+                if self.backdrop_blur.blur_ref().is_some_and(|b| !b.throughs.is_empty()) {
-+                    backdrop_blur::hooks::draw_through(self, pass, format, index, target, &t.composite);
-+                }
++                backdrop_blur::hooks::draw_through(self, pass, format, index, target, &t.composite);
                  let blend_mode = if !l.blend_mode.is_normal() {
                      l.blend_mode
                  } else {
