@@ -810,6 +810,12 @@ impl Tree {
         }
     }
 
+    /// Whether node `id` is inside a grid.
+    pub fn is_in_grid(&self, id: NodeId) -> bool {
+        let above = |id: NodeId| self.nodes.get(&id).map(|n| n.parent);
+        std::iter::successors(above(id), |id| above(*id)).any(|id| self.nodes.get(&id).is_some_and(|n| n.props.role == Some(Role::Grid)))
+    }
+
     /// The nearest list box around node `id`.
     fn list_box_around(&self, id: NodeId) -> Option<NodeId> {
         let above = |id: NodeId| self.nodes.get(&id).map(|n| n.parent);
