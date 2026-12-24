@@ -6,6 +6,7 @@ owner: Apps review agent
 area: apps
 created: 2026-12-24
 updated: 2026-12-24T10:56Z
+blocked: The assigned review session could not proceed. T1367 still covers Files and Preview. Coverage of all other designs remains open.
 parent: T118
 ---
 
@@ -19,3 +20,8 @@ Read the actual source on the working branches. Use the results already availabl
 
 - [ ] Review the existing apps and registered previews. Identify which windows need stable IDs or temporary placement and whether the name adjustment makes a local alignment workaround unnecessary. Record concrete file and line references.
 - [ ] Separate required migrations from follow-ups for a design approval. Leave current previews unchanged. If no adjustment is needed, report what was checked and the limit of a source review.
+
+## Log
+
+- 2026-12-24T10:56Z The assigned session ended during automatic review before the source comparison started. No preview changed.
+- 2026-12-24T10:56Z blocked: The assigned review session could not proceed. T1367 still covers Files and Preview. Coverage of all other designs remains open.
