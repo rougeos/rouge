@@ -1,7 +1,7 @@
 // Pictures too large to go up with a frame (test/large_images.py; T1146), each file of one color.
 // Every box is light gray (#d8d8d8) where no picture is drawn.
 //
-// - `li-next` gives `li-pair` the next file, as the same element's new source. `li-mark`, black at
+// - `li-next` gives `li-pair` the next file (the first after the last), as the same element's new source. `li-mark`, black at
 //   first, takes the file's color at its onLoad: what an app draws once it is told.
 // - `li-grow` grows the box of `li-box`, whose picture is then decoded again for it.
 // - `li-toggle` mounts and unmounts `li-gone`.
@@ -110,13 +110,13 @@ const App: FC = () => {
   };
   return (
     <Page>
-      <Mark testID="li-mark" style={{ bg: COLORS[told] ?? "#000000" }} />
+      <Mark testID="li-mark" style={{ fill: COLORS[told] ?? "#000000" }} />
       {at < 0 ? undefined : <Pair testID="li-pair" source={file(at)} fit="none" label="at its own size" onLoad={() => tell(at)} />}
       <Box testID="li-box" source={file(0)} fit="cover" label="in a box that grows" style={isGrown ? { w: 640, h: 400 } : { w: 120, h: 80 }} onLoad={() => loaded("li-box", 0)} />
       {hasGone ? <Gone testID="li-gone" source={file(1)} fit="none" label="taken away" onLoad={() => loaded("li-gone", 1)} /> : undefined}
       <Small testID="li-small" source={SMALL} fit="cover" label="small" onLoad={() => loaded("li-small", 0)} />
       {isSpinning ? <Spinner /> : undefined}
-      <Button role="button" aria-label="Next" testID="li-next" onPress={() => setAt(n => n + 1)} />
+      <Button role="button" aria-label="Next" testID="li-next" onPress={() => setAt(n => (n + 1) % COLORS.length)} />
       <Button role="button" aria-label="Grow" testID="li-grow" onPress={() => setIsGrown(true)} />
       <Button role="button" aria-label="Toggle" testID="li-toggle" onPress={() => setHasGone(is => !is)} />
       <Button role="button" aria-label="Spin" testID="li-spin" onPress={() => setIsSpinning(is => !is)} />

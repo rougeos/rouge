@@ -106,7 +106,7 @@ def runs(samples):
 
 
 def swaps(w):
-    early, gaps, seen = [], [], []
+    early, gaps, seen, untold = [], [], [], []
     for n in range(len(COLORS)):
         w.a.action("li-next")
         samples, end, after = [], time.time() + 10, 0
@@ -116,13 +116,15 @@ def swaps(w):
             after += mark == n
         seen.append(runs(samples))
         early += [s for s in samples if s[0] == n and s[1] != n]
+        untold += [n] * all(mark != n for mark, _ in samples)
         allowed = {n, n - 1} if n else {n, "gray"}
         boxes = [b for _, b in samples]
         gaps += [b for b in boxes if b not in allowed]
         if n in boxes:
             gaps += [b for b in boxes[boxes.index(n):] if b != n]
     ended = w.loads("li-pair") == list(range(len(COLORS)))
-    check("large-images.loaded-not-before-its-frame", not early and ended, {"early": early, "loads": w.loads("li-pair"), "seen": seen})
+    check("large-images.loaded-not-before-its-frame", not early and not untold and ended,
+          {"early": early, "never told": untold, "loads": w.loads("li-pair"), "seen": seen})
     check("large-images.the-old-one-stays", not gaps and ended, {"between": gaps, "seen": seen})
 
 
@@ -136,6 +138,26 @@ def grows(w):
     held = re.findall(r"image trace li-box shown .*held Some\((\[.*?\])\)", w.log())
     check("large-images.it-stays-while-the-box-grows", before == [0] and set(samples) == {0} and held[-1:] == ["[640, 400]"],
           {"before": before, "seen": runs(samples), "held": held})
+
+
+def rate(w):
+    """NOTE lines: the frames of a second in which something moves, and of one in which a large picture
+    is decoded and goes up as well, each with its longest wait between two."""
+    w.a.action("li-spin")
+    time.sleep(0.5)
+    for what, act in (("alone", lambda: None), ("with a picture of 24 megapixels", lambda: w.a.action("li-next"))):
+        act()
+        start = time.time()
+        times, frame = [], w.a.frame()
+        while time.time() < start + 1:
+            now = w.a.frame()
+            if now != frame:
+                times.append(time.time())
+                frame = now
+        gaps = [b - a for a, b in zip(times, times[1:])]
+        print(f"NOTE large-images: something moving, {what}: {len(times)} frames seen in 1 s, the longest wait {max(gaps, default=0) * 1000:.0f} ms", flush=True)
+    w.a.action("li-spin")
+    w.a.inspect.idle(10)
 
 
 def idle(folder, n):
@@ -207,6 +229,7 @@ def main():
                 up[key] = float(at)
             elif key in up:
                 print(f"NOTE large-images: {key} drawn {float(at) - up.pop(key):.0f} ms after it was decoded", flush=True)
+        rate(w)
     finally:
         w.a.stop()
         if failures:

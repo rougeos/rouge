@@ -2,8 +2,8 @@
 
 `Image` draws a picture from a file, from bytes or from pixels already decoded, fitted to its box
 (tasks T252 and T642). The box comes
-from its style alone, so nothing moves when the picture arrives or fails; until the picture is
-ready, and when it fails, the element draws what its style draws. Reading and decoding never run
+from its style alone, so nothing moves when the picture arrives or fails; until its first picture
+can be drawn, and when one fails, the element draws what its style draws. Reading and decoding never run
 on the frame's path, and a picture is held at the size it is drawn at, not the file's.
 
 ## What a developer writes
@@ -65,7 +65,7 @@ In Rust the constructor takes the name or says the picture is decorative
 | `fit` | `contain` (default), `cover`, `fill`, `none` | Whole, with spare space on two sides; covering the box, the overflow cropped; stretched to the box; at its own size, a pixel a point, cropped by the box. |
 | `align` | `center` (default), `top`, `bottom`, `left`, `right`, `topLeft`, `topRight`, `bottomLeft`, `bottomRight` | Where the picture sits when it does not fill the box (`contain`, `none`), or which part is kept when it is cropped (`cover`, `none`). |
 | `label` or `isDecorative` | a string, or `true` | What the picture shows, for assistive technology; or it says nothing (role none). One of the two, never both: giving neither does not compile. An empty label is warned of. |
-| `onLoad` | `({ width, height }) => void` | The picture is on screen; its own size in pixels. |
+| `onLoad` | `({ width, height }) => void` | The next frame draws the picture, and so does every frame with what the app changes in answer; its own size in pixels. |
 | `onError` | `({ kind, detail }) => void` | It cannot be drawn. `kind` is one of `notFound` (no file at the path), `unreadable` (permissions, not a regular file, a read error), `unsupported` (not a format we decode), `corrupt` (a broken file of a format we decode) and `tooLarge` (over the limits); `detail` is text for a log, not to branch on. Both are also printed on standard error. |
 
 `className`, `style`, `testID` and children work as on a view. Children are drawn over the picture
@@ -76,13 +76,21 @@ In Rust the constructor takes the name or says the picture is decorative
 - **The box.** Give the element both sides in its style, or one side and an aspect ratio
   (`aspect-video`, `aspect-[4/3]`). The picture's own size never sets the box. An image without
   either is warned of in development and laid out as an empty view would be; it is never refused.
-- **Loading and failure.** Until the picture is ready, and when it fails, the element draws its
-  style alone (`bg-*`, a border): that is the placeholder and the fallback. `onError` lets an app
-  put something else there.
+- **Loading and failure.** Until its first picture can be drawn, and when one fails, the element
+  draws its style alone (`bg-*`, a border): that is the placeholder and the fallback. `onError` lets
+  an app put something else there.
+- **Another picture in the same element** takes the place of the one before it when it can be drawn,
+  with no empty frame between them (T1146). Until then the one before stays, fitted as the new one
+  is to be. An app that wants the box empty meanwhile gives the new picture an element of its own,
+  with a `key`. Both pictures are held for that time.
 - **Style.** Corners (`rounded-*`) clip the picture; opacity, shadows and blur apply as on any view.
   A border is drawn over the picture, along its edge, and takes no room from it.
 - **Off the frame's path.** Files are read and pictures decoded on the renderer's decoder threads.
-  A frame draws what is ready. An app's first frame does not wait for its pictures.
+  A frame draws what is ready. An app's first frame does not wait for its pictures. On a GPU a
+  picture with a side over 512 pixels also goes up on a thread of the renderer's, after it is
+  decoded: only then is it drawn, told by `onLoad` and `shown` to inspect, and only then does
+  inspect's `idle` answer (T1146). It is waited for 2 s at most, in case the GPU was lost: it is told
+  as loaded then all the same, with a line on standard error.
 - **Held at the drawn size.** A fitted picture is decoded straight to its box at the display's
   scale, with no smaller levels, and its copy in memory is dropped once it is on the GPU (it is
   decoded again from its source if the GPU loses it). A 5K file (5120x2880) as a wallpaper on a
@@ -91,8 +99,8 @@ In Rust the constructor takes the name or says the picture is decorative
   only the output and a few rows, and JPEG no full-size RGBA buffer; WebP decodes whole first. A
   picture with `fit="none"` is decoded at its own size.
 - **A box that changes size** is decoded for again once it has been still for 200 ms, and only
-  when it has grown past what is held or fallen below half of it on both axes; meanwhile the held
-  picture is drawn scaled. One timer at most is pending for all of a window's pictures while
+  when it has grown past what is held or fallen below half of it on both axes; until the new one can
+  be drawn, the held picture is drawn scaled. One timer at most is pending for all of a window's pictures while
   boxes move, however many pictures and frames.
 - **The kind of a failure** is found from the source, on a thread of its own and only once a
   picture has failed: the decoder's error is text and says as a fact only whether a file was
@@ -226,8 +234,8 @@ are `load` and `loadfailed`. The inspect interface gives an image its role (`ima
 its fit as its value and its state among its states: `loading`, `shown` or `failed`. A decorative
 image is not in the accessibility tree, so not in inspect's.
 
-`KIT_IMAGE_TRACE` prints a line per settled picture, per picture asked for (`request`) and per
-settle timer started (`docs/environment.md`).
+`KIT_IMAGE_TRACE` prints a line per settled picture, per picture asked for (`request`), per large
+picture on its way to the GPU (`upload`) and per settle timer started (`docs/environment.md`).
 
 ## Later, not built
 
@@ -259,6 +267,10 @@ settle timer started (`docs/environment.md`).
   drawn (given to the same element, and to a new one with its `testID`), a box widened through 30 sizes
   is decoded for once after it stops with its timers bounded, and inspect gives the state and the
   fit.
+- `packages/components/test/large_images.py`, the part `large-images`, in a window drawn on a GPU, with
+  files of 24 megapixels: what an app draws at `onLoad` is never in a frame without the picture; another
+  file, and a larger decode for a box that has grown, never leave an empty frame; a picture taken
+  once the window is idle has it; one unmounted on its way to the GPU, and a GPU that never answers.
 - The canvas's group **Images**: fits, alignments, formats, failures, an 8K picture drawn at 640,
   rounded corners and a shadow, an icon from 16 and 32 pixel files and an SVG.
 - Test pictures: `tests/data/pictures`, made by `tests/tools/make-pictures.py` (shapes and
