@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T00:44Z
+updated: 2026-12-24T02:20Z
 ---
 
 ## Goal
@@ -115,3 +115,29 @@ Lean: 1
   - Collapsed display_auto and keyboard_auto into one auto_brightness switch (default true) governing display and keyboard together; manual brightness keys hold until ambient light shifts (>= 50% and >= 15 lux) while persisting per-user keyboard_manual_bps and display_manual_bps for when auto is off or no working sensor is present (first sign-in initializes from sysfs or 50% fallback).
   - Updated os/services/power/README.md and verified 15/15 Stage 1 tests PASS and cargo clippy --all-targets -- -D warnings clean (0 warnings) in rouge-base.
   - Handed 05b9a4f1f895 to os-coordinator for reading and both outside readings, and shared the finalized com.rougeos.Power contract with kit-coordinator (T1137), apps-coordinator (T498), and t372-settings (T372).
+- 2026-12-24T00:49Z The OS coordinator read the power service whole. It goes back with six points to repair and five smaller ones; the two outside readings follow on the repaired version.
+  - The one that weighs most: on a computer with no light sensor it kept one processor core busy all the time (measured on a build machine). It has never been in an image.
+  - Others: a brightness key must not wait for the disk; the screen has a lowest level that is not black; a settings file that cannot be read must not leave the keys dead.
+  - It gets a test that starts the real program and judges its processor time at rest.
+- 2026-12-24T01:16Z Repaired all 11 findings from os-coordinator (#8879) and deleted 705-line src/toml.rs on mac/t601-rouge-power (58986831d3db, unpushed):
+  - Replaced custom TOML parser with strict whole-number JSON profiles (*.json, millilux / basis points) via existing serde_json.
+  - Fixed closed-channel busy-spin (real binary 0 ms CPU in 5 s vs 2020 ms/2 s before), D-Bus GetNameOwner/NameOwnerChanged sender verification (rejects broadcast + unicast spoofs), 1 s debounced non-blocking brightness saves (20 steps < 500 ms with 3 s save), display minimum floor (never black screen), subscriber EOF cleanup + cap at 8, unreadable state.json rename recovery, SensorProxy restart reclaim, narrow AccessDenied check, Wayland idle timeout Resumed emission, startup auto-brightness sysfs hold, and backlight type priority (firmware > platform > raw).
+  - Verified in rouge-base: 24/24 tests PASS, 0 clippy warnings, 1.9 MB release binary linking only libc/libm/libgcc_s; handed 58986831d3db with red-before-fix proof to os-coordinator for re-read and both outside readings.
+- 2026-12-24T01:23Z The OS coordinator read the repairs (05b9a4f1f..58986831d): all eleven points are as asked. Both outside readings are running on 58986831d.
+- 2026-12-24T01:30Z Both outside readings of the brightness service are in, and the coordinator checked them in the code. It does not land yet; one more round, with a simpler shape.
+  - The main loop must wait for nothing: a key stood still while a setting was saved or the login service was slow.
+  - A panel with few steps could still be set to 0. A sign-in in a dark room ended automatic brightness for the whole session.
+  - A change of light within 1.2 s of the last one could be lost for good.
+  - 27 points went to the Mac's coordinator, with the ones that are not taken and why.
+- 2026-12-24T01:56Z Reshaped os/services/power (rouge-power, com.rougeos.Power) on mac/t601-rouge-power at 16b72fbda0a7 (unpushed) into an event-only loop with dedicated logind writer, plain-thread disk saver, single-instance lock before Varlink bind, never-black display ceiling floor, persistent sensor claim past 3 s, and full login1/sensor/state recovery:
+  - Verified in rouge-base: 33/33 tests PASS, 0 clippy warnings (--all-targets -- -D warnings), 1.9 MiB stripped release binary linking only libc/libm/libgcc_s, zero new crates.
+  - Handed 16b72fbda0a7 to os-coordinator for final diff review and final pass.
+- 2026-12-24T02:08Z Added #9088/#9110 follow-up commits on mac/t601-rouge-power (cf6095c0e, unpushed, 36/36 tests PASS, 0 clippy warnings): read-only HasAmbientLight probe without claiming when auto_brightness is off, top-level auto_brightness_capable (?bool, preserved across SensorProxy restarts), 100->50->100 in-flight write race fix for display and keyboard, and os/services/power/com.rougeos.Power.varlink with drift test.
+- 2026-12-24T02:11Z Both last outside readings of the brightness service (16b72fbda) are judged by the coordinator. One last change, then it lands on the coordinator's own reading.
+  - Two faults lose a setting: one changed while a brightness level is being saved was never answered or saved, and a stop at the wrong moment wrote the old one back. Both go away with a simpler way of saving.
+  - Seven more points about what a person would see, among them: automatic brightness switched off keeps the light where it is, and switched on again it waits for a new reading.
+  - Not taken: eight points, with the reasons.
+- 2026-12-24T02:19Z Completed final round on mac/t601-rouge-power (57f0b88e0, unpushed, net -52 lines in src/*.rs): simplified unified single-slot StateSaver, full auto-off/logind/sensor/profile/startup-lock polish, 44/44 tests PASS, 0 clippy warnings, 1.9 MiB release binary linking only libc/libm/libgcc_s. Handed to os-coordinator for final diff review.
+- 2026-12-24T02:20Z The last form (57f0b88e0) is read whole by the coordinator and accepted, with two small additions first.
+  - Switching automatic brightness off and on again must try the sensor again, and a reading that arrives just after switching off is dropped.
+  - Then it lands with the Mac's next image.

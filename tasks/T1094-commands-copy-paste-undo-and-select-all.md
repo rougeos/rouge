@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:38Z
+updated: 2026-12-24T01:42Z
 ---
 
 ## Goal
@@ -65,3 +65,23 @@ It comes after T741's design round.
   - Two more breaks (21): the press in a submenu, and that trigger's focus.
 - 2026-12-24T00:36Z Read against several windows (T820): an element's key is its test id, so two windows of the same kind have elements with the same key, and the field with the focus could be taken for the other window's. The lookup is now among the nodes of its own window (find_here); it goes with the next commit, and the two-window case will give both windows the same ids. Four other places in T820's tree look keys up the same way; told to its author, by reading only.
 - 2026-12-24T00:38Z While the third job runs: the merge with kit/t820-on-f is prepared as two scripts (nine conflicts resolved, then the two-window case: both windows with the same ids, on sway, menus in the window and in surfaces of their own). Tried on a throwaway head at b9a3c246a: types and the registry's and surfaces' 49 tests pass; nothing of it is pushed. T820's author has the same key fault repaired on its later branch (find_key_in); taken at the merge in place of mine if it is in the head named green.
+- 2026-12-24T00:57Z T820's several windows are green at b9a3c246a and merged here once, not pushed yet: the third job still runs on the head before it.
+  - The merge adds a case to the check: with two windows open, Edit's items are those of the window in front, and an edit goes to its field.
+  - Checked on the merge: types, and the 295 plain tests of the react, commands and cli packages.
+  - Next: read the third job, push the merge, and ask for the full run on that head.
+- 2026-12-24T01:06Z The third job is read (gh-51474394530, on 368a7c67e, arm64, no compositor of ours there).
+  - All 15 cases with menus drawn in the window pass, as do the core's tests and the menus, commands and field-caret parts.
+  - 20 of 21 breaks are proved caught. The one of menus in surfaces is not: its check was red before the break.
+  - With menus in surfaces of their own on sway, an Escape sometimes does not close the menu, so that half stopped at its first case. The cause is not known.
+  - Menus have such surfaces only on our compositor, so that half of the check runs there now, with its test input, as the several-windows check does.
+  - Merged: the seventh tree at 9afc139f0, as the coordinator asked. Head 1e4d9ad0c, pushed; types clean; 459 of 462 plain tests pass, and the 3 red ones are the tree's own (told to the coordinator).
+  - Started: hosted job gh-51479258351, with our compositor, eleven parts and five breaks.
+- 2026-12-24T01:14Z The fourth job stopped at the first compile, on the seventh tree's own error (popup_exit.rs), not on this change; nothing else ran.
+  - The tree has repaired it since, with the two files behind the 3 red plain tests. Merged at 2b8fae0a8: head bbc862eb8, pushed, types clean, all 462 plain tests pass.
+  - The same job is started again on that head.
+- 2026-12-24T01:42Z The job on bbc862eb8 with our compositor (gh-51480484349): 300 checks pass, three fail, all with menus in surfaces of their own.
+  - In the window all 16 pass, two windows included. In a surface `typed`, `undo-redo` and `windows` fail: Edit's items were disabled over a field with text.
+  - The cause is in the feature, not in the check. What opens a menu takes the focus only when nothing has it, and that was asked in a callback that the renderer always tells of no focus. So every menu in a surface took the focus from the field.
+  - Repaired in 6e7b9bd44: it is asked one step earlier, where the renderer does tell. `typed` now says what was typed, and a press waits for the element pressed to have the focus.
+  - The backend's unit tests did not compile there (the joint tree's fault, repaired in b0a37d6cf, now merged as 01b6e0d73).
+  - On 01b6e0d73: types clean, 465 of 465 plain tests. A hosted job is started on it, with the fault put back as one of its breaks.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:11Z
+updated: 2026-12-24T02:17Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T659
@@ -23,17 +23,20 @@ Decide what people should be able to recover in Files. Keep the current permissi
 
 ## Choice
 
-If an app uses its own Save dialog and has no access to your Home, what should happen to files it writes in its private home?
+Should each app keep a private Home on disk so you can recover documents it saves there?
 
-On our arm64 test image, gedit reported a successful save in Home. The file disappeared after each of two normal exits and one forced stop. Only the name remained in Recent. A file saved in user/Documents survived. The app never asked for the desktop dialog.
+On the arm64 test image, gedit, KWrite and LibreOffice reported a successful save and lost the file on normal exit. An app using its own dialog can skip the system dialog entirely.
 
-I recommend keeping these files private to the app and letting you retrieve them in Files before deleting its data. This costs space and may keep files that the app meant to discard. OS is measuring the cost and checking which apps can work with writes disabled.
+I recommend keeping a private Home. All three documents survived in the trial. All six apps started. Refusing writes made the three apps report errors and prevented GIMP from starting.
 
-All choices keep the same permissions on your real Home.
+Excluding documents, GIMP saved 313 KB of settings and the other five apps left only empty folders. This was a short trial. The space used can grow over time.
 
-1. Keep the files privately and let me retrieve them in Files
-2. Refuse writes to the temporary home so the app can report an error
-3. Decide after the image test and a storage estimate
+Removing just the app would leave those files available. Before deleting app data, Files would warn that it can include documents and let you inspect and copy them out.
+
+Neither option gives an app more access to your own Home.
+
+1. Keep a private Home and let me retrieve its files in Files
+2. Refuse writes even if some apps cannot start
 
 Lean: 1
 
@@ -53,3 +56,8 @@ Lean: 1
   - Decide what people should be able to recover in Files. Keep the current permissions. OS owns the feasibility check and how to implement it.
 - 2026-12-24T00:11Z reworded: If an app uses its own Save dialog and has no access to your Home, what should happen to files it writes in its private home? On our arm64 test image, gedit reported a successful save in Home. The file disappeared after each of two normal exits and one forced stop. Only the name remained in Recent. A file saved in user/Documents survived. The app never asked for the desktop dialog. I recommend keeping these files private to the app and letting you retrieve them in Files before deleting its data. This costs space and may keep files that the app meant to discard. OS is measuring the cost and checking which apps can work with writes disabled. All choices keep the same permissions on your real Home. (1: Keep the files privately and let me retrieve them in Files; 2: Refuse writes to the temporary home so the app can report an error; 3: Decide after the image test and a storage estimate)
 - 2026-12-24T00:11Z T1071 confirmed data loss on the arm64 test image from run 51387649102. The desktop chooser never saw a request. The owner question now includes the result. Waiting for the comparison of storage costs and compatibility.
+- 2026-12-24T02:16Z reworded: Should each app keep a private Home on disk so you can recover documents it saves there? On our arm64 test image, gedit, KWrite and LibreOffice reported a successful save and lost the file on normal exit. The system dialog cannot help when an app uses its own. I recommend keeping a private Home. All three documents survived in the trial. All six apps started and GIMP kept its settings. Refusing writes made the three apps report errors and prevented GIMP from starting. Keeping these files uses space and can retain temporary files. Removing just the app would leave them available. Before deleting app data, Files would warn that it can include documents and let you inspect and copy them out. Neither approach gives an app more access to your own Home. (1: Keep a private Home and let me retrieve its files in Files; 2: Refuse writes even if some apps cannot start; 3: Wait for an estimate of the extra storage)
+- 2026-12-24T02:16Z T1071 compared these choices with a stand-in on the arm64 image. Reinstalling gedit with data retained exposed the document again. Erasing its data also erased the document. The location helps identify documents but cannot distinguish every file an app creates.
+  - The trial needed a launch workaround for LibreOffice. It did not test x86_64 or the current main image. Asked OS for any existing storage measurement.
+- 2026-12-24T02:17Z reworded: Should each app keep a private Home on disk so you can recover documents it saves there? On the arm64 test image, gedit, KWrite and LibreOffice reported a successful save and lost the file on normal exit. An app using its own dialog can skip the system dialog entirely. I recommend keeping a private Home. All three documents survived in the trial. All six apps started. Refusing writes made the three apps report errors and prevented GIMP from starting. Excluding documents, GIMP saved 313 KB of settings and the other five apps left only empty folders. This was a short trial. The space used can grow over time. Removing just the app would leave those files available. Before deleting app data, Files would warn that it can include documents and let you inspect and copy them out. Neither option gives an app more access to your own Home. (1: Keep a private Home and let me retrieve its files in Files; 2: Refuse writes even if some apps cannot start)
+- 2026-12-24T02:17Z OS supplied the file sizes from the same trial. GIMP retained 312,979 bytes on first launch. Five apps had no file payload beyond the test documents. Empty directory allocation and growth over time were not measured. Updated the existing question with the estimate.

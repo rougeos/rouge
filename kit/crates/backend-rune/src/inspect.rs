@@ -238,16 +238,17 @@ fn find_mut<'a>(n: &'a mut InspectNode, id: &str) -> Option<&'a mut InspectNode>
 
 /// `tree` with the names of its password fields. The renderer's dump leaves such a field's name out
 /// with its text, while a screen reader is given the name (T984); so is this: the one the app gave.
-/// What was typed is nowhere in the tree.
-fn with_password_names(mut tree: InspectNode) -> Result<InspectNode, String> {
+/// What was typed is nowhere in the tree. `slot`: the window it is of; none for the shell surfaces together.
+fn with_password_names(mut tree: InspectNode, slot: Option<Slot>) -> Result<InspectNode, String> {
     let mut unnamed = Vec::new();
     each_unnamed_field(&mut tree, &mut |n| unnamed.extend(n.id.clone()));
     if unnamed.is_empty() {
         return Ok(tree);
     }
-    let names: HashMap<String, String> = on_tree(move |host| {
+    let names: HashMap<String, String> = in_window(slot.unwrap_or(OWN_WINDOW), move |host| {
         let t = host.tree();
-        let name = |id: &str| t.nodes.get(&t.find_key(id)?).filter(|n| n.props.secure)?.props.label.clone();
+        let find = |id: &str| if slot.is_some() { t.find_key_in(host.root, id) } else { t.find_key(id) };
+        let name = |id: &str| t.nodes.get(&find(id)?).filter(|n| n.props.secure)?.props.label.clone();
         unnamed.into_iter().filter_map(|id| name(&id).map(|label| (id, label))).collect()
     })?;
     each_unnamed_field(&mut tree, &mut |n| n.label = n.id.as_ref().and_then(|id| names.get(id).cloned()));
@@ -356,7 +357,7 @@ impl Inspector for RuneInspector {
                 Err(_) if !shown => Ok(vec![]),
                 Err(e) => Err(format!("shell surface {overlay}: {e}")),
             })?;
-            return with_password_names(with_popups(tree, None)?);
+            return with_password_names(with_popups(tree, None)?, None);
         }
         let of = target(surface)?;
         let r = self.call("tree", of.address(json!({})), Duration::from_secs(20))?;
@@ -365,7 +366,7 @@ impl Inspector for RuneInspector {
             Target::Window(slot) => Some(slot),
             Target::Surface(_) => None,
         };
-        with_password_names(with_popups(convert(acc), slot)?)
+        with_password_names(with_popups(convert(acc), slot)?, slot)
     }
 
     fn act(&self, id: &str, action: Action, surface: Option<&str>) -> Result<(), String> {

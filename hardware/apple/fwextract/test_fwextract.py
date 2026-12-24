@@ -5682,6 +5682,89 @@ class TestSubsystemFaultIsolation(unittest.TestCase):
             self.assertFalse((out_dir / "apple" / "isp_1820_01XX.dat").exists())
             self.assertEqual(existing.read_bytes(), b"WIFI-CORE-KEEP")
 
+    def test_t841_discover_waits_boundedly_for_nvme_apple_udev_entries(self) -> None:
+        """Bounded per-partition udev wait catches delayed udev db entries without udev-settle."""
+        import threading
+        import time as _time
+        from fwextract import (
+            APPLE_APFS_GPT_TYPE,
+            APPLE_ISC_GPT_TYPE,
+            discover_internal_nvme_partitions,
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sys_root = root / "sys"
+            dev_root = root / "dev"
+            udev_dir = root / "udev"
+            dev_root.mkdir()
+            udev_dir.mkdir()
+
+            # Build fake nvme-apple PCI controller + nvme0n1p1 (ISC) & nvme0n1p2 (APFS)
+            drv_dir = sys_root / "bus" / "platform" / "drivers" / "nvme-apple"
+            drv_dir.mkdir(parents=True)
+            ctrl = sys_root / "devices" / "platform" / "27bcc0000.nvme"
+            ctrl.mkdir(parents=True)
+            os.symlink(drv_dir, ctrl / "driver")
+            disk = ctrl / "nvme" / "nvme0" / "nvme0n1"
+            disk.mkdir(parents=True)
+
+            cls_block = sys_root / "class" / "block"
+            cls_block.mkdir(parents=True)
+            for idx, (minor, partname) in enumerate(((1, "iBootSystemContainer"), (2, "Container")), start=1):
+                pdir = disk / f"nvme0n1p{idx}"
+                pdir.mkdir(parents=True)
+                (pdir / "partition").write_text(f"{idx}\n", encoding="utf-8")
+                (pdir / "dev").write_text(f"259:{minor}\n", encoding="utf-8")
+                (pdir / "uevent").write_text(
+                    f"MAJOR=259\nMINOR={minor}\nDEVNAME=nvme0n1p{idx}\nPARTNAME={partname}\n",
+                    encoding="utf-8",
+                )
+                os.symlink(pdir, cls_block / f"nvme0n1p{idx}")
+                (dev_root / f"nvme0n1p{idx}").write_bytes(b"")
+
+            # p1 is already present; p2 appears 60 ms later (simulating udev rule completion).
+            (udev_dir / "b259:1").write_text(
+                f"E:ID_PART_TABLE_TYPE=gpt\nE:ID_PART_ENTRY_TYPE={APPLE_ISC_GPT_TYPE}\n",
+                encoding="utf-8",
+            )
+
+            def write_p2() -> None:
+                _time.sleep(0.06)
+                (udev_dir / "b259:2").write_text(
+                    f"E:ID_PART_TABLE_TYPE=gpt\nE:ID_PART_ENTRY_TYPE={APPLE_APFS_GPT_TYPE}\n",
+                    encoding="utf-8",
+                )
+
+            t = threading.Thread(target=write_p2, daemon=True)
+            t.start()
+            isc, others = discover_internal_nvme_partitions(
+                sys_root=sys_root,
+                dev_root=dev_root,
+                udev_data_root=udev_dir,
+                udev_wait_secs=1.0,
+                udev_poll_secs=0.01,
+            )
+            t.join(timeout=2.0)
+            self.assertEqual(isc, [dev_root / "nvme0n1p1"])
+            self.assertEqual(others, [dev_root / "nvme0n1p2"])
+
+            # Bounded timeout: remove p2 udev entry and ensure wait terminates promptly
+            # returning only ready partitions rather than hanging.
+            (udev_dir / "b259:2").unlink()
+            t0 = _time.monotonic()
+            isc2, others2 = discover_internal_nvme_partitions(
+                sys_root=sys_root,
+                dev_root=dev_root,
+                udev_data_root=udev_dir,
+                udev_wait_secs=0.05,
+                udev_poll_secs=0.01,
+            )
+            elapsed = _time.monotonic() - t0
+            self.assertEqual(isc2, [dev_root / "nvme0n1p1"])
+            self.assertEqual(others2, [])
+            self.assertLess(elapsed, 0.5)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -64,8 +64,15 @@ const Beside: FC = () => {
   const [presses, setPresses] = useState(0);
   const [asked, setAsked] = useState<readonly string[]>([]);
   const [isSecondModal, setSecondModal] = useState(true);
+  const [instead, setInstead] = useState<"none" | "empty" | "filled">("none");
 
   const close = (handle: string) => setAsked(all => all.filter(h => h !== handle));
+
+  const openInstead = () => {
+    setAsked([]);
+    setInstead("empty");
+    setTimeout(() => setInstead("filled"), LATER_MS);
+  };
 
   return (
     <>
@@ -76,6 +83,7 @@ const Beside: FC = () => {
           <Button testID="wp-second" onPress={() => setSecondModal(is => !is)} />
           <Button testID="wp-stuck" onPress={beStuck} />
           <Button testID="wp-done" onPress={() => FIRST && close(FIRST)} />
+          <Button testID="wp-instead" onPress={openInstead} />
           <Said>{`pressed ${presses}`}</Said>
         </Page>
       </Window>
@@ -91,6 +99,11 @@ const Beside: FC = () => {
           <Page />
         </Window>
       ))}
+      {instead !== "none" && (
+        <Window id="instead" title="Instead" onClose={() => setInstead("none")}>
+          {instead === "filled" && <Page />}
+        </Window>
+      )}
     </>
   );
 };

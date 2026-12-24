@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { powerService } from "./powerService.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
 
 export interface FakeCall {
@@ -36,9 +37,10 @@ export interface FakeService {
   readonly stop: () => Promise<void>;
 }
 
-/** Starts a fake of `service`; `onCall` answers each call to its interface. */
-export async function startFakeService(service: ServiceAddress, onCall: (call: FakeCall) => void): Promise<FakeService> {
-  const folder = await mkdtemp(join(tmpdir(), "kit-"));
+/** Starts a fake of `service`; `onCall` answers each call to its interface. In a new folder, which
+ *  goes as it stops, or in `givenFolder`, which stays, so that a service can start again there. */
+export async function startFakeService(service: ServiceAddress, onCall: (call: FakeCall) => void, givenFolder?: string): Promise<FakeService> {
+  const folder = givenFolder ?? await mkdtemp(join(tmpdir(), "kit-"));
   const path = join(folder, "perPerson" in service.socket ? service.socket.perPerson : "service");
   await mkdir(dirname(path), { recursive: true });
   const calls: string[] = [];
@@ -82,7 +84,103 @@ export async function startFakeService(service: ServiceAddress, onCall: (call: F
     stop: async () => {
       for (const socket of open) socket.destroy();
       await new Promise((resolve) => server.close(resolve));
+      if (givenFolder === undefined) await rm(folder, { recursive: true, force: true });
+    },
+  };
+}
+
+export interface FakePowerState {
+  /** Whether the computer can set its brightness by itself; `null` while the service does not know. */
+  readonly isCapable: boolean | null;
+  readonly isOn: boolean;
+  /** False: a change is refused, as when it cannot be saved. */
+  readonly canSave: boolean;
+}
+
+export interface FakePower {
+  /** XDG_RUNTIME_DIR for an app under test. */
+  readonly folder: string;
+  /** How many follow its state now. */
+  readonly followers: () => number;
+  /** A change made elsewhere. It is told, also when nothing of it is new. */
+  readonly set: (state: Partial<FakePowerState>) => void;
+  /** The service ends, and its socket with it. */
+  readonly end: () => Promise<void>;
+  /** It is there again, as it was. */
+  readonly start: () => Promise<void>;
+  /** Ends it for good, and removes its folder. */
+  readonly stop: () => Promise<void>;
+}
+
+/** A stand-in for the power service (`brightness`), with automatic brightness possible and on unless
+ *  `state` says otherwise. As the real one does, it answers a change before it tells of it. */
+export async function startFakePower(state: Partial<FakePowerState> = {}): Promise<FakePower> {
+  const folder = await mkdtemp(join(tmpdir(), "kit-"));
+  let now: FakePowerState = { isCapable: true, isOn: true, canSave: true, ...state };
+  let service: FakeService | undefined;
+  const followers = new Set<FakeCall>();
+
+  const snapshot = () => {
+    const light = { available: true, auto_capable: now.isCapable === true, auto_enabled: now.isOn, effective_bps: 6000, manual_bps: 6000, dimmed: false, sensor_state: "ok" };
+    return {
+      display: light, keyboard: light,
+      prefs: { auto_brightness: now.isOn, keyboard_idle_timeout_sec: 30 },
+      auto_brightness_capable: now.isCapable,
+    };
+  };
+  const set = (changed: Partial<FakePowerState>) => {
+    now = { ...now, ...changed };
+    for (const follower of followers) follower.progress(snapshot());
+  };
+
+  const onCall = (call: FakeCall) => {
+    if (call.method === "Subscribe" && call.isFollowed) {
+      followers.add(call);
+      void call.left.then(() => followers.delete(call));
+      return call.progress(snapshot());
+    }
+    const { auto_brightness: isOn, ...others } = call.parameters;
+    if (call.method !== "SetPreferences" || typeof isOn !== "boolean" || Object.keys(others).length > 0) return call.fail("InvalidParameter");
+    if (!now.canSave) return call.fail("Failed");
+    call.answer({ prefs: { ...snapshot().prefs, auto_brightness: isOn } });
+    setTimeout(() => set({ isOn }), 30);
+  };
+
+  const start = async () => {
+    service = await startFakeService(powerService, onCall, folder);
+  };
+  const end = async () => {
+    await service?.stop();
+    service = undefined;
+  };
+  await start();
+  return {
+    folder, set, start, end,
+    followers: () => followers.size,
+    stop: async () => {
+      await end();
       await rm(folder, { recursive: true, force: true });
     },
   };
 }
+
+/** What the apps service answers while the apps that come with the system cannot be read (T1159), by
+ *  method, for `call.answer(unreadableImage.List)`: one app in the account, whose source has another
+ *  build, and an app of that source that is not in the account. `appsService` reads the first as an
+ *  app of which it is not known whether the system has a copy or whether there is an update, and the
+ *  second as one that may not be offered for an install. */
+export const unreadableImage = {
+  List: {
+    apps: [{
+      id: "org.gnome.Maps", name: "Maps", version: "49.2", source: "flathub", commit: "5c1f", disk: 12582912,
+      place: "account", in_image: false, running: false, update_missing: "not-known",
+    }],
+    image_apps: "not-known",
+    shared_disk: 2469606195,
+    sources: [{ name: "flathub", title: "Flathub", ours: false, state: "on", branch: "stable", catalogue_missing: "never-fetched" }],
+  },
+  Look: {
+    id: "org.gnome.Calculator", source: "flathub", branch: "stable", name: "Calculator", developer: "The GNOME Project", version: "49.1",
+    commit: "9e02", download: 3145728, disk: 12582912, brings: [], can_missing: "not-known", permissions_missing: "not-given",
+  },
+} as const;

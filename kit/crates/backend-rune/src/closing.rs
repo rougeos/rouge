@@ -78,6 +78,9 @@ pub(crate) fn runs_without_window() -> bool {
 /// ([`hold_close`]). With none open any more and the app's thread ended, the process ends
 /// ([`crate::busy::window_gone`]).
 ///
+/// Work that the app has said is one window's is only that one's to ask about, and the last one's.
+/// A window that the app has taken away and that stays for another's first frame goes at once.
+///
 /// The last window of any other app is its end: noted, and made a quit, or a question while it has
 /// work under way ([`crate::unfinished`]). As a quit the window is hidden for the wait rather than
 /// gone.
@@ -86,13 +89,16 @@ pub(crate) fn runs_without_window() -> bool {
 /// app's own window, which is there whether that window is open or not.
 pub(crate) fn close_requested(h: &mut Host, tx: &mut Tx) -> CloseResponse {
     let slot = h.slot;
+    if windows::leaves_now(h, tx) {
+        return CloseResponse::Defer;
+    }
     if crate::window::refuses_close(slot) {
         crate::trace_window("close-refused", "");
         crate::busy::expect_answer();
         return CloseResponse::Defer;
     }
     if runs_without_window() || windows::is_another_open(slot) {
-        if crate::unfinished::is_under_way() {
+        if crate::unfinished::is_under_way_in(slot) {
             hold_close(slot);
             return CloseResponse::Defer;
         }

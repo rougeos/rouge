@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:22Z
+updated: 2026-12-24T02:24Z
 ---
 
 ## Goal
@@ -319,3 +319,12 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - 2026-12-23T23:57Z The repairs for the outside readings' points 1 to 9 and the comment for 10 are written on base/full-mark, not committed yet: 127 of 127 unit tests pass, six of them new; the root tests are next. T534's rename is committed there on its own (a1e2f9a7f). Nothing is pushed until T1107 has landed
 - 2026-12-24T00:22Z The review's repairs are committed locally on base/full-mark (9fe37d63e). 127 of 127 unit tests pass, and six root tests: the two new ones and four that go through the repair
   - One root test failed at its own guard, a_sign_out_taken_back: its first attempt met the short reading of T922, and in the second the sign-out's shrink, refused six times, ran out of its 60 s on the busy Mac, which the guard did not take for a refusal. A shrink cut short leaves the same mark, so the guard now looks at the folder: asked, and its size as it was. It runs again
+- 2026-12-24T01:17Z base/full-mark, local: the corrected guard of the taken-back sign-out's test (5463f91af; it passes), and the sign-out's commit is off its shrink's time (1b878c8a3, not compiled yet). Waits for T1107's landing
+- 2026-12-24T01:37Z base/full-mark and base/commit-stall joined locally: compiled; 127 unit tests pass, and 6 root tests of both branches (50 of 50 commits asked for again, 0.6 s at most; signed in after 2.5 s beside such commits)
+- 2026-12-24T01:51Z base/signout-cut, local: merged by three-way with the sources of base/full-mark and base/commit-stall, and compiled; 131 unit tests and its 6 root tests pass. It is not on a branch yet and waits for both landings
+  - A test of it showed something about base/full-mark's repair: after a shrink the image keeps up to 63 MiB set aside beyond the folder's end, and the repair uses that first. So a folder can mostly be repaired on a full partition too, without new space
+- 2026-12-24T02:07Z base/full-mark, local at 190013715: joined with base/commit-stall it compiles; 127 unit tests and 9 root tests pass. After T1107's landing: merge main, one full run, and the hosted root tests beside it
+- 2026-12-24T02:11Z Pushed for the full run: base/full-mark at 9da02af67 (main at 553c2c044 merged in; the service's source is the one tested locally), base run 51489069716, no job named, and the hosted root tests 51489069485
+  - Correction to the last entry: the space set aside beyond a folder's end is there only when its last resize was a shrink. A folder that last grew has none: four repairs of one took 4 MiB of new space. So the wait for room on a nearly full partition stays possible, and the texts for the landing and for spec 26 say both
+- 2026-12-24T02:24Z Hosted root tests 51489069485 on 9da02af67: green, 37 of 37 in the three parts (471 s for 35 tests, 692 s, 560 s)
+  - T1107's two, started in CI for the first time: a_commit_that_was_not_heard_is_asked_for_again 2.6 s (50 of 50 asked for again, the longest commit 0.20 s; on the Mac 0.6 to 0.7 s); a_creation_and_a_sign_in_beside_a_commit_that_was_not_heard 7.1 s (signed in after 1.6 s, 8 further requests by the passes; on the Mac 2.2 to 2.5 s, 14.1 s once)
