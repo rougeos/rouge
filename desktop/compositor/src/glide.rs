@@ -222,7 +222,7 @@ impl Comp {
             return true;
         }
         let moved = std::mem::take(&mut self.glide_of).axes;
-        let surface = self.seat.get_pointer().and_then(|p| p.current_focus());
+        let surface = self.seat.get_pointer().and_then(|p| p.current_focus()).map(|f| f.0);
         let toolkit = surface.as_ref().map_or(Toolkit::Unknown, crate::toolkit::of);
         if toolkit == Toolkit::Unknown {
             self.glides = Glides::default();
@@ -340,7 +340,7 @@ impl Comp {
             let pointer = self.seat.get_pointer().unwrap();
             // Another surface has the pointer: that app has lost it, and with
             // it the scroll.
-            if self.glide_of.surface.is_none() || pointer.current_focus() != self.glide_of.surface {
+            if self.glide_of.surface.is_none() || pointer.current_focus().map(|f| f.0) != self.glide_of.surface {
                 self.glides.leave();
                 self.glide_of = GlideOf::default();
                 return;

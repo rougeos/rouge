@@ -70,13 +70,14 @@ timer.start(20)
 app.exec()
 '''
 # What each says at the start, with no file; and once the person chose dark, blue, high contrast and
-# no motion. GTK 4 counts its own way: 1 is the default, 2 dark, and for contrast 2 is more.
-SAME = {"gtk-font-name": "Inter Variable 9.75", "gtk-xft-dpi": "98304", "gtk-xft-antialias": "1", "gtk-xft-hintstyle": "hintslight",
+# no motion. GTK 4 counts its own way: 1 is the default, 2 dark, and for contrast 2 is more; 1 is
+# also "manual" for how it draws letters.
+SAME = {"gtk-font-name": "Inter Variable 9.75", "gtk-xft-dpi": "98304", "gtk-xft-antialias": "1", "gtk-xft-hintstyle": "hintnone",
         "gtk-decoration-layout": "close,minimize,maximize:", "gtk-icon-theme-name": "Adwaita"}
 APPS = {
-    "GTK 4": (GTK.format(version="4.0", show="present", keys=["gtk-interface-color-scheme", "gtk-interface-contrast", "gtk-interface-reduced-motion", "gtk-enable-animations", *FIXED]),
-              {"gtk-interface-color-scheme": "1", "gtk-interface-contrast": "1", "gtk-interface-reduced-motion": "0", "gtk-enable-animations": "1", **SAME},
-              {"gtk-interface-color-scheme": "2", "gtk-interface-contrast": "2", "gtk-interface-reduced-motion": "1", "gtk-enable-animations": "0", **SAME}),
+    "GTK 4": (GTK.format(version="4.0", show="present", keys=["gtk-interface-color-scheme", "gtk-interface-contrast", "gtk-interface-reduced-motion", "gtk-enable-animations", "gtk-font-rendering", *FIXED]),
+              {"gtk-interface-color-scheme": "1", "gtk-interface-contrast": "1", "gtk-interface-reduced-motion": "0", "gtk-enable-animations": "1", "gtk-font-rendering": "1", **SAME},
+              {"gtk-interface-color-scheme": "2", "gtk-interface-contrast": "2", "gtk-interface-reduced-motion": "1", "gtk-enable-animations": "0", "gtk-font-rendering": "1", **SAME}),
     "libadwaita": (LIBADWAITA, {"dark": "0", "contrast": "0", "accent": "yellow"}, {"dark": "1", "contrast": "1", "accent": "blue"}),
     "GTK 3": (GTK.format(version="3.0", show="show_all", keys=["gtk-enable-animations", *FIXED]), {"gtk-enable-animations": "1", **SAME}, {"gtk-enable-animations": "0", **SAME}),
     "Qt 6": (QT, {"scheme": "Unknown", "contrast": "NoPreference"}, {"scheme": "Dark", "contrast": "HighContrast"}),
