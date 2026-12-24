@@ -469,8 +469,9 @@ def icons_are_there():
         d.install(id, f"{word} {kind}", icon=icon)
 
     def reads(side=48):
-        """Those that ended at that side."""
-        return [n for n in map(json.loads, open(noted) if os.path.exists(noted) else []) if n[1] == side]
+        """Those that ended at that side. A line that crosses a page of the file can be seen half written."""
+        lines = open(noted).read().split("\n")[:-1] if os.path.exists(noted) else []
+        return [n for n in map(json.loads, lines) if n[1] == side]
 
     d = Desktop(bundle, prepare=lambda d: [add(d, i) for i in range(60)])
     try:
