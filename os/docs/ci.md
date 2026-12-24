@@ -95,7 +95,7 @@ After a base run's build, `accounts.yml` runs five jobs side by side, each booti
 | `CT` too | TR, the two layouts of a folder (task T783): TR1 to TR3 and F21 | |
 | `CT` too | GB, what a sign-out gives back (task T617): four boots or more, one for each power cut | 327 s, four boots included (base run 51506429826) |
 
-With `mode=full`, `O` also runs F4, SV, CT, GB, AD, HC and TR. `parts=["CT"]` runs the containers, the hard conditions, GB and TR, `parts=["HC"]` or `parts=["GB"]` one of them alone. The verdict requires a result for each of CT1 to CT9, HC1 to HC7, TR1 to TR3, F21 and GB1 to GB7 whenever they ran, since they write no stress line.
+With `mode=full`, `O` also runs F4, SV, CT, GB, AD, HC and TR. `parts=["CT"]` runs the containers, the hard conditions, GB and TR, `parts=["HC"]` or `parts=["GB"]` one of them alone. The verdict requires a result for each of CT1 to CT9, HC1 to HC7, TR1 to TR3, F21 and GB1 to GB8 whenever they ran, since they write no stress line.
 
 ### No request may become slow
 

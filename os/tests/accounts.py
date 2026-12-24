@@ -44,8 +44,10 @@ import os
 import random
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 
@@ -177,11 +179,15 @@ class Box:
         self.crash_hits = []
         self.homed_ran = []
         self.netdev = ""
+        # Options of the disk and further arguments of QEMU, for a part that
+        # holds the disk (GB8).
+        self.drive_opts, self.extra_args = "", []
 
     def vm(self, tpm=None):
         return vmtest.VM(self.disk, self.serial, arch=A.arch, vars_file=self.vars, code=A.code,
                          secure_boot=A.secure, tpm_dir=tpm or self.tpm, memory=A.memory, accel=A.accel,
-                         console_log=self.journal, netdev_opts=self.netdev)
+                         console_log=self.journal, netdev_opts=self.netdev, drive_opts=self.drive_opts,
+                         extra_args=self.extra_args)
 
     def boot(self, tpm=None, prepare=True):
         self.v = self.vm(tpm)
@@ -1730,7 +1736,40 @@ def gb_during_ok(r):
 
 
 def gb_after_ok(r):
-    return gb_in(r.get("signin") or {}) and r.get("trash") is True and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
+    return gb_in(r.get("signin") or {}) and (r.get("loop") or {}).get("direct_io") is True and r.get("trash") is True and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
+
+
+def qmp(path, command, arguments):
+    """One command to a machine's QMP socket."""
+    with socket.socket(socket.AF_UNIX) as s:
+        s.connect(path)
+        f = s.makefile("rw")
+        f.readline()
+        for cmd in ({"execute": "qmp_capabilities"}, {"execute": command, "arguments": arguments}):
+            f.write(json.dumps(cmd) + "\n")
+            f.flush()
+            while True:
+                r = json.loads(f.readline())
+                if "return" in r or "error" in r:
+                    break
+            if "error" in r:
+                raise RuntimeError(f"QMP {cmd['execute']}: {r['error']}")
+
+
+def disk_writes_held(path, rate):
+    """The machine's disk held to `rate` bytes of writes a second; 0 frees it."""
+    qmp(path, "block_set_io_throttle", {"device": "main", "bps": 0, "bps_rd": 0, "bps_wr": rate,
+                                        "iops": 0, "iops_rd": 0, "iops_wr": 0})
+
+
+TOLD_SIZE, TOLD_RATE = 128 << 20, 10 << 20
+
+
+def gb_told_ok(r):
+    # Held to the rate, the whole size takes this long to arrive; less a fifth
+    # for what the throttle lets through at once.
+    return (r.get("direct_io") is True and r.get("block") == 4096 and r.get("on_disk_when_told", 0) >= r.get("size", 1 << 62)
+            and r.get("told_seconds", 0) >= 0.8 * TOLD_SIZE / TOLD_RATE)
 
 
 def gb_wipe_ok(r):
@@ -1740,17 +1779,28 @@ def gb_wipe_ok(r):
 
 
 def part_gb():
-    """GB1 to GB7: what a sign-out gives back of an emptied folder (T617,
+    """GB1 to GB8: what a sign-out gives back of an emptied folder (T617,
     D404; spec 31 section 5b). A machine of its own, its disk made 20 GiB so
     that a folder of 4 GiB can be emptied beside the reserve."""
     b = Box("GB")
     sh("qemu-img", "resize", "-q", b.disk, GB_DISK)
     b.state["seed"] = A.seed
+    qsock = os.path.join(tempfile.mkdtemp(prefix="gb-"), "qmp.sock")  # short: a socket path has a length limit
+    b.drive_opts, b.extra_args = ",id=main", ["-qmp", f"unix:{qsock},server=on,wait=off"]
     b.boot()
     r = b.ag("gb-alone", "g1", timeout=900)["result"]
     record("GB1", "With one account, a sign-out only cuts the folder's empty end",
            "a folder filled with 4 GiB and emptied to 512 MiB at its end: signed out with no chunk moved, under 3 s for the cut; the same person signs in right after, every file whole",
            gb_alone_ok(r), json.dumps(r, indent=1))
+    disk_writes_held(qsock, TOLD_RATE)
+    try:
+        r = b.ag("gb-told", "g1", str(TOLD_SIZE), timeout=600)["result"]
+    finally:
+        disk_writes_held(qsock, 0)
+    record("GB8", "A write told as done is on the disk",
+           "the disk held to 10 MiB of writes a second, 128 MiB written into a folder, each part handed to the disk and waited for, nothing flushed: "
+           "all of it has reached the disk when the program is told so, and no sooner than the disk can take it; the folder's loop device has direct I/O and 4096-byte blocks",
+           gb_told_ok(r), json.dumps(r, indent=1))
     # g1 keeps the first layout; g2 is made one of the second (task T783), so
     # that one boot has both. From GB3 on, g2 is the one signed out.
     r = b.ag("gb-back", "g1", "g2", timeout=1800)["result"]
