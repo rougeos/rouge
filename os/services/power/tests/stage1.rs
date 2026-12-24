@@ -2289,6 +2289,10 @@ async fn dbus_signal_sender_verification_rejects_broadcast_and_unicast_spoofs() 
     ));
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(2), sensor_rx.recv()).await.unwrap(),
+        Some(SensorEvent::Present(true))
+    );
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), sensor_rx.recv()).await.unwrap(),
         Some(SensorEvent::LuxMlux(10_000))
     );
 
@@ -2424,10 +2428,14 @@ async fn point_16_18_19_20_sensor_keeps_claim_past_3s_auto_gate_no_shutdown_rele
     let (shut_tx, shut_rx) = watch::channel(false);
 
     let task = tokio::spawn(run_sensor_with_transport(mock, auto_rx, ev_tx, shut_rx));
+    // Read-only HasAmbientLight probe runs once even with auto_claim == false,
+    // emitting Present(true) with ZERO ClaimLight calls!
+    assert_eq!(ev_rx.recv().await, Some(SensorEvent::Present(true)));
     tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(stats.has_als_calls.load(Ordering::SeqCst), 1);
     assert_eq!(stats.claim_calls.load(Ordering::SeqCst), 0, "no ClaimLight when auto_claim == false");
 
-    // Flip auto_claim = true -> claims ONCE!
+    // Flip auto_claim = true -> claims ONCE (without re-reading HasAmbientLight)!
     auto_tx.send(true).unwrap();
 
     // Point 16: initial 0.0 lux waits 3 s, emits NoData ONCE, and KEEPS the claim alive!
@@ -2519,18 +2527,22 @@ async fn point_17_duplicate_name_owner_changed_is_noop_and_restart_reclaims() {
 
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(2), live_rx.recv()).await.unwrap(),
+        Some(SensorEvent::Present(true))
+    );
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), live_rx.recv()).await.unwrap(),
         Some(SensorEvent::LuxMlux(12_000))
     );
     assert_eq!(claims1.load(Ordering::SeqCst), 1);
 
-    // Kill owner1 -> emits Unavailable, stays alive.
+    // Kill owner1 -> emits Present(false), stays alive.
     drop(owner1);
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(2), live_rx.recv()).await.unwrap(),
-        Some(SensorEvent::Unavailable)
+        Some(SensorEvent::Present(false))
     );
 
-    // New owner2 appears -> re-claims ONCE and streams readings!
+    // New owner2 appears -> probes HasAmbientLight, re-claims ONCE, and streams readings!
     let claims2 = Arc::new(AtomicUsize::new(0));
     let owner2 = zbus::connection::Builder::address(bus.addr.as_str())
         .unwrap()
@@ -2544,11 +2556,15 @@ async fn point_17_duplicate_name_owner_changed_is_noop_and_restart_reclaims() {
 
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(2), live_rx.recv()).await.unwrap(),
+        Some(SensorEvent::Present(true))
+    );
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), live_rx.recv()).await.unwrap(),
         Some(SensorEvent::LuxMlux(64_000))
     );
     assert_eq!(claims2.load(Ordering::SeqCst), 1);
 
-    // No spurious Unavailable / re-claim after settling!
+    // No spurious events or re-claim after settling!
     assert!(tokio::time::timeout(Duration::from_millis(200), live_rx.recv()).await.is_err());
     assert_eq!(claims2.load(Ordering::SeqCst), 1);
 
@@ -2556,6 +2572,183 @@ async fn point_17_duplicate_name_owner_changed_is_noop_and_restart_reclaims() {
     let _ = live_task.await;
     drop(owner2);
     bus.stop().await;
+}
+
+#[tokio::test]
+async fn auto_brightness_false_reads_has_ambient_light_without_claiming_and_tracks_sensor_loss() {
+    let dir = unique_temp_dir("auto-false-presence");
+    // Persist state.json with auto_brightness = false.
+    let saved = PersistedState::from_parts(
+        Preferences {
+            auto_brightness: false,
+            keyboard_idle_timeout_sec: 30,
+        },
+        5_000,
+        4_000,
+    );
+    let mut store = StateStore::load_or_init(dir.clone(), saved).unwrap();
+    store.commit(saved).unwrap();
+    let reloaded = StateStore::load_or_init(dir.clone(), saved).unwrap();
+    assert!(!reloaded.current().auto_brightness);
+
+    let profile = HardwareProfile::from_json_str(J313_PROFILE_JSON).unwrap();
+    let caps = HardwareCapabilities {
+        kbd_max_brightness: Some(255),
+        kbd_initial_raw: Some(bps_to_raw(4_000, 255)),
+        panel_max_brightness: Some(512),
+        panel_initial_raw: Some(bps_to_raw(5_000, 512)),
+    };
+    let engine = PowerEngine::new(profile, reloaded.current(), caps, true, false, 0).unwrap();
+    assert!(!engine.wants_sensor_claim());
+    // (a) Before SensorProxy answers -> auto_brightness_capable is None (JSON null).
+    assert_eq!(engine.snapshot().auto_brightness_capable, None);
+    assert!(
+        state_reply_json(engine.snapshot(), false).contains("\"auto_brightness_capable\":null")
+    );
+    assert!(!engine.snapshot().display.auto_capable);
+
+    // When no available light has a curve, auto_brightness_capable is Some(false) immediately.
+    let no_light_eng = PowerEngine::new(
+        HardwareProfile::generic_fallback(None, None),
+        reloaded.current(),
+        HardwareCapabilities::default(),
+        true,
+        false,
+        0,
+    )
+    .unwrap();
+    assert_eq!(no_light_eng.snapshot().auto_brightness_capable, Some(false));
+
+    let (sig_tx, sig_rx) = mpsc::channel(8);
+    let stats = SensorStats::default();
+    let mock = MockSensor {
+        has_als: true,
+        claim_hangs: false,
+        initial_props: LightProperties {
+            has_ambient_light: true,
+            unit: "lux".into(),
+            level: Some(25.0),
+        },
+        signals: sig_rx,
+        stats: stats.clone(),
+    };
+
+    let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
+    let (state_tx, mut state_rx) = watch::channel(engine.snapshot());
+    let (idle_timeout_tx, _) = watch::channel(30u32);
+    let (auto_claim_tx, auto_claim_rx) = watch::channel(engine.wants_sensor_claim());
+    let (_cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
+    let (sensor_tx, sensor_rx) = mpsc::channel::<SensorEvent>(16);
+    let (stop_tx, stop_rx) = oneshot::channel::<()>();
+    let (shut_tx, shut_rx) = watch::channel(false);
+
+    let sensor_task = tokio::spawn(run_sensor_with_transport(
+        mock,
+        auto_claim_rx,
+        sensor_tx,
+        shut_rx,
+    ));
+    let loop_task = tokio::spawn(run_service_loop(
+        engine,
+        reloaded.into_saver(),
+        ServiceChannels {
+            desired_tx,
+            state_tx,
+            idle_timeout_tx,
+            auto_claim_tx,
+            cmd_rx,
+            logind_rx: None,
+            sensor_rx: Some(sensor_rx),
+            idle_rx: None,
+            stop_rx,
+        },
+    ));
+
+    // (b) state.json with auto_brightness = false + HasAmbientLight = true ->
+    //     auto_brightness_capable == Some(true), display.auto_capable == true, ZERO ClaimLight calls!
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if state_rx.borrow_and_update().auto_brightness_capable == Some(true) {
+                break;
+            }
+            state_rx.changed().await.unwrap();
+        }
+    })
+    .await
+    .expect("auto_brightness_capable must become Some(true) when HasAmbientLight == true");
+    let snap = *state_rx.borrow();
+    assert_eq!(snap.auto_brightness_capable, Some(true));
+    assert!(snap.display.auto_capable);
+    assert!(snap.keyboard.auto_capable);
+    assert!(!snap.prefs.auto_brightness);
+    assert_eq!(
+        stats.claim_calls.load(Ordering::SeqCst),
+        0,
+        "must make ZERO ClaimLight calls while auto_brightness == false"
+    );
+    assert_eq!(stats.has_als_calls.load(Ordering::SeqCst), 1);
+
+    // (c) Sensor disappears via HasAmbientLight = false -> Some(false) & auto_capable == false!
+    sig_tx
+        .send(ProxySignal::PropertiesChanged {
+            has_ambient_light: Some(false),
+            unit: None,
+            level: None,
+        })
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if state_rx.borrow_and_update().auto_brightness_capable == Some(false) {
+                break;
+            }
+            state_rx.changed().await.unwrap();
+        }
+    })
+    .await
+    .expect("auto_brightness_capable must become Some(false) when HasAmbientLight becomes false");
+    assert!(!state_rx.borrow().display.auto_capable);
+    assert!(!state_rx.borrow().keyboard.auto_capable);
+    assert_eq!(stats.claim_calls.load(Ordering::SeqCst), 0);
+
+    // Sensor reappears via HasAmbientLight = true, then drops via ServiceLost -> tracks both!
+    sig_tx
+        .send(ProxySignal::PropertiesChanged {
+            has_ambient_light: Some(true),
+            unit: None,
+            level: None,
+        })
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if state_rx.borrow_and_update().auto_brightness_capable == Some(true) {
+                break;
+            }
+            state_rx.changed().await.unwrap();
+        }
+    })
+    .await
+    .unwrap();
+    sig_tx.send(ProxySignal::ServiceLost).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if state_rx.borrow_and_update().auto_brightness_capable == Some(false) {
+                break;
+            }
+            state_rx.changed().await.unwrap();
+        }
+    })
+    .await
+    .expect("auto_brightness_capable must become Some(false) on ServiceLost");
+    assert!(!state_rx.borrow().display.auto_capable);
+    assert_eq!(stats.claim_calls.load(Ordering::SeqCst), 0);
+
+    let _ = stop_tx.send(());
+    let _ = shut_tx.send(true);
+    let _ = loop_task.await;
+    let _ = sensor_task.await;
+    let _ = fs::remove_dir_all(&dir);
 }
 
 // =========================================================================

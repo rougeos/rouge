@@ -211,6 +211,12 @@ pub struct PowerStateSnapshot {
     pub display: ChannelSnapshot,
     pub keyboard: ChannelSnapshot,
     pub prefs: Preferences,
+    /// Top-level capability summary for Settings:
+    /// - `Some(false)` immediately when no available light has a profile curve,
+    /// - `None` (`null` in JSON) while waiting for the first `SensorProxy`
+    ///   `HasAmbientLight` answer,
+    /// - `Some(true | false)` once sensor presence is known.
+    pub auto_brightness_capable: Option<bool>,
 }
 
 /// Hardware write matching `org.freedesktop.login1.Session.SetBrightness`.
@@ -399,6 +405,7 @@ pub struct PowerEngine {
     keyboard_manual_bps: u16,
     kbd: ChannelRuntime,
     disp: ChannelRuntime,
+    sensor_present: Option<bool>,
     sensor_state: SensorState,
     smoothed_mlux: Option<u64>,
     session_active: bool,
@@ -483,6 +490,7 @@ impl PowerEngine {
             keyboard_manual_bps,
             kbd,
             disp,
+            sensor_present: None,
             sensor_state: SensorState::Unavailable,
             smoothed_mlux: None,
             session_active,
@@ -599,10 +607,20 @@ impl PowerEngine {
 
     /// Snapshot exposed over Varlink (`GetState` and `Subscribe`).
     pub fn snapshot(&self) -> PowerStateSnapshot {
+        let has_curve_light = (self.disp.is_available() && self.profile.display.is_some())
+            || (self.kbd.is_available() && self.profile.keyboard.is_some());
+        let display_capable = self.display_auto_capable();
+        let keyboard_capable = self.keyboard_auto_capable();
+        let auto_brightness_capable = if !has_curve_light {
+            Some(false)
+        } else {
+            self.sensor_present
+                .map(|_| display_capable || keyboard_capable)
+        };
         PowerStateSnapshot {
             display: ChannelSnapshot {
                 available: self.disp.is_available(),
-                auto_capable: self.display_auto_capable(),
+                auto_capable: display_capable,
                 auto_enabled: self.prefs.auto_brightness,
                 effective_bps: self.disp.current_bps,
                 manual_bps: self.display_manual_bps,
@@ -611,7 +629,7 @@ impl PowerEngine {
             },
             keyboard: ChannelSnapshot {
                 available: self.kbd.is_available(),
-                auto_capable: self.keyboard_auto_capable(),
+                auto_capable: keyboard_capable,
                 auto_enabled: self.prefs.auto_brightness,
                 effective_bps: self.kbd.current_bps,
                 manual_bps: self.keyboard_manual_bps,
@@ -619,6 +637,7 @@ impl PowerEngine {
                 sensor_state: self.sensor_state,
             },
             prefs: self.prefs,
+            auto_brightness_capable,
         }
     }
 
@@ -884,6 +903,16 @@ impl PowerEngine {
         self.flush_writes(now_ms)
     }
 
+    /// Read-only ambient light sensor presence (`HasAmbientLight` on
+    /// `net.hadess.SensorProxy`), updated even when `auto_brightness == false`.
+    pub fn on_als_present(&mut self, present: bool, now_ms: u64) -> Vec<BrightnessWrite> {
+        self.sensor_present = Some(present);
+        if !present {
+            return self.on_als_unavailable(now_ms);
+        }
+        Vec::new()
+    }
+
     /// Precedence 5: Ambient light sensor delivered a calibrated millilux reading.
     pub fn on_als_lux_mlux(&mut self, raw_mlux: u64, now_ms: u64) -> Vec<BrightnessWrite> {
         self.awaiting_initial_als = false;
@@ -894,6 +923,7 @@ impl PowerEngine {
             self.profile.sampling.als_smoothing_den,
         );
         self.smoothed_mlux = Some(smoothed);
+        self.sensor_present = Some(true);
         self.sensor_state = SensorState::Ok;
         self.update_keyboard_from_als(smoothed, now_ms);
         self.update_display_from_als(smoothed, now_ms);
@@ -915,6 +945,7 @@ impl PowerEngine {
     /// No ambient light sensor present (`HasAmbientLight == false` or proxy lost).
     pub fn on_als_unavailable(&mut self, now_ms: u64) -> Vec<BrightnessWrite> {
         self.awaiting_initial_als = false;
+        self.sensor_present = Some(false);
         self.sensor_state = SensorState::Unavailable;
         self.smoothed_mlux = None;
         self.kbd_bright_suppressed = false;
@@ -942,13 +973,13 @@ impl PowerEngine {
     fn keyboard_auto_capable(&self) -> bool {
         self.kbd.is_available()
             && self.profile.keyboard.is_some()
-            && self.sensor_state == SensorState::Ok
+            && self.sensor_present == Some(true)
     }
 
     fn display_auto_capable(&self) -> bool {
         self.disp.is_available()
             && self.profile.display.is_some()
-            && self.sensor_state == SensorState::Ok
+            && self.sensor_present == Some(true)
     }
 
     fn apply_als_fallback(&mut self, now_ms: u64) {
@@ -1140,28 +1171,26 @@ impl PowerEngine {
     }
 
     fn compute_keyboard_awake_target(&self) -> u16 {
-        if self.prefs.auto_brightness && self.keyboard_auto_capable() && !self.kbd.override_active
+        if self.prefs.auto_brightness
+            && self.keyboard_auto_capable()
+            && self.sensor_state == SensorState::Ok
+            && !self.kbd.override_active
             && let Some(ref cfg) = self.profile.keyboard
+            && let Some(lux) = self.kbd.als_anchor_mlux.or(self.smoothed_mlux)
         {
-            let lux = self
-                .kbd
-                .als_anchor_mlux
-                .or(self.smoothed_mlux)
-                .unwrap_or(0);
             return self.compute_keyboard_auto_target(cfg, lux);
         }
         self.keyboard_manual_bps.min(BPS_MAX)
     }
 
     fn compute_display_target(&self) -> u16 {
-        if self.prefs.auto_brightness && self.display_auto_capable() && !self.disp.override_active
+        if self.prefs.auto_brightness
+            && self.display_auto_capable()
+            && self.sensor_state == SensorState::Ok
+            && !self.disp.override_active
             && let Some(ref cfg) = self.profile.display
+            && let Some(lux) = self.disp.als_anchor_mlux.or(self.smoothed_mlux)
         {
-            let lux = self
-                .disp
-                .als_anchor_mlux
-                .or(self.smoothed_mlux)
-                .unwrap_or(0);
             return self.compute_display_auto_target(cfg, lux);
         }
         self.display_manual_bps

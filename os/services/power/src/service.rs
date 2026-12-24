@@ -193,6 +193,7 @@ pub async fn run_service_loop(
                 };
                 let t = now_ms();
                 let writes = match ev {
+                    SensorEvent::Present(present) => engine.on_als_present(present, t),
                     SensorEvent::LuxMlux(mlux) => engine.on_als_lux_mlux(mlux, t),
                     SensorEvent::NoData => engine.on_als_no_data(t),
                     SensorEvent::Unavailable => engine.on_als_unavailable(t),

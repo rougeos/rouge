@@ -28,9 +28,10 @@ Hardware-agnostic, unprivileged per-user power and brightness session service fo
 
 Socket: `$XDG_RUNTIME_DIR/rouge-power/power` (directory `0700`, lock `0600`, socket `0600`).
 
-- `com.rougeos.Power.GetState() -> { display, keyboard, prefs }`
+- `com.rougeos.Power.GetState() -> { display, keyboard, prefs, auto_brightness_capable }`
   - `display`, `keyboard`: `{ available, auto_capable, auto_enabled, effective_bps, manual_bps, dimmed, sensor_state }`
   - `prefs`: `{ auto_brightness, keyboard_idle_timeout_sec }`
+  - `auto_brightness_capable`: `bool | null` — `false` immediately when no available light has a profile curve, `null` until `net.hadess.SensorProxy` answers `HasAmbientLight` (read-only even when `auto_brightness == false`, with zero `ClaimLight`), and `true`/`false` once sensor presence is known.
 - `com.rougeos.Power.SetBrightness({ target: "display" | "keyboard", level_bps: 0..=10000 }) -> { effective_bps }`
 - `com.rougeos.Power.StepBrightness({ target: "display" | "keyboard", delta_bps: -10000..=10000 }) -> { effective_bps }`
 - `com.rougeos.Power.SetPreferences({ auto_brightness?: bool, keyboard_idle_timeout_sec?: 0..=3600 }) -> { prefs }`
