@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D221]
 refines: [D211]
 specs:
   - kit/docs/proposals/autocorrect.md

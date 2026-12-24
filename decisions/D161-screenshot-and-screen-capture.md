@@ -1,6 +1,6 @@
 ---
 id: D161
-title: A screenshot and screen capture tool, as flexible as macOS's
+title: A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow
 status: decided
 date: 2026-12-17
 decided_by: owner
@@ -12,7 +12,7 @@ specs:
   - specs/00-vision.md
 ---
 
-# D161: A screenshot and screen capture tool, as flexible as macOS's
+# D161: A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow
 
 Rouge has a built-in tool for screenshots and screen capture with the flexibility of the one in macOS. A capture of a window includes the window's shadow, in a PNG.
 
