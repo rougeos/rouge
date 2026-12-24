@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:44Z
-blocked: Check the replacement run by 10:37 UTC, allowing the usual 45 minutes plus ten. Then compare with main. Reuse desktop 51554354837 only for the unchanged inputs.
+updated: 2026-12-24T10:06Z
+blocked: Landed on main. Check the remaining x86_64 results on 51558020255 by 10:37 UTC before closing.
 parent: T118
 ---
 
@@ -40,3 +40,6 @@ Count the actual app checks on each architecture. Record individual job failures
 - 2026-12-24T09:44Z Kit started 51558020255 on de37be97c at about 09:42 UTC. The test image now supplies file, needed by xdg-open. Apps tree 066e87398 and desktop code match the first run. The other Kit diffs are comments and documentation. T1370 is rechecking the specific Files contract.
   - This supersedes the 10:15 check on the original run.
 - 2026-12-24T09:44Z blocked: Check the replacement run by 10:37 UTC, allowing the usual 45 minutes plus ten. Then compare with main. Reuse desktop 51554354837 only for the unchanged inputs.
+- 2026-12-24T10:06Z Kit landed the seven changes through 076c9059f before the x86_64 results. Verified the Apps tree matches de37be97c, including T1349. Only Kit documentation differs in the framework comparison.
+  - Replacement arm64 logs passed 787 app checks with two decoder skips, all 51 additional headings and all 65 Files window checks. The last of 62,718 files was named after 2.3 seconds. No x86_64 log available yet.
+- 2026-12-24T10:06Z blocked: Landed on main. Check the remaining x86_64 results on 51558020255 by 10:37 UTC before closing.
