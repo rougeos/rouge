@@ -123,6 +123,7 @@ reference; the parts dated in their text are records.
 | [proposals/offscreen-pictures.md](proposals/offscreen-pictures.md) | The design behind [pictures.md](pictures.md) and [painter.md](painter.md) (T258) |
 | [proposals/autocorrect.md](proposals/autocorrect.md), [autocorrect-data.md](proposals/autocorrect-data.md) | Autocorrect in text fields and its word lists (T314, T343); decided (D216) |
 | [proposals/live-scene-values.md](proposals/live-scene-values.md) | A scene's numbers changed while it runs, for a design round (T295); not built |
+| [proposals/kept-props.md](proposals/kept-props.md) | What the core keeps of what it was sent, weighed: a list's records, equal class lists, the other props (T1100); not built |
 | [screen-corners.md](screen-corners.md) | A look to try: the whole desktop rounded at its corners (T133) |
 
 ## The design language
