@@ -611,6 +611,13 @@ impl Inspector for RuneInspector {
     }
 
     fn frames(&self) -> Result<u64, String> {
+        // A program of shell surfaces has no window of its own to count (the renderer's `hello`
+        // stays at 0): the frames of all its surfaces, the ones not on the screen included.
+        if crate::shell::active() {
+            let r = self.call("windows", Value::Null, Duration::from_secs(5))?;
+            let all = r.get("windows").and_then(Value::as_array).ok_or("the renderer lists no overlays")?;
+            return Ok(all.iter().filter_map(|w| w.get("frame").and_then(Value::as_u64)).sum());
+        }
         let r = self.call("hello", Value::Null, Duration::from_secs(3))?;
         r.get("frame").and_then(Value::as_u64).ok_or_else(|| "no frame counter".into())
     }

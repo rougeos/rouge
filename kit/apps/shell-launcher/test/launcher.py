@@ -249,13 +249,17 @@ def as_it_ships():
         afresh = d.is_closed() and d.is_ready() and d.shows(image) and d.field() == ""
         check("launcher.starts-afresh", bool(nothing and afresh), {"no_results": bool(nothing), "field": d.field(), "listed": d.listed()})
 
-        # Away and at rest.
+        # Away and at rest. The bar draws once as each minute begins, for its clock (minute.ts): then, and
+        # only then, one frame of the program's and the screen's frame that shows it are allowed.
         time.sleep(1.5)
         frames = lambda: [ask(d.ctl, {"cmd": "frames"})["frames"]["drawn"], d.app.frames()]
-        before = frames()
+        since, before = time.time(), frames()
         time.sleep(2)
-        after = frames()
-        check("launcher.draws-nothing-at-rest", before == after, {"screen_and_app_frames": [before, after]})
+        after, until = frames(), time.time()
+        # (A second either side: the tick comes a little after the minute, later on a busy machine.)
+        ticks = int(until // 60) - int((since - 1) // 60)
+        check("launcher.draws-nothing-at-rest", all(0 <= a - b <= ticks for a, b in zip(after, before)),
+              {"screen_and_app_frames": [before, after], "minutes_begun": ticks})
 
         # An app installed while it is away, started with the arrows; another is installed meanwhile.
         command, told = d.marks("notes")
