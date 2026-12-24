@@ -5,10 +5,8 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-24T00:25Z
-blocked: waiting for the owner's answer
-waiting: the owner
-preview: page App icons: round 7
+updated: 2026-12-24T00:43Z
+preview: page App icons: round 8
 ---
 
 ## Goal
@@ -38,6 +36,10 @@ You have not said anything on Files (moved up a little), Passwords, Terminal and
 3. Not yet: I say what to change
 
 Lean: 1
+
+## Answer
+
+- 2026-12-24T00:38Z option 3: Not yet: I say what to change
 
 ## Thread
 
@@ -277,3 +279,10 @@ Lean: 1
   - Notes: Firm, as recommended.
   - Cosmos: when rasterized at smaller sizes, like in the dock, there's a little white fringe outline visible around the sphere. Let's fix that.
   - Not said: whether the whole set goes in
+- 2026-12-24T00:38Z answered: option 3 (Not yet: I say what to change)
+- 2026-12-24T00:38Z The owner answered round 7's question at 00:38Z: "Not yet: I say what to change". The set does not go in; the changes are the ones in the thread.
+  - They are done on kit/t224 at 298fa3efe, pushed and not landed: the pale sky in Photos, the Calendar's clips in the days' gray, the browser's globe without the white ball under it.
+  - The globe's edge on its night side was up to 74 steps of 255 too light at 32 to 64 px; it is now at most 9.
+  - check.py passes on all fourteen. It now allows two pixels where a globe's meridians meet at the pole.
+  - Round 8's page is with the coordinator to publish. Not checked: Linux, and the icons in the real dock and launcher.
+- 2026-12-24T00:43Z preview: page App icons: round 8

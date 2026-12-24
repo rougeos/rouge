@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:26Z
+updated: 2026-12-24T00:44Z
 ---
 
 ## Goal
@@ -76,3 +76,5 @@ A store app cannot open or save any file until these dialogs are there (tried on
 - 2026-12-24T00:26Z The sixth tree's run was red in window-parent once (GPU painter). The check took a dialog on its way out for the next one: its parent is let go a frame before it closes.
   - The check's repair is 7da40353c on kit/t1070-check-on-f; gh-51472958297 runs it 20 times beside 20 of the old one.
   - kit/t820-on-f (140fccef0) compiled in gh-51468573682: core and backend tests, several-windows 53, dialogs, launches, closing, lifetime, overlay-surfaces, shell-menus, first-content and content-size pass. One line of window-parent failed, the launch beside a dialog, by the check's own fault.
+- 2026-12-24T00:44Z gh-51472958297, the sixth tree with the GPU painter: the old check is red in 1 of 20 with the run's own error, the repaired one in 0 of 20; the whole part passes 23 of 23.
+  - No picture was drawn between letting go and closing in 40 rounds, so the new check of that on kit/t820-on-f counted the wrong thing. It is to read the order in which the parent and the window go.

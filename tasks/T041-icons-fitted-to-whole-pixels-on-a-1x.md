@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-17
-updated: 2026-12-24T00:24Z
+updated: 2026-12-24T00:33Z
 parent: T034
 preview: page Icons as a 1x display shows them
 ---
@@ -179,3 +179,4 @@ Lean: 1
   - Only the icon element asks for it: no text, app icon or picture.
   - A switch, KIT_ICON_FIT=0, draws as before, for the comparison on a real 1x screen that the owner asked for.
   - Next: the patch, the rule, then the whole icon set compared with the model on a hosted runner.
+- 2026-12-24T00:33Z Written, and on a hosted runner now: the renderer's patch (an icon may bring its own drawing for scale 1), the rule in the core with its tests, the switch, and an entry of 22 icons with a check on its pixels at scales 1, 1.25, 1.5 and 2. The rule is compared with the model over the whole set there.

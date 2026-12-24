@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator (queued, not started)
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T00:32Z
+updated: 2026-12-24T00:37Z
 ---
 
 ## Goal
@@ -27,3 +27,6 @@ The steps are in kit/patches/rune/README.md: port our patches to upstream's head
 
 - 2026-12-24T00:31Z started
 - 2026-12-24T00:32Z Reading upstream's range 3df762515..fe9b5cfd5 (607 commits) in a clone of the public fork made in the agent's own worktree; the shared clone is not touched. An evaluation only: no pin moves, nothing is pushed to the fork.
+- 2026-12-24T00:36Z Trial of our 102 commits on upstream's head, in order: 58 done, 49 apply clean, 9 in conflict and resolved in minutes (moved code, one deleted file); one of them, the presence opt-in, needs a new place on upstream's side.
+- 2026-12-24T00:36Z Correction to the entry before: at that point 59 commits were done, 48 clean and 11 in conflict (10 plain, 1 moderate), counted from the trial's own record.
+- 2026-12-24T00:37Z The trial is through all 102 commits: 83 clean, 19 in conflict: 83 clean 2 moderate 15 plain 1 skipped 1 unnecessary . Next: names our lines use that upstream removed, the proposed patches, and the reading of upstream's commits.

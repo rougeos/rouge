@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:21Z
+updated: 2026-12-24T00:43Z
 ---
 
 ## Goal
@@ -18,10 +18,10 @@ It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing
 
 ## Done when
 
-- [ ] An app with its window open and nothing to do gets one collection, and no second one until it has worked again
-- [ ] How long the rest is comes from a trial: the figures for two or three lengths are on the page, with what the next change of screen costs
+- [x] An app with its window open and nothing to do gets one collection, and no second one until it has worked again
+- [x] How long the rest is comes from a trial: the figures for two or three lengths are on the page, with what the next change of screen costs
 - [ ] It never runs while the person types, scrolls or drags, nor while something moves in the window, and a check holds that
-- [ ] The memory of Tasks, Files and the desktop's program before and after, on both architectures
+- [x] The memory of Tasks, Files and the desktop's program before and after, on both architectures
 
 ## Log
 
@@ -55,3 +55,15 @@ It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing
   - Its own memory, two pools, median of three starts, never collected against as it ships: Tasks 115.3 to 76.7 MB, the desktop's program 97.0 to 93.6 MB. Tasks now comes to rest 15 s after its start.
   - Files stays at 46 to 47 MB, because it never rests there: it shows "Can't open this folder". It opens `~/user`, which a Rouge home has and the runner has not. It tries again every 2 s and draws each time.
   - So the Files figures of T421's page are of a window with an error in it. A further job (gh-51472183866) measures it over a home with files, and reads what it draws without one.
+- 2026-12-24T00:40Z Files over a home that has its folder, never collected against as it ships: arm64 44.6 to 39.7 MB (gh-51472183866), x86_64 43.1 to 38.6 (gh-51473208068). It rests as it should.
+  - Without the folder it told its window of the same error every 2 s and drew the sidebar's rows each time. Told to the apps coordinator, who had it repaired (T1134).
+  - Tried together on a trial branch (gh-51474303687, arm64): nothing drawn for 22 s and one collection while the folder is missing; the folder made, its file is shown in one batch, 2 s later.
+  - Still running: the x86_64 half of the fourth job (gh-51469343776).
+- 2026-12-24T00:43Z Fourth job, x86_64 (gh-51469343776): `rest` whole, `lifetime` and `launches` no FAIL, the same five lines not judged as on arm64, 38 unit tests pass.
+  - Its own memory, never collected against as it ships: Tasks 113.2 to 73.9 MB, the desktop's program 75.7 to 72.4.
+  - The first change after a rest, collected against never: 15 s 37.5 against 35.7 ms, 30 s 38.9 against 36.0, 60 s 40.0 against 36.8. So 2 to 3 ms as on arm64, at any length. The Reports list pays more the first time it is shown again: about 5 ms on arm64, 8 to 9 on x86_64.
+  - The length is 15 s (coordinator, #8722). All figures are on docs/records/app-memory.md, "The collection at rest, as built", with a line that T421's Files figures were read with no folder to show.
+  - kit/t1086-rest is at db14f9659. One proof is still running (gh-51475667355, arm64): the check with the rule broken on purpose, to see it fail.
+- 2026-12-24T00:43Z checked: An app with its window open and nothing to do gets one collection, and no second one until it has worked again
+- 2026-12-24T00:43Z checked: How long the rest is comes from a trial: the figures for two or three lengths are on the page, with what the next change of screen costs
+- 2026-12-24T00:43Z checked: The memory of Tasks, Files and the desktop's program before and after, on both architectures

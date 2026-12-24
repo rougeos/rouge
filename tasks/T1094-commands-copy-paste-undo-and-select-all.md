@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:31Z
+updated: 2026-12-24T00:38Z
 ---
 
 ## Goal
@@ -58,3 +58,10 @@ It comes after T741's design round.
   - edit-menu, menus in surfaces of their own: stops at the first case, Escape does not close the menu there.
   - Breaks: 11 of 19 caught by the check named; 7 were not reached because the submenu case stops the run, 1 was hidden behind another check's wrong want.
   - Next: the submenu, the secure field's want, the surface half, then one more job.
+- 2026-12-24T00:35Z 368a7c67e, third behaviour job started (gh-51474394530, about 35 minutes).
+  - The submenu: a press on a row of a submenu took the focus from the menu to nothing, so the field's edits were gone before the row ran. A press inside a menu now leaves the focus where it is.
+  - The secure field: it keeps no step to undo (read in the renderer), so the check's want was wrong; the check and commands.md now say it.
+  - Menus in surfaces of their own: what opens a menu no longer takes the focus on a press, so with nothing focused it had none after the menu either; it takes it now as the menu opens. The check sends Escape from the session's own keyboard; the job prints why a new virtual keyboard's Escape was lost on sway.
+  - Two more breaks (21): the press in a submenu, and that trigger's focus.
+- 2026-12-24T00:36Z Read against several windows (T820): an element's key is its test id, so two windows of the same kind have elements with the same key, and the field with the focus could be taken for the other window's. The lookup is now among the nodes of its own window (find_here); it goes with the next commit, and the two-window case will give both windows the same ids. Four other places in T820's tree look keys up the same way; told to its author, by reading only.
+- 2026-12-24T00:38Z While the third job runs: the merge with kit/t820-on-f is prepared as two scripts (nine conflicts resolved, then the two-window case: both windows with the same ids, on sway, menus in the window and in surfaces of their own). Tried on a throwaway head at b9a3c246a: types and the registry's and surfaces' 49 tests pass; nothing of it is pushed. T820's author has the same key fault repaired on its later branch (find_key_in); taken at the merge in place of mine if it is in the head named green.

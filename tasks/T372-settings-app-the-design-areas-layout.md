@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T23:58Z
+updated: 2026-12-24T00:40Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: the sidebar's second line (compare); Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Wi-Fi & Network; Settings: Bluetooth & Printers; Settings: Screen; Settings: Desktop & Appearance; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Apps & Agents; Settings: an app's page; Settings: Privacy & Security; Settings: You & Accounts; Settings: Battery & Power; Settings: Storage & Backup; Settings: Updates & About; Settings: updating apps automatically; Settings: Language & Time; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -203,3 +203,8 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - The branch's canvas lacks two commits of main's (T858, T439). Both come with framework changes, so with a merge of main and a new native module.
   - Waiting for the owner: do the fourteen areas make sense, and names only or the second line?
 - 2026-12-23T23:58Z The map says what T646's links need from the design: Default Apps is a group with an id of its own, a page a link can open, and a row to bring into view. Links never name an area, so the areas can still move. Only AREAS.md changed; the preview shows the same.
+- 2026-12-24T00:40Z Prepared for the next iteration, not in the preview yet: automatic brightness, as the owner settled it on T601 on 2026-12-24.
+  - "Also, we'll have a setting to disable automatic brightness. Also: we'll remember keyboard brightness per user."
+  - One switch in Screen, Adjust Brightness Automatically, for the screen and the keyboard's light together. It is absent where the light in the room cannot be read, and search does not offer it then.
+  - The keyboard's light gets no settings of its own: its level is on the keys and is remembered for each person.
+  - 33 entries render in light and dark, 0 failed; only the Screen pictures changed. Iteration 6 stays on screen until the owner answers it.

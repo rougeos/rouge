@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:15Z
+updated: 2026-12-24T00:40Z
 ---
 
 ## Goal
@@ -132,3 +132,9 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
   - The handover between windows and the work that names its window pass on both sides.
   - The three were faults of the checks, repaired: a parameter's name, and two apps on one inspect socket, so 2d's launch checks have not run yet.
   - The compositor's rule for an app's own windows: five of its eight checks pass and are seen to fail without it, two had a wrong set-up (repaired), and one failure was T455's, which its newer commits (now taken in) are about. A second run is started.
+- 2026-12-24T00:40Z 2b, 2c and 2d pass on arm64 but for one check's own set-up (gh-51471194954): 533 checks pass, 1 fails, 4 the runner cannot judge; the crate's tests 57 of 57.
+  - A launch goes to the window the app names, also one that opens later; with no answer in time the window used last comes after 507 ms. An app brings one of its own forward while it has the keyboard, and only then.
+  - The compositor's rule for that: 320 checks pass, 0 fail; each of its ten lines was seen to fail with one part of the rule taken out.
+  - The one failure: a press meant for the first window landed in the second, which stood over it. Repaired.
+  - All of it is taken onto the tree with T1070 (kit/t820-later), with two things found there: a launch passes over a dialog of another app's window in all three places, and such a dialog closes at once.
+  - Found by reading: two windows that show the same screen have elements of the same id, and four places looked such an id up in the whole app (a menu of the system on macOS, where the focus is, a dialog's field, a password field's name). Each looks in its own window now. The run on that tree is going.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T00:28Z
+updated: 2026-12-24T00:37Z
 parent: T146
 ---
 
@@ -47,3 +47,6 @@ The software painter never had it. On our desktop the blur behind a window is th
   - A real card, off screen (main's kept module, main's page held at five points): the wallpaper's squares show through the sidebar with sharp edges.
   - window-motion.tilt-drawn fails there too (the bottom edge 40.0 points narrower, 45.6 expected, 4 allowed). It is about the tilt's shape and not about the blur, and no run had this check on the GPU painter before. I look at it after the blur.
   - The patch's first build had two errors, both mended; its second trials are running, with a check of its own that compares held groups pixel by pixel (blur-layers).
+- 2026-12-24T00:37Z The patch builds on Linux and macOS (gh-51473102708; run 51473109053), but its first form changed no picture: it refused a layer whose own clip has rounded corners, and the page's desktop has them.
+  - Mended: the layer's clip is part of its strength, as it is where the layer is laid down, and clips met on the way out are carried. Second trials are running.
+  - A finding on the hosted macOS runner: with RUNE_CPU_FIRST=off, kit-canvas snapshot draws there with the GPU painter (the held window is tilted, which the software painter never draws), and it shows the fault. So kit/docs/ci.md's line, that its GPU refuses the renderer's shaders, does not hold for off-screen pictures. I correct it with the check.

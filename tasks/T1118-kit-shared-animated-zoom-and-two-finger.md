@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:32Z
+updated: 2026-12-24T00:44Z
 parent: T643
 ---
 
@@ -58,3 +58,7 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - Control with the wheel goes in a step, and with reduced motion a command lands at once.
   - All four corners were reached exactly, by diagonal pans too. The run marked these pans, the small scale and one reading of the picture as wrong: the trial's own expectations were (a reversed sign, a scale rounded by the protocol, a reading good to half a pixel). They are corrected.
   - The fourth run (51473902665) repeats all of it and adds a pinch and a pan over the view in the focused canvas.
+- 2026-12-24T00:40Z The fourth hosted run (51473902665, d434b46a3, arm64, synthetic input): 56 checks of 56 pass, at scale 1 and 2 and in the focused canvas, and 12 of 12 plain tests.
+  - In the focused canvas a pinch and a pan over the view go to the view, and the stage does not move, also with the stage zoomed in.
+  - Not covered yet: macOS, where the view has not been built or run, and any real trackpad. Asked the coordinator for one macOS trial, then for the native build that the owner's preview needs.
+- 2026-12-24T00:44Z The coordinator agreed to one macOS trial before the native build for the owner's preview. It is started, on a branch that is never merged (kit/t1118-mac-trial): the view's commands, and pans by posted strokes with the lift and the system's momentum. It has no pinch, as nothing public can post one there.

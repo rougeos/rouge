@@ -5,8 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T16:18Z
-waiting: the owner
+updated: 2026-12-24T00:40Z
 preview: canvas kit/t555-now-playing: Menu bar: try now playing; Menu bar: the volume in the panel's place; Menu bar: now playing panel; Menu bar: now playing; Menu bar: on the laptop's screen
 ---
 
@@ -61,6 +60,8 @@ What is not known yet and comes first, as a short written design: where each val
   - "Menu bar: the volume in the panel's place" shows the moments side by side.
   - Not checked: the click and the drag with a real pointer, since I may not move one on this Mac. The motion I followed off-screen, frame by frame, both ways.
   - Your turn: with the pointer on the song, is the panel turning into the volume and back right, and does the progress bar feel right under the pointer?
+- 2026-12-24T00:40Z owner: Ok yeah that's great. Can I also the version with the notch?
+- 2026-12-24T00:40Z agent, state: seen
 
 ## Done when
 

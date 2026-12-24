@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-24T00:26Z
+updated: 2026-12-24T00:35Z
 preview: page Thai letters: with loops or without
 ---
 
@@ -344,3 +344,7 @@ Lean: 1
 - 2026-12-24T00:26Z On the branch at 05868222d, pushed: main merged, T857's fix, the Thai file without loops (41,476 bytes, the hash logged before), and the check of what a script opens, for Thai too.
   - arm64 (gh-51471761993): the first Korean line opens our own file alone in 12 of 12 starts, and in none of 12 with T857's fix taken out. start-failures, inline-text and word-breaks pass.
   - Not judged there: the Thai check, because the runner has no Thai font, and image-fonts, because that job had not fetched the image's fonts. The next job judges both.
+- 2026-12-24T00:35Z arm64 (gh-51472930973): Thai and Korean text is drawn in our own files, pixel for pixel, at 400, 500 and 600, with the image's fonts beside them; image-fonts passes 16 of 16.
+  - The first Thai line opens our own file alone in 12 of 12 starts, and in none of 12 without T857's fix.
+  - The check skipped Thai where the machine has no Thai font, so no full run would ever have judged it. The skip was not needed and is out (ddd47a8f2).
+  - Open: with the image's fonts the check passes without the fix too, so it can't tell the two apart there. The x86_64 job (gh-51474422196) reads which files are open, to see why.
