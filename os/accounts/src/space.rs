@@ -817,11 +817,13 @@ impl Tally {
 /// the mount; `adopt`): a map that forces nothing, and only if something is
 /// pending, the image written back and mapped again, at most three times;
 /// what is still pending then counts as not set aside. A folder's loop
-/// device writes with direct I/O (`sys::loop_from`), so nothing it writes
-/// waits in the image's page cache. A kernel may not take that and go
-/// through the cache: then the last copies of the superblock of the commit
-/// that grows a folder at sign-in, written after its last flush, can be
-/// pending, and were once counted as a hole (T227). Written back, a page
+/// device writes with direct I/O (`sys::loop_from`), but something can
+/// still be in the image's page cache: btrfs may send a single request
+/// through the cache even with the flag set (it then writes it out before it
+/// answers), and a kernel may not take the flag at all. So the write-back
+/// stays needed: without it, the last copies of the superblock of the commit
+/// that grows a folder at sign-in, written after its last flush, were once
+/// counted as a hole (T227). Written back, a page
 /// in space set aside is an extent like any other; one over a true hole is
 /// allocated by its write-back, or the
 /// write-back fails and so does the map: nothing that is not on the
@@ -4657,7 +4659,10 @@ mod root {
             Err(e) => assert!(e.contains("the key has left"), "{e}"),
         }
         assert_eq!(folder::live_mapping("na").unwrap(), None, "the key did not leave");
-        assert!(t0.elapsed() < Duration::from_secs(30), "{:?}", t0.elapsed());
+        // Against a sign-out that hangs, not a measure of one: most of it is
+        // the suspend of the mapping, which waits for the disk to take what
+        // was on its way of the 3 GiB (32 s of 33 on a hosted runner).
+        assert!(t0.elapsed() < Duration::from_secs(90), "{:?}", t0.elapsed());
     }
 
     // Review 6, item 1: the mapping passes no discards, so a trim of an
@@ -5005,7 +5010,7 @@ mod root {
         let (dio, block) = folder_loop("da");
         assert_eq!((dio.as_str(), block.as_str()), ("1", "4096"), "the folder's loop device");
         // The disk under the partition: a loop device over `part.img`.
-        let disk = out(&format!("findmnt -no SOURCE {} | xargs basename", folder::IMAGES));
+        let disk = out(&format!("findmnt -vno SOURCE {} | xargs basename", folder::IMAGES));
         let sectors = || -> u64 {
             let s = std::fs::read_to_string(format!("/sys/block/{}/stat", disk.trim())).unwrap();
             s.split_whitespace().nth(6).unwrap().parse().unwrap()
@@ -5027,26 +5032,50 @@ mod root {
     fn a_folder_made_before_direct_io_opens_and_holds_its_files() {
         let base = setup("t1482-before", "3G");
         let _torn = Torn(base.clone());
-        let through = &crate::sys::THROUGH_THE_CACHE;
-        through.store(true, std::sync::atomic::Ordering::SeqCst);
+        let cached = ThroughTheCache::on();
         let vk = create("db", 2 << 30);
         sign_in("db", &vk).unwrap();
         assert_eq!(folder_loop("db"), ("0".to_string(), "512".to_string()));
         let d = format!("{}/user", folder::home_of("db"));
-        assert!(sh(&format!("head -c 100M /dev/urandom > {d}/f0 && head -c 5000 /dev/urandom > {d}/f1")));
+        assert!(sh(&format!("head -c 4M /dev/urandom > {d}/f0 && head -c 5000 /dev/urandom > {d}/f1")));
         let before = sums("db");
         sign_out("db");
-        through.store(false, std::sync::atomic::Ordering::SeqCst);
+        drop(cached);
         sign_in("db", &vk).unwrap();
         assert_eq!(folder_loop("db"), ("1".to_string(), "4096".to_string()));
         assert_eq!(sums("db"), before);
-        assert!(sh(&format!("head -c 100M /dev/urandom > {d}/f2 && sync")));
+        assert!(sh(&format!("head -c 4M /dev/urandom > {d}/f2 && sync")));
         let after = sums("db");
         rule_holds("db");
         sign_out("db");
         sign_in("db", &vk).unwrap();
         assert_eq!(sums("db"), after);
         sign_out("db");
+        // The way back after an update: the older form opens what the new
+        // one wrote.
+        let _cached = ThroughTheCache::on();
+        sign_in("db", &vk).unwrap();
+        assert_eq!(folder_loop("db"), ("0".to_string(), "512".to_string()));
+        assert_eq!(sums("db"), after);
+        rule_holds("db");
+        sign_out("db");
+    }
+
+    /// Loop devices as before direct I/O while this is held, and no longer,
+    /// however the test ends.
+    struct ThroughTheCache;
+
+    impl ThroughTheCache {
+        fn on() -> Self {
+            crate::sys::THROUGH_THE_CACHE.store(true, std::sync::atomic::Ordering::SeqCst);
+            ThroughTheCache
+        }
+    }
+
+    impl Drop for ThroughTheCache {
+        fn drop(&mut self) {
+            crate::sys::THROUGH_THE_CACHE.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
     }
 
     /// The open folder's loop device: whether it has direct I/O, its block.

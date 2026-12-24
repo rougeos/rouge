@@ -37,6 +37,7 @@ forwarded to its second console (journal-<part>.log). Exits non-zero if any
 result is not a pass.
 """
 import argparse
+import atexit
 import base64
 import glob
 import json
@@ -1742,6 +1743,7 @@ def gb_after_ok(r):
 def qmp(path, command, arguments):
     """One command to a machine's QMP socket."""
     with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(30)
         s.connect(path)
         f = s.makefile("rw")
         f.readline()
@@ -1786,6 +1788,7 @@ def part_gb():
     sh("qemu-img", "resize", "-q", b.disk, GB_DISK)
     b.state["seed"] = A.seed
     qsock = os.path.join(tempfile.mkdtemp(prefix="gb-"), "qmp.sock")  # short: a socket path has a length limit
+    atexit.register(shutil.rmtree, os.path.dirname(qsock), True)
     b.drive_opts, b.extra_args = ",id=main", ["-qmp", f"unix:{qsock},server=on,wait=off"]
     b.boot()
     r = b.ag("gb-alone", "g1", timeout=900)["result"]
@@ -1796,7 +1799,11 @@ def part_gb():
     try:
         r = b.ag("gb-told", "g1", str(TOLD_SIZE), timeout=600)["result"]
     finally:
-        disk_writes_held(qsock, 0)
+        try:
+            disk_writes_held(qsock, 0)
+        except Exception as e:  # noqa: BLE001
+            # What stopped the reading, if anything did, is the error to see.
+            print(f"GB8: the disk's writes were not given free again: {e!r}", flush=True)
     record("GB8", "A write told as done is on the disk",
            "the disk held to 10 MiB of writes a second, 128 MiB written into a folder, each part handed to the disk and waited for, nothing flushed: "
            "all of it has reached the disk when the program is told so, and no sooner than the disk can take it; the folder's loop device has direct I/O and 4096-byte blocks",

@@ -2197,7 +2197,9 @@ def cmd_gb_told(user, size):
     before, t0 = written(), time.monotonic()
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     for at in range(0, size, len(part)):
-        n = os.write(fd, part)
+        n = 0
+        while n < len(part):
+            n += os.write(fd, part[n:])
         # WAIT_BEFORE | WRITE | WAIT_AFTER.
         if libc.sync_file_range(fd, at, n, 7):
             raise OSError(ctypes.get_errno(), "sync_file_range")

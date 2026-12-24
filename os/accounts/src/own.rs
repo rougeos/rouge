@@ -224,7 +224,8 @@ fn parse_size(t: &str) -> Result<u64, String> {
         _ => (t, 1),
     };
     let n: u64 = num.parse().map_err(|_| format!("not a size: {t:?}"))?;
-    n.checked_mul(mul).ok_or_else(|| format!("{t}: too large"))
+    // Whole blocks of the folder's loop device (`sys::loop_from`).
+    n.checked_mul(mul).map(|bytes| bytes & !4095).ok_or_else(|| format!("{t}: too large"))
 }
 
 /// The size of the partition holding /home: by default a folder may grow to
@@ -1302,6 +1303,13 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folders_size_is_whole_blocks() {
+        assert_eq!(parse_size("1000000001"), Ok(999_997_440));
+        assert_eq!(parse_size("300M"), Ok(300 << 20));
+        assert!(parse_size("20000000T").is_err());
+    }
 
     #[test]
     fn a_sign_out_that_moves_the_folder_is_told_from_one_that_does_not() {

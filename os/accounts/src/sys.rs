@@ -316,8 +316,9 @@ pub fn loop_from(image: &File, label: &str) -> Res<(File, String)> {
         // SAFETY: LOOP_CONFIGURE reads one loop_config.
         if unsafe { libc::ioctl(dev.as_raw_fd(), LOOP_CONFIGURE, &cfg as *const LoopConfig) } == 0 {
             match direct_io(&dev) {
-                Ok(true) => {}
-                Ok(false) => eprintln!("{label:?}: the loop device of the folder's image goes through the memory cache: the kernel did not take direct I/O"),
+                // Not asked for by a test that wants the cache: nothing to say.
+                Ok(false) if cfg.info.lo_flags & LO_FLAGS_DIRECT_IO != 0 => eprintln!("{label:?}: the loop device of the folder's image goes through the memory cache: the kernel did not take direct I/O"),
+                Ok(_) => {}
                 Err(e) => eprintln!("{label:?}: whether the loop device of the folder's image has direct I/O is not known: {e}"),
             }
             return Ok((dev, path));
