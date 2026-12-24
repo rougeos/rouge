@@ -26,6 +26,12 @@ const Page = tiwi.view`
   }}
 `;
 
+/** A height of its own: a shell surface gives what is in it a least one only. */
+const Strip = tiwi.view`
+  w-full
+  h-[60px]
+`;
+
 const app: { change: () => void } = { change: () => {} };
 let changes = 0;
 
@@ -36,7 +42,11 @@ const App: FC = () => {
   }, []);
   const page = <Page $color={COLORS[change % COLORS.length]} />;
   if (!IS_STRIP) return page;
-  return <ShellSurface name="presented" level="aboveWindows" edge="top" thickness={60}>{page}</ShellSurface>;
+  return (
+    <ShellSurface name="presented" level="aboveWindows" edge="top" thickness={60}>
+      <Strip>{page}</Strip>
+    </ShellSurface>
+  );
 };
 
 /** A change, and when it was on the screen. */
