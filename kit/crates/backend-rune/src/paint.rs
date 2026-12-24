@@ -654,3 +654,65 @@ mod tests {
         assert_eq!(press_shade(c(0, 0, 0, 56), c(0, 0, 0, 38)), None);
     }
 }
+
+/// `border-s`, `border-e` and the logical corners are written as left and right
+/// (`kit-style-resolve`), so a right-to-left element must draw them on the other side.
+#[cfg(test)]
+mod direction_tests {
+    use kit_core::style::Style;
+    use rune::render::cpu_boot::CpuPainter;
+    use rune::{App, AppSpec, Cx, Direction, El, Env, RendererKind, col};
+    use serde_json::json;
+
+    const SIDE: u32 = 40;
+
+    struct Subject {
+        direction: Direction,
+        style: Style,
+    }
+
+    fn view(s: &Subject, _: &mut Cx<Subject>) -> El {
+        col().w_full().h_full().dir(s.direction).child(super::apply(col(), &s.style, false))
+    }
+
+    /// The style's pixels, RGBA, in a box of `SIDE` points at scale 1.
+    fn pixels(style: serde_json::Value, direction: Direction) -> Vec<u8> {
+        rune::credentials::scoped_headless(|| {
+            let style: Style = serde_json::from_value(style).unwrap();
+            let init = move || Subject { direction, style: style.clone() };
+            let spec = AppSpec::<Subject>::new("direction", (SIDE as f32, SIDE as f32), init, view);
+            let mut rt = App::new(spec).presence_opt_in(true).headless_runtime((SIDE as f32, SIDE as f32), Env::new(false, 1.0));
+            rt.set_renderer_kind(RendererKind::Cpu);
+            rt.set_transparent(true);
+            rt.frame(0.0);
+            rt.frame(0.0);
+            let mut out = vec![0; (SIDE * SIDE * 4) as usize];
+            assert!(CpuPainter::new(1).paint_runtime(&mut rt, (SIDE, SIDE), &mut out).is_ok());
+            out
+        })
+    }
+
+    fn alpha(p: &[u8], x: u32, y: u32) -> u8 {
+        p[((y * SIDE + x) * 4 + 3) as usize]
+    }
+
+    #[test]
+    fn an_end_border_is_on_the_right_and_on_the_left_right_to_left() {
+        // What `border-e-4` resolves to: the widths are top, right, bottom, left.
+        let style = json!({"w": 40, "h": 40, "bws": [0, 4, 0, 0], "bc": "#000000"});
+        let ltr = pixels(style.clone(), Direction::Ltr);
+        assert_eq!((alpha(&ltr, 1, 20), alpha(&ltr, 38, 20)), (0, 255));
+        let rtl = pixels(style, Direction::Rtl);
+        assert_eq!((alpha(&rtl, 1, 20), alpha(&rtl, 38, 20)), (255, 0));
+    }
+
+    #[test]
+    fn a_start_corner_is_rounded_on_the_left_and_on_the_right_right_to_left() {
+        // What `rounded-ss-[16px]` resolves to: top left, top right, bottom right, bottom left.
+        let style = json!({"w": 40, "h": 40, "corners": [16, 0, 0, 0], "fill": "#000000"});
+        let ltr = pixels(style.clone(), Direction::Ltr);
+        assert_eq!((alpha(&ltr, 1, 1), alpha(&ltr, 38, 1)), (0, 255));
+        let rtl = pixels(style, Direction::Rtl);
+        assert_eq!((alpha(&rtl, 1, 1), alpha(&rtl, 38, 1)), (255, 0));
+    }
+}
