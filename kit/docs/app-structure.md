@@ -644,6 +644,7 @@ nothing to write. In an app of several, the `id` says which window it is.
 - The windows without an `id` have one place between them, that of the one used last.
 - The desktop keeps 64 places for an app. An open window's stays; of the closed ones, those used last.
 - On our desktop only so far. On another, and on a Mac, a window opens as before, at `initialSize`.
+- After a restart, which of its windows to bring back is told to the app ([Launches](#launches), `restore`).
 - An app started by hand has this too if the system gives it a data folder (`XDG_DATA_HOME`, as `kit-react
   dev` does). `--size` goes over the size it had, and that start's window is a new one.
 
@@ -933,12 +934,13 @@ while it runs reaches that process instead of starting another (T486, D225; the 
 running starts, opens its window, and ends with its last window, as before. A piece of the desktop
 (`hasWindow: false`) and an app without an id own nothing.
 
-A launch is one of four things, and the app gets each as it comes with `onLaunch` from
+A launch is one of five things, and the app gets each as it comes with `onLaunch` from
 `@rouge-kit/react`, in a controller's effect like `onClosing`:
 
 ```ts
 type Launch =
   | { readonly kind: "activate" }                                  // show the app
+  | { readonly kind: "restore"; readonly windows: readonly string[] } // bring back these windows
   | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }  // show these files or folders
   | { readonly kind: "link"; readonly uri: string }                // follow this link (Settings only)
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
@@ -954,10 +956,37 @@ type Launch =
   typed on or pressed something else meanwhile; it then stays where it is and asks for attention. Any program of the
   person's session may make the same calls on the bus (`org.freedesktop.Application`: `Activate`,
   `Open`, `ActivateAction`): the launcher and the dock will. Every visible start delivers exactly
-  one first launch, `activate` or `open`, to a handler registered before the app's first commit
+  one first launch (after a restart `restore`, above; else `activate` or `open`), to a handler registered before the app's first commit
   (at the process's scope, or in a controller's effect of the first render): `isWindowlessStart()`
   false means that launch is coming, true means none is owed (a bus call that started the app
   windowless delivers its own), and there is no visible start without one.
+- **After a restart** an app that had windows open gets `restore` as its first launch, on our desktop only
+  (T426; [proposals/restoring-apps.md](proposals/restoring-apps.md)). `windows` has the `id`s to bring back, from
+  the front to the back. Show them in one commit, and no others: the app's other rows may still be on offer to the
+  person. Pass over an `id` that is not kept any more. No window it names comes forward.
+  - **The start's `activate` is taken in** by `restore` when nobody pressed for the start. With a press, the
+    `activate` comes after `restore`, and finds the windows there.
+  - **The launches after it wait** until the handler has answered (return the promise of what is still to be
+    read) and the windows are there, 3 seconds at most. So a file opened meanwhile finds its window.
+  - **A running app** gets it too, when the person takes up the offer to open what they had. Keep the windows
+    that are open.
+
+  An app with one window has nothing to write: its list is empty, and it shows its window as at any start.
+
+  An app that keeps a row for each window renders none before its first launch, as `restore` says which ones:
+
+  ```ts
+  const [open, setOpen] = useState<readonly string[]>([]);
+  useEffect(() => onLaunch(launch => {
+    if (launch.kind === "restore") {
+      setOpen(now => [...new Set([...now, ...launch.windows.filter(id => rows.has(id))])]);
+    } else if (launch.kind === "activate") {
+      setOpen(now => (now.length ? now : [rows.create()]));
+    }
+  }), [rows]);
+  return open.map(id => <Window key={id} id={id} onClose={() => close(id)}><Document id={id} /></Window>);
+  ```
+
 - **What is checked first**, by the framework before any of the app's code sees a call
   (`kit_core::launch`): a sandboxed caller, another user's and one whose process cannot be read are
   refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 256

@@ -1597,7 +1597,8 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
     let first_sent = Instant::now();
     let (e, name) = loop {
         let answer: Result<(), _> = match own {
-            Launch::Activate => conn.call(Some(&owner), &path, Some(APPLICATION), "Activate", &(platform_data.clone(),), FORWARD_WITHIN),
+            // (A start has none of its own to hand on: it is made in the running app.)
+            Launch::Activate | Launch::Restore { .. } => conn.call(Some(&owner), &path, Some(APPLICATION), "Activate", &(platform_data.clone(),), FORWARD_WITHIN),
             Launch::Open { paths } => {
                 let uris: Vec<String> = paths.iter().map(|p| launch::file_uri(p)).collect();
                 let within = FORWARD_OPEN_WITHIN.saturating_sub(first_sent.elapsed());

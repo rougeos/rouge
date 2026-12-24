@@ -57,6 +57,31 @@ pub(crate) fn holds() -> bool {
 /// What the desktop is to know a window by; None: by nothing, it is placed as new.
 type Name = Option<String>;
 
+/// The `id` in a name that the desktop gives back; none for the one without.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn id_of(name: &str) -> Option<&str> {
+    name.strip_prefix("id/").filter(|_| name.len() <= NAME_MAX)
+}
+
+/// The id of the session in which the desktop may keep windows for the app: none for a new one.
+pub(crate) fn kept_session() -> Option<String> {
+    #[cfg(unix)]
+    return KEPT_IN.get().and_then(Option::as_deref).and_then(read);
+    #[cfg(not(unix))]
+    None
+}
+
+/// Whether the desktop has been told the name of each open window that is to have one.
+pub(crate) fn all_named() -> bool {
+    crate::windows::named().iter().all(|(slot, _)| of(*slot).is_settled.get())
+}
+
+/// The windows' connection, on which their names went.
+pub(crate) fn connection() -> crate::restore::Theirs {
+    #[cfg(target_os = "linux")]
+    return wl::connection();
+}
+
 /// The name of a window with this `id`, or of the ones without.
 fn name_of(id: Option<&str>) -> Name {
     let name = id.map_or("window".to_owned(), |id| format!("id/{id}"));
@@ -145,6 +170,7 @@ fn settle(slot: Slot, ours: &Of) {
         ours.is_settled.set(true);
         // With the renderer's next turn, after what the window was asked in this one: whose dialog it is.
         handle.release_first_commit();
+        crate::launches::named();
     }
     #[cfg(not(target_os = "linux"))]
     let _ = (slot, ours);
@@ -321,6 +347,14 @@ mod wl {
                 *s = Asked::Once(Session::open(window));
             }
             matches!(s, Asked::Once(Some(_)))
+        })
+    }
+
+    /// The connection of the windows, once a session was had on it.
+    pub(super) fn connection() -> Option<Connection> {
+        SESSION.with(|s| match &*s.borrow() {
+            Asked::Once(Some(session)) => Some(session.conn.clone()),
+            _ => None,
         })
     }
 

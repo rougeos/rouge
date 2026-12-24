@@ -82,9 +82,12 @@ export async function startFiles(
     const windowless = isWindowlessStart();
     // Kit remembers the first frame's ID. Reserve it without saving a row
     // or answering an Open until the folder is accepted.
-    let first = windowless ? undefined : key !== undefined && windows.get(key)
-      ? { saved: key }
-      : { reserved: randomUUID() };
+    let first: { saved?: string; reserved?: string } | undefined;
+    const claim = (saved = key) => {
+      first = windowless ? undefined : saved !== undefined && windows.get(saved)
+        ? { saved }
+        : { reserved: randomUUID() };
+    };
     let lifetime = 0;
     let markClaimed!: () => void;
     const claimed = new Promise<void>(resolve => { markClaimed = resolve; });
@@ -208,10 +211,22 @@ export async function startFiles(
       );
     };
 
+    // The window waits for the first launch: after a restart that says which window it is, and an
+    // `id` holds from a window's first render. A windowless start has none to show.
+    let isStarted = windowless;
+    const start = (saved?: string) => {
+      if (!isStarted) {
+        isStarted = true;
+        claim(saved);
+        show();
+      }
+    };
+
     const visit = async (restoreKey?: string, paths?: readonly (string | Buffer)[], answer?: Answer) => {
       if (finished || pending || (!paths && active)) {
         return;
       }
+      start(restoreKey);
       const pin = new AbortController();
       pending = { pin, restoreKey, answer };
       const current = active;
@@ -310,14 +325,35 @@ export async function startFiles(
       }
     };
 
-    if (windowless) {
-      render(null);
-    } else {
-      show();
-    }
+    render(null);
     stopLaunches = onLaunch(launch => {
       if (finished) return false;
       if (launch.kind === "action") return;
+      if (launch.kind === "restore") {
+        // Files shows one window: the one in front of those it still has.
+        const saved = launch.windows.find(id => windows.get(id));
+        if (saved === undefined) {
+          // Nothing to bring back: the window the process started with is not wanted.
+          if (!isStarted) {
+            isStarted = true;
+            render(<Window isShown={false} onClose={() => {}} />);
+          }
+          return;
+        }
+        if (active || pending) return;
+        key = saved;
+        if (!isStarted) {
+          isStarted = true;
+          claim();
+          // A windowless start has no window yet: the visit renders it.
+          if (!windowless) show();
+        }
+        return new Promise<string | false>(answer => {
+          requests.push({ launch: { kind: "activate" }, answer });
+          advance();
+        });
+      }
+      start();
       if (launch.kind === "open") {
         return new Promise<string | false>(answer => {
           requests.push({ launch, answer });

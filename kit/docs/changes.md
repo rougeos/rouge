@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. After a restart an app is told which windows to bring back** (T426; [app-structure.md](app-structure.md),
+  "Launches"): a fifth kind of `Launch`, `{ kind: "restore", windows }`, the app's first one. On our desktop only.
+  - **Act, in an app that keeps a row for each open window:** show for `restore` the rows that `windows` names, and
+    render no `<Window>` before the first launch. An `id` holds from a window's first render, so a window shown at
+    the start and then given a row's `id` is a new one to the desktop. Files does this now.
+  - **Act, if a handler of `onLaunch` takes everything that is not `open` for `activate`:** name `restore`.
+  - An app with one window changes nothing.
+  - To use it: build the native module again.
+
 - **New. A shell surface tells when it gets the keyboard and loses it** (T1504): `addWindowSignalListener`
   with the surface (`SurfaceContext`) hears `focus` and `blur`, as for a window. The word comes the same way as
   typed letters, so after them; the compositor's feed does not.

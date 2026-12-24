@@ -443,7 +443,7 @@ What T112 adds is the app's word that it can be stopped now, and when to do it.
 
 The code of steps 1 and 3 goes to both outside readers, since any app can reach it.
 
-Steps 1 to 3 are built. What the third is to the desktop's program and to an app is in the compositor's
+Steps 1 to 4 are built. What the third is to the desktop's program and to an app is in the compositor's
 [README](../../../desktop/compositor/README.md), "The windows of the last session come back".
 
 1. **The compositor:** the protocol, the places, the record and its limits (T423).
@@ -459,33 +459,32 @@ Steps 1 to 3 are built. What the third is to the desktop's program and to an app
 
 It stands on several windows in one app (T820), on T662's list of apps for steps 3 and 5, and on T1116 for a fade.
 
-### What step 4 finds
+### What step 4 built
 
-The compositor's half is there: `desktop/compositor/protocols/rouge-restore-v1.xml`, `src/waiting.rs` and
-`src/entries.rs`. The framework's half begins in `kit/crates/backend-rune/src/window_names.rs`, which has the
-session's id, and in `kit/packages/react/src/launch.ts`.
+The framework asks (`kit/crates/backend-rune/src/restore.rs`), and `launches.rs` hands the app `restore` and holds
+what comes meanwhile. An app's side of it is in [app-structure.md](../app-structure.md), "Launches".
 
-- **The question** is `rouge_restore_manager_v1.get_waiting(id, session)`, with the id in `.window-session`. The answer
-  is a `window` event for each, from the front to the back, and then `done`. A session that is new has none, so there
-  is nothing to ask.
+- **The question** is `rouge_restore_manager_v1.get_waiting(id, session)`, with the id in `.window-session`. It is
+  asked only where the desktop offers the protocol and that file is there: a new session has no windows. Else there
+  is no thread, no timer and no wait.
+- **It goes on a connection of its own**, since an app may start with no window. The compositor knows the app by its
+  process either way. It is asked as the app starts, and at each launch that comes to the running app, since that
+  one is not told of an offer that was taken.
+- **`brought`** is said as the app has answered `restore` and each open window has told the desktop its name, or after
+  3 s. The windows' connection is made to answer first, so that the compositor has read the names.
 - **To ask is to take the turn.** Nobody starts the app from then on, and its windows have 60 s to show.
-- **`brought`** says that the app has made those that it brings. A window that it was told of, and for which no
-  toplevel was restored by then, is over at once. One that is made and has not drawn yet is waited for. To say
-  nothing (`destroy`) costs those 60 s and no more.
-- **The names are as the compositor has them,** with the word before the `id` or the one for a window without one.
-  `window_names.rs` takes it off for the app.
-- **Where there is no such protocol,** the app starts as it does today: on another desktop, and in a sandbox for now
-  ("Open"). Nothing may wait for it there.
-- **A running app is not told of an offer that was taken.** The desktop's program starts its app again, which reaches it
-  as an `activate`. So the framework asks at each launch that comes to a running app, and not only at its start.
-- **No window that comes back may ask to come forward.** One with a token of a press, or the first of an app that the
-  person just opened from the shell, is taken for their own. Else the compositor gives the keyboard to the one that
-  had it.
-- **A window that is not to come back** has no name today (`isRestorable={false}`). The compositor leaves it out of the
+- **A start with a press** gets `restore` and then its `activate`: the press's token is the first window's, as at any
+  start. Without a press `restore` stands for the `activate`. A running app's pressed `activate` brings the window
+  that is open forward as `restore` is handed over.
+- **No window that comes back asks to come forward.** The compositor keeps the keyboard with the window that had it.
+- **Bounds.** The answer is waited for 3 s; 64 names are kept of it, and none longer than 128 bytes. A desktop that
+  goes away, or never says `done`, costs the launches 3 s at most.
+- **A window that is not to come back** has no name (`isRestorable={false}`). The compositor leaves it out of the
   record as long as the app has a session in use, so an app with only such windows is not started again.
-- **To try it:** the check's step `windows_come_back` has a program for each case (`s waiting`, `s brought` in
-  `examples/probe-client.rs`). A real app's own check is `298-window-names.sh`; the desktop's program is not needed for
-  it, since an app that asks has its turn.
+- **Where there is no such protocol,** the app starts as before: on another desktop, and in a sandbox for now ("Open").
+- **Files** shows one window: that of the front row that the list names and that it still has.
+- **Checks:** `test/restore.py` in the components, `launches.test.mjs` in Files, `restore-launch.test.mjs` in the
+  React package.
 
 ### What step 5 finds
 
