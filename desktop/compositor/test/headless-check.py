@@ -17883,6 +17883,21 @@ def opening_edges(renderer, target, work):
         key(ESC)
         goes_back("Escape after that", ib)
 
+        # Typed before the token, which names that key.
+        chord()
+        key(RETURN)
+        key(KEY_A)
+        token(desk)
+        opening = launcher()["openings"]
+        desk(f"layer-keyboard {PANEL} none")
+        desk(f"layer-keyboard {PANEL} exclusive")
+        now = state()
+        on.asks(opening)
+        time.sleep(0.4)
+        is_("typed right after Return, before the token: nobody has the keyboard, and the panel does not come back", (now, launcher()["open"], state()), (nobody, False, nobody))
+        key(ESC)
+        goes_back("Escape after a key before the token", ib)
+
         # The panel's own menu has the keyboard.
         chord()
         click((SIZE[0] // 2, SIZE[1] // 2))

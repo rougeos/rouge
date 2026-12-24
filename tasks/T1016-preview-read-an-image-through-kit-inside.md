@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:30Z
+updated: 2026-12-24T00:15Z
 parent: T681
 ---
 
@@ -64,3 +64,8 @@ Use the confined route from T675 with the shared framework extension and one ope
 - 2026-12-23T22:29Z The check that each helper has an open file of its own was seen to fail on Linux with the caller's file handed on instead (hosted run 51453234137). It fails at the caller's place in the file; the writing half of it was not reached there. With that, every check of the repairs has been seen to fail.
 - 2026-12-23T22:29Z The repairs after both outside readings are read by the coordinator at 132b817b7 and accepted. Tried in a real Flatpak on both architectures. It goes in with the next joint tree, whose full run is its run.
 - 2026-12-23T22:30Z Read whole and accepted by the coordinator. Last head, with the fifth tree merged in: f8a32b91c.
+- 2026-12-23T23:29Z Made again as one commit on today's main: e9941f7a3 of kit/t1016-landing takes the place of f8a32b91c. Types and plain tests pass; this head has not run on Linux itself.
+- 2026-12-23T23:47Z Two of the plain tests failed once on a Mac under heavy load. The cause is in one test, not in the code: it cancels four helpers within 1.5 s, and on that machine they had not started by then. Three tests of that kind now have 4 s.
+  - The head to land is f102cc71b of kit/t1016-landing. It is repeated under load on both architectures (gh-51466677316, gh-51466707872).
+- 2026-12-24T00:15Z Ready to land: e52dad37b of kit/t1016-landing. A second test had a fault of the same sort (its stand-in could end by itself before the signal it waits for), mended in the test file alone.
+  - The plain tests passed 9 times of 9 on each architecture, 6 of them with 6 or 20 busy programs a processor beside them (gh-51467028626, gh-51467061184).

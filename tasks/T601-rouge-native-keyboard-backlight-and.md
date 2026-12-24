@@ -5,9 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T15:59Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-24T00:44Z
 ---
 
 ## Goal
@@ -36,9 +34,13 @@ Which defaults should we ship (and build for brightness-key behavior — we will
 
 Lean: 1
 
+## Answer
+
+- 2026-12-24T00:37Z option 1: Ship all three defaults above: display + keyboard auto ON (when sensor works), key press holds until ambient light shifts significantly, 30 s keyboard idle timeout (Recommended); Also, we'll have a setting to disable automatic brightness. Also: we'll remember keyboard brightness per user.
+
 ## Done when
 
-- [ ] 1-page design (interface, inputs/precedence, defaults) and owner choice on user-visible defaults aligned with os-coordinator, kit-coordinator, and apps-coordinator
+- [x] 1-page design (interface, inputs/precedence, defaults) and owner choice on user-visible defaults aligned with os-coordinator, kit-coordinator, and apps-coordinator
 - [ ] os/services/power (rouge-power) + Apple Silicon profile pass unit tests, both outside security readings, and CI
 - [ ] Bare-metal M1 verifies smooth ALS-driven keyboard backlight and compositor-idle wake/dimming
 
@@ -106,3 +108,10 @@ Lean: 1
   - Implemented pure-integer curves/EMA/hysteresis/fade engine, strict precedence (inactive > lid > input-idle > manual > ALS), strict rouge_peer::state persistence (max 4 KiB), read-only sysfs discovery, zbus-on-Tokio logind and non-blocking SensorProxy (3 s timeout -> ReleaseLight) clients, pure-Rust ext_idle_notifier_v1 v2 Wayland client, and rouge-peer guarded Varlink server (0700/0600, Slots, Subscribe coalescing)
   - Isolated the pending T601 defaults and manual-override choice in src/policy.rs
   - Verified in rouge-base: 15/15 tests PASS (including live rouge-peer socket allow/refuse, mock logind zero-retry inactive session, mock SensorProxy 3 s ReleaseLight), cargo clippy --all-targets -- -D warnings clean (0 warnings)
+- 2026-12-24T00:37Z answered: option 1 (Ship all three defaults above: display + keyboard auto ON (when sensor works), key press holds until ambient light shifts significantly, 30 s keyboard idle timeout (Recommended)); Also, we'll have a setting to disable automatic brightness. Also: we'll remember keyboard brightness per user.
+- 2026-12-24T00:44Z checked: 1-page design (interface, inputs/precedence, defaults) and owner choice on user-visible defaults aligned with os-coordinator, kit-coordinator, and apps-coordinator
+- 2026-12-24T00:44Z Finalized Stage 1 os/services/power (rouge-power, com.rougeos.Power) per D300 on local branch mac/t601-rouge-power (05b9a4f1f895) and recorded D300 on main:
+  - Renamed Varlink interface from io.rouge.Power to com.rougeos.Power (T534).
+  - Collapsed display_auto and keyboard_auto into one auto_brightness switch (default true) governing display and keyboard together; manual brightness keys hold until ambient light shifts (>= 50% and >= 15 lux) while persisting per-user keyboard_manual_bps and display_manual_bps for when auto is off or no working sensor is present (first sign-in initializes from sysfs or 50% fallback).
+  - Updated os/services/power/README.md and verified 15/15 Stage 1 tests PASS and cargo clippy --all-targets -- -D warnings clean (0 warnings) in rouge-base.
+  - Handed 05b9a4f1f895 to os-coordinator for reading and both outside readings, and shared the finalized com.rougeos.Power contract with kit-coordinator (T1137), apps-coordinator (T498), and t372-settings (T372).

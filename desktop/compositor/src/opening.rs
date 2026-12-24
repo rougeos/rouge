@@ -33,6 +33,9 @@
 //!   still there. Its release is kept too, whoever has the keyboard by then. A
 //!   modifier acts on the keyboard as always, so that a window that comes is
 //!   told what is held. The compositor's own keys act as always.
+//! - **A key typed before the token** went to the launcher's panel, and the
+//!   token may name it, as the last event the shell had. No app starts by a
+//!   plain key, so the person types already as this begins.
 //! - **The second press of a double click** on an app in the launcher goes to
 //!   nobody, with its release, and is no press of the person's: the panel has
 //!   gone, and it would fall on what was behind. It is one of the first button
@@ -83,7 +86,7 @@ struct Wait {
     is_taken: bool,
     /// Which opening of the launcher's panel the app was started from.
     panel: Option<u64>,
-    /// Something was typed for it, and dropped.
+    /// Something was typed for it.
     is_typed: bool,
     /// A button is down that may bring a window forward when it is up.
     is_pressed: bool,
@@ -134,9 +137,9 @@ impl Comp {
             // It could last for ever.
             Err(e) => return tracing::warn!("the keyboard stays where it is while an app opens: no timer ({e})"),
         };
-        let had = self.keyboard_had();
+        let (had, is_typed) = (self.keyboard_had(), self.activation.presses.is_plain());
         self.opening.wait =
-            Some(Wait { had, is_taken: false, panel, is_typed: false, is_pressed: false, is_asked: false, is_pictured: false, picture: None, timer });
+            Some(Wait { had, is_taken: false, panel, is_typed, is_pressed: false, is_asked: false, is_pictured: false, picture: None, timer });
         self.opening_take();
     }
 

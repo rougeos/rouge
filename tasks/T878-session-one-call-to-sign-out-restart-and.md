@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:27Z
+updated: 2026-12-24T00:34Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -100,3 +100,15 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-23T23:27Z The coordinator read the draft and accepts the three limits: 5 s, 5 s and 30 s.
   - Now: commit on today's main, one push for LV1, then the timeline.
   - Then: what the 5 s means for a container of a dev environment (written, not built), and the service itself.
+- 2026-12-23T23:52Z The three limits are on the branch; the run for the restart test is going.
+  - A check would have gone blind: it failed a user manager's stop over 15 s, which only the old 90 s could reach. Its mark is now 4.5 s, tried with a planted fault (5.4 s, caught) and with a unit held to 3 s (3.5 s, passes).
+  - Containers of a dev environment, tried with Podman 6.2.1: they keep their own stop time, 10 s by default, and at most 30 s.
+  - Their monitor has only our 5 s, and with it goes what the container prints. A longer limit for the monitor goes with the environments' own work; the page says so.
+- 2026-12-24T00:32Z The limits work on the image (run 51464985326, LV1 passes): after a restart is asked for, the folder is closed at 6.3 s. It was 92.3 s before.
+  - 0.9 s: both programs are told to end. 3.9 s: the one that saves has saved, not cut. 6.0 s: the one that ignores the order writes its last line and is ended by force.
+  - 6.1 s: the account service begins to close. 6.3 s: folder closed, nothing lost, the 150 MB whole. 14.9 s: the next start's kernel. 25 s: login.
+  - The run took long: 45 min for the image, 13.5 of them for the framework's native module, which main's merge had made new.
+- 2026-12-24T00:34Z For the performance review: what the build after main's merge made again (run 51464985326 against 51386220567, from their logs).
+  - 34 elements built, 1,749 s of building in all; the run before built 5, all of them the image itself, 328 s.
+  - The longest: the framework's native module 751 s, the compositor 198 s, the system helper 92 s, the portal 91 s, the App Store's service 68 s, the initramfs 61 s, the skeleton 43 s, the speaker service 32 s. The image itself is 246 s in both.
+  - All of these come from main, so a run of main had made them or was making them. Why the branch did not get them from the cache is not looked into.
