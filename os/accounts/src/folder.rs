@@ -1201,11 +1201,16 @@ impl Disk {
     }
 
     fn open_image(&self, name: &str) -> Res<std::fs::File> {
+        self.open_image_as(name, libc::O_RDWR)
+    }
+
+    /// `access`: O_RDWR, or O_RDONLY for a header that nothing may change.
+    fn open_image_as(&self, name: &str, access: libc::c_int) -> Res<std::fs::File> {
         let d = self.dir()?;
         let n = c(name)?;
         // SAFETY: openat beneath an open directory; O_NOFOLLOW refuses a
         // link, O_NONBLOCK keeps a FIFO from blocking the open.
-        let fd = unsafe { libc::openat(d.as_raw_fd(), n.as_ptr(), libc::O_RDWR | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_CLOEXEC) };
+        let fd = unsafe { libc::openat(d.as_raw_fd(), n.as_ptr(), access | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_CLOEXEC) };
         if fd < 0 {
             let e = std::io::Error::last_os_error();
             if e.raw_os_error() == Some(libc::ELOOP) {
@@ -1344,6 +1349,11 @@ impl Images for Disk {
     fn open(&self, user: &str) -> Res<Box<dyn Keys>> {
         let n = format!("{user}.home");
         Ok(Box::new(Device::open(self.open_image(&n)?, &n)?))
+    }
+
+    fn open_to_read(&self, user: &str) -> Res<Box<dyn Keys>> {
+        let n = format!("{user}.home");
+        Ok(Box::new(Device::open(self.open_image_as(&n, libc::O_RDONLY)?, &n)?))
     }
 
     fn begin(&self, user: &str, size: u64) -> Res<()> {
