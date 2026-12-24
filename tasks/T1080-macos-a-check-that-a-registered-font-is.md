@@ -5,7 +5,7 @@ status: in-progress
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:45Z
+updated: 2026-12-23T23:28Z
 ---
 
 ## Goal
@@ -31,3 +31,6 @@ It lands after the tree that carries T653's repair. The kit coordinator asked fo
 - 2026-12-23T22:21Z checked: On macOS 27 the check is green with the repaired reading of a font and red with the one before, with the same module otherwise
 - 2026-12-23T22:21Z Read by the coordinator at 4c739d58a: accepted. It lands with T1034 after the fifth tree, once the workflow file is read by the OS side.
 - 2026-12-23T22:45Z main is merged in (T653's repair and T991's check are on it): the Control-Tab check runs on macOS 27 too. A run of both macOS jobs on the merged state is next, once main's own run has made the renderer for the new pin.
+- 2026-12-23T23:28Z The OS coordinator said yes to the workflow files of T918, T990, T1034 and T1080. The three branches are joined on today's main: kit/ci-three, e7891e37b.
+  - Both macOS jobs on the merged state (51459814691): macOS 15 122 PASS, no FAIL; macOS 27 122 PASS and 2 FAIL, first-size.first.document and .big: the first frame shows the loading state.
+  - Starts were 3 to 8 times slower there than in the two runs before the merge. Whether that is the runner or the fifth tree is being measured: both states in turn on the same runners.

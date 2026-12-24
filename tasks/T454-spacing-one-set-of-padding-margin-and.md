@@ -5,9 +5,9 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T14:50Z
+updated: 2026-12-24T00:36Z
 waiting: the owner
-preview: canvas kit/t454-spacing: Spacing: one scale (compare)
+preview: canvas kit/t454-spacing: Spacing: the recipes; Spacing review: buttons and fields; Spacing review: choices; Spacing review: menus and lists; Spacing review: tables; Spacing review: panels and dialogs; Spacing review: toolbars; Spacing review: feedback
 ---
 
 ## Goal
@@ -92,6 +92,13 @@ Lean: 1
   - Around the panels, D puts groups 24 apart (16 today) and a title 8 above its panel (6 today). The page's edge is 16 in "D: C with 12, edge 16" and 24 in "D, edge 24".
   - I moved the dialog and the menu under the window to make room. Close and reopen the preview if it was open before this.
   - Still yours to choose: D or A, and under D an edge of 16 or 24. My pick for the edge is 24: the panels keep the side margins they have today. Your turn.
+- 2026-12-24T00:13Z owner: Alright. Let's keep the macOS steps for now. But let's start a review of all base controls to see where we can tighten and make more consistent use of padding/margin/spacing. Make me a proposal with side by side comparison.
+- 2026-12-24T00:14Z agent, state: Read. Starting the review of the base controls.
+- 2026-12-24T00:14Z owner: Also, we need a set of guidelines on where to use what spacing, so that designing agents just need to apply the recipes.
+- 2026-12-24T00:36Z agent, iteration 5: Open Preview has two things now. "Spacing: the recipes" is one page that says which space goes where, for designing agents. The seven "Spacing review" entries draw each family of controls, today on the left and by the recipes on the right. "Show the spaces" at the top of each draws the spaces with their numbers: orange changes, blue stays. Start with "menus and lists": icons and names in the sidebar, the list and the table now start on the same two lines.
+  - Two questions. (1) A dialog's edge: 16 on every side, or 20 as macOS? My pick is 16, the tighter one. Both are drawn in "panels and dialogs". (2) A menu's icon to its label: keep the 9 you settled, or 6 as in every other row? My pick is to keep 9. Both are in "menus and lists".
+  - Most controls stay the same size or get tighter. Three grow: a list by 2 pt, a dialog with a short form by 10, a code view with a note by 4. A table's rows with pictures (T642) are left out, because they have their own round. Nothing in the library has changed yet; that starts after your yes.
+- 2026-12-24T00:36Z agent, state: The review is ready to look at. Waiting for your answer.
 
 ## Done when
 
@@ -156,3 +163,30 @@ Lean: 1
   - The dialog and the menu now sit under the window, so that all five screens fit the entry.
   - Checked: types, the structure check, 7 entries rendered with 0 failed, every set's picture read in light and dark. This also covers the canvas's zoom fix taken from main, not rendered until now. No workflow run ([skip ci]).
 - 2026-12-23T14:50Z On it again after the restart; listeners running. Iteration 4 waits for the owner. Meanwhile I work on T862.
+- 2026-12-24T00:14Z The owner, in the thread, 2026-12-24T00:13Z: "Alright. Let's keep the macOS steps for now. But let's start a review of all base controls to see where we can tighten and make more consistent use of padding/margin/spacing. Make me a proposal with side by side comparison."
+  - So the scale is A, which the entry calls "macOS steps": 2, 4, 6, 8, 10, 12, 16, 20, 24, 32. Scale D is not taken.
+  - Next, a new proposal: every base control's spacing on main as it is now, beside a tightened and more consistent one, in the canvas. No component changes until the owner has answered it.
+- 2026-12-24T00:14Z The owner, in the thread, 2026-12-24T00:14Z: "Also, we need a set of guidelines on where to use what spacing, so that designing agents just need to apply the recipes."
+  - Both requests are one piece of work: the review gives the values, the recipes say which place takes which. The recipes come as a document and as a page in the canvas.
+  - Main is merged into kit/t454-spacing, so the review reads the controls as they are now.
+- 2026-12-24T00:16Z The coordinator's plan for this piece (00:15Z):
+  - The recipes first, on one page: each place with one value and one line that says why. The review is then only whether each control follows them.
+  - Side by side, today left and proposed right, one entry a family: buttons and fields, choices, menus and lists, tables, panels and dialogs, feedback. A switch, off by default, draws the spaces in color with their numbers.
+  - For each control, what it loses in height and width. Never under the control heights or the smallest hit area.
+  - The menu's paddings are settled (T337): shown as a question if a recipe gives another number. T545, T822 and T951 are new parts, given the recipe and not redrawn. T642 and T887 touch the table's rows: drawn as they stand, or left out and named.
+- 2026-12-24T00:33Z The recipes and the review of the base controls are drawn, on kit/t454-spacing at 2ba86ce1f.
+  - Recipes: 16 places, one page in the canvas, and the same table in kit/docs/spacing.md.
+  - Review: seven entries, one a family, today beside proposed, with a switch that draws the spaces (off at first). The list of changes is in kit/docs/proposals/spacing-controls.md.
+  - Checked: types, the structure check, 17 entries rendered off screen with 0 failed. Eight copies match the library pixel by pixel, light and dark.
+  - Not checked: the switch was not pressed (both its states were rendered), nothing on Linux, no workflow run.
+  - Two questions for the owner: a dialog's edge at 20 or 16, a menu's icon to label at 9 or 6.
+  - Next: the coordinator reads it, then the iteration goes in the thread.
+- 2026-12-24T00:33Z preview: canvas kit/t454-spacing: Spacing: the recipes; Spacing review: buttons and fields; Spacing review: choices; Spacing review: menus and lists; Spacing review: tables; Spacing review: panels and dialogs; Spacing review: toolbars; Spacing review: feedback
+- 2026-12-24T00:34Z The coordinator read the review (#8809): to post in the thread after four changes.
+  - The dialog: 16 on every side is proposed, 20 is drawn beside it as the other answer. In the recipes a dialog is 16, a page 20.
+  - The menu's 6 is named "Or", because keeping 9 is the pick.
+  - Pictures: no dialog's shadow on its neighbor's face; the numbers above the toolbar not cut.
+- 2026-12-24T00:36Z Iteration posted in the thread, on kit/t454-spacing at 159a4a981, with the coordinator's four changes in.
+  - 17 entries rendered again, 0 failed, and the pictures read. The eight copies still match the library pixel by pixel.
+  - Waiting for the owner: a dialog's edge (16 or 20), a menu's icon to its label (9 or 6), and the recipes as a whole.
+  - After the yes, in this order (the coordinator, #8809): the names in the theme and the check that refuses other numbers, then the controls family by family, each with its pictures before and after.

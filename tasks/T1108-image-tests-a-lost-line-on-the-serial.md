@@ -5,7 +5,7 @@ status: in-progress
 owner: t341 agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:36Z
+updated: 2026-12-24T00:44Z
 parent: T341
 ---
 
@@ -45,3 +45,10 @@ A fact that is missing is not a fact that is false. The test says that it was no
   - G3 and G5 say "not read" and are inconclusive when a fact is missing. A check that had failed before still fails the test.
   - G6 holds the play set's apps back until its client is measured.
   - Unit tests: 54 pass, one of them with a real shell on a terminal.
+- 2026-12-23T23:38Z Pushed 66569aeed, run 51465062233: integrity, updates and accounts, since all three read the console through the changed function.
+- 2026-12-23T23:41Z The coordinator read the change and accepts it. An answer that was not read makes the test inconclusive, and that still ends the job red. It lands when run 51465062233 is read.
+- 2026-12-24T00:44Z Run 51465062233 on 66569aeed is green: every integrity, updates and accounts job. Read in it:
+  - The raw log of G3 has the shell's prompts before the begin mark, outside the answer.
+  - G6's client is alone on the screen and fills 1.000 of its window; the screen was looked at.
+  - G3 and G5 found every fact they asked for.
+  - Ready to land.

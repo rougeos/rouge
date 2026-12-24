@@ -8,7 +8,7 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | --- | --- | --- |
 | Files | "File explorer. Quick look. Preview, etc." | Nothing hidden (D90); a folder opens instantly (D91); `16-files-app.md`. [Files ships Quick Look and the native Open and Save dialogs](../decisions/D508-files-quick-look-and-dialogs.md) (T650, T659). Preview is a separate app (D168, T103). |
 | Preview | The built-in viewer for images and PDFs (D168, T103). | [Viewing first](../decisions/D510-preview-starts-with-viewing.md), with zoom, fit and PDF page navigation. Declare Preview as a [read-only viewer](../decisions/D239-a-file-given-to-an-app.md) for documents opened from Files and through Open. Share rendering with Quick Look. Offer it as the default for supported formats, respecting the person’s choice. Editing is deferred. |
-| Onboarding | Guide the user through setup. After a restart, resume from saved answers and unfinished input ([D501](../decisions/D501-restoring-work-in-apps.md)). | Added on 2026-12-22 (T461). The screens and timing relative to sign-in remain open (Q502). |
+| Onboarding | Guide the user through setup. After a restart, resume from saved answers and unfinished input ([D501](../decisions/D501-restoring-work-in-apps.md)). | [First setup](#first-setup) hands off to personal choices at first sign-in (D528). |
 | Settings | “An accounts section makes it possible to add accounts that populate multiple apps (Apple ID will be one, Google will be another).” Settings also includes a comprehensive battery and power panel (T498, T607) and [storage management](#storage-in-settings) (T802). | The backup service is integrated in Settings, as simple as Time Machine (D100, `20-backup.md`). |
 | Web browser | "Based on the Chromium webview. With a choice of Arc style layout of Chrome style layout." | Built on the framework's Chromium web view, for this OS, macOS and Windows (D69). |
 | Mail and Calendar | "With an adapter model so that we can then support many providers, including IMAP/JMAP, iCloud, Gmail, etc." | |
@@ -36,11 +36,25 @@ Across the apps:
 - **Other platforms.** "Some of these we'll release for other platforms too. Including the browser and Mail/Calendar clients."
 - **The list adds to what was said before** (owner: "in addition to others I've mentioned before, like the backup service integrated in settings"): Quick Look and Preview (D168), dictation (D146), the emoji picker (D147), screenshots and screen capture (D161), the agent manager, and the Tasks app that exists today.
 
+## First setup
+
+The first person sees one continuous flow ([D528](../decisions/D528-first-setup-handoff.md), T864).
+
+1. The system starts at Welcome with accessibility controls. It asks for language and keyboard, offers a network with an equally visible offline choice, then asks for the time zone and computer name.
+2. The system creates the first administrator account and shows the recovery key once. Only the system handles the password and recovery key.
+3. At first sign-in the desktop opens personal setup in Onboarding. Appearance, apps, accounts and backup belong to that person. Later users start here.
+
+On restart, the system resumes unfinished computer setup from confirmed answers and the actual account state. If the administrator already exists, setup must not create another one. After sign-in Onboarding resumes at the [first applicable unanswered question](10-reactive-data.md#onboarding-without-a-step-counter) for that account, restoring unfinished choices and respecting explicit skips. Personal setup never replays the recovery key.
+
+Which language, keyboard and time zone choices the computer keeps after sign-in remains open in OS T863.
+
 ## Image size in Preview
 
 At Actual Size (100%), [one image pixel occupies one screen point](../decisions/D522-preview-image-scale.md). On a 2× display, an 864 × 540 image therefore occupies 864 × 540 points. The display scale affects the pixels needed to draw the image. It does not halve the layout.
 
 Size a new image window around the picture where it fits. Center a small picture without stretching it at the window minimum. Fit an oversized picture in proportion within the available space. Keep the zoom command available independently of the initial fit.
+
+Animate zooming in and out with the toolbar and keyboard. A two-finger pinch zooms around the point under the gesture. With an image enlarged, two fingers can pan in both directions at once. Kit supplies these shared interactions (T1118). Preview uses them for the document and keeps its own commands and page navigation (T643, T1120).
 
 The second document and initial PDF window remain open in Q512. A restored window uses its saved placement under D501.
 
@@ -87,7 +101,11 @@ Settings shows the service’s automatic app updates switch. Updates are on by d
 
 **Decided in [D519](../decisions/D519-settings-storage.md) (T802).** Show where space goes by app, file and user.
 
-**Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files. Show other users’ totals only where authorized. Do not expose their filenames. T805 asks who can see individual account totals (Q520).
+**Decided in [D525](../decisions/D525-show-app-data.md) (T778).** An advanced setting for administrators can allow changes in Files’ Show App Data view. The default is read-only. Files asks for confirmation in either mode. Q530 covers whose setting it is and how long it applies.
+
+**Decided in [D526](../decisions/D526-storage-by-account.md) (T805).** Everyone sees their own breakdown. For other accounts the system supplies a single Other People total to ordinary sessions, without account names, identifiers or counts. Mark incomplete readings as partial without identifying anyone. Only administrators can see individual totals. Neither view exposes other people’s files.
+
+**Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files.
 
 OS T803 covers measurements. On the trial image the outer volume reported 969 GB used out of 976 GB with 3 GB of files. The system had already allocated space to the account. Show disk capacity, the account’s free space and possible growth separately. Do not present space allocated to an account as bytes of files. Count shared runtimes once on their own line. Leave unknown usage unattributed. A reclaimable estimate is part of used space, so keep it separate from the capacity bar. Cleanup actions remain open.
 
