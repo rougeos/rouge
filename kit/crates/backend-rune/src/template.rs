@@ -8,7 +8,7 @@
 //! becomes a `row` event with the record's key ([`translate`]).
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -186,13 +186,16 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
             },
         )
         .virtual_rows_version(ver);
-    // A row's place among those a reader counts. The renderer asks for it only while one reads.
-    let rows = match data.uncounted() {
-        Some(others) => {
-            let size = count - others.len();
-            rows.virtual_row_set_pos(move |i| others.binary_search(&i).err().map(|before| (i - before + 1, Some(size))))
-        }
-        None => rows,
+    // A row's place among those a reader counts. The renderer asks for it only while one reads, and the
+    // rows that do not count are looked for when it first does.
+    let rows = if data.counted_field.is_some() {
+        let (program, others) = (h.program.clone(), OnceCell::new());
+        rows.virtual_row_set_pos(move |i| {
+            let others = others.get_or_init(|| program.tree().lists.get(&id).and_then(ListData::uncounted).unwrap_or_default());
+            others.binary_search(&i).err().map(|before| (i - before + 1, Some(count.saturating_sub(others.len()))))
+        })
+    } else {
+        rows
     };
     let rows = crate::rows::anchoring(rows, id);
     // Answers the `scroll` request with the top before the first scroll.

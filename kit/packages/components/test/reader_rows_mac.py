@@ -7,7 +7,8 @@ For each of `list`, `table` and `sidebar`, under `os.mac.reader-rows`:
 - `.rows`: its rows are its own children, with no group or scroll area in between, where VoiceOver
   stops on the way in. A sidebar's row starts with its name and not with its icon, which is read as
   "image". A table and a sidebar name their columns, without which VoiceOver does not say their rows.
-  A table's header is no row, but its header, as in the system's own.
+  A table's header is no row but a group, as in the system's own: VoiceOver's command for the headers
+  goes to no other.
 - `.arrows`: an arrow key selects the next row, and the notification VoiceOver follows is told: of its
   children in a list, of its rows in the other two.
 - `.press`: a press from a screen reader selects the row, in a table by its cell.
@@ -104,7 +105,7 @@ def ask(w, verdict):
         levels = [c for c in children if c["role"] in ("AXGroup", "AXScrollArea")]
         rows = [c for c in children if c["name"] in ROWS]
         icons = [c for c in rows if c.get("first", [""])[0] == "AXImage"]
-        is_counted = kind == "list" or (seen["rows"] == ROWS and seen.get("header") == ("Name" if kind == "table" else None))
+        is_counted = kind == "list" or (seen["rows"] == ROWS and seen.get("header") == (["AXGroup", "Name"] if kind == "table" else None))
         verdict(f"{kind}.rows", seen["role"] == role and [c["name"] for c in rows] == ROWS and is_counted and not levels and not icons and seen.get("columns") == columns, seen)
 
         # The press above selected a row in the middle, so there is one above it.
