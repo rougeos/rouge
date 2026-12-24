@@ -6315,6 +6315,11 @@ def f1_cases(families):
              # A bare hyphen starts a size in a pattern: `system-ui` asks for
              # the family "system", and any fallback answers (T341).
              ("system\\-ui", ui), ("emoji", "Noto Color Emoji")]
+    # The interface font, by both its names (D232): Inter, then our files for
+    # Thai and Korean, then Noto in the text's Han variant.
+    for name in ("system\\-ui", "Rouge System"):
+        cases += [(f"{name}:lang=th:charset=e01", "Rouge System Thai"), (f"{name}:lang=ko:charset=d55c", "Rouge System Korean"),
+                  (f"{name}:lang=ja:charset=76f4", "Noto Sans CJK JP"), (f"{name}:lang=zh-cn:charset=76f4", "Noto Sans CJK SC")]
     for lang, v in F1_HAN.items():
         for fam, name in F1_HAN_FAMILY.items():
             if lang.startswith("zh-H") and fam != "sans-serif":
@@ -6334,7 +6339,10 @@ def t_fonts():
     made under an older image, with other fonts, hides none of this image's
     and names none that is gone (T1147)."""
     crit = ("fc-match gives Noto Sans, Noto Serif, Noto Sans Mono and Noto Color Emoji for sans-serif, serif, "
-            "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; for a Han character with "
+            "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; a Thai letter, a Korean "
+            "one and a Han one in Japanese and in Chinese give Rouge System Thai, Rouge System Korean and the Noto CJK "
+            "variant by system-ui and by Rouge System, and a program that is not ours (pango-view) draws Latin, Thai "
+            "and Korean in system-ui with the desktop's own files, by their sha256; for a Han character with "
             "the language ja, ko, zh-cn, zh-tw, zh-hk, bare zh (and zh-Hant-HK, zh-Hans), with no family, sans-serif, "
             "serif or monospace, the Noto CJK variant of that language (Simplified for bare zh); for an Arabic, Hebrew, "
             "Thai or Devanagari letter with its language, Noto Sans <script> with no family or sans-serif and the "
@@ -6401,9 +6409,16 @@ def f1_verdict(out, cases, families):
             all(who in old and old[who][0] != "0" and old[who][1:] == ("0", "0") for who in ("person", "app", "app-own")),
         "no journal line names fontconfig": val.get("journal_lines") == "0",
     }
+    files = {r[1]: r[2] for r in rows if r[0] == "file" and len(r) == 3}
+    drawn = [r[1:] for r in rows if r[0] == "drawn"]
+    ours = [files.get(f"{f}.ttf") for f in ("InterVariable", "RougeSystemThai", "RougeSystemKorean")]
+    checks["a program that is not ours draws Latin, Thai and Korean in system-ui with our files"] = (
+        None not in ours and {r[1] for r in drawn if len(r) == 2 and r[0] != "picture"} == set(ours)
+        and any(r[0] == "picture" and len(r) > 1 and r[1].isdigit() and int(r[1]) > 0 for r in drawn))
     for name, good in checks.items():
         ok &= good
         ev.append(f"{'ok ' if good else 'BAD'} {name}")
+    ev.append(f"drawn by pango-view: {drawn}; the desktop's files: {files}")
     ev.append(f"cache files a first call wrote: {other.get('cache written')}; folders it rebuilt: "
               f"{other.get('cache rebuilt') or 'none'}")
     ev.append("with an old cache (found, hidden, gone): " + (", ".join(f"{w} {' '.join(n)}" for w, n in old.items()) or "not read")

@@ -1207,7 +1207,7 @@ for what in "$@"; do case $what in
   settings) call settings $portal --method org.freedesktop.portal.Settings.ReadAll "['org.freedesktop.appearance', 'org.gnome.desktop.interface']" ;;
   file) call file $portal --method org.freedesktop.portal.FileChooser.OpenFile "" "Open" "{}" ;;
   backend) call backend --dest BACKEND --object-path /org/freedesktop/portal/desktop --method org.freedesktop.impl.portal.Settings.ReadAll "[]" ;;
-  fonts) for f in InterVariable.ttf InterVariable-Italic.ttf FiraCode-VF.ttf; do [ -s /run/host/fonts/rouge/$f ] && echo "font=$f"; done ;;
+  fonts) for f in InterVariable.ttf InterVariable-Italic.ttf FiraCode-VF.ttf RougeSystemThai.ttf RougeSystemKorean.ttf; do [ -s /run/host/fonts/rouge/$f ] && echo "font=$f"; done ;;
   # The font each told name leads to. The runtime has no preferences of its
   # own: these are the lines a real one has for the system's fonts.
   names) echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd"><fontconfig><cachedir>/run/host/fonts-cache</cachedir><include>/run/host/font-dirs.xml</include><cachedir>/tmp/fonts</cachedir></fontconfig>' > /tmp/fonts.conf

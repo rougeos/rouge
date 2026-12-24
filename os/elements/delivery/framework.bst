@@ -101,7 +101,7 @@ config:
     copy 644 %{kitdir}/source-commit kit/source-commit
     n=0
     for f in %{kitdir}/fonts/*; do copy 644 "$f" "kit/fonts/${f##*/}"; n=$((n + 1)); done
-    [ "$n" -eq 3 ] || { echo "$n fonts, 3 expected (kit-run names them)"; exit 1; }
+    [ "$n" -eq 5 ] || { echo "$n fonts, 5 expected (kit-run names them)"; exit 1; }
     for f in %{datadir}/rouge-kit/autocorrect/*; do copy 644 "$f" "share/autocorrect/${f##*/}"; done
     copy 755 kit-run bin/kit-run
     copy 755 %{helperdir}/picture-helper libexec/rouge/picture-helper
