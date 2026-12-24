@@ -1,12 +1,11 @@
 ---
 id: T1212
 title: Files — Make the replacement folder check reliable during a move
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:00Z
-blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The targeted hosted trial and combined local run passed.
+updated: 2026-12-24T05:06Z
 parent: T1173
 ---
 
@@ -20,7 +19,7 @@ Find out whether a watcher read in the gap between rename and mkdir can leave an
 
 - [x] Reproduce the failing order or capture evidence narrowing it. Compare both copy and move with the folder missing, replaced and available again. Determine if the user can reach a stale destination.
 - [x] Make the smallest appropriate correction. Exercise real directory handles and controlled ordering on Linux without fixed sleeps, hiding failures or allowing the wrong target.
-- [ ] Coordinator reviews the evidence, runs the relevant suite and checks both hosted Linux targets before landing.
+- [x] Coordinator reviews the evidence, runs the relevant suite and checks both hosted Linux targets before landing.
 
 ## Log
 
@@ -59,3 +58,13 @@ Find out whether a watcher read in the gap between rename and mkdir can leave an
   - The first listing showed 20 rows. All three concurrent opens showed the right folder with no previous or empty frame. Reopen medians were 34.82 ms warm and 36.73 ms with a concurrent change.
 - 2026-12-24T05:00Z Read the complete 51506102329 and desktop 51506106486 on 02425fd8d. All 630 applicable Apps unit checks and the same 65 Files browser checks passed on each Linux target. Two absent-helper tests skipped on each target. Both desktop targets passed all four parts.
   - The x86_64 logs report the correct first listing in each concurrent case. The warm reopen median was 34.54 ms, and 37.50 ms with a concurrent change. All job verdicts read. Waiting for Kit to land the tree.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as 116c60f6e on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: Coordinator reviews the evidence, runs the relevant suite and checks both hosted Linux targets before landing.
+- 2026-12-24T05:06Z done
+
+## Result
+
+Files checks the path once more after joining a failed read of a directory being replaced. It still refuses a replacement for the original copy or move destination. The hosted arm64 replay went from 43 failures in 50 paired trials to none.
+
+In both Linux runs each of three concurrent opens showed the right folder in the first frame. These were headless checks.

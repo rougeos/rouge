@@ -1,12 +1,11 @@
 ---
 id: T1196
 title: Files — Let large copy and move requests stop safely before they start
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:11Z
-blocked: Kit has the signed change for its next combined run. Both Linux results and landing remain outstanding.
+updated: 2026-12-24T05:06Z
 parent: T856
 ---
 
@@ -20,7 +19,7 @@ Build on the reviewed T1173 and T1187 changes, including the evidence of the cho
 
 - [x] Preserve the selected entries, order and directory identities before yielding. A canceled, replaced or superseded group never appears or starts a write. Keep already active jobs and successful writes intact, including during an attempted second submission.
 - [x] Compare ordinary groups and 100,000 files with the previous code, including initial validation, a queue already in use and a view reading progress. Test rates, conflicts, cancellation and closing with generated files. Report remaining long intervals and the cost to ordinary copies.
-- [ ] Review the production change, scoped types and tests. Land through Kit on both Linux results. Keep actual sign-out and window interaction in T859 and T856.
+- [x] Review the production change, scoped types and tests. Land through Kit on both Linux results. Keep actual sign-out and window interaction in T859 and T856.
 
 ## Log
 
@@ -45,3 +44,11 @@ Build on the reviewed T1173 and T1187 changes, including the evidence of the cho
 - 2026-12-24T03:29Z Kit included 2182591b6 in the seventh joint build at cfc2f06d1. Kit reports 426 Files cases passed, 89 skipped and types clean on the Mac. Linux results and landing still pending.
 - 2026-12-24T03:37Z Compared all 12 reviewed Apps patches with their versions in the joint tree at f2de64562. Each matched. Applying the originals to main produced the same Apps tree, including the Files shutdown change at f0320f925.
 - 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as 9833fe20e on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: Review the production change, scoped types and tests. Land through Kit on both Linux results. Keep actual sign-out and window interaction in T859 and T856.
+- 2026-12-24T05:06Z done
+
+## Result
+
+A large copy or move can stop during preparation without admitting part of the group. In one 100,000-item trial, a stop during validation took 1.6 to 3 ms. Publishing and reading the full queue can still take longer. Actual sign-out and window behavior remain with T859 and T856.
