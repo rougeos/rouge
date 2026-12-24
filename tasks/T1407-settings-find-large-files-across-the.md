@@ -5,7 +5,8 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:53Z
+updated: 2026-12-24T10:55Z
+blocked: The review stopped before the nested folder trial ran. No reader was delivered. The account-wide Large Files result remains unverified.
 parent: T1129
 ---
 
@@ -23,3 +24,7 @@ Build the smallest reusable nonvisual reader from existing public facilities if 
 ## Log
 
 - 2026-12-24T10:53Z started
+- 2026-12-24T10:54Z Kit identifies names relative to an open folder. A held folder and its names can outlive its location under Home. Comparing the original and fresh locations after an ordinary move to Trash through the second view of a generated volume.
+  - Testing the first rows by allocated size against a direct nested reference, with cross-folder hard links, inaccessible folders, mounts and cancellation.
+- 2026-12-24T10:55Z blocked: The review stopped before the nested folder trial ran. No reader was delivered. The account-wide Large Files result remains unverified.
+- 2026-12-24T10:55Z The assigned session declined this trial during planning. Existing T1398 measurements cover one directory only. No production traversal or replacement trial started.
