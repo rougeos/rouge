@@ -184,7 +184,7 @@ jobs:
       run: |
         out=$RUNNER_TEMP/kit-job; mkdir -p build/job-files
         os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} build/trial --run 51534947132
-        os/tools/ci-apt-install --no-install-recommends libseat1 libinput10 libgbm1 libegl1 libgl1-mesa-dri libxkbcommon0 libpixman-1-0 kbd
+        os/tools/ci-apt-install --no-install-recommends libseat1 libinput10 libgbm1 libegl1 libgl1-mesa-dri libxkbcommon0 libpixman-1-0 kbd libpam-systemd
         sudo install -Dm755 "$(find build/trial -name rouge-compositor | head -1)" /usr/libexec/rouge-compositor
         ldd /usr/libexec/rouge-compositor | grep 'not found' || true
         sudo modprobe vkms create_default_dev=0 || sudo modprobe vkms
@@ -200,7 +200,7 @@ jobs:
         for card in /dev/dri/card*; do
           echo "=== $card"; sudo python3 -I "$t" --look --card "$card" || true
           sudo timeout 300 python3 -I "$t" --card "$card" || echo "exit $?"
-          sudo cp -r /run/rouge-handover "build/job-files/$(basename "$card")" || true
+          mkdir "build/job-files/$(basename "$card")"; sudo sh -c "cp /run/rouge-handover/*.txt /run/rouge-handover/*.log 'build/job-files/$(basename "$card")'" || true
           cat /sys/class/tty/tty0/active; systemctl list-units --all --no-legend 'rouge-handover*' || true; ls /sys/kernel/tracing/instances 2>/dev/null || sudo ls /sys/kernel/tracing/instances
         done 2>&1 | tee -a "$out/host.log"
         sudo journalctl -b -q --no-pager -u systemd-logind | tail -40 | tee -a "$out/host.log"

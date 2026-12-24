@@ -167,7 +167,7 @@ class Compositor:
         out("systemctl", "reset-failed", self.unit)
         put(self.log, "")
         args = f"--no-shell-folders --wallpaper {wallpaper} --socket {self.unit}" + (f" --drm-device {card}" if card else "")
-        props = ["Type=notify", "TimeoutStartSec=20", f"RuntimeMaxSec={UNIT_LIMIT}", "PAMName=login", f"TTYPath=/dev/tty{self.vt}",
+        props = ["Type=notify", "TimeoutStartSec=20", f"RuntimeMaxSec={UNIT_LIMIT}", "User=root", "PAMName=login", f"TTYPath=/dev/tty{self.vt}",
                  "StandardInput=tty-force", f"StandardOutput=append:{self.log}", f"StandardError=append:{self.log}", "TTYReset=yes",
                  "TTYVHangup=yes", "TTYVTDisallocate=yes", "CapabilityBoundingSet=", "TimeoutStopSec=5"]
         env = ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_CLASS=user", "LIBSEAT_BACKEND=logind", "NO_COLOR=1", "ROUGE_COMPOSITOR_LOG=info"]
