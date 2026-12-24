@@ -265,6 +265,42 @@ test("exact byte names, progress, cancellation and late publication", async t =>
   assert.deepEqual(changed, [["Archive", undefined, "Archive", "\\xFF"]]);
 });
 
+for (const change of ["renamed", "replaced", "unreadable"]) {
+  test("a published copy stays complete and visible when its folder is " + change, async t => {
+    const { queue, binding, calls, pins, from, to } = await controlled(t);
+    queue.enqueue(request, binding);
+    const call = await until(() => calls[0]);
+    await writeFile(join(to, "note"), "text", { flag: "wx" });
+    if (change === "unreadable") {
+      t.mock.method(pins[1], "stat", async () => { throw new Error("lost access"); });
+    } else {
+      await rename(to, to + "-old");
+      if (change === "replaced") {
+        await mkdir(to);
+        await writeFile(join(to, "note"), "other");
+      }
+    }
+
+    // Stop came too late, even when the disk shared all the data.
+    queue.cancel(row(queue));
+    const answer = change === "renamed" ? { kind: "copied", completedBytes: 0, isShared: true } : copied;
+    call.finish(answer);
+    const result = await until(() => row(queue).result);
+    assert.equal(row(queue).phase, "completed");
+    assert.equal(row(queue).completedBytes, answer.completedBytes);
+    assert.equal(queue.windowReason(new Set()), "result");
+    assert.equal(queue.windowReason(new Set([row(queue).id])), undefined);
+    assert.deepEqual(result, { ...answer, isFolderUnverified: true });
+    queue.retry(row(queue));
+    assert.equal(row(queue).attempt, 1);
+    assert.equal(calls.length, 1);
+    assert.equal(await readFile(join(from, "note"), "utf8"), "text");
+    if (change === "replaced") assert.equal(await readFile(join(to, "note"), "utf8"), "other");
+    queue.dismiss(row(queue));
+    assert.equal(queue.windowReason(new Set()), undefined);
+  });
+}
+
 test("a refresh error does not turn a completed copy into a failure", async t => {
   const { queue, binding, calls, changed } = await controlled(t);
   Object.freeze(changed);

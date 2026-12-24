@@ -65,14 +65,18 @@ export function transferProducer(
           moveWithoutReplacing(originEntry, targetEntry, { item }));
         if (move.kind !== "moved") return move;
 
-        const status = await movedItem(targetEntry, item);
-        // The pin follows the folder through a rename or a move to Trash.
-        const destinationStatus = status === "confirmed" && !await currentStamp(destination, to).catch(() => undefined)
-          ? "unverified" : status;
-        result = { kind: "moved", destinationStatus };
+        result = { kind: "moved", destinationStatus: await movedItem(targetEntry, item) };
       } else {
         result = await copyWithoutReplacing(originEntry, targetEntry, { item, signal, onProgress });
         if (result.kind !== "copied") return result;
+      }
+      // The pin follows a relocated folder. For a copy we can check the
+      // folder alone, since Kit does not return the new file's identity.
+      if ((result.kind === "copied" || result.destinationStatus === "confirmed")
+        && !await currentStamp(destination, to).catch(() => undefined)) {
+        result = result.kind === "copied"
+          ? { ...result, isFolderUnverified: true }
+          : { kind: "moved", destinationStatus: "unverified" };
       }
       // A busy folder can keep superseding its read. Schedule invalidation
       // before releasing the pins, without holding a worker until it settles.
