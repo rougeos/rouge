@@ -10,15 +10,16 @@ use crate::halves::{self, Halves, Part, Task, Word};
 use crate::jobs::Jobs;
 use crate::refresh::Refreshes;
 use crate::sources::{Folders, Source};
-use crate::wire::{Ask, By, Can, Job, JobKind, JobStep, LookAnswer, Place, Reason, Setting, Step, Updates};
+use crate::wire::{Ask, By, Call, Can, Job, JobKind, JobStep, LookAnswer, Place, Reason, Setting, Step, Updates};
 use crate::worker::{Limits, Worker};
 use crate::Service;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
@@ -597,8 +598,10 @@ fn a_source_that_hangs_is_heard_of_and_ends() {
     }
 }
 
-// The process that fetches is killed in the middle of a new catalogue. The
-// old one is whole, List answers from it, and the next refresh ends well.
+// The process that fetches is killed in the middle of a new catalogue, as the
+// service kills one that is silent (the test above), but once the source was
+// asked for a first file of it and not after a time. The old one is whole,
+// List answers from it, and the next refresh ends well.
 #[test]
 fn a_refresh_that_is_killed_leaves_the_old_catalogue() {
     let dir = fresh("killed");
@@ -615,10 +618,24 @@ fn a_refresh_that_is_killed_leaves_the_old_catalogue() {
     publish(&dir.join("repo"), "app org.example.Editor org.example.Platform 2");
     let from = |how: &str| sh(&apps.account, &format!("ostree --repo=repo config set --group='remote \"{SOURCE}\"' url {server}/{how}"));
     from("stall");
-    let answers = call(&service(apps.clone(), 1500, 1500), REFRESH);
-    let half = std::fs::read_to_string(dir.join("half")).unwrap();
+    let mut worker = Command::new(built("rouge-apps")).arg("--answer").stdin(Stdio::piped()).stdout(Stdio::null()).process_group(0).spawn().unwrap();
+    let work = serde_json::to_string(&(&apps, Call::Refresh { source: SOURCE.into(), more: true })).unwrap();
+    worker.stdin.take().unwrap().write_all(work.as_bytes()).unwrap();
+    let end = Instant::now() + Duration::from_secs(60);
+    let half = loop {
+        let half = std::fs::read_to_string(dir.join("half")).unwrap_or_default();
+        if !half.is_empty() {
+            break half;
+        }
+        assert!(Instant::now() < end && worker.try_wait().unwrap().is_none(), "no file was asked for");
+        std::thread::sleep(Duration::from_millis(20));
+    };
     assert!(half.starts_with("objects/"), "{half}");
-    assert!(answers.last().unwrap().0["error"].is_string(), "{answers:?}");
+    assert_eq!(worker.try_wait().unwrap(), None);
+    // SAFETY: a number and a signal. The group is the child's, which is not
+    // waited for yet.
+    unsafe { libc::killpg(worker.id() as i32, libc::SIGKILL) };
+    worker.wait().unwrap();
     assert_eq!(read(), old);
     sh(&apps.account, "ostree --repo=repo fsck --quiet");
 
