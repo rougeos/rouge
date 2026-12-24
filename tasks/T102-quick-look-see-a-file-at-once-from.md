@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T20:13Z
+updated: 2026-12-24T01:04Z
 blocked: The owner's answer on Quick Look's motion, asked in T650 (iteration 7). The panel itself is on main; the motion and its three checks in a real window come after the answer. Also waiting: T908 on main, to measure the arrow steps again
 ---
 
@@ -300,3 +300,18 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 - 2026-12-23T20:13Z From the Apps side (T1010), arm64, for the waiting rule to come: a PDF page can be slow. A page of vectors is read in 17 ms at the median, one with a photo of 12 megapixels in 113 ms to the first byte alone, over 100 ms in 64 of 64 reads
   - Files does not open a PDF in Quick Look today
   - These are times of the reader, not from the key to the screen
+- 2026-12-24T00:46Z The owner's answer to T650's iteration 7 is in (2026-12-24T00:45Z): wait for the new picture before the switch, and change size with its shape.
+  - Told the apps coordinator what the shared panel does today, what I would add, and two points for the round: a slow picture, and what Open acts on while it waits.
+  - Nothing is built yet: it starts when the round asks for it.
+- 2026-12-24T00:48Z Building the round's panel on kit/t102-panel-shapes, from the sixth tree's commit: it holds the last picture until the next is ready, takes the picture's shape, and has a look with the picture inset in the material.
+- 2026-12-24T00:52Z The round's panel is on kit/t102-panel-shapes, for Files to lay over its sample on main: no native build is needed.
+  - 27 plain tests pass on the Mac, 1 skipped (the panel of the round draws no buttons but Close).
+  - Not seen drawn yet: a hosted job films each step between shapes, frame by frame (gh-51476966530).
+- 2026-12-24T00:58Z The first film of the steps (gh-51476966530) showed three faults of mine, which no still picture shows. All three are mended at dbf300322 and are being filmed again (gh-51478023450).
+  - The panel left its center while it resized, by up to 27 points.
+  - The new picture was fitted inside the last one's box on the way, with bare sides.
+  - The size label stood at its last place before the panel's edge was there.
+  - Before that, from the drawings: the shadow was cut by the panel's own box.
+- 2026-12-24T01:04Z The second film (gh-51478023450) is clean in both looks: the panel's center stays put in every frame of every step, the size label keeps to the edge, and a step taken over in mid-resize goes on without a jump.
+  - The files are cleared for the round at dbf300322.
+  - Not filmed: the step to a file with no picture. Not checked: the real overlay in a window, live keys, a GPU. Those follow the owner's word.

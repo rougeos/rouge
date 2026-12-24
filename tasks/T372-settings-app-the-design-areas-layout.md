@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T00:40Z
+updated: 2026-12-24T00:45Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: the sidebar's second line (compare); Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Wi-Fi & Network; Settings: Bluetooth & Printers; Settings: Screen; Settings: Desktop & Appearance; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Apps & Agents; Settings: an app's page; Settings: Privacy & Security; Settings: You & Accounts; Settings: Battery & Power; Settings: Storage & Backup; Settings: Updates & About; Settings: updating apps automatically; Settings: Language & Time; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -208,3 +208,5 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - One switch in Screen, Adjust Brightness Automatically, for the screen and the keyboard's light together. It is absent where the light in the room cannot be read, and search does not offer it then.
   - The keyboard's light gets no settings of its own: its level is on the keys and is remembered for each person.
   - 33 entries render in light and dark, 0 failed; only the Screen pictures changed. Iteration 6 stays on screen until the owner answers it.
+- 2026-12-24T00:45Z The automatic brightness row matches D300, and the map names what it reads from the power service: whether automatic can work, the saved value, and which of the two lights can follow the room.
+  - Waiting with the rest of the next iteration.

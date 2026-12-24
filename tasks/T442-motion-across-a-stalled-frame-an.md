@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T00:44Z
+updated: 2026-12-24T01:53Z
 ---
 
 ## Goal
@@ -62,3 +62,19 @@ The first step is to find where the two clocks differ (our core or the renderer)
   - The patch is written again so that both places ask one question (shows_by_now). The next job writes down which place lets each element go.
   - That job also stopped at its limit of 45 minutes, in lock-screen; the next one is split.
 - 2026-12-24T00:44Z The second version of the patch is pushed (dd1a7e133). Hosted job gh-51475802540 builds it (arm64), runs the new check twice and once with a fault, writes down which place lets each element go, then plays the animated number quiet and loaded. I am waiting for it, 45 minutes at most.
+- 2026-12-24T01:04Z The second version of the patch repairs the fault (dd1a7e133, arm64, gh-51475802540).
+  - With a hold of 152 ms the place is never blank, in 6 of 6 repetitions, and the digit leaves from 0.97 of its ink. The trace names the commit as the place that decides.
+  - The animated number on a loaded machine: never blank in both streams, twice, with the screen standing still for up to 427 ms. On a quiet one: 44 passed, twice.
+  - Not shown yet: that the case for an element with no ink yet (.early) can fail. With the fault in both places it still passes. Read, not seen: the scene has a rule of its own under this one. The next job looks at that path and switches it off too.
+  - Seen beside it, not from this change: animated-number.exit-window says FAIL on a loaded machine when no frame was drawn in the stretch it judges (3 of 4 loaded runs).
+  - Two jobs are started for the other parts with the same patch. I am waiting for them, 45 minutes at most.
+- 2026-12-24T01:15Z The first of the two jobs (gh-51478868883) stopped on a mistake in my script, before the faults and the parts were run; it says nothing about the patch. Started again as gh-51480695588, 45 minutes at most. The second, gh-51478895280, goes on.
+- 2026-12-24T01:23Z animated-number.exit-window is mended, as the coordinator asked: UNJUDGED when no frame of the leaving digit was drawn in the stretch it judges and the two around it are over 30 ms apart. Tried on eight rolls outside the app, one of them recorded on a loaded machine: a fade that comes too early, a digit that goes too early and ink that stays too long still FAIL. Not run in the app yet, and not pushed while the jobs run.
+- 2026-12-24T01:24Z The second job is green with the patch (gh-51478895280, dd1a7e133, arm64), nothing failed and nothing unjudged: prototypes 288, prototypes-settled 19, canvas-reload 16, live-query 4, table-edit 28, lists 115, list-ends 40, list-top 8, lock-screen 41. The first (gh-51480695588, with the faults) is still running.
+- 2026-12-24T01:48Z The other parts are green with the patch (dd1a7e133, arm64), in two jobs. gh-51480695588: main 136, menus 46, tables 52, desktop 73, motion-set 144, cross-fade 36, fade 45, switch 16, settled 24, dialogs 10, bar-center 16, menubar 18, shell 21. The nine of gh-51478895280 are above.
+  - That job is red for one reason: the case .early still passes with the faults in. My reading was wrong again: the scene's rule for an entrance not yet played is not what lets it go; with that rule off too it goes at once.
+  - The cases .clear and .inside do fail with the fault, so an element that was never seen and has no ink is held by a check that can fail.
+  - Read now, to be seen in a run: the scene also ends an exit whose own look is under one visible step, and .early leaves with no ink at all.
+  - kit/joint-g0 (b94bf98f0) is merged, one conflict in the table of kit/docs/ci.md, both rows kept; types clean (d05af0251).
+  - The last job, gh-51485756373, switches that rule off, and runs the number quiet once and loaded four times with the mended exit-window, and menu-exit. I am waiting for it, 45 minutes at most.
+- 2026-12-24T01:53Z gh-51485756373 did not build, and says nothing about the patch: since the merge our backend names one more crate of the renderer (rune-window), and my script had an old list of them. The recipe in kit/patches/rune/README.md already had it. The script now reads the list from kit/Cargo.toml. Started again as gh-51486475039, 45 minutes at most.

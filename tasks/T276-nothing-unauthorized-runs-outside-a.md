@@ -1,11 +1,11 @@
 ---
 id: T276
-title: Nothing unauthorized runs outside a sandbox: measure, then propose
+title: Nothing runs outside the sandbox but the system's own programs (D413): measure, then propose how
 status: queued
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T02:34Z
+updated: 2026-12-24T02:29Z
 ---
 
 ## Goal
@@ -23,3 +23,11 @@ First a measurement, then a proposal for the owner (Q170).
   - and every way to run code without executing a new file (the image's shells and interpreters on a script, a library preloaded, and the four planted configurations T255 found: a D-Bus activation file, a PipeWire configuration, a unit drop-in, a per-user Flatpak override)
 - [ ] Read and tried: what the kernel offers to allow execution only from the verified image (an execution policy bound to fs-verity or dm-verity, mounts without the right to execute), whether our kernel is built for it, and what each breaks (developers, containers, Flatpak, the dev image)
 - [ ] A proposal with options put to the owner: what 'authorized' means (in the signed image; signed by us; signed by anyone we list), how a developer still builds and runs code (in a container), and what is closed first
+
+## Log
+
+- 2026-12-24T02:29Z The owner made this a rule on 2026-12-23 (D413): no program runs outside the sandbox except the system's own.
+  - In the owner's words, answering T346: "We won't allow any executable to run that isn't sandboxed, so this doesn't apply." And later: "Like if a user downloads an appimage or a binary, they can't run it pretty much."
+  - So what "authorized" means is settled. What is open is how it is enforced.
+  - A first look at main's image on the x86_64 test machine: a program copied to a place where a person can write starts, in all five places tried. The kernel's execution policy (IPE) is not built in; fs-verity is.
+- 2026-12-24T02:29Z reworded the title; it was: Nothing unauthorized runs outside a sandbox: measure, then propose
