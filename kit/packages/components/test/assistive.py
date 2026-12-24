@@ -24,6 +24,9 @@ reading (tests/lib/session.sh assistive on):
   made (T1122). An arrow key that chooses the next result tells that result as focused, which is what a
   reader says, while the field keeps the app's focus. A letter typed tells the field's text and then
   the new first result.
+- `assistive.table`: the table in the same window, four rows under a header (T1122). It says that it
+  has four rows, and an arrow key that selects the next row makes the table tell a change of its
+  selection, which holds that row: without it Orca says nothing as the arrows move.
 
 A stored tree differs on any change of the renderer's accessibility or of its bridge. A renderer
 move lists each difference and judges it before the file moves
@@ -252,10 +255,35 @@ def chosen():
         a.stop()
 
 
+def table():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "chosenResult.mjs"), size="700x400")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid)
+        time.sleep(1.0)
+        nodes = c.walk()
+        path = next(n["path"] for n in nodes if n["name"] == "Short table")
+        click(a, "table-alpha")
+        a.inspect.idle(5)
+        with c.events() as e:
+            key("Down")
+            a.inspect.idle(5)
+        told = [l for l in e.lines if l.split(":")[0].strip() == path and "SelectionChanged" in l]
+        reply = c.call(path, "org.a11y.atspi.Selection.GetSelectedChild", "0")
+        selected = [n["name"] for n in nodes if f"'{n['path']}'" in reply]
+        rows = c.prop(path, "Table", "NRows")
+        check("assistive.table", rows == "(<4>,)" and len(told) == 1 and [n.split()[0] for n in selected] == ["Bravo"],
+              {"rows": rows, "told": told, "selected": selected})
+    finally:
+        a.stop()
+
+
 def main():
     assistive(True)
     try:
-        for part in (controls, tables, rows, chosen):
+        for part in (controls, tables, rows, chosen, table):
             try:
                 part()
             except Exception as e:  # noqa: BLE001
