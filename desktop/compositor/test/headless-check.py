@@ -3110,11 +3110,17 @@ def windows_return(renderer, target, work):
         for k in range(64):
             q(f"s open w {OPEN}w{k}")
             q("s close w")
-        full = [k["name"] for k in places()["places"] if k["app"] == TERM]
+        its = lambda: {k["name"] for k in places()["places"] if k["app"] == TERM}
+        full = its()
         q("s get two - 1")
         q("s open w " + OPEN.replace("in=one", "in=two") + "w")
         q("s drop two")
-        says(len(full) == 64 and full == [k["name"] for k in places()["places"] if k["app"] == TERM], "a session that is removed with a window open takes no other's place")
+        says(len(full) == 64 and full == its(), "a session that is removed with a window open takes no other's place")
+        q("s close w")
+        for name in ("w0", "new"):
+            q(f"s open w {OPEN}{name}")
+            q("s close w")
+        says(full - its() == {"w1"}, f"one that is opened and closed where it was is the one used last: {full - its()} made room")
         q.close()
         wait_for(lambda: at("w") is None, 5)
         says(not places()["on_disk"] and places()["windows"] == 1 and sorted(os.listdir(kept)) == ["windows.json"], "with no folder nothing is written")

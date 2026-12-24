@@ -268,8 +268,10 @@ impl Comp {
         // (Both are asked, always.)
         let is_changed = self.space.take_changed() | std::mem::take(&mut self.sessions.is_changed);
         let s = &mut self.sessions;
-        let is_anything = s.is_behind() || s.live.values().any(|l| !l.windows.is_empty());
-        if !is_changed || !is_anything || s.is_due || s.record.is_none() {
+        if !is_changed || s.is_due || s.record.is_none() {
+            return;
+        }
+        if !s.is_behind() && s.live.values().all(|l| l.windows.is_empty()) {
             return;
         }
         let timer = self.handle.insert_source(Timer::from_duration(s.every), |_, _, state| {
