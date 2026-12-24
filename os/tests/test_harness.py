@@ -7,13 +7,21 @@ here starts a machine.
 Written after the second crash-consistency review (finding 9), which
 reproduced each case below against the harness by mocking the client."""
 
+import contextlib
+import importlib.machinery
 import importlib.util
 import json
 import os
+import pty
 import re
+import signal
+import subprocess
 import sys
+import tempfile
+import threading
 import time
 import unittest
+import unittest.mock
 
 sys.dont_write_bytecode = True
 
@@ -31,6 +39,7 @@ guest = load("accounts_guest", "accounts-guest.py")
 host = load("accounts_host", "accounts.py")
 sys.path.insert(0, HERE)  # integrity.py imports integrity_groups from its own folder
 integ = load("integrity_host", "integrity.py")
+vmtest = load("vmtest_host", "../tools/vmtest.py")
 
 
 class Replies(unittest.TestCase):
@@ -64,6 +73,181 @@ class Replies(unittest.TestCase):
         r = guest.parse_reply('{"ok": true, "seconds": 1.2}', 0)
         self.assertTrue(r.get("parsed"))
         self.assertFalse(guest.wrong_password(r))
+
+
+class ShellVM(vmtest.VM):
+    """vmtest.VM's console, with an interactive bash on a terminal here in
+    place of a machine's."""
+
+    def __init__(self):
+        super().__init__(None, None, vars_file=None, code=None)
+        env = {"PATH": os.environ["PATH"], "TERM": "dumb", "PS1": "$ ", "LC_ALL": "C"}
+        pid, self.fd = pty.fork()
+        if pid == 0:
+            os.execvpe("bash", ["bash", "--norc", "--noprofile", "--noediting", "-i"], env)
+        self.pid = pid
+        threading.Thread(target=self.reader, daemon=True).start()
+        self.send("stty -echo; echo READY$((40+2))\n")
+        self.wait("READY42", 20)
+
+    def reader(self):
+        with contextlib.suppress(OSError):
+            while data := os.read(self.fd, 4096):
+                with self.lock:
+                    self.buf += data
+
+    def send(self, s):
+        os.write(self.fd, s.encode())
+
+    def alive(self):
+        return True
+
+    def stop(self):
+        with contextlib.suppress(OSError):
+            os.kill(self.pid, signal.SIGKILL)
+        os.waitpid(self.pid, 0)
+        os.close(self.fd)
+
+
+class Answers(unittest.TestCase):
+    """How a command's answer is cut out of the console (VM.run, answer)."""
+
+    def test_a_prompt_before_the_first_line(self):
+        # Base runs 51338353759 and 51381488367: the prompt of the command
+        # before came late, G3 read "$ sid=c3" and "$ program=...", and said
+        # that the session and the program were wrong.
+        for late in ("$ ", "\r\n$ ", "$ > > "):
+            text = late + "\r\n__END20__BEGIN\r\nsid=c3\r\nName=s1\r\n\r\n__END20__ 0\r\n$ "
+            self.assertEqual(vmtest.answer(text, "__END20__"), "sid=c3\nName=s1")
+
+    def test_an_answer_with_no_newline_at_its_end(self):
+        # Base run 51379116087: G3 read "active running $".
+        self.assertEqual(vmtest.answer("__END2__BEGIN\r\nactive running \r\n__END2__ 0\r\n$ ", "__END2__"), "active running ")
+
+    def test_no_output(self):
+        self.assertEqual(vmtest.answer("$ \r\n__END20__BEGIN\r\n\r\n__END20__ 0\r\n", "__END20__"), "")
+
+    def test_a_dollar_inside_the_output_stays(self):
+        self.assertEqual(vmtest.answer("$ __END20__BEGIN\r\n$ a\r\n$ \r\n\r\n__END20__ 0\r\n", "__END20__"), "$ a\n$ ")
+
+    def test_no_marks_is_not_read(self):
+        with self.assertRaises(vmtest.NotRead):
+            vmtest.answer("sid=c3\r\n__END20__ 0\r\n", "__END20__")
+
+    def test_a_shell_on_a_terminal(self):
+        v = ShellVM()
+        self.addCleanup(v.stop)
+        self.assertEqual(v.run("echo a=1; echo b=2", 20), (0, "a=1\nb=2"))
+        self.assertEqual(v.run("printf 'active running '", 20), (0, "active running "))
+        self.assertEqual(v.run("X=5; false", 20), (1, ""))
+        self.assertEqual(v.run("echo $X\ncat <<'EOF'\n$ x\nEOF\n(exit 127)", 20), (127, "5\n$ x"))
+        self.assertEqual(v.run("( sleep 0.1 & )", 20), (0, ""))
+        with self.assertRaises(vmtest.Timeout):
+            v.run("sleep 2", 0.3)
+
+
+class FactsRead(unittest.TestCase):
+    """A fact that is not in the answer is not read, never wrong."""
+
+    def test_a_missing_fact(self):
+        f = vmtest.Facts("notify=main\npid=\n", maybe=("Active",))
+        self.assertEqual((f.get("notify"), f.get("pid"), f.get("Active")), ("main", "", None))
+        for ask in (lambda: f.get("program"), lambda: f.get("program", ""), lambda: f["program"]):
+            with self.assertRaisesRegex(vmtest.NotRead, "(?s)program.*notify=main"):
+                ask()
+
+    def test_a_test_is_inconclusive_unless_a_check_failed(self):
+        self.assertEqual(integ.verdict({"a": True}, True), "inconclusive")
+        self.assertEqual(integ.verdict({}, True), "inconclusive")
+        self.assertIs(integ.verdict({"a": True, "b": False}, True), False)
+        self.assertIs(integ.verdict({"a": True}, False), True)
+        self.assertIs(integ.verdict({}, False), False)
+
+
+class FirstFrameLines(unittest.TestCase):
+    """first-frame-guest.py's reading of the unit's journal (T704)."""
+    WHOLE = ('{"event":"trace-launch","what":"first-commit","ms":390.1,"hold":"held"}\n'
+             '{"event":"trace-launch","what":"first-commit","ms":390.3,"hold":"released"}\n'
+             '{"event":"trace-launch","what":"first-frame","ms":495.5,"hold":"released"}\n')
+
+    def setUp(self):
+        self.times = load("first_frame_guest", "first-frame-guest.py").times
+
+    def test_the_first_of_each(self):
+        log = '{"event":"trace-launch","what":"claimed","ms":2.436}\n' + self.WHOLE
+        self.assertEqual(self.times(log), {"claimed": 2.436, "first-commit": 390.1, "first-frame": 495.5})
+
+    def test_a_line_cut_by_another(self):
+        cut = '{"event":"trace-launch","what":"{"event":"trace-launch","what":"claimed","ms":10.6}first-commit","ms":389.9,"hold":"held"}\n'
+        # The line that cut in is whole; the one it cut is not.
+        self.assertEqual(self.times(cut + self.WHOLE), {"claimed": 10.6, "first-commit": 390.1, "first-frame": 495.5})
+        self.assertEqual(self.times(cut), {"claimed": 10.6})
+
+
+class MacVmSlots(unittest.TestCase):
+    """mac-vm's holder of a shared slot (T704), with a lock that only runs its command."""
+
+    def setUp(self):
+        loader = importlib.machinery.SourceFileLoader("mac_vm_host", os.path.join(HERE, "../tools/mac-vm"))
+        self.m = importlib.util.module_from_spec(importlib.util.spec_from_loader("mac_vm_host", loader))
+        loader.exec_module(self.m)
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        os.makedirs(os.path.join(root.name, "build", "locks"))
+        open(os.path.join(root.name, "build", "locks", "heavy"), "w").close()
+        self.holders, popen = [], subprocess.Popen
+
+        def local(cmd, **kw):
+            # The holder's own command, without the OrbStack machine and the lock.
+            self.holders.append(popen(cmd[cmd.index("sh"):], **kw))
+            return self.holders[-1]
+        for target, name, value in ((self.m, "ROOT", root.name), (self.m, "log", lambda msg: None),
+                                    (self.m.subprocess, "Popen", local)):
+            p = unittest.mock.patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(self.end_holders)
+
+    def end_holders(self):
+        for h in self.holders:
+            h.kill()
+            h.wait()
+            h.stdin.close()
+            h.stdout.close()
+
+    def test_a_second_run_right_after_the_first_lets_its_slot_go(self):
+        first = self.m.hold_slot()
+        self.assertIsNone(first.poll())
+        self.m.release_slot(first)
+        second = self.m.hold_slot()
+        self.assertEqual(first.wait(timeout=10), 0)
+        self.assertIsNone(second.poll())
+        self.m.release_slot(second)
+        self.assertEqual(second.wait(timeout=10), 0)
+
+
+class ZonesAtTop(unittest.TestCase):
+    """Which pieces of the shell reserve space along the top (G7, T809)."""
+
+    LINE = "INFO rouge_compositor::shell: session: shell process `{}`: a layer surface committed (first true, buffer false, exclusive zone Some({})); usable area {}"
+
+    def zones(self, *lines):
+        return integ.zones_at_top("\n".join(self.LINE.format(*l) for l in lines))
+
+    def test_one_bar_and_the_strip_in_either_order(self):
+        # As in run 51338353759, where the bar came first, and the Mac's VM, where the strip did.
+        self.assertEqual(self.zones(("background", "DontCare", "0,0 1280x800"), ("shell", "Exclusive(28)", "0,28 1280x772"),
+                                    ("dev-strip", "Exclusive(33)", "0,28 1280x739")), {"shell": True, "dev-strip": False})
+        self.assertEqual(self.zones(("dev-strip", "Exclusive(33)", "0,0 1280x767"),
+                                    ("shell", "Exclusive(28)", "0,28 1280x739")), {"dev-strip": False, "shell": True})
+
+    def test_two_bars_are_seen(self):
+        self.assertEqual(self.zones(("shell", "Exclusive(28)", "0,28 1280x772"), ("menu-bar", "Exclusive(28)", "0,56 1280x744")),
+                         {"shell": True, "menu-bar": True})
+
+    def test_a_piece_started_again_after_the_area_was_whole(self):
+        self.assertEqual(self.zones(("shell", "Exclusive(28)", "0,28 1280x772"), ("dev-strip", "Exclusive(33)", "0,0 1280x767"),
+                                    ("shell", "Exclusive(28)", "0,28 1280x739")), {"shell": True, "dev-strip": False})
 
 
 class NoTpmWaits(unittest.TestCase):

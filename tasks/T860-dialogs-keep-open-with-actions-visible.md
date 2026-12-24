@@ -1,11 +1,11 @@
 ---
 id: T860
 title: Dialogs — Keep Open With actions visible with many choices
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:34Z
+updated: 2026-12-23T18:08Z
 parent: T644
 ---
 
@@ -17,8 +17,8 @@ Please identify or provide a supported way to constrain the choices to the remai
 
 ## Done when
 
-- [ ] Explain or supply the shared control behavior, including small windows, long translations and keyboard movement.
-- [ ] Verify six and nine choices with Cancel and Open Once visible and focus reachable.
+- [x] Explain or supply the shared control behavior, including small windows, long translations and keyboard movement.
+- [x] Verify six and nine choices with Cancel and Open Once visible and focus reachable.
 
 ## Log
 
@@ -75,3 +75,20 @@ Please identify or provide a supported way to constrain the choices to the remai
   - On main's components, the low window fails in all three, and so do the key walks through nine choices and the German ones. Six choices there miss the window by 2.5 points at each end, so the walk through them passes.
   - main is merged in (8113aa737), with a newer renderer. The one hosted run for this and T870 is started on it, both architectures and macOS. Waiting for it.
   - Found beside it: Tab enters a radio group at the first option, not the chosen one. It is T915.
+- 2026-12-23T16:54Z The hosted run 51383190700 (8113aa737) found one fault of mine, in a preview and not in the dialog: the canvas page "Dialog: a low window" was smaller than the window it shows with the space around it.
+  - Its page is larger now (6e345e82e, with tonight's main merged in). Not pushed yet: the run's behaviour jobs are still going, and are let end.
+  - macOS, the conformance tests and the debug check of that run passed. Because of the fault, the run skips x86_64.
+  - Next: push, prove the page in a hosted job, and give the coordinator the head for the joint tree.
+- 2026-12-23T17:02Z The run 51383190700 (8113aa737) has ended: all four behaviour jobs, conformance, macOS and the debug check pass. Its one fault is the canvas page's size, repaired in 6e345e82e, which is pushed with tonight's main merged in.
+  - The repaired page is being checked in the hosted job gh-51388142952.
+  - x86_64 has not run on this branch: the coordinator's joint run is its first.
+- 2026-12-23T17:17Z In the coordinator's tree A (6e345e82e). The repaired page passes, and so do the parts main, menus, desktop, tables, prototypes, dialogs, focus-at-start and assistive on the merged tree with T915 on top (hosted job gh-51388142952, arm64: 566 pass, none fails).
+  - Two results are unjudged there, since they need our compositor.
+  - x86_64 is still to come, in the coordinator's joint run.
+- 2026-12-23T17:17Z checked: Explain or supply the shared control behavior, including small windows, long translations and keyboard movement.
+- 2026-12-23T17:17Z checked: Verify six and nine choices with Cancel and Open Once visible and focus reachable.
+- 2026-12-23T18:08Z done
+
+## Result
+
+On main in 91f0ea560. A dialog fits a low window: its list scrolls and its buttons stay in sight.

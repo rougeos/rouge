@@ -1,11 +1,11 @@
 ---
 id: T310
 title: Lock screen: a design round with the owner, in the focused canvas
-status: in-progress
+status: done
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T18:31Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -555,3 +555,27 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-23T16:21Z The coordinator accepted the work as described. 22176886a is in the next joint landing (branch kit/joint-j3), whose run covers the merge with main that the lock screen's own run did not. The two changes the owner has not seen go into the coordinator's report to them. Nothing more is pushed to this branch meanwhile.
 - 2026-12-23T16:53Z Landed: all of the lock screen's work is on main as 938708601. In the four files that others changed as well, every line of it is there.
   - The branch needs nothing more and is left as it is.
+- 2026-12-23T16:56Z Asked by the coordinator: is the field empty after every way of locking, since one picture showed dots? It is.
+  - That picture was older than the mend, and its dots came from the film, which typed the password again by itself.
+  - Driven again off screen on the files main has: locking at rest and during the sign-in move, over the gold and over a wallpaper. The field holds no text at any moment after the lock.
+  - The automatic check covers the lock at rest; after a lock during the move it checks the keyboard only. Offered to the coordinator as one more line.
+- 2026-12-23T17:05Z The coordinator asked for the empty field to be checked after a lock during the sign-in as well. It is on a branch from main, kit/t310-lock-empty, 4c37de92e: the test file only.
+  - The same commit makes that lock come early enough. On a slow runner the old wait ended after the sign-in's move, so the lock was one at rest and the check passed without testing it.
+  - A hosted job runs it three times as it is and three times against its fault, a lock that keeps the old lock screen: gh-51389676972.
+- 2026-12-23T17:12Z The first form of the new check was no good: with its fault put in it passed three times out of three on a hosted runner (gh-51389676972).
+  - The fault is real, and off screen on the Mac it leaves the dots. On the runner the desktop's first frame outlasts the sign-in's 1 s, so the lock always came after the move, however early the button was pressed. The keyboard check for that lock, which is on main, had the same hole there.
+  - Now the test holds the sign-in half way until the desktop is drawn, lets it go, and locks. It also checks that the lock came within the move, so it cannot pass without having tested it.
+  - 75bc4b92a, tests only. A hosted job runs it three times as it is and three times against each of two faults: gh-51391286417.
+- 2026-12-23T18:19Z Written late: this entry and its result were refused by the tool at 17:25Z and 17:34Z, and that went unnoticed until now.
+  - The second form (75bc4b92a) does not hold on a hosted runner and is not to be taken (gh-51391286417). As it is, 2 of 3 runs failed on its own timing check: the lock came 3.4 to 5.8 s after the sign-in was let go, which ends after 1.15 s. The third did not sign in within 8 s, for a reason not found. Both faults were seen 0 of 6 times.
+  - The third form holds: f2ec0bf2c on kit/t310-lock-empty, tests only. The test app holds the entry's own end of the sign-in, once, and the check reads that it did before it locks (gh-51393818188, arm64, no GPU).
+  - As it is: 6 of 6 runs passed, 22 checks each, 36 to 37 s a run.
+  - A lock screen kept from one lock to the next: seen in 3 of 3 runs, over the gold only. With that fault the next sign-in fails, so the wallpaper is not reached.
+  - Locking during the move that jumps to the locked screen: seen in 3 of 3 runs, over both backgrounds. The keyboard check on main did not see it on such a machine before.
+  - The job reads red only because its script asked for each fault over both backgrounds. Not run: x86_64, and the part's other two checks, which this does not touch.
+  - The coordinator took f2ec0bf2c for tree B at 17:34Z.
+- 2026-12-23T18:31Z done
+
+## Result
+
+On main (93870860 and be25a8e58): the lock screen in the form the owner approved; the field is empty after a lock during the sign-in, on a slow machine too. Read in run 51398035679 on arm64 and macOS.

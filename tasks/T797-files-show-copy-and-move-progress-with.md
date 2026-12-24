@@ -5,10 +5,10 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:06Z
+updated: 2026-12-24T01:43Z
 waiting: the owner
 parent: T117
-preview: canvas kit/t797-files-transfers-design: Apps/Files/Copy and move
+preview: canvas kit/t1153-files-progress: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact
 ---
 
 ## Goal
@@ -30,6 +30,10 @@ Compare a compact summary, a window with all transfers and a separate window for
   - Six sample transfers now show two conflicts. Next switches between them. Details shows both names and sizes. Skip and Keep Both stay visible while the other rows scroll.
   - Quit Files offers to finish or stop safely. This is a simulation. The locked window still draws active-looking buttons while Kit works on T858. No files change.
   - Is it clear how to get back to all transfers and deal with each conflict?
+- 2026-12-24T01:43Z agent, iteration 3: Pop Out the archive. Its speed stays in its own window, the group shows the remaining rate, and the strip in Files shows both speeds added together.
+  - Try Collapse and then Close Browser. The last transfer window keeps Close and Minimize disabled while it has unfinished work. Rejoin brings a separate copy back.
+  - Keep Both shows the original filename and the new destination. All seven transfers are simulated. No files change.
+  - Should a new transfer start in the shared window or in the compact strip?
 
 ## Done when
 
@@ -73,3 +77,14 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-23T14:43Z Reviewed e4f621713 and the compact and long-name drawings in both appearances. At 680 × 360, Trip itinerary 2.pdf and both conflict actions are visible. Details shows the full alternative for a long name. Posted iteration 2 in the existing preview.
 - 2026-12-23T15:03Z One shared queue and the speed calculation landed in 201994363. The window design still awaits feedback. The producer and continuity when closing the last browser have separate checks.
 - 2026-12-23T16:06Z Kit T847 is testing a progress counter that follows bytes reaching the destination disk. Finalizing can still take time on some volumes. Keep that wait separate from active copy speeds and never show an ETA based on a finished byte count.
+- 2026-12-23T19:03Z Kit T847 reached main with progress tied to writes reaching disk. T962 replayed the T914 timings in Files. On the revised slow-disk traces a rate appeared after 1.1 to 1.2 seconds. A simulated pause showed zero. A same-disk rename shows no speed.
+  - The adaptive write interval is still in Kit review. These are queue measurements. The live dialogs and physical removable drive remain unverified.
+- 2026-12-23T19:45Z T997 confirmed the design still uses the T804 progress bar candidate. Keep the exact source and destination details in conflict rows when shortening ordinary filenames.
+- 2026-12-23T20:18Z T1018 found two calculations in the design branch that must stay out of production. Keep the T962 meter on main. Use the queue total across all jobs and combinedRate for just the rows shown together, excluding separate windows. A zero-byte copy must neither hide another job’s speed nor show Measuring on its own. The canvas still uses sample jobs.
+- 2026-12-23T20:30Z The T1024 trial exercised the real copy and move operations. When the proposed alternative was already taken, the queue returned a fresh conflict. Keep the source name separate from targetName when showing the attempted and completed destination. The sample changes the original name.
+- 2026-12-23T20:33Z In T1024 the exact byte name and the escaped text both named legal, different files. The same question could also offer two names before a queue retry. T1027 will share one current proposal across windows and ignore answers withdrawn before a retry.
+- 2026-12-23T23:06Z T1096 verified the shared meter in four runs. Use the all-job reading for the total. For a group, exclude the jobs in separate windows. Each separate window reads only its own job.
+  - Closing the browser preserved the displayed group rates in the headless trial. Slow writes were paced. Real window handoff and a slow device remain open.
+- 2026-12-24T01:43Z preview: canvas kit/t1153-files-progress: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact
+- 2026-12-24T01:43Z Reviewed and registered iteration 3 at 6c1aa5d18. The separate archive reads 41 MB/s, the group reads 123.5 MB/s and the full strip reads 164.5 MB/s. The empty file has no rate. Corrected a clipped unit in the group.
+  - The comparison shows the last window after closing the browser, plus a compact sample. At 680 × 360 the popped-out window can cover the group title. Its own speed, Rejoin and the bottom strip remain visible. Offscreen drawings used controlled states. Native window behavior and physical input are still open.

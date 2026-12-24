@@ -25,6 +25,15 @@
 //! dropped. A program that sets the time back, or that writes twice within one tick of the file
 //! system's clock, is not noticed.
 //!
+//! What is counted has reached the disk: the system is told to write each step out, and the step before
+//! it is waited for (`sync_file_range`). Else a stick would have a whole film counted in seconds and
+//! then be waited for, for minutes. It costs nothing on a slow disk, and from 16% less time to 5% more
+//! on a fast one (T847). Where there is no such call (macOS) the count is of what was written; so it
+//! is, a step behind, on a container's layered file system, which takes the call and does nothing.
+//!
+//! The count stands still while a step is on its way, so a step is what the disk writes in a moment
+//! (T914): small on a stick, large on a fast disk, where small ones cost time.
+//!
 //! It blocks until the end, which can be hours: it runs on a thread of its own.
 
 use std::ffi::{CStr, CString, OsStr};
@@ -35,11 +44,30 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use super::{OpenError, RenameError, Which, entry_name, identify_open, open_regular_file, rename_without_replacing, stat_at};
 
-/// What is read and written at a time; a cancel waits for one at most.
+/// What is read, written, waited for and counted at a time, with a look for a cancel each time. Only
+/// where the disk is slow to take a step does a cancel wait longer, for that step.
 const CHUNK: usize = 1 << 20;
+
+/// The most that the system is told to write out at a time. Half of it costs 6% more time where btrfs
+/// compresses, a quarter 10% (T847).
+const LARGEST_STEP: u64 = 16 * CHUNK as u64;
+
+/// How long the disk should have to write for one step. Two are on their way at a time: on disks of 5 and
+/// 20 MB a second the count stood still for 0.4 s at most, and with the largest step for up to 5 (T914).
+const STEP_TIME: Duration = Duration::from_millis(200);
+
+/// The size of the next step, from what the disk wrote, and how long it took: in the last step, and in
+/// the whole copy until now. The slower of the two speeds counts. The last step's alone can be far too
+/// high: some disks end newer writes before older ones, and the count then catches up in one go.
+fn next_step(last: (u64, Duration), whole: (u64, Duration)) -> u64 {
+    let speed = |(bytes, took): (u64, Duration)| bytes as f64 / took.as_secs_f64();
+    let step = speed(last).min(speed(whole)) * STEP_TIME.as_secs_f64();
+    (step as u64).clamp(CHUNK as u64, LARGEST_STEP)
+}
 
 /// Which of the two files a system error is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,7 +151,7 @@ pub enum CopyPhase {
     /// Nothing is written yet; a copy that shares its data goes from here to its end.
     Preparing,
     Copying,
-    /// All is written; the disk is waited for, and then the name is given.
+    /// All is written; what the disk still has to do is waited for, and then the name is given.
     Finalizing,
 }
 
@@ -147,7 +175,7 @@ impl CopyControl {
         self.is_canceled.store(true, Ordering::Relaxed);
     }
 
-    /// The phase, the bytes written, and the size of the source when it was opened.
+    /// The phase, the bytes that reached the disk, and the size of the source when it was opened.
     pub fn progress(&self) -> (CopyPhase, u64, u64) {
         // The phase first: the counts read after it are at least those it was set with.
         let phase = match self.phase.load(Ordering::Acquire) {
@@ -234,13 +262,34 @@ fn copy(
     if may_share && sys::share_as(&source, to_directory, &name)? {
         return Ok(Copied { bytes: 0, is_shared: true });
     }
-    let mut unfinished = Unfinished::new(to_directory, way.is_never_unnamed)?;
+    let unfinished = Unfinished::new(to_directory, way.is_never_unnamed)?;
     let is_shared = may_share && sys::share(&source, &unfinished.file);
     let mut bytes = 0;
     if !is_shared {
         control.enter(CopyPhase::Copying);
         at(CopyPhase::Copying);
         let mut chunk = vec![0; CHUNK];
+        let file = &unfinished.file;
+        let can_wait = sys::can_wait(file);
+        // Up to where the system was told to write, and up to where that is done and counted.
+        let (mut begun, mut done) = (0, 0);
+        let mut count = |end: u64| {
+            while done < end {
+                control.go_on()?;
+                let n = (end - done).min(CHUNK as u64);
+                if can_wait {
+                    // Any error is the copy's: the system tells of a failed write once, so the flush
+                    // at the end would not know of it.
+                    sys::wait_for(file, done, n).map_err(refused)?;
+                }
+                done += n;
+                control.completed.store(done, Ordering::Relaxed);
+            }
+            Ok::<(), CopyError>(())
+        };
+        // The last step that was counted ended here, and then.
+        let start = Instant::now();
+        let (mut counted, mut since, mut step) = (0, start, CHUNK as u64);
         loop {
             control.go_on()?;
             let n = match source.read(&mut chunk) {
@@ -253,11 +302,26 @@ fn copy(
             if bytes + n as u64 > before.len() {
                 return Err(CopyError::SourceChanged);
             }
-            unfinished.file.write_all(&chunk[..n]).map_err(refused)?;
+            (&*file).write_all(&chunk[..n]).map_err(refused)?;
             bytes += n as u64;
-            control.completed.store(bytes, Ordering::Relaxed);
+            if !can_wait {
+                count(bytes)?;
+            } else if bytes - begun >= step {
+                sys::write_out(file, begun, bytes - begun).map_err(refused)?;
+                if begun > 0 {
+                    count(begun)?;
+                    let now = Instant::now();
+                    step = next_step((begun - counted, now - since), (begun, now - start));
+                    (counted, since) = (begun, now);
+                }
+                begun = bytes;
+            }
             at(CopyPhase::Copying);
         }
+        if can_wait && bytes > begun {
+            sys::write_out(file, begun, bytes - begun).map_err(refused)?;
+        }
+        count(bytes)?;
         control.enter(CopyPhase::Finalizing);
     }
     at(CopyPhase::Finalizing);
@@ -422,6 +486,29 @@ mod sys {
         }
     }
 
+    /// Whether the system can be told to write a part of the new, still empty `file` out, and be waited
+    /// for. Asked with nothing to do, so that a later error is a write's and never this.
+    pub fn can_wait(file: &File) -> bool {
+        range(file, 0, 0, 0).is_ok()
+    }
+
+    /// Has the system begin to write `n` bytes at `from` to the disk.
+    pub fn write_out(file: &File, from: u64, n: u64) -> io::Result<()> {
+        range(file, from, n, libc::SYNC_FILE_RANGE_WRITE)
+    }
+
+    /// Waits until `n` bytes at `from` are on the disk. It writes too: btrfs compresses in the
+    /// background, and has a part in hand for a moment that is neither to be written nor being written.
+    pub fn wait_for(file: &File, from: u64, n: u64) -> io::Result<()> {
+        range(file, from, n, libc::SYNC_FILE_RANGE_WAIT_BEFORE | libc::SYNC_FILE_RANGE_WRITE | libc::SYNC_FILE_RANGE_WAIT_AFTER)
+    }
+
+    fn range(file: &File, from: u64, n: u64, flags: libc::c_uint) -> io::Result<()> {
+        // SAFETY: the call takes numbers only, and the descriptor is open and borrowed.
+        let r = unsafe { libc::sync_file_range(file.as_raw_fd(), from as libc::off64_t, n as libc::off64_t, flags) };
+        if r == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    }
+
     /// Gives the unnamed `file` its name, only if the name is free. Through `/proc`, as `open(2)`
     /// has it: the call that takes the descriptor alone needs a privilege.
     pub fn name(file: &File, directory: BorrowedFd<'_>, name: &CStr) -> io::Result<()> {
@@ -461,6 +548,19 @@ mod sys {
         Ok(None)
     }
 
+    /// There is no such call here: the count is of what was written.
+    pub fn can_wait(_file: &File) -> bool {
+        false
+    }
+
+    pub fn write_out(_file: &File, _from: u64, _n: u64) -> io::Result<()> {
+        Ok(())
+    }
+
+    pub fn wait_for(_file: &File, _from: u64, _n: u64) -> io::Result<()> {
+        Ok(())
+    }
+
     /// Never asked: there is no file without a name here.
     pub fn name(_file: &File, _directory: BorrowedFd<'_>, _name: &CStr) -> io::Result<()> {
         Err(io::Error::from_raw_os_error(libc::ENOTSUP))
@@ -485,6 +585,19 @@ mod sys {
 
     pub fn unnamed(_directory: BorrowedFd<'_>) -> io::Result<Option<File>> {
         Ok(None)
+    }
+
+    /// There is no such call here: the count is of what was written.
+    pub fn can_wait(_file: &File) -> bool {
+        false
+    }
+
+    pub fn write_out(_file: &File, _from: u64, _n: u64) -> io::Result<()> {
+        Ok(())
+    }
+
+    pub fn wait_for(_file: &File, _from: u64, _n: u64) -> io::Result<()> {
+        Ok(())
     }
 
     /// Never asked: there is no file without a name here.
@@ -573,7 +686,8 @@ mod tests {
     fn nothing_has_the_name_and_the_count_grows_until_the_end() {
         for way in WRITING {
             let (work, archive) = folders("count");
-            let content = content();
+            // Forty chunks that differ: some steps, whatever their size.
+            let content = content().repeat(16);
             fs::write(work.path(b"a"), &content).unwrap();
             let control = CopyControl::new();
             assert_eq!(control.progress(), (CopyPhase::Preparing, 0, 0));
@@ -584,15 +698,43 @@ mod tests {
                 seen.push(control.progress());
             })
             .unwrap();
-            let (chunk, all) = (CHUNK as u64, content.len() as u64);
-            assert_eq!(seen, [
-                (CopyPhase::Copying, 0, all),
-                (CopyPhase::Copying, chunk, all),
-                (CopyPhase::Copying, 2 * chunk, all),
-                (CopyPhase::Copying, all, all),
-                (CopyPhase::Finalizing, all, all),
-            ]);
+            let all = content.len() as u64;
+            assert_eq!(seen[0], (CopyPhase::Copying, 0, all));
+            assert_eq!(seen[seen.len() - 1], (CopyPhase::Finalizing, all, all));
+            // Each look but the first and the last comes after one more chunk was written.
+            assert_eq!(seen.len(), 2 + all.div_ceil(CHUNK as u64) as usize);
+            let mut before = 0;
+            for (i, (phase, count, total)) in seen[1..seen.len() - 1].iter().enumerate() {
+                let written = ((i as u64 + 1) * CHUNK as u64).min(all);
+                assert_eq!((*phase, *total), (CopyPhase::Copying, all));
+                if cfg!(target_os = "linux") {
+                    // The step that is being written out is not in it, nor what is not yet a step.
+                    let behind = written.checked_sub(*count).expect("no more than was written");
+                    assert!((1..=2 * LARGEST_STEP).contains(&behind), "{count} counted of {written}");
+                } else {
+                    assert_eq!(*count, written);
+                }
+                assert!(*count >= before && *count % CHUNK as u64 == 0, "{count} after {before}");
+                before = *count;
+            }
+            assert!(before > 0, "it grew before the end");
         }
+    }
+
+    #[test]
+    fn a_step_is_what_the_disk_writes_in_a_moment() {
+        const MIB: u64 = CHUNK as u64;
+        let at = |mib_a_second: u64, bytes: u64| (bytes, Duration::from_secs_f64(bytes as f64 / (mib_a_second * MIB) as f64));
+        // A stick, a slow disk, one as fast as the largest step needs, and a fast one.
+        for (speed, step) in [(1, MIB), (5, MIB), (20, 4 * MIB), (80, LARGEST_STEP), (2000, LARGEST_STEP)] {
+            let is = next_step(at(speed, 4 * MIB), at(speed, 64 * MIB));
+            assert!(is.abs_diff(step) <= 1, "{speed} MiB a second: {is}");
+        }
+        // The slower of the two: a count that caught up in one go, and a stick whose fast part is full.
+        assert!(next_step(at(400, 8 * MIB), at(20, 64 * MIB)).abs_diff(4 * MIB) <= 1);
+        assert!(next_step(at(5, 8 * MIB), at(200, 64 * MIB)).abs_diff(MIB) <= 1);
+        // A clock that did not move.
+        assert_eq!(next_step((MIB, Duration::ZERO), (MIB, Duration::ZERO)), LARGEST_STEP);
     }
 
     #[test]
@@ -914,6 +1056,42 @@ mod tests {
             assert!(archive.names().is_empty());
             // Its room is given back.
             fs::write(archive.path(b"after"), vec![1; CHUNK]).unwrap();
+        }
+    }
+
+    /// A folder on a disk that nothing else writes to (tests/ci/fs-volumes.sh), so that the kernel's
+    /// own count of what the disk has written judges the copy's.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn no_more_is_counted_than_the_disk_has_written() {
+        let Some(disk) = std::env::var_os("KIT_FS_DISK") else {
+            println!("skipped: no disk of its own (KIT_FS_DISK)");
+            return;
+        };
+        let device = fs::metadata(&disk).unwrap().dev();
+        let statistics = format!("/sys/dev/block/{}:{}/stat", libc::major(device), libc::minor(device));
+        // The seventh number: sectors of 512 bytes whose writing has ended.
+        let written = || fs::read_to_string(&statistics).unwrap().split_whitespace().nth(6).unwrap().parse::<u64>().unwrap() * 512;
+        let work = Scratch::new("disk-work");
+        let content = content().repeat(16);
+        fs::write(work.path(b"a"), &content).unwrap();
+        for way in WRITING {
+            let archive = Scratch::within(Path::new(&disk), "disk");
+            // What is still to be written from before is not this copy's.
+            // SAFETY: it takes nothing.
+            unsafe { libc::sync() };
+            let (before, control) = (written(), CopyControl::new());
+            let mut counts = Vec::new();
+            go_with(&work, b"a", &archive, b"b", way, &control, |phase| {
+                let count = control.progress().1;
+                let on_disk = written() - before;
+                assert!(count <= on_disk, "{phase:?}: {count} bytes counted, {on_disk} written by the disk");
+                counts.push(count);
+            })
+            .unwrap();
+            counts.dedup();
+            println!("on a disk of its own, {way:?}: counted {counts:?}");
+            assert!(counts.len() > 2 && counts[0] == 0 && counts.is_sorted() && counts[counts.len() - 1] == content.len() as u64);
         }
     }
 

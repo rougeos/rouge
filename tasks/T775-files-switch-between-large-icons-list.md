@@ -5,10 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:24Z
+updated: 2026-12-24T01:19Z
 waiting: the owner
 parent: T117
-preview: canvas kit/t775-files-views: Folder Views
+preview: canvas kit/t775-files-art: Folder Views
 ---
 
 ## Goal
@@ -24,6 +24,20 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-23T12:11Z agent, iteration 1: Use the three buttons beside Search to switch between Large Icons, List and Columns. Try it with Coast at dusk selected, then search for jpg and switch again. Narrow the window to see the icons reflow in sorted order.
   - In Columns, click Projects › Atlas › Maps. The selection uses the accent color only in the focused pane. Do the icon size and spacing feel right, and can you follow the path through the columns?
   - All files are generated. The grid shortens long names at the end. Dragging a rectangle to select and moving between columns with Left and Right are still to come. Live keyboard, pointer and resizing checks are pending.
+- 2026-12-24T00:06Z owner: In column mode, I'm not sure we need a header. The selected folder name already should be reflected in the window title. Also, I think we'll need more detailed icons for folders and files. Can you get astra to draw a set a various sizes, vaguely consistent with the lucide style.
+  - Also, get an agent to start a competitive analysis of other OSes file explorers (+ popular 3rd parties), to understand what key features we might want to implement.
+- 2026-12-24T00:07Z agent, state: I’ll try Columns without the repeated heading and keep the selected folder in the window title. I’m assigning separate work for detailed icons at several sizes and a comparison of built-in and third-party file managers.
+- 2026-12-24T00:17Z agent, iteration 2: Columns now starts with the files. The window title follows the selected folder.
+  - In Folder Views, switch to Columns and select Projects › Atlas, then Index.md. The title should stay Atlas. Select Maps and it should change to Maps.
+  - Does the title give you enough context without the headings? The current icons are still in place. The new artwork and file manager comparison are underway separately.
+- 2026-12-24T01:08Z agent, iteration 3: In Folder Views, switch between Large Icons, List and Columns. Open Projects for more file types. The drawings have separate detail at 16, 64 and 96 pt. The folder name stays in the window title.
+  - Astra drew the folder, plain file, PDF, text, image and archive. The six additional types in Projects are Kit drafts. Map Viewer looks too much like the grid button, so I flagged that one for a different shape.
+  - The comparison of seven file managers is in specs/files-comparison.md. It puts reliable Open and Save, Quick Look across views and recoverable transfers first.
+  - Can you tell the file types apart at list size, and do the large folders have enough detail?
+- 2026-12-24T01:14Z agent, iteration 4: In Projects, Map Viewer now uses a window icon so it is easier to distinguish from the grid button. Atlas tour and Coastline also have revised video and code icons.
+  - Astra drew nine of the twelve file types. Kit refined six of those and drew the audio, spreadsheet and slide icons. Those three held up better at list size.
+  - Try List, then select Map Viewer in Columns to see it larger. Are these clear enough at both sizes?
+- 2026-12-24T01:19Z agent: I also corrected the examples in Home. Library.csv and Weather.csv now show the sheet icon, and Garden plot.svg uses the image icon.
 
 ## Done when
 
@@ -58,3 +72,19 @@ Use the same folder, selection and search across three views. Large icons follow
   - On a fresh copy, apply the diff of 385b19004 from its parent for just kit/packages/components/src/{fitCount.tsx,iconGrid.tsx,index.ts,selectable.ts,selection.ts}. Apply the diff of 235667e48 from its parent for kit/apps/canvas/dev/addon-prebuilt. Both overlays checked against this worktree.
   - The source under kit/apps/canvas/src matched main before the iteration. Compare with main again before each new one.
 - 2026-12-23T14:24Z T855 found that the selected PDF in Large Icons loses its extension. List on main shows three different items as identical shortened names. Kit T861 tracks preserving the end of a name. Keep full names available for inspection.
+- 2026-12-23T19:45Z Use the shared middle cut for column titles. Check that the T777 grid preserves the suffix on two-line labels and exposes the full name. Kit b7b300fd6 still lacks IconGrid.
+- 2026-12-24T00:07Z Owner, 2026-12-24 UTC, on iteration 1
+  - In column mode, I'm not sure we need a header. The selected folder name already should be reflected in the window title. Also, I think we'll need more detailed icons for folders and files. Can you get astra to draw a set a various sizes, vaguely consistent with the lucide style.
+  - Also, get an agent to start a competitive analysis of other OSes file explorers (+ popular 3rd parties), to understand what key features we might want to implement.
+- 2026-12-24T00:12Z Folder Views uses the Files screen itself. A selected folder opens the adjoining pane, but the toolbar and accessible window name still use the visited folder. Each pane already labels its own list.
+  - Preparing a design patch against 0b666cabb using the existing visible selection. The registered preview and its Kit changes remain untouched.
+- 2026-12-24T00:13Z Prepared build/t775/header/header.patch for review. It applies cleanly to the three Files source files at 0b666cabb. Columns now derives the toolbar, frame name and adjoining pane from the same visible entry. Each list keeps its accessible name. Navigation and the two other views are unchanged.
+  - The draft branch predates Kit’s native window title. The newer canvas changes on main come with framework changes. No preview edits, launch or checks of the running app.
+- 2026-12-24T00:15Z Applied the approved header patch to the three Files sources. The six Kit overlays and the registered Folder Views sample still have their original hashes. Preparing offscreen design drawings with generated selections.
+- 2026-12-24T00:16Z The existing native module matched. The offscreen light and dark drawings in build/t775/header/drawings-1 show Atlas with Maps in the next pane. Selecting Index.md inside Atlas keeps the Atlas title and shows the filename in Details.
+  - The unaltered interactive entry also drew with Coast at dusk.jpg selected in Large Icons. The two starting states are separate fixture copies under build. No live interaction or build.
+- 2026-12-24T00:16Z Reviewed the generated light and dark drawings with a folder and a file selected. Atlas was the title with Maps visible, then stayed the title with Index.md selected. The first rows now start directly under the toolbar. The pane names remain on their lists.
+  - Signed 3b11f37cb on the local preview branch. The interactive sample and all six Kit changes are unchanged. No new module or workflow. The native launch title still needs the later window API when this moves onto main.
+- 2026-12-24T00:17Z The same three entries also drew in light and dark at 2× in build/t775/header/drawings-2. The six Kit overlays and the registered preset retain their original hashes. The file example scrolls to Details, leaving part of the first column visible.
+- 2026-12-24T01:08Z preview: canvas kit/t775-files-art: Folder Views
+- 2026-12-24T01:08Z Reviewed Folder Views at 3f36bd719 with local Kit grid and List changes. All six sample states drew at 1× and 2× in light and dark. Projects uses explicit examples for the extra file types. Real type detection and live input are separate checks.

@@ -30,6 +30,29 @@ class Timeout(Exception):
     pass
 
 
+class NotRead(Exception):
+    """Something a test asked for is not in the answer. It says nothing
+    about the machine: the test is inconclusive (task T1108)."""
+
+
+class Facts(dict):
+    """The lines `name=value` of an answer. Asking for a name the answer
+    does not hold raises NotRead, with the answer; a name in `maybe` is one
+    the command prints only sometimes, and is looked up as in a dict."""
+
+    def __init__(self, out, maybe=()):
+        super().__init__(re.findall(r"^(\w+)=(.*)$", out, re.M))
+        self.out, self.maybe = out, frozenset(maybe)
+
+    def get(self, name, default=None):
+        if name not in self and name not in self.maybe:
+            raise NotRead(f"not read: {name}; the answer:\n{self.out}")
+        return super().get(name, default)
+
+    def __missing__(self, name):
+        raise NotRead(f"not read: {name}; the answer:\n{self.out}")
+
+
 class VM:
     def __init__(self, disk, log, *, arch="x86_64", vars_file, code, secure_boot=False,
                  tpm_dir=None, memory=4096, extra_drives=(), accel="kvm", drive_opts="",
@@ -227,21 +250,21 @@ class VM:
         raise Timeout("shell did not answer")
 
     def run(self, cmd, timeout=120, check=False):
-        """Run a shell command as root in the guest. Returns (rc, output)."""
+        """Run a shell command as root in the guest. Returns (rc, output).
+
+        The output stands between two marks. The marks and the command are
+        one command to the shell, so its prompt comes before the first or
+        after the second, never between them."""
         self.marker += 1
         tag = f"__END{self.marker}__"
         m = self.mark()
-        self.send(f"{cmd}\nprintf '\\n%s %s\\n' '{tag}' \"$?\"\n")
-        p, match = self.wait(rf"{tag} (\d+)", timeout, since=m)
+        self.send(f"{{ printf '\\n%s\\n' '{tag}BEGIN'\n{cmd}\n}}; printf '\\n%s %s\\n' '{tag}' \"$?\"\n")
+        p, match = self.wait(rf"{tag} (\d+)\s", timeout, since=m)
         if p is None:
             raise Timeout(f"command did not finish: {cmd}")
         with self.lock:
             out = self.buf[m:].decode("utf-8", "replace")
-        out = OSC.sub("", out)
-        out = out[: out.find(tag)] if tag in out else out
-        out = out.replace("\r", "").strip("\n")
-        # The shell prints its prompt ("$ ") before the end marker.
-        out = re.sub(r"(?:\n|^)\$ ?$", "", out.rstrip(" ")).rstrip("\n")
+        out = answer(out, tag)
         rc = int(match.group(1))
         if check and rc != 0:
             raise RuntimeError(f"{cmd} failed ({rc}): {out}")
@@ -253,6 +276,15 @@ class VM:
         while time.time() < end and self.alive():
             time.sleep(0.5)
         self.stop()
+
+
+def answer(text, tag):
+    """What a command printed: the console's text between its two marks."""
+    out = OSC.sub("", text).replace("\r", "")
+    m = re.search(rf"{tag}BEGIN\n(.*?)\n{tag} \d", out, re.S)
+    if not m:
+        raise NotRead(f"not read: an answer's marks are not there; the console: {out[-600:]!r}")
+    return m.group(1).strip("\n")
 
 
 def firmware_x86(secure):

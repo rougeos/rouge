@@ -1,11 +1,11 @@
 ---
 id: T865
 title: Layout: a view's size as a value an app can follow
-status: in-progress
+status: done
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:52Z
+updated: 2026-12-23T20:41Z
 ---
 
 ## Goal
@@ -18,10 +18,10 @@ A hook that gives the size in points and changes when the layout does, at most o
 
 ## Done when
 
-- [ ] The hook gives the right size on the first frame, after a resize, after a change of the display's scale and in a second view beside the first
+- [x] The hook gives the right size on the first frame, after a resize, after a change of the display's scale and in a second view beside the first
 - [x] An app that does not use it pays nothing; one that does draws no extra frame while its size stands still
 - [x] An example in the docs: a picture asked for again only when the drag of the window's edge has ended
-- [ ] Green on arm64, x86_64 and macOS; Preview's author told
+- [x] Green on arm64, x86_64 and macOS; Preview's author told
 
 ## Log
 
@@ -62,3 +62,39 @@ A hook that gives the size in points and changes when the layout does, at most o
   - It joins kit/t865-view-size once that passes and the x86_64 jobs there have ended, merged with the commit of main the coordinator names.
 - 2026-12-23T16:52Z The first step's run passed whole, both Linux targets and macOS: run 51376948658 on fcc9e3bc7.
   - What is on kit/t865-view-size after it, the merge with main and the commit that tells only the last size, is not in that run. The joint tree's run covers them.
+- 2026-12-23T16:56Z The first step is ready for the joint tree: kit/t865-view-size at 42498dc91, with the commit that tells only the last size and main's 829a6291c.
+  - The hosted trial of that commit passed (gh-51385177820, arm64): first-size, view-size, content-size. With the fault put back, nine checks of first-size fail.
+  - Not compiled since the merge with main; that commit has not run on x86_64 or macOS yet.
+- 2026-12-23T16:57Z The second step works on arm64 Linux, in a hosted trial with the proposed renderer patch (gh-51384360600).
+  - The first frame holds the picture in all 14 cases, made once at the right size. The app has its size about 7 ms after its first render, about 160 before.
+  - With the call made to do nothing, all 14 fail.
+  - A display's fractional scale is known before the first frame on our compositor, seen at 1.5 and 2.
+  - Not run: x86_64, macOS, and a document whose size is read late. That last one is running on the renderer's next version (gh-51388070684).
+  - kit/t865-first-frame, 6acf32199, waits for the pin after the next one.
+- 2026-12-23T17:09Z A document whose size is read late also gets its picture in the first frame, made once at the fitted size: gh-51388070684, arm64, on the renderer's next version with the proposed patch. The picture is a stand-in of 20 ms, not a real decode.
+  - The second step now waits for a pin with the patch, then for the full run on arm64, x86_64 and macOS.
+- 2026-12-23T18:02Z The first step (useViewSize) is on main, with the joint tree 171946f81. The second, the first frame at the followed size, waits for a pin with its renderer patch.
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.
+- 2026-12-23T18:44Z On kit/d-first-frame at 797a9e7a8, two commits over kit/base-d (1e7f0da11): the held window's layout (T865) and the kept size (T565), without their patches, which are in the pin.
+  - Where they meet, a loading window is laid out at the size the person left it: new case first-size.*.kept.
+  - Types and the plain tests pass. A hosted trial runs (gh-51410083616).
+- 2026-12-23T18:57Z Hosted trial of kit/d-first-frame at 797a9e7a8 (gh-51410083616, arm64, the pin's own build): 0 failures in kept-size, first-size, view-size, content-size, first-content, min-prop, min-size, template and the protocol tests.
+  - Three breaks fail as expected:
+  - the next window takes the dragged size: kept-size.not-kept;
+  - a held window laid out without the kept size: first-size.told.kept and .made.kept;
+  - every size told: first-size.told for a document.
+  - Not run: macOS and x86_64. The head is with the coordinator for tree D.
+- 2026-12-23T20:09Z Step 2 is on main in 05f486fcf: a loading window is laid out at its size before its first frame. Its author reads the macOS lines and closes the task.
+- 2026-12-23T20:09Z checked: The hook gives the right size on the first frame, after a resize, after a change of the display's scale and in a second view beside the first
+- 2026-12-23T20:09Z On main in tree D (8297f3d5e). Read in its run (51420238207), 0 failures:
+  - Linux arm64: first-size and view-size, a change of the display's scale among them;
+  - macOS: both, each of the five windows with its picture in its first frame.
+  - x86_64 still to read.
+- 2026-12-23T20:40Z The x86_64 half of tree D's run (51420238207): first-size and view-size have no failure (view-size 14 of 14 and first-size 4 of 4 of the lines read).
+- 2026-12-23T20:40Z checked: Green on arm64, x86_64 and macOS; Preview's author told
+- 2026-12-23T20:40Z Item 4: green on arm64 and macOS (read earlier) and on x86_64 (51420238207). On x86_64 first-size.ours is UNJUDGED, for want of our compositor on that runner; arm64 judges it. Preview's side was told through the apps coordinator (#7784).
+- 2026-12-23T20:41Z done
+
+## Result
+
+A view's size is a value an app can follow, and a window that makes a picture at its shown size has it in its first frame. On main (8297f3d5e), read on arm64, x86_64 and macOS.

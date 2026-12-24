@@ -1,0 +1,48 @@
+# What an app gets on this computer, for rouge-apps: one question on its
+# standard input, one answer. It is apart because Flatpak's library takes the
+# image's rules only from files that are root's, and a person's unit with
+# ProtectSystem=, ProtectHome=, PrivateTmp= or any other of the mounts sees
+# none as root's: the user manager gives it a user namespace that knows the
+# person alone. So none of those is here, and what is here needs no
+# namespace.
+#
+# It reads what a stranger's app says of itself. In the place of the mounts,
+# the program closes the person's files to itself before it reads that
+# (Landlock, src/landlock.rs), the filter below closes what Landlock leaves
+# open, and it has no way out: no network, no other process, and one answer.
+[Unit]
+Description=What apps may do on this computer
+Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/libexec/rouge-apps/rouge-apps --rules
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+UMask=0077
+NoNewPrivileges=yes
+# It is given its one connection, and can make no other of any kind.
+RestrictAddressFamilies=none
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# Landlock looks at a file that is opened, made or taken away, and not at a
+# change of its mode, its times or its attributes. Every such call of
+# @file-system is here; F14 compares the two lists on the image.
+SystemCallFilter=~chmod fchmod fchmodat fchmodat2
+SystemCallFilter=~utime utimes futimesat utimensat utimensat_time64
+SystemCallFilter=~setxattr lsetxattr fsetxattr setxattrat removexattr lremovexattr fremovexattr removexattrat file_setattr
+# The person's shared memory, message queues and keys.
+SystemCallFilter=~@ipc @keyring
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+Environment=GIO_USE_VFS=local GSETTINGS_BACKEND=memory MALLOC_ARENA_MAX=1
+MemoryMax=64M
+# Itself: it starts no thread and no process.
+TasksMax=1
+RuntimeMaxSec=20

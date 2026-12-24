@@ -241,6 +241,15 @@ strict ceiling in place in the TEST image and checks that each widening
 measured in the audit is capped; on a Flatpak without the patch, each of
 them escapes and F9 fails.
 
+Test F16 checks what the file rules are for (T255): an app that asks for
+every folder, in its manifest, by the person's override and on the command
+line, cannot write a unit, a drop-in of the compositor's unit, an autostart
+entry, a D-Bus service file or a PipeWire configuration where the session
+reads them. The same writes by the person succeed, and the service manager
+and the bus are asked whether they know the files, so a place that they
+stopped reading fails the test (PipeWire is not asked). The image's override
+closes the manifest's way; the ceiling closes the two others.
+
 ## The ceiling and the first-launch dialog
 
 The ceiling is the most any app can ever get; it is in the image and
@@ -292,8 +301,8 @@ A program calls `flatpak_get_permissions_here()` in Flatpak's library,
 with the id from the app's ref and the metadata the library has already
 read (`flatpak_remote_ref_get_metadata`, or
 `flatpak_transaction_operation_get_metadata` at an install). Test F13 of
-`os/tests/accounts.py` compares the two answers for ten apps, under four
-sets of rules; three of them, with their real answers, are the examples in
+`os/tests/accounts.py` compares the two answers for eleven apps, under four
+sets of rules; four of them, with their real answers, are the examples in
 `os/tests/flatpak-would-get/`.
 
 ## What the ceiling does not do

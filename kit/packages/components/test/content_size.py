@@ -50,7 +50,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 from kitapp import App  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from shape import OBJECT, REQUEST, Proxy, outlived  # noqa: E402
@@ -137,7 +137,7 @@ class Session:
         env.pop("NOTIFY_SOCKET", None)
         self.log_path = os.path.join(self.rt, "compositor.log")
         self.log = open(self.log_path, "w")
-        self.p = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{OUTPUT[0] * scale}x{OUTPUT[1] * scale}", "--scale", str(scale),
+        self.p = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{round(OUTPUT[0] * scale)}x{round(OUTPUT[1] * scale)}", "--scale", str(scale),
                                    "--renderer", "pixman", "--socket", self.name, "--control", "--no-shell-folders"],
                                   cwd=KIT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
         self.ctl = os.path.join(self.rt, self.name + ".control")

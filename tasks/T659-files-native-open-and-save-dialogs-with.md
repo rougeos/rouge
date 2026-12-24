@@ -5,11 +5,11 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:58Z
+updated: 2026-12-24T01:51Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
-preview: canvas kit/t659-shared-panel: Attach a Picture; Save a Picture
+preview: canvas kit/t1079-save-preview: Save in Downloads; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
 ---
 
 ## Goal
@@ -33,6 +33,10 @@ A person should be able to attach a picture in another app, try several pictures
   - your turn: How does switching between comparing pictures and completing the dialog feel?
 - 2026-12-23T14:56Z agent, iteration 3: Attach and Save now open in Downloads with the same three sample pictures. Select 01 Dawn.svg in Save and press Space to compare it with the other pictures. Save As keeps Cover.svg.
   - The earlier example used a custom location in the sidebar. No real files or permissions change. Does the ordinary layout make it clear which file will be saved?
+- 2026-12-23T22:29Z agent, iteration 4: Save now shows the full destination above Save As, with the new filename in bold. In Save in Downloads, Quick Look shows 01 Dawn.svg while Save would create Cover.svg. Try comparing pictures and editing the name.
+  - Save in Nested Folders and Save a Long Name show how the destination wraps. The Byte and Literal examples use two different folders whose names used to look identical.
+  - The pictures and Mail draft are samples. No real files change. I checked the layouts offscreen. First launch may take a little longer for workspace setup.
+  - Is it clear which file you’re looking at and exactly where the new one will go?
 
 ## Done when
 
@@ -152,3 +156,38 @@ A person should be able to attach a picture in another app, try several pictures
   - The staged picture example showed 01 Dawn.svg in Quick Look while Save As retained Cover.svg. The real dialogs and Kit overlays are unchanged. No portal, live input, push or workflow.
 - 2026-12-23T14:58Z Posted iteration 3 with ordinary Downloads in Attach and Save. The earlier example opened Documents with a custom sidebar shortcut. This is a sample correction. The portal and file selection behavior remain separate.
 - 2026-12-23T14:58Z blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
+- 2026-12-23T17:20Z Kit T935 is preparing the portal design. Apps will review the handoff and owns the chooser. T845 already covers early cancellation and two independent callers. T936 will check multiple documents and folder choices without changing this preview.
+- 2026-12-23T17:49Z Accepted the revised T935 handoff for the desktop service trial. First expose Open for one or several files, Save for one name and filters. Choosing folders stays off for the owner’s decision. Saving several files also waits.
+  - T948 and Kit T949 track the per-dialog first frame, input and handoff. Show the entire destination for a Save suggested by a caller. T929 remains open. No change to the current preview.
+- 2026-12-23T18:04Z T952 tried a Save with conflicting suggestions. When Work/Original.txt exists, begin with that file. When it is absent, try the explicit Draft.txt in the suggested Other folder. A non-text filename leaves an empty field in its own folder.
+  - Show the complete destination as it changes. In the trial a late hint never replaced typing or navigation, and a filtered-out existing name still needed Replace. Check readability on deep paths and distinguish literal escape marks from byte names in the design round.
+- 2026-12-23T18:20Z T960 found that a new Save name has no selected row. Check its folder and its exact name together once the suggestion is resolved or typing pauses. If Save comes first, read it before asking about Replace. Reuse that observation until the draft changes.
+  - Compare with the full listing even when the file is hidden by a filter. Keep T929 open. The trial handed no access to another app.
+- 2026-12-23T18:36Z The T966 rehearsal found that Kit also signaled cancellation on a successful return. A recipient could release a good choice before delivery. Kit confirmed the defect and is adding a regression check in T935.
+  - Files released abandoned choices per attempt. In twelve controlled runs a new file appeared after the first destination check. No stale choice was sent and no file was overwritten. Native grants and real windows remain separate.
+- 2026-12-23T18:40Z Kit measured 14.9 seconds for 1,000 items on a simulated slow volume. During confirmation, keep the dialog visible with a progress indication and Cancel available. Do not give an estimate when the number of remaining items is unknown.
+  - T948 checks the portal knows the user can still cancel. The design review remains open.
+- 2026-12-23T18:45Z Kit confirmed the waiting interval. Report true from first presentation to close, including matching, reloading and checking the selection. Report false while a closed dialog is handing off. Omit a caller that has gone away. T948 exercised both versions against controlled time.
+- 2026-12-23T19:45Z T997 found that a selected folder disables Attach and Save can submit the draft instead of navigating. With focus in the table, let the default action enter the folder. In the filename field preserve submit. Navigation never grants the folder. See T943 and T1001.
+- 2026-12-23T20:02Z T1005 exercised 20 runs of 15 dialogs on each of three Kit revisions. The original aborted each of 100 successful deliveries before settlement. Both newer revisions delivered all 100 without cancellation and left no choices held.
+  - On f7eadf24c Files still releases abandoned attempts. Kit ignores releases after a caller leaves. The native host and presentation were simulated.
+- 2026-12-23T21:42Z From T935, tried with real Flatpak apps: until Files serves the dialogs, a sandboxed GTK 4 app can neither open nor save a file (nothing appears), and a file saved from a GTK 3 or Qt 6 app's own dialog is gone once the app ends. With a stand-in for Files answering, the GTK 4 and the Qt 6 app open and save in Documents. The runs are in T935's log.
+- 2026-12-23T21:45Z Open and Save now come first in Files. The T935 hosted trial used the current portal configuration on arm64. It did not boot the image. KWrite and gedit appeared to save to a temporary home. Text Editor showed no chooser.
+  - With the stand-in, KWrite saved to Documents. Text Editor updated its title. gedit still bypassed the portal. Keep activation paired with the actual Files responder and check each application separately on the image.
+- 2026-12-23T21:48Z Kit T1070 will use an ordinary Window attached to the caller. The compositor holds the parent only while the dialog is on screen. Closing removes the chooser from the tree. Escape dismisses Quick Look first. T949 covers the first frame and input events. T820 adds multiple windows.
+- 2026-12-23T21:49Z Asked OS in T1071 to verify an editor using its own dialog. The T935 hosted trial stopped the apps forcibly. Check normal exit and relaunch independently on the image, with separate names and contents for each editor.
+- 2026-12-23T21:56Z The combined chooser trial exposed a wrong destination in Save. Confirming an ordinary folder could submit the draft in its parent. Navigating in the same callback as selection could instead do nothing.
+  - The controller must wait for the exact selection and check it again before entering the folder. Editing the name must leave navigation mode.
+- 2026-12-23T22:01Z T1073 confirmed that registration and the subscription for dialog windows belong inside startFiles before the first render. With a delayed Home read, that function could return after the session had already closed.
+  - Keep dialogs mounted when the browser alone closes. On process shutdown unregister first, then close outstanding dialogs and release held choices. The registration trial used a controlled host. T1075 checks how to distinguish full Save destinations.
+- 2026-12-23T22:14Z T1075 preserved the destination in 25 handoffs. T1079 will compare the displayed name and location while Quick Look shows a different picture. Keep the current preview until review.
+  - T1077 found that Quick Look can show a hidden picture if given every file in the folder while a filter is pending. T1078 shares the visible rows with the table and uses the complete folder only for revisions and confirmation.
+- 2026-12-23T22:21Z The T1079 comparison with Kit on main shows all 224 characters thanks to T687. Its fixed Quick Look layout overlaps at smaller sizes. The registered preview includes a separate centered draft, so repeat the comparison with that draft before drawing a conclusion about it.
+- 2026-12-23T22:29Z preview: canvas kit/t1079-save-preview: Save in Downloads; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
+- 2026-12-23T22:29Z Iteration 4 uses the centered Quick Look trial and a Kit build with long name wrapping. I checked both entry roots, all eight titles, the matching native module and the offscreen drawings. The examples use three generated pictures.
+  - The first Tasks launch needs normal workspace setup. At 680 × 360 the long example leaves a small picture and can partly cover a row. The destination and actions remain clear. Live input, portal grants and production integration remain open.
+- 2026-12-23T22:38Z T1085 reproduced an automatic visit to a different folder when the same name was reused. The smaller trial stayed in the parent and selected the current folder. Open entered it, keeping the name and filter, and Save checked the destination separately.
+  - T1087 covers another dialog on the same folder whose draft could stop working after the refresh. The layout is still under review.
+- 2026-12-23T23:07Z T1095 found that selecting one file to inspect it removed the rest of the attachments. In T1098 Quick Look will have a temporary target within the selection. Keep the choice of keys and visible behavior in this design round.
+- 2026-12-23T23:14Z T1098 can inspect one selected attachment with the stable dialog, the full folder snapshot and the selected name. Clear that temporary choice on dismissal, loss or request change. Save and the original ordered attachment selection stay intact.
+- 2026-12-24T01:51Z T1161 compared the request adapter with the combined chooser hook. A caller can end a request and reuse the ID before a redraw. Key the mounted chooser by the live dialog instance, and the Quick Look reader by item.id. All seven cases passed in each arm64 Linux replay. Actual desktop focus remains separate.

@@ -113,6 +113,8 @@ The selection and the controls are kept across restarts and reloads. They are st
 
 An entry that throws shows its error and stack in the stage. The other entries and the canvas keep working. A file that fails to load is listed in the sidebar with its error. Fixing either recovers through hot reload.
 
+An error of the canvas itself, which no part of it catches, would take the whole window down. In dev mode the renderer mounts the app again once, and if it throws again shows the error in the window until the next save ([docs/threads.md](../../docs/threads.md), "An error that nothing catches, in dev mode"; T823). The same holds for every app run in dev mode.
+
 Hot reload is the framework's own:
 
 - An edit to a component, an entry file or a shared file is shown in place, and the stage's state is kept (for example, rows added to an entry's fake database stay).
@@ -307,7 +309,9 @@ kit/apps/canvas/dev/preview-mac --task T232 --close
 - `preview-mac` reads the task's `preview` field (`tools/task preview T232 --branch kit/<name>
   --entry "<title>"`), finds the worktree that has the branch checked out, and runs that
   worktree's `dev/focus-mac`. Its state, for the Tasks app, is in `build/preview/<ID>/status.json`
-  of the main checkout, the native module's build log beside it; the window's log is
+  of the main checkout, the native module's build log beside it. `dev/preview-record` waits for the
+  window's process and writes `closed` there when it ends, however it ended; a record whose process
+  number has since gone to another program is closed too (`test/preview-record.test.mjs`). The window's log is
   `build/kit-mac/preview-<ID>-<worktree>.log`.
 - The window is the canvas in focus mode (`KIT_CANVAS_MODE=focus`, `src/focusCanvas.tsx`): no
   sidebar, no size or background (the entries' own), light or dark, the zoom, a switch between the

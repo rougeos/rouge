@@ -461,7 +461,15 @@ pub fn probe(
     state_dir: &Path,
     wait_secs: u64,
 ) -> (ProbeOutcome, String) {
-    const POLL_INTERVAL: Duration = Duration::from_millis(100);
+    // 10 -> 20 -> 50 ms backoff cuts average probe wake latency from ~50 ms
+    // while keeping polling light across multi-second SEP startup (T842).
+    const POLL_BACKOFF_MS: [u64; 3] = [10, 20, 50];
+    let mut poll_step: usize = 0;
+    let mut next_poll_interval = || {
+        let ms = POLL_BACKOFF_MS[poll_step.min(POLL_BACKOFF_MS.len() - 1)];
+        poll_step = poll_step.saturating_add(1);
+        Duration::from_millis(ms)
+    };
 
     // First decide the hardware family structurally from DT root compatible.
     // On NonApple machines, return Absent (1) immediately before validating wait_secs or state_dir.
@@ -536,7 +544,7 @@ pub fn probe(
                 );
             }
             let remaining = deadline.saturating_duration_since(now);
-            host.sleep_poll(POLL_INTERVAL.min(remaining));
+            host.sleep_poll(next_poll_interval().min(remaining));
         }
     }
 
@@ -553,7 +561,7 @@ pub fn probe(
                     );
                 }
                 let remaining = deadline.saturating_duration_since(now);
-                host.sleep_poll(POLL_INTERVAL.min(remaining));
+                host.sleep_poll(next_poll_interval().min(remaining));
             }
         }
     }
@@ -1302,9 +1310,12 @@ mod tests {
         let elapsed = start.elapsed();
         assert_eq!(outcome, ProbeOutcome::Broken);
         let sleeps = rec.sleeps.lock().unwrap();
-        assert!(!sleeps.is_empty());
+        assert!(sleeps.len() >= 3, "expected at least 3 polls in 1s: {sleeps:?}");
+        assert_eq!(sleeps[0], Duration::from_millis(10));
+        assert_eq!(sleeps[1], Duration::from_millis(20));
+        assert_eq!(sleeps[2], Duration::from_millis(50));
         for &d in sleeps.iter() {
-            assert!(d <= Duration::from_millis(100));
+            assert!(d <= Duration::from_millis(50));
         }
         assert!(
             elapsed < Duration::from_millis(1500),

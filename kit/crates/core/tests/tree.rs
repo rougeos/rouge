@@ -2,7 +2,7 @@
 
 use kit_core::props::Spelling;
 use kit_core::protocol::{Kind, Op, decode_batch};
-use kit_core::tree::{Effect, Tree};
+use kit_core::tree::{Effect, Place, Tree};
 use serde_json::{Map, Value, json};
 
 fn props(v: Value) -> Map<String, Value> {
@@ -60,12 +60,64 @@ fn patches_merge_and_remove_props() {
     assert!(t.apply(Op::Patch { id: 99, changes: Map::new() }).is_err());
 }
 
+/// The props the log names as left out of elements of `kind`, sorted.
+fn named(t: &mut Tree, kind: &str) -> Vec<String> {
+    let start = format!("{kind}: the prop ");
+    let mut at: Vec<String> = t
+        .take_warnings()
+        .iter()
+        .map(|w| w.strip_prefix(&start).and_then(|w| w.split_once(" cannot be read and is left out: ")).unwrap_or_else(|| panic!("{w}")).0.to_string())
+        .collect();
+    at.sort();
+    at
+}
+
 #[test]
-fn bad_props_become_defaults_with_a_warning() {
+fn a_prop_that_cannot_be_read_costs_only_itself() {
     let mut t = Tree::default();
-    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(json!({"disabled": "yes"})) }).unwrap();
-    assert!(!t.nodes[&1].props.disabled);
-    assert_eq!(t.take_warnings().len(), 1);
+    // A wrong type; in the style, a word of a later framework, and under it a value that lacks what it
+    // needs.
+    let some = json!({"id": "a", "label": "Save", "role": "button", "disabled": "yes",
+        "tw": {"w": 40, "curve": "square", "hover": {"opacity": 0.5, "presence": {}}}});
+    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(some.clone()) }).unwrap();
+    let p = &t.nodes[&1].props;
+    assert_eq!((p.id.as_deref(), p.label.as_deref(), p.disabled), (Some("a"), Some("Save"), false));
+    assert!(p.role.is_some());
+    let kept = kit_core::props::Props::decode(&props(json!({"tw": {"w": 40, "hover": {"opacity": 0.5}}}))).unwrap();
+    assert_eq!(format!("{:?}", p.tw), format!("{:?}", kept.tw));
+    assert_eq!(named(&mut t, "view"), ["disabled", "tw.curve", "tw.hover.presence"]);
+    // Named once for each kind, whatever is created or patched after.
+    t.apply(Op::Create { id: 2, kind: Kind::View, props: props(some.clone()) }).unwrap();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"label": "Open", "disabled": 3})) }).unwrap();
+    assert_eq!(t.nodes[&1].props.label.as_deref(), Some("Open"));
+    assert!(t.take_warnings().is_empty());
+    t.apply(Op::Create { id: 3, kind: Kind::Text, props: props(some) }).unwrap();
+    assert_eq!(t.take_warnings().len(), 3);
+    // One that can be read again is read.
+    t.apply(Op::Patch { id: 1, changes: props(json!({"disabled": true})) }).unwrap();
+    assert!(t.nodes[&1].props.disabled);
+}
+
+#[test]
+fn an_unreadable_value_in_a_template_costs_only_itself() {
+    let mut t = Tree::default();
+    let template = json!({"kind": "view", "props": {"role": "option", "tw": {"h": 24, "curve": "square"}},
+        "bind": {"label": {"f": "name"}},
+        "styles": [{"by": {"f": "on"}, "cases": {"true": {"opacity": 0.5, "curve": "square"}}}, {"by": {"shout": 1}, "cases": {}}],
+        "children": [
+            {"kind": "text", "bind": {"text": {"f": "name"}, "label": {"shout": {"f": "name"}}}},
+            {"kind": "text", "props": {"text": "new"}, "bind": {"shown": {"shout": {"f": "name"}}}}]});
+    t.apply(Op::Create { id: 1, kind: Kind::TList, props: props(json!({"template": template, "key": "name"})) }).unwrap();
+    let row = t.lists[&1].template.clone().expect("the template is kept");
+    let rec = json!({"name": "Bread", "on": "true"});
+    let p = row.props_for(&rec, 0.0).unwrap();
+    assert_eq!(p.label.as_deref(), Some("Bread"));
+    let kept = kit_core::props::Props::decode(&props(json!({"tw": {"h": 24, "opacity": 0.5}}))).unwrap();
+    assert_eq!(format!("{:?}", p.tw), format!("{:?}", kept.tw));
+    assert_eq!(row.children[0].props_for(&rec, 0.0).unwrap().text.as_deref(), Some("Bread"));
+    assert!(row.children[1].props_for(&rec, 0.0).is_none(), "shown in no row, where it cannot be told which");
+    let at = ["text.bind.label", "text.bind.shown", "view.styles.by", "view.styles.curve", "view.tw.curve"];
+    assert_eq!(named(&mut t, "tlist"), at.map(|a| format!("template.{a}")));
 }
 
 #[test]
@@ -145,7 +197,7 @@ fn spelling_is_asked_for_and_never_for_a_secure_field() {
 fn focus_blur_and_scroll_become_effects_by_key() {
     let mut t = Tree::default();
     apply(&mut t, r#"[["c",1,"scroll",{"id":"feed"}],["f",1],["s",1,0,40],["b"],["f",99]]"#);
-    assert_eq!(t.take_effects(), vec![Effect::Focus("feed".into()), Effect::ScrollTo("feed".into(), 0.0, 40.0), Effect::Blur]);
+    assert_eq!(t.take_effects(), vec![Effect::Focus("feed".into()), Effect::ScrollTo("feed".into(), 1, 0.0, 40.0), Effect::Blur]);
 }
 
 #[test]
@@ -170,17 +222,41 @@ fn errors_name_the_problem() {
 }
 
 #[test]
+fn a_text_is_inserted_in_an_input_that_takes_typing() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{"id":"a"}],["c",2,"input",{"id":"b","disabled":true}],["c",3,"view"],["c",4,"input",{"id":"d","secure":true}]]"#);
+    t.take_effects();
+    // Said to change the picture: an app that answers the edit with nothing still shows it.
+    assert_eq!(t.apply(Op::InsertText { id: 1, text: "x".into() }), Ok(true));
+    assert_eq!(t.take_effects(), vec![Effect::InsertText(1, "x".into())]);
+    for id in [2, 3, 4, 9] {
+        assert_eq!(t.apply(Op::InsertText { id, text: "x".into() }), Ok(false));
+    }
+    assert_eq!(t.take_effects(), vec![]);
+}
+
+#[test]
 fn a_list_is_built_at_its_place_and_shown_by_op() {
-    use kit_core::props::ScrollPlace;
+    use kit_core::props::{ScrollOffset, ScrollPlace};
     let mut t = Tree::default();
     // `scroll_start` is read at creation: the backend shows the place before the first frame.
     apply(&mut t, r#"[["c",1,"scroll",{"id":"thread","scroll_start":"end"}],["c",2,"scroll",{"scroll_start":{"row":"k7"}}],["c",3,"scroll",{}]]"#);
     assert_eq!(t.nodes[&1].props.scroll_start, Some(ScrollPlace::End));
     let k2 = t.nodes[&2].key.clone();
     assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::End), Effect::Show(k2, 2, ScrollPlace::Row("k7".into()))]);
+    // A multi-line input opens where the person left it, so many points from its start.
+    apply(&mut t, r#"[["c",4,"input",{"id":"body","multiline":true,"scroll_start":{"offset":240.5}}]]"#);
+    assert!(t.take_effects().contains(&Effect::Show("body".into(), 4, ScrollPlace::Offset(ScrollOffset::Along(240.5)))));
+    // An area that scrolls both ways takes back what its `scroll` event told.
+    apply(&mut t, r#"[["c",5,"scroll",{"id":"map","horizontal":true,"vertical":true,"scroll_start":{"offset":{"x":12,"y":240.5}}}]]"#);
+    assert_eq!(t.take_effects(), vec![Effect::Show("map".into(), 5, ScrollPlace::Offset(ScrollOffset::Both { x: 12.0, y: 240.5 }))]);
     // The `sh` op moves it later, in the batch that carries it; a missing node is ignored.
     apply(&mut t, r#"[["sh",1,"start"],["sh",9,"end"]]"#);
     assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::Start)]);
+    // A row as the first in view, with and without a distance of its own from the edge.
+    apply(&mut t, r#"[["sh",1,{"top":{"key":"k7","inset":8}}],["sh",1,{"top":{"key":"k7"}}]]"#);
+    let top = |inset| Effect::Show("thread".into(), 1, ScrollPlace::Top { key: "k7".into(), inset });
+    assert_eq!(t.take_effects(), vec![top(Some(8.0)), top(None)]);
     assert!(decode_batch(r#"{"ops": [["sh",1,"middle"]]}"#).is_err());
 }
 
@@ -190,6 +266,28 @@ fn a_node_is_brought_into_view_by_op() {
     // With the change that adds it: the op names a node of the same batch.
     apply(&mut t, r#"[["c",1,"scroll",{"horizontal":true}],["c",2,"view",{"id":"column"}],["a",1,2,0],["rv",2],["rv",9]]"#);
     assert_eq!(t.take_effects(), vec![Effect::Reveal("column".into())]);
+}
+
+#[test]
+fn the_focus_is_asked_for_inside_a_node() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{}],["c",2,"view",{}],["c",3,"view",{}],["a",0,1,0],["a",1,2,0],["a",0,3,0],["fp",1,7],["fp",9,8]]"#);
+    // Answered whatever the node, also one that is gone.
+    assert_eq!(t.take_effects(), vec![Effect::FocusPlace(1, 7), Effect::FocusPlace(9, 8)]);
+    assert_eq!([t.is_inside(1, 1), t.is_inside(2, 1), t.is_inside(1, 2), t.is_inside(3, 1), t.is_inside(2, 9)], [true, true, false, false, false]);
+}
+
+#[test]
+fn a_selects_list_is_a_menu_on_macos() {
+    use kit_core::role::Role;
+    let mut t = Tree::default();
+    // A select's list, an overlay, its option in a column; and a list box of the page's own.
+    apply(&mut t, r#"[["c",1,"view",{"role":"listbox","overlay":{"anchor":"size"}}],["c",2,"view",{"role":"none"}],["c",3,"view",{"role":"option"}],
+        ["c",4,"view",{"role":"listbox"}],["c",5,"view",{"role":"option"}],["c",6,"view",{"role":"option"}],["c",7,"view",{"role":"button"}],["c",8,"view",{}],
+        ["a",0,1,0],["a",1,2,0],["a",2,3,0],["a",0,4,1],["a",4,5,0],["a",0,6,2],["a",2,7,1],["a",2,8,2]]"#);
+    let told: Vec<_> = (1..=9).map(|id| t.mac_role(id)).collect();
+    let (menu, item, list, option) = (Some(Role::Menu), Some(Role::MenuItem), Some(Role::ListBox), Some(Role::Option));
+    assert_eq!(told, [menu, Some(Role::None), item, list, option, option, Some(Role::Button), None, None]);
 }
 
 #[test]
@@ -265,6 +363,113 @@ fn shell_surfaces_are_at_the_top_of_the_tree_with_their_place() {
     apply(&mut t, r#"[["u",8,{"shell":{"name":"strip","level":"aboveWindows","edge":"bottom","reserves":true,"thickness":33}}]]"#);
     assert!(t.take_warnings().is_empty());
     assert_eq!(t.shell_surfaces().iter().map(|(id, s)| (*id, s.reserved())).collect::<Vec<_>>(), vec![(3, None), (8, Some(33))]);
+}
+
+#[test]
+fn what_is_at_the_top_in_no_root_is_drawn_with_the_first() {
+    let roots = |t: &Tree| t.roots().map(|(id, _)| id).collect::<Vec<_>>();
+    let drawn = |t: &Tree, root| t.drawn_in(root).collect::<Vec<_>>();
+    // An app whose window has no node: no root, and the window draws all of the top.
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{}],["a",0,1,0],["c",2,"view",{}],["a",0,2,0]]"#);
+    assert!(roots(&t).is_empty());
+    assert_eq!(drawn(&t, kit_core::ROOT), vec![1, 2]);
+    // Two windows with a node each: one tree, and neither draws the other's.
+    apply(&mut t, r#"[["c",3,"window",{}],["c",4,"text",{}],["a",3,4,0],["a",0,3,2],["c",5,"window",{}],["a",0,5,0]]"#);
+    assert_eq!(roots(&t), vec![3, 5]);
+    assert_eq!(drawn(&t, 3), vec![1, 3, 2]);
+    assert_eq!(drawn(&t, 5), vec![5]);
+    assert_eq!([1, 3, 4, 5].map(|id| t.root_of(id)), [Some(3), Some(3), Some(3), Some(5)]);
+    // A surface is a root as a window is.
+    apply(&mut t, r#"[["c",6,"shell_surface",{"shell":{"name":"bar","level":"aboveWindows"}}],["a",0,6,0],["d",0,1],["d",0,2]]"#);
+    assert_eq!(roots(&t), vec![3, 5, 6]);
+    assert_eq!(drawn(&t, 6), vec![6]);
+    // Only at the top.
+    apply(&mut t, r#"[["c",7,"window",{}]]"#);
+    assert!(t.apply(Op::Insert { parent: 3, child: 7, before: 0 }).unwrap_err().contains("a window is only at the top"));
+    // A removed one is a root no more, and what it held is gone with it.
+    apply(&mut t, r#"[["d",0,3]]"#);
+    assert_eq!(roots(&t), vec![5, 6]);
+    assert!(!t.nodes.contains_key(&4));
+}
+
+#[test]
+fn a_window_says_what_it_is_called() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"window",{"window":{"id":"browser","title":"Documents"}}],["a",0,1,0],["c",2,"window",{}],["a",0,2,0]]"#);
+    let title = |t: &Tree| t.window_name(1).and_then(|n| n.title.clone());
+    assert_eq!(t.window_name(1).and_then(|n| n.id.as_deref()), Some("browser"));
+    assert_eq!(title(&t).as_deref(), Some("Documents"));
+    // Nothing said, and a window with no node: the app's own name.
+    assert!(t.window_name(2).is_none() && t.window_name(kit_core::ROOT).is_none());
+    // A title that changes is a change of that window only.
+    t.take_touched();
+    apply(&mut t, r#"[["u",1,{"window":{"id":"browser","title":"Pictures"}}]]"#);
+    assert_eq!(title(&t).as_deref(), Some("Pictures"));
+    assert_eq!(t.take_touched(), vec![1]);
+}
+
+#[test]
+fn a_window_alone_is_no_content() {
+    let mut t = Tree::default();
+    assert!(!t.has_content());
+    apply(&mut t, r#"[["c",1,"window",{}],["a",0,1,0]]"#);
+    assert!(!t.has_content());
+    apply(&mut t, r#"[["c",2,"text",{"text":"a"}],["a",1,2,0]]"#);
+    assert!(t.has_content());
+    // An app whose window has no node.
+    apply(&mut t, r#"[["d",0,1],["c",3,"view",{}],["a",0,3,0]]"#);
+    assert!(t.has_content());
+}
+
+#[test]
+fn a_batch_says_which_roots_it_changed_and_where_its_effects_go() {
+    let mut t = Tree::default();
+    apply(
+        &mut t,
+        r#"[["c",1,"shell_surface",{"shell":{"name":"bar","level":"aboveWindows"}}],["c",2,"input",{}],["a",1,2,0],["a",0,1,0],
+            ["c",3,"shell_surface",{"shell":{"name":"dock","level":"aboveWindows"}}],["c",4,"text",{"text":"a"}],["a",3,4,0],["a",0,3,0]]"#,
+    );
+    assert_eq!(t.take_touched(), vec![1, 3]);
+    assert_eq!(t.take_effects_by_root(), vec![(Place::Root(1), Effect::InputCreated(2))]);
+    // One surface changes: the other is not named.
+    apply(&mut t, r#"[["t",4,"b"]]"#);
+    assert_eq!(t.take_touched(), vec![3]);
+    apply(&mut t, r#"[["v",2,"typed",0],["f",4],["b"],["sv","width",3]]"#);
+    assert_eq!(t.take_touched(), vec![1]);
+    assert_eq!(
+        t.take_effects_by_root(),
+        vec![
+            (Place::Root(1), Effect::InputReplaced(2)),
+            (Place::Root(3), Effect::Focus("n4".into())),
+            (Place::EveryRoot, Effect::Blur),
+            (Place::Program, Effect::Value("width".into(), 3.0)),
+        ]
+    );
+    // Made in one batch and put in the tree by a later one: told then.
+    apply(&mut t, r#"[["c",5,"input",{}]]"#);
+    assert!(t.take_touched().is_empty() && t.take_effects_by_root().is_empty());
+    apply(&mut t, r#"[["a",3,5,0]]"#);
+    assert_eq!(t.take_effects_by_root(), vec![(Place::Root(3), Effect::InputCreated(5))]);
+    assert_eq!(t.take_touched(), vec![3]);
+    // What goes is told where it was, and made and gone in one batch is not told of but for what
+    // is answered.
+    apply(&mut t, r#"[["d",0,1],["c",6,"input",{}],["d",0,6],["ff",6,9],["fp",6,10]]"#);
+    assert_eq!(t.take_touched(), vec![1]);
+    assert_eq!(
+        t.take_effects_by_root(),
+        vec![
+            (Place::Root(1), Effect::InputRemoved(2)),
+            (Place::Program, Effect::Deleted(vec![1, 2])),
+            (Place::Program, Effect::InputRemoved(6)),
+            (Place::Program, Effect::Deleted(vec![6])),
+            (Place::Program, Effect::FocusFirst(6, 9)),
+            (Place::Program, Effect::FocusPlace(6, 10)),
+        ]
+    );
+    // At the top in no root: the first root's.
+    apply(&mut t, r#"[["c",7,"text",{"text":"loose"}],["a",0,7,0]]"#);
+    assert_eq!(t.take_touched(), vec![3]);
 }
 
 #[test]

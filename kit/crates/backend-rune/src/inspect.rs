@@ -5,6 +5,7 @@
 //! translates: our requests become Rune's methods, and Rune's accessibility dump becomes our
 //! [`InspectNode`]s with our role names. Nothing outside this file knows Rune's socket exists.
 
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
@@ -133,6 +134,87 @@ fn content_of(r: &Value) -> Result<Vec<InspectNode>, String> {
     Ok(convert(acc).children)
 }
 
+/// `tree` with what the open popups hold (popups.rs): each one's elements under the element it opened
+/// from, or at the end when that one is in no tree (a point's stand-in), in window points. In an app
+/// of shell surfaces, in the one it hangs from: another may hold an element of the same id.
+#[cfg(feature = "overlay-surfaces")]
+fn with_popups(mut tree: InspectNode) -> Result<InspectNode, String> {
+    if !crate::popups::enabled() {
+        return Ok(tree);
+    }
+    for held in on_tree(|_| crate::popups::held())? {
+        let v: Value = serde_json::from_str(&held.tree).map_err(|e| format!("a popup's tree: {e}"))?;
+        let mut nodes = convert(&v).children;
+        nodes.iter_mut().for_each(|n| shift(n, held.origin));
+        let within = match &held.surface {
+            Some(name) => tree.children.iter_mut().find(|c| c.id.as_ref() == Some(name)),
+            None => Some(&mut tree),
+        };
+        let Some(within) = within else { continue };
+        match find_mut(within, &held.anchor) {
+            Some(n) => n.children.extend(nodes),
+            None => within.children.extend(nodes),
+        }
+    }
+    Ok(tree)
+}
+
+#[cfg(not(feature = "overlay-surfaces"))]
+fn with_popups(tree: InspectNode) -> Result<InspectNode, String> {
+    Ok(tree)
+}
+
+#[cfg(feature = "overlay-surfaces")]
+fn shift(n: &mut InspectNode, by: [f32; 2]) {
+    n.bounds[0] += by[0];
+    n.bounds[1] += by[1];
+    n.children.iter_mut().for_each(|c| shift(c, by));
+}
+
+#[cfg(feature = "overlay-surfaces")]
+fn find_mut<'a>(n: &'a mut InspectNode, id: &str) -> Option<&'a mut InspectNode> {
+    if n.id.as_deref() == Some(id) {
+        return Some(n);
+    }
+    n.children.iter_mut().find_map(|c| find_mut(c, id))
+}
+
+/// `tree` with the names of its password fields. The renderer's dump leaves such a field's name out
+/// with its text, while a screen reader is given the name (T984); so is this: the one the app gave.
+/// What was typed is nowhere in the tree.
+fn with_password_names(mut tree: InspectNode) -> Result<InspectNode, String> {
+    let mut unnamed = Vec::new();
+    each_unnamed_field(&mut tree, &mut |n| unnamed.extend(n.id.clone()));
+    if unnamed.is_empty() {
+        return Ok(tree);
+    }
+    let names: HashMap<String, String> = on_tree(move |host| {
+        let t = host.tree();
+        let name = |id: &str| t.nodes.get(&t.find_key(id)?).filter(|n| n.props.secure)?.props.label.clone();
+        unnamed.into_iter().filter_map(|id| name(&id).map(|label| (id, label))).collect()
+    })?;
+    each_unnamed_field(&mut tree, &mut |n| n.label = n.id.as_ref().and_then(|id| names.get(id).cloned()));
+    Ok(tree)
+}
+
+fn each_unnamed_field<F: FnMut(&mut InspectNode)>(n: &mut InspectNode, f: &mut F) {
+    if n.role == "textbox" && n.label.is_none() {
+        f(n);
+    }
+    n.children.iter_mut().for_each(|c| each_unnamed_field(c, f));
+}
+
+/// What `f` answers on the thread that holds the tree.
+fn on_tree<T: Send + 'static>(f: impl FnOnce(&crate::view::Host) -> T + Send + 'static) -> Result<T, String> {
+    let h = crate::HANDLE.get().ok_or("not running")?;
+    let (send, recv) = std::sync::mpsc::channel();
+    h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+        let _ = send.send(f(s));
+        false
+    });
+    recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s".into())
+}
+
 /// Rune's role names are AccessKit's in kebab case; ours are ARIA's.
 fn our_role(rune: &str) -> String {
     let flat: String = rune.chars().filter(|c| *c != '-').collect();
@@ -201,6 +283,7 @@ fn convert(v: &Value) -> InspectNode {
         id: s("key"),
         role,
         label: s("name"),
+        description: s("description"),
         // A range control's value is its number when it has no text of its own.
         value: image.map(|(_, fit)| fit.to_string()).or_else(|| s("value")).or_else(|| v.get("range").and_then(|r| r.get(0)).and_then(Value::as_f64).map(|n| n.to_string())),
         bounds: [at(0), at(1), at(2), at(3)],
@@ -217,15 +300,16 @@ impl Inspector for RuneInspector {
         // Each surface's content is the renderer's tree of its overlay, asked by the overlay's
         // name; a surface still opening may not be known to the renderer yet, and holds nothing.
         if crate::shell::active() {
-            return crate::shell::inspect_tree(|overlay, shown| match self.call("tree", json!({"window": overlay}), Duration::from_secs(20)) {
+            let tree = crate::shell::inspect_tree(|overlay, shown| match self.call("tree", json!({"window": overlay}), Duration::from_secs(20)) {
                 Ok(r) => content_of(&r),
                 Err(_) if !shown => Ok(vec![]),
                 Err(e) => Err(format!("shell surface {overlay}: {e}")),
-            });
+            })?;
+            return with_password_names(with_popups(tree)?);
         }
         let r = self.call("tree", json!({}), Duration::from_secs(20))?;
         let acc = r.get("tree").and_then(|t| t.get("accessibility")).ok_or("no accessibility tree")?;
-        Ok(convert(acc))
+        with_password_names(with_popups(convert(acc))?)
     }
 
     fn act(&self, id: &str, action: Action, surface: Option<&str>) -> Result<(), String> {
@@ -251,6 +335,16 @@ impl Inspector for RuneInspector {
         let start = Instant::now();
         let waited = || answers(start + ANSWER_WAIT);
         let mut o = waited();
+        // In a popup: its own runtime, not the window's the renderer's `action` acts on.
+        #[cfg(feature = "overlay-surfaces")]
+        if crate::popups::enabled() {
+            let (key, at) = (id.to_string(), overlay.and_then(crate::shell::slot_of).unwrap_or(crate::host::OWN_WINDOW));
+            match on_tree(move |_| crate::popups::act(at, &key, action))? {
+                Some(true) => return Ok(()),
+                Some(false) => return Err(format!("{id:?}, in a popup, declined {action:?}")),
+                None => {}
+            }
+        }
         // A shell surface: the renderer's `action` takes windows only, so a press is a pointer
         // press at the node, through the renderer's own input path (its hit test, as a person's
         // press goes); nothing else is sent that way, and no other action is pretended.
@@ -313,8 +407,11 @@ impl Inspector for RuneInspector {
     fn reduced_motion(&self, on: Option<bool>) -> Result<(), String> {
         // Read by the view, which hands it to the renderer for each build it makes.
         let h = crate::HANDLE.get().ok_or("not running")?;
-        h.update_if(move |s: &mut crate::view::Host, tx: &mut rune::Tx| {
-            s.reduced_motion_override = on;
+        h.app.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            s.program.reduced_motion_override.set(on);
+            false
+        });
+        h.update_each(|_s: &mut crate::view::Host, tx: &mut rune::Tx| {
             tx.instant();
             true
         });
@@ -334,17 +431,31 @@ impl Inspector for RuneInspector {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (send, recv) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let mut c = s.tree.counts();
-            c["editors"] = json!(s.editors.len());
+            let mut c = s.tree().counts();
             c["template"] = crate::template::counts();
             c["rows"] = crate::rows::counts();
             let sh = crate::live::shared();
             c["shared"] = json!({ "values": sh.values.len(), "targets": sh.targets.len(), "offsets": sh.offsets.len(), "rects": sh.rects.len(),
-                "scrolls": sh.scrolls.len(), "at_end": sh.at_end.len(), "ranges": sh.ranges.len() });
+                "scrolls": sh.scrolls.len(), "at_end": sh.at_end.len(), "ranges": sh.ranges.len(), "sizes": sh.sizes.len() });
             let _ = send.send(c);
             false
         });
-        let tree = recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s")?;
+        let mut tree = recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s")?;
+        // Each surface has its own: they are counted until the last has answered.
+        let (send, recv) = std::sync::mpsc::channel();
+        h.update_each(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            let _ = send.send(s.editors.len());
+            false
+        });
+        let mut editors = 0;
+        loop {
+            match recv.recv_timeout(Duration::from_secs(10)) {
+                Ok(n) => editors += n,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => return Err("the interface thread did not answer in 10 s".into()),
+            }
+        }
+        tree["editors"] = json!(editors);
         let st = *crate::STATS.lock().unwrap();
         let forget = json!({ "times": st.forgets, "nodes": st.forgot_nodes, "us": st.forget_us, "max_us": st.max_forget_us });
         let (pictures, bytes) = kit_core::image::pixels_held();
@@ -358,8 +469,9 @@ impl Inspector for RuneInspector {
 
     fn scroll(&self, id: &str, y: f32, glide_ms: Option<f32>) -> Result<(), String> {
         let h = crate::HANDLE.get().ok_or("not running")?;
-        let key = id.to_string();
-        h.update_if(move |_s: &mut crate::view::Host, tx: &mut rune::Tx| {
+        let (key, named) = (id.to_string(), id.to_string());
+        let drawn = move |t: &kit_core::tree::Tree| t.nodes.iter().find(|(_, n)| n.key == named).map(|(id, _)| *id);
+        h.update_where(drawn, move |_s: &mut crate::view::Host, tx: &mut rune::Tx| {
             match glide_ms {
                 None => tx.scroll_to_instant(key, 0.0, y),
                 Some(ms) => tx.scroll_to_glide(key, 0.0, y, rune::ScrollGlide::new().spring(rune::Spring::new(ms / 1000.0, 0.0)).pre_jump(false)),
@@ -486,6 +598,11 @@ impl Inspector for RuneInspector {
             // The look the window was last drawn with: inactive (its `inactive:` styles), or not.
             if let Some(o) = r.as_object_mut() {
                 o.insert("inactive".into(), serde_json::json!(s.env.get().is_some_and(|e| e.inactive)));
+                // What the app calls it (null: nothing, and it has the app's name).
+                let tree = s.tree();
+                let name = tree.window_name(s.root);
+                o.insert("id".into(), serde_json::json!(name.and_then(|n| n.id.as_ref())));
+                o.insert("title".into(), serde_json::json!(name.and_then(|n| n.title.as_ref())));
             }
             let _ = tx_r.send(r);
             false
@@ -508,15 +625,15 @@ impl Inspector for RuneInspector {
     }
 
     fn resize(&self, width: f32, height: f32) -> Result<(f32, f32), String> {
-        let r = self.call("window.resize", json!({"width": width, "height": height}), Duration::from_secs(10))?;
+        // Held to the window's minimum here, as the renderer does on Linux only.
+        let held = crate::min_size::at_least((width, height));
+        let r = self.call("window.resize", json!({"width": held.0, "height": held.1}), Duration::from_secs(10))?;
         let side = |k: &str, asked: f32| r.get(k).and_then(Value::as_f64).map_or(asked, |v| v as f32);
-        let given = (side("width", width), side("height", height));
-        // A size below the window's stated minimum is given the minimum (on Wayland the renderer
-        // clamps it: xdg-shell lets a compositor treat a smaller window as a protocol error).
+        let given = (side("width", held.0), side("height", held.1));
         // Said once in the app's log, so that a caller waiting for the size it asked sees why.
         if (given.0 - width).abs() >= 0.5 || (given.1 - height).abs() >= 0.5 {
-            let min = crate::MIN_SIZE.get().map_or(String::new(), |m| format!(", its minimum size {}x{}", m.0, m.1));
-            eprintln!("kit: the window was asked to be {width}x{height} points and was given {}x{}{min} (kit.minSize; kit/docs/shell-surfaces.md)", given.0, given.1);
+            let min = crate::min_size::current();
+            eprintln!("kit: the window was asked to be {width}x{height} points and was given {}x{}, its minimum size {}x{} (kit/docs/shell-surfaces.md, minSize)", given.0, given.1, min.0, min.1);
         }
         Ok(given)
     }
@@ -525,8 +642,8 @@ impl Inspector for RuneInspector {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (tx_r, rx) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 0.0, height: 0.0 });
-            let _ = tx_r.send(f(CoreView { tree: &s.tree, overrides: &s.overrides, env }));
+            let env = s.program.last_env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 0.0, height: 0.0 });
+            let _ = tx_r.send(f(CoreView { tree: &s.tree(), overrides: &s.overrides(), env }));
             false
         });
         rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "the drawing thread did not answer".to_string())?
@@ -536,8 +653,8 @@ impl Inspector for RuneInspector {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (tx_r, rx) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 0.0, height: 0.0 });
-            let r = f(CoreEdit { tree: &mut s.tree, overrides: &mut s.overrides, env });
+            let env = s.program.last_env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 0.0, height: 0.0 });
+            let r = f(CoreEdit { tree: &mut s.tree_mut(), overrides: &mut s.overrides_mut(), env });
             let _ = tx_r.send(r);
             true
         });

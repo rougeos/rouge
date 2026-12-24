@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:54Z
+updated: 2026-12-24T02:07Z
 ---
 
 ## Goal
@@ -296,3 +296,31 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - 2026-12-23T16:50Z The hosted suite's one failure: the likely cause is a moment in which btrfs reports one chunk too little free space while it removes an empty one. Seen on a scratch 8 GiB file system: 832 MiB missing, one chunk; the failed pass had planned on 831. Not seen on the runner itself. The lines are main's; the test stopped at its guard, so it judged nothing
   - Asked the coordinator: a second push with the test made to repeat when the pass had a plan of its own, and which tests stay in the hosted job
 - 2026-12-23T16:54Z Ready and committed, not pushed (base run 51377534304 still goes): the taken-back sign-out's test in up to three attempts, each printed; tried with a forced shortage: attempt 1 turned down, attempt 2 clean. The hosted job in three parts side by side: a new test falls into the part others by itself, a name that is no test fails the job; both tried
+- 2026-12-23T16:58Z Base run 51377534304 on 50563eb95 is green: the image with 121 unit tests, and the five accounts jobs
+  - Pushed base/full-mark again: 3d0e80932, with main merged in (nothing of the service changed by it), the test in up to three attempts, the hosted job in three parts, the comparison with main taken out. Runs: accounts-root 51388073962 and base 51388074141 ([accounts])
+- 2026-12-23T17:12Z accounts-root 51388073962 on 3d0e80932 is green, and it did run them: 33 of 33 root tests of the space manager passed (31 in 576 s, two_folders_share_and_hand_back 805 s, a_full_partition_cannot_reach_an_open_folder 426 s), 14 min in all. The first whole pass of the suite
+  - The held sign-out: 19.4 s this time (12.0 in the run before, 30 allowed), all but 0.5 s of it again in the close
+  - The taken-back sign-out needed its second attempt: the pass had a plan of its own in the first, 831 MiB as before (T922)
+  - Waiting for base 51388074141
+- 2026-12-23T17:51Z Base run 51388074141 on 3d0e80932 is red: accounts short-1, part F4. P-power and A in it passed, and the four other accounts jobs
+  - Not Flathub: the service refused to create the second account, "Busy: the space of the partition is being rearranged", after waiting its full 30 s for the space lock. Nobody was signed in then, so this branch's code had nothing to do (its list was empty). T216 logged the same refusal on 2026-12-18, before this branch existed
+  - Who held the lock for 30 s is not known. In that state main's 5 s pass still commits the partition under the lock; whether such a commit can stall is being tried on a scratch disk. First try: no stall in 12453 commits, with other writers beside it
+- 2026-12-23T17:55Z Found, and it is main's: the service's commit (space::commit, BTRFS_IOC_START_SYNC, there since 2026-12-16) can stall for 30 s. It only asks btrfs's own thread to commit; when another commit comes at the same moment the request can be lost, and the caller waits for that thread's next regular round
+  - Seen on a scratch disk made to race: 2 of 81 commits took 30.2 and 30.3 s, both waiting inside START_SYNC. With other writers going on all the time: none of 12453, since the next commit frees it
+  - The service holds the space lock meanwhile, and a creation or a sign-in gives up on that lock after 30 s with Busy. That this is what refused the account in F4 is inferred from the 30 s and the quiet machine; it was not recorded there
+  - Asked the coordinator what is to be done with the red run, and where the repair goes
+- 2026-12-23T23:38Z Both outside readings of the refusal repair are done and judged against the code. No fault that loses a file in ordinary use. Ten points went to the agent: seven to repair, three to check first. The first: after a restart, a folder that stays marked and cannot grow is never named in the journal.
+- 2026-12-23T23:40Z Both outside readings of the refusal repair read whole, and each point checked against the code of base/full-mark at 3d0e80932. T1107 stays first; nothing changed yet
+  - All of points 1 to 7 hold in the code as it is
+  - Point 8 is true: when the start-up cannot watch an open folder again because an operation is under way on it, nobody tries again before the person's next sign-in
+  - Point 9 is true: the sign-out's shrink does not look at the mark of a failed image sync
+  - Point 10 is not real at the start-up: the unit ends every process of its group (KillMode=control-group), and the start-up watches no open folder while its group holds another process. A comment will say so
+  - Left out by the coordinator's word, and harmless as I read them: a growth whose size cannot be read afterwards is made again (bounded by the floor), and the order of the repairs can be unfair while the list of open folders changes at every pass
+- 2026-12-23T23:57Z The repairs for the outside readings' points 1 to 9 and the comment for 10 are written on base/full-mark, not committed yet: 127 of 127 unit tests pass, six of them new; the root tests are next. T534's rename is committed there on its own (a1e2f9a7f). Nothing is pushed until T1107 has landed
+- 2026-12-24T00:22Z The review's repairs are committed locally on base/full-mark (9fe37d63e). 127 of 127 unit tests pass, and six root tests: the two new ones and four that go through the repair
+  - One root test failed at its own guard, a_sign_out_taken_back: its first attempt met the short reading of T922, and in the second the sign-out's shrink, refused six times, ran out of its 60 s on the busy Mac, which the guard did not take for a refusal. A shrink cut short leaves the same mark, so the guard now looks at the folder: asked, and its size as it was. It runs again
+- 2026-12-24T01:17Z base/full-mark, local: the corrected guard of the taken-back sign-out's test (5463f91af; it passes), and the sign-out's commit is off its shrink's time (1b878c8a3, not compiled yet). Waits for T1107's landing
+- 2026-12-24T01:37Z base/full-mark and base/commit-stall joined locally: compiled; 127 unit tests pass, and 6 root tests of both branches (50 of 50 commits asked for again, 0.6 s at most; signed in after 2.5 s beside such commits)
+- 2026-12-24T01:51Z base/signout-cut, local: merged by three-way with the sources of base/full-mark and base/commit-stall, and compiled; 131 unit tests and its 6 root tests pass. It is not on a branch yet and waits for both landings
+  - A test of it showed something about base/full-mark's repair: after a shrink the image keeps up to 63 MiB set aside beyond the folder's end, and the repair uses that first. So a folder can mostly be repaired on a full partition too, without new space
+- 2026-12-24T02:07Z base/full-mark, local at 190013715: joined with base/commit-stall it compiles; 127 unit tests and 9 root tests pass. After T1107's landing: merge main, one full run, and the hosted root tests beside it

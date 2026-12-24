@@ -3,21 +3,27 @@
 //! (`rouge-compositor.service`, spec 34 section 3). See README.md.
 
 mod activation;
+mod awake;
 mod backend;
 mod clients;
 mod control;
+mod copied;
 mod corners;
 mod cursor;
 mod damage;
 mod decorations;
+mod dialogs;
 mod display_props;
 mod feed;
+mod foreign;
 mod frames;
+mod glide;
 mod globals;
 mod grips;
 mod grips_show;
 mod idle;
 mod launched;
+mod launcher;
 mod mode;
 mod grabs;
 mod painter;
@@ -31,11 +37,13 @@ mod scroll;
 mod session;
 mod blur;
 mod fill;
+mod leaving;
 mod align;
 mod material;
 mod shape;
 mod shell;
 mod state;
+mod toolkit;
 mod touchpad;
 mod udev;
 mod wallpaper;
@@ -345,6 +353,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
             if let Err(e) = unsafe { display.get_mut().dispatch_clients(state) } {
                 tracing::warn!("dispatching clients: {e}");
             }
+            state.awake_left();
             Ok(PostAction::Continue)
         })
         .map_err(|e| e.to_string())?;
@@ -391,6 +400,9 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PING_MS").ok().and_then(|v| v.parse().ok()) {
             state.ping_delay = std::time::Duration::from_millis(ms);
         }
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_TOOLKIT_MS").ok().and_then(|v| v.parse().ok()) {
+            state.toolkits.slow = std::time::Duration::from_millis(ms);
+        }
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_ASK_MS").ok().and_then(|v| v.parse().ok()) {
             state.painter.ask_timeout = std::time::Duration::from_millis(ms);
         }
@@ -401,6 +413,15 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         // The bound on a held system key's repeat (state.rs, REPEAT_LIMIT), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS").ok().and_then(|v| v.parse().ok()) {
             state.repeat_limit = std::time::Duration::from_millis(ms);
+        }
+        // How long a piece may leave its feed unread (feed.rs, TAKEN_WITHIN), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_TAKEN_MS").ok().and_then(|v| v.parse().ok()) {
+            state.feed.taken_within = Some(std::time::Duration::from_millis(ms));
+        }
+        // How long the launcher's key waits for a panel (launcher.rs, PATIENCE), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_LAUNCHER_MS").ok().and_then(|v| v.parse().ok()) {
+            state.launcher.patience = std::time::Duration::from_millis(ms);
+            state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
         }
         // How long a press counts for an activation token (activation.rs, PRESS_LIFE), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {

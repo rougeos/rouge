@@ -1,11 +1,11 @@
 ---
 id: T442
 title: Motion across a stalled frame: an entering element barely moves while a leaving one jumps to its end
-status: queued
-owner: unassigned
+status: in-progress
+owner: t291-motion-round
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:22Z
+updated: 2026-12-24T01:53Z
 ---
 
 ## Goal
@@ -26,3 +26,55 @@ The first step is to find where the two clocks differ (our core or the renderer)
 - [ ] Both move by the same clock across a stall; a check with a stall made on purpose was seen to fail first.
 - [ ] The animated number's burst check judges its stalled repetitions again, with no known failure left.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-23T23:11Z assigned: t291-motion-round
+- 2026-12-23T23:12Z started
+- 2026-12-23T23:17Z Started on the first item: where the time is counted. Read in the renderer's source (the files are the same at main's pin): every motion runs on one clock, stepped once a frame by the time since the frame before; what a frame starts is then held back by how late that frame reached the screen.
+  - The demonstration is on kit/t442-stall (a measurement, never lands): the drawing thread is held 150 ms at one chosen place (between two frames, inside a frame before its change, inside a frame before it is handed over), and every frame's motion is read back in milliseconds. A hosted job plays it.
+- 2026-12-23T23:36Z First item, answer: an entering and a leaving element already run on the same clock across a stall. The blank digit comes from a third rule: the renderer removes a leaving element at once if the last drawn frame showed no ink of it.
+  - Where time is counted. Our core counts none: it only plans each motion (kit/crates/core/src/motion.rs) and the backend hands the plan over. The renderer has one clock, stepped once a frame by the time since the frame before, 250 ms at most (frame/clock.rs, runtime_pods.rs).
+  - A frame reads its time when it begins. If the stall falls inside a frame, that frame shows everything as it was before the stall, late, and the next frame charges the whole stall to everything. The captures' "entering at 30%, leaving at 0.64" is that late frame: both are about 60 ms into the roll.
+  - The clock differs in one case only: what starts in the late frame itself is not charged for the stall, what was already running is. Entering or leaving makes no difference to it.
+  - Why the place goes blank. An entering digit has no ink for its first 30%, about 60 ms. The number's queue counts 120 ms of wall time, so after a long stall it replaces that digit in the first frame that has caught up. By the clock the digit is then nearly whole, but its last drawn frame had no ink, so it is removed at once (end_unseen_exits in motion/unseen_presence.rs). The old digit has reached its end and the newest has no ink yet.
+  - Measured with the drawing thread held on purpose, every frame read (hosted jobs gh-51461834393 and gh-51463349596, arm64; branch kit/t442-stall, never lands):
+  - Stall of 150 ms with one square leaving, one entering and one already running: all three +151 ms in the same frame, whether the stall is between two frames or inside one.
+  - Stall of 150 ms in the frame where the second square starts: that one +0 ms, the two already running +151 ms.
+  - Number changed twice, 150 ms stall, entering digit not yet inked in the last drawn frame: blank in every repetition, 5 or 6 frames, about 82 ms.
+  - The same stall one frame later, the digit drawn once with 0.06 ink: no blank in any repetition; the digit leaves normally.
+  - By length, held after the fourth frame: no blank at 40, 50, 60, 70 and 80 ms (4 of 4 each), blank at 100 ms (4 of 4). From about 100 ms on, the queue's replacement falls in the first frame after the stall.
+  - Not verified: the removal rule was read in the source and fits every case, but no trace line was printed from it. One of the 40 short repetitions could not be read. Nothing was measured on x86_64 or on a real display.
+  - Way 1, my pick: in the renderer, a leaving element is removed as unseen only if it also has no ink at the pose it leaves from. The digit then leaves from where the clock has it, as in the case one frame later. A small patch on our fork; the look without a stall stays the same but for an element replaced in the very frame its ink begins.
+  - Way 2: charge at most a frame or two for any stall. Nothing jumps, but every motion in the system ends later by the stall, the queue still counts wall time and the unseen digit is still removed. By my arithmetic about 3 thin frames remain.
+  - Way 3: the number's queue waits until the entering digit has been drawn with ink. It needs a new report from the core to the app, and repairs this control only.
+  - The waiting branches: way 1 touches no file of T760's branch or of T338's patch, and could share T338's pin move. Way 2 would change the timing of both after a stall, so their checks would be run again. Way 3 touches neither.
+  - No repair has been started.
+- 2026-12-23T23:47Z The coordinator chose the first way: a leaving element is removed as unseen only if it also has no ink at the pose it leaves from. The check comes first, seen to fail on today's pin.
+- 2026-12-23T23:49Z The coordinator chose way 1, with these conditions: the check first, seen to fail on today's pin; then the patch; then a second check that an element which was never seen, and has no ink at the pose it leaves from, is still removed at once.
+- 2026-12-23T23:54Z Way 1 is written on kit/t442-unseen-exit (35acc5ab3), from the sixth tree with pin h: the check (behaviour unseen-exit), the renderer's patch (proposed), and the number's burst check judging its stalled repetitions again.
+  - The check holds the drawing thread for 150 ms on purpose, and also looks at three elements that must still go at once: no opacity of its own, inside something with none, removed before its entrance has ink.
+  - One hosted job runs it on the pin as it is, with the patch, and with a fault put in (gh-51467939617).
+- 2026-12-24T00:43Z Correction: the first patch does not repair the fault, and the place I named for it was wrong.
+  - The job on 35acc5ab3 (arm64, gh-51467939617): on the pin the new check fails in 3 of 3 repetitions, as it should. With the patch it fails the same way, twice. The other four cases pass.
+  - A fault that let nothing faded go in that rule (end_unseen_exits) changed nothing either, so the digit does not go there. I had read that in the source and not seen it.
+  - Read now: the commit that removes an element asks the same question first (retire_removed_nodes, with the flags of collect_unseen_gone_cold) and unmounts it before that rule runs. The digit is missing from the first frame after the hold, which fits. Still to be seen in a run.
+  - The patch is written again so that both places ask one question (shows_by_now). The next job writes down which place lets each element go.
+  - That job also stopped at its limit of 45 minutes, in lock-screen; the next one is split.
+- 2026-12-24T00:44Z The second version of the patch is pushed (dd1a7e133). Hosted job gh-51475802540 builds it (arm64), runs the new check twice and once with a fault, writes down which place lets each element go, then plays the animated number quiet and loaded. I am waiting for it, 45 minutes at most.
+- 2026-12-24T01:04Z The second version of the patch repairs the fault (dd1a7e133, arm64, gh-51475802540).
+  - With a hold of 152 ms the place is never blank, in 6 of 6 repetitions, and the digit leaves from 0.97 of its ink. The trace names the commit as the place that decides.
+  - The animated number on a loaded machine: never blank in both streams, twice, with the screen standing still for up to 427 ms. On a quiet one: 44 passed, twice.
+  - Not shown yet: that the case for an element with no ink yet (.early) can fail. With the fault in both places it still passes. Read, not seen: the scene has a rule of its own under this one. The next job looks at that path and switches it off too.
+  - Seen beside it, not from this change: animated-number.exit-window says FAIL on a loaded machine when no frame was drawn in the stretch it judges (3 of 4 loaded runs).
+  - Two jobs are started for the other parts with the same patch. I am waiting for them, 45 minutes at most.
+- 2026-12-24T01:15Z The first of the two jobs (gh-51478868883) stopped on a mistake in my script, before the faults and the parts were run; it says nothing about the patch. Started again as gh-51480695588, 45 minutes at most. The second, gh-51478895280, goes on.
+- 2026-12-24T01:23Z animated-number.exit-window is mended, as the coordinator asked: UNJUDGED when no frame of the leaving digit was drawn in the stretch it judges and the two around it are over 30 ms apart. Tried on eight rolls outside the app, one of them recorded on a loaded machine: a fade that comes too early, a digit that goes too early and ink that stays too long still FAIL. Not run in the app yet, and not pushed while the jobs run.
+- 2026-12-24T01:24Z The second job is green with the patch (gh-51478895280, dd1a7e133, arm64), nothing failed and nothing unjudged: prototypes 288, prototypes-settled 19, canvas-reload 16, live-query 4, table-edit 28, lists 115, list-ends 40, list-top 8, lock-screen 41. The first (gh-51480695588, with the faults) is still running.
+- 2026-12-24T01:48Z The other parts are green with the patch (dd1a7e133, arm64), in two jobs. gh-51480695588: main 136, menus 46, tables 52, desktop 73, motion-set 144, cross-fade 36, fade 45, switch 16, settled 24, dialogs 10, bar-center 16, menubar 18, shell 21. The nine of gh-51478895280 are above.
+  - That job is red for one reason: the case .early still passes with the faults in. My reading was wrong again: the scene's rule for an entrance not yet played is not what lets it go; with that rule off too it goes at once.
+  - The cases .clear and .inside do fail with the fault, so an element that was never seen and has no ink is held by a check that can fail.
+  - Read now, to be seen in a run: the scene also ends an exit whose own look is under one visible step, and .early leaves with no ink at all.
+  - kit/joint-g0 (b94bf98f0) is merged, one conflict in the table of kit/docs/ci.md, both rows kept; types clean (d05af0251).
+  - The last job, gh-51485756373, switches that rule off, and runs the number quiet once and loaded four times with the mended exit-window, and menu-exit. I am waiting for it, 45 minutes at most.
+- 2026-12-24T01:53Z gh-51485756373 did not build, and says nothing about the patch: since the merge our backend names one more crate of the renderer (rune-window), and my script had an old list of them. The recipe in kit/patches/rune/README.md already had it. The script now reads the list from kit/Cargo.toml. Started again as gh-51486475039, 45 minutes at most.

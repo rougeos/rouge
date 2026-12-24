@@ -25,7 +25,8 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 # It reads ~/config/desktop and writes nothing, so it has no StateDirectory=.
 ProtectHome=read-only
-PrivateTmp=yes
+# No PrivateTmp=: a person may choose a file in /tmp or save one there, and in a private one the
+# look at it finds nothing (seen). It writes nothing there, and may not (ProtectSystem=strict).
 PrivateDevices=yes
 PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX
@@ -41,11 +42,13 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-# Measured: 7 MB and 2 threads at rest, up to 259 MB under a flood of the largest messages a bus
-# carries (128 MB each, received whole before they can be refused).
-MemoryMax=384M
+# Measured: 4 MB at rest, 11 MB at most under floods of messages of every length, 32 MB for the
+# longest answer (1,000 files, 11 MB of addresses). No message past 512 KB is kept, so every queue
+# full of them would be some 60 MB.
+MemoryMax=128M
 # Without this line the limit ends nothing: what is over it goes to swap (seen).
 MemorySwapMax=0
+# 2 threads at rest, and at most 4 that look at a disk and 4 that read an app's entry.
 TasksMax=16
 
 [Install]

@@ -12,7 +12,6 @@ import { act, create } from "react-test-renderer";
 import { dialogRequest } from "../src/dialogRequest.ts";
 import { FolderCache } from "../src/folderCache.ts";
 import { folderRows } from "../src/folderRows.ts";
-import { FilesWindows } from "../src/windowState.ts";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const root = join(app, "../../build");
@@ -24,6 +23,7 @@ await build({
   stdin: {
     contents: `
       export { LiveDb } from "@rouge-kit/live-query";
+      export { FilesWindows } from "./src/windowState.ts";
       export { FolderCacheContext, useFolder } from "./src/useFolder.ts";
       export { useQuickLookItem } from "./src/useQuickLookItem.ts";
     `,
@@ -36,7 +36,7 @@ await build({
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
-const { LiveDb, FolderCacheContext, useFolder, useQuickLookItem } = await import(pathToFileURL(bundle).href);
+const { LiveDb, FilesWindows, FolderCacheContext, useFolder, useQuickLookItem } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const signal = new AbortController().signal;
 const jpeg = "image/jpeg";

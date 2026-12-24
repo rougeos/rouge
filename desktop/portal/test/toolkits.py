@@ -71,7 +71,7 @@ app.exec()
 '''
 # What each says at the start, with no file; and once the person chose dark, blue, high contrast and
 # no motion. GTK 4 counts its own way: 1 is the default, 2 dark, and for contrast 2 is more.
-SAME = {"gtk-font-name": "Inter 9.75", "gtk-xft-dpi": "98304", "gtk-xft-antialias": "1", "gtk-xft-hintstyle": "hintslight",
+SAME = {"gtk-font-name": "Inter Variable 9.75", "gtk-xft-dpi": "98304", "gtk-xft-antialias": "1", "gtk-xft-hintstyle": "hintslight",
         "gtk-decoration-layout": "close,minimize,maximize:", "gtk-icon-theme-name": "Adwaita"}
 APPS = {
     "GTK 4": (GTK.format(version="4.0", show="present", keys=["gtk-interface-color-scheme", "gtk-interface-contrast", "gtk-interface-reduced-motion", "gtk-enable-animations", *FIXED]),

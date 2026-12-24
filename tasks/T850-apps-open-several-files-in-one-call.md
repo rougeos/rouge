@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:42Z
+updated: 2026-12-23T23:53Z
 parent: T625
 ---
 
@@ -30,10 +30,10 @@ Known before the design:
 ## Done when
 
 - [x] The interface and the bound on the count are agreed with the kit and apps coordinators before code.
-- [ ] Sixteen selected photographs open in one app, in one start and in their order, on a machine with two processors.
-- [ ] Files of several kinds go each to the app for its kind, one start for each app.
-- [ ] One file that is missing, unreadable or of no known app does not keep the others from opening, and has its own answer.
-- [ ] What the caller sees past the bound is written in the package's README and held by a check.
+- [x] Sixteen selected photographs open in one app, in one start and in their order, on a machine with two processors.
+- [x] Files of several kinds go each to the app for its kind, one start for each app.
+- [x] One file that is missing, unreadable or of no known app does not keep the others from opening, and has its own answer.
+- [x] What the caller sees past the bound is written in the package's README and held by a check.
 - [ ] Files opens a selection with it.
 
 ## Log
@@ -69,3 +69,27 @@ Known before the design:
   - Core tests: 253 of 253. Package tests: 41 passed, 0 failed, 1 skipped (the machine lets no process make a namespace).
   - Going now at 338c60bec: the full run 51384468087 with x86_64 and macOS, 31 faults put back one by one, and the figures for 256 files.
   - Not checked: the format of the Rust. cargo fmt is not in the image the jobs run in.
+- 2026-12-23T16:54Z All 31 faults put back one by one are caught (21 in the core, 10 in the native module), on hosted arm64 runners at 338c60bec.
+  - 256 files: about 0.15 s for one call that opens them, on four processors and on two. The bound stays. The figures are in kit/docs/proposals/open-file.md.
+  - main (829a6291c) is merged, locally: pushed once the full run 51384468087 has ended.
+  - Found by the apps side: five tests of Files that stand in for the native module still speak its one-file form, and fail with this change. Files' own code needs none. The tests change in the same landing.
+- 2026-12-23T17:14Z The head for tree B is 4347faa88 (T850, T773, T921 and T925, merged with main 829a6291c), sent to the coordinator.
+  - On arm64 at 0a504093e: kit-core 275 of 275, the native module builds, package tests 41 pass, 0 fail, 1 skipped (gh-51389972728).
+  - 4347faa88 adds only Files' TypeScript: its openItem tests pass, 31 of 31.
+  - Not run: x86_64, and a full run of the merged head. Both come with the joint tree's run.
+- 2026-12-23T18:34Z checked: Sixteen selected photographs open in one app, in one start and in their order, on a machine with two processors.
+- 2026-12-23T18:34Z checked: Files of several kinds go each to the app for its kind, one start for each app.
+- 2026-12-23T18:34Z checked: One file that is missing, unreadable or of no known app does not keep the others from opening, and has its own answer.
+- 2026-12-23T18:34Z checked: What the caller sees past the bound is written in the package's README and held by a check.
+- 2026-12-23T18:34Z -
+- 2026-12-23T18:34Z Ticked from the joint tree's run 51398035679 at d6579deaa, arm64, part unit-pictures. Its x86_64 half is still going. (The entry "-" before this one is a slip of mine.)
+  - Sixteen in one start, in order: "sixteen files of one request go to their app in one launch, in their order". The call is held to two processors, and the files are the test's own, not photographs.
+  - Several kinds, one start for each app: "each file of a request is judged by itself, and goes with the others of its app".
+  - Missing, or of no known app: the same check. Not readable: "files on a disk that does not answer, and an app whose program is on one, keep no other from its app".
+  - Past the bound: "an app of ours takes as many files as a request holds, and one more opens nothing". The words are in the package's README, "Several files".
+  - Left: Files opening a selection with it, which is Files' own work.
+- 2026-12-23T19:11Z x86_64 read (run 51398035679, d6579deaa): the core's and the package's checks of several files pass there too, none skipped.
+- 2026-12-23T23:52Z The apps service is asked by its new name, com.rougeos.Apps, and by io.rouge.Apps only where it answers that it does not know the new one: 69e2fca95 on kit/t850-apps-name, from kit/joint-f0. Asked by the coordinator; it has no task of its own.
+  - Types and the plain tests pass, the App Store's too. Two faults put in make the new test fail.
+  - Not tried against a real service.
+- 2026-12-23T23:53Z The OS coordinator agrees with the apps service's rename as it is on kit/t850-apps-name: the interface file will be com.rougeos.Apps.varlink, and the service will answer InterfaceNotFound for a name it does not have. The framework takes both answers. It may land before or after the service's change.

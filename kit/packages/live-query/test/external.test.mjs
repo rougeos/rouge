@@ -234,6 +234,22 @@ test("nothing runs while nothing is written", (t) => {
   assert.equal(checks(), 0);
 });
 
+test("a reader that throws when told of such a commit: the others are told, and nothing reaches the timer (T514)", (t) => {
+  t.mock.method(console, "error", () => {});
+  const { db, insert, write } = staged(t);
+  const list = db.entry(LIST, [], ["items"]);
+  let told = 0;
+  db.subscribe(list, () => { throw new Error("reader broke"); });
+  db.subscribe(list, () => told++);
+  settle();
+  insert("a");
+  write();
+  settle();
+  assert.equal(told, 1);
+  assert.equal(db.current(list).length, 1);
+  assert.deepEqual(console.error.mock.calls.map((c) => c.arguments[1].message), ["reader broke"]);
+});
+
 test("without a reader nothing is watched; the next one reads what was committed meanwhile", async (t) => {
   const { read, insert, write, open, checks } = staged(t);
   assert.equal(open().length, 0, "before the first reader");

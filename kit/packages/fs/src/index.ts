@@ -4,6 +4,8 @@ export type { CopyOptions, CopyProgress, CopyResult } from "./copyWithoutReplaci
 export type { EntryName, ItemOptions } from "./entry.ts";
 export { identifyEntries } from "./identifyEntries.ts";
 export type { DirectoryIdentities, EntryIdentity, Identity } from "./identifyEntries.ts";
+export { linkedFolders } from "./linkedFolders.ts";
+export type { LinkedFoldersOptions, LinkTarget } from "./linkedFolders.ts";
 export { moveToTrash } from "./moveToTrash.ts";
 export type { TrashedFrom, TrashResult } from "./moveToTrash.ts";
 export { moveWithoutReplacing } from "./moveWithoutReplacing.ts";

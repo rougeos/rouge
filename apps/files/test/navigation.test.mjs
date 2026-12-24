@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { createElement, useSyncExternalStore } from "react";
+import { createElement, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { act, create } from "react-test-renderer";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
@@ -27,6 +27,7 @@ await build({
       export { folderRows } from "./src/folderRows.ts";
       export { FolderCacheContext } from "./src/useFolder.ts";
       export { useFolderColumn } from "./src/useFolderColumn.ts";
+      export { useDialogLinks } from "./src/useDialogLinks.ts";
       export { useNavigation } from "./src/useNavigation.ts";
       export { host } from "navigation-host";
     `,
@@ -70,7 +71,7 @@ await build({
   }],
 });
 const {
-  host, startFiles, LiveDb, FilesWindows, dialogRequest, useNavigation, useFolderColumn, FolderCacheContext, folderRows,
+  host, startFiles, LiveDb, FilesWindows, dialogRequest, useNavigation, useDialogLinks, useFolderColumn, FolderCacheContext, folderRows,
 } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -106,14 +107,16 @@ async function fixture(t) {
     });
     host.finish("ended");
   });
-  const chooser = async kind => {
+  const chooser = async (kind, lookup, Child) => {
     const caller = new AbortController();
     const request = dialogRequest(session.cache, kind, caller.signal);
     const out = { request, caller };
     function View({ state }) {
       const update = change => request.update(state, change);
-      out.current = { state, update, ...useNavigation({ state, get: request.get, update }) };
-      return null;
+      const navigation = useNavigation({ state, get: request.get, update });
+      const links = useDialogLinks(request, state, navigation, session.cache, lookup);
+      out.current = { state, update, ...navigation, links };
+      return Child && createElement(Child, { state, report: links.show });
     }
     function Mounted() {
       const state = useSyncExternalStore(request.subscribe, request.get);
@@ -507,4 +510,462 @@ test("a slow neighboring folder shares its one read and cannot delay the active 
   await until(() => shown.get("Work").snapshot && session.cache.get("Work") === shown.get("Work").snapshot);
   await act(() => shown.get("Work").select(["Notes"]));
   assert.equal(host.browser.state.path, "Photos");
+});
+
+test("Linux desktop visits keep a byte folder distinct from both lookalikes", {
+  skip: process.platform !== "linux",
+}, async t => {
+  const { home, session } = await fixture(t);
+  const raw = Buffer.concat([Buffer.from(home + "/Work/"), Buffer.of(255)]);
+  for (const [folder, path, marker] of [
+    [raw, "Work/\0ff", "bytes"],
+    [join(home, "Work", "�"), "Work/�", "replacement"],
+    [join(home, "Work", "\\xFF"), "Work/\\xFF", "literal"],
+  ]) {
+    await mkdir(folder);
+    await mkdir(Buffer.concat([Buffer.from(folder), Buffer.from("/" + marker)]));
+    await act(() => host.launch({ kind: "open", paths: [folder] }));
+    await until(() => host.browser.state.path === path && host.browser.snapshot);
+    assert.deepEqual(host.browser.snapshot.entries.map(entry => entry.name), [marker]);
+  }
+  await act(() => host.browser.step(-1));
+  assert.equal(host.browser.state.path, "Work/�");
+  await act(() => host.browser.step(-1));
+  assert.equal(host.browser.state.path, "Work/\0ff");
+
+  // A local visit cancels a delayed request before it can add a history entry.
+  await act(() => host.browser.parent());
+  assert.deepEqual(host.browser.state.selected, ["\0ff"]);
+  const gate = Promise.withResolvers();
+  let held;
+  const prepare = session.cache.prepareRequest.bind(session.cache);
+  t.mock.method(session.cache, "prepareRequest", async (paths, signal) => {
+    const path = await prepare(paths, signal);
+    held = { path, signal };
+    await gate.promise;
+    return path;
+  });
+  const pending = session.open(undefined, [raw]);
+  try {
+    await until(() => held);
+    assert.equal(held.path, "Work/\0ff");
+    assert.equal(held.signal.aborted, false);
+    await act(() => host.browser.go("Photos"));
+    assert.equal(held.signal.aborted, true);
+  } finally {
+    gate.resolve();
+    await pending;
+  }
+  assert.equal(host.browser.state.path, "Photos");
+  await act(() => host.browser.step(-1));
+  assert.equal(host.browser.state.path, "Work");
+});
+
+// Use Kit-shaped answers in place of a native resolver. Only the Files
+// directory handles, listing, selection and navigation are real here.
+const folder = (...parts) => ({ kind: "folder", path: parts.map(part => Buffer.from(part)) });
+
+test("folder links wait for a visible lookup and navigate without becoming a Save choice", async t => {
+  const { chooser, home } = await fixture(t);
+  await fs.symlink("../Photos", join(home, "Work", "places"));
+  await fs.symlink("no-file", join(home, "Work", "broken"));
+  await fs.writeFile(join(home, "Work", "photo"), "");
+  await fs.symlink("photo", join(home, "Work", "file"));
+  const calls = [];
+  const lookup = async (directory, names, { within }) => {
+    calls.push(names.map(n => n.toString()));
+    assert.equal((await directory.stat()).ino, (await fs.stat(join(home, "Work"))).ino);
+    assert.equal((await within.stat()).ino, (await fs.stat(home)).ino);
+    return names.map(name => name.toString() === "places" ? folder("Photos") : { kind: "other" });
+  };
+  const d = await chooser({ kind: "save", name: "Draft" }, lookup);
+  await act(() => d.current.go("Work"));
+  await until(() => d.current.state.snapshot);
+  assert.equal(d.current.links.isDisabled("places"), true);
+  assert.equal(calls.length, 0);
+  const keys = ["broken", "places", "file", "photo"];
+  await act(() => d.current.links.show(keys));
+  await until(() => !d.current.links.isDisabled("places"));
+  assert.deepEqual(calls, [["broken", "places", "file"]]);
+  await act(() => d.current.links.select(["file"]));
+  assert.deepEqual(d.current.state.selected, []);
+  await act(() => d.current.links.selectAll());
+  assert.deepEqual([...d.current.state.selected].sort(), ["Notes", "photo", "places"]);
+  await act(() => d.current.links.confirm());
+  await act(() => d.request.confirm(d.current.state));
+  assert.equal(d.current.state.path, "Work");
+  assert.ok(d.request.get());
+  await act(() => d.current.links.select(["places"]));
+  assert.deepEqual(d.current.state.selected, ["places"]);
+  assert.equal(calls.length, 1);
+  await act(() => d.current.links.confirm());
+  await until(() => d.current.state.path === "Photos");
+  assert.equal(d.current.state.name, "Draft");
+  assert.deepEqual(calls.at(-1), ["places"]);
+  await act(() => d.current.step(-1));
+  await until(() => d.current.state.path === "Work" && !d.current.links.isDisabled("places"));
+  assert.deepEqual(d.current.state.selected, ["places"]);
+  await act(() => d.current.step(1));
+  await until(() => d.current.state.path === "Photos" && d.current.state.snapshot);
+  await act(() => d.current.links.confirm());
+  assert.deepEqual(await d.request.result, { kind: "confirmed", target: "Photos/Draft" });
+});
+
+test("an explicit second Open can retry a transient listing and enter Home", async t => {
+  const { chooser, home, session } = await fixture(t);
+  await fs.symlink("..", join(home, "Work", "up"));
+  const d = await chooser({ kind: "open" }, async () => [folder()]);
+  await act(() => d.current.go("Work"));
+  await until(() => d.current.state.snapshot);
+  await act(() => d.current.links.show(["up"]));
+  await until(() => !d.current.links.isDisabled("up"));
+  const real = session.cache.prepareForOpen.bind(session.cache);
+  let attempts = 0;
+  t.mock.method(session.cache, "prepareForOpen", async path => {
+    if (++attempts === 1) throw Error("unavailable");
+    await real(path);
+  });
+  await act(() => {
+    d.current.links.select(["up"]);
+    d.current.links.open(["up"]);
+  });
+  await until(() => attempts === 1);
+  assert.equal(d.current.state.path, "Work");
+  assert.deepEqual(d.current.state.selected, ["up"]);
+  await act(() => d.current.links.confirm());
+  await until(() => d.current.state.path === "");
+  assert.ok(d.request.get());
+});
+
+test("a link that changes destination invalidates the choice and its old callbacks", async t => {
+  const { chooser, home, session } = await fixture(t);
+  await fs.symlink("Photos", join(home, "places"));
+  await fs.writeFile(join(home, "picture"), "");
+  let answer = folder("Photos");
+  const calls = [];
+  const d = await chooser({ kind: "open", picks: "files", allowsSeveral: true }, async (_, names) => {
+    calls.push(names);
+    return [answer];
+  });
+  await act(() => d.current.links.show(["places"]));
+  await until(() => !d.current.links.isDisabled("places"));
+  const stale = d.current.links;
+  await act(() => d.current.links.select(["places", "picture"]));
+  await act(() => d.current.links.confirm());
+  assert.equal(calls.length, 1);
+  const prepare = t.mock.method(session.cache, "prepareForOpen");
+  answer = folder("Work");
+  await act(() => {
+    d.current.links.select(["places"]);
+    d.current.links.open(["places"]);
+  });
+  await until(() => d.current.links.isDisabled("places"));
+  assert.deepEqual(d.current.state.selected, []);
+  assert.equal(d.current.state.path, "");
+  assert.equal(prepare.mock.callCount(), 0);
+  await act(() => d.current.links.show(["places"]));
+  await until(() => !d.current.links.isDisabled("places"));
+  await act(() => { stale.select(["places"]); stale.open(["places"]); });
+  assert.deepEqual(d.current.state.selected, []);
+  assert.equal(calls.length, 3);
+  await act(() => d.current.links.select(["picture", "places"]));
+  await act(async () => {
+    await fs.unlink(join(home, "places"));
+    await fs.writeFile(join(home, "places"), "");
+  });
+  await until(() => !d.current.state.selected.length);
+  await act(() => d.current.links.confirm());
+  assert.ok(d.request.get());
+});
+
+test("a held visible batch or recheck loses to a new visit, selection or close", async t => {
+  const { chooser, home } = await fixture(t);
+  await fs.symlink("Photos", join(home, "places"));
+  const jobs = [];
+  const d = await chooser({ kind: "open" }, (_, names, { signal }) => {
+    const gate = Promise.withResolvers();
+    jobs.push({ ...gate, signal });
+    return gate.promise;
+  });
+  await act(() => d.current.links.show(["places"]));
+  await until(() => jobs.length === 1);
+  await act(() => d.current.go("Work"));
+  assert.ok(jobs[0].signal.aborted);
+  await act(() => jobs[0].resolve([folder("Photos")]));
+  await act(() => d.current.step(-1));
+  await until(() => jobs.length === 2);
+  assert.ok(d.current.links.isDisabled("places"));
+  await act(() => jobs[1].resolve([folder("Photos")]));
+  await until(() => !d.current.links.isDisabled("places"));
+  await act(() => d.current.links.select(["places"]));
+  for (const change of [() => d.current.links.select([]), () => d.caller.abort()]) {
+    const start = jobs.length;
+    await act(() => {
+      d.current.links.select(["places"]);
+      d.current.links.open(["places"]);
+    });
+    await until(() => jobs.length === start + 1);
+    await act(change);
+    assert.ok(jobs.at(-1).signal.aborted);
+    await act(() => jobs.at(-1).resolve([folder("Photos")]));
+    assert.equal(d.current.state.path, "");
+  }
+  assert.deepEqual(await d.request.result, { kind: "cancelled" });
+});
+
+test("a new source listing retires a held batch with unchanged visible keys", async t => {
+  const { chooser, home } = await fixture(t);
+  await fs.symlink("Photos", join(home, "places"));
+  const held = Promise.withResolvers();
+  let first;
+  let count = 0;
+  const d = await chooser({ kind: "open" }, async (_, names, { signal }) => {
+    if (++count > 1) return [{ kind: "other" }];
+    first = signal;
+    return held.promise;
+  });
+  await act(() => d.current.links.show(["places"]));
+  await until(() => first);
+  await act(() => fs.writeFile(join(home, "added"), ""));
+  await until(() => count > 1);
+  assert.ok(first.aborted);
+  await act(() => held.resolve([folder("Photos")]));
+  assert.ok(d.current.links.isDisabled("places"));
+});
+
+test("visible links are checked in order in batches of 256 with exact byte keys", { skip: process.platform !== "linux" }, async t => {
+  const { chooser, home } = await fixture(t);
+  const keys = Array.from({ length: 255 }, (_, n) => "entry" + n);
+  const bytes = Buffer.concat([Buffer.from(home + "/"), Buffer.of(255)]);
+  const target = Buffer.concat([Buffer.from(home + "/"), Buffer.of(254)]);
+  await mkdir(target);
+  await fs.symlink(target, bytes);
+  await fs.symlink("Photos", join(home, "\\xFF"));
+  for (const key of keys) await fs.symlink("Photos", join(home, key));
+  const calls = [];
+  const d = await chooser({ kind: "open" }, async (_, names) => {
+    calls.push(names);
+    return names.map(n => n[0] === 255 ? folder([254]) : n.toString() === "\\xFF" ? folder("..") : { kind: "missing" });
+  });
+  await act(() => d.current.links.show([...keys, "\\xFF", "\0ff"]));
+  await until(() => !d.current.links.isDisabled("\0ff"));
+  assert.deepEqual(calls.map(batch => batch.length), [256, 1]);
+  assert.equal(calls[0][255].toString(), "\\xFF");
+  assert.deepEqual(calls[1][0], Buffer.of(255));
+  assert.ok(d.current.links.isDisabled("\\xFF"));
+  await act(() => {
+    d.current.links.select(["\0ff"]);
+    d.current.links.open(["\0ff"]);
+  });
+  await until(() => d.current.state.path === "\0fe");
+  assert.deepEqual(calls.at(-1)[0], Buffer.of(255));
+});
+
+test("an unknown link retries on showing and earlier callbacks cannot select a reclassified row", async t => {
+  const { chooser, home } = await fixture(t);
+  await fs.symlink("Photos", join(home, "places"));
+  let attempts = 0;
+  const d = await chooser({ kind: "open" }, async () => {
+    attempts++;
+    return [attempts === 2 ? { kind: "unknown" } : folder("Photos")];
+  });
+  const show = () => act(() => d.current.links.show(["places"]));
+  await show();
+  await until(() => !d.current.links.isDisabled("places"));
+  const old = d.current.links;
+  await show();
+  await until(() => d.current.links.isDisabled("places"));
+  assert.equal(attempts, 2);
+  await show();
+  await until(() => !d.current.links.isDisabled("places"));
+  await act(() => { old.select(["places"]); old.open(["places"]); });
+  assert.deepEqual(d.current.state.selected, []);
+  assert.equal(attempts, 3);
+});
+
+test("child layout reports a sorted range once and equal keys carry across visits", async t => {
+  const { chooser, home } = await fixture(t);
+  await mkdir(join(home, "Photos", "Notes"));
+  for (const dir of ["Work", "Photos"]) {
+    await fs.symlink("..", join(home, dir, "a"));
+    await fs.symlink(dir === "Work" ? "../Photos" : "../Work", join(home, dir, "b"));
+  }
+  const reports = [];
+  function Range({ state, report }) {
+    const last = useRef();
+    useLayoutEffect(() => {
+      // Keep the mounted range while the next listing loads. Table reports
+      // a changed order in child layout and skips identical visible keys.
+      if (!state.snapshot || !state.path) return;
+      const key = folderRows(state.snapshot, state.direction, "").rows[1].name;
+      if (last.current === key) return;
+      last.current = key;
+      reports.push(key);
+      report(["Notes", key]);
+    }, [state.snapshot, state.direction]);
+    return null;
+  }
+  const work = (await fs.stat(join(home, "Work"))).ino;
+  const calls = [];
+  const d = await chooser({ kind: "open" }, async (dir, names) => {
+    const atWork = (await dir.stat()).ino === work;
+    const key = names[0].toString();
+    calls.push([atWork, key]);
+    return [key === "a" ? folder() : folder(atWork ? "Photos" : "Work")];
+  }, Range);
+  await act(() => d.current.go("Work"));
+  await until(() => !d.current.links.isDisabled("a"));
+  await act(() => d.current.update({ direction: "descending" }));
+  await until(() => !d.current.links.isDisabled("b"));
+  const stale = d.current.links;
+  await act(() => d.current.go("Photos"));
+  await until(() => d.current.state.snapshot && !d.current.links.isDisabled("b"));
+  assert.deepEqual(reports, ["a", "b"]);
+  assert.deepEqual(calls, [[true, "a"], [true, "b"], [false, "b"]]);
+  await act(() => { stale.select(["b"]); stale.open(["b"]); });
+  assert.deepEqual(d.current.state.selected, []);
+  await act(() => { d.current.links.select(["b"]); d.current.links.open(["b"]); });
+  await until(() => d.current.state.path === "Work");
+});
+
+test("an unchanged watch refresh cannot lose the only visible range report", async t => {
+  const { chooser, home, session } = await fixture(t);
+  await fs.symlink("Photos", join(home, "places"));
+  const d = await chooser({ kind: "open" }, async () => [folder("Photos")]);
+  const shown = d.current.state.snapshot;
+  const cache = session.cache;
+  await act(() => {
+    void cache.invalidate(cache.folders.get(""));
+    d.current.links.show(["places"]);
+  });
+  await until(() => !d.current.links.isDisabled("places"));
+  assert.equal(d.current.state.snapshot, shown);
+});
+
+test("folder activation and the default action enter the selected folder before Open or Save", async t => {
+  const { chooser } = await fixture(t);
+  for (const kind of [{ kind: "open" }, { kind: "save", name: "Draft" }]) {
+    const d = await chooser(kind);
+    await act(() => d.current.links.select(["Work"]));
+    await act(() => d.current.links.confirm());
+    await until(() => d.current.state.path === "Work" && d.current.state.snapshot);
+    // Table selects first, then requests Open in the same turn.
+    await act(() => {
+      d.current.links.select(["Notes"]);
+      d.current.links.open(["Notes"]);
+    });
+    await until(() => d.current.state.path === "Work/Notes" && d.current.state.snapshot);
+    assert.deepEqual(d.current.state.selected, []);
+    assert.equal(d.current.state.name, kind.name);
+    await act(() => d.current.step(-1));
+    await until(() => d.current.state.path === "Work" && d.current.state.snapshot);
+    assert.deepEqual(d.current.state.selected, ["Notes"]);
+    assert.equal(d.current.state.name, kind.name);
+    if (kind.kind === "save") {
+      await act(() => d.current.links.focusName());
+      assert.deepEqual(d.current.state.selected, []);
+      await act(() => d.current.links.confirm());
+      assert.deepEqual(await d.request.result, { kind: "confirmed", target: "Work/Draft" });
+    } else {
+      await act(() => d.request.cancel());
+      assert.deepEqual(await d.request.result, { kind: "cancelled" });
+    }
+  }
+});
+
+test("returning to the Save name cancels a selected link even without a text change", async t => {
+  const { chooser, home } = await fixture(t);
+  await fs.symlink("Photos", join(home, "places"));
+  await fs.writeFile(join(home, "file"), "");
+  const d = await chooser({ kind: "save", name: "Draft" }, async () => [folder("Photos")]);
+  await act(() => d.current.links.show(["places"]));
+  await until(() => !d.current.links.isDisabled("places"));
+  assert.ok(d.current.links.isOpenable("places"));
+  assert.ok(d.current.links.isOpenable("Photos"));
+  assert.equal(d.current.links.isOpenable("file"), false);
+  for (const key of ["places", "Work"]) {
+    await act(() => d.current.links.select([key]));
+    const old = d.current.links;
+    await act(() => d.current.update({ name: "Draft" }));
+    assert.deepEqual(d.current.state.selected, []);
+    await act(() => { old.open([key]); return old.confirm(); });
+    await act(() => d.current.links.select([key]));
+    await act(() => d.current.links.focusName());
+    assert.deepEqual(d.current.state.selected, []);
+    assert.equal(d.current.state.path, "");
+  }
+  await act(() => d.current.links.confirm());
+  assert.deepEqual(await d.request.result, { kind: "confirmed", target: "Draft" });
+});
+
+test("a file selection cannot defer confirmation until the next render", async t => {
+  const { chooser, home } = await fixture(t);
+  await fs.writeFile(join(home, "Work", "file"), "");
+  for (const kind of [{ kind: "open" }, { kind: "save", name: "Draft" }]) {
+    const d = await chooser(kind);
+    await act(() => d.current.go("Work"));
+    await until(() => d.current.state.snapshot);
+    await act(() => {
+      d.current.links.select(["file"]);
+      return d.current.links.confirm();
+    });
+    assert.deepEqual(d.request.get().selected, ["file"]);
+    await act(() => d.current.links.confirm());
+    assert.deepEqual(await d.request.result, { kind: "confirmed", target: "Work/" + (kind.name ?? "file") });
+  }
+});
+
+test("ordinary folders never submit mixed selections or reuse a changed selection", async t => {
+  const { chooser, session } = await fixture(t);
+  const d = await chooser({ kind: "save", name: "Draft" });
+  const prepare = t.mock.method(session.cache, "prepareForOpen");
+  await act(() => d.current.links.select(["Photos", "Work"]));
+  await act(() => d.current.links.confirm());
+  await act(() => d.request.confirm(d.current.state));
+  assert.ok(d.request.get());
+  await act(() => {
+    d.current.links.select(["Work"]);
+    d.current.links.open(["Photos"]);
+    d.current.links.open(["Work", "Photos"]);
+    return d.current.links.confirm("replace");
+  });
+  const unsubscribe = d.request.subscribe(() => {
+    unsubscribe();
+    d.request.update(d.request.get(), { direction: "descending" });
+  });
+  await act(() => {
+    d.current.links.select(["Work"]);
+    d.current.links.open(["Work"]);
+  });
+  assert.equal(d.current.state.direction, "descending");
+  assert.equal(prepare.mock.callCount(), 0);
+  assert.equal(d.current.state.path, "");
+  assert.equal(d.current.canGoBack, false);
+});
+
+test("a held folder visit loses to a Save edit or cancellation", async t => {
+  const { chooser, session } = await fixture(t);
+  const d = await chooser({ kind: "save", name: "Draft" });
+  const prepare = session.cache.prepareForOpen.bind(session.cache);
+  const held = [];
+  t.mock.method(session.cache, "prepareForOpen", async path => {
+    await prepare(path);
+    const job = Promise.withResolvers();
+    held.push(job);
+    await job.promise;
+  });
+  for (const change of [() => d.current.update({ name: "Typed" }), () => d.caller.abort()]) {
+    const before = held.length;
+    await act(() => {
+      d.current.links.select(["Work"]);
+      return d.current.links.confirm();
+    });
+    await until(() => held.length > before);
+    await act(change);
+    await act(async () => { held.at(-1).resolve(); await delay(0); });
+    assert.equal(d.current.state.path, "");
+    assert.equal(d.current.state.name, "Typed");
+    assert.equal(d.current.canGoBack, false);
+  }
+  assert.deepEqual(await d.request.result, { kind: "cancelled" });
 });
