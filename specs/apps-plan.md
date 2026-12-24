@@ -58,6 +58,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1165 follows the speed of a whole folder copy across small files, empty folders and files that share storage. A single file finishing must leave the rest of the transfer active.
    - T1166 measures how soon Quick Look can open another file while Files counts a large folder. Check cancellation and how many directories stay open.
    - T1175 checks that Files stops before copying its own output. The destination or one of its children can move into the source after the first check. Include a child that Files has already finished and closed.
+   - T1182 repeats that trial on disk with Kit’s T1164 operation. Check whether the open directory it returns can also prevent selecting a different folder after New Folder in T1177.
    - T1167 compares the folder meter with real copy callbacks. A short file can finish before the first timer tick, and a shared copy can finish without writing any data.
    - In T1168 carry the chosen folder from a Copy To or Move To dialog into the transfer queue. If a different folder now has that name, stop before changing anything.
    - T1173 connects the local folder choice to the queue. Check the open destination against the folder chosen in its parent before accepting any jobs. T1168 showed that using a path alone delivered both files to a replacement folder.

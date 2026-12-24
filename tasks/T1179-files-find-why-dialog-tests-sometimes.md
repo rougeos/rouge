@@ -5,7 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T02:23Z
+updated: 2026-12-24T02:31Z
+blocked: Awaiting the shared Kit check on both Linux architectures and coordinator landing.
 parent: T659
 ---
 
@@ -17,10 +18,22 @@ Find the point where progress stops, determine whether the application or the fi
 
 ## Done when
 
-- [ ] Produce a repeatable ordering that explains the stall or capture where both waits stop. Check whether the real window can encounter the same problem.
-- [ ] Show that the check now finishes with the problematic ordering and repeat the affected suite. Report times and how many runs completed. Keep the other dialog checks.
+- [x] Produce a repeatable ordering that explains the stall or capture where both waits stop. Check whether the real window can encounter the same problem.
+- [x] Show that the check now finishes with the problematic ordering and repeat the affected suite. Report times and how many runs completed. Keep the other dialog checks.
 - [ ] Review the change, then confirm it on both Linux architectures in the shared tree before landing.
 
 ## Log
 
 - 2026-12-24T02:23Z started
+- 2026-12-24T02:23Z Inspecting where both tests wait in the combined tree, starting with the shared listing observer and request reuse. Will force the troublesome order and preserve all assertions and time limits.
+- 2026-12-24T02:27Z On macOS one of 12 unforced traced runs delivered rename events for item-998.png and item-999.png from setup during confirmation. The new listing correctly retired the old choice. Open then waited on a result that needed a fresh selection.
+  - Injected the same ordering in each check. The reused ID test lost its evidence and reported reselect, so the target read could not begin. Both had already received their listing.
+  - An unavailable watch passed a trial but causes a new subscription read. Using a quiet registered watch for stable confirmation checks preserves that distinction. Existing live and unavailable-watch coverage stay separate.
+- 2026-12-24T02:28Z checked: Produce a repeatable ordering that explains the stall or capture where both waits stop. Check whether the real window can encounter the same problem.
+- 2026-12-24T02:29Z The test-only revision keeps a registered quiet watch for confirmations relying on unchanged rows or identity checks. An unexpected refusal now fails before the dependent wait. No application change or wait increase.
+  - On macOS, 24 of 24 full dialog runs completed in 294–470 ms each, averaging 355 ms. All 49 applicable checks passed each time, with the two Linux byte-path checks skipped. Separate FolderCache run passed 27 and skipped 15, including a passing live replacement check.
+- 2026-12-24T02:30Z Reviewed the test change and repeated the dialog suite eight more times. All eight passed 49 checks and skipped two Linux cases. Signed f3ea6b0ba and handed it to Kit. The real chooser still rejects a selection whose listing changed.
+- 2026-12-24T02:31Z Pinned the replay to baddffb8e and repeated it at f3ea6b0ba. All four original runs caught both dependent waits. All four revised runs completed both checks. The signed change matches the reviewed single-file patch.
+  - A real chooser can see the same invalidation and ask for a fresh choice or accept cancellation. The test stalled because it waited for success without either action.
+- 2026-12-24T02:31Z checked: Show that the check now finishes with the problematic ordering and repeat the affected suite. Report times and how many runs completed. Keep the other dialog checks.
+- 2026-12-24T02:31Z blocked: Awaiting the shared Kit check on both Linux architectures and coordinator landing.
