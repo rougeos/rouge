@@ -56,7 +56,8 @@
 // On a selected row: on the accent (with the focus) the icon takes the selection's ink, as the
 // text; on the tint the primary ink, as the text; on a gray fill (the fill look, the accent
 // without the focus, any look in an inactive window) it keeps its own tone, as a gray selection
-// changes no ink (test/row-icon-ink.mjs holds the three).
+// changes no ink (test/row-icon-ink.mjs holds the three). A disabled row's icon is dimmed with its
+// text, whatever its tone (T1150).
 //
 // Every cell's text is in the primary ink (owner, 2026-12-22, T484, T523: "Let's have the table
 // content text be white, not grey (change base component)."), which ends the lighter columns the
@@ -138,7 +139,8 @@ export interface TableColumn<T> {
   readonly isIconFilled?: boolean;
   /** The ink of a row's icon at rest: `secondary` (the default), `primary`, or `accent` (a
    *  folder beside documents). Selected: on the accent the selection's ink, on the tint the
-   *  primary ink, on a gray fill (no focus, or the fill look) its own tone. */
+   *  primary ink, on a gray fill (no focus, or the fill look) its own tone. Disabled: dimmed with
+   *  the row's text. */
   readonly iconTone?: (row: T) => "primary" | "secondary" | "accent";
   /** A picture in the place of a row's icon, for a row that has one (the first column only, and
    *  beside `icon`, which every other row keeps). It is fitted whole in the icon's 16 pt box, so 32
@@ -193,8 +195,10 @@ export interface TableEdit {
 
 const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
 // An icon's ink: its tone at rest and on the neutral selection, the accent's ink over its tone on
-// a selection in the accent, primary over it on the tint (its tone again in an inactive window).
+// a selection in the accent, primary over it on the tint (its tone again in an inactive window). A
+// disabled row's is its text's (`row`).
 const GLYPH_INKS = [
+  "row",
   "secondary", "primary", "accent",
   "contrast-secondary", "contrast-primary", "contrast-accent",
   "tint-secondary", "tint-primary", "tint-accent",
@@ -738,6 +742,7 @@ const CellIcon = tiwi.view`
 
   ${{
     ink: {
+      row: "",
       secondary: "text-secondary",
       primary: "text-primary",
       accent: "text-accent",
@@ -950,7 +955,7 @@ export function Table<T>(props: TableProps<T>) {
       }
       const c = cols.map((col) => col.value(row));
       const made: Rec = {
-        key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: glyphInk(toneOf ? toneOf(row as never) : "secondary", isOn ? rowInk(family) : "none"),
+        key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: sel === "off" ? "row" : glyphInk(toneOf ? toneOf(row as never) : "secondary", isOn ? rowInk(family) : "none"),
         p0: picture, cannotOpen,
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };

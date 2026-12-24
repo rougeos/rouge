@@ -29,6 +29,9 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A disabled row's icon in a table is dimmed with its text** (T1150; `table.tsx`), as in a list. It
+  kept its tone: a folder in the accent looked as if it could be opened. Nothing to change. An icon with no
+  `iconTone` is dimmed too: it had the secondary ink beside a tertiary text.
 - **New. The battery drawn to its level: `batteryLevel(82, isCharging)`** of `@rouge-kit/icons` (T619): the
   menu bar's own drawing, for an `Icon` or anything that takes one.
   - It is only filled, so it needs no `isFilled`. Name the level in the icon's `label`.
