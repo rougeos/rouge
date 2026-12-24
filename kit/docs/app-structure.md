@@ -840,8 +840,8 @@ windows has one JavaScript memory for all of them, so they count together: a key
 or a change in any one is use of the app, and it is at rest when all of them are. Closing one changes
 nothing in this, the first one included.
 
-After the first collection there is another only once the app has worked again and its heap has grown by
-4 MB.
+After the first collection there is another only once the app has worked again and its heap has grown: by
+4 MB if somebody was at its windows meanwhile, by 16 if it worked by itself, as its clock does.
 
 What this asks of an app:
 

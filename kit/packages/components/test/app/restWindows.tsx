@@ -1,7 +1,6 @@
 // An app of two windows that has nothing to do (test/rest.py; T1086), named First and Second. By
 // REST_DOES=moves a ring turns in the second until its button is pressed; the renderer turns it, so
-// the app's thread has nothing to do. The app listens to no key and to no move of the pointer:
-// those only the backend sees.
+// the app's thread has nothing to do. The app listens to no key and to no move of the pointer.
 import { useState, type FC } from "react";
 import { render, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";

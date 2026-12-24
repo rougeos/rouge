@@ -142,8 +142,8 @@ Held to 2 MB, Tasks is 3 MB smaller than at 4 MB.
 ## The collection at rest, as built
 
 T1086. An app that has been at rest for 15 s is collected once, and not again until it has worked and its
-heap has grown by 4 MB. What counts as rest is in [app-structure.md](../app-structure.md), "Its memory at
-rest".
+heap has grown by 4 MB, or by 16 MB where nobody was at its windows meanwhile. What counts as rest is in
+[app-structure.md](../app-structure.md), "Its memory at rest".
 
 **What it gives back.** Its own memory, 24 s after the start and left alone, the median of three starts,
 with two pools. Files has a small home to show here.
@@ -180,6 +180,9 @@ of rests is in brackets:
 
 **Limits, known.**
 
+- An app with a clock grows a little again after its collection: Tasks by 5 MB of heap pages, as it draws its
+  times again every 20 s. With one limit of 4 MB it was collected every 20 s for as long as it was open, which
+  is why there is a second.
 - On x86_64, 15 of 59 rests of 15 s were first judged busy: the end of the last change's own work was still
   counted. Such an app is judged again 15 s later.
 - An app that draws more often than every 15 s, one that shows the seconds for example, is never at rest. It

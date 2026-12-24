@@ -57,6 +57,11 @@ function restLength(set: string | undefined): number {
  *  since the last left it: a clock's minute leaves almost nothing. */
 export const GROWN_BYTES = 4 * 1024 * 1024;
 
+/** The same where nobody was at the windows since the last one: an app's clock draws again and again,
+ *  and what a collection took from the young generation grows back each time (5 MB every 20 s in
+ *  Tasks, which would be collected every 20 s all day). */
+export const GROWN_ALONE_BYTES = 16 * 1024 * 1024;
+
 /** What an app's thread may run of the time and still be at rest: a timer that wakes to see that
  *  there is nothing to do, not one that does something. */
 export const RESTING_SHARE = 0.001;
@@ -72,8 +77,9 @@ const MAJOR = { type: "major", execution: "sync" };
 let taken: Collect | null | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let saidMajor = false;
-/** The heap's pages as the last collection left them, in bytes. */
+/** The heap's pages as the last collection left them, in bytes, and when it was. */
 let left = 0;
+let collectedAt: number | undefined;
 
 function collector(): Collect | null {
   if (taken !== undefined) return taken;
@@ -111,6 +117,7 @@ function collectNow(done: (ms: number) => void): void {
   if (!collect) return;
   const ms = collectWith(collect);
   left = heapBytes();
+  collectedAt = performance.now();
   done(ms);
 }
 
@@ -144,7 +151,8 @@ export function cancelRelease(): boolean {
 //
 // The backend answers after every event it had before, and one more turn of the loop lets in what
 // came meanwhile: an event that waits is work, and gives the collection up. Then one is asked, and
-// none again until the app has worked and its heap has grown (GROWN_BYTES).
+// none again until the app has worked and its heap has grown (GROWN_BYTES; GROWN_ALONE_BYTES where it
+// worked by itself).
 //
 // An app at rest is not woken for this: one timer runs from its work until the rest is judged, and
 // none after. While something else keeps it from resting, it is judged again once in REST_MS.
@@ -220,6 +228,9 @@ export function windowsQuiet(req: number, quiet: number | undefined): void {
     rest?.say?.({ why: "windows", quiet });
     return judgeIn(REST_MS - quiet);
   }
+  const isAlone = collectedAt !== undefined && (quiet === undefined || quiet > performance.now() - collectedAt);
+  const grown = heapBytes() - left;
+  if (isAlone && grown < GROWN_ALONE_BYTES) return rest?.say?.({ why: "small", grown });
   setImmediate(() => {
     if (!rest || restTimer) return;
     const from = heapBytes();

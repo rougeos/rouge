@@ -11,8 +11,8 @@ at rest"), in test/app/rest.tsx with the session's own keyboard and pointer. The
 - **motion**: never while a ring turns that the renderer draws alone; once after it.
 - **commits**: never while the app draws a new number several times a second; once after it.
 - **computes**: never while a timer computes without drawing; once after it.
-- **windows** (test/app/restWindows.tsx): of two windows, the pointer that moves over the second, and a
-  key pressed there, hold the rest of both; once after them. **windows.own-closed**: with the first
+- **windows** (test/app/restWindows.tsx): of two windows, the pointer that moves over the second, and keys
+  pressed there, hold the rest of both; once after them. **windows.own-closed**: with the first
   closed, the app's own, a ring that turns in the second holds it; once after it.
 
 A collection in the middle of something is a FAIL whenever it comes. Input that this machine sent
@@ -178,7 +178,8 @@ def windows():
             if gap >= REST_MS:
                 not_judged(f"rest.windows.{name}", "the input came too slowly", seen)
             else:
-                check(f"rest.windows.{name}", not got and bool(held), seen)
+                # A key is sent to the app whether or not anything there listens, as in typing.
+                check(f"rest.windows.{name}", not got and (bool(held) or name == "keys"), seen)
         r.once("rest.windows.after", until)
     finally:
         r.app.stop()

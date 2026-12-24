@@ -1,6 +1,6 @@
 //! How long ago the person or a motion was last at the app's windows (T1086; docs/protocol.md,
 //! `rest`). The app's JavaScript cannot tell it alone: a scroll, a spinner and a video are drawn
-//! without it, and a key or a move that nothing listens to is not sent to it.
+//! without it, and a move that nothing listens to is not sent to it.
 //!
 //! Nothing is watched meanwhile: the renderer keeps when it last took an input, and a frame that
 //! moved something leaves the time.

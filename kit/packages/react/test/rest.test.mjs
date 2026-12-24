@@ -19,7 +19,7 @@ const src = (name) => JSON.stringify(fileURLToPath(new URL(`../src/${name}`, imp
 writeFileSync(join(dir, "entry.ts"), [
   `export { render, stats } from ${src("reconciler.ts")};`,
   `export { setUnfinishedWork } from ${src("unfinishedWork.ts")};`,
-  `export { GROWN_BYTES, RESTING_SHARE, REST_MS } from ${src("release.ts")};`,
+  `export { GROWN_ALONE_BYTES, GROWN_BYTES, RESTING_SHARE, REST_MS } from ${src("release.ts")};`,
 ].join("\n"));
 await build({
   entryPoints: [join(dir, "entry.ts")],
@@ -67,7 +67,7 @@ globalThis.__kitHost = {
     return "true";
   },
 };
-const { render, stats, setUnfinishedWork, GROWN_BYTES, RESTING_SHARE, REST_MS } = await import(pathToFileURL(join(dir, "rest.mjs")).href);
+const { render, stats, setUnfinishedWork, GROWN_ALONE_BYTES, GROWN_BYTES, RESTING_SHARE, REST_MS } = await import(pathToFileURL(join(dir, "rest.mjs")).href);
 
 /** What makes the app's heap grow, kept from one test to the next. */
 const kept = [];
@@ -80,8 +80,8 @@ const App = () => {
 
 /** Makes the heap grow by more than a second collection asks, and the app work once. */
 let count = 0;
-async function work() {
-  for (let grown = 0; grown < GROWN_BYTES * 3; grown += 8 * 1024 * 128) kept.push(new Array(128 * 1024).fill(count + 0.5));
+async function work(bytes = GROWN_BYTES * 2) {
+  for (let grown = 0; grown < bytes; grown += 8 * 1024 * 128) kept.push(new Array(128 * 1024).fill(count + 0.5));
   setLabel(`${++count}`);
   await turns();
 }
@@ -90,11 +90,11 @@ async function answer(quiet) {
   assert.equal(asked.length, 1, "asked once");
   deliver({ t: "rest", req: asked.pop(), quiet });
 }
-/** The app rests, and the backend says nothing was at its windows. */
+/** The app rests, and the backend says that somebody was at its windows just before. */
 async function restsOnce(what) {
   const { rests } = stats;
   pass(REST_MS);
-  await answer(undefined);
+  await answer(REST_MS);
   await turns();
   assert.equal(stats.rests, rests + 1, what);
 }
@@ -106,7 +106,7 @@ test("an app that has worked and rests is collected once, when the whole rest ha
   assert.deepEqual(asked, [], "not yet");
   pass(1);
   assert.equal(stats.rests, 0, "not before the backend has answered");
-  await answer(undefined);
+  await answer(REST_MS);
   assert.equal(stats.rests, 0, "nor before what is queued has run");
   await turns();
   assert.equal(stats.rests, 1);
@@ -127,6 +127,27 @@ test("work that leaves almost nothing, as a clock's minute, brings no second one
   await restsOnce("once the heap has grown, it comes");
 });
 
+test("what an app does with nobody there, its clock's drawing, has to add more", async () => {
+  const { rests } = stats;
+  await work();
+  pass(REST_MS);
+  await answer(undefined);
+  await turns();
+  assert.equal(stats.rests, rests, "nobody ever");
+  pass(4 * REST_MS);
+  assert.deepEqual(asked, [], "nor is it asked again before it works");
+  await work(0);
+  pass(REST_MS);
+  await answer(100 * REST_MS);
+  await turns();
+  assert.equal(stats.rests, rests, "nobody since the last collection");
+  await work(GROWN_ALONE_BYTES);
+  pass(REST_MS);
+  await answer(100 * REST_MS);
+  await turns();
+  assert.equal(stats.rests, rests + 1, "once it has added that much");
+});
+
 test("an event begins the rest again, one that no handler hears too", async () => {
   await work();
   pass(REST_MS - 1);
@@ -134,7 +155,7 @@ test("an event begins the rest again, one that no handler hears too", async () =
   pass(REST_MS - 1);
   assert.deepEqual(asked, []);
   pass(1);
-  await answer(undefined);
+  await answer(REST_MS);
   await turns();
 });
 
@@ -171,7 +192,7 @@ test("an event that waits behind the answer gives it up", async () => {
   const { rests } = stats;
   pass(REST_MS);
   const [req] = asked;
-  await answer(undefined);
+  await answer(REST_MS);
   deliver({ t: "press", id: 1 });
   await turns();
   assert.equal(stats.rests, rests);
@@ -180,7 +201,7 @@ test("an event that waits behind the answer gives it up", async () => {
   deliver({ t: "rest", req });
   await turns();
   assert.equal(stats.rests, rests, "an answer to an earlier question counts for nothing");
-  await answer(undefined);
+  await answer(REST_MS);
   await turns();
   assert.equal(stats.rests, rests + 1);
 });
@@ -214,7 +235,7 @@ test("a thread that computes without a commit is at work", async () => {
     ran += 1000 * RESTING_SHARE / 3;
     pass(1000);
   }
-  await answer(undefined);
+  await answer(REST_MS);
   await turns();
   assert.equal(stats.rests, rests + 1);
 });
