@@ -1011,6 +1011,8 @@ pub mod tests {
         open_devs: RefCell<std::collections::BTreeSet<String>>,
         /// Every lookup of an image fails (an I/O error on /home).
         lookup_fails: Cell<bool>,
+        /// Every password slot is refused its turn (turns.rs).
+        busy: Cell<bool>,
         /// The next this many image opens fail (a passing I/O error).
         open_fails: Cell<u32>,
         /// The slots tried so far, and one whose derivation fails.
@@ -1080,7 +1082,10 @@ pub mod tests {
                 }
             })
         }
-        fn add_slot(&self, slot: u32, vk: &[u8], secret: &[u8], _: Kdf) -> Res<()> {
+        fn add_slot(&self, slot: u32, vk: &[u8], secret: &[u8], kdf: Kdf) -> Res<()> {
+            if kdf == Kdf::Password && self.disk.busy.get() {
+                return Err(crate::turns::BUSY.into());
+            }
             crate::store::crash::point()?;
             self.disk.tick()?;
             self.disk.with(&self.user, |i| {
@@ -2882,6 +2887,36 @@ pub mod tests {
             repair(&c, "u1", rk.as_bytes(), b"rep-pw").unwrap();
             assert!(!needs_repair(&c, "u1").unwrap());
             assert_eq!(begin_request(&c, "u1", false), Ok(None));
+            settled(&b, "u1", "rep-pw").unwrap();
+        }
+    }
+
+    // T1178: a creation or a repair given up at its first password slot, with
+    // its intent written, is a failure like any other.
+    #[test]
+    fn a_creation_or_repair_given_up_for_its_turn_is_recovered() {
+        let b = Bed::new("busy-create");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        b.disk.busy.set(true);
+        let r = create(&c, &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, size: 1 << 30, password: b"pw" });
+        assert_eq!(r.map(|_| ()), Err(crate::turns::BUSY.to_string()));
+        recover(&c, "u2").unwrap();
+        assert!(b.disk.imgs.borrow().get("u2").is_none() && b.disk.open_devs.borrow().is_empty());
+        assert!(b.area.read_record("u2").unwrap().is_none() && b.area.read_intent("u2").unwrap().is_none());
+
+        for wiped in [true, false] {
+            let b = Bed::new(&format!("busy-repair-{wiped}"));
+            let imgs = Imgs(b.disk.clone());
+            let c = b.ctx(&imgs, &NoHook);
+            let rk = needing_repair(&b, wiped);
+            b.disk.busy.set(true);
+            assert_eq!(repair(&c, "u1", rk.as_bytes(), b"rep-pw"), Err(crate::turns::BUSY.to_string()));
+            let _ = recover(&c, "u1");
+            assert!(needs_repair(&c, "u1").unwrap());
+            assert!(full(&b, "u1", &rk).is_ok());
+            b.disk.busy.set(false);
+            repair(&c, "u1", rk.as_bytes(), b"rep-pw").unwrap();
             settled(&b, "u1", "rep-pw").unwrap();
         }
     }
