@@ -364,8 +364,8 @@ def launcher(user, home=None):
 # The framework's opener, called as an app's code calls it (kit/packages/apps).
 OPEN = """import { createRequire } from "node:module";
 const host = createRequire(import.meta.url)(process.env.KIT_ADDON);
-if (!host.openFile) { console.log(JSON.stringify({ kind: "this module cannot open files" })); process.exit(0); }
-console.log(JSON.stringify(await host.openFile(Buffer.from(process.argv[2]), undefined, new host.OpenRequest())));
+if (!host.openFiles) { console.log(JSON.stringify({ kind: "this module cannot open files" })); process.exit(0); }
+console.log(JSON.stringify(await host.openFiles([Buffer.from(process.argv[2])], undefined, new host.OpenRequest(1))));
 process.exit(0);
 """
 # A program the person chose for folders, whose default on the system is Files:

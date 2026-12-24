@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T04:36Z
+updated: 2026-12-24T04:39Z
 ---
 
 ## Goal
@@ -362,3 +362,6 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - cause: another program there copied all mounts into a namespace of its own (`unshare -m --propagation private`, as the root tests start), so the unmount succeeded and the device stayed until that program ended
   - shown in a small trial (54 s of failed cleaning), then repaired: the script has its own mount namespace, one-way, so nobody copies its mounts and it never holds a person's folder; cleaned in 0.6 s with the same program beside it
   - a whole run of the final script is going
+- 2026-12-24T04:39Z The final lab script run whole in its 10 GiB form, with a program that copies the mounts beside it: as designed, nothing left
+  - aged: the cut 0.03 s and 0.2 MiB written; main's form after it 9.8 s and 4,252 MiB for 64 MiB more
+  - emptied: 6 moves in 6.8 s, 10.2 GiB held before, 2.0 GiB after

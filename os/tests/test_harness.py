@@ -142,7 +142,9 @@ class Answers(unittest.TestCase):
         self.assertEqual(v.run("printf 'active running '", 20), (0, "active running "))
         self.assertEqual(v.run("X=5; false", 20), (1, ""))
         self.assertEqual(v.run("echo $X\ncat <<'EOF'\n$ x\nEOF\n(exit 127)", 20), (127, "5\n$ x"))
-        self.assertEqual(v.run("( sleep 0.1 & )", 20), (0, ""))
+        # Without job control: macOS's own bash 3.2 at times prints "child
+        # setpgid: Operation not permitted" when it starts such a program.
+        self.assertEqual(v.run("set +m; ( sleep 0.1 & )", 20), (0, ""))
         with self.assertRaises(vmtest.Timeout):
             v.run("sleep 2", 0.3)
 
