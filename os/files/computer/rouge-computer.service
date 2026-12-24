@@ -14,6 +14,12 @@ StartLimitIntervalSec=0
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/rouge/computer
+# Also when it was killed: no list of answers but one it has just checked.
+ExecStopPost=/bin/sh -c 'test "$SERVICE_RESULT" = success || rm -f /run/rouge-computer/answered.json'
+# The folder never held still: look again soon, whether or not another change
+# comes. Any other failure is not tried again before the next change.
+RestartForceExitStatus=75
+RestartSec=5s
 RuntimeDirectory=rouge-computer
 RuntimeDirectoryPreserve=yes
 TimeoutStartSec=30s

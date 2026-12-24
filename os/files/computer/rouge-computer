@@ -11,7 +11,8 @@ folder changes (rouge-computer.path):
 - it checks the four files, since systemd reads them as root at every start.
   One that is empty, too large, a link where a file is meant, or that names
   something this image does not have is moved aside (NAME.refused), so that
-  nobody reads it, and is named in the journal;
+  nobody reads it, and is named in the journal; the last good one takes its
+  place, if there is one;
 - it writes the good ones through to the disk, so that a power cut later does
   not leave them empty;
 - it points /etc/localtime, in memory, at the zone that is kept;
@@ -28,6 +29,8 @@ It is there only once the folder was read: no file means "not known", never
 
 os/docs/computer-answers.md has the whole of it.
 """
+import contextlib
+import ctypes
 import json
 import locale
 import os
@@ -39,6 +42,8 @@ import time
 
 FOLDER = "/var/lib/rouge/area/shared/computer"
 ANSWERED = "/run/rouge-computer/answered.json"
+# There once this has run since the computer started.
+STARTED = "/run/rouge-computer/started"
 LOCALTIME = "/etc/localtime"
 HOSTNAME = "/proc/sys/kernel/hostname"
 ZONES = "/usr/share/zoneinfo"
@@ -46,15 +51,23 @@ SYMBOLS = "/usr/share/X11/xkb/symbols"
 
 # systemd writes a few hundred bytes at most (vconsole.conf, with its comment).
 MAX_BYTES = 4096
-# Looks at the folder in one run, at most: a folder that never stops changing
-# must not keep this running.
+# Looks at the folder in one run, and their time, at most: a folder that never
+# stops changing must not keep this running. Well under the unit's 30 s, so
+# that this ends by itself and is started again.
 MAX_LOOKS = 20
-# When started by a change, how long the folder must have been still.
+MAX_SECONDS = 10
+# How long the folder must have been still, but for the computer's start.
 STILL_SECONDS = 0.2
+# "Start me again": the folder never held still (RestartForceExitStatus=).
+AGAIN = 75
 
 
 class Refused(Exception):
     """The file is not used; the text says why."""
+
+
+class Changing(Exception):
+    """The folder never held still, so what it holds is not known."""
 
 
 def log(text, priority=6):
@@ -62,10 +75,16 @@ def log(text, priority=6):
 
 
 def values(text):
-    """The assignments of a file systemd wrote (KEY=value, maybe quoted)."""
+    """The assignments of a file systemd wrote (KEY=value, maybe quoted).
+    None of the values we take needs a backslash or a quote inside, and with
+    one systemd could read other lines than these, so such a file is refused."""
     out = {}
+    if re.search(r"[\x00-\x09\x0b-\x1f\x7f]", text):
+        raise Refused("it has a control character")
     for line in text.split("\n"):
         line = line.strip()
+        if line.endswith("\\"):
+            raise Refused(f"it has a line that goes on in the next: {line[:60]!r}")
         if not line or line[0] in "#;":
             continue
         key, eq, value = line.partition("=")
@@ -73,6 +92,8 @@ def values(text):
             raise Refused(f"it has a line that is no assignment: {line[:60]!r}")
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
+        if re.search(r"[\"'\\]", value):
+            raise Refused(f"it has a quote or a backslash in a value: {line[:60]!r}")
         out[key] = value
     return out
 
@@ -93,16 +114,19 @@ def charset(name):
 
 
 def check_language(text):
-    lang = values(text).get("LANG", "")
-    if not lang:
+    v = values(text)
+    if not v.get("LANG"):
         raise Refused("it names no language (LANG)")
-    if not re.fullmatch(r"[A-Za-z0-9_]{1,32}(\.[A-Za-z0-9-]{1,16})?(@[A-Za-z0-9]{1,16})?", lang):
-        raise Refused("it is not the name of a language")
-    found = charset(lang)
-    if found is None:
-        raise Refused(f"this image has no language {lang!r}")
-    if found != "UTF-8":
-        raise Refused(f"{lang!r} does not use UTF-8")
+    # We write LANG alone; an administrator may have added LC_ lines.
+    for lang in [v["LANG"]] + [v[k] for k in sorted(v) if k.startswith("LC_") and v[k]]:
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,32}(\.[A-Za-z0-9-]{1,16})?(@[A-Za-z0-9]{1,16})?", lang):
+            raise Refused("it is not the name of a language")
+        found = charset(lang)
+        if found is None:
+            raise Refused(f"this image has no language {lang!r}")
+        if found != "UTF-8":
+            raise Refused(f"{lang!r} does not use UTF-8")
+    return v["LANG"]
 
 
 def check_keyboard(text):
@@ -125,15 +149,16 @@ def check_keyboard(text):
         variant = variants[i] if i < len(variants) else ""
         if variant:
             with open(path, encoding="utf-8", errors="replace") as f:
-                if f'"{variant}"' not in f.read():
+                if not re.fullmatch(r"[A-Za-z0-9_-]+", variant) or not re.search(rf'\bxkb_symbols\s+"{variant}"', f.read()):
                     raise Refused(f"the layout {name!r} has no variant {variant[:60]!r}")
+    return layouts
 
 
 def check_name(text):
     name = text[:-1] if text.endswith("\n") else text
     # hostnamed would also take '?', which it replaces with digits of the
     # machine ID; a person's name for the computer has none.
-    if len(name) > 64 or not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*", name):
+    if len(name) > 64 or any(len(x) > 63 for x in name.split(".")) or not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*", name):
         raise Refused("it is not a computer's name")
     return name
 
@@ -151,6 +176,76 @@ def check_zone(target):
     if not good:
         raise Refused(f"this image has no time zone {zone[:60]!r}")
     return zone
+
+
+def write_all(fd, data):
+    while data:
+        n = os.write(fd, data)
+        if n <= 0:
+            raise OSError("nothing more is written")
+        data = data[n:]
+
+
+def rename2(fd, a, b, flags):
+    """renameat2 in one folder; Python has no call for it."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.renameat2(fd, os.fsencode(a), fd, os.fsencode(b), ctypes.c_uint(flags)) != 0:
+        e = ctypes.get_errno()
+        raise OSError(e, os.strerror(e), a)
+
+
+def exchange(fd, a, b):
+    """The two names change files, in one step: neither is ever missing."""
+    rename2(fd, a, b, 2)
+
+
+def rename_to_free(fd, a, b):
+    """FileExistsError if there is a file `b`."""
+    rename2(fd, a, b, 1)
+
+
+def identity(s):
+    """Which file it is, whatever its name. Not its change time: a rename
+    alters that."""
+    return s.st_ino, s.st_mtime_ns, s.st_size
+
+
+class File:
+    """What was at a name, held open: whatever takes its place in the folder,
+    this stays the same one, and no other file gets its number."""
+    def __init__(self, fd):
+        self.fd = fd
+        self.stat = os.fstat(fd)
+
+    def value(self, is_link):
+        """A link's target, or the text of a small file. Refused otherwise."""
+        mode = self.stat.st_mode
+        if is_link:
+            if not stat.S_ISLNK(mode):
+                raise Refused("it is not a link to a time zone")
+            return os.readlink("", dir_fd=self.fd)
+        if not stat.S_ISREG(mode):
+            raise Refused("it is not a plain file")
+        # The same file again, to read it.
+        fd = os.open(f"/proc/self/fd/{self.fd}", os.O_RDONLY | os.O_CLOEXEC)
+        try:
+            data = b""
+            while len(data) <= MAX_BYTES and (more := os.read(fd, MAX_BYTES + 1 - len(data))):
+                data += more
+            if not data:
+                raise Refused("it is empty")
+            if len(data) > MAX_BYTES:
+                raise Refused(f"it is too large ({max(self.stat.st_size, len(data))} bytes)")
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise Refused("it is not text") from None
+        if "\0" in text:
+            raise Refused("it is not text")
+        return text
 
 
 class Folder:
@@ -174,119 +269,145 @@ class Folder:
         os.fchmod(fd, 0o700)
         return fd
 
-    def stat(self, name):
-        try:
-            return os.stat(name, dir_fd=self.fd, follow_symlinks=False)
-        except FileNotFoundError:
-            return None
-
     def look(self):
         """What the folder holds, to tell a change."""
         out = []
         for name in sorted(os.listdir(self.fd)):
-            s = self.stat(name)
-            if s is not None and name != "kept":
-                out.append((name, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns))
+            if name != "kept":
+                with contextlib.suppress(FileNotFoundError):
+                    s = os.stat(name, dir_fd=self.fd, follow_symlinks=False)
+                    out.append((name, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns))
         return out
 
-    def text(self, name, s):
-        """The text of a small regular file, never through a link."""
-        if not stat.S_ISREG(s.st_mode):
-            raise Refused("it is not a plain file")
-        if s.st_size == 0:
-            raise Refused("it is empty")
-        if s.st_size > MAX_BYTES:
-            raise Refused(f"it is too large ({s.st_size} bytes)")
-        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=self.fd)
+    @staticmethod
+    def clear(name, fd):
+        """No `name` in the folder `fd`, whatever it was."""
         try:
-            data = os.read(fd, MAX_BYTES + 1)
-            if len(data) > MAX_BYTES:
-                raise Refused("it is too large")
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-        try:
-            text = data.decode("utf-8")
-        except UnicodeDecodeError:
-            raise Refused("it is not text") from None
-        if "\0" in text:
-            raise Refused("it is not text")
-        return text
-
-    def set_aside(self, name, s):
-        """Out of the way of the service that reads it. Only the file that was
-        looked at: a new one may have taken its place meanwhile."""
-        now = self.stat(name)
-        if now is None or (now.st_ino, now.st_ctime_ns) != (s.st_ino, s.st_ctime_ns):
-            return
-        aside = name + ".refused"
-        old = self.stat(aside)
-        if old is not None and stat.S_ISDIR(old.st_mode):
-            shutil.rmtree(aside, dir_fd=self.fd)
-        elif old is not None:
-            os.unlink(aside, dir_fd=self.fd)
-        os.rename(name, aside, src_dir_fd=self.fd, dst_dir_fd=self.fd)
-
-    # The last good copy of each answer, in the folder `kept`. hostnamed
-    # renames a new file over the old one without writing it through, so a
-    # power cut can leave the name with no bytes in it and the old one gone.
-
-    def kept(self, name):
-        """The copy as it is, or None: a file's text, a link's target."""
-        try:
-            if name == "localtime":
-                return os.readlink(name, dir_fd=self.kept_fd)
-            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=self.kept_fd)
-        except OSError:
-            return None
-        try:
-            return os.read(fd, MAX_BYTES).decode("utf-8", "replace")
-        finally:
-            os.close(fd)
-
-    def put(self, fd, name, value, replace):
-        """`value` as `name` in the folder `fd`, whole or not at all."""
-        tmp = ".new-" + name
-        try:
-            os.unlink(tmp, dir_fd=fd)
+            os.unlink(name, dir_fd=fd)
         except FileNotFoundError:
             pass
+        except (IsADirectoryError, PermissionError):
+            shutil.rmtree(name, dir_fd=fd)
+
+    @contextlib.contextmanager
+    def file(self, name, fd):
+        """The File at `name` in the folder `fd`, a link itself and not what
+        it points at, or None."""
+        try:
+            f = os.open(name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+        except FileNotFoundError:
+            yield None
+            return
+        try:
+            yield File(f)
+        finally:
+            os.close(f)
+
+    def prepare(self, fd, name, value):
+        """`value`, whole and on the disk, under a name of ours in `fd`."""
+        tmp = ".new-" + name
+        self.clear(tmp, fd)
         if name == "localtime":
             os.symlink(value, tmp, dir_fd=fd)
         else:
             f = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644, dir_fd=fd)
             try:
-                os.write(f, value.encode())
+                write_all(f, value.encode())
                 os.fsync(f)
             finally:
                 os.close(f)
-        if replace:
-            os.rename(tmp, name, src_dir_fd=fd, dst_dir_fd=fd)
-        else:
-            # Never over an answer that came meanwhile.
-            try:
-                os.link(tmp, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
-            finally:
-                os.unlink(tmp, dir_fd=fd)
-        os.fsync(fd)
+        return tmp
+
+    # The last good copy of each answer, in the folder `kept`. hostnamed
+    # renames a new file over the old one without writing it through, so a
+    # power cut can leave the name with no bytes in it and the old one gone.
+
+    def kept(self, name, check):
+        """The copy, if there is one and this image can use it: what it says
+        and what the check made of it. Otherwise None twice."""
+        try:
+            with self.file(name, self.kept_fd) as f:
+                if f is not None:
+                    value = f.value(name == "localtime")
+                    return value, check(value)
+        except (Refused, OSError) as e:
+            log(f"the copy of {name} is not used: {e}", 4)
+        return None, None
 
     def keep(self, name, value):
-        if self.kept(name) != value:
-            self.put(self.kept_fd, name, value, replace=True)
+        with contextlib.suppress(Refused, OSError), self.file(name, self.kept_fd) as f:
+            if f is not None and f.value(name == "localtime") == value:
+                return
+        tmp = self.prepare(self.kept_fd, name, value)
+        try:
+            os.rename(tmp, name, src_dir_fd=self.kept_fd, dst_dir_fd=self.kept_fd)
+        except IsADirectoryError:
+            self.clear(name, self.kept_fd)
+            os.rename(tmp, name, src_dir_fd=self.kept_fd, dst_dir_fd=self.kept_fd)
+        os.fsync(self.kept_fd)
 
     def forget(self, name):
-        try:
-            os.unlink(name, dir_fd=self.kept_fd)
-        except FileNotFoundError:
-            return
+        with self.file(name, self.kept_fd) as f:
+            if f is None:
+                return
+        self.clear(name, self.kept_fd)
         os.fsync(self.kept_fd)
+
+    def refuse(self, name, bad, good):
+        """`good`, the last good value, in the place of `bad`, the File that
+        was judged; with none (None), nothing. True if that was done, False if
+        a new answer had come meanwhile: that one stays, and is not judged yet.
+
+        With a good one, `name` is never missing. A missing one means "taken
+        back", so a power cut at such a moment would lose the good copy at the
+        next start (both outside readings of 2026-12-23 found that).
+
+        What window is left: a new answer that comes between the judging and
+        the exchange is out of its place until the second exchange, a few
+        millionths of a second later. A power cut right then loses it, and
+        the one before it holds."""
+        tmp = ".new-" + name
+
+        def came_out():
+            return identity(os.stat(tmp, dir_fd=self.fd, follow_symlinks=False))
+        if good is None:
+            self.clear(tmp, self.fd)
+            os.rename(name, tmp, src_dir_fd=self.fd, dst_dir_fd=self.fd)
+            if came_out() != identity(bad.stat):
+                try:
+                    rename_to_free(self.fd, tmp, name)
+                except FileExistsError:
+                    self.clear(tmp, self.fd)    # a newer one still
+                return False
+        else:
+            self.prepare(self.fd, name, good)
+            meant, restored = identity(bad.stat), True
+            while True:
+                put_in = came_out()
+                try:
+                    exchange(self.fd, tmp, name)
+                except FileNotFoundError:
+                    self.clear(tmp, self.fd)    # taken back meanwhile
+                    return False
+                if came_out() == meant:
+                    break
+                # Not what was to come out, so an answer newer than what went
+                # in: it goes back, and what went in is to come out.
+                meant, restored = put_in, False
+            if not restored:
+                self.clear(tmp, self.fd)
+                return False
+        self.clear(name + ".refused", self.fd)
+        os.rename(tmp, name + ".refused", src_dir_fd=self.fd, dst_dir_fd=self.fd)
+        os.fsync(self.fd)
+        return True
 
 
 def write_whole(path, data):
     tmp = path + ".new"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
     try:
-        os.write(fd, data)
+        write_all(fd, data)
         os.fchmod(fd, 0o644)
     finally:
         os.close(fd)
@@ -320,6 +441,7 @@ def apply_name(name):
 
 
 # The answer's word in the list, its file, its check, what is done with it.
+# A check returns what it read, which is never nothing, or raises Refused.
 FILES = (
     ("language", "locale.conf", check_language, None),
     ("keyboard", "vconsole.conf", check_keyboard, None),
@@ -328,81 +450,107 @@ FILES = (
 )
 
 
+def answer(folder, name, check):
+    """What the check made of the answer that holds, or None."""
+    with folder.file(name, folder.fd) as f:
+        if f is None:
+            folder.forget(name)
+            return None
+        try:
+            value = f.value(name == "localtime")
+            got = check(value)
+        except Refused as e:
+            good, got = folder.kept(name, check)
+            if not folder.refuse(name, f, good):
+                return None     # A new answer: the next look has it.
+            log(f"{name} is not used and is moved aside as {name}.refused: {e}"
+                + ("; the last good one is used again" if good is not None else ""), 4)
+            return got
+    try:
+        folder.keep(name, value)
+    except OSError as e:
+        # The answer itself is good and on the disk.
+        log(f"no copy of {name} could be kept: {e}", 3)
+    return got
+
+
 def once(folder):
-    """One look at the four files. Returns the answers that hold."""
+    """One look at the four files. Returns the answers that hold. Each is on
+    its own: a fault with one never keeps the others from being checked."""
     answered = []
     for word, name, check, apply in FILES:
-        s = folder.stat(name)
-        if s is None:
-            folder.forget(name)
-            continue
         try:
-            if name == "localtime":
-                if not stat.S_ISLNK(s.st_mode):
-                    raise Refused("it is not a link to a time zone")
-                value = os.readlink(name, dir_fd=folder.fd)
-            else:
-                value = folder.text(name, s)
-            got = check(value)
-            folder.keep(name, value)
-        except Refused as e:
-            folder.set_aside(name, s)
-            value, back = folder.kept(name), False
-            try:
-                if value is not None:
-                    got = check(value)
-                    folder.put(folder.fd, name, value, replace=False)
-                    back = True
-            except (Refused, FileExistsError):
-                # This image cannot use it, or a new answer came meanwhile:
-                # the next look has that one.
-                pass
-            log(f"{name} is not used and is moved aside as {name}.refused: {e}"
-                + ("; the last good one is used again" if back else ""), 4)
-            if not back:
-                continue
+            got = answer(folder, name, check)
         except FileNotFoundError:
-            # Replaced or removed while it was read: the next look has it.
+            continue    # Taken back while it was read: the next look sees it.
+        except OSError as e:
+            log(f"{name} could not be read or put right, and does not count as answered: {e}", 3)
             continue
-        if apply:
-            apply(got)
+        if got is None:
+            continue
         answered.append(word)
+        if apply:
+            try:
+                apply(got)
+            except OSError as e:
+                log(f"{name} holds, but not in the running system: {e}", 3)
     os.fsync(folder.fd)
     return answered
 
 
-def run(changed):
-    # Until the folder has been read, the list is not known.
+def first_of_this_start():
+    """Whether this is the first run since the computer started. Said before
+    anything is done, so that it is never the first one twice."""
     try:
+        os.close(os.open(STARTED, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC, 0o644))
+        return True
+    except FileExistsError:
+        return False
+
+
+def run():
+    try:
+        first = first_of_this_start()
         folder = Folder(FOLDER)
-        if not changed:
-            # Left by a write that a power cut stopped. Only at a start, when
-            # none of the services has begun: later it could be a write under way.
-            for name in os.listdir(folder.fd):
-                if name.startswith((".#", ".new-")):
-                    os.unlink(name, dir_fd=folder.fd)
-        for _ in range(MAX_LOOKS):
-            if changed:
+        if first:
+            # Left by a write that a power cut stopped. Only now, when none of
+            # the services has begun: later it could be a write under way.
+            for fd in (folder.fd, folder.kept_fd):
+                for name in os.listdir(fd):
+                    if name.startswith((".#", ".new-")):
+                        folder.clear(name, fd)
+        looks, end = 0, time.monotonic() + MAX_SECONDS
+        while True:
+            looks += 1
+            last = looks == MAX_LOOKS or time.monotonic() > end
+            if not first:
                 time.sleep(STILL_SECONDS)
             before = folder.look()
             answered = once(folder)
-            # What came while this looked would not start it again: a path
-            # unit does not watch while its service runs.
-            if folder.look() == before:
+            # Nothing starts this again for what comes while it looks: a path
+            # unit does not watch while its service runs. So the list is
+            # written before the last look.
+            still = folder.look() == before
+            if still:
+                write_whole(ANSWERED, (json.dumps({"answered": answered}) + "\n").encode())
+                still = folder.look() == before
+            if not still and last:
+                raise Changing
+            # With a .# file one of the services is writing: its rename is
+            # about to come. One it left there when it was killed is not
+            # waited for forever.
+            if still and (last or not any(entry[0].startswith(".#") for entry in before)):
                 break
-        else:
-            log("the folder keeps changing; this is what it held last", 4)
     except BaseException:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(ANSWERED)
-        except OSError:
-            pass
         raise
-    write_whole(ANSWERED, (json.dumps({"answered": answered}) + "\n").encode())
     log("answered: " + (", ".join(answered) or "nothing yet"))
-    return 0
 
 
 if __name__ == "__main__":
-    # systemd says so when the path unit started this.
-    sys.exit(run(changed="TRIGGER_UNIT" in os.environ))
+    try:
+        run()
+    except Changing:
+        log("the folder keeps changing, so what is answered is not known; this looks again soon", 4)
+        sys.exit(AGAIN)

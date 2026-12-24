@@ -21,8 +21,8 @@ In the machine area, in `/var/lib/rouge/area/shared/computer/`, which is root's 
 
 `rouge-computer.service` runs `/usr/libexec/rouge/computer` once the area is open, and again when the folder changes (`rouge-computer.path`). It:
 
-- moves a bad file aside as `NAME.refused` and names it in the journal: one that is empty, over 4 KiB, a link or a folder where a file is meant, or that names a language, layout or zone this image does not have. The other answers hold;
-- keeps a copy of each good answer in `kept/`, and puts it back when the file itself turns out bad. hostnamed does not write a new name through to the disk, so a power cut can leave the file empty with the old name gone. A question counts as not answered only when there is no good copy either;
+- moves a bad file aside as `NAME.refused` and names it in the journal: one that is empty, over 4 KiB, a link or a folder where a file is meant, or that names a language, layout or zone this image does not have. Each answer is on its own: a bad file, a full disk or a read error with one leaves the others checked and in use;
+- keeps a copy of each good answer in `kept/`, and puts it back when the file itself turns out bad. hostnamed does not write a new name through to the disk, so a power cut can leave the file empty with the old name gone. The two change places in one step, so the file's name is never missing: a missing one means that the answer was taken back, and the copy goes too. A question counts as not answered only when there is no good copy either;
 - writes the good files through to the disk;
 - points `/etc/localtime` at the zone, and gives the running system the name;
 - writes the list of answered questions.
@@ -43,6 +43,8 @@ The three services wait for it at a start, so they never read a file it has not 
 - Anyone may read the list (mode 0644). It holds no value, and the values are public through the services.
 - **No file means "not known"**, for example when the machine area did not open. It never means "nothing answered".
 - After a change, the list follows within about half a second.
+- An answer whose file cannot be read just now is not in the list either.
+- **To know that an answer is kept** (the first run, before it goes on): restart `rouge-computer.service` and wait for the job's end. If it succeeded and the word is in the list, the answer is on the disk. Restart and not start: a start would join a run that may already have had its last look.
 
 ## What the image can offer
 
@@ -60,7 +62,13 @@ No service lists languages or layouts, so a program reads the image:
 - **For whoever draws Settings: do not trust the yes to a new keyboard.** localed says yes even when it could not write the file, and then repeats the new layout when it is asked, so reading it back there proves nothing. The layout is kept once `keyboard` is in the list of answered questions. One case stays open: a second layout that could not be written over a first one, on a full area, looks kept until the next start.
 - **The text console keeps the US layout.** systemd sets it from `/etc/vconsole.conf`, before the area is open.
 - **The network may see the image's name first:** the network starts before the area is open.
-- **A change is missed** if it lands in the few milliseconds between the program's last look and systemd watching the folder again. It is kept all the same, and applied at the next change or start.
+- **A change is missed** if it lands in the few hundredths of a second between the program's last look and systemd watching the folder again, or while the computer shuts down. It is in its file all the same, and the next change or start checks and applies it.
+- **A change made in the second before a power cut may be lost:** hostnamed says yes before the name is on the disk. The one before it holds.
+- **The three services start even if our check failed.** That is meant: a computer whose check fails still has its name and its language.
+- **On a full disk** a bad file stays where it is when the last good copy cannot be written beside it. It does not count as answered, and the copy is tried again at the next change or start.
+- **A refused name stays the running one until the restart**, when there is no good copy: hostnamed gave it to the system itself.
+- **`LC_` lines:** Settings writes `LANG` alone. Lines an administrator added to `locale.conf` are checked like it.
+- **The machine area is closed at a shutdown only.** Nothing here handles it being closed earlier.
 - **A name with spaces** ("Marie's laptop", hostnamed's pretty name) is not kept yet.
 
 Tests: `os/tests/test_computer.py`, and CA1 to CA3 in `os/tests/integrity.py`.
