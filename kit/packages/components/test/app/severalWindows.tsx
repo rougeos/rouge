@@ -21,8 +21,8 @@
 //   {"cmd":"state"}                    the names of the windows it renders
 //
 // A window whose name begins with `d` or `q` asks a question (test/may_confirm.py): a default button, a
-// cancel button, a field whose Return confirms and a menu, each of which asks `mayConfirm()`. A `q` goes
-// once it is confirmed.
+// cancel button, a field whose Return confirms, a menu and the key Y, each of which asks `mayConfirm()`. A
+// `q` goes once it is confirmed.
 //
 // What happens to it is written to SEVERAL_OUT, a JSON line each: a window closed by the person or
 // resized by them, a key that no element used and which window heard it, a press, a menu's choice, a
@@ -138,6 +138,8 @@ const Question: FC<QuestionProps> = props => {
     note({ event: "confirm", id, by, isConfirmed });
     if (isConfirmed) onConfirm();
   };
+  const surface = useContext(SurfaceContext);
+  useEffect(() => addKeyListener(({ key }) => void (key === "y" && confirm("key")), surface), [id, surface]);
   return (
     <Page>
       <Button testID={`save-${id}`} isDefault onPress={() => confirm("press")}>Save</Button>

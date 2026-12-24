@@ -13,7 +13,8 @@ or `ours`.
 - `.pointer`: the same for a button pressed at once and let go after the half second; and for quick presses
   one after the other, which get through.
 - `.cancel`: Escape cancels at once.
-- `.repeats`: once there, Return held in the field confirms once, however often it comes again.
+- `.repeats`: once there, a held key that the app listens for confirms once, however often it comes again; and
+  Return held in the field is one submit.
   `.menu`: a choice in the menu, and one made by letting go of it, confirm.
 - `.keyboard`: a question that is given the keyboard back: Return at once does not confirm, later it does.
   `.assistive` (sway): nor does the press of assistive technology.
@@ -38,7 +39,7 @@ from several_windows import (  # noqa: E402
 )
 from checks import not_judged  # noqa: E402
 
-RETURN, ESCAPE = 28, 1
+RETURN, ESCAPE, Y = 28, 1, 21
 HALF_MS = 500
 # Past the half second, with room for a loaded runner.
 SETTLED_S = 0.75
@@ -192,18 +193,22 @@ def by_the_pointer(s, p, at):
 def by_the_field_and_the_menu(s, p, at):
     q = Question(s, "d1")
     settled(q)
-    n = len(q.answers())
+
+    def held(code):
+        n = len(q.answers())
+        p.key(code, "press")
+        time.sleep(1.2)
+        p.key(code, "release")
+        time.sleep(0.2)
+        return [e["isConfirmed"] for e in q.answers(n)]
+
+    key = held(Y)
     field = q.at("field")
     p.move(field)
     p.button(field)
     time.sleep(0.2)
-    # Held, the field submits again and again.
-    p.key(RETURN, "press")
-    time.sleep(1.2)
-    p.key(RETURN, "release")
-    time.sleep(0.2)
-    held = [e["isConfirmed"] for e in q.answers(n)]
-    judge(f"{at}.repeats", len(held) > 2 and held[0] and not any(held[1:]), {"answers": held}, s)
+    submit = held(RETURN)
+    judge(f"{at}.repeats", len(key) > 2 and key[0] and not any(key[1:]) and submit == [True], {"key": key, "submit": submit}, s)
     n = len(q.answers())
 
     menu = q.at("menu")
@@ -295,7 +300,7 @@ def first_click(s, p, at):
 
 
 def stacked(s, p, at):
-    below, landed, wrong, went = Question(s, "d2"), [], [], []
+    below, places, landed, wrong, went = Question(s, "d2"), [], [], [], []
     s.set("a", "d2")
     for gap in (0, 10, 20, 30, 60, 100, 150):
         s.rest("d2")
@@ -306,12 +311,16 @@ def stacked(s, p, at):
         if s.side.name == "ours":
             place(s, "q1", (s.window("d2")["x"], s.window("d2")["y"]))
         save = over.at("save")
+        places = [save, below.at("save")]
         p.move(save)
         settled(over)
         n, over_n = len(below.answers()), len(over.answers())
         p.button(save)
         if gap:
             time.sleep(gap / 1000)
+        if s.side.name == "sway":
+            # It says which window the pointer is in only as it moves.
+            p.move((save[0] + 1, save[1]))
         p.button(save)
         wait_for(lambda: s.window("q1") is None, 3, 0.01)
         time.sleep(0.25)
@@ -319,7 +328,7 @@ def stacked(s, p, at):
         second = below.answers(n)
         landed += [gap] * len(second)
         wrong += [gap for e in second if e["isConfirmed"]]
-    saw = {"landed_on_the_one_below": landed, "confirmed_there": wrong, "the_one_above_went": went}
+    saw = {"places": places, "landed_on_the_one_below": landed, "confirmed_there": wrong, "the_one_above_went": went}
     if all(went) and not wrong and not landed:
         not_judged(f"{at}.stacked", "no second press reached the one below", saw)
     else:
