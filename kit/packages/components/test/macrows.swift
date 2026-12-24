@@ -3,7 +3,8 @@
 // element's own name, in the process PID.
 //   macrows PID read NAME           one JSON line: its role, how many columns it names, the names of
 //                                   its selected rows, and its children, each with its role, its name
-//                                   and the first element inside it
+//                                   and the first element inside it, or if there is none the words for
+//                                   its role, which VoiceOver then says after the name
 //   macrows PID press NAME ROW      presses the row, in a table by its first cell, where VoiceOver's
 //                                   cursor is; "pressed", or the answer
 //   macrows PID watch NAME SECONDS  "watching", then the name of each notification told of it
@@ -49,7 +50,11 @@ case "read":
     if let columns = elements(holder, kAXColumnsAttribute) { line["columns"] = columns.count }
     line["children"] = (elements(holder, kAXChildrenAttribute) ?? []).map { child -> [String: Any] in
         var c: [String: Any] = ["role": role(child), "name": name(child)]
-        if let first = elements(child, kAXChildrenAttribute)?.first { c["first"] = [role(first), name(first)] }
+        if let first = elements(child, kAXChildrenAttribute)?.first {
+            c["first"] = [role(first), name(first)]
+        } else {
+            c["words"] = read(child, kAXRoleDescriptionAttribute) as? String ?? ""
+        }
         return c
     }
     print(String(data: try! JSONSerialization.data(withJSONObject: line, options: [.sortedKeys]), encoding: .utf8)!)
@@ -75,12 +80,17 @@ case "walk":
     guard args.count > 5, var index = Int(args[4]), let steps = Int(args[5]) else { exit(2) }
     var most = 0
     var names: [String] = []
+    // The rows told follow each other, all but a table's header: the wanted one is found by its
+    // distance from the last. Asking each for its index would be 25 questions a step.
     func row(_ wanted: Int) -> AXUIElement? {
-        for _ in 0..<50 {
+        for _ in 0..<250 {
             let rows = elements(holder, kAXRowsAttribute) ?? []
             most = max(most, rows.count)
-            if let found = rows.first(where: { read($0, "AXIndex") as? Int == wanted }) { return found }
-            usleep(20_000)
+            if let last = rows.last, let end = read(last, "AXIndex") as? Int {
+                let i = rows.count - 1 - (end - wanted)
+                if rows.indices.contains(i), read(rows[i], "AXIndex") as? Int == wanted { return rows[i] }
+            }
+            usleep(4_000)
         }
         return nil
     }

@@ -207,6 +207,10 @@ around it.
   the name of a record field that is `true` for the rows that count. `Sidebar` does this for its headings.
 - Two such elements in one row, as in a grid of cards, have no place: which of them is the row is not known.
 - The places are worked out only while something reads the window.
+- On macOS a list box over a template list (`List`) is told as an outline and its options as rows, as the
+  system's own lists are (`Tree::mac_role`). VoiceOver finds a row that was not there before by the index
+  it states, and asks that only of rows. A row says its `aria-label` alone, so nothing inside it is told
+  there. A select's list is a menu, and a list where nothing can be chosen (`role="list"`) keeps its role.
 
 ### A row for assistive technology
 

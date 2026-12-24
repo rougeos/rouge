@@ -538,8 +538,9 @@ Told as a list, it goes wrong on a Mac either way:
 As a menu, the press chose the row just said 10 of 10 times, seven in a panel and three inside a window.
 The arrows only moved, and each opening said the chosen row.
 
-The rule is `Tree::mac_role` in the core: a list box that is an overlay. A list box of the page's own
-stays a list. The inspect tree says what a reader is told, so on a Mac it has `menu` and `menuitem` for
+The rule is `Tree::mac_role` in the core: a list box that is an overlay. A list of the page's own is an
+outline there, for another reason (T1121; [lists.md](../lists.md), "A row's place, for assistive
+technology"). The inspect tree says what a reader is told, so on a Mac it has `menu` and `menuitem` for
 a select's list that we draw.
 
 **The inspect tree.** Tests and tools read one tree a window. A popup's nodes go in it once, under the
