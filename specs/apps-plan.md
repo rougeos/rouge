@@ -25,7 +25,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
    - In T1447 the short arm64 copies completed before a rate could be measured. Use T914’s slow-volume samples for comparison.
    - T1461 reproduced an understated rate after a stall. T1462 checks whether retaining the first count after the stall corrects all three views.
-   - T1471 measures rates during real copies to a virtual disk with a write limit. Compare each rate and the combined rate with the reported byte counts.
+   - In T1471 two copies averaged 9.787 MiB/s together. Every 100 ms reading showed zero or no estimate. Kit T1474 tracks the 19.78 s gap between reports.
    - T1451 found no private Trash on the current account layout. Retry Put Back and the name conflict after OS T783 switches new accounts.
 4. **Finish viewing and delivery.** Quick Look comes before the separate Preview window. Open an image and a PDF from Files and prove read-only access on the installed system. Check the same launch after closing every window.
    - T1413 traces the current Preview package after the last window closes. Open one picture at a time and check the second launch.
@@ -46,6 +46,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - **Settings (T498).** Connect battery, power and updates to the T372 layout. Check defaults reached from Files (T645) and a viewer replaced during a choice (T1291, Kit T1290).
   - The update preference survived two fresh Settings readers on arm64 (T1450). Check x86_64 and the visible control after design approval.
   - T1454 confirmed the saved viewer in Files and Settings across three processes on arm64. Clearing the choice remains untested.
+  - T1475 checks how Files and Settings handle the preferred viewer disappearing and returning.
   - For Storage (T802, T1129), use the account report from OS T803 through Kit T1379. Show what is available now and what apps, files and users take up. Keep incomplete figures visible. Count shared app data once and require evidence that a named app owns it (T1404). T1115 asks what an administrator can see.
   - T1398 covers one folder. The nested Large Files trial (T1407) is on hold. Check exact identities before Show in Files and wait for the actual result (Kit T1041).
 - **Task Manager (T506).** Compare live CPU and memory with session counters on the image (T961, OS T853). Decide what Quit affects for multiple launches (T1148).
@@ -53,6 +54,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - In T1459 the running app stayed visible under its ID after Files removed it. Check search when its displayed name changes.
   - T1469 traces the selected app through a search, removal and exit.
 - **Notes (T496).** Reopen the local library and preserve an edit through selection changes and rejected writes (T970, T978). The recovery-copy policy is open (T977).
+  - T1476 compares manual Retry with the T1289 final save after a second editor changes the same note.
 - **Onboarding (T497).** Derive progress from saved answers and explicit skips. Check a restart while an answer is being edited.
   - T1467 kept a saved setup draft separate from newer Settings choices. Read the defaults again on return and ignore replies from an earlier visit.
 
@@ -91,6 +93,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - T1429 measures what completed Apps trials have left on disk and which temporary copies can go.
   - T1455 recovered 875 MiB. Keep the sealed disk and the evidence. Retire a test copy only after verification.
   - T1468 recovered another 651 MiB and verified all five replays. The failed viewer trial is preserved.
+  - T1473 retired three worktrees after confirming all three changes on main. All design sources remain.
 - For each build read both Linux results and compare the app sources on main. Recheck [existing work](apps-review-2026-12-23.md) against [Kit changes](../kit/docs/changes.md). Repeat performance and organization reviews weekly (T717, T718). T1328 covers the 24 December report.
   - T1457 traced 52 examples in 18 current previews. Keep the local source edits with each preview, especially T524 and T659.
   - T1465 revisits [the four priority issues](apps-review-2026-12-24.md) and identifies which controls people can use on the image.
