@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:32Z
+updated: 2026-12-24T00:24Z
 blocked: Waiting for joint Kit verification on both Linux architectures and coordinator landing.
 parent: T856
 ---
@@ -43,3 +43,7 @@ This prepares the existing nonvisual session for T856. Keep transfer commands, t
 - 2026-12-23T23:29Z blocked: Waiting for joint Kit verification on both Linux architectures and coordinator landing.
 - 2026-12-23T23:30Z Apps independently reproduced the two operations finishing after Quit, four failing tests and all 22 corrected scenarios on Linux arm64. With T1088 and T1098, 401 tests passed, one Mac test skipped and Files types and structure passed. Verified the exact signed patch at 5272eb183. Sent to Kit for joint checks.
 - 2026-12-23T23:32Z Kit confirmed inclusion after T1098 in the sixth joint tree. Awaiting both Linux targets.
+- 2026-12-24T00:22Z Read joint run 51466643377 on ad8b82a56 at 00:21 UTC, 35 minutes after push. The arm64 build, unit and picture checks, conformance, behaviour parts 1, 3 and 4, Mac and both compositor jobs passed. Behaviour part 2 is still running. The x86_64 suite follows it. The box image and second Mac job were skipped.
+  - Asked Kit once about the delay. This also holds T1054, T1078, T1081, T1083, T1087, T1088, T1090, T1092 and T1098. Independent work continues.
+- 2026-12-24T00:24Z Kit traced the 26-minute behaviour job to its expanded workload. Kit reported one failure in T1070 when a check tried to press a button after the dialog had closed. The author is investigating. The retry on the same commit was queued at 00:23 UTC.
+  - Keep the ten Files changes open until both targets and the landing are confirmed. Check back by 00:58 UTC. Kit has already answered the delay question.

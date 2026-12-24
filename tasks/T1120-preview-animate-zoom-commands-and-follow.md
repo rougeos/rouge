@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:20Z
-blocked: Awaiting Apps review, Kit’s settlement response and matching native module before the shared design round.
+updated: 2026-12-24T00:26Z
+blocked: Waiting on T1118 hosted motion proof and the matching native module for the Preview design. The initial app and canvas source review is complete.
 parent: T643
 ---
 
@@ -52,3 +52,7 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-24T00:20Z blocked: Awaiting Apps review, Kit’s settlement response and matching native module before the shared design round.
 - 2026-12-24T00:20Z Kit accepted one final onSettled for the last command, including a return to the same view. Its local change awaits hosted proof. This lets Preview clear the temporary toolbar target without another gesture listener or timer.
 - 2026-12-24T00:20Z Kit accepted the command round trip. A series of commands should settle once after the final one, even when it returns to the last reported position. This change still needs a trial.
+- 2026-12-24T00:22Z Reviewed the updated product draft efc3694c1 and the canvas call sites against the Kit control. The completed picture request is reused when shrinking can retire an enlargement. A failure delivered before the next settlement still uses normal recovery.
+  - Kit f29ac6d43 includes final notification for a gesture as well as a command. The hosted result and matching native module remain pending. The approved layout stays in place.
+- 2026-12-24T00:22Z blocked: Waiting on T1118 hosted motion proof and the matching native module for the Preview design. The initial app and canvas source review is complete.
+- 2026-12-24T00:26Z In the hosted arm64 trial, the point under a synthetic pinch stayed within half a pixel at both display scales. The end of a pan failed to reach the app. Kit is checking the correction and a resize in T1118 before the Preview trial.

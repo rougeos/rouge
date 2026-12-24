@@ -1,11 +1,11 @@
 ---
 id: T1125
 title: Files — Compare file managers and prioritize missing workflows
-status: in-progress
+status: done
 owner: Files research agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T00:20Z
+updated: 2026-12-24T00:24Z
 parent: T775
 ---
 
@@ -21,7 +21,7 @@ Compare the everyday workflows in built-in file browsers and popular alternative
 
 - [x] Check first-party sources for built-in and third-party file managers with links and dates. Mark anything not verified and distinguish documented behavior from hands-on use.
 - [x] Map the findings to the existing browser, live work, design samples and open decisions. Rank the gaps with concrete examples of what someone could do. Identify reusable Kit needs and separate architecture choices.
-- [ ] Review the recommendations and land the comparison. Keep larger product decisions for their own owner questions.
+- [x] Review the recommendations and land the comparison. Keep larger product decisions for their own owner questions.
 
 ## Log
 
@@ -39,3 +39,12 @@ Compare the everyday workflows in built-in file browsers and popular alternative
   - This is a source and documentation review. No additional live product, installed image or screen reader checks were run.
 - 2026-12-24T00:20Z Reviewed the ranked workflows against the Linux entry point, current design work and publisher guides. The first new trial, T1130, measures what sorting by size and modification date would cost. Open and Save, Quick Look and transfer recovery remain ahead of it.
   - Corrected the outdated Files entry in the spec index. The comparison distinguishes documented features, sample designs and the current browser.
+- 2026-12-24T00:21Z checked: Review the recommendations and land the comparison. Keep larger product decisions for their own owner questions.
+- 2026-12-24T00:21Z done
+- 2026-12-24T00:24Z Documented the six ranked workflows and linked the data trial in T1130.
+
+## Result
+
+Landed the [comparison](../specs/files-comparison.md) on main in 6f61c00b0. It covers seven managers using 26 publisher guides. I checked 29 local links and the current browser against the design samples. The comparison has no hands-on timing or screen reader claims.
+
+First finish reliable opens and saves, Quick Look across views and recoverable transfers. T1130 measures a new capability shared by search and conflict review, sorting by modification date and size.
