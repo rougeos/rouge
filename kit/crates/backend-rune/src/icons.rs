@@ -6,10 +6,15 @@
 //!
 //! Rune keys its rasters by the icon's identity, so each distinct drawing (path, stroke width,
 //! filled or not) is made once and kept.
+//!
+//! On a display at scale 1 an icon at its own size is drawn fitted to whole pixels
+//! (kit_core::icon_fit): Rune asks the drawing for it when it first rasterises a size there.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
+use kit_core::icon_fit::{self, Layer};
 use kit_core::props::Glyph;
 use rune::OwnedIcon;
 
@@ -20,8 +25,34 @@ const MAX_DRAWINGS: usize = 4096;
 /// drawings' SVG files (kit/design/icons/overrides) show it as the same `opacity`.
 const FAINT: f32 = 0.3;
 
+/// How a fitted stroke of one pixel is written. Rune draws a stroke up to 1 + 1/256 of a pixel wide
+/// as a hairline: soft along a curve, and a dot (a line with no length) not at all. Just past
+/// that it covers its pixels, and the rest is less than one level of 255.
+const ONE_PIXEL: f64 = 1.004;
+
 thread_local! {
     static DRAWINGS: RefCell<HashMap<(Glyph, u32, bool), OwnedIcon>> = RefCell::new(HashMap::new());
+}
+
+/// Whether icons are fitted to whole pixels at scale 1: always, unless `KIT_ICON_FIT=0` asks for
+/// them as they were before, for a comparison on a real display. Read once.
+fn is_fitting() -> bool {
+    static IS_FITTING: OnceLock<bool> = OnceLock::new();
+    *IS_FITTING.get_or_init(|| std::env::var("KIT_ICON_FIT").as_deref() != Ok("0"))
+}
+
+fn filled_path(d: &str, opacity: f32) -> String {
+    match d {
+        "" => String::new(), // nothing lit
+        d => format!("<path d=\"{}\" fill=\"currentColor\" fill-opacity=\"{opacity}\" fill-rule=\"nonzero\"/>", escape(d)),
+    }
+}
+
+fn stroked_path(d: &str, width: impl std::fmt::Display) -> String {
+    format!(
+        "<path d=\"{}\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"{width}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
+        escape(d)
+    )
 }
 
 fn escape(d: &str) -> String {
@@ -41,21 +72,24 @@ pub fn drawing(g: &Glyph, stroke: f32, filled: bool) -> OwnedIcon {
         if t.len() >= MAX_DRAWINGS {
             t.clear()
         }
-        let fill = |d: &str, opacity: f32| match d {
-            "" => String::new(), // nothing lit
-            d => format!("<path d=\"{}\" fill=\"currentColor\" fill-opacity=\"{opacity}\" fill-rule=\"nonzero\"/>", escape(d)),
-        };
-        let faint = fill(g.faint.as_deref().unwrap_or(""), FAINT);
+        let faint = filled_path(g.faint.as_deref().unwrap_or(""), FAINT);
         let drawn = match (&g.f, filled) {
-            (Some(f), true) => fill(f, 1.0),
-            _ => format!(
-                "<path d=\"{}\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"{}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
-                escape(&g.o),
-                stroke
-            ),
+            (Some(f), true) => filled_path(f, 1.0),
+            _ => stroked_path(&g.o, stroke),
         };
-        let body = faint + &drawn;
-        let icon = OwnedIcon::from_parts("glyph", g.v as f32, body);
+        let (view, body) = (g.v as f32, faint + &drawn);
+        let icon = if is_fitting() {
+            let g = g.clone();
+            OwnedIcon::from_parts_fitted("glyph", view, body, move |size| {
+                let path = |l: &Layer| match l.stroke {
+                    Some(width) => stroked_path(&l.path, if width == 1.0 { ONE_PIXEL } else { width }),
+                    None => filled_path(&l.path, 1.0),
+                };
+                Some(icon_fit::fit(&g, size, stroke, filled)?.iter().map(path).collect())
+            })
+        } else {
+            OwnedIcon::from_parts("glyph", view, body)
+        };
         t.insert(key, icon.clone());
         icon
     })

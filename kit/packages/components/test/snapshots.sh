@@ -63,6 +63,14 @@ for scale in 1 2; do
   # The code examples' pages (apps/canvas/examples, T148): every page renders in light and dark.
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/canvas/examples --out "$out/examples/scale-$scale" --scale "$scale"
 done
+# Icons lie on whole pixels at scale 1 and are drawn as they are at any other (docs/icons-at-1x.md):
+# the same entry with the fit and without.
+for scale in 1 1.25 2; do
+  drawn=$out/icon-fit/scale-$scale
+  limited 300 node packages/canvas/node/cli.mjs snapshot packages/components --only "Icons at whole pixels" --out "$drawn" --scale "$scale"
+  limited 300 env KIT_ICON_FIT=0 node packages/canvas/node/cli.mjs snapshot packages/components --only "Icons at whole pixels" --out "$drawn-plain" --scale "$scale"
+  limited 60 node packages/components/test/icon-fit.mjs "$drawn" "$drawn-plain" "$scale"
+done
 # A blur follows what scrolls under it, in the frame of the scroll (a headless canvas of its own).
 limited 300 node packages/components/test/blur-scroll.mjs "$out/blur-scroll"
 # The lines along a window's edge keep their width round its continuous corner, at scale 1, 2 and 3

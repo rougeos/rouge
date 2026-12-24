@@ -98,7 +98,8 @@ Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
   the count of those is printed in the summary line; its library is `picture.mjs`;
   `overflow.test.mjs` holds the rule),
   `window-corner.mjs`, `clipped-shadow.mjs`, `toolbar-size.mjs`, `window-layout.mjs`, `blur.mjs`, `code-view.mjs` (the
-  code view's syntax colors, at scale 2), and
+  code view's syntax colors, at scale 2), `icon-fit.mjs` (icons on whole pixels at scale 1, and as they
+  are at any other: `docs/icons-at-1x.md`), and
   `blur-scroll.mjs` (a blur follows what scrolls under it). `cap-centring.mjs` (labels centered
   by their cap height) runs in the same job.
 - **Run by hand**, for measurements and comparisons: `icons-vs-resvg.mjs` (our icons against

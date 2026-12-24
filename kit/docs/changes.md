@@ -27,6 +27,17 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-24
+
+- **Note. Icons are sharper on a display at scale 1** (T041; [icons-at-1x.md](icons-at-1x.md)). The
+  `icon` element fits an icon's stems to whole pixels there, outline and filled. A line on the icon's
+  center, such as a plus, stays centered and soft.
+  - Nothing changes at any other scale, and no icon changes its size or its place.
+  - An app's pictures made at scale 1 change wherever they show an icon.
+  - An icon whose size is not a whole number of points is drawn as before.
+  - `KIT_ICON_FIT=0` in the app's environment draws icons as before, to compare. To use it: build the
+    native module again.
+
 ## 2026-12-23
 
 - **New. The battery drawn to its level: `batteryLevel(82, isCharging)`** of `@rouge-kit/icons` (T619): the
