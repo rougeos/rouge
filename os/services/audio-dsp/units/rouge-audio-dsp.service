@@ -1,4 +1,4 @@
-# Hardware-agnostic speaker protection lease and ceiling service (Stage C1a).
+# Hardware-agnostic Stage 1 signal-path speaker protection service (T600).
 # No [Install]: enabled only by hardware variants; exits 0 when no profile matches.
 [Unit]
 Description=Rouge speaker protection service

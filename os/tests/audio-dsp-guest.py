@@ -104,43 +104,65 @@ def read_machine_id():
     return "", "none"
 
 
-def make_synthetic_profile(
-    machine_id,
+def make_j313_profile(
     *,
-    profile_id="synthetic-vm",
-    guard_kind="alsa_volume_lock",
-    ping_interval_ms=80,
-    lease_timeout_ms=250,
-    poll_timeout_ms=120,
-    safe_gain_db=-20.0,
-    max_gain_db=-6.0,
+    profile_id="j313",
+    compatibles=None,
+    guard_kind="alsa_signal_path_lease",
+    lease_ms=100,
+    refresh_interval_ms=30,
+    ceiling_db="-30.00",
+    hw_buffer_frames=2048,
+    include_speaker_switch=True,
     extra=None,
 ):
-    prof = {
-        "id": profile_id,
-        "compatibles": [machine_id],
-        "model_name": "Synthetic Generic VM",
-        "card_id_match": "NonExistentSynthCard",
-        "kernel_guard": {
-            "kind": guard_kind,
-            "unlock_control": "Synth Guard Unlock",
-            "activity_control": None,
-            "unlock_magic": 1515897795,
-            "ping_interval_ms": ping_interval_ms,
-            "lease_timeout_ms": lease_timeout_ms,
-            "poll_timeout_ms": poll_timeout_ms,
-        },
-        "safe_gain_db": safe_gain_db,
-        "amp_step_db": 0.5,
-        "drivers": [
-            {
-                "name": "left",
-                "mixer_volume_control": "Synth Speaker Playback Volume",
-            }
+    guard = {
+        "kind": guard_kind,
+        "hw_card_id": "AppleJ313",
+        "hw_playback_device": 1,
+        "loopback_card_id": "RougeSpkLoop",
+        "loopback_capture_device": 1,
+        "interface_control": "Speaker Protection Interface",
+        "interface_value": "Speaker Protection",
+        "lease_control": "Speaker Protection",
+        "sleeps_control": "Speaker Protection Sleeps",
+        "lease_ms": lease_ms,
+        "refresh_interval_ms": refresh_interval_ms,
+        "route_control": "Speaker Playback Mux",
+        "route_value": "Secondary",
+        "crossover_control": "Speaker Protection Crossover",
+        "volume_controls": [
+            "Left Speaker Playback Volume",
+            "Right Speaker Playback Volume",
+        ],
+        "amp_gain_controls": [
+            "Left Amp Gain Volume",
+            "Right Amp Gain Volume",
+        ],
+        "sense_switches": [
+            "Left ISENSE Switch",
+            "Left VSENSE Switch",
+            "Right ISENSE Switch",
+            "Right VSENSE Switch",
         ],
     }
-    if max_gain_db is not None:
-        prof["max_gain_db"] = max_gain_db
+    if include_speaker_switch:
+        guard["speaker_switch"] = "Speaker Switch"
+    prof = {
+        "id": profile_id,
+        "compatibles": ["apple,j313"] if compatibles is None else compatibles,
+        "model_name": "MacBook Air (M1, 2020)",
+        "kernel_guard": guard,
+        "limiter": {
+            "sample_rate_hz": 48000,
+            "channels": 2,
+            "period_frames": 256,
+            "hw_buffer_frames": hw_buffer_frames,
+            "ceiling_db": ceiling_db,
+            "dc_blocker_hz": 20,
+            "idle_release_ms": 500,
+        },
+    }
     if extra:
         prof.update(extra)
     return prof
@@ -313,102 +335,132 @@ def check_ad2(V, tmp_root):
         os.chmod(p, 0o644)
         return d, p
 
-    # Positive control 1: valid synthetic alsa_volume_lock profile matches cleanly.
-    valid_dir, valid_path = write_case("valid", make_synthetic_profile(machine_id))
+    # Positive control 1: valid compiled-bounds j313 profile passes validation cleanly
+    # and reports "none" on a non-j313 generic VM (or "matched=j313 ..." if run on j313).
+    valid_dir, valid_path = write_case("valid", make_j313_profile(), "j313.json")
     rc, out, err = run_cmd([BIN, "--profiles-dir", valid_dir, "--check-profile"])
+    expected_out = "matched=j313 guard=alsa_signal_path_lease" if machine_id == "apple,j313" else "none"
     V.note(
         "AD2",
         "valid-check",
-        rc == 0 and out == "matched=synthetic-vm guard=alsa_volume_lock",
-        f"rc={rc} out={out!r} err={err!r}",
+        rc == 0 and out == expected_out,
+        f"rc={rc} out={out!r} expected={expected_out!r} err={err!r}",
     )
 
-    # Positive control 2: running without --check-profile fails cleanly with exit 1
-    # and a single clear error line because the matched ALSA card does not exist on the VM.
+    # Positive control 2: running without --check-profile on generic VM exits 0 cleanly
+    # (no matching machine); if run on apple,j313 without ALSA hardware, exits 1 cleanly.
     rc, out, err = run_cmd([BIN, "--profiles-dir", valid_dir])
     err_lines = [l for l in err.splitlines() if l.strip()]
-    clean_fail = (
-        rc == 1
-        and out == ""
-        and len(err_lines) == 1
-        and err_lines[0].startswith("rouge-audio-dsp:")
-        and "panicked" not in err.lower()
-    )
+    if machine_id == "apple,j313":
+        run_ok = (
+            rc == 1
+            and out == ""
+            and len(err_lines) == 1
+            and err_lines[0].startswith("rouge-audio-dsp:")
+            and "panicked" not in err.lower()
+        )
+    else:
+        run_ok = (
+            rc == 0
+            and out == ""
+            and any("no matching speaker protection profile for this machine; exiting" in l for l in err_lines)
+        )
     V.note(
         "AD2",
-        "missing-card-fail",
-        clean_fail,
+        "non-matching-clean-exit",
+        run_ok,
         f"rc={rc} out={out!r} err_lines={err_lines!r}",
     )
 
-    # Negative control 1: kernel_guard.kind = "none" -> refused.
-    d_none, _ = write_case(
-        "kind-none",
-        make_synthetic_profile(machine_id, guard_kind="none"),
+    # Negative control 1: unknown model id (S3 compiled-in bounds) -> refused.
+    d_unk_id, _ = write_case(
+        "unknown-model",
+        make_j313_profile(profile_id="synthetic-vm", compatibles=[machine_id]),
     )
-    rc, out, err = run_cmd([BIN, "--profiles-dir", d_none, "--check-profile"])
-    V.note("AD2", "kind-none", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
+    rc, out, err = run_cmd([BIN, "--profiles-dir", d_unk_id, "--check-profile"])
+    V.note("AD2", "unknown-model", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
 
-    # Negative control 2: ping_interval_ms + poll_timeout_ms >= lease_timeout_ms -> refused (I6).
+    # Negative control 2: ceiling louder than compiled -30.00 dB bound (S3) -> refused.
+    d_loud, _ = write_case(
+        "louder-than-bound",
+        make_j313_profile(ceiling_db="-23.00"),
+    )
+    rc, out, err = run_cmd([BIN, "--profiles-dir", d_loud, "--check-profile"])
+    V.note("AD2", "louder-than-bound", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
+
+    # Negative control 3: family compatible ("apple,t8103") instead of exact model -> refused.
+    d_fam, _ = write_case(
+        "family-compatible",
+        make_j313_profile(compatibles=["apple,t8103"]),
+    )
+    rc, out, err = run_cmd([BIN, "--profiles-dir", d_fam, "--check-profile"])
+    V.note("AD2", "family-compatible", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
+
+    # Negative control 4: legacy alsa_volume_lock profile (S2 removed) -> refused.
+    d_legacy, _ = write_case(
+        "legacy-volume-lock",
+        {
+            "id": "j313",
+            "compatibles": ["apple,j313"],
+            "model_name": "Legacy",
+            "card_id_match": "AppleJ313",
+            "kernel_guard": {
+                "kind": "alsa_volume_lock",
+                "unlock_control": "Speaker Volume Unlock",
+                "activity_control": None,
+                "unlock_magic": 1515897795,
+                "ping_interval_ms": 80,
+                "lease_timeout_ms": 250,
+                "poll_timeout_ms": 120,
+            },
+            "safe_gain_db": -20.0,
+            "max_gain_db": -11.0,
+            "amp_step_db": 0.5,
+            "drivers": [{"name": "left", "mixer_volume_control": "Left Speaker Playback Volume"}],
+        },
+    )
+    rc, out, err = run_cmd([BIN, "--profiles-dir", d_legacy, "--check-profile"])
+    V.note("AD2", "legacy-volume-lock", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
+
+    # Negative control 5: bad lease timing -> refused.
     d_lease, _ = write_case(
         "bad-lease-timing",
-        make_synthetic_profile(
-            machine_id,
-            ping_interval_ms=80,
-            lease_timeout_ms=100,
-            poll_timeout_ms=90,
-        ),
+        make_j313_profile(lease_ms=80, refresh_interval_ms=45),
     )
     rc, out, err = run_cmd([BIN, "--profiles-dir", d_lease, "--check-profile"])
     V.note("AD2", "bad-lease-timing", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
 
-    # Negative control 3: positive safe_gain_db -> refused.
-    d_gain, _ = write_case(
-        "pos-gain",
-        make_synthetic_profile(machine_id, safe_gain_db=3.0),
-    )
-    rc, out, err = run_cmd([BIN, "--profiles-dir", d_gain, "--check-profile"])
-    V.note("AD2", "positive-safe-gain", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
-
-    # Negative control 4: unknown JSON field -> refused.
+    # Negative control 6: unknown JSON field -> refused.
     d_unk, _ = write_case(
         "unknown-field",
-        make_synthetic_profile(machine_id, extra={"unexpected_field": True}),
+        make_j313_profile(extra={"unexpected_field": True}),
     )
     rc, out, err = run_cmd([BIN, "--profiles-dir", d_unk, "--check-profile"])
     V.note("AD2", "unknown-field", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
 
-    # Negative control 5: symlinked .json profile -> refused.
+    # Negative control 7: symlinked .json profile -> refused.
     d_sym = os.path.join(tmp_root, "symlink")
     os.makedirs(d_sym, mode=0o755, exist_ok=True)
     os.symlink(valid_path, os.path.join(d_sym, "link.json"))
     rc, out, err = run_cmd([BIN, "--profiles-dir", d_sym, "--check-profile"])
     V.note("AD2", "symlink-profile", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
 
-    # Negative control 6: missing required max_gain_db -> refused.
-    d_nomax, _ = write_case(
-        "missing-max-gain",
-        make_synthetic_profile(machine_id, max_gain_db=None),
+    # Negative control 8: missing required speaker_switch -> refused.
+    d_nosw, _ = write_case(
+        "missing-speaker-switch",
+        make_j313_profile(include_speaker_switch=False),
     )
-    rc, out, err = run_cmd([BIN, "--profiles-dir", d_nomax, "--check-profile"])
-    V.note("AD2", "missing-max-gain", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
+    rc, out, err = run_cmd([BIN, "--profiles-dir", d_nosw, "--check-profile"])
+    V.note("AD2", "missing-speaker-switch", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
 
-    # Negative control 7: safe_gain_db > -6.0 -> refused.
-    d_shallow, _ = write_case(
-        "shallow-safe-gain",
-        make_synthetic_profile(machine_id, safe_gain_db=-3.0, max_gain_db=0.0),
-    )
-    rc, out, err = run_cmd([BIN, "--profiles-dir", d_shallow, "--check-profile"])
-    V.note("AD2", "shallow-safe-gain", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
-
-    # Negative control 8: two profiles claiming the same machine ID -> refused (I8).
-    d_dup, _ = write_case("dup-machine", make_synthetic_profile(machine_id, profile_id="synth-a"), "a.json")
-    write_case("dup-machine", make_synthetic_profile(machine_id, profile_id="synth-b"), "b.json")
+    # Negative control 9: duplicate j313 profiles -> refused.
+    d_dup, _ = write_case("dup-machine", make_j313_profile(), "a.json")
+    write_case("dup-machine", make_j313_profile(), "b.json")
     rc, out, err = run_cmd([BIN, "--profiles-dir", d_dup, "--check-profile"])
     V.note(
         "AD2",
         "duplicate-machine-profile",
-        rc != 0 and "ambiguous" in err.lower(),
+        rc != 0 and ("duplicate" in err.lower() or "ambiguous" in err.lower()),
         f"rc={rc} out={out!r} err={err[-200:]!r}",
     )
 
@@ -447,14 +499,15 @@ def main():
         "AD2": [
             "machine-id",
             "valid-check",
-            "missing-card-fail",
-            "kind-none",
+            "non-matching-clean-exit",
+            "unknown-model",
+            "louder-than-bound",
+            "family-compatible",
+            "legacy-volume-lock",
             "bad-lease-timing",
-            "positive-safe-gain",
             "unknown-field",
             "symlink-profile",
-            "missing-max-gain",
-            "shallow-safe-gain",
+            "missing-speaker-switch",
             "duplicate-machine-profile",
         ],
         "AD3": ["binary", "no-profiles", "cleanup"],
