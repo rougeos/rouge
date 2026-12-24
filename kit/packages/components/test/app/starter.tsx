@@ -8,11 +8,12 @@
 // sw-app. sw-more opens
 // a second window, whose button sw-closes starts that app and closes the window in the same turn;
 // sw-leaves starts that app and, once it has its answer, ends this one (`quit`).
+// With SHELL_TEST_LEAVE it asks and quits by itself (quit_start.py).
 // What became of an app's start is a line on standard error ("shell-started: JSON").
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { useState, type FC } from "react";
-import { openFile, startApp, takePress } from "@rouge-kit/apps";
+import { useEffect, useState, type FC } from "react";
+import { openFile, openSettings, startApp, takePress } from "@rouge-kit/apps";
 import { ContextMenu } from "@rouge-kit/components";
 import { launchEnvironment, quit, render, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -78,12 +79,28 @@ const startLater = async () => {
   said(await startApp(readFileSync(process.env.SHELL_TEST_APP ?? "", "utf8"), { press }));
 };
 
+const openPage = async () => said(await openSettings({ page: "apps.defaults", kind: "application/pdf" }));
+
+const LEAVES: Record<string, (() => Promise<void>) | undefined> = { app: startNamed, file: open, settings: openPage };
+
+// SHELL_TEST_LEAVE: asks for another app as the window is first rendered, and quits in the same
+// turn (quit_start.py); with SHELL_TEST_STAYS it goes on.
+const leave = () => {
+  const ask = LEAVES[process.env.SHELL_TEST_LEAVE ?? ""];
+  if (!ask) return;
+  void ask();
+  console.error("shell-left");
+  if (!process.env.SHELL_TEST_STAYS) quit();
+};
+
 const Starter: FC = () => {
   const [hasMore, setHasMore] = useState(false);
   const startAndClose = () => {
     void startNamed();
     setHasMore(false);
   };
+
+  useEffect(leave, []);
 
   const startAndLeave = async () => {
     await startNamed();
