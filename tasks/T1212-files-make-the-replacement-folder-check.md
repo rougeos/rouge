@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:53Z
+updated: 2026-12-24T05:00Z
 blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The targeted hosted trial and combined local run passed.
 parent: T1173
 ---
@@ -55,3 +55,7 @@ Find out whether a watcher read in the gap between rename and mkdir can leave an
 - 2026-12-24T04:39Z The macOS 27 check also passed, in 9 minutes 45 seconds. At 04:38 UTC the x86_64 build was underway.
 - 2026-12-24T04:43Z At 04:42 UTC the x86_64 build passed in 10 minutes 52 seconds. Its unit, conformance, behavior and picture checks were running.
 - 2026-12-24T04:53Z At 04:51 UTC the shared arm64 checks, macOS checks, both desktop targets, and x86_64 build and pictures passed. Files home and reopen run in the first behavior shard. The x86_64 unit, conformance and behavior jobs were still running.
+- 2026-12-24T04:59Z Read the arm64 job logs for 51506102329. Store passed 44 checks, Files 524, Preview 26, Settings 35 and Task Manager one. Two cases for an absent decoder skipped with the helper available. All 29 Files Home and 36 lifetime checks passed.
+  - The first listing showed 20 rows. All three concurrent opens showed the right folder with no previous or empty frame. Reopen medians were 34.82 ms warm and 36.73 ms with a concurrent change.
+- 2026-12-24T05:00Z Read the complete 51506102329 and desktop 51506106486 on 02425fd8d. All 630 applicable Apps unit checks and the same 65 Files browser checks passed on each Linux target. Two absent-helper tests skipped on each target. Both desktop targets passed all four parts.
+  - The x86_64 logs report the correct first listing in each concurrent case. The warm reopen median was 34.54 ms, and 37.50 ms with a concurrent change. All job verdicts read. Waiting for Kit to land the tree.

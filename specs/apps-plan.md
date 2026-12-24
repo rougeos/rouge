@@ -72,6 +72,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1219 fills the destination partway through a folder copy. Check what remains when Retry encounters a file that already arrived.
    - T1225 checks what speed and progress to show after retrying a failed file when the copy has yet to reach the next file in the folder.
    - In T1236 resume the folder walk after Retry. Check that the next file actually arrives before the meter finishes. Keep a changed destination intact.
+   - T1237 keeps a single transfer active between files and until the folder passes its last check. T1236 found that the queue could otherwise tell the desktop it was safe to quit too early.
    - T1167 compares the folder meter with real copy callbacks. A short file can finish before the first timer tick, and a shared copy can finish without writing any data.
    - In T1168 carry the chosen folder from a Copy To or Move To dialog into the transfer queue. If a different folder now has that name, stop before changing anything.
    - In T1212 check a watcher read between the removal and replacement of a transfer destination. Keep the check that Files refuses the new folder for the old choice.
@@ -140,6 +141,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - In T1206 check whether a person can open Home to free space if the first window cannot be saved. Compare a new window with a restored one and try again after space becomes available.
    - T1207 asks what to offer if Files can read a folder but cannot save a new window. T1208 tries a temporary window in isolation and checks that stored windows and running transfers stay independent.
    - T891 opens the window database in the app’s own data folder (D513). Keep the existing state for the shipped ID and check a separate installation under a trial ID (Kit T883).
+   - T1238 checks those two launches through the system launcher and then from the installed packages. Both should open the same Home while keeping their windows separate.
    - T903 follows a selection from the Linux Files entry point into that database. Measure the cost of checking item identity through Kit T794, including large selections. Keep ordinary launches fresh until the desktop supplies a window key (T423, T426).
    - In T1113 review how Kit’s proposed restart and Force Quit behavior (T426, T662) interacts with Files window keys, the background process and unfinished work.
    - T1229 checks when Files names the initial window. Kit’s revised restore proposal reads its identity from the first frame. T1214 can supply it on a later frame.

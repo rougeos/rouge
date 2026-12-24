@@ -5,7 +5,7 @@ status: in-progress
 owner: t891-files-app-data
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T04:53Z
+updated: 2026-12-24T05:03Z
 blocked: Waiting for both Linux checks and actual installed and trial launches with Kit.
 parent: T117
 ---
@@ -82,3 +82,5 @@ Preserve generated fixture isolation. Verify what the image, packaging and devel
 - 2026-12-24T02:50Z Verified that 48aa40680 in kit/joint-g0 carries the reviewed df0a06107 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
 - 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
 - 2026-12-24T04:53Z Checked the shared tree against additional callers. The Files home and reopen checks have private data. The memory pool benchmark in Kit still passes only HOME. appFolders returned no data in that environment and accepted the private folder used by the other memory benchmark. Kit T1234 covers that separate caller.
+- 2026-12-24T04:59Z Read both ID-specific database cases in the arm64 unit log, including refusal of a missing or mismatched directory. The headless Home and reopen checks passed for ordinary and windowless startup. The packaged account trial remains a separate environment.
+- 2026-12-24T05:03Z T1238 now tracks launcher and installed account checks beyond the generated package and database tests. The stage two delivery trial in T245 still uses a stand-in.
