@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T04:31Z
+updated: 2026-12-24T04:33Z
 ---
 
 ## Goal
@@ -56,3 +56,4 @@ For each piece of work given to Sonnet the log says what came back: how many rea
   - The larger build, T1191: 7.91 so far. No fault in the main path at my reading. The agent then found by itself that one of its checks also passed without the thing it checks, and is repairing it.
   - The measurement, T517: 6.69 so far, still at work. It holds a long history and is the least cheap of them.
   - The small build, T510: 3.86 so far. The screen reader repairs, T1213: 1.92 so far.
+- 2026-12-24T04:33Z Two more pieces started on Sonnet 5.6: T468 (three programs move onto the command system, a larger change of components) and T520 (a small patch of the renderer with a check of ours).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:14Z
+updated: 2026-12-24T04:36Z
 parent: T664
 ---
 
@@ -84,3 +84,8 @@ Two dialogs may live beside a Files browser. The browser can paint first. A call
   - A press and the keyboard that our compositor gives after it can be read in one go. The keyboard was then handled first, and the click was held to its half second.
   - For a person that meant: a first click on an inactive window could be refused though the pointer had rested there. It never confirmed what it should not.
   - Repaired in c57de5d46: what counts is which of the two came first. A fourth job (gh-51507358598) runs it four times, and three times with the fault.
+- 2026-12-24T04:36Z Correction of the last entry. The repair in c57de5d46 did not do what I wrote: in the fourth job (gh-51507358598) the check failed in all of its four runs. It is taken back in 3bf912991.
+  - What happens, from the code and the runs: our own input hold keeps a press until the app has answered the input before it, here the pointer's move. A click that is let go at once has the keyboard by the time it is handled, and nothing then proves that it came without it.
+  - So such a click stays held to the keyboard's half second, by the agreed rule: what is unclear keeps it. It costs the person a second press, and never confirms by itself. A click as long as a hand's is not touched by it.
+  - The check pressed and let go within a millisecond. It presses for 80 ms now. A fifth job (gh-51510429254) runs it four times, and three times with the fault.
+  - The parts that passed in the third job were 23, not 25.

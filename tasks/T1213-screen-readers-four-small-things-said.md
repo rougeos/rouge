@@ -5,7 +5,7 @@ status: in-progress
 owner: t1213-reader-words
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T04:16Z
+updated: 2026-12-24T04:49Z
 ---
 
 ## Goal
@@ -40,3 +40,6 @@ None of them keeps anybody from an app. Each makes a person doubt what they hear
   - the grid: each tile in a gridcell (appGrid.tsx);
   - the header: proposed patch voiceover-sort-button-macos.
   - Job gh-51507595509 runs assistive with both Linux faults in and then repaired, and listens with Orca.
+- 2026-12-24T04:49Z Linux checks on e6d2e4504b:
+  - gh-51507595509: with both Linux faults in, 9 pass and 2 fail (rows.list, grid); repaired, 11 and 0. Orca: 'List with 12000 items', 'table with 1 row 5 columns, Files, button'.
+  - gh-51510534259 (renderer as pinned): typecheck passes, 1,795 unit tests pass of 1,801 with 0 fails, and 222 behaviour checks pass with 1 fail, rows.list, which waits for the proposed patch. All launcher checks pass.

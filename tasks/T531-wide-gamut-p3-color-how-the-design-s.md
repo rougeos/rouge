@@ -5,7 +5,8 @@ status: in-progress
 owner: t531-wide-gamut
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T03:04Z
+updated: 2026-12-24T04:44Z
+blocked: the owner's question on richer colors is asked in a design round on a Mac with a P3 screen; nothing to do before
 ---
 
 ## Goal
@@ -42,3 +43,4 @@ The desktop's part, as a study first:
 - 2026-12-24T02:57Z checked: A written study with those five answers, and pictures or measurements where a claim can be shown
 - 2026-12-24T03:04Z The study is on main in e442383d5 (kit/docs/proposals/wide-gamut.md), read by the coordinator against the source.
   - Its question, how far our own colors go on a wide-gamut screen, is best answered by looking. So it goes to the owner as a design round on a Mac, once a token can say such a color (the page's steps 1 and 2).
+- 2026-12-24T04:44Z blocked: the owner's question on richer colors is asked in a design round on a Mac with a P3 screen; nothing to do before

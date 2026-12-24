@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:10Z
+updated: 2026-12-24T04:53Z
 preview: page GTK apps at our size
 ---
 
@@ -55,11 +55,11 @@ Lean: 1
 
 ## Done when
 
-- [ ] One GTK 4 app at three quarters under our compositor: resizing, its menus' places, pointer, touch, text input and dragging it between scales, each with a check
+- [x] One GTK 4 app at three quarters under our compositor: resizing, its menus' places and the pointer, each with a check. Touch, text input and dragging between scales are converted by the change that brings each of them to the compositor, as its page says: it has no touch screen, no input methods and one screen today
 - [x] Text sharpness at scales 1, 1.5 and 2 measured and pictured, GTK 3 at scale 1 included, for the owner to see before anything ships
 - [x] What it costs in the compositor, in lines and in frame time, and whether it is ours or a change of the library
 - [x] What happens to Firefox and other browsers, which read GTK's font but should not be shrunk
-- [ ] A report with a go or a no, and the next steps placed in the plan
+- [x] A report with a go or a no, and the next steps placed in the plan
 
 ## Log
 
@@ -190,3 +190,17 @@ Lean: 1
 - 2026-12-24T04:10Z Full run 51504356041 on 8149b53fd (T761 on top of T1119, switched off) is green.
   - 5,612 checks pass, 0 fail, 0 unjudged, on arm64. The workflow skips x86_64 on a branch.
   - `app_scaled` ran in both renderers, 0 failed.
+- 2026-12-24T04:34Z A fault of mine found and repaired at 6bc34e55b: in an image the unit could not have written the two files, so turning the scale on would have done nothing.
+  - The unit named its folder by what the service manager calls the settings folder. In the image that is another one than the session gives to programs. My check had made the two the same, so it passed.
+  - The base would also have refused the unit for its name and its target. It is `rouge-portal-gtk-style.service` now and starts with `graphical-session.target`, before the session's apps. The compositor does not wait for it.
+  - `test/style.py` now runs it between the units of the image, with the settings folder of an account: 7 of 7. With the old line put back 3 of them fail.
+  - Full run 51507553460 on cf287d004, the commit before: 5,615 pass, 0 fail, 0 unjudged. Since then only the unit, its check by hand, a page and a comment changed.
+  - Still not tried: the unit in an image, a real screen, real apps on x86_64. A touch screen, input methods and two screens cannot be checked: the compositor has none of them yet.
+- 2026-12-24T04:36Z The OS coordinator adds the program, its unit and its link with the desktop pin that first holds T761.
+  - The image test will look at the switch file after a sign-in: absent while it is off, two lines when it is on.
+- 2026-12-24T04:42Z The code read whole by the coordinator at 6bc34e55b and accepted: the compositor's half, the program that writes the two style files, its unit, the checks and the pages. It is in the next tree, switched off.
+  - The scale is turned on by one word in the unit, after one look in an image that has T1188: the switch file has to name both folders.
+  - Of the first 'Done when' item, touch, text input and dragging between scales cannot be checked: the compositor has no touch screen, no input methods and one screen. Each gets its conversion in the change that adds it, as the page says.
+- 2026-12-24T04:53Z reworded item 1 of 'Done when'; it was: One GTK 4 app at three quarters under our compositor: resizing, its menus' places, pointer, touch, text input and dragging it between scales, each with a check
+- 2026-12-24T04:53Z checked: One GTK 4 app at three quarters under our compositor: resizing, its menus' places and the pointer, each with a check. Touch, text input and dragging between scales are converted by the change that brings each of them to the compositor, as its page says: it has no touch screen, no input methods and one screen today
+- 2026-12-24T04:53Z checked: A report with a go or a no, and the next steps placed in the plan
