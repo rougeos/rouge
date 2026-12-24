@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-24T18:32Z
+updated: 2026-12-24T19:39Z
 parent: T1306
 ---
 
@@ -80,3 +80,5 @@ What the desktop sees stays the same but for one thing: after a crash the login 
   - G8 and the stop: the compositor was stopped before the session's target, so Files ended on a lost display and counted as failed. The unit now takes the target down first (ExecStop=).
   - G8 to G17: the test made a link in a folder it no longer made.
   - G7's launcher step: a PAM session gets CAP_WAKE_ALARM; Files, in the person's manager, may then not look at the process that asks it to open, and refuses. The unit now removes it (CapabilityBoundingSet=), and G3 checks that the session's processes hold no capability.
+- 2026-12-24T18:57Z Waiting for the arm64 image of main's run 51640776557 (the new desktop pin), to run G3 and G7 to G19 on it before the push.
+- 2026-12-24T19:39Z Where it stands: the causes are fixed and committed on the branch, not pushed. G3 and G5 pass on the older image but for the two GTK text-size checks, which it predates; G8 to G13, G15 and G17 pass. G7, G14, G18 and G19 are to be judged on main's image of the new pin, expected about 20:00Z.
