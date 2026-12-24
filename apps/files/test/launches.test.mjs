@@ -64,7 +64,7 @@ await build({
           export const onClosing = fn => { host.finish = fn; return () => {}; };
           export const isWindowlessStart = () => host.windowless ?? false;
           export const render = element => host.render(element);
-          export const log = () => {};
+          export const log = message => host.log?.(message);
           export const Window = ({ children, initialSize, onResizeEnd, onClose }) => {
             host.initialSize = initialSize;
             host.resize = onResizeEnd;
@@ -792,6 +792,82 @@ async function transferSession(t, windowless = true) {
   const show = (...ids) => act(() => { separate = new Set(ids); host.render(root); });
   return { session, queue, windows, key, calls, commits, start, show };
 }
+
+for (const pending of [false, true]) {
+  test("a busy database cannot keep a closed window alive during " + (pending ? "restore" : "browsing"),
+    { timeout: 5000 }, async t => {
+      const { session, windows, key, calls, start, show } = await transferSession(t, false);
+      await show();
+      if (!pending) await act(() => session.open(key));
+      const close = host.close;
+      const save = session.requestDialog({ kind: "save", name: "Draft.txt" }, new AbortController().signal);
+      await listed(save);
+      await act(() => { start("note"); });
+
+      const peer = await openFilesDb();
+      const logs = [];
+      host.log = message => logs.push(message);
+      t.after(() => { delete host.log; peer.raw.close(); });
+      const retire = t.mock.method(FilesWindows.prototype, "retire");
+      const render = t.mock.method(host, "render");
+      peer.raw.exec("BEGIN IMMEDIATE");
+      try {
+        await act(() => {
+          if (pending) host.launch(activate);
+          close();
+        });
+      } finally {
+        peer.raw.exec("ROLLBACK");
+      }
+      assert.equal(retire.mock.calls[0].error.errcode, 5); // SQLITE_BUSY
+      assert.deepEqual(logs, ["[Files] Unable to remove the saved window"]);
+      assert.deepEqual(render.mock.calls.map(call => call.arguments[0]), [null]);
+      assert.deepEqual(windows.keys(), [key]);
+      assert.equal(calls[0].signal.aborted, false);
+      assert.equal(save.get().name, "Draft.txt");
+
+      const next = Promise.withResolvers();
+      const draw = host.render;
+      host.render = element => { draw(element); next.resolve(); };
+      await act(async () => { host.launch(activate); await next.promise; });
+      const fresh = windows.keys().find(id => id !== key);
+      assert.ok(fresh);
+      await act(() => close());
+      assert.deepEqual(new Set(windows.keys()), new Set([key, fresh]));
+      await act(() => host.close());
+      assert.deepEqual(windows.keys(), [key]);
+      assert.deepEqual(retire.mock.calls.map(call => call.arguments[0]), [key, fresh]);
+      await act(async () => calls[0].finish({ kind: "copied", isShared: false, completedBytes: 8 }));
+      await save.confirm(save.get());
+      assert.deepEqual(await save.result, { kind: "confirmed", target: "Draft.txt" });
+
+      await act(() => session.open());
+      const live = windows.keys();
+      assert.equal(live.length, 2);
+      await act(() => host.finish("ended"));
+      assert.equal(retire.mock.callCount(), 2);
+      assert.deepEqual(new FilesWindows(peer).keys(), live);
+    });
+}
+
+test("a busy database during window cleanup preserves the original Open error", async t => {
+  const { session, windows } = await sizeSession(t);
+  const peer = await openFilesDb();
+  t.after(() => peer.raw.close());
+  const failure = new Error("first render failed");
+  t.mock.method(host, "render", () => {
+    peer.raw.exec("BEGIN IMMEDIATE");
+    throw failure;
+  }, { times: 1 });
+  await act(async () => { await assert.rejects(session.open(), error => error === failure); });
+  peer.raw.exec("ROLLBACK");
+  const retained = windows.keys();
+  assert.equal(retained.length, 2);
+  await act(() => session.open());
+  assert.equal(windows.keys().length, 3);
+  await act(() => host.close());
+  assert.deepEqual(windows.keys(), retained);
+});
 
 for (const choice of ["finish", "stop"]) {
   test("session transfers keep Quit answerable after browser close and Cancel, then " + choice, async t => {

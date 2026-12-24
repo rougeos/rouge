@@ -150,6 +150,16 @@ export async function startFiles(
       lifetime++;
       render(null);
     };
+    // A refused delete leaves the saved row in place. The controller has
+    // already stopped, so never let that row keep this window alive.
+    const retire = (browser: typeof active | string) => {
+      try {
+        if (typeof browser === "string") windows.retire(browser);
+        else browser?.finish("closed");
+      } catch {
+        log("[Files] Unable to remove the saved window");
+      }
+    };
     const close = (instance: number) => {
       if (finished || instance !== lifetime) {
         return;
@@ -157,12 +167,8 @@ export async function startFiles(
       const restoring = pending?.restoreKey ?? key;
       cancel();
       key = undefined;
-      if (active) {
-        active.finish("closed");
-        active = undefined;
-      } else if (restoring !== undefined) {
-        windows.retire(restoring);
-      }
+      retire(active ?? restoring);
+      active = undefined;
       dismiss();
     };
     const show = (visit?: (go: (path: string) => void) => void) => {
@@ -251,10 +257,11 @@ export async function startFiles(
         pending.path = path;
       } catch (error) {
         if (pending?.pin === pin && !current && active) {
-          active.finish(created ? "closed" : "ended");
+          if (created) retire(active);
+          else active.finish("ended");
           active = undefined;
         } else if (created) {
-          windows.retire(created);
+          retire(created);
         }
         throw error;
       } finally {
