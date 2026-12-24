@@ -1,11 +1,11 @@
 ---
 id: T1176
 title: Fonts: a font that a person adds can stop an older app from starting
-status: in-progress
+status: done
 owner: t1176-app-view
 area: os
 created: 2026-12-24
-updated: 2026-12-24T04:14Z
+updated: 2026-12-24T04:17Z
 parent: T1169
 ---
 
@@ -49,3 +49,5 @@ Seen on aarch64 with 685 added font faces: Firefox stayed up in 0 of 6 starts, a
 - 2026-12-24T04:14Z checked: An older app does not get the person's own font list; it makes its own
 - 2026-12-24T04:14Z checked: A font that a person adds is still found by an app on an older platform and by one on the newest
 - 2026-12-24T04:14Z checked: The time and the space that an app's own list costs are measured
+- 2026-12-24T04:17Z OS coordinator: on main since 19d5c1992 (run 51498333371: 188 passed, 6 recorded, none failed).
+- 2026-12-24T04:17Z done

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T04:02Z
+updated: 2026-12-24T04:17Z
 ---
 
 ## Goal
@@ -52,3 +52,6 @@ For each piece of work given to Sonnet, the log says what came back: how many re
 - 2026-12-24T03:30Z T276, stage 1 (Sonnet 5.6): a kernel rule in BPF, its loader, two units, an element, six image tests and a page: 1,300 lines, 120k tokens, 27 min after the study.
   - First reading: the shape accepted, two faults found by reading the kernel's source (a file of the system judged by the disk underneath it; the loader's own check never run, which the agent had said itself), and six small points. A second reading follows.
 - 2026-12-24T04:02Z Two more pieces read. T276's code by Sonnet, second reading: both faults and all six points repaired as asked, accepted (312k tokens in all, with its study 515k). T1136's trial by Sonnet: every limit but one proven on a machine; its sign-out measurement compared the wrong area of the screen, which it found and repaired itself.
+- 2026-12-24T04:17Z Sonnet 5.6, T1188 and T1176, whole: accepted after one repair, which my own reading found (a link in the place of a style file). One push, one full run, green the first time.
+  - Sonnet 5.6, T783 step 1 code: accepted at the first reading with two small points; the outside review found one of the two as well, and more on states left by a cut. Being checked.
+  - Sonnet 5.6, T276 stage 1: accepted at the second reading; thirteen points from the outside reviews, none of which refuses anything in the logging state.

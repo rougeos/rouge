@@ -5,7 +5,7 @@ status: in-progress
 owner: t1176-app-view
 area: os
 created: 2026-12-24
-updated: 2026-12-24T04:14Z
+updated: 2026-12-24T04:17Z
 parent: T761
 ---
 
@@ -40,3 +40,5 @@ It goes in one build with T1176, which changes the same part of Flatpak.
 - 2026-12-24T04:14Z checked: The global override and the ceiling have exactly these two files, read only, and not their folders
 - 2026-12-24T04:14Z checked: The folder around such a file is made in the app's own data at its start; a link that the app put in its place is not followed
 - 2026-12-24T04:14Z checked: On the image, a new app started for the first time reads both files, cannot write them, and cannot read gtk-3.0/bookmarks
+- 2026-12-24T04:17Z OS coordinator: on main since 19d5c1992 (run 51498333371: 188 passed, 6 recorded, none failed).
+  - Starts by a unit, the bus and the portal are shown. A click in the launcher is left; I look at it on the lab PC with the new image.

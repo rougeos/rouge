@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-23
-updated: 2026-12-24T03:59Z
+updated: 2026-12-24T04:39Z
 ---
 
 ## Goal
@@ -87,3 +87,8 @@ Files' first frame is judged again. It was 1.26 times main's in T704's run, from
   - The launcher passes on the image: first frame 4 ms after the key. Files' first frame is no faster than before (142 ms against 139), which Kit had expected; they are told.
 - 2026-12-24T03:59Z Base run 51492199995 has ended, 85 minutes. Red only in memory (DL1) and graphics (G8), each explained by its own test. Both images, the product images, lint, accounts, updates and the other integrity groups pass.
   - Both test fixes are pushed once, with [integrity:memory] [integrity:graphics]: base run 51504923165.
+- 2026-12-24T04:39Z Both runs have been read, and the branch is ready for the landing.
+  - 51492199995, the full run: red in DL1 and G8 only, by faults in those two tests.
+  - 51504923165, memory and graphics again: green, 37 minutes. The image's archive has the same sha256 in both.
+  - The coordinator's condition is met on the image. The program chosen for folders, opened with Files' own variables, gets the session's data, cache, config and state folders, and nothing of Files'. So does the sandboxed app that it starts.
+  - Files' first frame: 142.1 ms against 138.8 for main's, and 155.5 against 150.4 in the second run (1.02 and 1.03 times, limit 1.10).
