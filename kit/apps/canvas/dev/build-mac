@@ -98,9 +98,35 @@ if $reuse && reuse_module here; then exit 0; fi
 # the 18 GB release folder, and no space until a file changes), so that the worktrees never
 # rebuild each other's crates, and the main checkout's folder is never touched by a branch
 # (T295). The module itself still goes to target/addon-<worktree>/ (KIT_ADDON), where a preview
-# finds it. A clone whose worktree is gone is removed by the main checkout's next build.
+# finds it.
+
+# Removes the clones of worktrees that are gone and, with `idle`, those that nobody built in for two
+# days: 20 of them held 496 GB on 2026-12-24. A clone holds nothing but what a compile makes again.
+# `idle` only under the lock that every worktree's build takes: none of them compiles then.
+own=
+drop_clones() {
+  local live d name
+  live=$(git worktree list --porcelain | sed -n 's/^worktree //p' | xargs -n1 basename 2>/dev/null || true)
+  # Never on an empty list: git failing is not every worktree gone.
+  [[ -n $live ]] || return 0
+  for d in "$KIT_MAC_BUILD"/target-*; do
+    name=${d##*/target-}; name=${name%.new}
+    # target-main is the main checkout's own folder, never a worktree's.
+    [[ -d $d && $name != main && ${d%.new} != "$own" ]] || continue
+    if ! grep -qxF "$name" <<<"$live"; then
+      mlog "removing the target folder of a worktree that is gone: ${d##*/}"
+    elif [[ ${1:-} == idle && -n $(find "$d/.last-checkout" -mtime +2 2>/dev/null) ]]; then
+      mlog "removing a target folder that nobody built in for two days: ${d##*/}"
+    else
+      continue
+    fi
+    rm -rf "$d"
+  done
+}
+
 if [[ -n $MAC_KEY ]]; then
   own=$KIT_MAC_BUILD/target$MAC_KEY
+  drop_clones idle
   if [[ ! -d $own/release ]]; then
     from=$KIT_MAC_BUILD/target-main
     [[ -d $from/release ]] || from=$KIT_MAC_BUILD/target
@@ -118,19 +144,7 @@ if [[ -n $MAC_KEY ]]; then
   fi
   export CARGO_TARGET_DIR=$own
 else
-  live=$(git worktree list --porcelain | sed -n 's/^worktree //p' | xargs -n1 basename 2>/dev/null || true)
-  # Never on an empty list: git failing is not every worktree gone.
-  if [[ -n $live ]]; then
-    for d in "$KIT_MAC_BUILD"/target-*; do
-      [[ -d $d ]] || continue
-      name=${d##*/target-}; name=${name%.new}
-      # target-main is the main checkout's own folder, never a worktree's.
-      [[ $name == main ]] && continue
-      grep -qxF "$name" <<<"$live" && continue
-      mlog "removing the target folder of a worktree that is gone: ${d##*/}"
-      rm -rf "$d"
-    done
-  fi
+  drop_clones
 fi
 
 # Cargo judges one of the workspace's own crates fresh by file times alone, under a name that is

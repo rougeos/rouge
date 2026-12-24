@@ -12,6 +12,7 @@ The worked example is `rouge-example`, the skeleton: a system service and a per-
 | `os/files/services/<name>/allowed-paths` | Where your elements may install files, one pattern a line | You |
 | `os/files/services/users` | One line for your system user, with its number | The OS coordinator, at your request |
 | `os/elements/oci/test/stack.bst`, later `oci/stack.bst` | One line that takes your element into the TEST/dev image, later into the product | The OS coordinator |
+| `os/tools/own-elements`, `os/files/product-absent` | One line each: the list of our own elements, which the run's first minute checks, and, while the service is TEST only, the list that keeps it out of the product | The OS coordinator |
 | Your repository | Your source, tests of your own, your README with its threat list | You |
 
 Your source stays in your repository. Your element fetches it at a pinned commit and vendors its crates with our `cargo-vendor` source ([cargo-source.md](cargo-source.md)), as `rouge/compositor.bst` does:
@@ -203,7 +204,7 @@ Never write: anything under `/usr`; `/etc`; `/var` outside the machine area; the
 
 ## The test you bring
 
-A part of the accounts workflow's O job (`os/tests/accounts.py`, as part `SV` runs `os/tests/service-guest.py`), with two people signed in. Each result passes only when every one of its checks ran and held (a check not reached, a command that failed, or an exception fails it), and a result whose control failed fails too; the host takes exactly the results it expects, each a boolean. At least:
+A part of the accounts test (`os/tests/accounts.py`, as part `SV` runs `os/tests/service-guest.py`), with two people signed in. After a build `SV` runs in the job `short-3` of `accounts.yml`, and in a full run by hand in the job `O`; how to register a part is in [os/README.md](../README.md), "Where a new thing goes". Each result passes only when every one of its checks ran and held (a check not reached, a command that failed, or an exception fails it), and a result whose control failed fails too; the host takes exactly the results it expects, each a boolean. At least:
 
 1. It starts hardened: its user and number, no capability, `NoNewPrivs`, a syscall filter, `systemd-analyze security` at most 1.0 (above that, a reason in your README).
 2. It answers the callers it should, each reply whole and exact, and

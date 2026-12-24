@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T18:35Z
+updated: 2026-12-24T19:50Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -214,3 +214,19 @@ Lean: 1
 - 2026-12-24T18:35Z Step 3 works on the trial branch: the new check `windows_come_back` passes with its 56 cases, four times in a row (gh-51643615200, arm64), with the 363 unit tests, `windows_return` (79) and the linter.
   - The check found one fault of the code: a program started from a terminal counted as the terminal as its first window showed. Repaired.
   - Now each of 55 pieces of the code is taken away once, to see that the check catches it (three hosted jobs). Then the clean commits, the desktop workflow and the report.
+- 2026-12-24T19:09Z Step 3: each of 55 pieces of the code was taken away once (gh-51644957567, gh-51644973731, gh-51644989483). 50 were caught.
+  - Of the five others one was a fault of the code: an app that names no windows and went just before an end that nobody told did not count as open. Repaired, with a case of its own. Three cases of the check were made sharper; the fifth is a unit test's.
+  - These run again now (gh-51650157502).
+- 2026-12-24T19:30Z Step 3 is on `kit/t426-entries` at 36a640945, seven commits to be read one at a time, from main with step 2 and the lock (T1360) in it.
+  - The permission that the lock reads says whether the person has just signed in; it is read in one place.
+  - Two gaps closed on the way: which window had the keyboard is known also behind the lock and while the desktop's own panel has it.
+  - All 55 faults are caught now (gh-51650157502); the merged code passes its 370 unit tests and the check's 59 cases, three times (gh-51651361365).
+  - The `desktop` workflow runs: 51653003854.
+- 2026-12-24T19:34Z Kit coordinator: step 3's code (36a640945) is with an outside reader, and I have read all of it. The second reader's service is not available before 26 December. Findings come in one message.
+- 2026-12-24T19:46Z Kit coordinator: step 3 read whole, by me and by an outside reader.
+  - The shape stands. Seven points must be repaired before it lands: when the guard's mark may go, a shutdown that is taken back, how long an end may take (the OS allows 30 s, ours waited 10), a bound on windows that come and go fast, Shift at sign-in, a record that is read late, and a slow disk at a clean end.
+  - Eight small ones go with them. Five were not taken, with the reason.
+  - Its desktop run 51653003854 is red for one thing only: the check's own table of what programs are offered does not have the new protocol yet.
+- 2026-12-24T19:49Z Kit coordinator: a check of step 1 on main (windows_return) can fail by chance: it looks at the record while its last write is still under way. Seen once, on arm64, in run 51653505813; the compositor does what it should. Repaired with step 3, which can say when a write is over.
+- 2026-12-24T19:50Z Step 3 came back from its first review (kit coordinator and one outside reader): seven points before it lands, eight small ones. None needs a new design. In work.
+  - The `desktop` run 51653003854 was red for one thing: the check's own table of what each program is offered does not have the new global. Everything else passed on both types.
