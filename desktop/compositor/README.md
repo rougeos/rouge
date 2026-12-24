@@ -371,7 +371,8 @@ shares no build with the renderer.
     its shadow and its corners, GTK drawing only the content.
   - Presentation time reports the page flip's time from the kernel (vsync, hardware clock); on the
     headless output it reports the time the frame was drawn.
-  - A popup's grab is given only for the client's own recent key press or click, on a popup
+  - A popup's grab is given only for the client's own recent key press or click (GTK names a
+    key's release: it counts while its press does; a button's release never), on a popup
     whose root is shown; a refused grab dismisses the popup (`popup_done`).
   - A window's popup is kept within the usable area, the output less what the shell's pieces
     reserve (the bar, a dock), as windows are placed: a menu that would reach under the bar

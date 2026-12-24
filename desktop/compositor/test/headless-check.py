@@ -14673,6 +14673,130 @@ def focus_after_menu(renderer, target, work):
         listener.close()
 
 
+def key_release(renderer, target, work):
+    """T1484: GTK asks for a menu's grab with the serial of the latest key
+    press or release, or button press. A key's release counts while the press
+    of that key is still remembered for the same client, and never else: not
+    for another client, not after the keyboard has been elsewhere, the lock or
+    the way out, not for a drag; a button's release counts never. The rule is
+    the same with both renderers."""
+    if renderer == "gles":
+        return
+    rt = os.path.join(work, renderer + "-key-release")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-key-release", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+    focused = lambda: [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+    key = lambda code, state: ask(ctl, {"cmd": "test_key", "code": code, "state": state})
+    tap = lambda code: ask(ctl, {"cmd": "test_key", "code": code})
+    try:
+        b = Probe(target, cenv)
+        probes.append(b)
+        b("toplevel 500 60 aa5533")  # wider than A and lower: neither covers the other
+        a = Probe(target, cenv)
+        probes.append(a)
+        a("toplevel 300 200 3355aa")
+        wins = sorted((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), key=lambda w: w["id"])
+        wb, wa = wins
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+        free = lambda w, o: next((x, y) for y in range(w["y"] + 2, w["y"] + w["height"], 4)
+                                 for x in range(w["x"] + 2, w["x"] + w["width"], 4) if not inside(o, x, y))
+        pa, pb = free(wa, wb), free(wb, wa)
+        click = lambda p: ask(ctl, {"cmd": "test_click", "x": p[0], "y": p[1]})
+        button = lambda p, state: ask(ctl, {"cmd": "test_button", "x": p[0], "y": p[1], "state": state})
+
+        def menu(probe, serial, want, what):
+            r = probe(f"popup 40 40 ff0000 grab {serial.split()[-1]}")
+            probe("popup-destroy")
+            check(r == f"ok done {0 if want else 1}",
+                  f"{renderer}: {what}: {'the menu keeps its grab' if want else 'no grab'}: {serial}, {r} (T1484)")
+
+        click(pa)
+        press = a("serial")
+        tap(30)
+        released = a("serial release")
+        check(released != press and focused() == [wa["id"]], f"{renderer}: a key is pressed and let go in A: {press}, then {released} (T1484)")
+        menu(a, released, True, "a menu asked with the key's release, as GTK does after F10")
+
+        click(pa)
+        menu(a, a("serial release"), False, "a menu asked with the button's release")
+
+        key(30, "press")
+        button(pa, "press")
+        key(30, "release")
+        released = a("serial release")
+        button(pa, "release")
+        menu(a, released, True, "a key let go while the menu's button is held")
+
+        # The releases take no room from the presses.
+        click(pa)
+        press = a("serial")
+        for _ in range(10):
+            tap(30)
+        menu(a, press, True, "the click's own serial after ten keys, twenty presses and releases")
+
+        key(30, "press")
+        click(pb)
+        key(30, "release")
+        released = b("serial release")
+        check(focused() == [wb["id"]], f"{renderer}: B has the keyboard at the release of a key pressed in A: {focused()}, {released} (T1484)")
+        menu(b, released, False, "another client's release of a key that A was sent the press of")
+
+        click(pa)
+        tap(30)
+        released = a("serial release")
+        click(pb)
+        click(pa)
+        menu(a, released, False, "a release from before the keyboard was in B")
+
+        # The lock lets go of a held key with nobody to tell, and the press is
+        # forgotten: what A still has opens nothing.
+        click(pa)
+        key(30, "press")
+        press, before = a("serial"), a("serial release")
+        ask(ctl, {"cmd": "lock"})
+        locked = stage_is(ctl, "locked")
+        ask(ctl, {"cmd": "unlock"})
+        opened = stage_is(ctl, "open")
+        key(30, "release")
+        released = a("serial release")
+        check(locked and opened and released == before and focused() == [wa["id"]],
+              f"{renderer}: a key pressed before the lock and let go after it sends A no release: {locked}, {opened}, {before} then {released} (T1484)")
+        menu(a, press, False, "the key pressed before the lock")
+
+        key(30, "press")
+        before = a("serial release")
+        key(29, "press")
+        key(125, "press")
+        click(pa)
+        key(125, "release")
+        key(29, "release")
+        key(30, "release")
+        released = a("serial release")
+        out = "taken out by the person" in open(log.name, errors="replace").read()
+        check(out and released != before and focused() == [wa["id"]],
+              f"{renderer}: a key held through the way out and let go after it: {out}, {before} then {released} (T1484)")
+        menu(a, released, False, "a key's release after the way out")
+
+        click(pa)
+        menu(a, a("serial"), True, "and a click after all that")
+
+        # A drag is begun with a button's press alone.
+        for which, want in (("the release of a key", 0), ("the press's own", 1)):
+            key(30, "press")
+            button(pa, "press")
+            press = a("serial")
+            key(30, "release")
+            a("drag " + (a("serial release") if want == 0 else press).split()[1])
+            button(pa, "release")
+            r = a("drag-cancelled")
+            check(r == f"cancelled {want}", f"{renderer}: a drag asked with {which}, dropped on nothing that takes it: {r}, {want} wanted (T1484)")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
 def popup_keyboard(renderer, target, work):
     """T583: when a popup that holds the keyboard (a menu's grab) goes, the
     keyboard goes in the same turn to what is under it, the menu below it or
@@ -18392,18 +18516,23 @@ def system_keys(renderer, target, work):
               f"{renderer}: Shift+Play is the bar's, by the key's first symbol: {got}, the window's keys {before} then {window_keys(o)} (Shift only) (T555 keys, reading 4)")
 
         # 1. A kept key gives the focused client no serial of input: a popup
-        # grab with any serial from its own last key to the kept key's release
-        # is refused.
+        # grab with any serial after its own last key's release, to the kept
+        # key's release, is refused. Its own release it may ask with (T1484),
+        # which shows that the serials asked here are the right ones: the kept
+        # key's press and release are the next two.
         ask(ctl, {"cmd": "test_key", "code": 30})
-        s0 = int(o("serial").split()[-1])
+        pressed, up = int(o("serial").split()[-1]), int(o("serial release").split()[-1])
         ask(ctl, {"cmd": "test_key", "code": 115})
-        taken = []
-        for sv in range(s0 + 1, s0 + 5):
+
+        def grabbed(sv):
             r = o(f"popup 40 40 ff0000 grab {sv}")
-            if r == "ok done 0":
-                taken.append(sv)
             o("popup-destroy")
-        check(taken == [], f"{renderer}: no serial of a kept key lets the client grab: serials {s0 + 1} to {s0 + 4}, taken {taken} (T555 keys, reading 1)")
+            return r == "ok done 0"
+
+        taken = [sv for sv in range(up + 1, up + 5) if grabbed(sv)]
+        check(taken == [], f"{renderer}: no serial of a kept key, press or release, lets the client grab: serials {up + 1} to {up + 4}, taken {taken} (T555 keys, reading 1)")
+        own = grabbed(up)
+        check(up == pressed + 1 and own, f"{renderer}: the client's own release just before them is taken: press {pressed}, release {up}, {own} (T1484)")
 
         # 7. A system key held when the focus moves: no enter lists it, by a
         # new window or by a press on another.
@@ -22667,7 +22796,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
+    "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T983: on a hosted arm64 runner (gh-51415848365).
@@ -22859,7 +22988,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
+    steps = [run, protocol, popup_grabs, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
