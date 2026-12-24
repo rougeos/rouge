@@ -135,6 +135,18 @@ T726 and T727 cover a move on one volume without replacing an existing file. T84
 
 Cross-volume source removal remains open.
 
+### Choosing a destination
+
+In the T1168 trial, a new folder took the place of the one chosen for Copy To or Move To. By the time Files opened it, even a fresh listing described the replacement. Using just the name sent both files to the wrong folder.
+
+The T1173 trial keeps the chosen folder’s identity inside Files. Before adding the group to the queue, Files compares that identity with the open destination. If the chooser refreshes first, the old confirmation no longer applies. If the change arrives late, the comparison still stops the group. Canceling before this point leaves the queue untouched. Afterward the queue owns the jobs. The desktop dialog reply stays the same.
+
+### Copying folders
+
+In T1175, Files finished copying a subfolder and closed it. Moving that output into an unread branch of the source caused Files to copy its contents again. Checking only the folders still open missed it. The trial kept the identity of every folder it created until the walk ended, and checked each source folder before listing it. With 97 output folders it held at most five directory handles.
+
+Moving a finished subfolder into a branch already read left a gap at the destination. Checking the names and identities of the expected children again before leaving their parent caught that change. Another move can still happen after the check. The trial used generated trees, real file copies and simulated folder creation results. Kit T1164 covers creation.
+
 **Open in Q532 (T1163).** A folder could appear under its requested name as soon as copying starts, or keep an explicitly unfinished name until all its contents arrive. The latter requires a final rename that can encounter a new conflict. Either name is visible under D90. The current queue accepts regular files for copying. T1160 found that the folder needs its own progress across those files, including empty folders and files that can share storage without writing all their bytes.
 
 **Open in Q533 (T1170).** If a person presses Stop, some files may already have arrived. Another app may have added files to the same folder. Moving the whole folder to Trash would include those additions. Should Files leave the folder in place, offer a separate action to move it to Trash, or ask each time? Recovery after a crash is a separate question in T881.
