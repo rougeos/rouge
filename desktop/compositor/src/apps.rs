@@ -707,9 +707,9 @@ mod tests {
     #[test]
     fn who_is_not_asked_does_not_count() {
         let none = Member { answers: Some(false), ..of(1, 7, Some(FILM), &[]) };
-        assert!(!row(&[none.clone()]).answers);
         assert!(row(&[Member { is_new: true, ..none.clone() }]).answers);
         assert!(row(&[Member { is_opening: true, ..none.clone() }]).answers);
+        assert!(!row(&[none]).answers);
     }
 
     #[test]
