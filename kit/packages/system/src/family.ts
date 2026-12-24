@@ -58,6 +58,8 @@ interface Family {
   pauseMs: number;
   /** A helper that cannot be started or speaks another protocol is not started again. */
   isRefused: boolean;
+  /** There is no helper program to start. */
+  isMissing: boolean;
   /** Writes sent and not answered, by id. */
   readonly pending: Map<number, (result: WriteResult) => void>;
 }
@@ -203,6 +205,7 @@ function start(family: Family): void {
   if (path === undefined) {
     log(`${family.name}: the helper kit-system was not found (set KIT_SYSTEM_HELPER); its values stay unknown`);
     family.isRefused = true;
+    family.isMissing = true;
     return;
   }
   const { spawn } = process.getBuiltinModule("node:child_process");
@@ -270,7 +273,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   if (family === undefined) {
     family = {
       name: source.family, watchers: new Map(), values: new Map(), sources: new Map(), helper: undefined,
-      restart: undefined, pauseMs: FIRST_PAUSE_MS, isRefused: false, pending: new Map(),
+      restart: undefined, pauseMs: FIRST_PAUSE_MS, isRefused: false, isMissing: false, pending: new Map(),
     };
     families.set(source.family, family);
   }
@@ -292,6 +295,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   } else if (isFirst && isOnDemand(f.sources.get(source.name))) {
     tellWatched(f);
   }
+  if (f.isMissing && "isAbsentWithoutHelper" in source && source.isAbsentWithoutHelper === true) f.values.set(source.name, NO_SERVICE);
   return () => {
     const isLast = watching.delete(onChange) && watching.size === 0;
     if (watching.size === 0) f.watchers.delete(source.name);

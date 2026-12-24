@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. Where the disk's space is: `storage.report` in `@rouge-kit/system`** (T1379;
+  [packages/system/README.md](../packages/system/README.md#storagereport)). The person's own report, watched,
+  with each figure whole, partial or missing, and an administrator's lines for the other accounts. `noService` is
+  "no reading": drop what was shown. The system's service (T803) is not built yet, so every computer says that.
+
 - **Note. `trashed` and `restored` do not prove which item was moved** (T1357;
   [packages/fs/README.md](../packages/fs/README.md#what-the-two-moves-promise)). The code is as it was; the words
   promised too much. An item that takes the name between the comparison with `item` and the move is moved in its
