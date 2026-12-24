@@ -141,7 +141,7 @@ export const THINGS: readonly Thing[] = [
         { id: "display.scale", title: "Size", control: custom, also: ["scale", "scaling", "resolution", "everything bigger", "more space", "zoom", "hidpi", "retina"] },
         { id: "appearance.textSize", title: "Text Size", control: slider(0.5, ["Smaller", "Larger"]), also: ["bigger text", "font size", "larger letters", "small text", "readable"] },
         { id: "display.brightness", title: "Brightness", control: slider(0.7, ["Dimmer", "Brighter"]), also: ["dim", "brighter screen"] },
-        { id: "display.autoBrightness", title: "Adjust Brightness Automatically", control: on() },
+        { id: "display.autoBrightness", title: "Adjust Brightness Automatically", description: "The screen and the keyboard’s light follow the light in the room.", control: on(), also: ["auto brightness", "automatic brightness", "ambient light", "light sensor", "keyboard light", "keyboard backlight", "backlit keys"] },
       ] },
       { title: "At Night", items: [
         { id: "display.night", title: "Warmer Colors at Night", control: off(), also: ["night light", "night shift", "blue light", "eye strain"] },

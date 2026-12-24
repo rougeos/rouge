@@ -22,6 +22,8 @@ export const isShown = (setting: Setting, battery: BatteryStatusController, syst
       return battery.status === "battery" && system.batteryRecord != null;
     case "battery.health":
       return battery.status === "battery" && (battery.health != null || battery.chargeCycles != null);
+    case "display.autoBrightness":
+      return system.hasLightSensor;
     case "storage.bar":
       return system.storage != null;
     default:

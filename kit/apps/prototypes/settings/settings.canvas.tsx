@@ -237,7 +237,7 @@ const screen = (title: string, area: string, note: string, fakes?: readonly Fake
 
 export const WifiNetwork = screen("Wi-Fi & Network", "network", "Every way onto a network on one page: Wi-Fi and the networks in range, the known ones, VPN and private networks, shared folders, the cable and the proxy.");
 export const BluetoothPrinters = screen("Bluetooth & Printers", "devices", "What is paired with or plugged into this computer, each with its one way to add another.");
-export const Screen = screen("Screen", "screen", "The display itself: its size in five steps from larger text to more space, no number to type (D208), and never the way it is drawn (the owner on T292: apps draw at the exact scale); the text's size beside it, brightness, warmer colors at night. Turning off is one row away, with sleep.");
+export const Screen = screen("Screen", "screen", "The display itself: its size in five steps from larger text to more space, no number to type (D208), and never the way it is drawn (the owner on T292: apps draw at the exact scale); the text's size beside it; brightness, with one switch that lets the screen and the keyboard's light follow the room (T601), absent where the light cannot be read; warmer colors at night. Turning off is one row away, with sleep.");
 export const DesktopAppearance = screen("Desktop & Appearance", "look", "How it looks: light or dark, the accent, the wallpaper, then the Dock, windows and screen corners.");
 export const SoundNotifications = screen("Sound & Notifications", "sound", "The volume and where sound goes first; the microphone; Do Not Disturb and each app's notifications.");
 export const KeyboardMouse = screen("Keyboard & Mouse", "input", "The keyboard first, with the shortcut key (Command, Control, or by keyboard: T094) at its top; then the trackpad and the mouse, each with its own speed and scroll direction.");
@@ -337,6 +337,13 @@ const NOT_MEASURED: readonly Fake[] = [fake(useSystem, () => ({
   storage: { diskSize: 512, account: { capacity: 320, free: 90, growth: undefined, files: 188, appData: undefined } },
 }))];
 const NO_STORAGE: readonly Fake[] = [fake(useSystem, () => ({ ...COMPUTER, storage: undefined }))];
+
+export const ScreenNoSensor = entry("Settings: screen missing: no light sensor", () => (
+  <Page>
+    <Fakes fakes={[fake(useSystem, () => ({ ...COMPUTER, hasLightSensor: false }))]}><Settings structure="rooms" initialPlace={{ area: "screen" }} testID="settings-screen-no-sensor" /></Fakes>
+    <Note $width="window">{`A computer that cannot read the light in the room: the switch is not there, and search does not offer it. Brightness by hand stays. ${FAKE}`}</Note>
+  </Page>
+), OPTIONS);
 
 export const StorageMissing = entry("Settings: storage missing: no figure", () => (
   <Page>

@@ -129,6 +129,8 @@ export interface SystemController {
   /** None when it cannot be read. `diskSize` is the disk's size alone: the two do not subtract. */
   readonly storage: { readonly diskSize: number; readonly account: AccountSpace } | undefined;
   readonly displays: readonly { readonly name: string; readonly isMain: boolean }[];
+  /** Whether the light in the room can be read (T601): without it nothing adjusts by itself. */
+  readonly hasLightSensor: boolean;
 }
 
 /** The made-up computer (exported for the fakes that change one part of it). */
@@ -216,6 +218,7 @@ export const COMPUTER: SystemController = {
   },
   batteryLastSleep: { percent: 4, when: "8 hours, from 11 PM to 7 AM" },
   storage: { diskSize: 512, account: { capacity: 320, free: 90, growth: 122, files: 188, appData: 42 } },
+  hasLightSensor: true,
   displays: [{ name: "Built-in Display", isMain: true }],
 };
 
