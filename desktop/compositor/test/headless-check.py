@@ -3080,19 +3080,38 @@ def windows_return(renderer, target, work):
         bar.close()
 
         # A record that cannot be read.
-        whole = open(record).read()
+        whole, before = open(record).read(), {}
+        aside = lambda: {f: open(os.path.join(kept, f)).read() for f in os.listdir(kept) if ".unread" in f}
         for what, text in (("half a file", whole[: len(whole) // 2]), ("a newer version", whole.replace('"version":1', '"version":7'))):
             with open(record, "w") as f:
                 f.write(text)
             begin()
             p = app()
             r = p(f"s get one {ID} 1").split()[0]
-            aside = open(record + ".unread").read()
-            says(r == "created" and aside == text, f"{what}: nothing is known, and it is put aside as it was: {r}")
+            after = aside()
+            says(r == "created" and before.items() <= after.items() and [t for f, t in after.items() if f not in before] == [text],
+                 f"{what}: nothing is known, and it is put aside as it was, beside those that are there: {r}, {sorted(after)}")
+            before = after
             end()
-            os.remove(record + ".unread")
             with open(record, "w") as f:
                 f.write(whole)
+        for f in before:
+            os.remove(os.path.join(kept, f))
+        # A link is not followed: there is something, and it cannot be read.
+        other = os.path.join(rt, "elsewhere.json")
+        os.rename(record, other)
+        os.symlink(other, record)
+        begin()
+        p = app()
+        r = p(f"s get one {ID} 1").split()[0]
+        p("s open a " + OPEN + "doc")
+        drag("a", 12, 8)
+        time.sleep(0.05)
+        settled()
+        end()
+        says(r == "created" and os.path.islink(record) and open(other).read() == whole and os.listdir(kept) == ["windows.json"], f"one that cannot be read at all is left alone, and nothing is written in its place: {r}, {sorted(os.listdir(kept))}")
+        os.remove(record)
+        os.rename(other, record)
         # With no folder, and so nothing that looks at the windows now and then:
         # a place is the one of the very end, however a window goes.
         begin(folder="not/one:folder")
