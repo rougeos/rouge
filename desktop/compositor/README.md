@@ -2,7 +2,7 @@
 
 Rouge's Wayland compositor, on [Smithay](https://github.com/Smithay/smithay). This is its first
 stage (task T236): one output and the windows of our own apps, run as the session's one
-compositor unit, `rouge-compositor.service` ([spec 34](../../specs/34-session.md) section 3).
+compositor, by `rouge-session@USER.service` ([spec 34](../../specs/34-session.md) sections 2 and 3).
 The plan it follows is section 4 of [kit/docs/on-our-image.md](../../kit/docs/on-our-image.md);
 the earlier proof it reuses is spec 02 section 10.1 (branches `spike/compositor` and
 `spike/compositor-gpu`).
@@ -1896,15 +1896,13 @@ On the dev image, until the element exists (as root; `dev` is signed in):
 
 ```sh
 # copy the stripped binary to /home/dev/user/rouge-compositor, then:
-mkdir -p /run/systemd/user/rouge-compositor.service.d
-cat > /run/systemd/user/rouge-compositor.service.d/50-ours.conf <<'EOF'
+mkdir -p /run/systemd/system/rouge-session@dev.service.d
+cat > /run/systemd/system/rouge-session@dev.service.d/60-mine.conf <<'EOF'
 [Service]
-NotifyAccess=main
-EnvironmentFile=
 ExecStart=
 ExecStart=/home/dev/user/rouge-compositor --control
 EOF
-systemctl -M dev@ --user daemon-reload
+systemctl daemon-reload
 rouge-session start dev
 ```
 
