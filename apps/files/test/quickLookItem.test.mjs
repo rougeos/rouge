@@ -660,6 +660,93 @@ test("Open choice asks again only if the current observation fails", async t => 
   assert.deepEqual(pins[0].items.map(item => item.name), [Buffer.from(other)]);
 });
 
+test("Attach preview compares selected files without reordering or observing them again", async t => {
+  const { attach, save, cache, name, other, pins, proof, home } = await choosers(t);
+  const { dialog } = attach;
+  const observe = t.mock.method(cache, "observeChoice");
+  await act(() => {
+    attach.current.links.select([name, other]);
+    attach.current.show(true);
+    save.current.links.select([name]);
+    save.current.show(true);
+  });
+  const state = dialog.get();
+  const draft = save.dialog.get();
+  const target = { request: dialog, snapshot: state.snapshot, name };
+  assert.equal(state.snapshot, draft.snapshot);
+  assert.equal(attach.current.item, undefined);
+  await act(() => attach.current.show(target));
+  const first = attach.current.item;
+  assert.equal(first?.name, name);
+  await act(() => attach.current.show({ ...target, name: other }));
+  const next = attach.current.item;
+  assert.equal(next.name, other);
+  await assert.rejects(first.open(signal), { name: "AbortError" });
+  assert.equal(dialog.get(), state);
+
+  await act(() => { dialog.update(state, { direction: "descending" }); });
+  assert.deepEqual(attach.current.rows.map(row => row.name), [other, name]);
+  assert.equal(attach.current.item.id, next.id);
+  await act(() => attach.current.show(false));
+  assert.equal(attach.current.item, undefined);
+  await assert.rejects(next.open(signal), { name: "AbortError" });
+  assert.deepEqual(dialog.get().selected, [name, other]);
+  assert.deepEqual(pins, []);
+  await act(() => attach.current.links.confirm());
+  assert.equal((await attach.answer).kind, "chosen");
+  assert.equal(observe.mock.callCount(), 1);
+  assert.deepEqual(pins, [{
+    folder: Buffer.from(home), folderIdentity: proof("home"),
+    items: [name, other].map(key => ({ name: Buffer.from(key), identity: proof(key) })),
+  }]);
+  assert.equal(save.dialog.get(), draft);
+  assert.equal(save.current.item.name, name);
+  assert.equal(draft.name, "note");
+});
+
+test("Attach preview rejects another request and never switches silently to the remaining file", async t => {
+  const { attach, save, name, other, pins } = await choosers(t);
+  const { dialog } = attach;
+  await act(() => attach.current.links.select([name, other]));
+  const target = { request: dialog, snapshot: dialog.get().snapshot, name };
+  assert.equal(save.dialog.get().snapshot, target.snapshot);
+  await act(() => attach.current.show({ ...target, request: save.dialog }));
+  assert.equal(attach.current.item, undefined);
+  await act(() => attach.current.show(target));
+  assert.equal(attach.current.item?.name, name);
+  await act(() => dialog.setFilter(dialog.get(), 1));
+  assert.deepEqual(dialog.get().selected, [other]);
+  assert.equal(attach.current.item, undefined);
+  await act(() => dialog.setFilter(dialog.get(), 0));
+  assert.equal(attach.current.item, undefined);
+  await act(() => attach.current.show(true));
+  assert.equal(attach.current.item.name, other);
+  assert.deepEqual(pins, []);
+});
+
+test("Attach preview ends on a new listing even when it reuses the same row", async t => {
+  const { attach, name, other, pause, resume, refresh, pins } = await choosers(t);
+  const { dialog } = attach;
+  await act(() => attach.current.links.select([name, other]));
+  const target = { request: dialog, snapshot: dialog.get().snapshot, name };
+  const row = attach.current.rows[0];
+  await act(() => attach.current.show(target));
+  const old = attach.current.item;
+  assert.equal(old?.name, name);
+  pause();
+  await refresh();
+  await until(() => dialog.get().isMatching);
+  assert.equal(attach.current.item, undefined);
+  await act(async () => { resume(); });
+  await until(() => !dialog.get().isMatching);
+  assert.notEqual(dialog.get().snapshot, target.snapshot);
+  assert.equal(attach.current.rows[0], row);
+  assert.equal(attach.current.item, undefined);
+  await assert.rejects(old.open(signal), { name: "AbortError" });
+  await act(() => attach.current.links.confirm());
+  assert.deepEqual(pins, []);
+});
+
 test("chooser rows hide pictures while a refreshed listing waits for the filter, then narrow by search", async t => {
   const { cache, save, name, other, pause, resume, refresh } = await choosers(t);
   const read = t.mock.method(cache, "readThumbnail", async () => undefined);
