@@ -5,7 +5,8 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T22:44Z
+updated: 2026-12-24T00:24Z
+blocked: The OS side's trial on an image (T1032): the second item under Done when. Kit's part is on main.
 ---
 
 ## Goal
@@ -47,3 +48,4 @@ With PartOf= and the unit's start limit (3 starts in 60 s), a compositor that di
 - 2026-12-23T22:17Z Finished on my side: the change is in the fifth tree, and the check (kit/tests/ci/t574/check.py) and its three points are with the coordinator for the OS task. It waits for the tree to land.
 - 2026-12-23T22:44Z checked: Checked by the coordinator and on main
 - 2026-12-23T22:44Z On main in 169a6aa28. The second item is a trial on an image, asked of the OS side (T1032).
+- 2026-12-24T00:24Z blocked: The OS side's trial on an image (T1032): the second item under Done when. Kit's part is on main.

@@ -61,6 +61,9 @@ fn ask(node: NodeId, tx: &mut Tx) {
         let (at, shown) = match outcome {
             PresentedOutcome::Presented(Some(at)) => (at, "display"),
             PresentedOutcome::Presented(None) => (Instant::now(), "sent"),
+            // A Mac says this of every frame when its display gives no times, as in a virtual machine:
+            // asking again would draw frame after frame in a window at rest.
+            PresentedOutcome::Discarded if cfg!(target_os = "macos") => (Instant::now(), "sent"),
             // Its window was hidden, or lost what it is drawn with: the next frame, then.
             PresentedOutcome::Discarded => return ask(node, tx),
         };

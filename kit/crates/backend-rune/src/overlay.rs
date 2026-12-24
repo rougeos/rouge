@@ -1,10 +1,20 @@
 //! Overlays (`kit_core::overlay`, `docs/overlays.md`) on Rune: a portal into one overlay layer
 //! above the window's content, placed by Rune's anchored placement in the same layout pass, so an
 //! overlay is complete and in place in the first frame it is drawn (D70).
+//!
+//! An overlay that fades out (a menu) is gone from the window's input and from assistive tools in
+//! the frame that removes it, as every leaving element is. The layer adds three rules, for what is
+//! still seen of it (`Opened`): overlays are drawn in the order they opened; a menu that opens
+//! takes the place of the ones its batch closes at once; and an overlay that goes with the page it
+//! was in goes at once.
+use std::collections::HashMap;
+
 use kit_core::NodeId;
 use kit_core::overlay::{Align, Overlay, Side};
+use kit_core::props::Props;
 use kit_core::protocol::Event;
-use rune::{El, OverlayTarget, Tx, el};
+use kit_core::role::Role;
+use rune::{Anim, El, OverlayTarget, Tx, el};
 
 use crate::emit;
 
@@ -14,6 +24,83 @@ pub(crate) const LAYER: OverlayTarget = OverlayTarget::new("kit-overlays");
 /// The layer itself: the whole window, out of flow, drawn above the content.
 pub(crate) fn layer() -> El {
     el().key("kit-overlays").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).overlay_target(LAYER)
+}
+
+/// The layer of the window, or the surface, that `h` draws.
+pub(crate) fn window_layer(h: &crate::Host) -> El {
+    // Over whatever exit the closed menu has of its own; one that was already leaving goes on.
+    let is_at_once = h.program.overlays.borrow_mut().drawn(|root| h.draws(root));
+    if is_at_once { layer().child_exit_motion(Anim::INSTANT) } else { layer() }
+}
+
+/// The program's open overlays, by when they opened.
+#[derive(Default)]
+pub struct Opened {
+    /// Each one's place in the drawing order, and the root it opened in: a later one is over an
+    /// earlier one. Without it the renderer draws a leaving element after its siblings when none
+    /// that follows it is left, so a menu would fade over the dialog that its choice opened.
+    order: HashMap<NodeId, (i16, NodeId)>,
+    last: i16,
+    /// The roots where what the batches since their view last ran closed goes with no exit, and
+    /// whether that view has run. The batches opened a menu or a select's list there: along a menu
+    /// bar, two menus would be seen together otherwise. Or they removed what an overlay was in, a
+    /// page: an element plays its exit only when it is itself what is removed, and the renderer sees
+    /// an overlay as the layer's child, which stays.
+    closes_at_once: HashMap<NodeId, bool>,
+}
+
+impl Opened {
+    /// A batch is applied.
+    pub(crate) fn batch(&mut self) {
+        self.closes_at_once.retain(|_, is_drawn| !*is_drawn);
+    }
+
+    /// The batch created the overlay `id`, in `root`.
+    pub(crate) fn created(&mut self, id: NodeId, root: NodeId, p: &Props) {
+        // Back to the start with nothing open, long before the numbers run out.
+        self.last = if self.order.is_empty() && self.last > i16::MAX / 2 { 1 } else { self.last.saturating_add(1) };
+        self.order.insert(id, (self.last, root));
+        if matches!(p.role, Some(Role::Menu | Role::ListBox)) {
+            self.closes_at_once.insert(root, false);
+        }
+    }
+
+    /// The batch removed a node, the first of `gone`, with every node in it. A submenu goes with
+    /// its menu, an overlay itself, and keeps its exit.
+    pub(crate) fn deleted(&mut self, gone: &[NodeId]) {
+        let is_overlay = gone.first().is_some_and(|id| self.order.contains_key(id));
+        for id in gone {
+            if let Some((_, root)) = self.order.remove(id) && !is_overlay {
+                self.closes_at_once.insert(root, false);
+            }
+        }
+        // A root that is gone is not drawn again.
+        for id in gone {
+            self.closes_at_once.remove(id);
+        }
+    }
+
+    /// The view of the roots that `is_drawn` names runs: whether what closed there goes at once.
+    pub(crate) fn drawn(&mut self, is_drawn: impl Fn(NodeId) -> bool) -> bool {
+        let mut is_at_once = false;
+        for (_, was_drawn) in self.closes_at_once.iter_mut().filter(|(root, _)| is_drawn(**root)) {
+            *was_drawn = true;
+            is_at_once = true;
+        }
+        is_at_once
+    }
+
+    /// Whether what a view of the roots that `is_drawn` names no longer has goes with no exit.
+    #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
+    pub(crate) fn closes_at_once(&self, is_drawn: impl Fn(NodeId) -> bool) -> bool {
+        self.closes_at_once.keys().any(|root| is_drawn(*root))
+    }
+
+    /// Where overlay `id` is drawn among the others; 0 (under them) for one made an overlay after
+    /// it was created.
+    pub(crate) fn place(&self, id: NodeId) -> i16 {
+        self.order.get(&id).map_or(0, |(place, _)| *place)
+    }
 }
 
 pub(crate) fn side(s: Side) -> rune::Side {
@@ -63,9 +150,9 @@ pub(crate) fn closes_outside(h: &crate::Host) -> bool {
 }
 
 /// Attaches `content`, the overlay node `id` built as usual, to `owner` (its parent in the tree)
-/// as a portal into the overlay layer, placed and behaving as `o` says. `hears_dismiss`: its owner
-/// listens for the dismissal.
-pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, hears_dismiss: bool) -> El {
+/// as a portal into the overlay layer, placed and behaving as `o` says, and drawn at `place` among
+/// the other overlays ([`Opened::place`]). `hears_dismiss`: its owner listens for the dismissal.
+pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, place: i16, hears_dismiss: bool) -> El {
     // What it is placed against: a node, a point (through a zero-size stand-in at that point in
     // the layer, so the placement flips and shifts at the window's edges as for a node), or
     // nothing (laid out by its own style).
@@ -97,6 +184,7 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, he
     }
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::note_in_window(id);
+    content = content.paint_order(place);
     if o.passive {
         content = content.inert()
     }
@@ -130,5 +218,80 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, he
         }
         // Laid out in the layer as its style says (a dialog: a full-window scrim around it).
         None => owner.portal(LAYER, content),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn overlay(role: Role) -> Props {
+        let mut p = Props { role: Some(role), ..Props::default() };
+        p.rare_mut().overlay = Some(Overlay::default());
+        p
+    }
+
+    /// Whether what closed goes at once in window 100, whose view runs.
+    fn drawn(o: &mut Opened) -> bool {
+        o.drawn(|root| root == 100)
+    }
+
+    #[test]
+    fn overlays_are_drawn_in_the_order_they_opened() {
+        let mut o = Opened::default();
+        o.created(7, 100, &overlay(Role::Menu));
+        o.created(3, 100, &overlay(Role::Dialog));
+        assert!(o.place(3) > o.place(7) && o.place(7) > 0);
+        assert_eq!(o.place(4), 0, "not an overlay");
+        // The menu goes, and what opens next is over what is still open.
+        o.deleted(&[7]);
+        o.created(9, 100, &overlay(Role::ListBox));
+        assert!(o.place(9) > o.place(3));
+    }
+
+    #[test]
+    fn a_menu_that_opens_is_known_until_the_batch_after_the_view() {
+        let mut o = Opened::default();
+        o.batch();
+        o.created(1, 100, &overlay(Role::Menu));
+        // A second batch before the view has run: the first one's menu is not forgotten.
+        o.batch();
+        assert!(drawn(&mut o));
+        // The view runs again with no batch between: the same answer.
+        assert!(drawn(&mut o));
+        o.batch();
+        assert!(!drawn(&mut o));
+        // A dialog that opens leaves the menu it closes its fade.
+        o.created(2, 100, &overlay(Role::Dialog));
+        assert!(!drawn(&mut o));
+    }
+
+    #[test]
+    fn a_menu_that_opens_in_one_surface_leaves_the_others_their_fade() {
+        let mut o = Opened::default();
+        o.created(1, 200, &overlay(Role::Menu));
+        assert!(!drawn(&mut o));
+        // Its own surface has not been drawn yet when the next batch comes.
+        o.batch();
+        assert!(o.drawn(|root| root == 200));
+    }
+
+    #[test]
+    fn an_overlay_that_goes_with_its_page_goes_at_once() {
+        let mut o = Opened::default();
+        // A dialog (1) with another in it (2), and a third (3) in a page (9).
+        for id in 1..=3 {
+            o.created(id, 100, &overlay(Role::Dialog));
+        }
+        o.deleted(&[1, 5, 2]);
+        assert!(!drawn(&mut o), "removed itself, and what was in it leaves with it");
+        o.deleted(&[8, 7]);
+        assert!(!drawn(&mut o), "a page with no overlay in it");
+        o.deleted(&[9, 3]);
+        assert!(drawn(&mut o));
+        // A surface that goes with its menu leaves nothing behind.
+        o.created(4, 200, &overlay(Role::Menu));
+        o.deleted(&[200, 4]);
+        assert!(!o.drawn(|root| root == 200));
     }
 }

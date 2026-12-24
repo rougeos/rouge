@@ -1,10 +1,9 @@
 // Moving an item of the Trash to a folder only if its name is free there (README.md). The operation
 // is the framework's core's (crates/core/src/fs/trash.rs), run by the native module on Node's thread
 // pool.
-import type { FileHandle } from "node:fs/promises";
 import { getSystemErrorName } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
-import { directoryDescriptor, itemBytes, nameBytes, type EntryName, type ItemOptions } from "./entry.ts";
+import { directoryDescriptor, itemBytes, nameBytes, type EntryName, type ItemOptions, type OpenDirectory } from "./entry.ts";
 import type { Entry } from "./moveWithoutReplacing.ts";
 
 /** How it ended. After anything but `restored`, the item and its record are still in the Trash. */
@@ -43,7 +42,7 @@ export type PutBackResult =
  * this package.
  */
 export async function putBack(
-  trash: FileHandle | number,
+  trash: OpenDirectory,
   name: EntryName,
   to: Entry,
   options: ItemOptions = {},

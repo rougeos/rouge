@@ -54,7 +54,8 @@ class App:
         self.inspect, self.sock = (inspect_path(os.path.relpath(os.path.join(work, n), KIT)) for n in ("i.sock", "a.sock"))
         self.err_path, self.out_path, self.pointer = os.path.join(work, "app.err"), os.path.join(work, "out.jsonl"), pointer
         env = dict(os.environ, KIT_INSPECT=self.inspect, SEVERAL_SOCK=self.sock, SEVERAL_OUT=self.out_path, SEVERAL_IDS="a")
-        self.p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "380x280", "--title-bar", "hidden"],
+        # With no `--size`: it would go over the size that the app gives `a`.
+        self.p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--title-bar", "hidden"],
                                   cwd=KIT, env=env, stdout=subprocess.DEVNULL, stderr=open(self.err_path, "w"))
 
     def log(self):

@@ -684,6 +684,8 @@ for it. The template and Files do not need it, so the owner is asked with the fi
 - a file of `locales/` that is not named after a language, is not JSON or holds no messages.
   **It does not say whether a translation is complete:** nothing extracts an app's messages yet
   (localization's stage 4), and no app has a translation today;
+- a bundle that does not say which framework interface it needs, or `metadata` that says another
+  ([interface-number.md](../interface-number.md), "Before the download"; T427);
 - code in the bundle that comes with no license file.
 
 **What an installed app does not get yet.** Read in Flatpak 1.18.6's source and in our own code,

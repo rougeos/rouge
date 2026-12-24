@@ -71,7 +71,7 @@ The owner: "Ok. No Pretendard JP then. Go for Noto. Ship it."
 
 ## What it costs, and what is accepted
 
-- The files are cut again at each release of the two projects. The saving is small: 6.7 MB becomes about 6.3 MB.
+- The files are cut again at each release of the two projects. The saving is small: 6.7 MB becomes about 6.3 MB (as built, 5.6 MB).
 - About 6.5 MB more in the repository, and again at each update.
 - Japanese and Chinese do not match Inter as closely as Korean and Thai do.
 - The language of a text is a guess wherever an app does not say it.

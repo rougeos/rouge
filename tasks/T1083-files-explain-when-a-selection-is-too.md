@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:35Z
-blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
+updated: 2026-12-24T02:26Z
+blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
 parent: T659
 ---
 
@@ -40,3 +40,5 @@ Keep navigation separate from attaching documents. Prepare the controller for T6
 - 2026-12-23T22:35Z blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
 - 2026-12-23T22:35Z I reproduced the missing reason on the parent, then replayed 203 passing checks and one macOS-only skip. Types and structure passed. With identity checks enabled, filtering 1,001 files down to 1,000 correctly requires a fresh selection before submission.
   - Verified the signature, parent and exact diff on 6cf9469eb. Sent to Kit after T1081. T659 retains user-facing copy and real input.
+- 2026-12-24T02:26Z Kit landed 65a663377 in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
+- 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.

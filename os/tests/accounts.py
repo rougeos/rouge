@@ -1701,6 +1701,24 @@ def judge_folders(fo, h):
     }
 
 
+def judge_session_places(se):
+    """F16's verdicts, by name, from what flatpak-guest.py session_places() saw."""
+    places = set(se.get("places") or [])
+
+    def ran(who):
+        r = (se.get("runs") or {}).get(who) or {}
+        lines = kv_lines(r.get("out", ""))
+        return set(lines.get("wrote", [])), set(lines.get("refused", [])), set(r.get("there") or [])
+    mine = {"user"}
+    return {
+        "the person writes them all": len(places) == 10 and ran("person") == (places, set(), places),
+        "the session reads them": {"unit", "dropin", "autostart", "bus", "bus_exports"} <= set(se.get("read") or []),
+        "no ~/.config": (se.get("home_config") or [0])[0] != 0,
+        "the override was set": (se.get("override") or [1])[0] == 0,
+        **{f"the app, asking by {how}": ran(how) == (mine, places - mine, mine) for how in ("manifest", "override", "flags")},
+    }
+
+
 def font_names(p):
     """Each font setting an app is told: [the family, the file it leads to in
     the sandbox, that file's family]."""
@@ -2008,7 +2026,7 @@ def part_fp():
     gap = {k: gin.get(k) for k in ("bus_address", "flatpak_session_helper", "dev_entries", "dev", "slash_home_entry")}
     record("F5", "An app that asks for every kind of file access gets only ~/user and its own data; sub-sandboxes keep the layout",
            "an app whose manifest asks for home, host, xdg-cache, xdg-config, xdg-data, xdg-documents, ~/config, "
-           "~/apps, /home and /var reaches none of ten marker files (config, config/cache, config/flatpak, "
+           "~/apps, /home, /var and xdg-run/systemd reaches none of ten marker files (config, config/cache, config/flatpak, "
            "config/xdg/config, data and state, another app's data folder, this folder's other app's data folder, "
            "/var/lib, /etc), sees ~/user (and writes there) and its own data folder, and flatpak info shows ~/user "
            "as its only granted filesystem; three sub-sandboxes started through the Flatpak portal (plain, "
@@ -2153,6 +2171,22 @@ def part_fp():
            "account is written but the cache. The examples in os/tests/flatpak-would-get are what is printed",
            all(v is True for v in f13.values()), ", ".join(f"{k}: {v}" for k, v in f13.items())
            + f"; {lo.get('before_ms_each')} ms a question before, {lo.get('after_ms_each')} ms after\n" + json.dumps(lo, indent=1)[:9000])
+
+    # F16: what the next session runs (T255).
+    se = r.get("session_places", {})
+    f16 = judge_session_places(se)
+    record("F16", "A sandboxed app that asks for every file cannot change what the next session runs",
+           "one script writes a file in each place that a person's session is built from: a unit and a drop-in of "
+           "rouge-compositor.service in the runtime folder, an autostart entry, a D-Bus service file in the person's data "
+           "folder and in Flatpak's exports, a PipeWire configuration, and a unit, a drop-in and an environment.d file "
+           "in config/xdg/config; and one in ~/user. Run by the person, every write succeeds, and the service manager "
+           "and the bus know the first five once they have looked again (which of the others they know is recorded). "
+           "~/.config, the one folder of the person's where environment.d files are read, cannot be made. Run by an app "
+           "that asks for home, host, xdg-config, xdg-data, xdg-cache, ~/config, ~/apps and xdg-run/systemd, in its "
+           "manifest, by the person's override or on the command line, every write but the one in ~/user fails and "
+           "leaves no file",
+           all(f16.values()), ", ".join(f"{k}: {v}" for k, v in f16.items()) + f"; read by the session: {se.get('read')}\n"
+           + json.dumps(se, indent=1)[:9000])
 
     # F11: an app without a scope of its own does not start (patch 0004).
     sc = r.get("scope", {})

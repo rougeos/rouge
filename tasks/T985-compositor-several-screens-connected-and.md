@@ -5,7 +5,7 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-23T23:33Z
 blocked: The rest of step 1 waits for four branches to be in the tree (T664, T972 with T455, T1007, T1008), then for the coordinator's word. What could be done before is ready: 54bf603a9 on kit/t985-per-screen.
 ---
 
@@ -56,3 +56,4 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
   - The rest waits for the coordinator's word, when the four open compositor branches are in.
 - 2026-12-23T22:17Z blocked: The rest of step 1 waits for four branches to be in the tree (T664, T972 with T455, T1007, T1008), then for the coordinator's word. What could be done before is ready: 54bf603a9 on kit/t985-per-screen.
 - 2026-12-23T22:44Z The page is on main in 75ed6b00e.
+- 2026-12-23T23:33Z OS coordinator: whether a laptop goes on with its lid closed and a monitor connected is the owner's to say, since D135 allows no exception today. The recommendation is yes, as on macOS, with sleep within 5 seconds once the monitor is unplugged. It is asked when the steps for several screens begin.

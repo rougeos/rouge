@@ -55,6 +55,7 @@ const contents = (out) => {
 };
 const read = (out, path) => readFileSync(join(out, path), "utf8");
 
+const INTERFACE = JSON.parse(readFileSync(join(KIT, "packages/cli/interface/version.json"), "utf8")).version;
 const SAMPLE = app();
 const PACKAGE = await packaged(SAMPLE);
 
@@ -77,6 +78,9 @@ version=0123456789ab-26.08
 add-ld-path=lib
 no-autodownload=false
 autodelete=false
+
+[Rouge Framework]
+needs=${INTERFACE}
 `);
   assert.equal(read(PACKAGE, "files/bin/start"), `#!/bin/sh\nexec /app/lib/kit/bin/kit-run /app/lib/app "$@"\n`);
   assert.deepEqual(readdirSync(join(PACKAGE, "files/lib/kit")), []);
@@ -265,6 +269,10 @@ test("the check refuses a package that is not what the declaration gives, each b
     ["another id in the metainfo", swap(info, "<id>com.rougeos.Sample<", "<id>com.rougeos.Other<"), /metainfo\.xml names the app com\.rougeos\.Other/],
     ["another id in package.json", swap("files/lib/app/package.json", '"com.rougeos.Sample"', '"com.rougeos.Other"'), /package\.json names the app com\.rougeos\.Other/],
     ["one more permission", swap("metadata", "sockets=wayland;", "sockets=wayland;session-bus;"), /metadata is not what the declaration gives/],
+    ["a later interface than the bundle's", swap("metadata", `needs=${INTERFACE}`, "needs=9.9"), new RegExp(`needs the interface 9\\.9, and its bundle was built for ${INTERFACE.replace(".", "\\.")}`)],
+    ["no word of the interface", swap("metadata", `needs=${INTERFACE}\n`, ""), /metadata does not say which interface the app needs/],
+    ["a bundle of another interface", swap("files/lib/app/dist/app.mjs", `// kit-interface ${INTERFACE}\n`, "// kit-interface 9.9\n"), /and its bundle was built for 9\.9/],
+    ["a bundle that does not say", swap("files/lib/app/dist/app.mjs", `// kit-interface ${INTERFACE}\n`, ""), /app\.mjs does not say which framework interface/],
     ["another command", swap(entry, "Exec=start", "Exec=sh"), /\.desktop is not what/],
     ["a file outside the layout", (out) => { writeFileSync(join(out, "files/bin/extra"), ""); chmodSync(join(out, "files/bin/extra"), 0o644); }, /files\/bin\/extra is a file outside the layout/],
     ["a folder outside the layout", (out) => mkdirSync(join(out, "export/share/dbus-1")), /export\/share\/dbus-1 is a folder outside/],

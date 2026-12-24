@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:47Z
-blocked: Waiting for joint verification with T1087 and Kit on both Linux targets and landing.
+updated: 2026-12-24T02:26Z
+blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
 parent: T659
 ---
 
@@ -36,3 +36,5 @@ Keep the name and filter. Respect a newer selection, search or visit. Use the ex
 - 2026-12-23T22:46Z blocked: Waiting for joint verification with T1087 and Kit on both Linux targets and landing.
 - 2026-12-23T22:46Z Reproduced the missing action and reviewed the signed bd87b84d5 patch. Replayed it alongside T1087 in a generated Home. Linux arm64 passed 215 checks with one macOS-only skip. Files types and structure passed. Requested joint verification from Kit.
 - 2026-12-23T22:47Z Kit confirmed both changes are in the sixth combined tree. Its local types and Files checks passed. The full workflow is pending.
+- 2026-12-24T02:26Z Kit landed ce8eaca14 in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
+- 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
