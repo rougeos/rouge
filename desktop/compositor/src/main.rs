@@ -14,18 +14,23 @@ mod corners;
 mod cursor;
 mod damage;
 mod decorations;
+mod devices;
 mod dialogs;
 mod display_props;
+mod ending;
+mod entries;
 mod feed;
 mod foreign;
 mod frames;
 mod glide;
 mod globals;
+mod guard;
 mod grips;
 mod grips_show;
 mod idle;
 mod launched;
 mod launcher;
+mod login;
 mod mode;
 mod grabs;
 mod painter;
@@ -36,6 +41,7 @@ mod places;
 mod recognize;
 mod record;
 mod render;
+mod restore;
 mod sandbox;
 mod scale;
 mod schedule;
@@ -54,6 +60,7 @@ mod state;
 mod toolkit;
 mod touchpad;
 mod udev;
+mod waiting;
 mod wallpaper;
 
 use std::{path::PathBuf, time::Instant};
@@ -61,7 +68,7 @@ use std::{path::PathBuf, time::Instant};
 use smithay::{
     output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
     reexports::{
-        calloop::{EventLoop, Interest, Mode as LoopMode, PostAction, generic::Generic},
+        calloop::{EventLoop, Interest, Mode as LoopMode, PostAction, generic::Generic, ping},
         wayland_server::{Display, ListeningSocket},
     },
     utils::Transform,
@@ -412,12 +419,6 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         let _ = state.set_scale(1.0, None);
     }
     state.start_way(args.way);
-    // Where each window was: in the folder that whoever starts us names, or, in a
-    // session, in our own (record.rs).
-    match record::folder(|name| std::env::var_os(name), notify.is_some()) {
-        Some(dir) => state.sessions.start(screen, record::open(dir)),
-        None => state.sessions.start(screen, Default::default()),
-    }
     state.pictures = recognize::Pictures::start(args.cursor_theme.as_deref());
     // The shell's pieces: the folders' first (in their order), then --shell.
     state.shell = match &args.shell_folders {
@@ -476,7 +477,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // Locked from here on, or open: before any client is let in, and before the
     // first frame. Behind another session, its turn settles it (udev.rs).
     let start_as = args.start.unwrap_or(if args.headless { lock::Start::Open } else { lock::Start::Locked });
-    let permit = credentials.as_deref().filter(|_| start_as == lock::Start::Locked).and_then(lock::permit_in);
+    let permit = credentials.as_deref().and_then(lock::permit_in);
+    // Whether the person has just signed in, for all that asks it (restore.rs).
+    let is_sign_in = permit.is_some_and(|p| p.is_good(lock::since_boot()));
+    let permit = permit.filter(|_| start_as == lock::Start::Locked);
     tracing::info!("the lock: starts {}", match (start_as, permit) {
         (lock::Start::Open, _) => "open, and locks by an order alone",
         (lock::Start::Locked, Some(_)) => "locked, with a permission to open once",
@@ -486,6 +490,31 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if state.is_in_front() {
         state.lock_on(lock::Event::Front, "the session is in front");
     }
+    // What the last session left: in the folder that whoever starts us names, or, in
+    // a session, in our own (record.rs).
+    let (mut slow, mut is_shift_down) = (record::Slow::default(), state.backend.is_shift_down());
+    if state.test_input {
+        // How fast the time of what comes back runs (restore.rs), how long the disk
+        // takes, and Shift, for the check.
+        let of = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u32>().ok()).filter(|n| *n > 0);
+        state.restore.speed = of("ROUGE_COMPOSITOR_TEST_RESTORE_SPEED");
+        let ms = |name| std::time::Duration::from_millis(of(name).unwrap_or(0).into());
+        slow = record::Slow { read: ms("ROUGE_COMPOSITOR_TEST_RECORD_MS"), write: ms("ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS") };
+        is_shift_down |= of("ROUGE_COMPOSITOR_TEST_SHIFT").is_some();
+    }
+    state.restore.is_held_off = is_shift_down && is_sign_in;
+    let folder = record::folder(|name| std::env::var_os(name), notify.is_some());
+    let (tells, told) = ping::make_ping().map_err(|e| format!("the record's ping: {e}"))?;
+    state.handle.insert_source(told, |_, _, state| state.record_told()).map_err(|e| format!("the record's ping: {e}"))?;
+    let record = folder.and_then(|dir| record::start(dir, restore::date(), slow, move || tells.ping()));
+    state.sessions.start(screen, record);
+    // Who says that the session ends. (Without them our own order to stop is the word.)
+    let _ending_file = notify.is_some().then(|| {
+        if let Err(e) = login::start(&state.handle) {
+            tracing::warn!("the login service is not asked when the machine stops: {e}");
+        }
+        ending::listen(&runtime, &state.handle).map_err(|e| tracing::warn!("no socket for the session's end: {e}")).ok()
+    });
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
     // The check may start the pointer off the output, where nothing of it
@@ -514,6 +543,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // The shell's processes, each on a connection of its own.
     shell::start_all(&mut state);
 
+    // Which windows of the last session come back, before anything is drawn.
+    state.restore_begins();
+
     // The first frame: drawn in full before anything is committed.
     state.schedule_redraw();
     // READY=1 could already have failed (no shell process to wait for).
@@ -524,6 +556,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             .run(None, &mut state, |state| {
                 state.activation_follow();
                 state.pointer_follow();
+                state.restore_turn();
                 state.sessions_follow();
                 let _ = state.dh.flush_clients();
             })
@@ -534,7 +567,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // released when the session goes, the sockets are removed.
     tracing::info!("stopping");
     // Before the shell's pieces go, and the room they keep with them.
-    state.sessions_end();
+    let is_asked = state.failure.is_none() && ran.is_ok();
+    state.restore_ends(is_asked);
     shell::stop_all(&mut state);
     let failure = state.failure.take();
     drop(state);
