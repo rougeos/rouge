@@ -12,7 +12,12 @@
 //! - **One window by a name.** A name that an open window has is refused
 //!   (`name_in_use`), and so is adding one that is known: an app restores by
 //!   name, and adds what is new. A window can be restored until its first
-//!   commit.
+//!   commit. (That one is given the name it has already is no error: nothing
+//!   changes.)
+//! - **A session in use** has every window that was added to it, and so what the
+//!   app holds of one does nothing once its session has ended or was taken over.
+//!   Its list has no bound of its own: each is a window that exists, which costs
+//!   more by itself.
 //! - **Restored:** with its first configure, a window is offered the size it
 //!   had, in the bounds that it sets itself, and its mode. What it then draws is
 //!   taken as it is, and stands where it was, at the same proportion of the room
@@ -20,13 +25,16 @@
 //!   there by the person, but for one thing: until they move it, a change of the
 //!   room places it again from what was kept, since at a sign-in the shell's bar
 //!   may come after the first window.
+//! - **Hidden and shown again** by its app, a window with a name comes back in the
+//!   same way.
 //! - **A dialog** neither has a place kept nor takes one: it goes over its
 //!   window (dialogs.rs).
 //! - **Kept anew** at most every `EVERY` while something changes, once more
 //!   after the last change, as a window goes, and as the compositor ends. Nothing
 //!   happens on a desktop where nothing changes.
-//! - **Past a limit** (`places::NAME_MAX`, `places::SESSIONS`) nothing is kept,
-//!   and the app is not told: it cannot know that it is near one.
+//! - **Past a limit** nothing is kept, and the app is not told: a name that is
+//!   too long, a window for which there is no room (places.rs), and one session
+//!   too many in use (`places::SESSIONS`), which is told an id like any new one.
 
 use std::{cell::RefCell, collections::HashMap, time::Duration};
 
@@ -108,8 +116,9 @@ pub struct Sessions {
 #[derive(Default)]
 pub struct InSession {
     named: Option<Named>,
-    /// Its place and who is told of it, until its first configure.
-    returning: Option<(Place, XdgToplevelSessionV1)>,
+    /// Its place, until its first configure, and who is told of it: nobody as it
+    /// is shown again after it was hidden.
+    returning: Option<(Place, Option<XdgToplevelSessionV1>)>,
     /// It stands where it was kept, and nobody has moved it since.
     pub is_returned: bool,
     has_committed: bool,
@@ -119,10 +128,9 @@ pub struct InSession {
 
 struct Named {
     session: String,
-    /// None: too long to be kept.
-    name: Option<String>,
-    /// When it was opened (`Places::next_use`).
-    used: u64,
+    name: String,
+    /// It has opened, and its place was not kept since.
+    is_new: bool,
     object: XdgToplevelSessionV1,
 }
 
@@ -179,6 +187,11 @@ impl Sessions {
         self.live.get(id?).filter(|l| l.object == *object)
     }
 
+    /// Whether the disk is behind what is known.
+    fn is_behind(&self) -> bool {
+        self.is_unwritten || self.record.as_ref().is_some_and(Record::has_failed)
+    }
+
     /// For the check (control.rs, `places`).
     pub fn report(&self) -> serde_json::Value {
         serde_json::json!({
@@ -204,7 +217,7 @@ impl Comp {
         let size = Some(crate::shape::geometry(w).size).filter(|s| !is_empty(*s)).or_else(|| with(w, |s| s.noted).flatten().map(|(size, _)| size))?;
         let home = match mode {
             Mode::Normal => Some(crate::scale::home_of(w, Rectangle::new(at, size), room)),
-            _ => crate::scale::home_in_mode(w, room),
+            _ => crate::scale::home_in_mode(w),
         }
         .filter(|h| !is_empty(h.rect.size));
         Some(Place {
@@ -217,33 +230,36 @@ impl Comp {
     }
 
     /// Its place is kept as it is now, if it has a name in a session in use.
-    fn place_kept(&mut self, w: &Window) {
-        let named = with(w, |s| s.named.as_ref().and_then(|n| Some((n.session.clone(), n.name.clone()?, n.used)))).flatten();
-        let Some((session, name, used)) = named else { return };
+    /// `is_last`: it is about to go, or its session.
+    fn place_kept(&mut self, w: &Window, is_last: bool) {
+        let Some((session, name)) = with(w, |s| s.named.as_ref().map(|n| (n.session.clone(), n.name.clone()))).flatten() else { return };
         let Some(place) = self.place_now(w) else { return };
+        let is_new = with(w, |s| s.named.as_mut().is_some_and(|n| std::mem::take(&mut n.is_new))) == Some(true);
         let Sessions { live, places, is_unwritten, .. } = &mut self.sessions;
         let Some(app) = live.get(&session).map(|l| l.app.clone()) else { return };
-        let is_open = |app: &Owner| live.values().any(|l| l.app == *app && !l.windows.is_empty());
-        *is_unwritten |= places.put(Known { app, session, name, used, place }, is_open);
+        let is_open = |k: &Known| live.get(&k.session).is_some_and(|l| l.app == k.app && l.windows.contains_key(&k.name));
+        *is_unwritten |= places.put(Known { app, session, name, used: 0, place }, is_last || is_new, is_open);
     }
 
-    fn places_kept<'a>(&mut self, windows: impl Iterator<Item = &'a ToplevelSurface>) {
+    fn places_kept<'a>(&mut self, windows: impl Iterator<Item = &'a ToplevelSurface>, is_last: bool) {
         for t in windows {
             if let Some(w) = self.window_for_surface(t.wl_surface()) {
-                self.place_kept(&w);
+                self.place_kept(&w, is_last);
             }
         }
     }
 
-    /// All that are open, and given to who writes them if anything changed.
-    fn places_written(&mut self) {
+    /// All that are open, and given to who writes them if anything changed, or
+    /// if the last write failed.
+    fn places_written(&mut self, is_last: bool) {
         let open: Vec<ToplevelSurface> = self.sessions.live.values().flat_map(|l| l.windows.values().cloned()).collect();
-        self.places_kept(open.iter());
+        self.places_kept(open.iter(), is_last);
         let s = &mut self.sessions;
-        if let Some(record) = &s.record
-            && std::mem::take(&mut s.is_unwritten)
+        if s.is_behind()
+            && let Some(record) = &s.record
         {
             record.write(s.places.clone());
+            s.is_unwritten = false;
         }
     }
 
@@ -252,25 +268,27 @@ impl Comp {
         // (Both are asked, always.)
         let is_changed = self.space.take_changed() | std::mem::take(&mut self.sessions.is_changed);
         let s = &mut self.sessions;
-        let is_anything = s.is_unwritten || s.live.values().any(|l| !l.windows.is_empty());
+        let is_anything = s.is_behind() || s.live.values().any(|l| !l.windows.is_empty());
         if !is_changed || !is_anything || s.is_due || s.record.is_none() {
             return;
         }
         let timer = self.handle.insert_source(Timer::from_duration(s.every), |_, _, state| {
             state.sessions.is_due = false;
-            state.places_written();
+            state.places_written(false);
             TimeoutAction::Drop
         });
         match timer {
             Ok(_) => self.sessions.is_due = true,
-            // The next change tries again.
-            Err(e) => tracing::warn!("windows' places: no timer to write them: {e}"),
+            Err(e) => {
+                tracing::warn!("windows' places: no timer to write them: {e}");
+                self.sessions.is_changed = true;
+            }
         }
     }
 
     /// The compositor ends: the last places are written, and waited for.
     pub fn sessions_end(&mut self) {
-        self.places_written();
+        self.places_written(true);
         if let Some(record) = self.sessions.record.take() {
             record.end();
         }
@@ -299,7 +317,9 @@ impl Comp {
             return;
         }
         // (Of an object that is destroyed nobody is told.)
-        object.restored();
+        if let Some(object) = object {
+            object.restored();
+        }
         let size = place.rect.map(|r| self.returns_home(w, rect_from(r), rect_from(place.room)));
         with(w, |s| s.is_returned = size.is_some());
         // A mode that it asked for itself since stands.
@@ -318,29 +338,34 @@ impl Comp {
         }
     }
 
-    /// A window is hidden or goes: its place is kept as it last was. Before it
-    /// leaves the list of those shown.
+    /// A window is hidden or goes: its place is kept as it last was, and is the
+    /// one it has as it is shown again. Before it leaves the list of those shown.
     pub fn session_window_leaves(&mut self, w: &Window) {
-        self.place_kept(w);
+        self.place_kept(w, true);
         self.sessions.is_changed |= self.sessions.is_unwritten;
+        if let Some(place) = self.place_now(w) {
+            with(w, |s| s.returning = s.named.is_some().then_some((place, None)));
+        }
     }
 
     /// A window's toplevel is gone: its name is free.
     pub fn session_window_gone(&mut self, w: &Window) {
         self.session_window_leaves(w);
         let named = with(w, |s| (s.returning.take(), s.named.take()).1).flatten();
-        if let Some(Named { session, name: Some(name), .. }) = named
+        if let Some(Named { session, name, .. }) = named
             && let Some(live) = self.sessions.live.get_mut(&session)
         {
             live.windows.remove(&name);
         }
     }
 
-    /// Nobody has the session in use any more: its windows stay as they are,
-    /// and their places are kept as they are now.
-    fn session_ends(&mut self, id: &str) -> Option<XdgSessionV1> {
+    /// Nobody has the session in use any more: its windows stay as they are, and
+    /// their places are kept as they are now, unless the session is forgotten.
+    fn session_ends(&mut self, id: &str, is_forgotten: bool) -> Option<XdgSessionV1> {
         let its: Vec<ToplevelSurface> = self.sessions.live.get(id)?.windows.values().cloned().collect();
-        self.places_kept(its.iter());
+        if !is_forgotten {
+            self.places_kept(its.iter(), true);
+        }
         for w in its.iter().filter_map(|t| self.window_for_surface(t.wl_surface())) {
             with(&w, |s| (s.named, s.returning) = (None, None));
         }
@@ -349,7 +374,10 @@ impl Comp {
     }
 
     fn session_for(&mut self, client: &Client, asked: Option<String>, new: New<XdgSessionV1>, init: &mut DataInit<'_, Self>) -> Result<(), &'static str> {
-        let app = owner_of(client);
+        // One too many is told an id like any other, and nothing is kept: also
+        // when it asks for one that is known, which nobody could use then.
+        let others = |a: &Owner| self.sessions.live.iter().filter(|(id, l)| l.app == *a && Some(*id) != asked.as_ref()).count();
+        let app = owner_of(client).filter(|a| others(a) < places::SESSIONS);
         let known = asked.filter(|id| app.as_ref().is_some_and(|a| self.sessions.knows(a, id)));
         if let Some(id) = &known
             && self.sessions.live.get(id).is_some_and(|l| l.client == client.id())
@@ -362,9 +390,7 @@ impl Comp {
             init.init(new, Session(None));
             return Ok(());
         };
-        let replaced = self.session_ends(&id);
-        // One too many is told an id like any other, and nothing is kept.
-        let app = app.filter(|a| self.sessions.live.values().filter(|l| l.app == *a).count() < places::SESSIONS);
+        let replaced = self.session_ends(&id, false);
         let object = init.init(new, Session(app.is_some().then(|| id.clone())));
         if let Some(old) = replaced {
             old.replaced();
@@ -400,14 +426,12 @@ impl Comp {
         if live.windows.contains_key(&name) || (!restores && known.is_some()) {
             return Err((ses::Error::NameInUse, "the session has a toplevel of that name"));
         }
-        let name = (name.len() <= places::NAME_MAX).then_some(name);
-        let used = self.sessions.places.next_use();
-        if let (Some(name), Some(tl), Some(live)) = (&name, toplevel, self.sessions.live.get_mut(&session)) {
+        if let (Some(tl), Some(live)) = (toplevel, self.sessions.live.get_mut(&session)) {
             live.windows.insert(name.clone(), tl.clone());
         }
         with(&w, |s| {
-            s.returning = known.map(|place| (place, object.clone()));
-            s.named = Some(Named { session, name, used, object });
+            s.returning = known.map(|place| (place, Some(object.clone())));
+            s.named = Some(Named { session, name, is_new: true, object });
         });
         self.sessions.is_changed = true;
         Ok(())
@@ -416,24 +440,17 @@ impl Comp {
     fn window_renamed(&mut self, toplevel: Option<&ToplevelSurface>, object: &XdgToplevelSessionV1, name: String) -> Option<XdgSessionV1> {
         let w = toplevel.and_then(|t| self.window_for_surface(t.wl_surface()))?;
         let (session, old) = with(&w, |s| s.named.as_ref().filter(|n| n.object == *object).map(|n| (n.session.clone(), n.name.clone()))).flatten()?;
-        if old.as_ref() == Some(&name) {
+        if old == name {
             return None;
         }
         let Sessions { live, places, is_changed, is_unwritten, .. } = &mut self.sessions;
-        let live = live.get_mut(&session)?;
+        let live = live.get_mut(&session).filter(|l| l.windows.get(&old) == toplevel)?;
         if live.windows.contains_key(&name) || places.get(&live.app, &session, &name).is_some() {
             return Some(live.object.clone());
         }
-        let name = (name.len() <= places::NAME_MAX).then_some(name);
-        if let Some(old) = &old {
-            *is_unwritten |= match &name {
-                Some(name) => places.rename(&live.app, &session, old, name),
-                None => places.forget(&live.app, &session, old),
-            };
-            live.windows.remove(old);
-        }
-        if let (Some(name), Some(tl)) = (&name, toplevel) {
-            live.windows.insert(name.clone(), tl.clone());
+        *is_unwritten |= places.rename(&live.app, &session, &old, &name);
+        if let Some(tl) = live.windows.remove(&old) {
+            live.windows.insert(name.clone(), tl);
         }
         *is_changed = true;
         with(&w, |s| {
@@ -459,7 +476,7 @@ impl Comp {
 
     fn session_forgotten(&mut self, session: &XdgSessionV1, id: Option<&String>) {
         let (Some(app), Some(id)) = (self.sessions.of(session, id).map(|l| l.app.clone()), id) else { return };
-        self.session_ends(id);
+        self.session_ends(id, true);
         self.sessions.is_unwritten |= self.sessions.places.forget_session(&app, id);
     }
 }
@@ -511,7 +528,7 @@ impl Dispatch2<XdgSessionV1, Comp> for Session {
         if let Some(id) = &self.0
             && state.sessions.of(res, Some(id)).is_some()
         {
-            state.session_ends(id);
+            state.session_ends(id, false);
         }
     }
 }

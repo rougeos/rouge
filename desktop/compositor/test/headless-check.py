@@ -2639,8 +2639,8 @@ def windows_return(renderer, target, work):
     kept, entries = os.path.join(rt, "state"), os.path.join(rt, "entries")
     for d in (rt, kept, entries):
         os.mkdir(d, 0o700)
-    FILM, TERM = "org.example.Film", "org.example.Term"
-    for app in (FILM, TERM):
+    FILM, TERM, MANY = "org.example.Film", "org.example.Term", "org.example.Many"
+    for app in (FILM, TERM, MANY):
         open(os.path.join(entries, app + ".desktop"), "w").close()
     record = os.path.join(kept, "windows.json")
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -2712,6 +2712,16 @@ def windows_return(renderer, target, work):
         p("s close a")
         r = p("s open a " + OPEN + "doc")
         says(r == "340x220 max=false full=false window-restored" and at("a") == was, f"closed and opened again by its name it is told its size, and is where it was: {r}, {at('a')}")
+        p("s close a")
+        r = p("s open a " + OPEN + "doc empty")
+        says(r.endswith("window-restored") and at("a") == was, f"also with a commit more before its first picture: {r}, {at('a')}")
+        p("s hide a")
+        gone, r = at("a"), p("s show a")
+        says(gone is None and r == "340x220 max=false full=false" and at("a") == was, f"hidden and shown again it is there again, and is told no more than its size: {gone}, {r}, {at('a')}")
+        p("s mode a max")
+        p("s hide a")
+        r = p("s show a"), p("s mode a unmax"), at("a")
+        says("max=true" in r[0] and r[2] == was, f"hidden while it was maximized, too: {r}")
         r = p("s open b " + OPEN + "other")
         says(r == NONE and at("b") != was, f"a window of another name is a new one: {r}, {at('b')}")
         p("s close b")
@@ -2745,6 +2755,24 @@ def windows_return(renderer, target, work):
         p(f"s get one {ID} 2")
         p("s open a " + OPEN + "doc")
         says(at("a") == was, f"after it was killed, once it had written: {at('a')}, was {was}")
+
+        # The disk fails for a while: the end writes what the last change could not.
+        os.mkdir(record + ".new")
+        drag("a", 9, 14)
+        was = at("a")
+        p("s close a")
+        time.sleep(0.05)
+        settled()
+        time.sleep(0.2)
+        before = open(record).read()
+        os.rmdir(record + ".new")
+        end()
+        says(before != open(record).read(), "what could not be written is written as the compositor ends")
+        begin()
+        p = app()
+        p(f"s get one {ID} 2")
+        p("s open a " + OPEN + "doc")
+        says(at("a") == was, f"and is there the next time: {at('a')}, was {was}")
 
         # Whose a session is.
         for who in (TERM, None):
@@ -2814,6 +2842,16 @@ def windows_return(renderer, target, work):
         long = "x" * 129
         r = o("s open l " + OPEN + long), o("s close l"), o("s open l " + OPEN + long), o("s close l")
         says(r == (NONE, "", NONE, ""), f"a name that is too long is no error, and nothing is kept: {r}")
+        o("s open l " + OPEN + long)
+        r = o("s remove one " + long), o("s rename l shorter"), o("s close l"), o("s open l " + OPEN + "shorter"), o("s close l")
+        says(r == ("", "", "", NONE, ""), f"removed under such a name, a window is in the session no more: {r}")
+        one, two = app(), app()
+        it = one("s get x - 1").split()[-1]
+        one("s open l " + OPEN.replace("in=one", "in=x") + long)
+        r = two(f"s get x {it} 1"), two("s open m " + OPEN.replace("in=one", "in=x") + "main"), one("s rename l main"), one("s told"), two("s told")
+        says(r == ("restored", NONE, "replaced", "", ""), f"nor once the session is another connection's, which hears nothing of it: {r}")
+        one("s close l")
+        two("s close m")
         r = o("s open l " + OPEN + long[1:]), o("s close l"), o("s open l " + OPEN + long[1:]), o("s close l")
         says(r[0] == NONE and r[2].endswith("window-restored"), f"one of 128 bytes is kept: {r}")
         o("s open r " + OPEN + "before")
@@ -2861,12 +2899,21 @@ def windows_return(renderer, target, work):
         # The shares.
         q = app(TERM)
         q("s get one - 1")
+        q("s open main " + OPEN + "main")
         for k in range(70):
             q(f"s open w {OPEN}w{k}")
             q("s close w")
+        drag("main", 25, 15)
+        was = at("main")
+        time.sleep(0.05)
+        settled()
         its = lambda: [k for k in places()["places"] if k["app"] == TERM]
         names = [k["name"] for k in its()]
-        says(sorted(names) == sorted(f"w{k}" for k in range(6, 70)), f"of 70 windows of an app the last 64 are kept: {len(names)}, from {names[:1]}")
+        says(sorted(names) == sorted(["main"] + [f"w{k}" for k in range(7, 70)]), f"of 71 windows of an app 64 are kept, the open one and the last of the others: {len(names)}, {sorted(names)[:2]}")
+        q("s close main")
+        r = q("s open main " + OPEN + "main"), at("main")
+        says(r[0].endswith("window-restored") and r[1] == was, f"and the open one is where it was last, though it opened first: {r}, was {was}")
+        q("s close main")
         film = [k for k in places()["places"] if k["app"] == FILM]
         for k in range(20):
             q(f"s get s{k} - 1")
@@ -2879,6 +2926,21 @@ def windows_return(renderer, target, work):
         r = q("s drop s9")
         gone = before - {k["session"] for k in its()}
         says(r == "" and len(gone) == 1 and q("s open w " + OPEN + "again") == NONE, f"a session that is removed goes with its places, and the others stay: {r}, {len(gone)} of {len(before)}")
+
+        q = app(MANY)
+        known = q("s get old - 1").split()[-1]
+        q("s open w " + OPEN.replace("in=one", "in=old") + "w")
+        q("s close w")
+        q("s end old")
+        for k in range(16):
+            q(f"s get k{k} - 1")
+        r = q(f"s get again {known} 1").split()
+        says(r[0] == "created" and r[1] != known and q("s open w " + OPEN.replace("in=one", "in=again") + "w") == NONE, f"with 16 in use, one that is known is told what a new one is: {r[0]}")
+        q("s close w")
+        q("s end again")
+        q("s end k0")
+        r = q(f"s get again {known} 1"), q("s open w " + OPEN.replace("in=one", "in=again") + "w")
+        says(r[0] == "restored" and r[1].endswith("window-restored"), f"and with one of them ended it is restored: {r}")
 
         # A smaller screen, and then the first one again.
         o("s close a")
@@ -2894,6 +2956,10 @@ def windows_return(renderer, target, work):
         r = p("s open g 700 450 3355aa in=one server name=large")
         x, y, w, h = at("g")
         says(x >= 0 and y >= 0 and x + w <= 500 and y + h <= 400 and r.startswith(f"{w}x{h} "), f"on a smaller screen it is fitted, whole: {r}, {at('g')}")
+        p("s close g")
+        # (A terminal draws a whole number of cells.)
+        p(f"s open g {w - 7} {h - 9} 3355aa in=one server name=large own")
+        says(at("g")[2:] == (w - 7, h - 9), f"and may draw a little less: {at('g')}")
         p("s close g")
         end()
 
@@ -2911,6 +2977,26 @@ def windows_return(renderer, target, work):
         p("s open u " + OPEN + "under")
         drag("u", -100, -120)
         under = at("u")
+        p("s open v " + OPEN + "cells")
+        drag("v", -140, -110)
+        cells = at("v")
+        for w in "tuv":
+            p(f"s close {w}")
+        # Maximized under the bar, and closed when it has gone.
+        p("s open m " + OPEN + "wide")
+        drag("m", 90, 70)
+        wide = at("m")
+        p("s mode m max")
+        bar("layer-destroy bar")
+        wait_for(lambda: at("m")[1] == 28, 3)
+        p("s close m")
+        # Two that only just fit without it.
+        p("s open tall 300 560 3355aa in=one server name=tall")
+        drag("tall", 60, 0)
+        tall = at("tall")
+        p("s open broad 780 300 3355aa in=one server name=broad")
+        drag("broad", -at("broad")[0], 0)
+        broad = at("broad")
         end()
         bar.close()
         begin("--shell", f"{probe} --connect {os.path.join(rt, 'bar.sock')}")
@@ -2919,9 +3005,47 @@ def windows_return(renderer, target, work):
         p(f"s get one {ID} 1")
         p("s open u " + OPEN + "under")
         early = at("u")
+        p("s open v 293 191 3355aa in=one server name=cells own")
+        p("s open b " + OPEN + "doc min=20x260")
         bar("layer bar top 0 40 202020 anchor=tlr exclusive=40")
         wait_for(lambda: at("u") == under, 3)
         says(early != under and at("u") == under, f"opened before the bar was there, it is where it was once the bar is: {early}, then {at('u')}, was {under}")
+        says(at("v") == (*cells[:2], 293, 191), f"so is one that draws a little less than it is offered: {at('v')}, was {cells}")
+        p("s draw b")
+        r = at("b")[2:], p("s mode b max"), p("s mode b unmax"), at("b")[2:]
+        says(r[0][1] == 260 and r[0] == r[3], f"in the bounds that it set, also as the room changes and as it goes back: {r}")
+        p("s close b")
+        p("s open m " + OPEN + "wide")
+        r = p("s mode m unmax"), at("m")
+        says(r[1] == wide, f"kept with the room that its place was in, not the one that it left maximized: {r}, was {wide}")
+        p("s close m")
+
+        # The room changes between the first configure and the first picture.
+        def bar_goes():
+            bar("layer-destroy bar")
+
+        def bar_comes():
+            bar("layer bar top 0 40 202020 anchor=tlr exclusive=40")
+
+        TALL = "s open tall 300 560 3355aa in=one server name=tall waits"
+        r = p(TALL), p("freeze"), bar_goes(), p("s draw tall"), p("thaw"), at("tall")
+        says(not r[0].startswith("300x560 ") and r[5] == tall, f"offered less for want of room, it has its whole size as the room is there before its first picture: {r}, was {tall}")
+        p("s close tall")
+        p("s open broad 780 300 3355aa in=one server name=broad")
+        p("freeze")
+        bar("layer side top 40 0 202020 anchor=tbr exclusive=40")
+        bar("layer-destroy side")
+        r = p("s draw broad"), p("thaw"), at("broad")
+        says(broad[0] == 0 and r[0].startswith("780x300") and r[2] == broad, f"asked for less, and for as much again before it drew that: {r}, was {broad}")
+        p("s close broad")
+        r = p(TALL), p("freeze"), bar_comes(), p("s draw tall"), p("thaw"), at("tall")
+        x, y, w, h = r[5]
+        says(r[0].startswith("300x560 ") and y >= 40 + 28 and y + h <= SIZE[1], f"offered its whole size, it is fitted as the room is less before its first picture: {r}")
+        bar_goes()
+        r = p("s draw tall"), at("tall")
+        says(r[1] == tall, f"and has it again once the room is there: {r}, was {tall}")
+        p("s close tall")
+        bar_comes()
         r = p("s open t 300 200 3355aa in=one server name=top"), at("t")
         says(low[1] == 28 and r[1] == (low[0], 40 + 28, *low[2:]), f"one whose title the shell's bar covered comes back right under that bar: {r}, was {low}")
         p("s close t")
@@ -2981,6 +3105,18 @@ def windows_return(renderer, target, work):
         there("hidden and closed", lambda: (p("s hide a"), p("s close a")) and None)
         p = there("taken over by another connection", taken_over)
         p = there("its app killed", killed)
+        q = app(TERM)
+        q("s get one - 1")
+        for k in range(64):
+            q(f"s open w {OPEN}w{k}")
+            q("s close w")
+        full = [k["name"] for k in places()["places"] if k["app"] == TERM]
+        q("s get two - 1")
+        q("s open w " + OPEN.replace("in=one", "in=two") + "w")
+        q("s drop two")
+        says(len(full) == 64 and full == [k["name"] for k in places()["places"] if k["app"] == TERM], "a session that is removed with a window open takes no other's place")
+        q.close()
+        wait_for(lambda: at("w") is None, 5)
         says(not places()["on_disk"] and places()["windows"] == 1 and sorted(os.listdir(kept)) == ["windows.json"], "with no folder nothing is written")
     finally:
         for p in probes:

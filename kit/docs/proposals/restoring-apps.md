@@ -293,7 +293,8 @@ The public protocol `xdg-session-management` is made for this **(S)**:
 | The compositor dies | every app ends with it. It comes back, and so do the apps, as after a restart |
 | It dies again within 60 s of that, or the machine does | nothing is started by itself. The menu bar offers "Open the apps you had" |
 | A picture is missing or cannot be read | the frame alone, in the same place |
-| The file cannot be read, or is of a newer version after going back to an older system | nothing is restored. The file is put aside, and the log says so |
+| The file is not understood, or is of a newer version after going back to an older system | nothing is restored. The file is put aside, and the log says so |
+| The file cannot be read at all | nothing is restored. It is left as it is and not written over that time: the disk may answer the next |
 
 For the last but one: a mark is written to the file before the first app is started, and taken out 60 s
 later. If it is there when the file is read, the last restore did not go well.

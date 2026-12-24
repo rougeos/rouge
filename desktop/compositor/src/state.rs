@@ -2377,6 +2377,9 @@ impl CompositorHandler for Comp {
                 // A desynchronized subsurface's own commit changes what the
                 // window has on screen too.
                 self.mode_commit(&window);
+                if has_buffer(&root) {
+                    self.session_commit(&window, true);
+                }
             }
         }
         self.popups.commit(surface);
@@ -2425,10 +2428,13 @@ impl Comp {
         // Maximized or fullscreen before it mapped: where its mode puts it.
         // A new window is never held back (T299): one too big for the area
         // is shown at once at its top left and asked, once, for the fitted
-        // size (`first_fit`).
-        let (loc, fit) = match self.mode_place_at_map(window) {
-            Some(at) => (at, None),
-            None => (self.place_returned(window).unwrap_or_else(|| self.place(window)), self.first_fit(window)),
+        // size (`first_fit`; one that comes back, by `place_returned`).
+        let (loc, fit, is_back) = match self.mode_place_at_map(window) {
+            Some(at) => (at, None, false),
+            None => match self.place_returned(window) {
+                Some(at) => (at, None, true),
+                None => (self.place(window), self.first_fit(window), false),
+            },
         };
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().mapped = true;
@@ -2464,6 +2470,9 @@ impl Comp {
             }
             crate::mode::configure(tl, false);
         }
+        if is_back && let Some(tl) = window.toplevel() {
+            crate::mode::configure(tl, true);
+        }
         // The pointer's focus now, but never into a grab (S9): then later,
         // through the guarded flag.
         if grabbed {
@@ -2477,6 +2486,10 @@ impl Comp {
     /// A null buffer committed: the window goes back to waiting for its
     /// first buffer (and its initial configure), and gives up the focus.
     fn unmap_window(&mut self, window: &Window) -> bool {
+        // One that waits for its first picture still: nothing to forget.
+        if self.space.element_location(window).is_none() {
+            return false;
+        }
         // First, with its home and before it leaves the list of those shown.
         self.session_window_leaves(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
@@ -2487,9 +2500,6 @@ impl Comp {
             (d.fit, d.drawing) = (None, None);
             d.home = None;
             d.session.is_returned = false;
-        }
-        if self.space.element_location(window).is_none() {
-            return false;
         }
         self.space.unmap_elem(window);
         if let Some(t) = window.toplevel() {
