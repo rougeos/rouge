@@ -110,6 +110,8 @@ def main():
         with open(blob_path(layout, manifest["config"]["digest"])) as f:
             config = json.load(f)
         old_blobs.update([mdesc["digest"], manifest["config"]["digest"]])
+        if dates and len(manifest["layers"]) != 1:
+            raise SystemExit("--folder-dates takes an image of one layer")
         for i, ldesc in enumerate(manifest["layers"]):
             if ldesc["mediaType"] != "application/vnd.oci.image.layer.v1.tar":
                 raise SystemExit(f"unsupported layer media type {ldesc['mediaType']}")
