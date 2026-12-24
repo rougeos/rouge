@@ -2386,10 +2386,12 @@ impl Comp {
             self.material_global.set_drawn(true);
         }
         // On a timer of its own: `render_after`'s would hold back every frame asked for until then.
-        // (None while the session is away: its return draws, and comes here again.)
+        // (None while the session is away or locked, which draws no material: the desktop's return
+        // draws, and comes here again.)
         if !self.material_timer
             && self.is_in_front()
-            && let Some(wait) = self.backend.material_retry_in()
+            && !self.lock.is_shut()
+            && let Some(wait) = self.backend.material_wakes_in()
         {
             self.material_timer = self
                 .handle

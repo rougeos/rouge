@@ -22040,7 +22040,9 @@ def materials(renderer, target, work):
             to = (small["x"] - 100, small["y"] - 60)
             ask(ctl, {"cmd": "test_drag", "x": over_it["x"] + 60, "y": over_it["y"] + 15, "to_x": to[0] + 60, "to_y": to[1] + 15})
             there = wait_for(lambda: (byid(wm)["x"], byid(wm)["y"]) == to, 5)
+            # Nor the frame that lets the move's wide picture go.
             time.sleep(0.5)
+            wait_for(lambda: stats()["wide"] == 0, 3)
             s0, p0 = stats(), ask(ctl, {"cmd": "frames"})["frames"]
             said = ps("repaint xrgb ff2060c0")
             drew = wait_for(lambda: frames(ctl) > p0["drawn"], 3)
@@ -22501,6 +22503,291 @@ def materials(renderer, target, work):
             listener.close()
 
     for scale in (1, 2, 1.5):
+        run_at(scale)
+
+
+def material_move(renderer, target, work):
+    """T1512: a window with a material is dragged, over a translucent window as
+    large as the screen with a material and a shadow of its own. OpenGL ES: over
+    things at rest one wide picture is made and each frame takes its part, and at
+    rest it goes. Both painters: what is seen of a place is the same from
+    wherever the blur is made (the grid is the output's), within 3 levels of 255.
+    What changes behind in mid-drag is blurred in the frame that shows it, and
+    what keeps changing never costs a wide picture. The things behind are as far
+    apart as colors are, so that a pixel's shift shows. At scale 1, 1.5 and 2."""
+    from operator import sub
+    CLEAR, BOUND, REST = "10ffffff", 3, 0.5
+    LARGE, SMALL = (480, 360), (200, 140)
+    gles = renderer == "gles"
+    probe_bin = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    global SIZE
+    size0 = SIZE
+
+    def run_at(scale):
+        global SIZE
+        name, run = f"{renderer} s{scale}", f"{renderer}-material-move-{scale}"
+        rt = os.path.join(work, run)
+        os.mkdir(rt, 0o700)
+        sock = os.path.join(rt, "probe.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(2)
+        SIZE = (round(size0[0] * scale), round(size0[1] * scale))
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, run, {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                         ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe_bin} --connect {sock}",
+                                          "--shell", f"{tp} --set s --design-shadow"))
+        finally:
+            SIZE = size0
+        probes = []
+
+        def windows():
+            return ask(ctl, {"cmd": "windows"})["windows"]
+
+        def place(wid):
+            return next(((w["x"], w["y"]) for w in windows() if w["id"] == wid), None)
+
+        def stats():
+            return ask(ctl, {"cmd": "material"})["stats"]
+
+        def settled():
+            """No frame for a quarter of a second."""
+            return wait_for(lambda: (lambda f: (time.sleep(0.25), frames(ctl) == f)[1])(frames(ctl)), 6, 0)
+
+        def window(size, at, color=CLEAR, material=True):
+            """A window at a place; its material is set only there, so that its
+            first picture is of its box."""
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in windows()}
+            for c in (f"toplevel {size[0]} {size[1]} {color}", f"shape drag 0 0 {size[0]} 40", "shape commit"):
+                pr(c)
+            wid = wait_for(lambda: next((w["id"] for w in windows() if w["id"] not in before and w["mapped"]), None), 5)
+            x, y = place(wid)
+            ask(ctl, {"cmd": "test_drag", "x": x + 60, "y": y + 15, "to_x": at[0] + 60, "to_y": at[1] + 15})
+            wait_for(lambda: place(wid) == at, 5)
+            if material:
+                pr(f"material win rects 0 0 {size[0]} {size[1]} 0")
+                pr("material win commit")
+            settled()
+            return pr, wid
+
+        def gone(pr):
+            pr.close()
+            probes.remove(pr)
+            settled()
+
+        def picture(at=None, size=None):
+            """The output's last frame, or the part of it at `at`, as bytes: a
+            drag does not wait for them to be read."""
+            box = [] if at is None else [round(at[0] * scale), round(at[1] * scale), round(size[0] * scale), round(size[1] * scale)]
+            return ask(ctl, {"cmd": "picture", **({"rect": box} if box else {})}, timeout=30)["png"]
+
+        def apart(a, b):
+            """How far two pictures are apart at their worst, below a window's
+            bar, where the pointer is."""
+            (w, h, a), (_, _, b) = png_rgba(a), png_rgba(b)
+            top = round(50 * scale)
+            return max((max(map(abs, map(sub, p, q))) if p != q else 0) for p, q in zip(a[top:h], b[top:h]))
+
+        class Held:
+            """A window held by its bar and moved a few points a frame."""
+
+            def __init__(self, wid, step):
+                self.at, self.step, self.wid = place(wid), step, wid
+                # Past the double press's time (decorations.rs, DOUBLE_PRESS).
+                time.sleep(0.6)
+                self.frames, self.steps = 0, 0
+                self.point("test_button", state="press")
+
+            def point(self, cmd, **more):
+                ask(ctl, {"cmd": cmd, "x": self.at[0] + 60, "y": self.at[1] + 15, **more})
+
+            def to(self, *way):
+                for end in way:
+                    (x, y), n = self.at, math.ceil(max(abs(end[0] - self.at[0]), abs(end[1] - self.at[1])) / self.step)
+                    for k in range(1, n + 1):
+                        self.at, f = (round(x + (end[0] - x) * k / n), round(y + (end[1] - y) * k / n)), frames(ctl)
+                        self.point("test_motion")
+                        self.steps += 1
+                        self.frames += bool(wait_for(lambda: frames(ctl) > f, 2, 0.004))
+                return place(self.wid) == self.at
+
+            def release(self):
+                self.point("test_button", state="release")
+
+        try:
+            bg = ShellProbe(listener)
+            bg("layer wall background 0 0 ff0000 anchor=tblr")
+            bg("layer right bottom 400 300 00ffff anchor=tr")
+            bg("layer low bottom 0 300 ffff00 anchor=blr")
+            # No line holds a window that is dragged past it; no blur on the
+            # processor is put off while it moves.
+            ask(ctl, {"cmd": "set_alignment", "hold": 0})
+            ask(ctl, {"cmd": "set_material", "on": True, "freeze": "off"})
+            window((760, 560), (20, 20))
+            spot, _ = window((90, 70), (330, 260), "2060c0", material=False)
+
+            def fresh(size, at):
+                pr, _ = window(size, at)
+                whole, part, st = picture(), picture(at, size), stats()
+                gone(pr)
+                return whole, part, st
+            # The first two lie 7 by 5 points apart, no multiple of any halving;
+            # the third reads to the output's right and bottom edges; the last
+            # is partly off the output.
+            A, B, C, OFF = (97, 61), (104, 66), (300, 200), (430, 340)
+            want = {at: fresh(LARGE, at) for at in (A, B, C)}
+            # The place that both of them show, from each one's own blur.
+            both = (LARGE[0] - 7, LARGE[1] - 5)
+            pr, _ = window(LARGE, A)
+            one = picture(B, both)
+            gone(pr)
+            pr, _ = window(LARGE, B)
+            other = picture(B, both)
+            worst = apart(one, other)
+            check(worst <= BOUND and stats()["wide"] == 0,
+                  f"{name}: one place of the screen, blurred for a window here and for one 7 by 5 points on: {worst} levels apart at most (want {BOUND}) (grid)")
+            gone(pr)
+
+            step = 9 if gles else 60
+            pr, wid = window(LARGE, (40, 40))
+            s0, hand = stats(), Held(wid, step)
+            there = hand.to(A, B, C, OFF)
+            s1 = stats()
+            hand.release()
+            if gles:
+                made = s1["blurs"] - s0["blurs"]
+                check(there and hand.frames >= 40 and 1 <= made <= 2 and s1["wide"] == 1 and s1["failed"] == s0["failed"],
+                      f"{name}: a large window dragged over things at rest, {hand.steps} steps in {hand.frames} frames, its last place partly off the "
+                      f"output: {made} blurs (want 1 or 2), {s1['wide']} wide picture kept (blurs)")
+            # Back by another way, and seen in mid-drag.
+            hand, seen = Held(wid, step), []
+            for at in (B, A, C):
+                there = hand.to(at) and there
+                seen.append((at, picture(at, LARGE), stats()["wide"]))
+            hand.release()
+            worst = [apart(got, want[at][1]) for at, got, _ in seen]
+            wide = [w for _, _, w in seen]
+            check(there and max(worst) <= BOUND and wide == [int(gles)] * 3,
+                  f"{name}: three places reached by a drag, and by a window put there: {worst} levels apart at most (want {BOUND}); drawn from a wide "
+                  f"picture {wide} (same place)")
+            # At rest: its own picture again, the memory given back, no frame more.
+            rests = wait_for(lambda: stats()["wide"] == 0, 6 * REST, 0.05)
+            settled()
+            f0 = frames(ctl)
+            time.sleep(2 * REST)
+            f1, whole, held = frames(ctl), picture(), stats()["bytes"]
+            same = png_rgba(whole)[2] == png_rgba(want[C][0])[2]
+            check(bool(rests) and same and held == want[C][2]["bytes"] and f1 == f0,
+                  f"{name}: at rest after the drag: the wide picture gone {bool(rests)}, the whole output as without a drag {same}, {held} bytes held "
+                  f"(without a drag {want[C][2]['bytes']}), {f1 - f0} frames in a second (at rest)")
+            if PICTURES[0]:
+                for what, png in (("mid-drag", seen[2][1]), ("put-there", want[C][1]), ("at-rest", whole)):
+                    with open(os.path.join(PICTURES[0], f"material-move-{renderer}-{scale}-{what}.png"), "wb") as f:
+                        f.write(png)
+            gone(pr)
+
+            if gles:
+                # A small one's wide picture is a part of the output, made again
+                # as the drag comes near its end.
+                D, E = (300, 230), (431, 262)
+                put = {at: fresh(SMALL, at)[1] for at in (D, E)}
+                pr, wid = window(SMALL, (120, 180))
+                s0, hand, seen = stats(), Held(wid, 8), []
+                for at in (D, E):
+                    there = hand.to(at)
+                    seen.append((there, apart(picture(at, SMALL), put[at]), stats()["wide"]))
+                hand.to((560, 300))
+                hand.release()
+                s1 = stats()
+                made, wide = s1["blurs"] - s0["blurs"], s1["wide_blurs"] - s0["wide_blurs"]
+                check(all(t and w <= BOUND and k == 1 for t, w, k in seen) and 2 <= wide <= made <= hand.frames // 3,
+                      f"{name}: a small window dragged for {hand.frames} frames: {made} blurs, {wide} of them wide (want 2 to {hand.frames // 3}); in two "
+                      f"places {[w for _, w, _ in seen]} levels apart at most from one put there (want {BOUND}) (small)")
+                gone(pr)
+            if scale != 1:
+                return
+
+            def forced(at, size):
+                """The same frame with every blur made again, each of its box."""
+                ask(ctl, {"cmd": "bench", "frames": 1, "reblur": True}, timeout=60)
+                got = picture(at, size)
+                settled()
+                return got
+            # What changes behind in mid-drag: blurred in the one frame that
+            # shows it, its box alone.
+            pr, wid = window(LARGE, (40, 40))
+            hand, seen = Held(wid, step), []
+            for k, rgb in enumerate(("c06020", "20c060", "2060c0")):
+                hand.to((90 + 20 * k, 80), (100 + 20 * k, 85))
+                was, s0, f0 = picture(hand.at, LARGE), stats(), frames(ctl)
+                said = spot(f"repaint xrgb ff{rgb}")
+                wait_for(lambda: frames(ctl) > f0, 3, 0.004)
+                got = picture(hand.at, LARGE)
+                time.sleep(0.1)
+                s1, f1 = stats(), frames(ctl)
+                seen.append((said, s0["wide"], f1 - f0, s1["blurs"] - s0["blurs"], s1["wide_blurs"] - s0["wide_blurs"], apart(got, was),
+                             apart(got, forced(hand.at, LARGE))))
+            check(all((said, wide, n, made, more) == ("ok", int(gles), 1, 1, 0) and moved > 20 and off <= BOUND for said, wide, n, made, more, moved, off in seen),
+                  f"{name}: a window behind changes in mid-drag, three times: said, wide picture, frames, blurs, wide ones, levels changed, levels apart from "
+                  f"every blur made again (want ok, {int(gles)}, 1, 1, 0, over 20, at most {BOUND}): {seen} (change)")
+            # What changes in every frame: a blur of the box a frame at most, as
+            # with no wide picture.
+            spot.p.stdin.write("paced 100000 2500\n")
+            spot.p.stdin.flush()
+            time.sleep(0.3)
+            s0, f0, t0 = stats(), frames(ctl), time.monotonic()
+            hand.to((40, 40), (160, 110))
+            s1, f1, took = stats(), frames(ctl), time.monotonic() - t0
+            hand.release()
+            said = spot.p.stdout.readline().strip()
+            made, wide, n = s1["blurs"] - s0["blurs"], s1["wide_blurs"] - s0["wide_blurs"], f1 - f0
+            check(said.startswith("done") and n >= 10 and took / n < 0.05 and n // 2 <= made <= n + 1 and wide == 0,
+                  f"{name}: a window behind that draws in every frame of a drag: {made} blurs in {n} frames of {1000 * took / max(n, 1):.0f} ms, {wide} of them "
+                  f"wide (want none) ({said}) (plays)")
+            gone(pr)
+            if not gles:
+                return
+            # What changes past the reach of the window's blur, in the wide
+            # picture alone, costs nothing until the window comes near it.
+            pr, wid = window(SMALL, (10, 30))
+            hand = Held(wid, 5)
+            hand.to((30, 40))
+            s0, f0 = stats(), frames(ctl)
+            said = spot("repaint xrgb ffffffff")
+            wait_for(lambda: frames(ctl) > f0, 3, 0.004)
+            time.sleep(0.1)
+            s1 = stats()
+            hand.to((80, 70))
+            s2, got = stats(), picture(hand.at, SMALL)
+            off = apart(got, forced(hand.at, SMALL))
+            hand.release()
+            none, then = s1["blurs"] - s0["blurs"], s2["blurs"] - s1["blurs"]
+            check(said == "ok" and s0["wide"] == 1 and none == 0 and then >= 1 and off <= BOUND,
+                  f"{name}: a window changes past the reach of the dragged one's blur ({said}): {none} blurs then (want 0), {then} on the way there (want 1 "
+                  f"or more), {off} levels apart from every blur made again (want {BOUND}) (elsewhere)")
+            gone(pr)
+            # A lock that comes before the wide picture goes: under it no
+            # material is drawn, and nothing asks for a frame.
+            pr, wid = window(LARGE, (40, 40))
+            hand = Held(wid, step)
+            hand.to((100, 80))
+            hand.release()
+            wide, locked = stats()["wide"], ask(ctl, {"cmd": "lock"}).get("ok")
+            time.sleep(4 * REST)
+            f0 = frames(ctl)
+            time.sleep(2 * REST)
+            f1 = frames(ctl)
+            check(wide == 1 and locked and f1 == f0, f"{name}: locked {locked} with {wide} wide picture kept: {f1 - f0} frames in a second, two after (want none) (locked)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+            listener.close()
+
+    for scale in (1, 1.5, 2):
         run_at(scale)
 
 
@@ -23947,7 +24234,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
+    steps = [run, protocol, popup_grabs, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
