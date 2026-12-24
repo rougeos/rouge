@@ -1,0 +1,18 @@
+# What this branch tries: see mac-trial beside this file. T1364: the check that Thai and Korean are
+# drawn from our own files, then the same with each file left out of what the app is given, and
+# taken out of the checkout. The four faults are expected to FAIL their one line, so the job is red.
+patches=()
+keep=()
+parts() {
+  local files=$PWD/kit/fonts/files check=kit/packages/components/test/script_fonts_mac.py
+  part good 120 python3 $check
+  cp -R kit/tests/results/script-fonts "$logs/script-fonts-good"
+  part thai-not-given 120 env KIT_FONT_SCRIPTS="Hang=$files/RougeSystemKorean.ttf" python3 $check
+  part korean-not-given 120 env KIT_FONT_SCRIPTS="Thai=$files/RougeSystemThai.ttf" python3 $check
+  local f
+  for f in RougeSystemThai.ttf RougeSystemKorean.ttf; do
+    mv "$files/$f" "$logs/$f.aside"
+    part "$f-taken-out" 120 python3 $check
+    mv "$logs/$f.aside" "$files/$f"
+  done
+}
