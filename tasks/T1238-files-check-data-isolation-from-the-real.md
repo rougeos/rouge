@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:29Z
-blocked: Waiting for the x86_64 DL5 comparison on T1240 and the separate installed arm64 check.
+updated: 2026-12-24T07:33Z
+blocked: Awaiting the OS T1312 command and matching arm64 run for the disposable installed comparison. The x86_64 test passed.
 parent: T891
 ---
 
@@ -51,3 +51,8 @@ Check what can run now from the existing ingredients. Record any missing packagi
 - 2026-12-24T07:26Z OS confirmed that the first installed x86_64 run reached the baseline. The trial installed, read the shared Home marker and found both window lists empty. The next launch failed before the five remaining checks. The arm64 package is built but has no installed caller yet.
 - 2026-12-24T07:27Z T1311 will trace the arm64 test inputs and rehearse the seven steps before using an installed image. The image and trial package need the same framework and desktop pin.
 - 2026-12-24T07:29Z The arm64 VM driver supports the graphics groups but lacks the delivery test’s repository disk. Filed OS T1312 to run the same comparison with a matching repository and an isolated TEST image. It need not hold up the existing pin.
+- 2026-12-24T07:30Z OS will add the repository disk to the arm64 test driver after T1240. Apps will run the installed comparison once OS supplies the command and a matching image and app repository from the same run. Use a dedicated disposable VM and account.
+- 2026-12-24T07:30Z blocked: Waiting for the x86_64 DL5 results on T1240 and the arm64 test command and run ID from OS T1312.
+- 2026-12-24T07:33Z OS T1240 landed in acdbc8665. Its x86_64 delivery check passed in 51531681500 on d788c08dd with desktop 3687a4105. The saved window counts for image and trial went from 0/0 to 1/0, 1/1, 0/1, 0/0 and then 0/1 and 1/1 after restart.
+  - Only the intended database changed and each reopened window had a fresh key. Renaming the shared marker changed each window and reversing the rename restored its picture. This used a test platform assembled from image libraries. The arm64 run is still outstanding.
+- 2026-12-24T07:33Z blocked: Awaiting the OS T1312 command and matching arm64 run for the disposable installed comparison. The x86_64 test passed.

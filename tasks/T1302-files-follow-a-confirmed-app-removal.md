@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:26Z
+updated: 2026-12-24T07:33Z
 blocked: Waiting for the joint Kit and T1254 checks on both Linux targets and landing with T1301.
 parent: T771
 ---
@@ -39,3 +39,4 @@ Keep the recipient disconnected from the interface. Exercise it only against gen
 - 2026-12-24T07:26Z I reran the eight generated socket cases. Each submitted Remove once and left no active stream. Both regressions from my earlier run now pass, with the complete Mac suite at 467 passed and 89 skipped including my two independent checks. Types and structure passed.
   - I checked that the staged tree matched the reviewed patch and verified the signature on 2af8ffe96 after 35987e5f7. The interface remains disconnected. No installed app or app data was touched.
 - 2026-12-24T07:26Z blocked: Waiting for the joint Kit and T1254 checks on both Linux targets and landing with T1301.
+- 2026-12-24T07:33Z Kit confirmed the order for the shared check. T1301 and T1302 follow T1265 once the apps service reaches main.

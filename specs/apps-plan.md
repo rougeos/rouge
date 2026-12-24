@@ -24,6 +24,8 @@ T1269 checks how existing grids describe their cells to screen readers, which me
 
 In T1272 check Files, Settings and the Store together against the same proposed service changes before the shared build. Include an incomplete system inventory and a loss of connection.
 
+T1314 checks Files and Store when both act on the same app. Follow each job separately and check the replacement installation after a lost answer.
+
 T1246 moves the Files and Settings checks to Kit’s shared test helpers (T1037). Check that neither app needs to load the component test suite.
 
 In T1134 keep looking for an unreadable folder while letting the window rest between changes. T1086 found that repeating the same error every two seconds kept Files from releasing idle memory.
