@@ -5,8 +5,8 @@
 
 MODE: answer (the reply the compositor gives), silent (none), junk (no
 Varlink), flood (bytes without end), close (the connection closed at once);
-file and link put at the socket's place a plain file, or a link to a socket
-that answers. LOG/called gets "milliseconds uid" at each connection.
+gone leaves a socket that nobody listens on; file and link put at the socket's
+place a plain file, or a link to a socket that answers. LOG/called gets "milliseconds uid" at each connection.
 """
 import os
 import socket
@@ -51,6 +51,10 @@ elif mode == "link":
 else:
     listener.bind(path)
 listener.listen()
+if mode == "gone":
+    listener.close()
 open(f"{log}/ready", "w").close()
+if mode == "gone":
+    sys.exit()
 while True:
     threading.Thread(target=serve, args=(listener.accept()[0],), daemon=True).start()

@@ -34,7 +34,11 @@ signout() {
     since=$(date '+%Y-%m-%d %H:%M:%S.%6N')
     a=$(now); rouge-accounts signout $u >/dev/null 2>&1; rc=$?; b=$(now)
     called=$(head -1 $log/called 2>/dev/null); told=$(head -1 $log/told 2>/dev/null)
-    echo "$1 setup=ok rc=$rc took=$((b - a)) called=${called% *} by=${called#* } told=$told" \
+    # When the unit had ended: the service manager says so once no process
+    # of it is left.
+    over=$(journalctl --since "$since" -o short-unix --no-pager _PID=1 |
+        awk '/rouge-accounts-ending@.*(Deactivated|Failed with result)/ {printf "%.0f", $1 * 1000; exit}')
+    echo "$1 setup=ok over=$over rc=$rc took=$((b - a)) called=${called% *} by=${called#* } told=$told" \
         "uid=$(id -u $u) unit=$(journalctl --since "$since" -o cat --no-pager _PID=1 | grep -c "rouge-accounts-ending@")" \
         "failed=$(systemctl list-units --all --no-legend 'rouge-accounts-ending@*' | wc -l)" \
         "left=$(pgrep -u $u | wc -l)"
@@ -43,7 +47,7 @@ case "$1" in
 signouts)
     mkdir -p $log; chmod 1777 $log
     NEWPASSWORD=$pw rouge-accounts create $u --size 1G >/dev/null; echo "create $?"
-    for how in answer silent junk flood close none file link; do signout $how; done
+    for how in answer silent junk flood close gone none file link; do signout $how; done
     # The session's end alone, the person still signed in.
     if signin && programs answer; then
         since=$(date '+%Y-%m-%d %H:%M:%S.%6N')

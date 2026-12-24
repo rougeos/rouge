@@ -438,10 +438,12 @@ fn folder_copy(top: &Path, rec: &Record) -> Option<String> {
 /// included (task T1223).
 const ENDING_WAIT: Duration = Duration::from_secs(1);
 
-/// Whether `runtime` (a person's XDG_RUNTIME_DIR) holds the compositor's
-/// session socket. The folder is the person's to write: nothing in it is
-/// opened or connected to (O_PATH), no link is followed and no mount
-/// entered, so no program of theirs can hold up or mislead the look.
+/// Whether `runtime` (a person's XDG_RUNTIME_DIR) holds a socket at the
+/// compositor's place. That a socket is there, not that a compositor
+/// listens: one whose program is gone refuses the call at once, at the cost
+/// of the unit's start. The folder is the person's to write: nothing in it is
+/// opened for reading or connected to (O_PATH), no link is followed and no
+/// mount entered, so no program of theirs can hold up or mislead the look.
 fn has_session_socket(runtime: &str) -> bool {
     let Ok(dir) = sys::open_dir(runtime) else { return false };
     sys::open_beneath(dir.as_raw_fd(), "rouge-compositor/session", libc::O_PATH, sys::Beneath::SameMount)
@@ -482,9 +484,12 @@ fn signout_locked(name: &str) -> R {
             std::fs::symlink_metadata(format!("{}/user", folder::home_of(name))).map_err(|m| format!("{e}; and the folder's owner: {m}"))?.uid()
         }
     };
+    let tt = Instant::now();
     tell_compositor(uid);
+    let told = tt.elapsed().as_secs_f64();
+    let te = Instant::now();
     let signalled = procs::end_programs(procs::Ids { uid, sub: subid::range(uid) })?;
-    let ended = t0.elapsed().as_secs_f64();
+    let ended = te.elapsed().as_secs_f64();
     // Space and close, in the order of `space::sign_out` (spec 26 sections
     // 6.6 and 10): forgotten; the folder's lock; the flush; the shrink and
     // only if all that was clean; the service's descriptor dropped;
@@ -528,7 +533,7 @@ fn signout_locked(name: &str) -> R {
         format!("{name}: signed out, but its last writes may not have been saved (the folder was still held by other processes, or its partition is full or failing)")
     });
     let outcome = if c.data_may_be_lost { "closed_data_may_be_lost" } else { "closed" };
-    Ok(json!({"already": false, "outcome": outcome, "end_programs_seconds": ended, "processes_signalled": signalled,
+    Ok(json!({"already": false, "outcome": outcome, "told_seconds": told, "end_programs_seconds": ended, "processes_signalled": signalled,
               "space_seconds": (t1 - ts).as_secs_f64(), "deactivate_seconds": closing, "rebalance_seconds": rebalanced_in,
               "seconds": t0.elapsed().as_secs_f64(),
               "shrink": shrink, "image_allocated": image_allocated, "rebalanced": given,

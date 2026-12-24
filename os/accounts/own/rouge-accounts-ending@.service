@@ -5,15 +5,18 @@
 # second for it. It runs as the person, so the service, which is root,
 # connects to nothing of theirs.
 #
+# At a restart the word comes from the login service instead (spec 34 section
+# 5): the account service stops after the sessions and /run/user/UID have
+# ended, so it finds no socket then and does not start this unit.
+#
 # The person's own programs can put anything behind the socket. Whatever is
-# there costs that second at most: the unit is killed (not asked to end, so
-# that a stopped process goes too), what is answered is read by nobody and
-# written nowhere. It is a unit of the system and not of the person's own
+# there costs that second at most: the call is given up after 800 ms and the
+# unit after 900, so that it is gone before the service goes on, and it is
+# killed (not asked to end, so that a stopped process goes too). The service
+# reads nothing of the answer, and it is written nowhere. It is a unit of the system and not of the person's own
 # service manager, so that they cannot change it.
 [Unit]
 Description=Tell the compositor of user %i that the session ends
-# A sign-out that the shutdown itself asks for waits for no other unit.
-DefaultDependencies=no
 # A failed one is forgotten, and any number of sign-outs may follow.
 CollectMode=inactive-or-failed
 StartLimitIntervalSec=0
@@ -23,10 +26,10 @@ Type=oneshot
 User=%i
 # unix: alone, so that an executable at that place is not run as a service of
 # its own (varlinkctl does that with a path).
-ExecStart=/usr/bin/varlinkctl --quiet --timeout=1 call unix:/run/user/%i/rouge-compositor/session com.rougeos.Session.Ending {}
+ExecStart=/usr/bin/varlinkctl --quiet --timeout=800ms call unix:/run/user/%i/rouge-compositor/session com.rougeos.Session.Ending {}
 StandardOutput=null
 StandardError=null
-TimeoutStartSec=1
+TimeoutStartSec=900ms
 TimeoutStartFailureMode=kill
 # os/docs/service.md, "The system unit".
 CapabilityBoundingSet=
@@ -53,6 +56,8 @@ ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
 ProcSubset=pid
+# The unit checks no caller, so nothing needs to see others' processes.
+ProtectProc=invisible
 RestrictNamespaces=yes
 RestrictRealtime=yes
 LockPersonality=yes

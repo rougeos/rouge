@@ -5820,9 +5820,9 @@ def t_ending():
         return int(s) if (s or "").isdigit() else None
 
     checks, times = {}, []
-    # The stand-ins the compositor's place holds; the last three are no
-    # socket to call, and then nothing of ours runs.
-    for how in ("answer", "silent", "junk", "flood", "close", "none", "file", "link"):
+    # The stand-ins the compositor's place holds; "gone" is a socket nobody
+    # listens on, and the last three are no socket: nothing of ours runs.
+    for how in ("answer", "silent", "junk", "flood", "close", "gone", "none", "file", "link"):
         r = seen.get(how, {})
         called, told, took = ms(r.get("called")), ms(r.get("told")), ms(r.get("took"))
         gap = told - called if told is not None and called is not None else None
@@ -5830,10 +5830,15 @@ def t_ending():
         ran = ran and told is not None and took is not None and took <= 5000
         if how in ("none", "file", "link"):
             good = called is None and r.get("unit") == "0"
+        elif how == "gone":
+            good = called is None and r.get("unit") != "0" and took is not None and took < 1000
         else:
             good = gap is not None and r.get("by") == r.get("uid") and 0 <= gap <= 1800
+            # Given up by the call's own limit, and the unit is gone before
+            # the first program is told to end.
             if how == "silent":
-                good = good and gap >= 800
+                over = ms(r.get("over"))
+                good = good and gap >= 700 and over is not None and over <= told
             # The whole sign-out of an answered case is under a second, so
             # that a unit that has become slow to start is seen.
             if how == "answer":
@@ -5851,9 +5856,9 @@ def t_ending():
     record("LV3", "A person's compositor is told before their first program is ended at a sign-out",
            "A stand-in listens on the compositor's socket (XDG_RUNTIME_DIR/rouge-compositor/session) of a signed-in "
            "person. At a sign-out it is called, by that person's user ID, before a program of theirs gets SIGTERM, and when "
-           "it answers the sign-out takes under 1 s; one that never answers costs about a second; one that answers no Varlink, sends bytes without end or closes at "
+           "it answers the sign-out takes under 1 s; one that never answers costs about a second, the call over before the first SIGTERM; one that answers no Varlink, sends bytes without end or closes at "
            "once costs no more; each sign-out succeeds within its limit of 5 s and leaves nothing of the person's and "
-           "no failed unit. With no socket, a plain file or a link there, nothing is called. The end of the session "
+           "no failed unit. A socket nobody listens on costs under 1 s. With no socket, a plain file or a link there, nothing is called. The end of the session "
            "alone calls nothing. At systemctl reboot a program of the person's service manager that holds a delay line "
            "of the login service gets its word before a program of theirs is ended", all(checks.values()),
            "\n".join(times) + f"\nfailed: {[k for k, ok in checks.items() if not ok]}\n{outs}\nrestart:\n{before}\nafter:\n{after}")
