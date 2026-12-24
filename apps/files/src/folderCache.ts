@@ -24,6 +24,13 @@ export interface FolderEntry {
   readonly kind: "directory" | "file" | "symlink" | "other";
 }
 
+export interface EntryDetails {
+  readonly mtimeNs: bigint;
+  readonly size?: bigint;
+}
+
+type DetailReader = (value: EntryDetails | undefined) => void;
+
 export interface StaleListing {
   readonly kind: "staleListing";
   readonly sameListing?: Promise<boolean>;
@@ -71,7 +78,29 @@ const MAX_FOLDERS = 16;
 const MAX_ENTRIES = 20_000;
 const MAX_READS = 3;
 const TRANSFER_BATCH = 4096;
+const DETAIL_BATCH = 24;
 const RETRY_MS = 2_000;
+
+class FolderDetails {
+  readonly readers = new Map<string, Set<DetailReader>>();
+  readonly requested = new Set<string>();
+  reading = false;
+
+  invalidate(name?: string) {
+    const clear = (readers: Set<DetailReader>, key: string) => {
+      this.requested.add(key);
+      readers.forEach(reader => reader(undefined));
+    };
+    if (name) {
+      const readers = this.readers.get(name);
+      if (readers) {
+        clear(readers, name);
+      }
+    } else {
+      this.readers.forEach(clear);
+    }
+  }
+}
 
 class Folder {
   readonly listeners = new Set<() => void>();
@@ -86,6 +115,7 @@ class Folder {
   isStale = false;
   hasWaitingReader = false;
   changedPreviews?: Set<string> | "all";
+  details?: FolderDetails;
 }
 
 // One cache per Files process. Home is a trusted absolute directory. Only canonical
@@ -150,6 +180,105 @@ export class FolderCache {
       folder.listeners.delete(notify);
       this.trim();
     };
+  }
+
+  // Subscribe for the lifetime of a displayed entry and its listing. A new
+  // reader asks again: an edit through another hard link can miss this watch.
+  observeDetails(path: string, listing: FolderSnapshot, entry: FolderEntry, receive: DetailReader): () => void {
+    const folder = this.folders.get(path);
+    if (!folder || folder.snapshot !== listing || listing.error
+      || !isNameKey(entry.name) || folderIndex(listing).get(entry.name) !== entry) {
+      receive(undefined);
+      return () => {};
+    }
+    const { name } = entry;
+    const details = folder.details ??= new FolderDetails();
+    const readers = details.readers.get(name) ?? new Set<DetailReader>();
+    const reader: DetailReader = value => receive(value);
+    readers.add(reader);
+    details.readers.set(name, readers);
+    details.requested.add(name);
+    void this.readDetails(path, folder);
+    return () => {
+      readers.delete(reader);
+      if (!readers.size && details.readers.get(name) === readers) {
+        details.readers.delete(name);
+        details.requested.delete(name);
+        if (!details.readers.size && folder.details === details) {
+          folder.details = undefined;
+          this.trim();
+        }
+      }
+    };
+  }
+
+  // Only a file has a logical byte count. Other entries have their own
+  // modification date, never the size or date of a link's target.
+  private async readDetails(path: string, folder: Folder) {
+    const { details, stamp } = folder;
+    if (!details || !stamp || details.reading || folder.isStale || !details.requested.size) {
+      return;
+    }
+    const { requested } = details;
+    details.reading = true;
+    // Group requests from the same turn. Bound each batch even when a view
+    // asks for an entire directory, and release a closed view between calls.
+    await Promise.resolve();
+    const batch: string[] = [];
+    for (const name of requested) {
+      requested.delete(name);
+      batch.push(name);
+      if (batch.length === DETAIL_BATCH) {
+        break;
+      }
+    }
+    const current = (name: string) => folder.details === details && details.readers.has(name) && !requested.has(name);
+    const results = new Map<string, EntryDetails>();
+    try {
+      if (batch.length && !folder.isStale && folder.details === details) {
+        const parent = await this.pinFolder(path);
+        try {
+          const prefix = Buffer.from(process.platform === "linux"
+            ? `/proc/self/fd/${parent.fd}/` : join(this.home, path) + "/");
+          for (const name of batch) {
+            if (!current(name)) {
+              continue;
+            }
+            if (folder.isStale) {
+              requested.add(name);
+              continue;
+            }
+            const info = await lstat(Buffer.concat([prefix, entryBytes(name)]), { bigint: true }).catch(() => undefined);
+            if (info) {
+              results.set(name, { mtimeNs: info.mtimeNs, size: info.isFile() ? info.size : undefined });
+            }
+          }
+          if (await this.currentStamp(path, parent) !== stamp) {
+            results.clear();
+          }
+        } finally {
+          await parent.close();
+        }
+      }
+    } catch {
+      results.clear();
+    }
+    details.reading = false;
+    for (const name of batch) {
+      if (!current(name)) {
+        continue;
+      }
+      if (folder.isStale) {
+        requested.add(name);
+      } else {
+        details.readers.get(name)?.forEach(reader => {
+          if (current(name)) {
+            reader(results.get(name));
+          }
+        });
+      }
+    }
+    void this.readDetails(path, folder);
   }
 
   preload(path: string): Promise<void> {
@@ -1043,6 +1172,7 @@ export class FolderCache {
 
   private drop(path: string, folder: Folder): void {
     this.folders.delete(path);
+    folder.details = undefined;
     clearTimeout(folder.retry);
     folder.watcher?.close();
     folder.pending?.resolve();
@@ -1054,7 +1184,7 @@ export class FolderCache {
       entries += folder.snapshot?.entries.length ?? 0;
     });
     // Prefer retaining Home while no window is open.
-    const idle = [...this.folders].filter(([, folder]) => !folder.listeners.size);
+    const idle = [...this.folders].filter(([, folder]) => !folder.listeners.size && !folder.details);
     idle.sort(([a], [b]) => Number(!a) - Number(!b));
     for (const [path, folder] of idle) {
       if (entries <= MAX_ENTRIES && this.folders.size <= MAX_FOLDERS) {
@@ -1065,15 +1195,17 @@ export class FolderCache {
     }
   }
 
-  private invalidate(folder: Folder): Promise<void> {
+  private invalidate(folder: Folder, name?: string): Promise<void> {
     folder.isStale = true;
     folder.dirty = true;
+    folder.details?.invalidate(name);
     return this.request(folder);
   }
 
   private request(folder: Folder): Promise<void> {
-    if (!folder.watcher && folder.snapshot) {
+    if (!folder.watcher && folder.snapshot && !folder.isStale) {
       folder.isStale = true;
+      folder.details?.invalidate();
     }
     if (!folder.pending) {
       let resolve!: () => void;
@@ -1144,11 +1276,11 @@ export class FolderCache {
       if (!present()) {
         return;
       }
-      void this.invalidate(folder);
       // Moving a parent need not send events to watches on its descendants.
       // A self-rename can arrive as "change" on macOS or name the watch
       // descriptor on Linux. In either case recheck the subtree.
       const self = !name || name.includes("\uFFFD") || name === watchedName || name === basename(path);
+      void this.invalidate(folder, self ? undefined : name);
       // Keep changes through superseded reads. If the watch can't identify a
       // file or a burst outgrows the cache budget, reconsider every preview instead.
       if (self) {
@@ -1208,6 +1340,7 @@ export class FolderCache {
       // A window can reopen after a replacement but before the watch fires.
       if (folder.stamp && folder.stamp !== stamp && (!folder.isStale || !folder.watcher)) {
         folder.changedPreviews = "all";
+        folder.details?.invalidate();
       }
       folder.isStale = true;
       // Reattach by path after a rename. Watch before enumerating so a change
@@ -1225,6 +1358,7 @@ export class FolderCache {
             if (folder.watcher === watcher && present()) {
               watcher.close();
               folder.watcher = undefined;
+              folder.details?.invalidate();
               this.retry(path, folder);
             }
           });
@@ -1286,6 +1420,12 @@ export class FolderCache {
       return;
     }
     const shouldNotify = folder.snapshot !== snapshot || folder.hasWaitingReader;
+    // Even if the same row survives a replacement, observers need a
+    // fresh subscription against the listing now being displayed.
+    const retired = folder.snapshot !== snapshot ? folder.details : undefined;
+    if (retired) {
+      folder.details = undefined;
+    }
     folder.isStale = false;
     folder.hasWaitingReader = false;
     folder.changedPreviews = undefined;
@@ -1297,6 +1437,10 @@ export class FolderCache {
     if (!folder.watcher || verifyPath) {
       this.retry(path, folder);
     }
+    retired?.invalidate();
+    if (folder.details) {
+      void this.readDetails(path, folder);
+    }
     this.trim();
     if (shouldNotify) {
       folder.listeners.forEach(listener => listener());
@@ -1306,7 +1450,7 @@ export class FolderCache {
   private retry(path: string, folder: Folder): void {
     clearTimeout(folder.retry);
     folder.retry = setTimeout(() => {
-      if (folder.listeners.size || folder.watcher) {
+      if (folder.listeners.size || folder.details || folder.watcher) {
         this.request(folder);
       } else {
         this.drop(path, folder);
