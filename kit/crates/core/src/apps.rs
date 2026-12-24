@@ -1107,7 +1107,7 @@ impl Handover<'_> {
 }
 
 /// The app that has the person's settings: the image's.
-const SETTINGS: &str = "com.rougeos.Settings";
+pub const SETTINGS: &str = "com.rougeos.Settings";
 /// The scheme of the links to its pages, which are its alone (D234), and how its entry declares it.
 const SETTINGS_SCHEME: &str = "rouge-settings";
 const SETTINGS_LINKS: &str = "x-scheme-handler/rouge-settings";
