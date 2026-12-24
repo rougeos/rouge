@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:49Z
+updated: 2026-12-24T07:51Z
 parent: T118
 ---
 
@@ -23,3 +23,5 @@ A new window may reserve an opaque key, but only a successful visit creates a sa
 ## Log
 
 - 2026-12-24T07:49Z started
+- 2026-12-24T07:51Z Kit confirmed that the new desktop launch files in T1315 are independent of the browser ID. No competing change to Files. Use the original request order.
+- 2026-12-24T07:51Z The current launcher takes a restored key only on first Activate. A first Open creates a separate row. Checking the initial frame and both requests with a recording Kit host and generated folders.

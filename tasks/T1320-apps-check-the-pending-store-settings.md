@@ -5,7 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:48Z
+updated: 2026-12-24T07:52Z
+blocked: Waiting for OS T516 and the next Kit tree containing the service group. T1319 is already in the next tree. The rest still need matching revision and Linux checks.
 parent: T118
 ---
 
@@ -17,7 +18,7 @@ Account for the changed spelling of grouped updates, the two independent additio
 
 ## Done when
 
-- [ ] Verify exact patch order, dependencies and the combined app code against the signed work. Record any integration corrections and hand the order to Kit.
+- [x] Verify exact patch order, dependencies and the combined app code against the signed work. Record any integration corrections and hand the order to Kit.
 - [ ] Compare the shared Kit tree to the reviewed Apps changes and read the applicable checks on both Linux targets. Keep the actual service and lifetime trials separate.
 
 ## Log
@@ -27,3 +28,7 @@ Account for the changed spelling of grouped updates, the two independent additio
 - 2026-12-24T07:45Z The pending group is seven Store changes now, eight with T1318. The first twelve app patches and the Kit package patch apply cleanly to 6dd6c9db3. All changed app files match their signed tips. T1261 at 84ce318b5 and the rebased 4701f685c supply identical files. Use only one.
 - 2026-12-24T07:47Z Settings at 0042bafce and Store at 7f2f63d35 have been reviewed and sent to Kit. Both Settings additions use the same dependency patch. Replaying the combined group on the latest main application code in isolation.
 - 2026-12-24T07:48Z The combined replay now includes 7f2f63d35 and 0042bafce. All 16 app and dependency paths match signed sources. Strict types, six controller checks, three manifests, 98 Store and 47 Settings checks passed on the first pass. Files and the modeled grouping change are next.
+- 2026-12-24T07:50Z Repeated 196 checks for each of the current and proposed public spellings. The 18 shared traces matched exactly. The actual reader passed with the T516 interface. The old interface failed on the installation location as expected. The approved spelling still requires the Kit enumeration assertion to compare the decoded name.
+- 2026-12-24T07:50Z checked: Verify exact patch order, dependencies and the combined app code against the signed work. Record any integration corrections and hand the order to Kit.
+- 2026-12-24T07:50Z blocked: Waiting for OS T516 and the next Kit tree containing the service group. T1319 is already in the next tree. The rest still need matching revision and Linux checks.
+- 2026-12-24T07:52Z Built the expected application tree in separate indexes from 6dd6c9db3 and the newer Kit tree at 3bfe25a2a. Both produced 3c8c6610e, including the two Settings changes in the opposite order to the first trial. The Settings package and lock match in both.

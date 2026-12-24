@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:45Z
+updated: 2026-12-24T07:50Z
 blocked: Waiting for the next Kit group, verification on both Linux targets and landing. The real switch and physical sensor remain with T498.
 parent: T498
 ---
@@ -34,3 +34,4 @@ Use the public Kit hooks and generated input. Do not change this computer’s se
   - Replay and full patch are in build/t1319. Linux targets and main remain for coordinator verification. No window, hardware or live power service was used.
 - 2026-12-24T07:45Z Reviewed and signed 0042bafce. Confirmed the two dependency edits are identical to T1260. The controller uses the actual subscription as its only saved value. Strict types, controller structure and all 38 Settings tests passed again locally in 4.25 seconds with generated input.
 - 2026-12-24T07:45Z blocked: Waiting for the next Kit group, verification on both Linux targets and landing. The real switch and physical sensor remain with T498.
+- 2026-12-24T07:50Z Kit accepted the change as 3bfe25a2a. Compared both new files and both dependency files with the signed branch. All four match. Kit also reports the three focused tests passing in the combined tree.

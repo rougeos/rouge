@@ -22,6 +22,8 @@ T1204 reviews the existing screens and previews against Kit’s changes to displ
 
 T1269 checks how existing grids describe their cells to screen readers, which menu actions can discard work and which pane edges should follow the reading direction.
 
+T1323 reviews existing launches and confirmation handlers against the new Kit rules. Compare the desktop entries of the apps we ship with T1315, especially when a caller exits immediately.
+
 In T1272 check Files, Settings and the Store together against the same proposed service changes before the shared build. Include an incomplete system inventory and a loss of connection.
 
 T1314 checks Files and Store when both act on the same app. Follow each job separately and check the replacement installation after a lost answer.
