@@ -412,9 +412,16 @@ pub(crate) fn report(slot: Slot) -> serde_json::Value {
 pub(crate) struct Held<T>(RefCell<Option<T>>);
 
 #[cfg(target_os = "linux")]
+impl<T> Held<T> {
+    pub(crate) const fn new() -> Self {
+        Held(RefCell::new(None))
+    }
+}
+
+#[cfg(target_os = "linux")]
 impl<T> Default for Held<T> {
     fn default() -> Self {
-        Held(RefCell::new(None))
+        Self::new()
     }
 }
 

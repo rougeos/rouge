@@ -40,6 +40,19 @@ const note = (line: object) => {
 };
 
 //
+// Props.
+//
+
+interface ContentProps {
+  readonly id: string;
+}
+
+interface OneProps {
+  readonly id: string;
+  readonly onClose: () => void;
+}
+
+//
 // Style.
 //
 
@@ -64,10 +77,6 @@ const Line = tiwi.text`
 const fromSocket: { set: (ids: readonly string[]) => void; tick: Record<string, () => void>; title: Record<string, (to: string) => void> } = { set: () => {}, tick: {}, title: {} };
 let rendered: readonly string[] = [];
 
-interface ContentProps {
-  readonly id: string;
-}
-
 const Content: FC<ContentProps> = props => {
   const { id } = props;
   const [presses, setPresses] = useState(0);
@@ -89,11 +98,6 @@ const Content: FC<ContentProps> = props => {
     </Page>
   );
 };
-
-interface OneProps {
-  readonly id: string;
-  readonly onClose: () => void;
-}
 
 const One: FC<OneProps> = props => {
   const { id, onClose } = props;
