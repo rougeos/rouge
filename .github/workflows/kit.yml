@@ -40,6 +40,12 @@ on:
       - .github/workflows/kit-mac-module.yml
       # Our compositor's protocols, which the Linux backend is generated from (T258).
       - desktop/compositor/protocols/*.xml
+      # What our unit tests read of the base system: the services' interfaces and recorded answers, how
+      # its elements build the native module, and its check of an app's desktop entry (T1493).
+      - os/services/*/*.varlink
+      - os/tests/apps-service-answers/**
+      - os/elements/kit/node-host.bst
+      - os/tools/desktop-entries-check
   workflow_dispatch:
     inputs:
       fresh:
