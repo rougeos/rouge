@@ -600,17 +600,9 @@ impl Drop for Hold {
 /// for, or a shrink stopped or out of its time: R2), the take-back ran out of
 /// `ROOM_BUDGET` or of its passes while still giving (what it took stays taken); `Failed` on a storage error.
 /// Also Busy, never NoRoom, when a folder was on its way in or out (`Moving`).
-/// A shortage is remembered: an update waits for room (`room_is_wanted`).
+/// A shortage that was measured is remembered until a request is granted: an
+/// update waits for room (`room_is_wanted`).
 pub fn hold_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), serde_json::Value> {
-    let r = make_room(bytes, want);
-    let short = r.as_ref().err().map(|e| e["error"].as_str().is_some_and(|e| e.starts_with("NoRoom") || e.starts_with("Busy")));
-    if short != Some(false) {
-        *ROOM_WANTED.lock().unwrap_or_else(|e| e.into_inner()) = short.map(|_| Instant::now());
-    }
-    r
-}
-
-fn make_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), serde_json::Value> {
     use serde_json::json;
     let t0 = Instant::now();
     let end = t0 + HOLD_CEILING;
@@ -620,13 +612,17 @@ fn make_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), serde_j
     }
     let _g = lock_within(FOLDER_WAIT).ok_or_else(|| err("Busy", "the space of the partition is being rearranged; try again".into(), json!({})))?;
     let deadline = Instant::now() + ROOM_BUDGET;
-    let (psize, pfree) = partition().map_err(|e| err("Failed", format!("the partition cannot be read: {e}"), json!({})))?;
-    let head = headroom(psize);
-    // The list and the folders on their way, read at one moment.
+    // Under the space lock, so that two requests leave the later one's answer.
+    let waits = |short: bool| *ROOM_WANTED.lock().unwrap_or_else(|e| e.into_inner()) = short.then(Instant::now);
+    // The list and the folders on their way, read at one moment, and before
+    // the partition: a sign-out that ends in between is seen as one that was
+    // on its way.
     let (open, moving) = {
         let s = state();
         (s.open.iter().map(|(u, (id, _))| (u.clone(), *id)).collect::<Vec<_>>(), s.on_their_way())
     };
+    let (psize, pfree) = partition().map_err(|e| err("Failed", format!("the partition cannot be read: {e}"), json!({})))?;
+    let head = headroom(psize);
     let on_the_way = || moved_since(moving, state().on_their_way());
     let names: Vec<String> = open.iter().map(|(u, _)| u.clone()).collect();
     let numbers = |pfree: u64, have: &[Have], give: u64| {
@@ -648,6 +644,7 @@ fn make_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), serde_j
     }).collect();
     let (possible, give) = room_possible(bytes, pfree, &hv, head);
     if !possible {
+        waits(true);
         let (kind, why) = if busy0 || on_the_way() {
             ("Busy", "a folder is being resized, opened or closed; try again".to_string())
         } else {
@@ -674,11 +671,15 @@ fn make_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), serde_j
         "ok" => {
             let kept = now.min(want);
             hold.set(kept);
+            waits(false);
             eprintln!("space: {kept} bytes held free for an update ({bytes} needed, {want} wanted, {now} free; {:?})", p.taken);
             Ok((hold, json!({"held": kept, "needed": bytes, "wanted": want, "partition_free": now, "taken_back": p.taken, "headroom": head,
                              "seconds": t0.elapsed().as_secs_f64()})))
         }
         kind => {
+            if kind != "Failed" {
+                waits(true);
+            }
             // `hold` is dropped on return: nothing stays held. What the
             // folders can still give is measured now, a folder left out
             // (busy, failed, or that gave nothing) counting for nothing, so
@@ -923,13 +924,19 @@ fn fallocate(f: &File, at: u64, len: u64) -> std::io::Result<()> {
     if unsafe { libc::fallocate(f.as_raw_fd(), 0, at as libc::off_t, len as libc::off_t) } != 0 {
         return Err(std::io::Error::last_os_error());
     }
-    OURS.store(true, std::sync::atomic::Ordering::SeqCst);
+    CHANGES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     Ok(())
 }
 
-/// The service has allocated or punched since the partition was last
-/// committed: its free space does not show that yet (`partition_seen`).
-static OURS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// How many allocations and punches the service has made on the partition, and
+/// how many of them a commit has taken in. While the second is behind the
+/// first, the partition's free space does not show them all.
+static CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static COMMITTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn uncommitted() -> bool {
+    COMMITTED.load(std::sync::atomic::Ordering::SeqCst) < CHANGES.load(std::sync::atomic::Ordering::SeqCst)
+}
 
 /// Where the image is punched from, beyond a file system ending at image
 /// byte `end`: the next multiple of `STEP`, so that no extent is cut through
@@ -951,9 +958,17 @@ pub fn punch(f: &File, from: u64, to: u64) -> Res<()> {
     if r != 0 {
         return Err(format!("give back {} MiB of the image: {}", (to - from) >> 20, std::io::Error::last_os_error()));
     }
-    OURS.store(true, std::sync::atomic::Ordering::SeqCst);
+    CHANGES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(test)]
+    if SYNC_FAILS.lock().unwrap().as_mut().is_some_and(|f| f(from)) {
+        return Err("fsync the image: made by the test".into());
+    }
     f.sync_all().map_err(|e| format!("fsync the image: {e}"))
 }
+
+/// (whether the sync after a punch from here is to fail: a test's say)
+#[cfg(test)]
+static SYNC_FAILS: Mutex<Option<Box<dyn FnMut(u64) -> bool + Send>>> = Mutex::new(None);
 
 pub fn file_len(f: &File) -> Res<u64> {
     f.metadata().map(|m| m.len()).map_err(|e| format!("image size: {e}"))
@@ -1618,6 +1633,9 @@ static STATE: Mutex<State> =
 pub struct Moving(String, bool);
 
 impl State {
+    /// A folder in `rewatch` that can never be watched again counts for as long
+    /// as it is open: a real shortage then reads Busy too, and the update fails
+    /// as busy, not as one that needs room made.
     fn on_their_way(&self) -> (usize, u64) {
         (self.moving.0.len() + self.rewatch.len(), self.moving.1)
     }
@@ -1790,7 +1808,7 @@ pub fn partition() -> Res<(u64, u64)> {
 /// itself (every 30 s at most); before the pass acts on what it sees, it
 /// commits and looks again.
 pub fn partition_seen() -> Res<(u64, u64)> {
-    if OURS.load(std::sync::atomic::Ordering::SeqCst) {
+    if uncommitted() {
         commit_partition();
     }
     statfs_path(crate::folder::IMAGES)
@@ -1799,10 +1817,10 @@ pub fn partition_seen() -> Res<(u64, u64)> {
 /// Commit the partition's running transaction and wait for it
 /// (`commit`): metadata only, no data flushed.
 pub fn commit_partition() {
-    // Before the commit: a change made during it asks for another one.
-    let ours = OURS.swap(false, std::sync::atomic::Ordering::SeqCst);
-    if File::open(crate::folder::IMAGES).map_err(|e| e.to_string()).and_then(|d| commit(&d)).is_err() && ours {
-        OURS.store(true, std::sync::atomic::Ordering::SeqCst);
+    // Read before the commit: a change made during it asks for another one.
+    let made = CHANGES.load(std::sync::atomic::Ordering::SeqCst);
+    if File::open(crate::folder::IMAGES).map_err(|e| e.to_string()).and_then(|d| commit(&d)).is_ok() {
+        COMMITTED.fetch_max(made, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -2272,14 +2290,20 @@ fn rebalance_pass(need: u64) -> Vec<String> {
         let acts = d.iter().any(|d| *d < 0 || growth(*d, free, line) >= PIECE);
         Some((have, d, line, acts))
     };
-    // Committed at once where somebody waits for the room.
-    let Some(mut seen) = look(if need > 0 { partition() } else { partition_seen() }) else { return done };
-    if seen.3 && need == 0 {
+    // Committed at once where somebody waits for the room, or after changes of
+    // the service's own.
+    let fresh = need > 0 || uncommitted();
+    let Some(mut seen) = look(if fresh { partition() } else { partition_seen() }) else { return done };
+    if seen.3 && !fresh {
         // Something to do, on numbers up to 30 s old: read again, committed.
         let Some(now) = look(partition()) else { return done };
         seen = now;
     }
-    let (have, d, line, _) = seen;
+    let (have, d, line, acts) = seen;
+    if !acts {
+        levels();
+        return done;
+    }
     for (i, (u, id)) in open.iter().enumerate().filter(|(i, _)| d[*i] < 0) {
         let to = have[i].size.saturating_sub(d[i].unsigned_abs());
         match with_folder(u, *id, |o| shrink_watched(u, o, to, settings().min_free, settings().shrink_budget)) {
@@ -2584,10 +2608,12 @@ pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> R
         let o = o.expect("watched");
         let t1 = Instant::now();
         if let Err(e) = give_back(user, &o, left, &mut v) {
-            eprintln!("{user}: giving back at sign-out: {e}");
+            // A sync of the image that failed is its storage failing.
+            o.note(user, &e);
             v["error"] = e.into();
         }
         v["seconds"] = t1.elapsed().as_secs_f64().into();
+        eprintln!("{user:?}: given back at sign-out: {v}");
         // The service's descriptor on the mount, dropped before the unmount.
         drop(o);
         // A killed program of its own still on the mount: waited for up to
@@ -2608,15 +2634,38 @@ pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> R
 /// resize that moves nothing: always. Then, only where the room goes to
 /// someone (`room_is_wanted`), the shrink: the file system is brought to
 /// where its last chunk begins, and again, so that each resize moves one
-/// chunk and gives back at least what it writes. Each is given back before
-/// the next one: a refusal, the end of `budget` or a power cut costs the
-/// chunk being moved and no more. `v` gets what was done.
+/// chunk.
+///
+/// Each is given back before the next one, so what stops it takes nothing from
+/// those before; what was written for the chunk being moved is then for
+/// nothing. A chunk of data gives back its length for what it holds. One of
+/// metadata is kept twice, and written twice. One of less than `STEP` may give
+/// back nothing: the image is punched from the next multiple of that.
+///
+/// `v` gets what was done, and in `stopped` why it did not go on. An error: the
+/// file system could not be read, or a step after a resize that worked did not;
+/// then nothing more is asked.
 fn give_back(user: &str, o: &Open, budget: Duration, v: &mut serde_json::Value) -> Res<()> {
+    const OUT_OF_TIME: &str = "out of time";
     let t0 = Instant::now();
     let (dir, never) = (&o.dir, || false);
-    let shrink = |to: u64, keep: Duration| -> Res<u64> {
-        resize(user, dir, to, budget.saturating_sub(t0.elapsed() + keep), &never)?;
-        punch_beyond(o, to, &never)
+    // One cut to `to`, never a growth, if there is still `needs` for it with
+    // `keep` left over. None: made, and given back. Some: why it was not.
+    let cut = |to: u64, keep: Duration, needs: Duration| -> Res<Option<String>> {
+        let (size, _) = dev_info(dir)?;
+        if to > size {
+            return Err(format!("a cut to {} MiB of a file system of {} MiB: not made", to >> 20, size >> 20));
+        }
+        let left = budget.saturating_sub(t0.elapsed() + keep);
+        // A program started with less would be killed at once, and waited for
+        // (`kill_wait`).
+        if left < needs.max(Duration::from_millis(100)) {
+            return Ok(Some(OUT_OF_TIME.into()));
+        }
+        match resize(user, dir, to, left, &never) {
+            Ok(()) => punch_beyond(o, to, &never).map(|_| None),
+            Err(e) => Ok(Some(e)),
+        }
     };
     let used = || -> Res<u64> { Ok(dev_info(dir)?.0.saturating_sub(statfs(dir)?.1)) };
     // A commit first: what the flush's commit freed (a deleted file's
@@ -2631,41 +2680,43 @@ fn give_back(user: &str, o: &Open, budget: Duration, v: &mut serde_json::Value) 
         lay = layout(dir)?;
     }
     let (from, _) = dev_info(dir)?;
-    v["from"] = from.into();
+    (v["from"], v["to"]) = (from.into(), from.into());
     // Asked for even when it changes nothing: what a growth cut short left
     // set aside beyond the end is given back.
-    let mut size = shrink(cut_to(from, used()?, lay.top), Duration::ZERO)?;
+    let mut size = cut_to(from, used()?, lay.top);
+    if let Some(why) = cut(size, Duration::ZERO, Duration::ZERO)? {
+        v["stopped"] = why.into();
+        return Ok(());
+    }
     (v["cut"], v["to"]) = (size.into(), size.into());
     let (mut moved, mut longest, wanted) = (0, Duration::ZERO, room_is_wanted());
-    // A tenth of the time is kept for the last cut.
-    let keep = budget / 10;
     while let Some(to) = shrink_to(size, used()?, &lay).filter(|_| wanted) {
         let t = Instant::now();
-        // Not begun if it may not end in time: a chunk half moved gives
-        // nothing back.
-        if budget.saturating_sub(t0.elapsed() + keep) < longest.max(Duration::from_millis(100)) {
-            v["stopped"] = "out of time".into();
-            break;
-        }
-        match shrink(to, keep) {
-            Ok(n) => size = n,
-            Err(e) => {
-                v["stopped"] = e.into();
+        // A tenth of the time is kept for the last cut. Not begun if it may
+        // not end in time: a chunk half moved gives nothing back.
+        if let Some(why) = cut(to, budget / 10, longest)? {
+            // Not started, or refused for room: the file system is as it was.
+            // After anything else (a kill) its size is not known: no more.
+            let as_it_was = why == OUT_OF_TIME || why.contains("No space left on device");
+            v["stopped"] = why.into();
+            if as_it_was {
                 break;
             }
+            return Ok(());
         }
-        (moved, longest) = (moved + 1, longest.max(t.elapsed()));
+        (size, moved, longest) = (to, moved + 1, longest.max(t.elapsed()));
         (v["moved"], v["to"]) = (moved.into(), size.into());
         lay = layout(dir)?;
     }
-    // The chunk now last may end lower than where the one moved began.
+    // The chunk now last may end lower than where the one moved began. Only
+    // from the size it is known to have.
     let end = cut_to(size, used()?, lay.top);
-    if moved > 0 && end < size {
-        size = shrink(end, Duration::ZERO)?;
-        v["to"] = size.into();
+    if moved > 0 && end < size && dev_info(dir)?.0 == size {
+        match cut(end, Duration::ZERO, Duration::ZERO)? {
+            None => v["to"] = end.into(),
+            Some(why) => v["stopped"] = why.into(),
+        }
     }
-    eprintln!("{user:?}: at sign-out from {} to {} MiB in {:.2} s ({moved} chunks moved){}", from >> 20, size >> 20, t0.elapsed().as_secs_f64(),
-              v["stopped"].as_str().map(|e| format!("; stopped: {e}")).unwrap_or_default());
     Ok(())
 }
 
@@ -2679,7 +2730,7 @@ pub fn cut_to(size: u64, used: u64, top: u64) -> u64 {
 
 /// The size of the next shrink of a file system that uses `used`: where its
 /// last chunk begins. None when that is under 1.75 times what it uses, or
-/// when all of them together would give back less than `WORTH`.
+/// when the chunks end less than `WORTH` above that.
 ///
 /// Why 1.75: btrfs moves a chunk's contents into free room in the chunks
 /// below, and where they are full or in pieces it refuses, after having
@@ -2696,7 +2747,9 @@ pub fn shrink_to(size: u64, used: u64, lay: &Layout) -> Option<u64> {
     (to >= floor && to < size && lay.top.saturating_sub(floor) >= WORTH).then_some(to)
 }
 
-/// The least that is worth moving data for at a sign-out.
+/// The least that is worth moving data for at a sign-out: from where the chunks
+/// end down to the lowest size the shrinks may reach. That is the most that all
+/// of them together can give back, not what the next one does.
 const WORTH: u64 = 1 << 30;
 
 /// Whether what a folder gives back goes to anyone: another account has a
@@ -2708,7 +2761,7 @@ fn room_is_wanted() -> bool {
     update || homes() > 1
 }
 
-/// When an update's room request was last refused for room, and none was
+/// When an update's room request last found too little room, and none was
 /// granted since. In memory only.
 static ROOM_WANTED: Mutex<Option<Instant>> = Mutex::new(None);
 
@@ -2919,13 +2972,13 @@ pub fn report() -> serde_json::Value {
 /// the space manager under way does not leave the folder unreported.
 /// `only`: that folder's numbers alone (the partition's still computed).
 pub fn report_with(check: bool, only: Option<&str>) -> serde_json::Value {
-    report_on(partition(), check, only)
+    report_on(partition, check, only)
 }
 
-fn report_on(p: Res<(u64, u64)>, check: bool, only: Option<&str>) -> serde_json::Value {
+fn report_on(read: impl FnOnce() -> Res<(u64, u64)>, check: bool, only: Option<&str>) -> serde_json::Value {
     let until = Instant::now() + if check { FOLDER_WAIT } else { Duration::ZERO };
     use serde_json::json;
-    let (psize, pfree) = p.unwrap_or((0, 0));
+    let (psize, pfree) = read().unwrap_or((0, 0));
     // Read once (F4).
     let fl = Floor::now(psize);
     let r = fl.reserve;
@@ -2988,7 +3041,7 @@ fn report_on(p: Res<(u64, u64)>, check: bool, only: Option<&str>) -> serde_json:
 /// Logs (service log and operations log) every change of level since the
 /// last call.
 fn levels() {
-    let rep = report_on(partition_seen(), false, None);
+    let rep = report_on(partition_seen, false, None);
     let mut s = state();
     let mut changes = Vec::new();
     if let Some(open) = rep["open"].as_object() {
@@ -5679,6 +5732,60 @@ mod root {
             assert_eq!(kernel_errors(), errors);
         }
         sign_out("sa");
+    }
+
+    /// After a resize that worked and a step after it that did not, the size the
+    /// sign-out knew is not the file system's any more: a last cut to it would
+    /// grow the file system into what was just given back. So for a sync of the
+    /// image that fails, and for a program killed when the kernel was done.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_sign_out_asks_for_no_size_it_no_longer_knows() {
+        let base = setup("t617-stale", "8G");
+        let _torn = Torn(base.clone());
+        let (runs, late) = (base.join("runs"), base.join("late"));
+        // A chunk is under 600 MiB on this partition: a resize that lowers the
+        // end by more than this has also crossed a gap.
+        const FAR: u64 = 800 << 20;
+        btrfs_resize_does(&base, &format!(
+            "to=${{3#1:}}; echo $to >> {r}; if [ -e {l} ] && [ $(($(tail -n 2 {r} | head -n 1) - to)) -gt {FAR} ]; then {real} \"$@\"; exec sleep 20; fi",
+            r = runs.display(), l = late.display(), real = base.join("btrfs.real.always").display()));
+        create("other", 1 << 30);
+        let vk = create("sb", 8 << 30);
+        for killed in [false, true] {
+            sign_in("sb", &vk).unwrap();
+            // Files left at the end and in the middle, a gap between them:
+            // once the last chunk is moved, the chunks end well below the
+            // file system's end.
+            let sums0 = fill_and_empty("sb", 60, |i| i >= 57 || (26..30).contains(&i));
+            let _ = std::fs::remove_file(&runs);
+            if killed {
+                std::fs::write(&late, b"").unwrap();
+            } else {
+                let mut last = 0;
+                *SYNC_FAILS.lock().unwrap() = Some(Box::new(move |from| std::mem::replace(&mut last, from) > from + FAR));
+            }
+            let image = disk().image("sb").unwrap();
+            let (mut size, mut holes) = (0, u64::MAX);
+            let (v, c) = super::sign_out("sb", Duration::from_secs(if killed { 5 } else { 60 }), || {
+                size = dev_info(&File::open(format!("{}/user", folder::home_of("sb"))).unwrap()).unwrap().0;
+                holes = decided_gap(&image, DATA_OFFSET, DATA_OFFSET + size).unwrap().bytes();
+                Ok(())
+            });
+            let _ = std::fs::remove_file(&late);
+            *SYNC_FAILS.lock().unwrap() = None;
+            let asked: Vec<u64> = std::fs::read_to_string(&runs).unwrap().lines().map(|l| l.parse().unwrap()).collect();
+            eprintln!("MEASURE killed {killed}: {v}; asked for {:?} MiB, ends at {} MiB, {} MiB not set aside",
+                      asked.iter().map(|a| a >> 20).collect::<Vec<_>>(), size >> 20, holes >> 20);
+            plain(&c.unwrap());
+            let crossed = asked.windows(2).position(|w| w[0] > w[1] + FAR).expect("no resize crossed a gap") + 1;
+            assert_eq!(holes, 0, "{} MiB of the file system are not set aside", holes >> 20);
+            assert!(asked.len() == crossed + 1 && size == asked[crossed], "asked for {asked:?} after a step that failed, and it is at {size}");
+            sign_in("sb", &vk).unwrap();
+            rule_holds("sb");
+            assert_eq!(sums("sb"), sums0);
+            sign_out("sb");
+        }
     }
 
     /// The partition's commits so far.
