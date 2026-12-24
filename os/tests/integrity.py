@@ -2217,6 +2217,17 @@ def t_memory():
            "\n".join(ev))
 
 
+def comp_show(mgr, user, args):
+    """systemctl show of the unit that runs the compositor in USER's session,
+    with ARGS; `mgr` runs a command as that user."""
+    return f"{mgr} systemctl --user show {args} rouge-compositor.service"
+
+
+def comp_log(uid):
+    """The command that reads the compositor's journal lines, this boot."""
+    return f"journalctl -b _UID={uid} _SYSTEMD_USER_UNIT=rouge-compositor.service"
+
+
 def t_session():
     """G3 and G4 (task T208; spec 34): a signed-in user's graphical session in
     the TEST image, in a VM with a virtio display (software rendering). A
@@ -2330,8 +2341,8 @@ def t_session():
             f"echo comp_drm=$([ -n \"$pid\" ] && ls -l /proc/$pid/fd | grep -c ' /dev/dri/card'); "
             f"echo comp_input=$([ -n \"$pid\" ] && ls -l /proc/$pid/fd | grep -c ' /dev/input/event'); "
             f"echo clients=$(pgrep -u {uid} -f '^/usr/libexec/rouge-test/graphics/rouge-gfx-client shm' | wc -l); "
-            f"echo compositor=$({mgr} systemctl --user show -P ActiveState -P SubState rouge-compositor.service 2>/dev/null | tr '\\n' ' ' | sed 's/ $//'); "
-            f"echo restarts=$({mgr} systemctl --user show -P NRestarts rouge-compositor.service 2>/dev/null); "
+            f"echo compositor=$({comp_show(mgr, user, '-P ActiveState -P SubState')} 2>/dev/null | tr '\\n' ' ' | sed 's/ $//'); "
+            f"echo restarts=$({comp_show(mgr, user, '-P NRestarts')} 2>/dev/null); "
             f"echo target=$({mgr} systemctl --user is-active graphical-session.target 2>/dev/null); "
             f"echo helper=$({mgr} systemctl --user is-active g3-helper.service 2>/dev/null); "
             f"echo helper_pid=$({mgr} systemctl --user show -P MainPID g3-helper.service 2>/dev/null); "
@@ -2416,11 +2427,11 @@ def t_session():
         checks["session starts"] = rc == 0
         ev.append(f"--- rouge-session start (rc {rc})\n{out}")
         _, _, o = facts(
-            f"echo program=$({mgr} systemctl --user show -P ExecStart rouge-compositor.service 2>/dev/null | sed -n 's/.*path=\\([^ ;]*\\).*/\\1/p' | head -1); "
-            f"echo notify=$({mgr} systemctl --user show -P NotifyAccess rouge-compositor.service 2>/dev/null); "
-            f"echo envfiles=$({mgr} systemctl --user show -P EnvironmentFiles rouge-compositor.service 2>/dev/null | wc -w); "
-            f"echo dropins=$({mgr} systemctl --user show -P DropInPaths rouge-compositor.service 2>/dev/null); "
-            f"echo oom=$({mgr} systemctl --user show -P OOMPolicy rouge-compositor.service 2>/dev/null); "
+            f"echo program=$({comp_show(mgr, user, '-P ExecStart')} 2>/dev/null | sed -n 's/.*path=\\([^ ;]*\\).*/\\1/p' | head -1); "
+            f"echo notify=$({comp_show(mgr, user, '-P NotifyAccess')} 2>/dev/null); "
+            f"echo envfiles=$({comp_show(mgr, user, '-P EnvironmentFiles')} 2>/dev/null | wc -w); "
+            f"echo dropins=$({comp_show(mgr, user, '-P DropInPaths')} 2>/dev/null); "
+            f"echo oom=$({comp_show(mgr, user, '-P OOMPolicy')} 2>/dev/null); "
             f"echo system_user_units=$(ls -A /run/systemd/user 2>/dev/null | tr '\\n' ' '); "
             f"echo pixman=$(journalctl -b _UID={uid} -o cat --no-pager | grep -c 'EGL device is a software one: drawing with pixman')")
         checks["ours by default, through the leader's drop-in"] = (
@@ -2446,7 +2457,7 @@ def t_session():
             f"echo anvil=$(pgrep -x anvil | wc -l); "
             f"echo vt=$(cat /sys/class/tty/tty0/active); echo seatd=$(systemctl is-active seatd.service); "
             f"echo target=$({mgr} systemctl --user is-active graphical-session.target); "
-            f"echo compositor=$({mgr} systemctl --user is-active rouge-compositor.service); "
+            f"echo compositor=$({comp_show(mgr, user, '-P ActiveState')}); "
             f"echo manager_wayland=$({mgr} systemctl --user show-environment | sed -n 's/^WAYLAND_DISPLAY=//p'); "
             f"echo sockets=$(ls /run/user/{uid} | grep '^wayland-' | tr '\\n' ' ')",
             # These need a session to show, or a compositor that runs.
@@ -2468,7 +2479,7 @@ def t_session():
                                                 and bool(f.get("manager_wayland"))
                                                 and f.get("manager_wayland", "-") in f.get("sockets", ""))
         ev.append(f"--- the session (rc {rc})\n{out}")
-        _, alog = v.run(f"journalctl -b _SYSTEMD_USER_UNIT=rouge-compositor.service --no-pager -o cat | "
+        _, alog = v.run(f"{comp_log(uid)} --no-pager -o cat | "
                         f"grep -aiE 'seat|logind|session|primary gpu|GL Renderer|pixman|EGL|renderer|listening|ERROR|panicked' | "
                         f"cut -c1-240 | head -25", timeout=60)
         ev.append(f"--- the compositor's journal (seat, renderer, errors)\n{alog}")
@@ -2588,7 +2599,7 @@ def t_session():
         # within a few ms of each other at both ends, between two reads.
         v.run(f"( end=$((SECONDS+8)); while [ $SECONDS -lt $end ]; do "
               f"t1=$({mgr} systemctl --user show -P ActiveState graphical-session.target); "
-              f"c=$({mgr} systemctl --user show -P ActiveState -P SubState rouge-compositor.service | tr '\\n' ' '); "
+              f"c=$({comp_show(mgr, user, '-P ActiveState -P SubState')} | tr '\\n' ' '); "
               f"t2=$({mgr} systemctl --user show -P ActiveState graphical-session.target); "
               f"[ $t1 = active ] && [ $t2 = active ] && t=active || t=$t1/$t2; "
               f"echo \"$(date +%T.%3N) comp=[$c] target=$t\"; done > /run/g3/samples 2>&1 & ) ; sleep 0.5")
@@ -2682,7 +2693,7 @@ def t_session():
             f"echo unit=$(systemctl is-active rouge-session@{user}.service); echo comp=$(pgrep -f '^{ours}' | wc -l); "
             f"echo vt=$(cat /sys/class/tty/tty0/active); "
             f"echo manager_wayland=$({mgr} systemctl --user show-environment 2>/dev/null | grep -c WAYLAND_DISPLAY); "
-            f"echo compositor=$({mgr} systemctl --user show -P ActiveState -P Result rouge-compositor.service 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
+            f"echo compositor=$({comp_show(mgr, user, '-P ActiveState -P Result')} 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
             f"echo runtime=$([ -d /run/user/{uid} ] && echo yes); "
             f"echo sockets=$(ls /run/user/{uid} 2>/dev/null | grep -c '^wayland-'); "
             f"echo bar=$(pgrep -u {uid} -f '{bar_cmd}' | wc -l); "
@@ -2748,7 +2759,7 @@ def t_session():
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=6)
         time.sleep(5)  # RestartSec=1: a restart in a dead session would have run by now
         _, out2, a = facts(
-            f"echo compositor=$({mgr} systemctl --user show -P ActiveState -P SubState -P NRestarts rouge-compositor.service 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
+            f"echo compositor=$({comp_show(mgr, user, '-P ActiveState -P SubState -P NRestarts')} 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
             f"echo runs=$(journalctl -b _UID={uid} -o cat --no-pager | grep -c 'g3: ours with a DRM device'); "
             f"echo leader_status=$(systemctl show -P ExecMainStatus rouge-session@{user}.service); "
             f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
@@ -2847,13 +2858,13 @@ def t_session_anvil():
         _, out = v.run(
             f"echo sid=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
             f"echo unit=$(systemctl is-active rouge-session@{u}.service); "
-            f"echo compositor=$({mgr} systemctl --user show -P ActiveState -P Result rouge-compositor.service 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
-            f"echo restarts=$({mgr} systemctl --user show -P NRestarts rouge-compositor.service 2>/dev/null); "
-            f"echo program=$({mgr} systemctl --user show -P ExecStart rouge-compositor.service 2>/dev/null | sed -n 's/.*path=\\([^ ;]*\\).*/\\1/p' | head -1); "
-            f"echo notify=$({mgr} systemctl --user show -P NotifyAccess rouge-compositor.service 2>/dev/null); "
-            f"echo upholds=$({mgr} systemctl --user show -P Upholds rouge-compositor.service 2>/dev/null); "
-            f"echo stoppost=$({mgr} systemctl --user show -P ExecStopPost rouge-compositor.service 2>/dev/null | grep -c -e compositor-stopped -e 'stop graphical-session.target'); "
-            f"echo dropins=$({mgr} systemctl --user show -P DropInPaths rouge-compositor.service 2>/dev/null); "
+            f"echo compositor=$({comp_show(mgr, u, '-P ActiveState -P Result')} 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
+            f"echo restarts=$({comp_show(mgr, u, '-P NRestarts')} 2>/dev/null); "
+            f"echo program=$({comp_show(mgr, u, '-P ExecStart')} 2>/dev/null | sed -n 's/.*path=\\([^ ;]*\\).*/\\1/p' | head -1); "
+            f"echo notify=$({comp_show(mgr, u, '-P NotifyAccess')} 2>/dev/null); "
+            f"echo upholds=$({comp_show(mgr, u, '-P Upholds')} 2>/dev/null); "
+            f"echo stoppost=$({comp_show(mgr, u, '-P ExecStopPost')} 2>/dev/null | grep -c -e compositor-stopped -e 'stop graphical-session.target'); "
+            f"echo dropins=$({comp_show(mgr, u, '-P DropInPaths')} 2>/dev/null); "
             f"echo dropin=$([ -e {dropin} ] && echo yes || echo no); "
             f"echo choice=$(stat -c %U:%a /run/rouge-session/{u} 2>/dev/null || echo none); "
             f"echo choice_comp=$(sed -n 's/^compositor=//p' /run/rouge-session/{u} 2>/dev/null); "
@@ -2948,7 +2959,7 @@ def t_session_anvil():
             # client's colour on the screen, where a start that works gives
             # about 600 frames. anvil's own messages say whether it had the
             # screen; they are recorded when the check fails.
-            _, aj = v.run(f"{mgr} journalctl --user -b --no-pager -o short-monotonic -u rouge-compositor.service "
+            _, aj = v.run(f"{comp_log(uid)} --no-pager -o short-monotonic "
                           "2>&1 | cut -c1-240 | tail -40; loginctl list-sessions --no-legend; "
                           "cat /sys/class/tty/tty0/active", timeout=60)
             ev.append(f"--- anvil's own journal, the sessions and the active terminal (the client's check failed)\n{aj}")
@@ -4354,7 +4365,7 @@ def t_play():
             time.sleep(0.5)
         # How long after ours started the strip's zone came (T351: READY waits
         # for it up to 2 s), from the journal's monotonic clock.
-        _, zt = v.run(f"echo start=$({mgr} systemctl --user show -P ExecMainStartTimestampMonotonic rouge-compositor.service); "
+        _, zt = v.run(f"echo start=$({comp_show(mgr, u, '-P ExecMainStartTimestampMonotonic')}); "
                       f"journalctl -b _UID={uid} --no-pager -o short-monotonic | grep -a 'the usable area is now' "
                       "| grep -a -v 'is now 0,0 1280x800 ' | head -1 | cut -c1-40", timeout=30)
         zm = re.search(r"start=(\d+)", zt)
@@ -4438,8 +4449,7 @@ def t_play():
         # The strip's start, in the journal's monotonic seconds beside ours'
         # start: ours' lines on the strip, the strip's surface traced
         # (KIT_SHELL_TRACE, wall clock ms), its first frame (T351, T390).
-        _, strip_lines = v.run(f"echo ours started at $({mgr} systemctl --user show -P ExecMainStartTimestampMonotonic "
-                               f"rouge-compositor.service) us; journalctl -b _UID={uid} --no-pager -o short-monotonic | "
+        _, strip_lines = v.run(f"echo ours started at $({comp_show(mgr, u, '-P ExecMainStartTimestampMonotonic')}) us; journalctl -b _UID={uid} --no-pager -o short-monotonic | "
                                "grep -a -E 'dev-strip|kit: shell trace|\"event\":\"first-frame\"|usable area|READY=1' "
                                "| cut -c1-260 | head -40", timeout=60)
         ev.append(f"--- the first windows' bottoms {bottoms}; the strip's top line {strip_top} of {ph}; "
@@ -5102,7 +5112,7 @@ def t_play():
         end = time.time() + 30
         while time.time() < end:
             _, st = v.run(f"echo dev=$({mgr} systemctl --user show -P ActiveState rouge-dev-apps.service); "
-                          f"echo comp=$({mgr} systemctl --user is-active rouge-compositor.service); "
+                          f"echo comp=$({comp_show(mgr, u, '-P ActiveState')}); "
                           f"echo target=$({mgr} systemctl --user is-active graphical-session.target)")
             f = dict(re.findall(r"^(\w+)=(.*)$", st, re.M))
             if f.get("dev") == "failed":
