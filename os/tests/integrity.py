@@ -5834,8 +5834,10 @@ def t_ending():
             good = gap is not None and r.get("by") == r.get("uid") and 0 <= gap <= 1800
             if how == "silent":
                 good = good and gap >= 800
+            # The whole sign-out of an answered case is under a second, so
+            # that a unit that has become slow to start is seen.
             if how == "answer":
-                good = good and gap <= 800
+                good = good and gap <= 800 and took < 1000
         checks[how] = ran and good
         times.append(f"{how}: sign-out {took} ms, told {gap} ms after the call")
     end = seen.get("end", {})
@@ -5848,8 +5850,8 @@ def t_ending():
     times.append(f"restart: told {told - word if word and told else None} ms after the login service's word")
     record("LV3", "A person's compositor is told before their first program is ended at a sign-out",
            "A stand-in listens on the compositor's socket (XDG_RUNTIME_DIR/rouge-compositor/session) of a signed-in "
-           "person. At a sign-out it is called, by that person's user ID, before a program of theirs gets SIGTERM; one "
-           "that never answers costs about a second; one that answers no Varlink, sends bytes without end or closes at "
+           "person. At a sign-out it is called, by that person's user ID, before a program of theirs gets SIGTERM, and when "
+           "it answers the sign-out takes under 1 s; one that never answers costs about a second; one that answers no Varlink, sends bytes without end or closes at "
            "once costs no more; each sign-out succeeds within its limit of 5 s and leaves nothing of the person's and "
            "no failed unit. With no socket, a plain file or a link there, nothing is called. The end of the session "
            "alone calls nothing. At systemctl reboot a program of the person's service manager that holds a delay line "
