@@ -314,6 +314,8 @@ question 5.
   from nobody but the leader of a login session that our own sign-in opened, and for that session's account. So no other
   program can guess, or use up the person's tries. A sign-in has the same rule through the helper: the two screens are
   the only places that can count a wrong one.
+- **The connection is made on the compositor's connection thread,** with a connect that waits: one that does not is
+  refused while the service's queue is full (M, T1305). So the desktop never waits for it.
 - **One request, with the password and nothing else.** Nobody can ask about somebody else.
 - **It opens, mounts and repairs nothing,** and writes only its count of wrong ones.
 - **Turns are fair:** at most one check of an account waits, and they are taken in the order they came. Another account
