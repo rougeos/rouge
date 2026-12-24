@@ -15,11 +15,13 @@ use smithay::{
             pixman::PixmanRenderer,
         },
     },
+    desktop::utils::OutputPresentationFeedback,
     reexports::{
+        calloop::timer::{TimeoutAction, Timer},
         pixman,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     },
-    utils::{Physical, Size},
+    utils::{Monotonic, Physical, Size, Time},
     wayland::presentation::Refresh,
 };
 
@@ -178,6 +180,13 @@ impl Backend {
         shrink.blur_pixman.freeze = freeze;
     }
 
+    /// The check's (headless): each pass takes `ms` longer from now on, or, `once`, the next alone.
+    pub fn set_draw_time(&mut self, ms: u64, once: bool) {
+        if let Backend::Headless(h) = self {
+            *(if once { &mut h.draw_once } else { &mut h.draw_time }) = Duration::from_millis(ms);
+        }
+    }
+
     /// The check's: every blur fails (blur.rs, `Cache::fail`).
     pub fn set_material_fail(&mut self, fail: bool) {
         let shrink = match self {
@@ -321,6 +330,9 @@ pub struct Headless {
     age: usize,
     /// The refresh that shows the last frame: the next pass is not before it.
     next_refresh: Option<Instant>,
+    /// Test only (ROUGE_COMPOSITOR_TEST_FLIPS=1, headless only): a frame is on the screen at the
+    /// next refresh and said to be shown then, as a screen with a clock of its own does it (T1390).
+    flips: Option<Flips>,
     seq: u64,
     /// The shrink way's picture (render.rs).
     shrink: ShrinkCache,
@@ -330,6 +342,8 @@ pub struct Headless {
     /// Test only (ROUGE_COMPOSITOR_TEST_DRAW_MS=N, headless only): each pass
     /// takes this much longer, as one with a slow blur would.
     draw_time: Duration,
+    /// The check's: the next pass alone takes this much longer, as when a window opens.
+    draw_once: Duration,
 }
 
 impl Headless {
@@ -355,12 +369,21 @@ impl Headless {
             damage: OutputDamageTracker::from_output(output),
             age: 0,
             next_refresh: None,
+            flips: (std::env::var("ROUGE_COMPOSITOR_TEST_FLIPS").as_deref() == Ok("1")).then(|| Flips { epoch: Instant::now(), pending: false }),
             seq: 0,
             shrink: ShrinkCache::default(),
             fail_renders: std::env::var("ROUGE_COMPOSITOR_TEST_FAIL_RENDERS").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
+            draw_once: Duration::ZERO,
             draw_time: Duration::from_millis(std::env::var("ROUGE_COMPOSITOR_TEST_DRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
         })
     }
+}
+
+/// The refreshes of a headless screen that has flips: one a frame from `epoch`.
+struct Flips {
+    epoch: Instant,
+    /// A frame waits for its refresh: no pass before it.
+    pending: bool,
 }
 
 fn gles_gfx(size: Size<i32, Physical>) -> Result<HeadlessGfx, String> {
@@ -401,15 +424,19 @@ impl Comp {
         let Backend::Headless(h) = &mut self.backend else { return };
         // Paced at the output's refresh, as a screen would be: a pass begins
         // when the last frame is shown.
+        if h.flips.as_ref().is_some_and(|f| f.pending) {
+            return; // Its flip draws it.
+        }
         if let Some(wait) = h.next_refresh.map(|at| at.saturating_duration_since(Instant::now())).filter(|w| !w.is_zero()) {
             if !self.render_after(wait) {
                 tracing::error!("cannot pace the next frame");
             }
             return;
         }
-        self.dirty = false;
+        if !self.pass_draws() {
+            return;
+        }
         let t = Instant::now();
-        self.before_frame();
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
         let Backend::Headless(h) = &mut self.backend else { return };
@@ -450,16 +477,22 @@ impl Comp {
         // A failed pass leaves the buffer as it was: the next is drawn whole.
         h.age = if result.is_ok() { 1 } else { 0 };
         self.frames.sharp = h.shrink.sharp_seen();
-        std::thread::sleep(h.draw_time);
+        std::thread::sleep(h.draw_time + std::mem::take(&mut h.draw_once));
         // Shown at the first refresh after it is done, counted from the pass's start.
         let refreshes = (t.elapsed().as_secs_f64() / frame.as_secs_f64()).ceil().max(1.0);
-        h.next_refresh = Some(t + frame.mul_f64(refreshes));
+        h.next_refresh = h.flips.is_none().then(|| t + frame.mul_f64(refreshes));
+        // With flips, the first refresh of the screen's own after it is done.
+        let flip = h.flips.as_ref().map(|f| f.epoch + frame.mul_f64((f.epoch.elapsed().as_secs_f64() / frame.as_secs_f64()).floor() + 1.0));
         if let Ok((Some(px), _)) = &result {
             h.seq += 1;
             self.frames.damaged_px += *px;
         }
         let result = result.map(|(d, st)| (d.is_some(), st));
         let seq = h.seq;
+        // What a pass costs, where it has a refresh to make (pace.rs).
+        if flip.is_some() && matches!(result, Ok((true, _))) {
+            self.pass_took(t, None);
+        }
         if let Some(why) = spared {
             self.frame_spared(&why);
         }
@@ -476,13 +509,18 @@ impl Comp {
                 self.update_primary_outputs(&states);
                 if drawn {
                     let mut fb = self.take_feedback(&states);
-                    fb.presented(self.pass_began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
                     let (ms, hw) = (self.ms_since_start(), self.has_window());
                     self.frames.drawn(ms, t.elapsed(), hw);
                     self.launcher.queued(&states);
-                    self.launcher.on_screen(std::time::Duration::from(self.pass_began) + frame.mul_f64(refreshes));
                     self.lock.queued();
-                    self.lock.on_screen();
+                    match flip {
+                        Some(at) => self.headless_queue(at, fb, seq),
+                        None => {
+                            fb.presented(self.pass_began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
+                            self.launcher.on_screen(std::time::Duration::from(self.pass_began) + frame.mul_f64(refreshes));
+                            self.lock.on_screen();
+                        }
+                    }
                 } else {
                     self.frames.empty += 1;
                 }
@@ -490,6 +528,33 @@ impl Comp {
             }
             Err(e) => self.frame_failed(&format!("headless frame: {e}")),
         }
+    }
+
+    /// The frame drawn is on the screen at `at`, a refresh of a headless screen with flips.
+    fn headless_queue(&mut self, at: Instant, fb: OutputPresentationFeedback, seq: u64) {
+        let mut fb = Some(fb);
+        let flip = self.handle.insert_source(Timer::from_deadline(at), move |_, _, state| {
+            if let Some(fb) = fb.take() {
+                state.headless_flip(at, fb, seq);
+            }
+            TimeoutAction::Drop
+        });
+        match (flip, &mut self.backend) {
+            (Ok(_), Backend::Headless(Headless { flips: Some(f), .. })) => f.pending = true,
+            _ => tracing::error!("cannot wait for the refresh"),
+        }
+    }
+
+    fn headless_flip(&mut self, at: Instant, mut fb: OutputPresentationFeedback, seq: u64) {
+        if let Backend::Headless(Headless { flips: Some(f), .. }) = &mut self.backend {
+            f.pending = false;
+        }
+        let time: Time<Monotonic> = Duration::from(self.clock.now()).saturating_sub(at.elapsed()).into();
+        let flags = wp_presentation_feedback::Kind::Vsync | wp_presentation_feedback::Kind::HwClock;
+        fb.presented(time, Refresh::fixed(self.frame_duration()), seq, flags);
+        self.launcher.on_screen(time.into());
+        self.lock.on_screen();
+        self.refreshed(at, true);
     }
 
     /// The check's timing (test input only, headless): `n` frames of the

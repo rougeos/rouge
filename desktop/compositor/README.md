@@ -523,7 +523,7 @@ shares no build with the renderer.
     stays. A file of comments only is bad ("no `command`"): it does not remove.
   - The format: one `key = value` a line; blank lines and lines starting with `#` are ignored;
     UTF-8, at most 4 KiB. Blanks are spaces and tabs only, in splitting and trimming (no other
-    Unicode space). Three keys:
+    Unicode space). The keys:
 
     ```
     # /usr/share/rouge/shell.d/panel.shell
@@ -545,6 +545,10 @@ shares no build with the renderer.
       exclusive zone: a menu bar, a dock, the development strip). The session's start waits for
       that space to count (below, "The session's side"). kit writes it with `kit-react
       shell-piece --reserves`; `--shell-reserving CMD` is the same for a command line.
+    - `shows` (optional, `yes` or `no`, default `yes`): `no` says the piece makes no surface (a
+      service that only listens), so the session's start does not wait for it; it is started and
+      started again as any other. Not with `reserves = yes` or a `launcher`, which are surfaces
+      (T1505). A piece that says `no` and shows a surface all the same is served as any other.
     - `feed` (optional, `yes` or `no`, default `no`): the piece is handed the focused window's
       feed (below, "Security notes"). Only a piece that shows the app in front asks (the menu
       bar); kit writes it from the app's declaration (`readsShellFeed`). A `--shell` command never
@@ -833,7 +837,9 @@ shares no build with the renderer.
     frames only each admitted material's picture, with what it was made from, and the blur's
     health are kept. Nothing is put off to a later frame.
   - OpenGL ES: a dual filter (down then up by halves, as many levels as the deviation needs),
-    then the saturation, drawn live, also while a window moves.
+    then the saturation, drawn live, also while a window moves. One blur is one piece of work for
+    the graphics card (the material's stats, `pieces`): what is behind is drawn as a frame of the
+    library's, and the filter's steps are GL calls of our own that go with the next one (T1507).
   - pixman: the same blur on the CPU. While the compositor's grab moves a window whose picture
     only moved (same size and mask) and whose last blurs took more than a quarter of a frame
     (`FREEZE_OVER_MS`, 4 ms, their median), the picture is kept frozen, moved with the window;
@@ -1030,7 +1036,7 @@ shares no build with the renderer.
   later commit replaces it first or a flip is lost; a commit without damage, or one under other
   windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.
 - **When a client may draw again** (T609). Frame callbacks go out when a frame's pass begins, before
-  anything of it is composed, so a client draws its next frame while the compositor draws this one,
+  anything of it is composed (where the pass waits, below, at the refresh), so a client draws its next frame while the compositor draws this one,
   and its callback does not tell how long that takes (a blur behind another's window). A surface that
   a frame uncovers gets its callback one refresh after that frame's pass began. The presentation time
   is the hardware's; where there is none (a virtual screen, the headless one) it is when the pass
@@ -1055,6 +1061,46 @@ shares no build with the renderer.
   that much earlier; one that needs more than what is left of the refresh misses far fewer. Only a
   window that is drawing all the time waits for callbacks: one at rest draws at once on a press,
   before and after alike.
+- **A pass draws as late as its own work allows** (T1390, `src/pace.rs`). A pass that drew at the
+  refresh had nothing of what a client draws in answer to it, and that came to the screen a whole
+  refresh later than it could. So the refresh and the pass come apart. At the refresh the clients are
+  told that they may draw. The pass draws later: before the next refresh by what a pass may take,
+  with 2 ms to spare, in eighths of a refresh.
+  - What a pass may take is the longest of the last 120 that drew, the card's work included, but for
+    the single longest: a window that opens costs one long pass, and counted it would take the wait
+    away for two seconds.
+  - At once, as before: at rest, with no time of the screen's own, before 8 passes are measured, and
+    where passes are so long that nothing could be left to wait for. What is asked for after the
+    planned instant is drawn at once too.
+  - A picture that came a refresh late for having waited makes every pass draw at once for 1 s. Where
+    that happens again soon after, for twice as long each time, up to 60 s, with 1 ms more to spare.
+  - What the wait tells a client (the point of T609): by trying when a commit still makes a refresh
+    it can find the instant, and so what a pass may take, to within an eighth of a refresh (2.1 ms at
+    60 Hz). Without the rounding it could find it as finely as it can time its own commits. It is the
+    longest pass but one, of others' windows too.
+  - The control socket's frame log says `waited`, `late`, `pace_wakes`, `worst_us`, `wait_us` and
+    `whole` (the last passes' time, the card's work included).
+  - Measured on the headless screen with refreshes of its own (`ROUGE_COMPOSITOR_TEST_FLIPS`, the
+    check `late_pass`), pixman on a hosted arm64 runner, 60 Hz, 10 s a row, one run, one window that
+    changes at each refresh, `ROUGE_COMPOSITOR_TEST_DRAW_MS`; press to screen is 100 presses at
+    times of no rule (a fixed interval falls into step with the passes and measures that):
+
+  | The compositor draws for | The client draws for | Refreshes missed of 600, before / with | Press to screen, mean ms, before / with |
+  | --- | --- | --- | --- |
+  | nothing | 4 ms | none / none | 42 / 25 |
+  | nothing | 10 ms | none / none | 42 / 25 |
+  | nothing | 14 ms | none / 1 | 41 / 26 |
+  | 3 ms | 4 ms | none / 1 | 42 / 28 |
+  | 3 ms | 10 ms | none / 3 | 42 / 24 |
+  | 3 ms | 14 ms | none / none | 42 / 41 |
+  | 8 ms | 4 ms | none / none | 43 / 25 |
+  | 8 ms | 10 ms | none / none | 42 / 41 |
+  | 8 ms | 14 ms | none / none | 41 / 41 |
+  | 14 ms | any | none / none | 40 to 42 / 41 |
+
+    A client that needs more than what is left after the wait is told late in some refreshes and not
+    in others, and can lose a few. The real machines have not been measured, and the 2 ms are a guess
+    until they have.
 - **The pointer.** Our vector set when there is a painter (above, and
   [docs/cursors.md](docs/cursors.md)); without one, a plain built-in arrow (`src/cursor.rs`) for
   every shape a client names. A client's own cursor surface is drawn instead when it sets one, if
@@ -1078,7 +1124,8 @@ shares no build with the renderer.
     WAYLAND_DISPLAY=wayland-N`, which has 5 s to answer, and starts the shell's processes (the
     pieces from folders and `--shell`). On a screen `XDG_SESSION_ID` goes with it: the person's
     manager outlives a session, and the next one has another id (T1324).
-  - It sends `READY=1` once every shell process is in, or 2 s after its start (`READY_BOUND` in
+  - It sends `READY=1` once every shell process it waits for (all but a piece with `shows = no`)
+    is in, or 2 s after its start (`READY_BOUND` in
     `src/shell.rs`), whichever comes first (task T351). Why: `READY=1` is what lets
     `graphical-session.target` start, and with it the units that open the session's first
     windows. A window is placed against the layer surfaces' exclusive zones as they are when it
@@ -1103,9 +1150,9 @@ shares no build with the renderer.
     keeps ending is waited for up to the bound. There, a warning names each process still waited
     for, and why (no layer
     surface or painter's global yet; or it reserves space and has no zone yet). So a piece that
-    declares `reserves = yes` and never sets a zone holds every start to the bound. A future
-    piece that makes neither a layer surface nor binds the painter's global would too; it would
-    need a key in its piece file that says not to wait for it (there is none yet).
+    declares `reserves = yes` and never sets a zone holds every start to the bound. So does a
+    piece that makes neither a layer surface nor binds the painter's global, unless its file
+    says `shows = no`: that one is not waited for, and named in no such warning.
   - A piece that reserves space without saying so is in at its first commit, before its zone:
     windows opened at `READY=1` may be placed against the whole screen, and stay where they are
     when its zone comes (a window is not moved when a zone appears later).
@@ -1114,7 +1161,7 @@ shares no build with the renderer.
     first windows were placed before a zone counted. While `READY=1` waits, each commit of a
     shell process's layer surface is logged with its buffer, its zone and the usable area after
     it.
-  - With no shell process, `READY=1` is sent at once. Nothing changes for a window opened later,
+  - With no shell process to wait for, `READY=1` is sent at once. Nothing changes for a window opened later,
     and no window is held back: an app that connects before `READY=1` is served as usual.
   - On SIGTERM (or SIGINT) it leaves its loop and exits 0, so `rouge-session stop` leaves the unit
     inactive, not failed; a crash or a kill still shows as a failure. Clients are disconnected,
@@ -1763,9 +1810,26 @@ What a client can and cannot do today:
   hot spots is no one's. `ROUGE_CURSOR_RECOGNITION=off` turns it off. The cursor debug mark
   (`ROUGE_CURSOR_DEBUG=on`, or the control socket's `cursor_debug`) is our own drawing, never a
   client's.
-- Floods. A client that does not read its socket is disconnected: wayland-backend (0.3.17)
-  queues at most 4 KiB of events for a client beyond what the kernel's socket buffer holds, and
-  drops the client when a message does not fit. Commits to surfaces that are not shown draw
+- A client that stops reading for a while (`src/behind.rs`, T1486; step `behind`): an app busy
+  with a large file, under a moving pointer. The kernel's socket buffer takes about 280 sends,
+  and wayland-backend (0.3.17) ends a client whose own store is full.
+  - Its store is 32 KiB once it has had the pointer or the keyboard (4 KiB until then). Once its
+    socket is full, movements take half of it and it is sent no more (pointer motion,
+    scrolling, gesture updates, a drag's motion): about 580 motions or 300 scrolls, divided by
+    the wl_pointer objects on its connection, each of which gets them all. So a short stall
+    loses nothing, such as a drawing app's stroke. A client that reads gets every movement.
+  - The other half is for what the person does meanwhile, some 600 presses and releases.
+    Buttons, keys, drops, a scroll's stop, enters and leaves are never held. The place it has not
+    been told goes first, as a press or a drop carries none. A window the pointer has left is owed
+    nothing.
+  - While its socket is full it is watched for room, once at a time, so that what was done
+    reaches it, with the present place, as soon as it reads again. Nothing wakes the loop
+    meanwhile.
+  - What it asked for and has not read that is a descriptor of ours (a keymap, a format table)
+    counts with what its process or app holds (`src/clients.rs`, `relieve`).
+- Floods. A client that never reads is disconnected when its store is full. What is kept for it:
+  the store, 32 KiB at most, and the kernel's buffer (about 210 KiB as the kernel counts it); for
+  an app's 512 connections, 16 MiB of store. Commits to surfaces that are not shown draw
   nothing, and a frame with nothing to draw is paced at the output's rate. What is not bounded:
   the number of objects a client creates (surfaces, subsurfaces, buffers, popups) and the memory
   they hold; per-client quotas are a later stage. A window's subsurfaces cost linear work a frame
@@ -2212,7 +2276,10 @@ the check's and `systemctl` a stand-in on `PATH` that writes down what it is ask
 that gives its bottom zone at 0.4 s holds `READY=1` until then, and a tall window opened at
 `READY=1` lies above the zone; one that never makes a surface holds it to the bound (2 s), not
 less and not much more, with a warning naming it; with no shell process, with only a painter, and
-with one left stopped (it exits 69), `READY=1` comes at once. And a strip whose zone comes after
+with one left stopped (it exits 69), `READY=1` comes at once. A piece from a folder with
+`shows = no` beside one that shows something does not hold it: `READY=1` waits for the other,
+comes with it and not at the bound, and at the bound only the other is named; alone, `READY=1`
+comes at once. And a strip whose zone comes after
 `READY=1` was sent at the bound (T361, case h): of four windows opened at `READY=1`, the one too tall
 for the room left is fitted with one configure, the one that only overhangs the zone is moved in at
 its size with none, the one the person moved over the zone's place stays, and the one inside gets

@@ -7,6 +7,7 @@ mod app_scale;
 mod apps;
 mod awake;
 mod backend;
+mod behind;
 mod clients;
 mod control;
 mod copied;
@@ -45,6 +46,7 @@ mod render;
 mod restore;
 mod sandbox;
 mod scale;
+mod pace;
 mod schedule;
 mod scroll;
 mod session;
@@ -561,6 +563,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.pointer_follow();
                 state.restore_turn();
                 state.sessions_follow();
+                state.behind_look();
                 let _ = state.dh.flush_clients();
             })
             .map_err(|e| e.to_string())

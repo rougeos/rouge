@@ -5,7 +5,7 @@ status: in-progress
 owner: t1374-helper-clippy
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T19:50Z
+updated: 2026-12-24T20:16Z
 parent: T1346
 ---
 
@@ -32,3 +32,8 @@ The helper is held to the same rule as the rest, so that a finding shows on the 
   - Next: a finding put back, seen in a kit run.
 - 2026-12-24T19:50Z Seen to fail in kit run 51655439999: the sound.rs finding put back turned debug check (arm64) red (2m58s), and ci status showed 'FAIL clippy kit/system/helper/src/sound.rs:190:38 ...'.
   - Taken out again; the whole kit run is started on the last head.
+- 2026-12-24T20:04Z Kit coordinator: read and accepted; the two commits (the four repairs, and the stage) are in the fourteenth build's tree. The full run 51656213963 of the branch is still on its way.
+- 2026-12-24T20:16Z Kit coordinator: the full run 51656213963 is read on every arm64 job and macOS: no failure, the usual counts, four checks unjudged as on every hosted runner. The new stage takes 16 s. It lands with the fourteenth build; nothing is left for the agent to do.
+- 2026-12-24T20:16Z Full kit run 51656213963 on the last head, read by the coordinator: green on every job that decides.
+  - debug check (arm64) took 2m52s (main's last three runs: 2m28s to 2m44s); clippy-system itself 16 s.
+  - Nothing added to the Actions cache: the debug job keeps none.

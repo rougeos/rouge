@@ -136,6 +136,11 @@
 //!   leaves                                       "leaves L": pointer leaves seen so far
 //!   first-configure                              how many ms the last window mapped waited for its first
 //!                                                configure
+//!   heard                                        "M P PX PY X Y K S D DX DY": the pointer's motions, its
+//!                                                presses and where the last was, where it is now, keys
+//!                                                pressed, scroll stops, drops and where the last was
+//!   accept                                       take a drag that comes over (with `clipboard`)
+//!   pointer-more                                 a second wl_pointer
 //!   scrolled                                     "axis H V stops S discrete DH DV sources A,B": the
 //!                                                (with PROBE_V120, the seat is bound at 8, and the
 //!                                                wheel's angle sent follows as " v120 H V")
@@ -297,8 +302,10 @@
 //!                                                its callback arrived, and the time its feedback says
 //!   pace MS WORK                                 for MS, a frame at each callback, WORK ms in the drawing:
 //!                                                {"seen": the button events come before each was begun,
-//!                                                "shown": when each was presented (monotonic, ms), "held":
-//!                                                the buffers not yet released at each one's start}
+//!                                                "shown": when each was presented (monotonic, ms; null
+//!                                                for one that never was), "held":
+//!                                                the buffers not yet released at each one's start,
+//!                                                "told": when each was begun, at its callback (monotonic, ms)}
 //!   damages N SIDE STEP [FRAMES]                 its picture again, with N separate damages of SIDE pixels, one
 //!                                                every STEP; FRAMES times, each at the last one's callback: "ok ms T"
 //!   regions opaque N SIDE STEP FRAMES            its picture again FRAMES times, each with such a region of N
@@ -524,6 +531,14 @@ struct State {
     tokens: Vec<String>,
     /// Where the pointer last entered or moved, surface-local.
     pointer_at: (f64, f64),
+    /// For `heard`: the pointer's motions, its presses and where the last
+    /// was; where a drag is (`accept`), and where the last was dropped.
+    moves: u32,
+    presses: u32,
+    press_at: (f64, f64),
+    drag_at: (f64, f64),
+    drop_at: (f64, f64),
+    accepts: bool,
     /// The scroll received (T369): the axis values summed, horizontal and
     /// vertical; the stops; the wheel's discrete steps summed; the sources.
     axis: [f64; 2],
@@ -550,6 +565,8 @@ struct State {
     presented: u32,
     /// When each presented frame was, in ms of the monotonic clock.
     shown: Vec<f64>,
+    /// `pace`: each of its frames, when it was presented; null for one that never was.
+    shown_of: Vec<Option<f64>>,
     discarded: u32,
     done: u32,
     /// Buffers the compositor released (wl_buffer.release).
@@ -2714,6 +2731,27 @@ fn main() {
                 format!("leaves {}", cx.state.leaves)
             }
             ["first-configure"] => format!("{:.3}", cx.state.first_configure.as_secs_f64() * 1000.0),
+            // One wl_pointer more, as a library with its own makes one.
+            ["pointer-more"] => {
+                let seat = cx.state.seat.as_ref().expect("a seat");
+                seat.get_pointer(&cx.qh, ());
+                cx.roundtrip();
+                "ok".into()
+            }
+            // A drag that comes over a window from now on is taken (`clipboard`).
+            ["accept"] => {
+                cx.state.accepts = true;
+                "ok".into()
+            }
+            ["heard"] => {
+                cx.dispatch_for(Duration::from_millis(200));
+                let st = &cx.state;
+                format!(
+                    "{} {} {} {} {} {} {} {} {} {} {}",
+                    st.moves, st.presses, st.press_at.0.round(), st.press_at.1.round(), st.pointer_at.0.round(),
+                    st.pointer_at.1.round(), st.keys, st.axis_stops, st.dragged.1, st.drop_at.0.round(), st.drop_at.1.round()
+                )
+            }
             ["scrolled"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let st = &cx.state;
@@ -3106,26 +3144,28 @@ fn main() {
                 let (ms, work): (u64, u64) = (ms.parse().unwrap(), work.parse().unwrap());
                 let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
                 let (d0, b0, r0) = (cx.state.done, cx.state.buttons, cx.state.released);
-                cx.state.shown.clear();
+                cx.state.shown_of.clear();
                 let end = Instant::now() + Duration::from_millis(ms);
-                let (mut seen, mut held) = (Vec::new(), Vec::new());
+                let (mut seen, mut held, mut told) = (Vec::new(), Vec::new(), Vec::new());
                 while Instant::now() < end {
                     let n = seen.len() as u32;
                     if cx.state.done - d0 == n {
                         // What came before it began to draw is in the frame.
                         seen.push(cx.state.buttons - b0);
+                        told.push(monotonic_ms());
                         held.push(i64::from(n) - i64::from(cx.state.released - r0));
                         std::thread::sleep(Duration::from_millis(work));
                         let wn = win.as_mut().unwrap();
                         cx.draw(wn);
                         wn.surface.frame(&cx.qh, ());
-                        p.feedback(&wn.surface, &cx.qh, ());
+                        cx.state.shown_of.push(None);
+                        p.feedback(&wn.surface, &cx.qh, n as usize);
                         wn.surface.commit();
                     }
                     cx.dispatch_until(end, |st| st.done - d0 > n);
                 }
                 cx.dispatch_for(Duration::from_millis(200));
-                serde_json::json!({"seen": seen, "shown": cx.state.shown, "held": held}).to_string()
+                serde_json::json!({"seen": seen, "shown": cx.state.shown_of, "held": held, "told": told}).to_string()
             }
             ["still", n] => {
                 let wn = win.as_ref().unwrap();
@@ -3597,6 +3637,7 @@ fn main() {
                     format!("keys-on {}", if on.is_empty() { "-".to_string() } else { on.join(",") })
                 }
             }
+            // `drag copy`: one that a window taking it can be dropped on.
             ["drag", with @ ..] => {
                 // wl_data_device.start_drag from the window, with the last
                 // press's serial (the press still held), or the one given.
@@ -3604,8 +3645,11 @@ fn main() {
                 let source: WlDataSource = m.create_data_source(&cx.qh, ());
                 source.offer("text/plain".into());
                 cx.more_types(&source);
+                if with.contains(&"copy") {
+                    source.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Copy);
+                }
                 let dev: WlDataDevice = m.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
-                let serial = with.first().map_or(cx.state.input_serial, |n| n.parse().unwrap());
+                let serial = with.iter().find(|w| **w != "copy").map_or(cx.state.input_serial, |n| n.parse().unwrap());
                 dev.start_drag(Some(&source), &win.as_ref().unwrap().surface, None, serial);
                 cx.roundtrip();
                 drags.push((source, dev));
@@ -4311,8 +4355,20 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
             // A new list begins.
             wayland_client::protocol::wl_data_device::Event::DataOffer { .. } => st.told_types.clear(),
             wayland_client::protocol::wl_data_device::Event::Selection { id } => st.selection = id,
-            wayland_client::protocol::wl_data_device::Event::Enter { .. } => st.dragged.0 += 1,
-            wayland_client::protocol::wl_data_device::Event::Drop => st.dragged.1 += 1,
+            wayland_client::protocol::wl_data_device::Event::Enter { serial, x, y, id, .. } => {
+                st.dragged.0 += 1;
+                st.drag_at = (x, y);
+                if let Some(offer) = id.filter(|_| st.accepts) {
+                    offer.accept(serial, Some("text/plain".into()));
+                    let copy = wayland_client::protocol::wl_data_device_manager::DndAction::Copy;
+                    offer.set_actions(copy, copy);
+                }
+            }
+            wayland_client::protocol::wl_data_device::Event::Motion { x, y, .. } => st.drag_at = (x, y),
+            wayland_client::protocol::wl_data_device::Event::Drop => {
+                st.dragged.1 += 1;
+                st.drop_at = st.drag_at;
+            }
             _ => {}
         }
     }
@@ -4431,6 +4487,9 @@ impl Dispatch<WlPointer, ()> for State {
                 let pressed = state == WEnum::Value(wl_pointer::ButtonState::Pressed);
                 st.log("button", time, serde_json::json!({"button": button, "state": if pressed { "press" } else { "release" }}));
                 st.buttons += 1;
+                if pressed {
+                    (st.presses, st.press_at) = (st.presses + 1, st.pointer_at);
+                }
                 if state == WEnum::Value(wl_pointer::ButtonState::Pressed) {
                     st.input_serial = serial;
                     st.note("press");
@@ -4445,6 +4504,7 @@ impl Dispatch<WlPointer, ()> for State {
             }
             wl_pointer::Event::Motion { time, surface_x, surface_y } => {
                 st.pointer_at = (surface_x, surface_y);
+                st.moves += 1;
                 st.log("move", time, serde_json::json!({"x": surface_x, "y": surface_y}));
             }
             wl_pointer::Event::Axis { time, axis: WEnum::Value(a), value } => {
@@ -4503,6 +4563,16 @@ impl Dispatch<WpPresentationFeedback, ()> for State {
             }
             wp_presentation_feedback::Event::Discarded => st.discarded += 1,
             _ => {}
+        }
+    }
+}
+
+impl Dispatch<WpPresentationFeedback, usize> for State {
+    fn event(st: &mut Self, _: &WpPresentationFeedback, ev: wp_presentation_feedback::Event, frame: &usize, _: &Connection, _: &QueueHandle<Self>) {
+        if let wp_presentation_feedback::Event::Presented { tv_sec_hi, tv_sec_lo, tv_nsec, .. } = ev
+            && let Some(at) = st.shown_of.get_mut(*frame)
+        {
+            *at = Some(((u64::from(tv_sec_hi) << 32) + u64::from(tv_sec_lo)) as f64 * 1000.0 + f64::from(tv_nsec) / 1e6);
         }
     }
 }

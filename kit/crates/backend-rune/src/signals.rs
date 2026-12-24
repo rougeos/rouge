@@ -1,6 +1,7 @@
 //! What a window tells of itself, under the node in it, for whoever has to know since when a person
 //! can see it and answer it (T820): that a frame with its content is on the screen (`windowshown`),
-//! and that it has the keyboard, or no more (`windowfocus`). Both are said of a node and not of a
+//! and that it has the keyboard, or no more (`windowfocus`). A shell surface tells the second under its
+//! own node, and not the first (T1504). Both are said of a node and not of a
 //! window: a `<Window>` that takes over an open one hears both for itself, though nothing changes on
 //! the screen or at the keyboard.
 //!
@@ -11,7 +12,7 @@
 
 use std::time::{Duration, Instant};
 
-use kit_core::NodeId;
+use kit_core::{NOWHERE, NodeId};
 use kit_core::protocol::Event;
 use rune::{El, PointerButton, PointerEvent, PresentedOutcome, PressActivation, Tx};
 
@@ -169,13 +170,13 @@ fn ask(node: NodeId, tx: &mut Tx) {
     });
 }
 
-/// The keyboard came to the window of `h` or left it (activation.rs), or a batch put another node in it.
+/// The keyboard came to the window or the shell surface of `h` or left it (activation.rs), or a batch put
+/// another node in the window.
 pub(crate) fn focus(h: &mut Host) {
-    if crate::shell::active() {
-        return;
-    }
     let now = Instant::now();
-    if let Some((root, on)) = h.signals.focus(windows::node_of(h.slot), h.window_in_use, now) {
+    // A surface's state draws the surface's node alone.
+    let node = if crate::shell::active() { Some(h.root).filter(|n| *n != NOWHERE) } else { windows::node_of(h.slot) };
+    if let Some((root, on)) = h.signals.focus(node, h.window_in_use, now) {
         crate::emit(Event::WindowFocus { root, on, ms: wall(now) });
     }
 }

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1276-lock-signin
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:41Z
+updated: 2026-12-24T21:34Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -83,3 +83,7 @@ Lean: 1
   - The lock waits 45 s for an answer instead of 15 s, as agreed with both coordinators. The service does not end a check that has begun, so this limit is the only one.
   - It also says what the screen does while a check runs, what giving up means, and what "no room in memory" is.
 - 2026-12-24T18:41Z Step 1b is on main in fa0dc02e5: locked is a state of the desktop, with its cover. No password is asked yet. The page has the times of a password check as measured, 443b9a1d7.
+- 2026-12-24T21:34Z Step 2 of the page is on main (T1305, 86994cbc3). I compared its contract (specs/26-account-service.md, section 18.4) with the page's section 6: they agree, the 45 s limit included.
+  - For step 3, two things the contract has and the page does not say:
+  - With too little room in memory the recovery key is still checked, so the screen can name it as the way in beside a restart.
+  - Between tries the connection is kept. Only a check that was given up on needs a new one.

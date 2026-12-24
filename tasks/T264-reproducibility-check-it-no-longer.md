@@ -5,7 +5,7 @@ status: in-progress
 owner: t264-repro
 area: os
 created: 2026-12-21
-updated: 2026-12-24T20:25Z
+updated: 2026-12-24T21:16Z
 ---
 
 ## Goal
@@ -108,3 +108,4 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 - 2026-12-24T20:25Z The daily run has not started by its clock: the first turn was 18:17Z today, and at 20:25Z GitHub had started none (it has never started any run of this repository by a clock). GitHub reports no trouble.
   - Today's check is started by hand as soon as main's run 51640776557 has ended, on what main then ships.
   - If tomorrow's turn passes as well, the cause is looked for, or main's own run starts the check once a day.
+- 2026-12-24T21:16Z Today's identical-build check is started by hand on main, after main's green run. Tomorrow after 18:17Z: whether GitHub starts it by its clock.
