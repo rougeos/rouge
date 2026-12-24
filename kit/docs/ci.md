@@ -987,14 +987,19 @@ jobs now start from an image that already holds all of that.
   locked commit, the registry's index, and the crates that `kit-core`, `kit-style-resolve` and
   `kit-macros` build and test with, fetched there first if the carried cargo home lacks them)
   into the artifact `kit-cargo-<arch>`, kept 1 day (this run's jobs and a re-run the same day);
-  only the unit-and-pictures job downloads it, and runs cargo with `CARGO_NET_OFFLINE=true`.
+  only the unit job downloads it, and runs cargo with `CARGO_NET_OFFLINE=true`.
   Without it (no file made, the artifact expired or not downloaded), cargo fetches as before:
   about 17 s a job, nearly all of it the renderer's git repository from github.com.
 - **Bounds on what still downloads:** the pulls, 4 minutes a try, twice for the prepared image and
   three times for the base; dnf (fall-back only) drops a mirror slower than 256 KB/s for 20 s and
   stops an attempt after 5 minutes, once more after that; the Node download, 20 s to connect, 2
-  minutes and at least 100 KB/s an attempt, three attempts; the renderer artifact's download is
-  stopped after 10 minutes and the built files' after 5; the whole container step after 25.
+  minutes and at least 100 KB/s an attempt, three attempts; the renderer, the
+  built files and our compositor come with `os/tools/ci-get-artifact`, which opens a connection
+  again that is silent or slow for 30 s and gives up after 15 minutes; the other artifacts with the
+  ready-made step, stopped after 5; the whole container step after 25. The tool asks GitHub's API
+  twice a file, about 26 calls in a run's arm64 half. They come out of the budget all jobs of the
+  repository share, 15,000 an hour, of which 385 were used when it was read (hosted run
+  51484324721, 2026-12-24).
 - **The remote build machine** (`docs/remote.md`) does not use the published image: it makes its
   own from the branch's `setup-fedora.sh` (all of it, `--install` and `--user` at once), as
   before.

@@ -490,12 +490,11 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
+    # With the tool that opens a stalled download again (T877, T1127); it ends by itself after 15 minutes.
     - name: Get the built files
-      timeout-minutes: 5
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: kit-bin-${{ runner.arch }}
-        path: kit/target
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/ci-get-artifact kit-bin-${{ runner.arch }} kit/target
     - name: Get cargo's sources
       if: matrix.suite == 'unit'
       continue-on-error: true
@@ -507,11 +506,9 @@ jobs:
     # Every shard has it (14 MB), so that a part may be in any (T1127).
     - name: Get our compositor (the parts that run under it)
       if: ${{ startsWith(matrix.suite, 'behaviour-') && env.KIT_COMPOSITOR_BUILT == 'success' }}
-      timeout-minutes: 5
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: kit-compositor-${{ runner.arch }}
-        path: kit/target/compositor
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} kit/target/compositor
     # The image's own fonts, for the shard that runs the part image-fonts (T371): carried from an
     # earlier run as a workflow artifact named by the image's pinned digest, as the renderer is,
     # else read from the registry once (kit/tests/ci/image_fonts.py). A failed pull makes the part
