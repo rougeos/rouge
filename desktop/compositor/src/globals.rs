@@ -51,6 +51,9 @@ const TABLE: &[(&str, Rule)] = &[
     // An app names its windows, and finds each where it was (T423; sessions.rs).
     // It learns nothing of another app, and what is kept for it has a bound.
     ("xdg_session_manager_v1", All),
+    // An app asks which of its windows are to come back (T426; waiting.rs). It
+    // learns of its own ones only.
+    ("rouge_restore_manager_v1", All),
     // A window says that it is a dialog, and modal (T664; dialogs.rs).
     ("xdg_wm_dialog_v1", All),
     // A window's handle, for the portal to put a dialog above it (T664;
