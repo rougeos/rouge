@@ -40,7 +40,7 @@ In "refuse" it starts "Refused". The line has the file's name alone, without its
 
 A file is written once a minute for each way it was tried and each state. At most 30 lines at once, then one a second; the next line says how many were not written. Both limits are best effort: processors that meet at the same moment may write a line more.
 
- Read it with `journalctl -u rouge-system-programs-journal`. The file's name is the person's and is in the system journal, which administrators read. A program in a person's encrypted folder is named in the machine's journal, on the machine's disk and outside that encryption, as other lines of a session already are.
+Read it with `journalctl -u rouge-system-programs-journal`. The file's name is the person's and is in the system journal, which administrators read. A program in a person's encrypted folder is named in the machine's journal, on the machine's disk and outside that encryption, as other lines of a session already are.
 
 A program cannot yet ask why something did not start. Files or the desktop telling the person is a later question for the desktop.
 
