@@ -900,6 +900,7 @@ mod tests {
             let db = MimeDb::parse(lines.as_bytes(), b"", b"");
             for _ in 0..100 {
                 let name = numbers.text(&["a", "A", "b", "B", ".", ".a"], 5);
+                #[allow(clippy::type_complexity, reason = "a rank and its kind, compared as a tuple is")]
                 let mut matching: Vec<((u32, bool, usize, bool), &String)> = Vec::new();
                 for (weight, kind, pattern, is_cs) in &rules {
                     let (p, n) = if *is_cs { (pattern.clone(), name.clone()) } else { (pattern.to_lowercase(), name.to_lowercase()) };

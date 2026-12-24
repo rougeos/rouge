@@ -134,6 +134,7 @@ pub struct Tree {
     /// the top in no root.
     touched: Vec<NodeId>,
     /// Per virtual list: (its version, row index -> child id).
+    #[allow(clippy::type_complexity, reason = "one map, named by its comment")]
     rows: RefCell<HashMap<NodeId, (u64, HashMap<usize, NodeId>)>>,
     /// Problems found while applying ops (bad props), for the backend to report.
     warnings: Vec<String>,

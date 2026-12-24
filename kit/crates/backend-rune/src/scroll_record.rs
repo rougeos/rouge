@@ -115,6 +115,7 @@ pub(crate) fn event(ev: &WindowEvent, os_momentum: bool) {
         _ => "other",
     };
     let now = t(r);
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut, reason = "macOS adds the event's own time and phases"))]
     let mut line = serde_json::json!({
         "k": "ev", "t": now, "dx": dx, "dy": dy, "unit": unit, "phase": phase,
         "os_momentum": os_momentum,
