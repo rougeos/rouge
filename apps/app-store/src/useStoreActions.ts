@@ -42,6 +42,7 @@ export function storeRequests() {
   const byId = new Map<string, Request>();
   const listeners = new Set<(settled?: string) => void>();
   let scope = new AbortController();
+  const renewed = new WeakMap<Request, string>();
   const checks = new Map<Request, { stop: AbortController; readers: Set<() => void> }>();
 
   function put(request: Request, settled?: string) {
@@ -62,8 +63,18 @@ export function storeRequests() {
       if (latest?.build !== request.build || (change.isPending === false && !latest.isPending)) return;
       put({ ...latest, ...change }, change.isPending === false ? request.build.id : undefined);
     },
+    // An end can reach all windows without an intervening active row.
+    // Retire a reading taken before this end and ask once across windows.
+    recheck(request: Request, end: string) {
+      if (byId.get(request.build.id) !== request || renewed.get(request) === end) return;
+      checks.get(request)?.stop.abort();
+      const next = { ...request };
+      renewed.set(next, end);
+      put(next);
+    },
     // Share one fresh reading until the last interested page leaves.
     verify(request: Request, call: typeof callService, ready: () => void) {
+      if (byId.get(request.build.id) !== request) return;
       let check = checks.get(request);
       if (!check) {
         const stop = new AbortController();
@@ -138,6 +149,9 @@ export const useStoreActions = controller(function useStoreActions(
       if (!finished(item) || item.appId.kind !== "value") continue;
       next.add(item.job);
       if (ended.current?.has(item.job)) continue;
+      if (ended.current && item.appId.value === id && request?.isPending && request.reply.kind === "unknown") {
+        requests.recheck(request, item.job);
+      }
       if (pending instanceof Set) pending.add(item.appId.value);
       else if (pending.except === item.appId.value) pending.except = undefined;
     }
@@ -150,7 +164,7 @@ export const useStoreActions = controller(function useStoreActions(
       // inventory, keeping only an unaffected current page on overflow.
       affected.current = { except: needsCheck ? undefined : id };
     }
-  }, [source, jobs, id, inventory, request, isCurrent, reconcile]);
+  }, [source, jobs, id, inventory, request, isCurrent, reconcile, requests]);
 
   // A missing row is normal just after acceptance. Check again if it
   // disappears or the page, inventory or connection is renewed.
