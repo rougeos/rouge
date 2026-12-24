@@ -19,16 +19,13 @@ hands nothing over, so the app's own count would say two.
   is not, before the word, around it and after it: the later one is what the desktop shows. What drew too
   little would keep the first one's color.
 
-A shell surface still draws each of these frames twice (T1492): its `asked` and `chain` are printed as REPORT
-lines, and judged once that is repaired.
-
 The app is test/app/presented.tsx. Needs our compositor's binary, as the painter's check (painter.py):
 UNJUDGED without it, except where the run must have one.
 
     python3 packages/components/test/presented.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, shutil, sys, tempfile, time
+import os, shutil, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -60,13 +57,8 @@ def drawn_by(ctl, act):
     return said, drawn() - before
 
 
-def report(name, ok, detail):
-    print(f"REPORT {name}: {json.dumps(detail)}", flush=True)
-
-
-def judge(name, inspect, sock, ctl, of_it, count=check):
-    """The four checks of what is drawn at the point `of_it`, by the app that serves `inspect` and `sock`;
-    `count` is told of the two that count frames."""
+def judge(name, inspect, sock, ctl, of_it):
+    """The four checks of what is drawn at the point `of_it`, by the app that serves `inspect` and `sock`."""
     shown = lambda: pixel(png_rows(ask(ctl, {"cmd": "picture", "rect": [*of_it, 1, 1]})["png"]), 0, 0)
     if not wait_for(lambda: near(shown(), COLORS[0]), 10, 0.05):
         check(name, False, {"shown at first": shown(), "not": COLORS[0], "at": of_it})
@@ -82,11 +74,11 @@ def judge(name, inspect, sock, ctl, of_it, count=check):
         answer, drawn = drawn_by(ctl, inspect.present)
         answers.append(answer.get("shown"))
         frames.append(drawn)
-    count(f"{name}.asked", frames == [1] * ASKED and all(answers), {"frames": frames, "answers": answers})
+    check(f"{name}.asked", frames == [1] * ASKED and all(answers), {"frames": frames, "answers": answers})
 
     said, drawn = drawn_by(ctl, lambda: line_call(sock, {"cmd": "chain", "times": CHAIN}))
     between = sorted(said["between"])
-    count(f"{name}.chain", said["words"] == drawn == CHAIN, {"changes": CHAIN, "words": said["words"], "frames": drawn, "ms": [between[0], between[len(between) // 2], between[-1]]})
+    check(f"{name}.chain", said["words"] == drawn == CHAIN, {"changes": CHAIN, "words": said["words"], "frames": drawn, "ms": [between[0], between[len(between) // 2], between[-1]]})
 
     wrong = {}
     for after in MEANWHILE_MS:
@@ -124,7 +116,7 @@ def strip(work):
         if not wait_for(lambda: all(os.path.exists(p) for p in (ctl, insp, sock)), 90):
             check(name, False, {"never served": open(log_path, errors="replace").read()[-1500:]})
             return
-        judge(name, Inspect(insp), sock, ctl, [40, 30], count=report)
+        judge(name, Inspect(insp), sock, ctl, [40, 30])
     finally:
         compositor.stop(comp, log, log_path, "presented-strip.log")
 
