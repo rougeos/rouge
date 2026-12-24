@@ -10,22 +10,26 @@ base system's side builds or has told us, agreed with its coordinator on 2026-12
 
 ## 1. In short
 
-- **Locked is a state of the compositor.** The program that draws the lock screen cannot unlock it, and the screen is
-  as locked without it: a plain color, dots for the password, and the password still works.
+- **Locked is a state of the compositor.** The program that draws the lock screen cannot unlock it, and the screen is as
+  locked without it: a plain color, dots for the password, and the password still works.
 - **The compositor takes the password itself,** in memory that it zeroes. The drawing program is told how many dots to
   draw, never what was typed. JavaScript never has the text.
 - **One program draws both screens.** Before a sign-in it runs under a compositor of its own, as a system user that can
   do nothing else; in a session it runs under the person's compositor.
-- **A compositor that starts again after a crash starts locked,** unless a note says that the screen was open.
+- **Every compositor starts locked.** Only the first one of a session may open by itself, once, because the sign-in has
+  just happened. After a crash the password is asked for.
+- **The compositor becomes the main program of the session's own system unit,** which the person's files cannot change.
+  Today it is a unit of the person's own service manager. [OS]
 - **The next picture is ready before the last one goes,** at a sign-in and at a sign-out, so no black and no text
-  console is seen in between.
-- **The account service gets one new request,** "is this my password?", which opens nothing. It counts wrong ones and
-  says how long to wait. [OS]
+  console is seen in between. A trial shows that the change itself works, and that our compositor must first learn to
+  get ready behind another session (section 3).
+- **The account service gets one new request,** "is this my password?", which opens nothing, over a connection that only
+  the compositor has. One count of wrong ones serves signing in and unlocking. [OS]
 - **The first version has one person signed in to the desktop at a time.** Section 9 says what that costs.
 - **Five questions are the owner's** (section 13).
 
-Words used below: the **cover** is what the compositor draws by itself while locked. The **lock program** is the
-program that draws the approved look. The **greeter** is the session before anyone has signed in.
+Words used below: the **cover** is what the compositor draws by itself while locked. The **lock program** is the program
+that draws the approved look. The **greeter** is the session before anyone has signed in.
 
 ## 2. What exists
 
@@ -41,9 +45,9 @@ program that draws the approved look. The **greeter** is the session before anyo
 | Sleep | The rule that the lock is on the screen before the machine sleeps is written (spec 22 section 5.5). The compositor does not listen for sleep yet (R, spec 02) |
 
 **What a program of the same person can do** decides much of this page. A program outside a sandbox runs as the person
-does. The base system cannot tell it from the desktop's own programs, and it may read the memory of any of them that
-does not forbid it (R, `os/peer/src/lib.rs`, measured there). It is decided that nothing but the system's own runs
-outside a sandbox (D413), and that is not enforced yet.
+does, and the base system cannot tell it from the desktop's own programs by that (R, `os/peer`). It is decided that
+nothing but the system's own runs outside a sandbox (D413), and that is not enforced yet. So the design does not lean on
+it: such a program may be a nuisance here, but gets neither the password nor an open screen.
 
 ## 3. The sign-in screen
 
@@ -53,16 +57,19 @@ outside a sandbox (D413), and that is not enforced yet.
   helper below. `rouge-greeter.service` gives it a session of class `greeter` on terminal 1. [OS]
 - **What runs in it.** The same compositor binary with `--greeter`: it starts locked and has no way to open; starts the
   lock program and nothing else; has no socket for other programs, no X11, no launcher and no control socket.
-- **The helper.** A small root program behind a socket that only `rouge-greeter` can open, one process a request. It
-  signs the person in, starts their session, and passes back the state of each. It also passes on the list of accounts,
-  less what the screen has no use for (who is an administrator). [OS]
+- **The helper.** A small root program behind a socket that only `rouge-greeter` can open. It stays, and takes one
+  sign-in at a time. It signs the person in, starts their session, watches the handover below and passes back what
+  happens. It also passes on the list of accounts, less what the screen has no use for (who is an administrator). [OS]
 - **It speaks to the account service directly, not through PAM's `auth`.** Our PAM service calls a program that can only
   answer yes or no (R, `/etc/pam.d/rouge-signin`), so a full disk, a damaged folder and a wrong password would look the
   same. The session itself is still opened through PAM, as today.
 
 **What starts it** [OS]: systemd, once the account service answers; a sign-out; a session that ends in any other way, a
-crash past its limit included. After a crash of its own it is back at once, with no limit on how often. It ends by
-itself after each sign-in, and does not start at a restart or a shutdown.
+crash past its limit included. After a crash of its own it is back at once, and then after pauses that grow to 10 s. It
+ends by itself after each sign-in, and does not start at a restart or a shutdown.
+
+**If its lock program fails twice quickly,** it is started again in a plain form: no moving scene, drawn without the
+graphics card. The cover alone is enough to unlock, but not to sign in, where a person has to be chosen.
 
 **What was rejected**
 
@@ -71,53 +78,81 @@ itself after each sign-in, and does not start at a restart or a shutdown.
 | The person's compositor draws the sign-in screen and stays (B) | A process cannot become another user, so the compositor would have to be root |
 | A ready-made sign-in daemon (C) | One more root program that the greeter can reach, and it starts sessions in its own way instead of ours |
 | No compositor: the lock program on a bare screen | A second way to drive the screen, the keyboard and the pointer, for one program |
+| A program of ours in each session as the compositor's parent, instead of the unit below | More code for the same safety |
 
-**Cost:** a second compositor and a second lock program in memory while two sessions overlap, a few seconds each time.
-The size is not known (section 10). The greeter keeps no compiled drawing programs on the disk either; on the laptop they
-are worth 0.3 s to the desktop's program (M, T1046). Step 8 measures it here before that is changed. [OS]
+**Cost:** a second compositor and a second lock program in memory for a few seconds at each change; how much is not
+known (section 10). The greeter keeps no compiled drawing programs on the disk, which are worth 0.3 s to the desktop's
+program (M, T1046): step 8 measures it here before that is changed. [OS]
+
+### The session's unit runs the compositor [OS]
+
+`rouge-session@USER.service`, a system unit, runs the compositor itself, as the person, in a login session that PAM
+opens. systemd goes on starting it again, three times a minute at most, and waiting for its READY. Today the compositor
+is a unit of the person's own service manager (R), and what is handed over through that manager reaches whatever the
+person's files make of the unit. The greeter is such a unit too, with another user and `--greeter`. It is tried on the
+test PC first (T1317), and spec 34 changes with it (T1306).
+
+| What it asks for | Whose |
+| --- | --- |
+| After a crash the login session is a new one with a new id. The folder, the person's service manager and their apps stay as they are, over three slow starts too | [OS]. Nothing of ours keeps the id over a crash (R) |
+| The sign-in screen comes forward only when no other start follows | [OS] |
+| What the shell's programs are given comes from the unit and PAM: the language, the time zone, the base folders, the bus (R, `src/shell.rs`, the list) | [OS] |
+| No option on the unit that gives it a view of the files of its own: an app compares its caller's with its own before it takes a launch | [OS] |
+| The desktop's priority over apps, set where it holds: PAM moves the program into the session's scope, out of the unit's settings | [OS] |
+| At a session's end SIGHUP comes together with SIGTERM: it is taken and dropped. Today it counts as a crash (R) | Ours, step 1a |
+| The session's id goes into the manager's environment beside `WAYLAND_DISPLAY` | Ours, step 1a |
+| The folder for the places of windows is made by the compositor itself | Ours, T426 |
 
 ### The handover, without a black screen
 
-A screen goes dark when the program that shows a picture closes the graphics card before another has taken over (E, tried
-in step 0). Today the switch to terminal 8 comes before the compositor starts (R, `ExecStartPre` in
-`rouge-session@.service`), so there is a text console first.
+**What a trial shows** (step 0, [handover-trial.py](../../test/handover/handover-trial.py); M, on two cards without a
+screen on a hosted runner, then on a real card):
 
-**At a sign-in**
+- **The change itself is clean, on all three.** The login service takes the card from one compositor and gives it to the
+  other within a few milliseconds. The old picture stays until the new one's first frame, and no refresh showed anything
+  else. That frame came 6 to 24 ms after the order on the runner, and later on the real card. The wait there is in our
+  compositor, while it takes its session back (R, its log): T1324 finds the call.
+- **Our compositor does not get ready behind another session today.** At its start it makes the screen's buffers and asks
+  the card to test its first setting. The card refuses whoever is not in front, the real one already at the buffers, and
+  the compositor ends. **It has to learn it:** open the card and read what screen there is, make its socket ready, and
+  set up the screen only when it comes to the front (step 1a, T1324). Its input devices are taken then too: those opened
+  behind are dead (E). Whether the real card lets it make its renderer behind is not known.
+- **If the new one dies at the change, nobody goes back.** Its terminal stays in front with a text console.
+- **If the old one ends before the new one's first frame,** the screen shows nothing for a moment: 41 ms on the runner's
+  card, longer on the real one. So the greeter ends only after that frame.
 
-1. The password is accepted. The greeter goes on drawing "Checking…" and its background.
-2. The person's session starts on terminal 8 **behind** it. Our compositor can start on a terminal that is not in front
-   and waits with its first frame (R, `src/udev.rs`). Whether it gets all the way to "ready" there has not been tried.
-3. That compositor starts its own lock program, which is given the moment the greeter's background began. The
-   background is a function of the time alone (R, `kit/docs/scenes.md`), so it can continue where the other one is. A
-   program counts that time from its own first scene today (R): taking the moment from outside is new.
-4. When its lock program has drawn, the compositor says that it is ready, and root switches to terminal 8. [OS]
-5. The first frame there is the same picture. The approved move into the desktop then plays, **in one compositor, the
-   same move as at any unlock.**
-6. The compositor says that this frame was shown, and the greeter ends. With no word it ends 2 s after it lost the
-   screen. [OS]
+**At a sign-in.** The limits of 10 s and 3 s are the helper's. [OS]
 
-So a session begins locked, and the sign-in itself opens it. If the lock program has drawn nothing after 2 s, step 4
-happens without it and the desktop comes with a plain fade.
+| | What happens | Limit | Past it the person sees |
+| --- | --- | --- | --- |
+| 1 | The password is right, and the folder is opened. The greeter goes on drawing "Checking…" and its background | The service's own answer | Its reason, in words |
+| 2 | The session starts behind, on a terminal of its own. Its lock program is given the moment the greeter's background began, and draws the same picture | 2 s from its start | The cover instead, and later a plain fade |
+| 3 | The compositor says that it is ready | 10 s from the open folder | "The desktop did not start", in the greeter, which never left. The session is ended |
+| 4 | The helper brings the session to the front by its id. The first frame is shown, and the compositor says so | 3 s | The same: the session is ended and the greeter comes back to the front |
+| 5 | The greeter ends. The approved move into the desktop plays, in one compositor, the same move as at any unlock | | |
 
-**Not proven:** that the two pictures match. They need the same resolution and scale. A person who has chosen others
-sees one change of mode there. If it cannot be made to match, the fallback is a fade over the plain color.
+- **Terminals:** the greeter has 1. A session gets one of a small fixed set from 8 on, so a second person can sign in
+  while the first is still being signed out. [OS]
+- **The background can go on where the other one is,** because it is a function of the time alone (R,
+  `kit/docs/scenes.md`). A program counts that time from its own first scene today (R): taking the moment from outside
+  is new.
+- **Not proven:** that the two pictures match. They need the same resolution and scale. A person who has chosen others
+  sees one change of mode there. If it cannot be made to match, the fallback is a fade over the plain color.
+- **Rejected:** handing the last frame over as a still picture. The background would stop for as long as the session
+  takes to come up.
 
-**Rejected:** handing the last frame over as a still picture. The background would stop for as long as the session
-takes to come up, and what is in front of it moves apart from it in the approved look, so one picture is not enough.
-
-### After a sign-out
-
-The other way round: the person's compositor covers everything, the greeter starts behind it, and the screen goes to it
-when it is ready. Only then do the session's programs end. [OS]
+**At a sign-out,** the other way round: the person's compositor locks, the greeter starts behind it and comes to the
+front when it is ready. Only then do the session's programs end. [OS]
 
 - **The sign-out waits for the greeter, 2 s at most.** Without that the programs often end sooner than a greeter starts,
-  and the screen is dark for a second or two (E). The next person can type no later for it. There is no wait at a
-  restart, a shutdown or a forced sign-out, nor for a greeter that has already failed. [OS]
+  and the screen is dark for a second or two (E). There is no wait at a restart, a shutdown or a forced sign-out, nor
+  for a greeter that has already failed. [OS]
+- **The session's own unit brings the greeter to the front** when it ends for good, after a crash too. [OS]
 - **"Ready" means two things,** for the greeter and for the person's compositor. In front: the first frame was shown.
-  Behind another session, where nothing can be shown: the lock program has drawn. So each compositor also writes a line
-  in the log at its first shown frame every time it comes to the front.
-- Accounts have a state for this moment, `closing` (D404), so the screen can be used while the folder is still being
-  closed. A sign-out that is refused or fails before the switch takes the cover away again.
+  Behind another session: the lock program has drawn. Each compositor also writes a line in the log at its first shown
+  frame every time it comes to the front.
+- A sign-out that is refused or fails leaves the session locked, and its person unlocks it. Accounts have a state for
+  this time, `closing` (D404), so the screen can be used while the folder is still being closed.
 
 ## 4. The lock
 
@@ -126,19 +161,40 @@ when it is ready. Only then do the session's programs end. [OS]
 | State | On the screen | Keys and pointer |
 | --- | --- | --- |
 | Open | The desktop | As today |
-| Locking | The approved move, 1.2 s; a fade with reduced motion; the cover at once for sleep or with no lock program | **To the lock from the first moment** |
+| Locking | The approved move, 1.2 s; a fade with reduced motion | **To the lock from the first moment** |
 | Locked | The lock program's surface over the cover | To the lock |
 | Opening | The approved move, 1 s | To the desktop from the first moment |
 
-- **The cover is always under the lock program's surface.** The desktop is not drawn at all while locked, so a surface
+**Whether it is locked is settled at once by the order. The drawing follows.** Every event in every state:
+
+| Event | Open | Locking | Locked | Opening |
+| --- | --- | --- | --- | --- |
+| The order to lock | Locking | No change | A running check ends | Locked at once, with the cover |
+| Sleep is coming | Locked at once, with the cover | The same | The same. A running check ends, the field is emptied | The same |
+| Awake again | | | The first frame is the locked one. Sleep is held again (below) | |
+| A screen comes, or lights up | It shows the desktop | Its first frame is the cover, in the very commit that lights it | As in Locking | As in Locking |
+| A screen goes | Its windows move | It is no longer waited for. With none lit there is nothing to wait for | As in Locking | |
+| The graphics card is lost | The compositor ends and starts again, locked | The same | The same | The same |
+| Another terminal comes to the front | Locked at once, unseen | Locked | The field is emptied, a running check ends | Locked |
+| Its own terminal comes back | | | The first frame is the locked one | |
+| The check says "right" | | Opening | Opening | |
+| The check says anything else | | Shown | Shown | |
+
+- **Every check has a number and belongs to one locked stretch.** Sleep, an order to lock, another person chosen,
+  another terminal in front or 15 s end it. An answer that comes after that opens nothing.
+- **After a wake it opens only once sleep is held again,** so that the next sleep cannot pass it by. It waits 1 s for
+  that at most, then opens all the same, says so in the log and goes on asking. A right password is never refused for
+  it.
+- **The cover is always under the lock program's surface.** The desktop is not drawn at all while Locked, so a surface
   with a hole in it, or none, shows the cover and nothing else.
-- **The desktop is never seen later than 1.2 s after the order,** whatever the lock program does: the end of Locking is
-  the compositor's own clock.
-- **On entering,** in this order: the note is removed (below); every client loses the keyboard and the pointer; menus,
+- **The end of Locking is the compositor's own clock,** whatever the lock program does.
+- **On entering:** every client loses the keyboard and the pointer; touches, pens and gestures are cancelled; menus,
   drags and pointer locks end; tokens and presses are forgotten; last pictures of closed windows are dropped; the feed
   says that no window is focused.
+- **X11 apps need nothing more.** Their server will be a program of its own and a client like any other (D118); none is
+  started today, and the compositor has no X11 code (R, its README and `src/`).
 - **"Locked" is said** (to the login service, and to whoever waits for sleep) only once every lit screen has shown a
-  frame without the desktop. A screen that is plugged in while locked begins with the cover.
+  frame without the desktop.
 
 ### The program that draws
 
@@ -147,9 +203,13 @@ it. That is decided (spec 02, D236).
 
 - It is a piece of the shell, declared by a file that only root can write, with a new line `lock = yes`. One piece can
   have it. The compositor starts it, as every piece (R, `src/pieces.rs`).
-- It has one line to the compositor. **It is told:** the state, the number of characters, Caps Lock, the wait that is
-  left, the screen it is on. **It can say:** submit, clear, "a menu of mine has the keyboard", and in the greeter which
-  person is chosen. It has no word for "unlock".
+- **It is told,** over one line to the compositor: the state, the number of characters, Caps Lock, the wait that is
+  left, the screen it is on.
+- **It can say** three things. "Submit" and, in the greeter, "this person is chosen" count only after a press that the
+  compositor saw over that program, one for each press, and "submit" never with an empty field. Choosing a person
+  empties the field, and so does a change of the list that moves the choice. "A menu is open" gives it the arrows, Tab
+  and Return, and nothing else: a typed character closes the menu and goes to the password.
+- **It has no word for "unlock",** and no letter ever reaches it. Escape is always the compositor's.
 - **It runs for the whole session.** Cost: about 134 MB more, which is what a second program of our framework added on a
   hosted runner (M, `kit/docs/proposals/several-surfaces.md`). In return the lock is there when memory is full, and the
   first frame after waking needs no program to start. Starting it at each lock saves that memory and costs about half a
@@ -166,24 +226,25 @@ it. That is decided (spec 02, D236).
 | The graphics card fails under the lock | As for the desktop today | The compositor ends and is started again, locked |
 | The compositor hangs | The last locked frame | Ended by the watchdog that D173 asks for (not built), started again, locked |
 
-**The cover** is a plain color, a padlock and a rounded field with dots, all drawn by the compositor. It has no text,
-because the compositor has no text drawing (R: its frames' titles come from a program of the shell's). A person at the
-cover types the password and presses Return, as always.
+**The cover** is a plain color, a padlock and a rounded field with dots, all drawn by the compositor, and three signs
+beside the dots: wrong, wait, cannot be checked now. It has no text, because the compositor has no text drawing (R: its
+frames' titles come from a program of the shell's). A person at the cover types the password and presses Return, as
+always.
 
-**Typing goes on through all of it.** A lock program that dies in the middle of a password comes back to the right number
-of dots.
+**Typing goes on through all of it.** A lock program that dies in the middle of a password comes back to the right
+number of dots.
 
 ### After a crash of the compositor
 
-systemd starts it again in the same session (R, spec 34), and it must not come up open.
-
-- A note, `rouge-compositor.open`, in the person's runtime folder says "open". The session's leader writes it once,
-  after the sign-in. The compositor removes it before it locks and writes it again after an unlock.
-- **No note, or one that cannot be read: it starts locked.**
-- After three crashes in a minute the session ends (R) and the greeter comes back.
-
-A program of the person's outside a sandbox could write the note and then crash the compositor. It has the person's
-files already; what it would gain is to open the screen for somebody standing there. Closing that takes D413.
+- **Every start is a locked one,** whether the screen was locked before or not. Nothing is written down about it, so
+  there is nothing to forge, to lose or to read wrongly. A desktop that crashed has lost its windows anyway, and a
+  password after that is fair.
+- **The first start of a session may open, once.** The permission is an open file that systemd gives to that start
+  alone, under a name of its own. The compositor reads it and closes it at once. A later start does not get it. [OS]
+- **It lapses** at a sleep, at an order to lock, and at the time that is written in it (15 s after the sign-in, E). So a
+  lid closed in the middle of a sign-in wakes to a locked screen.
+- **After two quick crashes** the next start leaves out the saved settings of the screens, which may be the reason.
+- After the third in a minute the session ends and the greeter comes to the front. [OS]
 
 ### Why not the standard lock protocol
 
@@ -197,31 +258,35 @@ lock program would be a second place to steal a password from. Its rule on when 
 without the lock program (section 4). So there is one way, not two.
 
 **What was rejected:** the framework's own password field. It hands the text to JavaScript at every change (R,
-`onChangeText`), and a JavaScript string cannot be zeroed. Keeping the text in the framework's Rust part would mend that,
-but not the case where the program is dead.
+`onChangeText`), and a JavaScript string cannot be zeroed. Keeping the text in the framework's Rust part would mend
+that, but not the case where the program is dead.
 
 | Step | Who holds it | For how long | What removes it |
 | --- | --- | --- | --- |
-| 1. The key press | the kernel's input queue, libinput, the keyboard's state in Smithay | until read; the last key's state until the next key | Nothing zeroes these. Each holds single keys, not the text |
-| 2. The buffer | the compositor: one fixed block of 1 KiB, locked in memory, made once | until Return, Escape, 60 s without a key, or sleep | Zeroed at each of them |
-| 3. The request | the compositor's connection thread, one block of the same kind | until it is written | Zeroed after the write |
-| 4. The socket | the kernel | until the other side reads | Freed, not zeroed. Only root can read it |
-| 5. At a sign-in only: the helper | one block, one process a request | until passed on | Zeroed, then the process ends |
-| 6. The account service | its request's buffer | until the check has ended, about 1 s | Zeroed (R). The JSON reader's small copy is not (R, spec 26): only a password with an escaped character passes through it |
+| 1. The key press | the kernel's ring of key events for each reader; libinput; the keyboard's state in Smithay | In the ring until later events are written over it, also after it was read | Nothing zeroes these. The ring can hold a whole password as key presses; only root could get at it |
+| 2. A dead key or a compose sequence | xkbcommon's compose state in the compositor | until the sequence ends | Reset with the buffer |
+| 3. The buffer | the compositor: one fixed block of 1 KiB, locked in memory, made once | until Return, Escape or 60 s without a key | Zeroed then, and at sleep, a change of person, another terminal in front, a sign-out, and in the panic hook |
+| 4. The request | the compositor's connection thread, one block of the same kind. A line gives the length, the bytes follow it on the same connection | until it is written | Zeroed after the write |
+| 5. The socket | the kernel | until the other side reads | Freed, not zeroed. Only root can read it |
+| 6. At a sign-in only: the helper | one block | until passed on | Zeroed |
+| 7. The account service | one buffer of 1 KiB, locked in memory. The text is brought into one form inside it. No copy as JSON exists [OS] | until the check has ended, about 1 s | Zeroed |
 
-- **The compositor becomes a process that holds a secret:** no core dumps, and other processes of the person may not read
-  its memory (`PR_SET_DUMPABLE` 0 (D), as the account service does (R)), from its start on. Cost: a crash of the
-  compositor leaves a stack trace only if it writes one itself.
+- **The compositor and the lock program hold their memory shut:** no core dumps, and no other process of the person may
+  read it. For the compositor its file on the image does that from the first moment, which can be run but not read; that
+  is being tried on the test PC [OS]. The lock program does it itself at its start (`PR_SET_DUMPABLE` 0 (D), as the
+  account service does (R)). Cost: a crash of either leaves a stack trace only if it writes one itself.
+- **Only a parent may attach to a program.** That is a requirement of the system, and comes with T905 [OS]. It covers
+  the moment before the lock program's own call, since the compositor is its parent. What is left then is root.
 - **The memory is only in memory:** swap is compressed memory, never the disk (R, `os/docs/sealing.md`). Hibernation,
   when it comes, writes memory to an encrypted image (spec 22); the buffer is zeroed before it.
-- **Editing is small:** add at the end, Backspace, clear. There is no caret to move and no selection, and nothing can be
-  pasted or copied. The drawn field shows a caret after the last dot.
+- **Editing is small:** add at the end, Backspace, Escape to empty it. There is no caret to move and no selection, and
+  nothing can be pasted or copied. The drawn field shows a caret after the last dot.
 - **Dead keys and compose** must work in it. Smithay's keyboard code has nothing for them (R, at our pin), so the
   compositor uses xkbcommon's compose tables. Whether the image has the tables is not known.
-- **The same text as at the account's creation:** a letter with an accent can be written in two ways. The compositor sends
-  what was typed, and the service brings it into one form wherever it takes a password. It does not yet (R). [OS]
-- **No input method and no on-screen keyboard** types into it in the first version. The second would be drawn by the lock
-  program, which would then know the keys pressed on it: an exception to write down when it is built.
+- **The same text as at the account's creation:** a letter with an accent can be written in two ways. The compositor
+  sends what was typed, and the service brings it into one form wherever it takes a password (new). [OS]
+- **No input method and no on-screen keyboard** types into it in the first version. The second would be drawn by the
+  lock program, which would then know the keys pressed on it: an exception to write down when it is built.
 
 **Never written, and how it is held**
 
@@ -234,19 +299,18 @@ but not the case where the program is dead.
 | The accessibility tree | The field's name, "Password for Mei Tanaka", and nothing of what is typed, dots included (R, T984) |
 | A picture of the screen | None can be taken while locked (section 8). The dots are all there would be |
 
-**What this does not hold against.** A lock program that somebody has changed could say that a menu of its own has the
-keyboard, and read the password there. It is part of the signed image, so that means changing the image. An app in full
-screen can draw an imitation of the lock screen: section 13, question 5.
+**What this does not hold against.** An app in full screen can draw an imitation of the lock screen: section 13,
+question 5.
 
 ## 6. Checking it: the new request [OS]
 
-- **A second socket,** `/run/rouge-accounts/check`. Any program of a person outside a sandbox can open it; a sandboxed
-  app cannot.
-- **One request, with the password and nothing else.** The account is the caller's own, by the user ID that the kernel
-  gives. Nobody can ask about somebody else.
+- **Only the session's compositor is answered.** It opens the connection itself, at every start. The service takes it
+  from nobody but the leader of a login session that our own sign-in opened, and for that session's account. So no other
+  program can guess, or use up the person's tries.
+- **One request, with the password and nothing else.** Nobody can ask about somebody else.
 - **It opens, mounts and repairs nothing,** and writes only its count of wrong ones.
-- **One check of an account at a time.** A second one is told "busy", so that one person's program cannot hold up
-  everybody who wants to sign in.
+- **Turns are fair:** at most one check of an account waits, and they are taken in the order they came. Another account
+  can cost a person one check, about a second.
 
 | Answer | The screen |
 | --- | --- |
@@ -261,19 +325,16 @@ screen can draw an imitation of the lock screen: section 13, question 5.
   (T1178, not on `main` yet). Every unlock says "Checking…" for that long. A quicker check would need a second, cheaper
   proof of the password in memory, and would make guessing cheap too. If it feels slow, its cost is to be reopened.
 
-**What another program of the same person can do with it.** It is a way to guess the password; today a program that is
-not root has none. It has the person's files already. The password would give it more: the account after a sign-out, and
-other places where the person uses the same one. So:
+**Wrong ones are counted,** for each account, in one count for signing in and unlocking. So a restart gives no new
+tries.
 
-- **The service counts wrong ones,** per account. The count is written before the answer is given, so cutting the power
-  saves no try, and it outlives a restart. After N in a row it refuses to check for a while, M at the longest: the
-  numbers are question 2. With 15 minutes for M that is 96 tries a day.
-- **Such a program can make the person wait** by guessing wrongly, never longer than M. Signing in has a count of its
-  own, so restarting and signing in still works.
-- **A right password sets the count to zero,** so each unlock gives it N free tries more: about 100 a day at 20 unlocks
-  and five tries (E).
-- **Rejected:** letting only the compositor ask. The service cannot tell it from another program of the person's (R,
-  `os/peer`). Handing it an open connection at its start would do that: a later hardening.
+- After N in a row the service refuses to check for a while, M at the longest: the numbers are question 2. With 15
+  minutes for M that is 96 tries a day. A right password sets the count to zero.
+- **Only the count is stored,** and it is on the disk before the answer is given, so cutting the power saves no try. It
+  lies in the machine's own area, which a full disk of the person's does not reach. If it cannot be written all the
+  same, the right password still opens, and the count goes on in memory.
+- **The waits run on the clock since the start-up,** sleep included, never on the date, which can be wrong. After a
+  restart the wait that belongs to the count begins again.
 
 ## 7. When it locks
 
@@ -281,23 +342,27 @@ other places where the person uses the same one. So:
 | --- | --- | --- |
 | The person's order: the menu, a key | The approved move | The key is not chosen: Super+L is my proposal |
 | Sleep, whatever caused it | Before the machine sleeps, with no move | Yes (spec 22) |
-| The lid is closed | It means sleep (D135), so the same | Yes. With a monitor connected it is held (several-screens.md, question 3): my pick there is that it goes on unlocked, as the person sits before the monitor |
+| The lid is closed | It means sleep (D135), so the same. With a monitor connected it goes on, unlocked, as the person sits before the monitor. When the monitor is then pulled out, the login service takes it for a closed lid by itself: sleep, so the lock (D, read in its source [OS]; to be tried on a laptop in step 6) | Yes, but for the monitor: several-screens.md, question 3 |
 | Another program asks through the login service | "Lock" locks. **"Unlock" is ignored,** and said in the log. Nothing of ours uses it [OS] | |
 | By itself after a time | Not in the first version | **Not decided: question 1** |
 
 **Sleep, step by step** (D for the login service's part):
 
-1. The compositor holds a "delay" lock on sleep all the time. The service says that sleep is coming and waits for it, 5 s
-   at most: the default, which our image keeps [OS].
-2. On that word the state is Locked at once: keys and pointer are gone from the apps, the next frame is the cover, with
-   the lock program's surface over it if it has one ready.
-3. When every lit screen **has shown** that frame, the compositor waits up to 1 s for the lock program's own first frame,
-   then stops drawing and releases the lock.
-4. After waking, the first frame is the locked one. A new delay lock is taken.
+1. The compositor holds a "delay" lock on sleep all the time. The service says that sleep is coming and waits for it, 5
+   s at most: the default, which our image keeps [OS].
+2. On that word the state is Locked at once, from any other: keys and pointer are gone from the apps, the next frame is
+   the cover, with the lock program's surface over it if it has one ready.
+3. When every lit screen **has shown** that frame, the compositor waits up to 1 s for the lock program's own first
+   frame, then stops drawing and lets the machine sleep.
+4. It draws again at the word that the machine is awake or at the first input, whichever comes first, so a sleep that
+   was called off leaves no still picture. The first frame is the locked one, and sleep is held again.
 
-- **The one gap:** if the graphics card or the compositor stands still for 5 s, the machine sleeps with whatever was
-  shown last, and that may be the desktop at waking. The compositor cannot close that by itself. Step 6's check looks
-  for it over many cycles.
+- **The promise, in full:** after a sleep nobody uses the session without the password, always. In a fault (the 5 s are
+  gone, the graphics card hangs) an old picture may show for a moment at waking. Step 6's check looks for that over many
+  cycles.
+- **Two conditions for the lid** [OS]: the compositor never holds the lid itself, and a screen that is off for idleness
+  is switched off but keeps its place on the card. Otherwise the login service counts the screens wrongly. Nothing
+  switches a screen off for idleness today (R): the first to do it is step 11, and it holds the second condition.
 - systemd freezes the session during sleep, on every image today [OS]. For Nvidia's driver that is to be turned off
   (spec 22); step 3's "stops drawing" is what holds there.
 
@@ -306,8 +371,8 @@ other places where the person uses the same one. So:
 | | |
 | --- | --- |
 | **Volume, brightness, keyboard light, media keys** | Work. The desktop's program goes on receiving them and acting, as today. The lock program is told of them too and draws the pill, since nothing of the desktop's program is seen. With the lock program dead they work without a pill |
-| **Music** | Plays on. No title, no picture, no buttons on the screen |
-| **Battery, network** | Shown. The network menu shows networks and joins known ones. A new network's password is a second secret in the lock program: not in the first version |
+| **Music** | Plays on, and the play key works for whoever stands there: question 4. No title, no picture, no buttons on the screen |
+| **Battery, network** | Shown. The network menu shows networks and joins known ones, so whoever stands there can too: question 4. A new network's password is a second secret in the lock program: not in the first version |
 | **Notifications** | Collected, silent, not shown: question 4 |
 | **Screen reader, larger text, contrast** | The person's own settings hold. In the greeter the shortcut and the button of spec 04 (H6). The image has no screen reader or voice yet (R, spec 04), so that part waits for them |
 | **Keyboard layout** | The menu in the look. The compositor has one layout, from its start, and no way to change it (R): it needs that first |
@@ -357,6 +422,8 @@ The list changes by itself while it is shown: the helper keeps one request open 
 
 ## 10. How fast
 
+The times under "Goal" are goals until they are measured, 3 s and 1.2 s above all. No text of ours promises them.
+
 | From, to | Goal | What is known | Measured by |
 | --- | --- | --- | --- |
 | The end of the start-up, to a sign-in screen that takes keys | 1.5 s (E) | With one program of the shell the compositor is ready after about 1.4 s in a virtual machine (M, its README); on the laptop the desktop's program draws first 0.2 to 0.5 s after its start (M, T1046) | The greeter's unit is ready once its first frame is shown; a line of its own in the image's tests (T1136) [OS] |
@@ -378,23 +445,24 @@ The list changes by itself while it is shown: the helper keeps one request open 
 
 ## 12. The steps
 
-Each lands alone and leaves the image working. The last column is the check that has to be seen failing first. Steps 2, 4
-and 8 are read by both outside readers before they land.
+Each lands alone and leaves the image working. The last column is the check that has to be seen failing first. Steps 2,
+4 and 8 are read by both outside readers before they land.
 
 | # | What | Fails without it |
 | --- | --- | --- |
-| 0 | **A trial, nothing lands:** our compositor gets ready behind another session, then comes to the front. On every driver we have, Nvidia's among them | It decides whether section 3's handover stands |
-| 1 | **The state and the cover,** opened by the test tool only. The note, and starting locked | Headless: a red window, then lock: no red pixel in any frame, no key at the client, an old token refused. Killed while locked, it comes back locked |
-| 2 | **[OS]** T1178, then `check` on its own socket (T1305) | Right, wrong, busy; from a sandbox; for a closed folder; nothing is mounted |
-| 3 | **The password in the compositor.** The lock works now, plain: the menu's line and the key appear | A marker typed as the password is in no log and no dump, and another process of the person cannot read it. Dead keys work |
-| 4 | **[OS]** The count and the waits (T1307). After question 2, and before any real person uses any of this | Too early, a restart in between, a power cut right after a wrong one |
-| 5 | **The lock program,** from the prototype, with real data | Killed, stopped or missing in the middle of a password: the cover, the dots go on, the unlock works. Pictures against the approved ones |
-| 6 | **Sleep** | A machine asked to sleep while the lock program hangs sleeps locked. After waking no frame has anything of the desktop, over 200 cycles |
+| 0 | **A trial, nothing lands:** two compositors change places. Done on two cards without a screen and on a real one | It led to step 1a. Section 3's handover stands if that step does |
+| 1a | **Ready behind another session** (T1324): the screen is set up when the compositor first comes to the front. With it, SIGHUP is dropped in a session, and the id goes beside `WAYLAND_DISPLAY` | Step 0's file says "READY" and "it stayed behind", and the keyboard works after the change. A session's end is an exit 0 |
+| 1b | **The state and the cover,** opened by the test tool only, and the permission of the first start. Until the unit gives one, a session of the test image starts open by an option | Headless, three checks: no key or pointer reaches a client from the order on; the move ends, with nothing of a red window after it; the cover was shown. Then each cell of section 4's table. An old token is refused. Killed while open or locked, it comes back locked. No program that it starts has the permission's file |
+| 2 | **[OS]** T1178, then the check (T1305) | Right, wrong, busy; from any other program; two accounts in turn; nothing is mounted |
+| 3 | **The password in the compositor.** The lock works now, plain: the menu's line and the key appear | A marker typed as the password is in no log and no dump, and another process of the person cannot read it. Dead keys work. A "right" that comes after a sleep opens nothing |
+| 4 | **[OS]** The count and the waits (T1307). After question 2, and before any real person uses any of this | Too early, a restart in between, a power cut right after a wrong one, a full disk, a wrong date |
+| 5 | **The lock program,** from the prototype, with real data | Killed, stopped or missing in the middle of a password: the cover, the dots go on, the unlock works. A letter typed in a menu is in the field, not in the program. Pictures against the approved ones |
+| 6 | **Sleep** | Asked to sleep in each of the four states, and while the lock program hangs, it wakes locked. After waking no frame has anything of the desktop, over 200 cycles. Lid closed, then the monitor pulled out: it sleeps |
 | 7 | **What works while locked:** the keys and their pill, battery, network, the power menu (needs the leave service) | One line in the check for each row of section 8. Memory full: needs the guard that pauses apps (T1308) [OS] |
-| 8 | **[OS]** The greeter's user, unit and helper; the switch after readiness; the sign-out that waits for it; what `list` keeps (T1306, after step 0). **Ours:** `--greeter` | The test image starts to a screen that takes a password, and a desktop comes. The greeter killed ten times is back. Another user cannot open the helper's socket. The lab's capture shows no console between two sessions |
+| 8 | **[OS]** The greeter's user, unit and helper; the limits of the handover; the sign-out that waits for it; what `list` keeps (T1306, after 1a). **Ours:** `--greeter`, the plain form | The test image starts to a screen that takes a password, and a desktop comes. The greeter killed ten times is back. A session's compositor that never gets ready, or dies at the change, ends in the greeter with words. Another user cannot open the helper's socket. The lab's capture shows no console between two sessions |
 | 9 | **The moves** of the approved look over the real desktop, the sign-in's among them | Pictures at fixed moments; the times of frames on both machines |
 | 10 | **[OS]** The account cards. **Ours:** pictures, languages, layouts | The second person's layout holds once they are chosen |
-| 11 | What the owner says to questions 1 and 4 | |
+| 11 | What the owner says to questions 1 and 4. The screen that goes dark for idleness keeps its place on the card | |
 | 12 | **[OS]** The product image, with the desktop's own release | |
 | 13 | Later, with a page of its own: several people signed in, a terminal for each, the others on the locked screen | |
 
@@ -403,25 +471,30 @@ Until step 8 the test image signs in as it does today.
 ## 13. Questions for the owner
 
 1. **Should the screen lock by itself when nobody has touched the computer for a while?** Nothing about it was decided.
-   - (a) Yes, after 10 minutes, when the screen goes dark; each person can change the time or turn it off.
+   - (a) Yes, after 10 minutes, when the screen goes dark. It dims 15 seconds before, and any touch stops it. Each
+     person can change the time or turn it off.
    - (b) No, only when you ask, or when the computer sleeps.
    - (c) Only on a laptop that runs on its battery.
-   - **My pick:** (a). An app that keeps the screen on, for a film say, also keeps it from locking.
+   - **My pick:** (a). An app that keeps the screen on, for a film say, also keeps it from locking. The menu bar shows
+     which app does, and you can stop it there.
 2. **How long should one wait after wrong passwords?** Today there is no wait at all.
    - (a) Five tries without a wait, then 30 seconds, 1, 5 and 15 minutes, and never more than 15 minutes.
    - (b) As on a Mac: from the fourth try 1 minute, up to 8 hours.
    - (c) 30 seconds after every fifth try, always the same.
-   - **My pick:** (a). A child at the keyboard locks you out for a quarter of an hour at most, and somebody who guesses
-     gets about a hundred tries a day.
+   - **My pick:** (a). A child at the keyboard locks you out for a quarter of an hour at a time at most, and somebody
+     who guesses gets about a hundred tries a day. Signing in and unlocking count together, so restarting gives no new
+     tries.
 3. **May a second person sign in while the first one's screen is locked?** It is the largest piece of work here.
    - (a) Not in the first version. The first person signs out, or the computer is restarted, which closes their apps.
    - (b) It is part of the first version, which then comes later.
    - **My pick:** (a), with (b) as the next thing after it.
-4. **What may a locked screen show of what goes on in the session?** The volume and play keys work in any case.
-   - (a) Nothing: no notifications, no title of the music.
+4. **What may a locked screen show, and what may be done there without the password?**
+   - (a) It shows nothing of the session: no notifications, no title of the music.
    - (b) How many notifications wait and from which apps, without their text.
    - (c) Everything, and each person can turn it off.
    - **My pick:** (a) at first, then (b) as a choice in Settings.
+   - **And does this stay?** As it is designed now, whoever is at the locked screen can join a network that the computer
+     knows and press Play. I would keep both: you need them yourself before you unlock.
 5. **How do you know that the lock screen is the real one?** An app in full screen can draw a copy and ask for your
    password.
    - (a) One key that no app can take: on a copy it brings back the desktop, on the real lock screen it does nothing. It
@@ -434,7 +507,7 @@ Until step 8 the test image signs in as it does today.
 
 - [ext-session-lock-v1](https://wayland.app/protocols/ext-session-lock-v1), the protocol's text.
 - [The login service's interface](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html),
-  [its settings](https://www.freedesktop.org/software/systemd/man/latest/logind.conf.html) and
-  [inhibitor locks](https://systemd.io/INHIBITOR_LOCKS/).
+  [its settings](https://www.freedesktop.org/software/systemd/man/latest/logind.conf.html) and [inhibitor
+  locks](https://systemd.io/INHIBITOR_LOCKS/).
 - [prctl, PR_SET_DUMPABLE](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html).
 - Ours: specs 04, 21, 22, 26 and 34; D84, D111, D135, D173, D197, D236, D241, D404, D413.
