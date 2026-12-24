@@ -517,13 +517,15 @@ function claimOf(root: number | undefined): WindowClaim | undefined {
 }
 
 /** What the app answers the launch `ask` with (launch.ts) is sent as the window that comes forward for it:
- *  the one it names, or else the last one it has opened since. It is looked for once what the handlers
- *  changed is drawn: React's own task is due before the second turn from here. */
+ *  the one it names, or else the last one it has opened since that belongs to no other window (`parent`).
+ *  It is looked for once what the handlers changed is drawn: React's own task is due before the second
+ *  turn from here. */
 function launchAnswerer(ask: number) {
   const before = new Set(thread.windows);
   return (said: string | false | undefined) => nextTurn(() => nextTurn(() => {
     const open = [...thread.windows].filter((c) => c.isOpen);
-    const named = said === undefined ? open.filter((c) => !before.has(c)).at(-1) : open.find((c) => c.id === said);
+    const isOpenedForIt = (c: WindowClaim) => !before.has(c) && !c.element.current?.props.window.parent;
+    const named = said === undefined ? open.filter(isOpenedForIt).at(-1) : open.find((c) => c.id === said);
     const window = named ? { root: named.element.current?.id } : typeof said === "string" ? { window: said } : {};
     host.request(JSON.stringify({ op: "launched", ask, ...(said === false ? { refused: true } : window) }));
   }));
