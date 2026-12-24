@@ -172,8 +172,10 @@ fn end_later(number: u64, then: impl FnOnce(Asked) + Send + 'static) {
         let Some(h) = crate::HANDLE.get() else { return };
         let mut then = Some(then);
         h.app.update_if(move |_, _| {
-            if let Some(late) = take_asked(|a| a.number == number) {
-                then.take().into_iter().for_each(|then| then(late));
+            if let Some(late) = take_asked(|a| a.number == number)
+                && let Some(then) = then.take()
+            {
+                then(late);
             }
             false
         });
