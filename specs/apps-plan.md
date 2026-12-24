@@ -10,7 +10,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - Keep the draft if another window moves its folder. Follow a newly created folder only if its identity still matches (T1412, T1414).
    - T1431 and T1432 check the whole selection against the current folder. T1434 covers a save after dispatch.
    - In T1458 the chosen viewer received both documents in order, in one launch. Check sandboxed access separately.
-   - T1460 checks an alternating selection of documents that go to two different viewers.
+   - In T1460 both viewers received their documents, but a separate account metadata check failed. T1464 checks when the changes occur.
    - T1440 checks overlapping Open and Save requests on a private test bus before any window is shown.
    - In T1423 the installed browser on x86_64 refused a mixed request without changing folders. The first frame took 201 ms at the median. The log did not record its contents.
    - T1438 separates the renderer label from the first correct folder listing. Measure when the intended entries actually appear.
@@ -24,10 +24,11 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - T1409 checks whether a completed move arrived at its original destination before reporting success. Keep an uncertain result visible without trying the move again.
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
    - In T1447 the short arm64 copies completed before a rate could be measured. Use T914’s slow-volume samples for comparison.
-   - T1461 checks the first reported speed on return after a gap in window updates.
+   - T1461 reproduced an understated rate after a stall. T1462 checks whether retaining the first count after the stall corrects all three views.
    - T1451 found no private Trash on the current account layout. Retry Put Back and the name conflict after OS T783 switches new accounts.
 4. **Finish viewing and delivery.** Quick Look comes before the separate Preview window. Open an image and a PDF from Files and prove read-only access on the installed system. Check the same launch after closing every window.
    - T1413 traces the current Preview package after the last window closes. Open one picture at a time and check the second launch.
+   - T1463 checks the installed picture helper from the selected Files row through Quick Look. Time the decoded image separately from drawing.
    - T1417 prepares a read-only Preview package for an image trial without generating its entry point or choosing how concurrent documents open.
    - In T1419 the package’s controller read both JPEG and PNG with the real system decoders on arm64. The window host was simulated.
    - T1422 targets the extension built with the image and compares the result with the earlier example package.
@@ -85,6 +86,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1455 recovered 875 MiB. Keep the sealed disk and the evidence. Retire a test copy only after verification.
 - For each build read both Linux results and compare the app sources on main. Recheck [existing work](apps-review-2026-12-23.md) against [Kit changes](../kit/docs/changes.md). Repeat performance and organization reviews weekly (T717, T718). T1328 covers the 24 December report.
   - T1457 traced 52 examples in 18 current previews. Keep the local source edits with each preview, especially T524 and T659.
+  - T1465 revisits [the four priority issues](apps-review-2026-12-24.md) and identifies which controls people can use on the image.
 
 ## Later work
 
