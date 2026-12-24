@@ -1,11 +1,11 @@
 ---
 id: T1308
 title: Memory guard: apps are paused when memory runs out, and the person chooses
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:21Z
+updated: 2026-12-24T08:29Z
 parent: T114
 ---
 
@@ -26,3 +26,10 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - [ ] Agents and dev environments are paused and listed by name with the apps
 - [ ] The limits come from a measurement on machines of 8, 16 and 32 GB, and are in spec 32
 - [ ] The old settings that end an app stay only behind the guard, as the last step before the kernel's own
+
+## Log
+
+- 2026-12-24T08:24Z assigned: t1308-guard
+- 2026-12-24T08:24Z started
+- 2026-12-24T08:25Z Reading done. Waiting for a VM turn: T1313 and T1317 are making theirs. Writing the trial scripts meanwhile.
+- 2026-12-24T08:29Z Trial scripts written (guard prototype, fast filler, compositor latency meter). Image: T1313's kept aarch64 one (main 4f9997b2), APFS clone. Still waiting for the VM turn.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t264-repro
 area: os
 created: 2026-12-21
-updated: 2026-12-24T08:11Z
+updated: 2026-12-24T08:30Z
 ---
 
 ## Goal
@@ -97,3 +97,10 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 - 2026-12-24T08:08Z Started on the fdsdk job's FileNotFoundError (run 51524230431); worktree base/repro-missing.
 - 2026-12-24T08:11Z Cause found in the code, being confirmed: own-cache.py traverses only the first ref of a strong key and copies every ref of it; two elements with one key (cryptsetup and cryptsetup-lvm2-stage1) then leave the second's log out of the saved entry.
   - Repair pushed to base/repro-missing; a temporary diagnostic run on it: 51542837041 (restores main's two fdsdk entries, builds only test/cargo-vendor).
+- 2026-12-24T08:22Z Confirmed on main's own entries (run 51543068334): in the fdsdk-cache entry (run-51227671453) cryptsetup-lvm2-stage1's refs lack their high diversity meta (2f54e9e5) and build log; the fdsdk-all entry is whole (934 of 934).
+  - BuildStream 2.8.2 shows that element as buildable, not cached, so an image build pulls or builds it and is not misled.
+- 2026-12-24T08:29Z Repair proven on main's own entries (run 51544748560, green): main's own-cache dies on object 2f54e9e5 again; the repaired one copies 184 artifacts and leaves out and names cryptsetup-lvm2-stage1 (high diversity meta, build log); test/cargo-vendor built twice goes through the whole comparison, identical.
+  - Ready on base/repro-missing (repro.yml unchanged in the net diff; the temporary diagnosis commits are in its history). Left for the coordinator: base.yml's 'cp -an fdsdk-new' keeps a restored broken ref over a rebuilt one.
+- 2026-12-24T08:30Z The repair is read and on main: an artifact that lacks a piece is left out and named, and the others are compared. Elements with one and the same key are told apart.
+  - A saved entry with a missing piece is mended when the element is built again; before, the old one was kept.
+  - Until then the daily check names one element as not compared.
