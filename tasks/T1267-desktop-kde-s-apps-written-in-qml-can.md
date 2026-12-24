@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:24Z
+updated: 2026-12-24T18:40Z
 ---
 
 ## Goal
@@ -40,3 +40,6 @@ First the cause and how many apps it touches, then a rule only if a mark tells t
   - checking that a click and the next scroll still work with no stop (gh-51639945682)
 - 2026-12-24T18:24Z the caught glide is repaired (50b49d60c): six frames of half a point, stamped 16 ms apart, go before a KDE view's stop (gh-51641236135: 0 points after a cut, 805 before)
   - running: figures on the built program, the faults put back, the compositor's checks on both architectures
+- 2026-12-24T18:40Z built program measured (gh-51643286055): Koko, Marknote, Kongress, Elisa, Falkon, Angelfish 100 for 100 (600 before); faults put back are all seen red (gh-51643328375)
+  - docs and README written; head 25ad6ea4d
+  - running: the compositor's checks on both architectures (51643257043), the unit cases and clippy (gh-51645745922)

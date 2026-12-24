@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T18:27Z
+updated: 2026-12-24T18:35Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -211,3 +211,6 @@ Lean: 1
   - The job ended red for two mistakes of the new check, not of the code: its units had names that systemd never gives, so no program counted as an app, and one expectation knew nothing of the guard's file. Both are corrected; the next job runs.
 - 2026-12-24T18:27Z Step 2 is on main in 39e005800: an app's window that is opened again is where it was; kit run 51562471688 and desktop run 51562476324, both processors and macOS, and kit run 51640088752 on the tree that landed, read job by job.
   - Step 3 (the apps opened again after a restart) is being built.
+- 2026-12-24T18:35Z Step 3 works on the trial branch: the new check `windows_come_back` passes with its 56 cases, four times in a row (gh-51643615200, arm64), with the 363 unit tests, `windows_return` (79) and the linter.
+  - The check found one fault of the code: a program started from a terminal counted as the terminal as its first window showed. Repaired.
+  - Now each of 55 pieces of the code is taken away once, to see that the check catches it (three hosted jobs). Then the clean commits, the desktop workflow and the report.

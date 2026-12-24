@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:27Z
+updated: 2026-12-24T18:41Z
 parent: T820
 ---
 
@@ -71,3 +71,14 @@ The readings of that computer stay out of this page and of every tracked file.
   - One line of it, the color of a shell surface, read the desktop's background: the test page had no height there. Mended; the check alone goes again on arm64 (gh-51643726538).
   - The patch is reported as ready for the renderer's next pin. The check fails until the pin has it, so the branch lands with that pin or after it.
   - The test PC's pack is made, and its minute is asked for: item 2 waits for that.
+- 2026-12-24T18:31Z The patch goes into the renderer's next pin, and the branch lands with it (the coordinator). The check's part moves to shard 1, the shortest of main's newest run. Left: the check's own job on arm64, and the test PC's reading.
+- 2026-12-24T18:36Z The test PC has answered, with the renderer as it is and with the patch in one run.
+  - One, two and three windows that move draw at every refresh, with the patch and without it.
+  - A change made as the word comes that the one before is on the screen comes one refresh sooner with the patch, alone and beside a window that moves. That is as soon as with the processor's painter.
+  - In a window that moves by itself such a change is as late as before, on both painters. The patch does nothing for that case; it is in the handover of T1390.
+  - No press was made in this run. The change made as the word comes stands in for one, so item 2 is left for the coordinator to judge.
+  - Its figures stay out of this page.
+- 2026-12-24T18:40Z The arm64 job, read (gh-51643726538): the window's lines hold with the patch on both painters, and only the card's path fails without it.
+  - A correction: the shell surface's color line was not mended by a height. The check's strip was never a shell surface, as only a program that the compositor starts gets one. All its lines so far say nothing about shell surfaces, the passing ones too.
+  - It is now started by the compositor, on main with today's pin merged in (28e592de5). The job is gh-51645795027.
+- 2026-12-24T18:41Z Kit coordinator: item 2 accepted on the test PC's and the laptop's runs. The renderer's repair does the same for a change made as the word of a shown picture comes as for one made after a press: both wait for the same next picture, and both machines show it one refresh sooner. No press was made in those runs.

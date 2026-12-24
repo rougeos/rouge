@@ -5,7 +5,7 @@ status: in-progress
 owner: t1396-named-app
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:13Z
+updated: 2026-12-24T18:35Z
 parent: T820
 ---
 
@@ -36,3 +36,8 @@ Seen by the OS side in the image's test with a small client that uses no token (
 - 2026-12-24T18:09Z What it is worth, by source: SDL 2 and 3 use the token they are started with; GLFW (3.3.10, 3.4, master) never reads XDG_ACTIVATION_TOKEN, so no GLFW app uses it; winit leaves it to the app. So the rule is worth building. Java's own windows are X11 and there is no Xwayland. Next: check the launcher's name against the sandbox's id.
 - 2026-12-24T18:09Z The launcher names an app by its desktop entry's id (core/src/apps.rs ask_press(&entry.id)). A Flatpak may export more entries than its own, named <app id>.<more>.desktop (LibreOffice: org.libreoffice.LibreOffice.writer), while its sandbox says the bare app id. Told kit-coordinator and waiting before building.
 - 2026-12-24T18:13Z Built at e0ffba360: the rule in activation.rs (judged by the same spend as a shown token), step named_app, docs/activation.md. Hosted jobs gh-51641566368 (arm64) and gh-51641582616 (x86_64): the step, unit tests, clippy, the steps beside it, a GLFW trial, nine faults.
+- 2026-12-24T18:35Z Hosted jobs passed on both processor types (arm64 gh-51642174544, x86_64 gh-51642198894):
+  - named_app with both renderers, 0 failed; 349 unit tests; clippy; activation, opening, opening_edges, app_states, sandboxed 0 failed
+  - nine faults put in, each seen to fail the step
+  - GLFW: outside a sandbox it opens behind with the mark; in the named app's sandbox it has the keyboard
+  - Now the whole desktop workflow at ab8c905af.
