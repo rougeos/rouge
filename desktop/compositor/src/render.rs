@@ -1867,7 +1867,7 @@ fn window_framed<R>(
             None => parts,
         }
     };
-    let own = || -> Option<crate::blur::MaterialElement<R::TextureId>> {
+    let behind = || -> Option<crate::blur::MaterialElement<R::TextureId>> {
         if !material || f.backdrop.is_some() {
             return None;
         }
