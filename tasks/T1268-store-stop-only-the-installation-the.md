@@ -5,7 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:04Z
+updated: 2026-12-24T06:08Z
+blocked: Awaiting Apps review and joint checks with T1264, T1261 and Kit T1254.
 parent: T851
 ---
 
@@ -17,11 +18,19 @@ Keep this to one installation and generated Kit replies. No live request, design
 
 ## Done when
 
-- [ ] Send Cancel only once for the acknowledged job while it waits, prepares or downloads. Check two different jobs for the same app, a new page, a refreshed list before render and two readers. A late action must not cancel another job.
-- [ ] Try installation starting just ahead of Cancel, a lost reply and a job that leaves the list. Keep the service outcome and the action reply separate. Prove that disconnection, cancellation and leaving the page never repeat an install or cancel by themselves.
+- [x] Send Cancel only once for the acknowledged job while it waits, prepares or downloads. Check two different jobs for the same app, a new page, a refreshed list before render and two readers. A late action must not cancel another job.
+- [x] Try installation starting just ahead of Cancel, a lost reply and a job that leaves the list. Keep the service outcome and the action reply separate. Prove that disconnection, cancellation and leaving the page never repeat an install or cancel by themselves.
 
 ## Log
 
 - 2026-12-24T06:04Z started
 - 2026-12-24T06:04Z Prepared the cancellation check on 0a838b5f0 with the temporary Kit and T1261 overlays. Kit Cancel takes only the acknowledged job ID. A success or failure of the action is separate from the job’s state on Watch.
   - I will bind two readers to the existing Store request owner and keep the result on that request across page changes.
+- 2026-12-24T06:07Z The first combined run passed 68 cases, Store types and controller structure. A committed action shared by two mounted readers sent one Cancel for a waiting, preparing or downloading job. A press held through a Watch change or a different build sent none.
+  - The harness now records actions after commit. React can discard a render when an answer for an earlier installation is ignored. Capturing that discarded action gave a false failure during the first trial.
+- 2026-12-24T06:07Z checked: Send Cancel only once for the acknowledged job while it waits, prepares or downloads. Check two different jobs for the same app, a new page, a refreshed list before render and two readers. A late action must not cancel another job.
+- 2026-12-24T06:08Z The final replay passed all 69 Store tests, scoped TypeScript and structure. A TooLate or lost Cancel reply left Watch in charge of the actual outcome. A late reply after leaving the page stayed on its own request. A newer installation of the same build received no earlier answer or action.
+  - A disappeared job now uses the local reconciliation from T1264 even without a disconnect. Neither leaving nor reconnecting repeated a write. Two readers must use the same mounted request owner. No authority is inferred after its lifetime.
+  - Replay with bash build/t1268/replay. Only two Store files differ from 0a838b5f0. Both temporary dependencies were verified and removed from the worktree. No service, installation, design or live interaction was exercised.
+- 2026-12-24T06:08Z checked: Try installation starting just ahead of Cancel, a lost reply and a job that leaves the list. Keep the service outcome and the action reply separate. Prove that disconnection, cancellation and leaving the page never repeat an install or cancel by themselves.
+- 2026-12-24T06:08Z blocked: Awaiting Apps review and joint checks with T1264, T1261 and Kit T1254.
