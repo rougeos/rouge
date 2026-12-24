@@ -207,6 +207,12 @@ def becomes(session, over, want, timeout=5.0):
     return seen == want, seen
 
 
+def gone(session, ids):
+    """Waits until none of these windows is there. One on its way out may stand already as the one after it
+    is to stand: what is asked of the next is asked once the last is gone."""
+    return bool(wait_for(lambda: not ids & {w["id"] for w in windows(session)}, 5, 0.02))
+
+
 def before_first_frame(log):
     """What the app asked for its first window before that had a picture, of the three that count."""
     asked, surface_of = [], {}
@@ -226,13 +232,16 @@ def before_first_frame(log):
 
 @contextlib.contextmanager
 def dialog(work, session, painter="cpu", n=0, bundle=BUNDLE, args=(), **env):
+    others = {w["id"] for w in windows(session)}
     a = App(bundle=bundle, size=None, n=n, painter=painter, cwd=work, args=args,
             env={"KIT_NEW_INSTANCE": "test", "WAYLAND_DEBUG": "client", **session.env, **env})
     try:
         a.wait_sockets(30)
         yield a
     finally:
+        left = {w["id"] for w in dialogs(session)} - others
         a.stop()
+        gone(session, left)
 
 
 def press(a, id):
@@ -240,6 +249,13 @@ def press(a, id):
     show it are still on their way when the compositor has it."""
     a.inspect.idle()
     a.action(id)
+
+
+def press_for_next(a, session, id):
+    """A press that closes the dialog for another one, which opens a moment later: until the first is gone."""
+    last = {w["id"] for w in dialogs(session)}
+    press(a, id)
+    return gone(session, last)
 
 
 def lines(a):
@@ -272,16 +288,16 @@ def over_a_window(work, session, asker, painter):
         check(name.format("another-parent"), moved[0] and not was["over"] and not was["held"], {"the_next": moved[1], "the_first": was})
         # Closed by its app, which goes on running; the next window belongs to nobody, and the one after to
         # the first window again.
-        press(a, "wp-alone")
+        first_gone = press_for_next(a, session, "wp-alone")
         alone = becomes(session, "two", (True, False, False))
         free = stand(session, "one")
-        press(a, "wp-again")
+        second_gone = press_for_next(a, session, "wp-again")
         again = becomes(session, "one", (True, True, True))
         press(a, "wp-close")
         closed = becomes(session, "one", (False, False, False))
         time.sleep(0.3)
-        check(name.format("next-window"), alone[0] and not free["over"] and again[0] and closed[0] and a.p.poll() is None and not lines(a),
-              {"none": alone[1], "again": again[1], "closed": closed[1], "running": a.p.poll() is None, "log": lines(a)})
+        check(name.format("next-window"), first_gone and alone[0] and not free["over"] and second_gone and again[0] and closed[0] and a.p.poll() is None and not lines(a),
+              {"each_was_gone_first": first_gone and second_gone, "none": alone[1], "again": again[1], "closed": closed[1], "running": a.p.poll() is None, "log": lines(a)})
     asker.close_window(one)
     asker.close_window(two)
 
@@ -347,7 +363,7 @@ def two_at_once(work, session, asker):
     with dialog(work, session, n=0, PARENT=one["handle"], PARENT_MODAL="1") as a, dialog(work, session, n=1, PARENT=two["handle"], PARENT_MODAL="1"):
         both = wait_for(lambda: pairs() == [("one", True), ("two", True)], 30) and pairs()
         press(a, "wp-close")
-        left = wait_for(lambda: pairs() == [("two", True)], 5) and pairs()
+        left = wait_for(lambda: len(dialogs(session)) == 1 and pairs() == [("two", True)], 5) and pairs()
         free = by_title(session, "one")["dialog"]["held_by"] is None
         check("window-parent.two-at-once", bool(both) and bool(left) and free, {"both": both or pairs(), "after_one_closed": left or pairs(), "the_first_is_free": free})
     asker.close_window(one)
