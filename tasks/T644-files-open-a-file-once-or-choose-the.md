@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T07:19Z
+updated: 2026-12-24T11:17Z
 waiting: the owner
 parent: T572
 preview: canvas kit/t625-chooser-preview: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: a list or radio buttons (compare); Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
@@ -131,3 +131,4 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-24T06:48Z In T1288 an old Open With request reached a different viewer after the chosen account copy vanished. Both had the same desktop ID. The recorder received the system viewer. Kit T1290 covers a changed choice before launch or saving a default. The design round is unchanged.
 - 2026-12-24T07:19Z T1300 repeated 70 close and reopen cases using real Files controllers and generated host answers. A queued reply made no new call. Only a forced callback during teardown could try to use a closed browser and, after a refused window deletion, submit Open and Save.
   - When connecting the chooser, check the browser and session are still live before reading the row or starting or cancelling work. A submitted request continues independently. Native gesture timing remains to verify.
+- 2026-12-24T11:17Z T1413 followed two selected JPEG names through the existing Open controller. Each produced one call with its own press and original filename. Browse Home on main still opens only a directory. Preserve that navigation and the command state when connecting the file action.

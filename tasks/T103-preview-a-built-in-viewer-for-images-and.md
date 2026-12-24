@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-24T11:13Z
+updated: 2026-12-24T11:17Z
 blocked: Awaiting the installed read-only grant in T844, a full runtime check in T1017 and PDF delivery in T701. T643 and T685 cover motion and how other documents open.
 ---
 
@@ -112,3 +112,4 @@ Lean: 1
   - OS landed the confined picture reader in f63033f09. The x86_64 rerun 51504923165 passed after restoring the test platform’s file type data. I checked the earlier arm64 run in T1313. Its test app read JPEG and PNG and the helper refused an unconfined read. This covers the shared extension on a substitute runtime, before installing Preview.
 - 2026-12-24T08:46Z blocked: Awaiting the installed read-only grant in T844, a full runtime check in T1017 and PDF delivery in T701. T643 and T685 cover motion and how other documents open.
 - 2026-12-24T11:13Z T1413 traced two missing connections. Files on main enables Open only for folders. Preview on main has a viewer component but the entry point and package declaration were generated just for T1014. Read-only installation and the public file action remain separate checks.
+- 2026-12-24T11:17Z T1413 confirmed the older example packages are missing the current Kit interface header. A rebuilt trial package showed two different JPEGs correctly in two fresh processes. An explicit trial guard rejected a second open in a retained process. That experimental guard is unsuitable for the installed app. T685 still covers simultaneous documents.
