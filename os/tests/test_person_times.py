@@ -5,6 +5,7 @@ restart or shut-down fails, and so does a shut-down that hangs. Run with
 machine."""
 import importlib.util
 import os
+import shutil
 import socket
 import sys
 import tempfile
@@ -275,9 +276,13 @@ class Screen(Fresh):
         now = [0.0]
         shown = list(pictures)
         machine = self.machine()
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        self.kept = folder
 
         class V:
             person = machine
+            log_path = os.path.join(folder, "serial-X.log")
 
             def mark(self):
                 return 0
@@ -302,6 +307,21 @@ class Screen(Fresh):
     def test_the_command_has_to_have_ended(self):
         rc, times = self.timed([CONSOLE, DESKTOP], done_at=3.0)
         self.assertEqual((rc, times), (0, [(P.SIGNIN, 3.0)]))
+
+    def test_a_wait_within_its_limit_keeps_no_picture(self):
+        self.timed([CONSOLE, DESKTOP], done_at=0)
+        self.assertEqual(os.listdir(self.kept), [])
+
+    def test_a_wait_over_its_limit_keeps_the_screen_before_and_at_the_limit(self):
+        self.timed([CONSOLE, DESKTOP], done_at=P.LIMITS[(P.SIGNIN, "")][0] + 1)
+        self.assertEqual(sorted(os.listdir(self.kept)),
+                         ["X-sign-in-to-the-desktop-before.png", "X-sign-in-to-the-desktop-over-limit.png"])
+        with open(os.path.join(self.kept, "X-sign-in-to-the-desktop-before.png"), "rb") as f:
+            self.assertEqual(f.read(8), b"\x89PNG\r\n\x1a\n")
+
+    def test_a_screen_that_never_changes_keeps_the_last_picture_too(self):
+        self.timed([CONSOLE], done_at=0)
+        self.assertIn("X-sign-in-to-the-desktop-given-up.png", os.listdir(self.kept))
 
     def test_a_screen_that_never_changes(self):
         rc, times = self.timed([CONSOLE], done_at=0)

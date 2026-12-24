@@ -21,6 +21,7 @@ import socket
 import sys
 import tempfile
 import time
+import zlib
 
 import request_times
 
@@ -232,11 +233,35 @@ def changed(before, after):
     return differs((0, 1, 0.06, 0.14)) and differs((0.35, 0.65, 0.35, 0.65))
 
 
+def keep(picture, folder, name):
+    """PICTURE as FOLDER/NAME.png, or NAME-2.png and on where there is one."""
+    w, h, px = picture
+    path, n = os.path.join(folder, name + ".png"), 1
+    while os.path.exists(path):
+        n += 1
+        path = os.path.join(folder, f"{name}-{n}.png")
+
+    def chunk(t, b):
+        return len(b).to_bytes(4, "big") + t + b + zlib.crc32(t + b).to_bytes(4, "big")
+    rows = b"".join(b"\0" + px[y * w * 3:(y + 1) * w * 3] for y in range(h))
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", w.to_bytes(4, "big") + h.to_bytes(4, "big") + bytes((8, 2, 0, 0, 0)))
+                + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
+
+
 def until_screen_changes(v, qsock, line, kind, clock=time.monotonic, grab=screen, pause=time.sleep):
     """Send `line` to the machine's shell and time it until it has ended and
     the screen is another picture, in two readings one after the other.
-    Returns the line's exit status, None if it did not end."""
+    Returns the line's exit status, None if it did not end.
+
+    A wait over its limit, or one the screen never ends, leaves pictures
+    beside the machine's console log, named after the test and the wait: the
+    screen before, at the first reading past the limit, and when given up."""
     folder = tempfile.gettempdir()
+    report_folder = os.path.dirname(os.path.abspath(v.log_path))
+    name = f"{v.person.name}-{kind}".replace(" ", "-")
+    limit = LIMITS[(kind, "")][0]
+    over = False
     before = grab(qsock, folder)
     mark = v.mark()
     t0 = clock()
@@ -244,7 +269,12 @@ def until_screen_changes(v, qsock, line, kind, clock=time.monotonic, grab=screen
     first = ended = rc = None
     while True:
         t = clock()
-        seen = changed(before, grab(qsock, folder))
+        now = grab(qsock, folder)
+        if not over and t - t0 > limit:
+            over = True
+            keep(before, report_folder, f"{name}-before")
+            keep(now, report_folder, f"{name}-over-limit")
+        seen = changed(before, now)
         if ended is None:
             _, m = v.wait(r"person-times: ended (\d+)\s", 0.01, since=mark)
             if m:
@@ -254,10 +284,15 @@ def until_screen_changes(v, qsock, line, kind, clock=time.monotonic, grab=screen
         elif first is None:
             first = t
         elif ended is not None:
-            v.person.add(kind, max(first, ended) - t0)
+            seconds = max(first, ended) - t0
+            v.person.add(kind, seconds)
+            if seconds > limit and not over:
+                keep(before, report_folder, f"{name}-before")
+                keep(now, report_folder, f"{name}-over-limit")
             return rc
         if t - t0 > SCREEN_WAIT:
             v.person.add(kind, t - t0)
+            keep(now, report_folder, f"{name}-given-up")
             FAULTS.append(f"{v.person.name}: {kind}: " + ("the command did not end" if ended is None else
                           "the screen did not change") + f" in {SCREEN_WAIT} s")
             return rc
