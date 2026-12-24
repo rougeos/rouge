@@ -45,12 +45,9 @@ All paths are relative to the repository root. The table was written on the `bas
 | `os/tests/verity-repro.py` | The standalone reproduction of the fs-verity errors (section 9.1). |
 | `os/tools/build-again` | The bit-for-bit comparison (section 11). |
 | `os/tools/` (others) | `bst`, `coverage`, `export-image`, `make-disk`, `inspect-disk`, `boot-qemu` (used on the Mac), `repack-image`, `ci-prepare`, `disk-sampler`. |
-| `.github/workflows/base.yml` | On pushes to `main` (in week three also `base/week3`), and on pull requests, when a build input or one of the base, integrity, accounts and lab workflows changes; or by hand with a choice of kernel: coverage, build both variants and the seal tools on both architectures, cache our elements, lint and measure, then `integrity.yml` on x86_64 (section 12). |
-| `.github/workflows/integrity.yml` | Called by `base.yml`, or run by hand against an earlier base run's images: generates test keys, seals the images (twice, to check that sealing is deterministic), installs them, runs the tests, deletes the keys. |
-| `.github/workflows/kernel.yml` | Builds our kernel alone on both architectures, checks its configuration, that its modules are unsigned, and its relink kit; records time and disk. Pushes to `main` only (in week three also `base/week3`). |
-| `.github/workflows/repro.yml` | The reproducibility check (section 11): once a day on `main`, and by hand, builds again what `main` ships and compares the two. |
+| `.github/workflows/` | The OS workflows: what each does and when it runs is in [os/README.md](../os/README.md), "OS workflows". |
 
-Nothing is published to a registry. Images move between jobs as workflow artifacts kept for five days. The aarch64 images are uploaded too, for boot tests on the Mac.
+The lab's image and the TEST/dev image are published from `main` ([os/README.md](../os/README.md)). Images move between jobs as workflow artifacts kept for five days. The aarch64 images are uploaded too, for boot tests on the Mac.
 
 ### 2.1 How the image is put together
 

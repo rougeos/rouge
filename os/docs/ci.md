@@ -88,12 +88,13 @@ After a base run's build, `accounts.yml` runs five jobs side by side, each booti
 | --- | --- | --- |
 | `O` | O, FP | 24.4 min (base run 50960151244) |
 | `short-1` | P-power, A, F4 (with `--short`) | 21.6 min (base run 50953214811) |
-| `short-2` | B-power, F, B-frontend | 22.7 min (base run 50960151244) |
+| `short-2` | B-power, F, B-frontend, AD | 22.7 min (base run 50960151244) |
 | `short-3` | P-kill, CDE, B-restart, SV | 24.6 min (base run 50960151244) |
 | `CT` | CT, the containers (task T215); HC, the hard conditions (task T1117) | CT alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min); HC alone: 173 s, two boots included (run 51475495138) |
+| `CT` too | TR, the two layouts of a folder (task T783): TR1 to TR3 and F21 | |
 | `CT` too | GB, what a sign-out gives back (task T617): four boots or more, one for each power cut | 327 s, four boots included (base run 51506429826) |
 
-With `mode=full`, `O` also runs F4, SV, CT, HC and GB. `parts=["CT"]` runs the containers, the hard conditions and GB, `parts=["HC"]` or `parts=["GB"]` one of them alone. The verdict requires a result for each of CT1 to CT9, HC1 to HC6 and GB1 to GB7 whenever they ran, since they write no stress line.
+With `mode=full`, `O` also runs F4, SV, CT, GB, AD, HC and TR. `parts=["CT"]` runs the containers, the hard conditions, GB and TR, `parts=["HC"]` or `parts=["GB"]` one of them alone. The verdict requires a result for each of CT1 to CT9, HC1 to HC6, TR1 to TR3, F21 and GB1 to GB7 whenever they ran, since they write no stress line.
 
 ### No request may become slow
 
