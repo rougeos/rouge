@@ -46,6 +46,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - In T1112 make a single assistive Open enter an unselected folder. One Back should return to the original folder with the opened row selected. Keep the checks that discard callbacks from earlier visits.
    - T1224 checks the row count and selection that Orca announces when entering a folder and going Back. Kit T1122 supplies the corrected count for tables with a header.
    - With Kit in T1226 follow the stale count after opening a folder. The reader reported the three rows from Home in a folder with just one file.
+   - T1278 repeats the Files check with both proposed Kit fixes. Compare what Orca reports after entering each folder with the actual row count and the selection after Back.
    - **Resizable sidebar (T875, Kit T822).** Try the shared two-pane control in Files first. Keep the preferred width and hidden state with the window. A narrower window must not overwrite that preference. Try the divider with the keyboard and return focus to the folder when the sidebar closes.
    - T994 brings the shared filename and empty table controls from T861 and T871 into the T866 recovery design. Keep the revision and extension readable when two filenames start alike.
    - T526 checks that two Linux filenames that decode to the same text still have distinct rows and can each be opened and restored. In T722 keep typed names and saved byte keys distinct across restore, edits and opening a document.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T06:11Z
+updated: 2026-12-24T06:17Z
 blocked: Waiting for the owner’s review of iteration 2.
 waiting: the owner
 parent: T498
@@ -111,3 +111,5 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-24T06:10Z T1270 measured why the storage bar needs a separate figure. On the first test disk, five names represent four files holding 120 MiB, taking 16 MiB plus 8 KiB in distinct live data. Counting the allocation once per file still adds 8 MiB twice.
   - The private model preserved file details and app data independently and cleared details on account changes. What people see and which number sorts the files still await the design.
 - 2026-12-24T06:11Z OS confirmed in T803 that only figures known to be separate belong in the account bar. A change of account or access replaces the complete reading. OS starts that work once T617 lands.
+- 2026-12-24T06:17Z The sign-out change in T617 is on main at 3a5c63823. No current app code branches on the old account states. A closing account can still be releasing space. Wait for the storage reading before changing a total.
+  - OS next integrates private Trash in T783, then the account figures in T803.
