@@ -512,6 +512,7 @@ const save = () => {
   - the window has the keyboard;
   - the pointer is in the window, for a press in one that does not have the keyboard. The first click on
     an inactive window acts (D213), but not when what covered that window has only just gone.
+    A Linux desktop other than ours may give the keyboard before the click: there it takes a second one.
 - And it is false for a held key that comes again.
 - **The person presses again, and that press is judged by itself.** An early one moves nothing. The button
   is pressed on the screen as always, and nothing else is shown.

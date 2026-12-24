@@ -641,7 +641,7 @@ is `tests/bench/several_windows.sh`'s to say.
 
 `may-confirm` (T949: a press or a key that came too early in its window confirms nothing, by the keyboard, the
 pointer and assistive technology, and the second press of a double press that closes one window over another;
-on sway and under our compositor) took PARTTIME s on a hosted arm64 runner (PARTRUN). It needs the
+on sway and under our compositor) took 64 s on a hosted arm64 runner (gh-51510429254). It needs the
 compositor and is in shard 2. `CONFIRM_MEASURE=1` measures how late the app reads a key.
 
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
