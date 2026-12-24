@@ -14749,17 +14749,20 @@ def key_release(renderer, target, work):
         click(pa)
         menu(a, released, False, "a release from before the keyboard was in B")
 
+        # The lock lets go of a held key with nobody to tell, and the press is
+        # forgotten: what A still has opens nothing.
+        click(pa)
         key(30, "press")
-        before = a("serial release")
+        press, before = a("serial"), a("serial release")
         ask(ctl, {"cmd": "lock"})
         locked = stage_is(ctl, "locked")
         ask(ctl, {"cmd": "unlock"})
         opened = stage_is(ctl, "open")
         key(30, "release")
         released = a("serial release")
-        check(locked and opened and released != before and focused() == [wa["id"]],
-              f"{renderer}: a key pressed before the lock and let go after it: {locked}, {opened}, {before} then {released} (T1484)")
-        menu(a, released, False, "a key's release after the lock")
+        check(locked and opened and released == before and focused() == [wa["id"]],
+              f"{renderer}: a key pressed before the lock and let go after it sends A no release: {locked}, {opened}, {before} then {released} (T1484)")
+        menu(a, press, False, "the key pressed before the lock")
 
         key(30, "press")
         before = a("serial release")
@@ -22644,7 +22647,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "popup_grabs": (2, 2), "key_release": (3, 1), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
+    "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T983: on a hosted arm64 runner (gh-51415848365).
