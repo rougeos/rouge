@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T10:05Z
+updated: 2026-12-24T12:07Z
 blocked: Waiting for the owner’s review of iteration 2.
 waiting: the owner
 parent: T498
@@ -117,3 +117,4 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - With generated entries a short initial answer kept the independent totals and cut 13.2 MB to 906 bytes. A new account, access change or replacement listing invalidates older pages. OS T803 has the measurements. Ranking and the design remain open.
 - 2026-12-24T09:13Z T1350 found that the current collection example expects a complete list. Keep unmatched usage separate while either source is incomplete. A missing app row alone does not prove the remaining data belongs to a removed app.
 - 2026-12-24T10:05Z OS accepted the T1378 review. T1379 covers the Kit reader and T1380 checks the new quantities. Free is writable now. Shared is an upper bound. A missing or stale report clears previous details.
+- 2026-12-24T12:07Z On T1430 I confirmed six persistent samples after Remove App Only, even with the same empty app list as before installation. Program and data rows need their own common reading. A disk reading can arrive separately. Sent the findings to OS and Kit.
