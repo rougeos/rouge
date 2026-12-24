@@ -174,56 +174,6 @@ jobs:
         RUN: ${{ steps.built.outputs.run }}
       run: os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} kit/target/compositor --run "$RUN"
 
-    # A TRIAL OF T1276, ON THIS BRANCH ONLY: it goes again with the next commit.
-    # On the runner itself, which has terminals and a login service; the container has neither.
-    - name: The handover between two sessions, on a virtual card
-      timeout-minutes: 15
-      env:
-        GH_TOKEN: ${{ github.token }}
-        COMMAND: ${{ inputs.command }}
-      run: |
-        out=$RUNNER_TEMP/kit-job; mkdir -p build/job-files
-        os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} build/trial --run 51534947132
-        os/tools/ci-apt-install --no-install-recommends libseat1 libinput10 libgbm1 libegl1 libgl1-mesa-dri libxkbcommon0 libpixman-1-0 kbd libpam-systemd meson ninja-build pkg-config libsystemd-dev gcc
-        # The image's version of the seat library, not the runner's.
-        git clone -q --depth 1 --branch 0.9.3 https://github.com/kennylevinsen/seatd build/seatd
-        meson setup build/seatd/b build/seatd -Dlibseat-logind=systemd -Dserver=disabled -Dexamples=disabled -Dman-pages=disabled -Dwerror=false >/dev/null
-        ninja -C build/seatd/b | tail -1; sudo cp -L build/seatd/b/libseat.so.1 "$(ldconfig -p | awk '/libseat.so.1/ {print $NF; exit}')"
-        sudo install -Dm755 "$(find build/trial -name rouge-compositor | head -1)" /usr/libexec/rouge-compositor
-        ldd /usr/libexec/rouge-compositor | grep 'not found' || true
-        sudo modprobe vkms create_default_dev=0 || sudo modprobe vkms
-        mountpoint -q /sys/kernel/config || sudo mount -t configfs none /sys/kernel/config
-        d=/sys/kernel/config/vkms/trial; sudo mkdir "$d"
-        sudo mkdir "$d/crtcs/c" "$d/planes/p" "$d/encoders/e" "$d/connectors/n"
-        echo 1 | sudo tee "$d/planes/p/type" >/dev/null
-        sudo ln -s "$d/crtcs/c" "$d/planes/p/possible_crtcs"; sudo ln -s "$d/crtcs/c" "$d/encoders/e/possible_crtcs"
-        sudo ln -s "$d/encoders/e" "$d/connectors/n/possible_encoders"
-        echo 1 | sudo tee "$d/enabled" >/dev/null; sleep 2
-        { ls -l /dev/dri /sys/class/drm; loginctl list-seats; loginctl seat-status seat0 | head -40; cat /sys/class/tty/tty0/active; } 2>&1 | tee "$out/host.log" || true
-        t=desktop/compositor/test/handover/handover-trial.py
-        for card in /dev/dri/card1; do
-          echo "=== $card"; sudo python3 -I "$t" --look --card "$card" || true
-          sudo timeout 300 python3 -I "$t" --card "$card" || echo "exit $?"
-          mkdir "build/job-files/$(basename "$card")"; sudo sh -c "cp /run/rouge-handover/*.txt /run/rouge-handover/*.log 'build/job-files/$(basename "$card")'" || true
-          cat /sys/class/tty/tty0/active; systemctl list-units --all --no-legend 'rouge-handover*' || true; ls /sys/kernel/tracing/instances 2>/dev/null || sudo ls /sys/kernel/tracing/instances
-        done 2>&1 | tee -a "$out/host.log"
-        set +e
-        after() {
-          echo "--- $1"; for i in $(seq 90); do systemctl is-active -q rouge-handover-trial || break; sleep 1; done; sleep 2
-          echo "terminal in front: $(cat /sys/class/tty/tty0/active); units left: $(systemctl list-units --all --no-legend 'rouge-handover*' | wc -l); trace left: $(sudo ls /sys/kernel/tracing/instances | wc -l); uinput: $(lsmod | grep -c '^uinput')"
-          sudo grep -E '^5|is in front again|same process' /run/rouge-handover/report.txt
-        }
-        {
-          sudo timeout -s KILL 5 python3 -I "$t" --card /dev/dri/card1 >/dev/null; after "the network dropped after 5 s"
-          (sudo timeout -s KILL 60 python3 -I "$t" --card /dev/dri/card1 >/dev/null &); sleep 9; cat /sys/class/tty/tty0/active
-          sudo systemctl kill -s KILL rouge-handover-trial.service; after "the trial itself was killed"
-          (sudo timeout -s KILL 60 python3 -I "$t" --card /dev/dri/card1 >/dev/null &); sleep 9; cat /sys/class/tty/tty0/active
-          systemctl list-timers --no-legend rouge-handover-back.timer; sudo systemctl kill -s STOP rouge-handover-trial.service
-          sudo systemctl start rouge-handover-back.service; after "the trial hung and the timer's work was started"
-        } 2>&1 | tee -a "$out/host.log"
-        sudo journalctl -b -q --no-pager -u systemd-logind | tail -40 | tee -a "$out/host.log"
-        sudo chown -R "$(id -u)" build/job-files
-
     - name: Start the container
       timeout-minutes: 25
       env:
