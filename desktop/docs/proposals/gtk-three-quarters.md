@@ -135,7 +135,7 @@ Tried on 2026-12-24 in Flatpak 1.18.6 on arm64, beside the image's own entries (
 - **`gtk.css` has to hold our rules itself.** One that imports a file of ours beside it brings nothing, since that file is not given. A link in its place works.
 - **Flatpak has to be started with the session's `XDG_CONFIG_HOME`.** Without it, it looks in `~/.config`, where our accounts have nothing.
 
-Two kinds of apps are GTK and show a page or a document: web browsers built on GTK (GNOME Web), and office or drawing apps. By the decision they are scaled, pages included. None was tried (U).
+Two kinds of apps are GTK and show a page or a document: web browsers built on GTK (GNOME Web), and office or drawing apps. By the decision they are scaled, pages included. GNOME Web was tried (the end of the next section); no office or drawing app was (U).
 
 ## Which apps are scaled: the rule proposed
 
@@ -161,11 +161,18 @@ Not built. It is for the coordinator to read before any code.
 
 **What a false mark gains an app:** its own window is smaller. Nothing else changes.
 
-**One question: GTK apps that show web pages** (GNOME Web, some mail readers). The owner was told that browsers keep their own size, because their pages would shrink. GNOME Web is a browser, and it is also a GTK app.
+**GTK apps that show web pages** (GNOME Web, some mail readers) are scaled like every GTK app. The owner had been told that browsers keep their own size, because their pages would shrink, so it was tried both ways before the code (T).
 
-- **Scale them like every GTK app (my lean).** The raised font reaches them in any case, so left out they would have text and controls a third too large. Their pages then look as at 75 %, and the app's own zoom brings that back.
-- Leave them out, by the mark of GTK's web engine. Pages keep their size, and the rest is too large.
-- Neither was tried (U). Two pictures of GNOME Web would show it.
+GNOME Web 51 in its Flatpak sandbox, under our compositor without a screen, with the raised font, at scale 1 and 2:
+
+| | Scaled | Left out |
+| --- | --- | --- |
+| The text of its own bar | 13 px, as ours | 17 px |
+| Its buttons | our size | a third larger |
+| A box of 200 px in its page | 149 to 149.5 points: the page is at 75 % | 200 points |
+
+- The raised font reaches it in any case, so left out it has text and controls a third too large.
+- The person can bring its pages back with the app's own zoom. That was not tried (U).
 
 **Checks before it is on:** a stand-in for each row of the table; an answer that comes late; the switch turned while an app runs; and 100 points of finger movement still move a scaled app's content 100 points. Then the real GTK 4, libadwaita, GTK 3, Qt, Firefox and Chromium in Flatpak.
 
