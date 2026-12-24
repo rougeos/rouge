@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T06:01Z
+updated: 2026-12-24T06:48Z
 waiting: the owner
 parent: T572
 preview: canvas kit/t625-chooser-preview: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: a list or radio buttons (compare); Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
@@ -128,3 +128,4 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - When wiring the chooser, compare the current selection before submitting the chosen app. A forced selection change and an old callback in the same call stack can still use the earlier file before the next render.
 - 2026-12-24T05:56Z Kit T1198 supplies takePress on its integration branch. T1266 covers the existing row controller and a choice delivered before a changed selection renders. Quick Look still needs the displayed item if Open stays.
 - 2026-12-24T06:01Z Reviewed T1266 against Kit T1198. The table now saves the original press before it waits. An old chooser cannot save a default or open the file as the selection changes. A sort change can also retire the chooser. This is controller work only.
+- 2026-12-24T06:48Z In T1288 an old Open With request reached a different viewer after the chosen account copy vanished. Both had the same desktop ID. The recorder received the system viewer. Kit T1290 covers a changed choice before launch or saving a default. The design round is unchanged.
