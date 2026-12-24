@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T07:51Z
-blocked: Awaiting live Files window checks on both Linux targets with Kit T949, T935 and T664, plus the Save destination review in T659.
+updated: 2026-12-24T08:19Z
+blocked: Kit T949 and the Files guard are on main. Waiting for T659, the live presenter and the installed portal on both Linux targets.
 parent: T659
 ---
 
@@ -63,3 +63,6 @@ Follow Kit T935. Only the first presented frame of this dialog starts its 500 ms
 - 2026-12-24T04:56Z Kit T949 is included on the next shared branch at 3becc92a1. T1235 will use the per-request first frame and synchronous gesture check. The guard applies to the window and does not start another delay for an inline Replace question. Save destination review in T659 remains open.
 - 2026-12-24T07:07Z Kit T949 reports three macOS arm64 passes of its eight checks on the framework question window in 51530000443. Removing the half-second guard broke the two timing checks. The corrected check is in 7ecf14c7d. Files still needs its own approved Open and Save windows on Linux.
 - 2026-12-24T07:51Z T949 and T1235 are together on main in the tree at 6dd6c9db3. The hosted arm64 app tests passed. This does not exercise real chooser presentation or replace the T659 design review.
+- 2026-12-24T08:19Z T1333 passed 22 activity checks and 14 refused inputs in the real JS handlers with a recording host. Controls caught a reused window key, a missing early-input mark and a press delivered to a sibling.
+  - For the native test overlap Save and Open. Hold Return through Save appearing, require a separate Replace and check the remaining Open on refocus. Include immediate Cancel during a delayed check and a deliberate retry.
+- 2026-12-24T08:19Z blocked: Kit T949 and the Files guard are on main. Waiting for T659, the live presenter and the installed portal on both Linux targets.
