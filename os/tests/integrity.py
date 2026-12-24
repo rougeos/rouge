@@ -6204,7 +6204,8 @@ def t_delivery():
         "DL1": ("An app of ours on the shared framework installs and starts in a user's session, its key in the image only",
                 "The image's folder of trusted keys and its folder of sources are empty but for their README; both stood in "
                 "for in the machine, the user's sign-in adds our source with gpg-verify and gpg-verify-summary on, its "
-                "address, and no key file in the account, and Flathub as before; `flatpak install --user` of the TEST app "
+                "address, and no key file in the account, and Flathub as before; the source's list says which steps of its "
+                "interface the framework serves, and that each app on it needs one of them (T1183); `flatpak install --user` of the TEST app "
                 "takes the app, the framework's extension and a stand-in platform from it, at the published commit; the "
                 "exported desktop entry's command, run as a service of the user's manager, opens one window of the app on "
                 "the compositor. From inside the app, the framework's picture helper is at the path the framework starts it "

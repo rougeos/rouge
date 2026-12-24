@@ -326,6 +326,41 @@ def pictures(u):
     u(f"rm -f {own}/dl1.*")
 
 
+def interface(u):
+    """The step of the framework's interface that each app of ours needs, and
+    those that the framework serves (T1183), read as an installer does before
+    any download: from the source's list of contents. An app that declares the
+    framework and does not say was packaged before the word existed; none may
+    be in a source of ours when the service starts to refuse such a one."""
+    framework = json.load(open(f"{WORK}/framework.json"))
+
+    def said(ref):
+        """The metadata, by group."""
+        rc, out = u(f"flatpak remote-info --user --show-metadata {NAME} {ref}")
+        groups, group = {}, {}
+        for line in out.splitlines() if rc == 0 else []:
+            if line.startswith("["):
+                group = groups.setdefault(line.strip("[]"), {})
+            elif "=" in line:
+                k, _, v = line.partition("=")
+                group[k] = v
+        return groups
+    serves = said(framework["ref"]).get("Rouge Framework", {}).get("serves", "")
+    note("the framework serves, as its source says", serves)
+    m = re.fullmatch(r"(\d+)\.(\d+)-\1\.(\d+)", serves)
+    _, refs = u(f"flatpak remote-ls --user --app --columns=ref {NAME}")
+    needs = {}
+    for ref in refs.split():
+        ref = ref if ref.startswith("app/") else f"app/{ref}"
+        groups = said(ref)
+        if f"Extension {framework['extension']}" in groups:
+            needs[ref.split("/")[1]] = groups.get("Rouge Framework", {}).get("needs", "")
+    note("its apps need", needs)
+    checks["the source says which steps the framework serves"] = m is not None
+    checks["and that each app on it needs one of them"] = m is not None and APP in needs and all(
+        (n := re.fullmatch(r"(\d+)\.(\d+)", v)) and n[1] == m[1] and int(m[2]) <= int(n[2]) <= int(m[3]) for v in needs.values())
+
+
 def install(user):
     u = User(user)
     note("the unit's result at sign-in", u.settle())
@@ -335,6 +370,7 @@ def install(user):
     f = u.source("flathub")
     note("Flathub, beside it", f)
     checks["Flathub is there as before, with its own key"] = f.get("gpg-verify") == "true" and f["key_file"]
+    interface(u)
     t = time.time()
     rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {APP}", timeout=600)
     note(f"install (rc {rc}, {time.time() - t:.0f} s)", out)

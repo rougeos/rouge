@@ -27,9 +27,20 @@ The framework's files are the image's own, copied from the same artifacts and co
 
 ### The extension's branch
 
-`<first 12 digits of the framework's commit>-<platform's branch>`, for example `aaa818afd4dc-26.08`. The elements read both, so moving the framework's pin changes nothing by hand.
+`<first 12 digits of the framework's commit>-<platform's branch>`, for example `aaa818afd4dc-26.08`. The elements read both from the framework they are built with.
 
 **This is only good until the framework's interface has a number of its own (T427), and that number is a condition of the first real publication.** With the commit in the name, every change of the framework is another branch, so every app has to be built again to use it, and a machine keeps one framework for each branch its apps name. That is not what D402 is for: one framework, updated once for all apps. With a number, a framework release that keeps the interface updates the branch in place.
+
+### The steps of the interface
+
+The framework's metadata ends with a group of ours, which Flatpak gives no meaning (T1183):
+
+```
+[Rouge Framework]
+serves=1.0-1.0
+```
+
+It is what the framework's own command prints on the commit the extension is built from, so `framework.bst` has that source too. An app's metadata says in the same group which step it `needs`; `kit-react package` writes it. Both come with the source's list of contents, so an installer can compare them before it downloads anything (`kit/docs/interface-number.md`, "Before the download"). DL1 reads them so, and fails while an app in the source declares the framework and does not say what it needs: only when none is left may the apps service refuse such an app.
 
 ### When they are built
 
