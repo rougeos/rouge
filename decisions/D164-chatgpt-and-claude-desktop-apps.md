@@ -1,6 +1,6 @@
 ---
 id: D164
-title: The ChatGPT and Claude desktop apps run on Rouge
+title: The ChatGPT and Claude desktop apps run on Rouge; the project makes a Flatpak where the vendor has none
 status: decided
 date: 2026-12-17
 decided_by: owner
@@ -13,7 +13,7 @@ specs:
   - specs/03-app-model.md
 ---
 
-# D164: The ChatGPT and Claude desktop apps run on Rouge
+# D164: The ChatGPT and Claude desktop apps run on Rouge; the project makes a Flatpak where the vendor has none
 
 The ChatGPT and Claude desktop apps must run on Rouge. Where a vendor publishes no Flatpak of its app, the project makes one.
 

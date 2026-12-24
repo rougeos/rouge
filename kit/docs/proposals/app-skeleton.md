@@ -1,8 +1,12 @@
 # An app on the framework: where it lives, how it is made, run, checked and packaged (T244)
 
+**State: partly built** (T244; decided in D203 and D204). Making, running, checking and packaging an
+app are built: [making-an-app.md](../making-an-app.md). The shared framework Flatpak and its signed
+source are T245's.
+
 A proposal for the desktop's coordinator, written 2026-12-19 before any code, so that the apps'
-coordinator has a written path on its first day. Nothing here is built. Spec 13 lists "packaging
-an app (a Node app as a Flatpak, spec 03)" as not designed; this is that design's first draft,
+coordinator has a written path on its first day. Spec 13 listed "packaging
+an app (a Node app as a Flatpak, spec 03)" as not designed; this was that design's first draft,
 with the rest of what an app needs around it.
 
 **The owner's answers (2026-12-21), recorded in [D203](../../../decisions/D203-how-our-apps-are-built-and-delivered.md)

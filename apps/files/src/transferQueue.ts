@@ -87,7 +87,7 @@ export interface QueuedTransfer extends TransferProgress, TransferAttempt {
   readonly conflict: TransferConflict | undefined;
 }
 
-interface TransferHost {
+export interface TransferHost {
   setUnfinishedWork(work: UnfinishedWork | undefined): boolean;
   quit(): void;
 }

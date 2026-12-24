@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:40Z
+updated: 2026-12-24T02:31Z
 ---
 
 ## Goal
@@ -138,3 +138,25 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
   - The one failure: a press meant for the first window landed in the second, which stood over it. Repaired.
   - All of it is taken onto the tree with T1070 (kit/t820-later), with two things found there: a launch passes over a dialog of another app's window in all three places, and such a dialog closes at once.
   - Found by reading: two windows that show the same screen have elements of the same id, and four places looked such an id up in the whole app (a menu of the system on macOS, where the focus is, a dialog's field, a password field's name). Each looks in its own window now. The run on that tree is going.
+- 2026-12-24T01:10Z Steps 2b, 2c, 2d and macOS on the tree that has T1070 (kit/t820-later, arm64, hosted job gh-51475100241): it compiles; 569 checks pass, 2 fail, 4 are not judged (the runner's kernel).
+  - The backend's tests 57 of 57. The compositor's rule 321 of 321, and each of its lines seen to fail in one of four broken builds.
+  - The three failures were the checks' own: a press on a window that another covered, a test app that declared no folder, and a unit test of the core that expected a closed window to be gone at once.
+  - All three are repaired, the seventh tree (kit/joint-g0) is merged in, and a run of that head is going (gh-51479907442).
+- 2026-12-24T01:11Z The run of the merged head was ended: the seventh tree did not compile at that commit. Its repair (2b8fae0a8) is merged in, and a new run is going on f603429fc (gh-51480080273).
+- 2026-12-24T01:34Z Steps 2b, 2c, 2d on the seventh tree (gh-51480080273, arm64, f603429fc): 601 checks pass, none fails, 4 are not judged (the runner's kernel). The compositor's rule passes 321 of 321.
+  - Not green yet as a whole: the backend's own tests did not compile there (a test of the tree's, repaired on it since), and one test of the core still expected a removed window to be gone at once. Both are taken in or repaired on ce6900ee6.
+  - A short run of the tests, the parts with several windows, and a first reading of the new bench is going (gh-51483608352). The macOS run follows it.
+- 2026-12-24T01:51Z Steps 2b, 2c, 2d on the seventh tree are green on arm64: ce6900ee6.
+  - The parts: 601 checks pass and none fails (gh-51480080273), and 123 of 123 again on this head with the backend's tests, 61 of 61, the core's, and the compositor's rule, 321 of 321 (gh-51483608352).
+  - The first reading of the bench, on a machine without a graphics card: a second and a third window take nothing from the first one's frames, 62 a second with 16.2 ms at worst.
+  - The macOS run is started.
+- 2026-12-24T02:08Z The first macOS run (51486110958, ce6900ee6): the macOS code compiles, and its new checks find one fault of the framework's and one of the check's own.
+  - The framework's: on a display that gives no times of its frames, as the runner's, a window at rest drew a frame every second or two, because step 2b asked for its first frame again and again. Found by os.mac.present.shipped.still. Repaired on kit/t820-after, not run on a Mac yet.
+  - The check's: it started its app with a size on the command line, which goes over the size the app gives its first window. Repaired there too. The checks of a press on the close button were not judged because of it.
+  - What windows leave behind was measured as well (gh-51487179841): 300 windows that came and went leave 1 kB each in the allocator, no thread and no open file. It is no leak.
+  - The bench, on a machine without a graphics card: the first window keeps 62 frames a second with a second and a third one moving beside it, 16.1 ms at worst; the program's processor use goes from 5 to 10 and 15 percent.
+- 2026-12-24T02:31Z The second macOS run (51489070698, 0f7928d33): a window at rest stays at rest, and os.mac.several.open, .buttons, .front and .own-first pass. os.mac.several.again fails, and .last is not judged because of it.
+  - The cause: in an app that ends with its last window, a Mac keeps the app's own closed window hidden and shows the same one when the app opens a window again. It has the default smallest size, 420x400, in place of its first size, and is not held for its content. Linux destroys the window, so it does not happen there.
+  - The repair is one line, committed and not compiled yet: such an app lets go of that window as it closes.
+  - The bench again, started as an installed app is, with two memory pools (gh-51489597998, no graphics card): the first window keeps 62 frames a second, 16.3 ms at worst; memory 116 MB with one window, 121 with a second at rest, 127 with a third.
+  - What windows leave behind is settled: 1 kB each, no leak.

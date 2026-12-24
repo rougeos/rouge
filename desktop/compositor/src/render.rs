@@ -31,7 +31,7 @@ use smithay::{
         },
     },
     desktop::{
-        LayerSurface, PopupKind, PopupManager, Space, Window, layer_map_for_output,
+        LayerSurface, PopupKind, PopupManager, Window, layer_map_for_output,
         utils::{
             OutputPresentationFeedback, surface_presentation_feedback_flags_from_states,
             surface_primary_scanout_output, update_surface_primary_scanout_output, with_surfaces_surface_tree,
@@ -99,7 +99,7 @@ pub type OutElem<R> = OutElems<R>;
 /// What a scene is built from (fields of `Comp`, borrowed apart from the
 /// backend that holds the renderer).
 pub struct SceneInput<'a> {
-    pub space: &'a Space<Window>,
+    pub space: &'a crate::placed::PlacedWindows,
     pub output: &'a Output,
     /// The scale the scene is composed at (`Comp::draw_scale`): the
     /// output's, or in the shrink way its next whole number.

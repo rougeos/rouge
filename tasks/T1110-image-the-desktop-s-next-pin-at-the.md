@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:34Z
+updated: 2026-12-24T02:32Z
 ---
 
 ## Goal
@@ -67,3 +67,7 @@ Files' first frame is judged again. It was 1.26 times main's in T704's run, from
 - 2026-12-24T00:34Z kit/node-host no longer installs the two records of its own compile, memory.txt and settings.txt (T264): 80f85aef5 on base/desktop-pin5, a commit of its own, not pushed.
   - Searched again on the branch, on main and at the sixth tree: nothing reads the two files or their folder.
   - The build step was tried with a stand-in for the compile: both texts are still printed, and a failed compile still fails the step. BuildStream loads the element. The real element has not been built with this change.
+- 2026-12-24T02:15Z Still waiting for the desktop's commit on main. The desktop's coordinator says their sixth joint tree is in its last tests (02:12Z). Nothing for the agent to do until then.
+- 2026-12-24T02:32Z The pin is at b6fe0bf4, on main, and base/desktop-pin5 is pushed once: base run 51492199995, a full run.
+  - Checked before the push: the three vendored digests worked out again from nothing, all as prepared (the compositor's lock file is the same as at b93445ce6; Kit's changed after it, and not since ad8b82a56). The fetch, the licence steps, the five script elements and the harness tests pass.
+  - Files' limit of two memory pools is in the merged kit-react and kit-run, after T756's folders and right before the start.

@@ -260,7 +260,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     // file asks for it only (never a `--shell` command, `feed` is false).
     let feed = match state.shell[i].feed {
         true => {
-            let (ours, theirs) = crate::feed::pair(state.shell[i].awake)?;
+            let (ours, theirs) = crate::feed::pair(state.shell[i].awake || state.shell[i].launcher.is_some())?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,

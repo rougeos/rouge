@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T00:31Z
+updated: 2026-12-24T02:26Z
 ---
 
 ## Goal
@@ -78,3 +78,5 @@ Lean: 1
   - Taken at every end on purpose, and otherwise about 5 minutes old at most. One file a window, in the person's locked folder, deleted when the window is back.
   - Shown gray with a spinner in the old place; Close takes the app off the list. After 10 s it turns into the frame alone with "taking long to open".
   - Measured on 14 designs at a sharp display's size: at half size 0.1 to 0.3 MB on the disk and 2 to 4 ms to pack; whole, 0.3 to 0.6 MB and 7 to 11 ms. The copy out of the graphics card is not measured.
+- 2026-12-24T02:11Z Nothing to do on my side now. The page is at 372d0fc63 on kit/t426-restore-apps, for the seventh tree. It waits for the coordinator's decision record, for both outside readers, and for the owner on private windows of other makers' apps; step 1 is not begun before that.
+- 2026-12-24T02:26Z The page is on main in 2406bd2dc.

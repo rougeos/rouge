@@ -1,9 +1,11 @@
 # What an app opens: an open launch the app does not declare is refused before it runs
 
-T558, 2026-12-22. It follows the launches of [app-lifetime.md](app-lifetime.md), section 4, as
+**State: built** (T558). How it works now is in [app-structure.md](../app-structure.md), "Launches".
+
+It follows the launches of [app-lifetime.md](app-lifetime.md), section 4, as
 built in T486's step 2 ([app-structure.md](../app-structure.md), "Launches"). The coordinator chose
-option C below, and ruled on the points marked with its date; this is the design to build, with
-what is still to be measured marked so.
+option C below, and ruled on the points marked with its date. What was still to be
+measured then is marked so.
 
 ## The problem
 
@@ -224,7 +226,7 @@ started either by the bus, for a call it holds, or by a start through the unit, 
 launch to the app once its name is owned (step 2). A process started with `--from-bus`:
 
 1. Runs the launcher: `cli.mjs` and `launch.mjs`. These read the declaration, set the
-   environment, give a kept app its second start with the two pools (`keptArenas`), load the
+   environment, load the
    native module, and set the default fonts and autocorrect.
 2. Claims its name (`claimInstance`, `bus.rs`), serving its object before it asks for the name, as
    today.
@@ -485,8 +487,8 @@ same path as given. So, in this build:
 - A relative one is the start's folder, a `/`, and the path as written, with nothing folded.
 - An empty `--open ""`, and an `--open` with no value, are refused with a line saying so.
 - One table of the options that take a value (`VALUE_OPTIONS`, `open-paths.mjs`) is read by every
-  reader of the command line: the split at `--files` and `--`, the paths, the start again's
-  rewrite, and `cli.mjs`'s own. A value is never read as an option: `--app --open` is the folder
+  reader of the command line: the split at `--files` and `--`, the paths, and `cli.mjs`'s
+  own. A value is never read as an option: `--app --open` is the folder
   `--open`, `--app --files /dir` the folder `--files`, and `--bundle --new-instance` a bundle,
   with no instance of its own. A test checks that every option `cli.mjs` reads a value of is in
   the table.
@@ -502,8 +504,6 @@ same path as given. So, in this build:
   path that holds one, or a relative one from a folder whose name does, is read again as bytes from
   `/proc/self/cmdline` and `/proc/self/cwd` (this replaces the coordinator's word of 2026-12-22). Where
   they cannot be read it is refused by name, so that a mangled path is never opened.
-- An app that runs without a window starts itself again, by a call that takes text alone: such paths
-  go beside its arguments, in `KIT_KEPT_OPEN`.
 - A check opens the same folder through a link by both routes, and the kind is read from the same
   path text on both. The rules are written once, in Rust (`kit_core::launch`). The launcher reaches them
 through the native module, which it loads before it claims the name anyway; loading it starts

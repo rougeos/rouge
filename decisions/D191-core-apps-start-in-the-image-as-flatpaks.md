@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D403]
+refined_by: [D402, D403, D410]
 refines: [D34, D203]
 specs:
   - specs/03-app-model.md

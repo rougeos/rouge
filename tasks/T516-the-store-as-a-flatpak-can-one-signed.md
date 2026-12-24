@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T21:40Z
+updated: 2026-12-24T02:34Z
 ---
 
 ## Goal
@@ -81,3 +81,21 @@ The part that only reads (what is installed, what an app would get) is being bui
   - The rules for a repeated or lost request are settled in the page: an install names the exact build the person saw, and the same request made twice is the same job.
 - 2026-12-23T21:40Z The Store needs to read the catalog and both icon sizes from one version of the local folder. T1063 showed that opening each path afresh could put a new icon beside an old description, even with path checks on both sides.
   - Please check whether the installed Store can read descendants of a held catalog folder through refresh. The trial used descriptor-relative access on Linux. A missing file should be treated as unavailable.
+- 2026-12-24T02:16Z The page for stage B (install, update, remove) is read and agreed by the coordinator, with one change: apps with extra data (files that come from their maker's own server) must work when stage B lands. 163 of Flathub's 4,224 apps have it, Chrome, Spotify, VS Code, Slack and Zoom among them.
+  - To be tried first: an install in two halves. The first downloads and checks, and cannot see the person's files. The second puts the app in place, and has no network.
+  - Order: T1142's run and landing, this trial, the list of reserved ids after T527, then the code.
+  - Asked Kit how an app's metadata should name the step of the framework it needs.
+- 2026-12-24T02:28Z Tried in a VM (arm64, the test image of run 51387649102, Flatpak 1.18.6 with our patches): an install in two halves works, also for apps with extra data.
+  - The first half downloads and checks, and cannot read the person's files. The second has no network, and needs neither the source nor its index.
+  - The update, a script that fails, a cut in the second half and a pull that nobody uses were tried too: the app stays the build it was.
+  - What the second half has to be told: the whole plan of the first, with the languages that were pulled. By itself Flatpak does not see an extension that was only pulled.
+  - The framework's step can be read in the metadata before anything of the app is downloaded. Kit has agreed to the form.
+  - Being tried now: a cut in the first half, and what cuts leave on the disk.
+- 2026-12-24T02:34Z The trial of an install in two halves is written up for the coordinator (untracked: build/t516/halves-page.md), and the page for stage B follows it.
+  - It works for apps with extra data: two published ones and a test package, on arm64. The maker's script saw nothing of the person's and had no network.
+  - Proposed for every install, not only for those apps: one way to test, no process with a network ever puts an app in place, and Flatpak's own menu scripts run as they are.
+  - The price: the second half can read and change the person's files. It has no network and reaches no service of the session.
+  - After a cut: a half download is used by the next one. A folder left by a cut second half has to be taken away by our service, as Flatpak leaves it.
+  - Not tried: x86_64, where some makers' scripts are 32-bit programs, an image with T527, and a real power cut.
+- 2026-12-24T02:34Z The coordinator has read the trial and agrees: every install and update goes in two halves, with extra data or without.
+  - Two additions before the code: the service itself tells the session bus about a new app's services, because the second half cannot; and the first half, the only one with a network, may write only where a download goes and not into installed apps.

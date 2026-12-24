@@ -134,7 +134,7 @@ owner's design round, with the dock (T780).
 | A dialog whose parent is another app's window (the file dialog, T625, T664), and the parent has the keyboard | yes, unless the person is typing there. Then it opens above its parent, with the mark |
 | The same, and another dialog of the parent has the keyboard | no. It opens above its parent and under that dialog, with the mark |
 | The same, and the keyboard is elsewhere, also in a window of the dialog's own app | no. It opens above its parent, with the mark |
-| Any other window, and such a dialog has the keyboard | no, unless it is a dialog of that dialog. No press from before the dialog had the keyboard counts, for a token neither |
+| Any other window, and such a dialog has the keyboard | no, unless it is a dialog of that dialog. No press from before the dialog took the keyboard counts, for a token neither. One that the person makes later does, also once the dialog has been given the keyboard back (after a menu, or the launcher) |
 | A popup | as today: only by its grab, with a press of its own |
 | Any, while a layer surface holds the keyboard | no, as today |
 | Any, while the screen is locked | never |
@@ -146,6 +146,13 @@ never which other. This was agreed with the file dialogs' design (`kit/docs/prop
 Return sets the count to zero too, because it asks for something, as a shortcut does. Otherwise a command typed
 in a palette and sent with Return would open its dialog without the keyboard. The cost, accepted: in running
 text, a dialog that appears after a Return and before two more letters takes the keyboard.
+
+Escape does the same, at the same cost (T1070): it asks for something to go away, and is no text. Otherwise a dialog
+closed with Escape and asked for again at once would open without the keyboard.
+
+The same count says whether a program was started for the last press. So one that a terminal starts by itself after
+letters and a quick Escape, in an editor there, opens in front for as long as that press counts, as it does after
+Return. The next key ends that.
 
 A Space right after a Tab does the same (T664): the person went to a control and pressed it. Otherwise "Open…" pressed
 quickly this way would open its dialog without the keyboard. The cost is as small: a Tab and then a Space in running
@@ -162,7 +169,7 @@ All three are to be tuned, and are in one place in the code.
 | Value | Proposed | Why |
 | --- | --- | --- |
 | How long a press counts | 10 s | See below |
-| Typing | 2 plain keys in 1 s; Return, and a Space right after a Tab, are none | Agreed with T625; the Space, T664 |
+| Typing | 2 plain keys in 1 s; Return, Escape, and a Space right after a Tab, are none | Agreed with T625; the Space, T664; Escape, T1070 |
 | Tokens kept for each app | 16; those that open nothing are dropped first, and of them those made for no press, then the oldest | An app cannot fill the memory, or push out another's. Counted for a process with all its connections, or an app in a sandbox with all its processes and sandboxes, as its share of connections is (`clients.rs`) |
 | Tokens kept in all | 1,024, never more; then one that opens nothing is not kept, and a good one takes the place of one that opens nothing, or of the oldest good one | The same, for many processes at once. All the good ones are of the last press, but not of one app: each program started for it counts for itself |
 
@@ -376,10 +383,13 @@ Smithay's `xdg_activation`, at our pin **(R)**:
 
 ## Type-ahead (T455)
 
-Keys typed between a launch and its window go to the old window today, and here they also end the token. So
-someone who presses Return in the launcher and types at once keeps typing in the old window. T455 would hold
-those keys for the new window. A key that is held has gone nowhere, so it would not end the token. The proposal, not
-built: [proposals/type-ahead.md](proposals/type-ahead.md).
+Someone who presses Return in the launcher types on at once, and the app's window is not there yet. So from a
+token of the shell's, for a press on one of its own surfaces, no window has the keyboard until the one that
+the token brings forward, for 5 s at most (`src/opening.rs`). The window behind is drawn as not active.
+
+What is typed meanwhile is dropped. It has gone nowhere, so it does not end the token. Escape, or any press that
+counts, gives the keyboard back. A window that nobody asked for takes it only if nobody had it. Holding those
+keys for the new window is the second landing ([type-ahead.md](proposals/type-ahead.md)).
 
 ## The checks
 

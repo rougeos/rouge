@@ -7,8 +7,8 @@
 #            takes 3 s to save when it is told to end; and 150 MB written and
 #            not yet on the disk
 #            Each notes when it is told to end.
-#   restart  asks the login service, over its Varlink socket as rouge-leave
-#            will, and says when in the journal
+#   restart  asks the login service, over its Varlink socket, and says when
+#            in the journal
 #   after    (at the next start) signs in again and prints what is there,
 #            and what the journal of the start before says
 u=lv1; pw=lv1-password; f=/home/$u/user

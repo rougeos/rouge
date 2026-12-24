@@ -13,8 +13,9 @@ export { MAX_NAMES, matchFilters, type FileFilter, type FilterMatches, type Matc
 export { serveFileRequests } from "./serveFileRequests.ts";
 export type {
   ActiveRequest, FileAnswer, FileRequest, FileRequestServer, OpenRequest, Picked, PickedItem, PinnedChoice, PinResult, RequestTurn,
-  SaveRequest, SaveSeveralRequest, Served, WindowParent,
+  SaveRequest, SaveSeveralRequest, Served,
 } from "./fileRequests.ts";
+export type { WindowParent } from "@rouge-kit/react";
 export type { FilePath } from "./filePath.ts";
 export type { OpenOptions } from "./request.ts";
 export type {
