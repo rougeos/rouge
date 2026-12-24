@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T09:44Z
+updated: 2026-12-24T18:18Z
 ---
 
 ## Goal
@@ -38,3 +38,5 @@ Already measured and waiting for it:
   - To look at: which of these trials a hosted arm64 runner could do without a virtual machine, and what the lab PC could take over at night.
 - 2026-12-24T09:44Z Another check that spoke too late: a new element in none of the cache lists (T905) was found 90 minutes into its run, though the check needs no image.
   - Every such check now also runs in "lint (sources)", in the first minute of a run.
+- 2026-12-24T18:18Z On the test PC the machine area takes 1.2 s of the start in place of 0.36 s, in both starts of today's image (1.20261224.4997). The whole start is as long as before, 16.1 s, since other things run at the same time.
+  - The wait ends at the moment the graphics driver has finished loading. To be read: what of the two waits for the other, and whether the start gets shorter without it.

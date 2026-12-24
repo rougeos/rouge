@@ -37,6 +37,8 @@ export interface HelperSource<T> {
   /** Served only while it is watched, which the helper is told: serving it costs more than
    *  listening does. */
   readonly isOnDemand?: boolean;
+  /** `noService`, not `unknown`, where there is no helper to ask: on a Mac. */
+  readonly isAbsentWithoutHelper?: boolean;
 }
 
 /** A source that takes writes of `W`: a request, whose answer is the value read back. */
@@ -389,3 +391,82 @@ const runs: WritableSource<AppRuns, string> = { family: "units", name: "apps.run
  *  helpers; and the apps that run in the person's session, with what each uses, read in the app's
  *  own process. */
 export const apps = { names, running, runs } as const;
+
+/** Why a storage figure is not all there: the account or folder was busy, or it was not read. */
+export type StorageReason = "busy" | "not-read" | "not-known";
+
+/** A number of bytes, in one of three states. Only a `whole` 0 means that there is nothing. */
+export type StorageFigure =
+  | { readonly kind: "whole"; readonly bytes: number }
+  /** At least this much, which may be 0. */
+  | { readonly kind: "partial"; readonly bytes: number; readonly reason: StorageReason }
+  | { readonly kind: "missing"; readonly reason: StorageReason };
+
+/** Another account's folder, in an administrator's report. */
+export interface StorageAccount {
+  /** Tells the lines of one report apart, also two with no account. Good while the service runs. */
+  readonly key: string;
+  /** Undefined for a folder with no account. */
+  readonly user: string | undefined;
+  readonly holds: StorageFigure;
+}
+
+/** Where the disk's space is, for the person signed in (T803). Each byte is in one of `used`,
+ *  `others`, `system`, `kept`, `free` and `shared`, where all of them are whole. */
+export interface StorageReport {
+  readonly view: "own" | "admin";
+  /** The disk's size. */
+  readonly capacity: StorageFigure;
+  readonly used: StorageFigure;
+  /** What the person can write now. */
+  readonly free: StorageFigure;
+  /** Unused space open to everyone signed in: an upper bound and no promise. "Up to" `free` plus
+   *  `shared` is said only when both are whole. */
+  readonly shared: StorageFigure;
+  readonly others: StorageFigure;
+  readonly system: StorageFigure;
+  /** Kept for updates. */
+  readonly kept: StorageFigure;
+  /** The other accounts, for an administrator only. Undefined otherwise, and where their list
+   *  could not be read. */
+  readonly accounts: readonly StorageAccount[] | undefined;
+}
+
+const STORAGE_REASONS: readonly StorageReason[] = ["busy", "not-read"];
+
+function readStorageFigure(json: unknown): StorageFigure {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const reason = STORAGE_REASONS.find((r) => r === o.reason) ?? "not-known";
+  const bytes = numberOf(o.bytes);
+  // Never a 0 that was not said.
+  if (bytes === undefined || (o.kind !== "whole" && o.kind !== "partial")) return { kind: "missing", reason };
+  return o.kind === "whole" ? { kind: "whole", bytes } : { kind: "partial", bytes, reason };
+}
+
+function readStorageReport(json: unknown): StorageReport {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const view = o.view === "admin" ? "admin" : "own";
+  const accounts = view === "admin" && Array.isArray(o.accounts) ? (o.accounts as readonly Record<string, unknown>[]) : undefined;
+  return {
+    view,
+    capacity: readStorageFigure(o.capacity),
+    used: readStorageFigure(o.used),
+    free: readStorageFigure(o.free),
+    shared: readStorageFigure(o.shared),
+    others: readStorageFigure(o.others),
+    system: readStorageFigure(o.system),
+    kept: readStorageFigure(o.kept),
+    accounts: accounts?.map((a) => ({
+      key: String(a.key),
+      user: typeof a.user === "string" ? a.user : undefined,
+      holds: readStorageFigure(a.holds),
+    })),
+  };
+}
+
+const report: HelperSource<StorageReport> = { family: "storage", name: "storage.report", read: readStorageReport, isAbsentWithoutHelper: true };
+
+/** The storage family: where the disk's space is. `noService` means "no reading": no report was
+ *  ever there (a Mac, a Linux without the service, a sandbox), it is gone (the service stopped),
+ *  it is too old (over 30 s), or it is not understood. Drop what was shown before. */
+export const storage = { report } as const;

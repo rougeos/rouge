@@ -649,7 +649,7 @@ impl Comp {
         // (B2): the keyboard goes back to the popup's window. (The pointer
         // grab's end may have put it on the root already, also on a bar that
         // never takes it.)
-        self.dismiss_popups();
+        self.dismiss_popups("the scale changed");
         if menu {
             keyboard.unset_grab(self);
             let (root, had) = self.client_grab.as_ref().map_or((None, None), |g| (g.popup_root.clone(), g.had.clone()));
@@ -752,14 +752,14 @@ impl Comp {
         self.schedule_redraw();
     }
 
-    /// Every popup dismissed (a change of scale).
-    fn dismiss_popups(&mut self) {
+    /// Every popup dismissed (a change of scale, the lock).
+    pub(crate) fn dismiss_popups(&mut self, by: &str) {
         let mut roots: Vec<WlSurface> = self.space.elements().chain(self.unmapped.iter()).filter_map(|w| w.toplevel().map(|t| t.wl_surface().clone())).collect();
         roots.extend(layer_map_for_output(&self.output).layers().map(|l| l.wl_surface().clone()));
         for root in roots {
             let popups: Vec<PopupKind> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
             for p in popups {
-                tracing::debug!(target: "rouge_compositor::popup_grab", "popup dismissed: the scale changed");
+                tracing::debug!(target: "rouge_compositor::popup_grab", "popup dismissed: {by}");
                 let _ = PopupManager::dismiss_popup(&root, &p);
             }
         }

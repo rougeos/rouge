@@ -145,6 +145,8 @@ pub struct SceneInput<'a> {
     pub gone: &'a [crate::leaving::Gone],
     /// The front window is fullscreen, or a dialog over one (mode.rs).
     pub front_full: bool,
+    /// The lock's cover, while any of it is seen (lock.rs).
+    pub cover: Option<crate::lock::CoverDraw<'a>>,
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
@@ -154,6 +156,7 @@ macro_rules! scene_input {
     ($c:expr, $pointer:expr) => {{
         $c.painter_frame();
         $c.redrawn.clear();
+        $c.lock.prepare($c.output.current_scale().fractional_scale());
         $crate::render::SceneInput {
             space: &$c.space,
             output: &$c.output,
@@ -181,6 +184,7 @@ macro_rules! scene_input {
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
             gone: &$c.leaving.gone,
             front_full: $c.mode_front_fullscreen(),
+            cover: $c.lock.cover(),
         }
     }};
 }
@@ -1409,6 +1413,68 @@ pub fn merged(mut outer: RenderElementStates, inner: Option<RenderElementStates>
     outer
 }
 
+/// The lock's cover over a pass, front to back (lock.rs): a padlock in the
+/// middle of a plain color, in the output's own pixels.
+fn cover<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let mut out = Vec::new();
+    let (Some(c), Some(px)) = (&s.cover, pass_px(s)) else { return out };
+    if let Some(buf) = c.padlock {
+        let at = c.padlock_at(px);
+        let points = at.size.to_f64().to_logical(s.output.current_scale().fractional_scale()).to_i32_ceil();
+        let src = Rectangle::from_size((at.size.w as f64, at.size.h as f64).into());
+        match MemoryRenderBufferRenderElement::from_buffer(r, at.loc.to_f64(), buf, Some(c.strength), Some(src), Some(points), Kind::Unspecified) {
+            Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: at })),
+            Err(e) => tracing::warn!("the lock's padlock: {e:?}"),
+        }
+    }
+    let color = smithay::backend::renderer::Color32F::from(crate::lock::COLOR) * c.strength;
+    out.push(OutElems::Solid(SolidColorRenderElement::new(c.id.clone(), Rectangle::from_size(px), c.commit, color, Kind::Unspecified)));
+    out
+}
+
+/// **A pass while the whole cover is up: the cover, and nothing else.** No
+/// window, layer, cursor or wallpaper is even looked at, so that none can be
+/// seen through it, or fail it. None: it is not up.
+fn covered<R>(r: &mut R, s: &SceneInput<'_>) -> Option<Composed<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    s.cover.as_ref().filter(|c| c.is_whole())?;
+    Some(Composed { elems: cover(r, s), inner: None, failed: None, whole: false })
+}
+
+/// What the output shows: the desktop (`desktop_gles`), what is up of the
+/// lock's cover over it, or the cover alone.
+pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
+    if let Some(c) = covered(r, s) {
+        return c;
+    }
+    let mut c = desktop_gles(r, s, cache, screen);
+    c.elems.splice(0..0, cover(r, s));
+    c
+}
+
+/// `compose_gles` for pixman.
+///
+/// # Safety
+///
+/// As `desktop_pixman`: the caller drops what is returned before it uses
+/// `cache` again or drops it.
+pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<PixmanRenderer> {
+    if let Some(c) = covered(r, s) {
+        return c;
+    }
+    // SAFETY: the caller's, passed on.
+    let mut c = unsafe { desktop_pixman(r, s, cache, screen) };
+    c.elems.splice(0..0, cover(r, s));
+    c
+}
+
 /// The scene for a renderer, composed as the output's way says: at the
 /// output's scale; or in the shrink way composed at the next whole scale
 /// into the picture (`ShrinkCache`), which is drawn shrunk to the screen
@@ -1416,7 +1482,7 @@ pub fn merged(mut outer: RenderElementStates, inner: Option<RenderElementStates>
 /// `screen`: the pass is the screen's own frame, which honours
 /// `Composed::whole` (else a picture or the check's timing, drawn whole
 /// anyway).
-pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
+fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
     let (outer, plan) = match shrink_sizes(s) {
         Ok(Some(v)) => v,
         Ok(None) => {
@@ -1494,7 +1560,7 @@ fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut Shrin
     c
 }
 
-/// `compose_gles` for pixman.
+/// `desktop_gles` for pixman.
 ///
 /// # Safety
 ///
@@ -1503,7 +1569,7 @@ fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut Shrin
 /// returned `Composed`, and every element and texture taken from it,
 /// before it uses `cache` again (another compose, `reset`, a move) or
 /// drops it.
-pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<PixmanRenderer> {
+unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<PixmanRenderer> {
     let (outer, plan) = match shrink_sizes(s) {
         Ok(Some(v)) => v,
         Ok(None) => {
@@ -2216,8 +2282,12 @@ impl FrameLog {
 }
 
 impl Comp {
-    /// Where the pointer is drawn, if it is on the output.
+    /// Where the pointer is drawn, if it is on the output. Nowhere while the
+    /// screen is locked: the cover has nothing to point at.
     pub fn scene_pointer(&self) -> Option<Point<f64, Logical>> {
+        if self.lock.is_shut() {
+            return None;
+        }
         let pointer = self.seat.get_pointer().unwrap().current_location();
         self.output_rect().to_f64().contains(pointer).then_some(pointer)
     }
@@ -2384,9 +2454,10 @@ impl Comp {
         self.keep_awake_look();
         self.frames_shown();
         self.last_empty_pass = (!drawn).then(Instant::now);
-        // A popup that leaves (leaving.rs): the next frame, at the next
-        // refresh (on the screen, once this one's page flip is done).
-        if self.leaving.runs() {
+        // A popup that leaves (leaving.rs), the cover that comes or goes
+        // (lock.rs): the next frame, at the next refresh (on the screen, once
+        // this one's page flip is done).
+        if self.leaving.runs() || self.lock.moves() {
             self.schedule_redraw();
         }
         self.after_pass();

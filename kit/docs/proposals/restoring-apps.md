@@ -311,8 +311,8 @@ framework, by its text of December 2026 **(S)**:
 
 - An app has a session, with an id that the compositor makes and the app keeps. It names each window in it.
 - **The key is the app, the session and the name.** A new session of the app finds nothing of the old one.
-- Our framework keeps the session's id in a file in the app's `data` folder (D513). An app without that folder, as
-  in development, is placed as new.
+- Our framework keeps the session's id in a file in the app's `data` folder (D513), `.window-session`. An app without
+  that folder is placed as new. It asks no other desktop for a session until that was tried there.
 - KWin 6.7 and Mutter 51 are listed with it. GTK has it from 4.24 and Qt from 6.10, neither switched on for every
   app; Chromium has it behind a flag; Firefox not yet **(W)**. Our apps get it on those desktops too.
 
@@ -336,10 +336,14 @@ framework, by its text of December 2026 **(S)**:
   it is told its size, and draws. "Restored" may not come, so nobody may wait for it.
 - **The renderer sends that commit as it makes the window, and an app's first window is made before its code has
   run (R).** So the name comes too late there. Our fork needs one change: the first window's commit waits until the
-  app has said its `id`. It costs a question and an answer after the first render **(A)**; the time to the first
-  frame is held to today's.
+  app has said its `id` (`first-commit-hold.patch`, [the notes](../../patches/rune/README.md)). It costs a question
+  and an answer after the first render: 0 to 1 ms to the first frame, measured on 2026-12-24.
 - **An app with a session names what comes back.** A window without a name is then left out, from its first moment,
-  and has neither picture nor frame. Our framework gives the window without an `id` a name of its own.
+  and has neither picture nor frame. Our framework gives the window without an `id` a name of its own,
+  `window`, and the others their `id` with `id/` before it, so that no `id` can be that one. It takes the word off
+  again where the desktop hands an `id` back.
+- **A name is free again** as its window closes, or as the app lets go of the object that stands for it. An app that
+  closes a window and opens it again at once needs the second: the old window lives a moment longer.
 - **One sentence can be read in two ways:** a name "previously granted to another" window is an error **(S)**. We
   take that as a window that is still open. Should another compositor mean closed ones too, an app of ours that opens
   a window again there would be ended. That is tried under KWin and Mutter before our apps use the protocol there.

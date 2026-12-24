@@ -370,7 +370,7 @@ impl Comp {
             return false;
         }
         let Some(w) = self.launcher_forget() else { return false };
-        if self.exclusive_layer().is_some() {
+        if self.keyboard_is_kept() {
             return false;
         }
         tracing::info!("the launcher opens {} ms after its key", w.since.elapsed().as_millis());
@@ -491,7 +491,7 @@ impl Comp {
         }
         // Pressed again while it waits, it is taken back.
         let was_waiting = self.launcher_forget().is_some();
-        if self.exclusive_layer().is_some() {
+        if self.keyboard_is_kept() {
             tracing::debug!("the launcher's key does nothing: another surface has the keyboard");
             return;
         }
@@ -634,7 +634,7 @@ impl Comp {
         }
         // Whatever is done now, that key opens nothing any more.
         self.launcher_forget();
-        if self.exclusive_layer().is_some() {
+        if self.keyboard_is_kept() {
             return;
         }
         let (name, ms) = (self.shell[i].name().to_string(), patience.as_millis());

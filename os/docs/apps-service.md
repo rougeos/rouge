@@ -19,7 +19,7 @@ The others change one, or are about those that do. They are in [Installing, upda
 | --- | --- | --- |
 | `Install(id, source, commit)` | installs an app, the build that `Look` showed, with what it needs | a job |
 | `Update(id, installations?)` | puts the source's newest build in place, for every branch that is installed | a job |
-| `UpdateAll()` | asks every source, then updates everything that has something newer | a job |
+| `UpdateAll()` | asks the sources that something here came from, then updates everything that has something to fetch | a job |
 | `Remove(id, installations)` | removes the app from the account, every branch of it, and never its data | a job |
 | `Cancel(job)` | stops a job | nothing more |
 | `Watch()` | every job, as it changes | the list, again and again |
@@ -114,7 +114,7 @@ It reads only what is on the machine, so it also answers offline.
 | `place` | the copy that runs: `account`, or `image` for one that comes with the system |
 | `in_image` | the system carries a copy, whichever copy runs. With `place: "account"`, removing the app brings that copy back |
 | `running` | whether it is open now |
-| `update` | whether the source has another build, **as of the last time it was asked** (`asked` below) |
+| `update` | whether the source has something to fetch for the app, **as of the last time it was asked** (`asked` below): another build, or a language of the person's that is not here yet |
 | `date` | when the installed build was made, in seconds since 1970. Missing: `not-given`, or `not-known` for a copy that comes with the system |
 | `installation` | tells this install from any other: see below. Missing: `not-recorded`, for a copy that comes with the system |
 | `installed` | when it was installed. Missing: `not-recorded` |
@@ -130,7 +130,7 @@ It reads only what is on the machine, so it also answers offline.
 | `not-offered` | the source no longer has the app |
 | `unknown-source` | the app's source is not one of `sources` |
 | `source-off` | the app's source is turned off or removed in this account |
-| `not-known` | the source has another build, and the service cannot tell whether it is newer |
+| `not-known` | the source has another build, and the service cannot tell whether it is newer; or the person's languages cannot be read, and the app has a translation |
 
 For an app with `in_image: true`, `update` is true only when the source has something **newer** than the copy that runs. Another build is not enough. The store compares no versions itself.
 
@@ -219,7 +219,14 @@ It asks the source, so that what it says is what an install would bring now.
 | `can` | `yes`, or why an install would be refused. Missing: `not-known`, while the system's own apps cannot be read (`image_apps` in `List`) and the account does not have the app. Offer no install then |
 | `permissions` | what the app would get here, and what it asks for and is refused: see [Permissions](#permissions). Something granted earlier to the same id counts |
 
-The person's languages are what `LANG` says in their service manager: today `en_US.UTF-8`, the image's `/etc/locale.conf`. When Settings gets a choice of language, it must reach Flatpak too, there or as Flatpak's own `xa.languages`.
+The person's languages are what `LANG` says in their service manager: today `en_US.UTF-8`, the image's `/etc/locale.conf`. When Settings gets a choice of language, it must reach Flatpak too, there or as Flatpak's own `xa.languages`. As `xa.languages` it holds at once. In the service manager it holds for this service from its next start.
+
+**A language that is added comes with the next update, also when nothing has a new build** (T1250).
+
+- `List` says `update: true` for each app whose own translation lacks it.
+- `Update` fetches it for the app and for the runtime it uses. `UpdateAll` and the service's own updates fetch it for every app and for all that apps share.
+- `List` does not say when only a runtime lacks it.
+- A language that a translation was never made in counts as fetched after that.
 
 `can` is one of:
 
@@ -340,9 +347,10 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 | --- | --- |
 | `kind` | `install`, `update`, `update_all` or `remove` |
 | `id` | the app. Missing: `many` for `UpdateAll`, `shared` for an update of what several apps need |
-| `source` | there when the job is about one app |
+| `source` | there exactly when `id` is |
 | `by` | who asked: `person`, or `itself` for the service's own updates. More values may come: read one you do not know as `person` |
 | `step` | `waiting`, `preparing` (asks the source what is needed), `downloading` (with `percent`, which never goes down unless the job waited again in between), `installing`, `removing`, then `done`, `failed` or `cancelled` |
+| `waits_for` | with `preparing`, while another source is asked: its name. Only when the app needs a runtime that is not here and that the app's own source does not have. Say that the job waits for that source: one that is silent holds it for up to five minutes, and `Cancel` ends it at once |
 | `changed` | with `done`: whether anything is different now |
 | `restart` | with `done`: the app is open with the build from before |
 | `error` | with `failed`: one of the [errors](#errors), by its name alone |
@@ -355,7 +363,7 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 
 - **`Install` needs the `commit` that `Look` answered.** If the source has another build by then, nothing is installed and the job ends with `Changed`: look again, and show the person the new one.
 - `Update` takes the newest build and names no commit. With nothing newer it ends `done` with `changed: false`. With `installations` it is held to them, as `Remove` is.
-- `UpdateAll` makes a job for each app that has something newer, and one for what several apps share. Its own row is `downloading` with the share of them that ended, and ends when they have. One that fails has its own row and does not stop the others. To cancel it cancels them.
+- `UpdateAll` makes a job for each app that has something to fetch, and one for what several apps share. Its own row is `downloading` with the share of them that ended, and ends when they have. One that fails has its own row and does not stop the others. To cancel it cancels them.
   - It ends `done` when at least one of them did. When none did and one or more failed, it is `failed` too: with the first of their errors, or with `Offline` if that is one of them.
 - An app, its runtime and its extensions come together, what is needed before the app that needs it. If the app, its runtime or its framework fails, nothing is changed after it. Another extension that fails, a translation for one, does not stop the app: the journal names it, and the next update tries again.
 - **Our apps and the framework** (T427). An app names the step of the framework it was built for, and the framework the steps it serves. They are compared before anything is downloaded, also for the installed apps when an update brings another framework. If they do not fit, the job ends with `NoFramework`, and `too_old` says which has to be made anew: `app`, or `framework` (a later try can help). One that does not say its step yet is not checked.
@@ -372,7 +380,7 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 
 ## Updates by themselves
 
-They are on unless the person turns them off. The service asks the sources once a day and updates what has something newer, also while the App Store is closed, and not over a connection that is known to cost. The jobs have `by: "itself"`.
+They are on unless the person turns them off. The service asks the sources once a day and updates what has something to fetch, also while the App Store is closed, and not over a connection that is known to cost. The jobs have `by: "itself"`.
 
 ```
 → {"method": "com.rougeos.Apps.SetUpdates", "parameters": {"on": false}}
@@ -408,7 +416,7 @@ All are `com.rougeos.Apps.<name>`, with empty parameters. The details are in the
 | `InImage` | Look, Install, Update, Remove | the system carries the app, whichever copy runs. It is never installed anew: a newer build is an update, and `List` says if there is one. Update, Remove: the account has no copy of its own | |
 | `NoCatalogue` | Refresh | the source answers, but publishes no catalogue. `Look` still works for its apps, without a name | |
 | `NoRoom` | Refresh, SetUpdates, a job | the disk is full | |
-| `Reserved` | Install | the id is kept for the system's own apps | |
+| `Reserved` | Install, a job | the id is kept for the system's own apps; from a job, also that of a part the app would bring | |
 | `AlreadyInstalled` | Install | from this source | |
 | `OtherSource` | Install | installed from another source | "remove it first" |
 | `NotInstalled` | Update, Remove | the account does not have the app | |
@@ -422,7 +430,7 @@ All are `com.rougeos.Apps.<name>`, with empty parameters. The details are in the
 | `NotAllowed` | all | the caller is not the person's own program | |
 | `Failed` | all | anything else | "something went wrong" |
 
-For `Look` and for a job, `Offline`, `SourceDown` and `BadSignature` can also be about another source than the app's own. `Look` asks the others only when the app's own source has no runtime for it. A job asks them whenever the runtime is not here yet, even when the app's own source has it, so another source that is silent can hold up or end an install (T1309 mends that). The answer does not say which source it was; the journal does. So after a `Look` or a job, do not name the app's source in what you show.
+For `Look` and for a job, `Offline`, `SourceDown` and `BadSignature` can also be about another source than the app's own. Both ask the others only when the app needs a runtime that is not here and that its own source does not have. The error does not say which source it was; the journal does, and a job says while it lasts which one it `waits_for`. So after a `Look` or a job, do not name the app's source in what you show.
 
 Two errors are Varlink's own. A method that does not exist gives `org.varlink.service.MethodNotFound`. A call to another interface gives `org.varlink.service.InterfaceNotFound`, with the name asked for in `interface`.
 

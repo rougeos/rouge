@@ -5,7 +5,7 @@ status: done
 owner: t245-app-delivery
 area: os
 created: 2026-12-24
-updated: 2026-12-24T10:22Z
+updated: 2026-12-24T10:31Z
 parent: T704
 ---
 
@@ -23,7 +23,7 @@ It brings the launcher's repair for installed apps (T1284), a player's picture f
 - [x] A sandboxed app that asks for the interface font by the name it is told gets our font (T1292)
 - [x] G14 has no exception for a picture in the player's own folders any more (T1277)
 - [x] Our four units that were excepted from the list of refused system calls are no longer excepted (T1228)
-- [x] A full run is read by the coordinator; first frame, memory and image size are given beside main's
+- [ ] A full run is read by the coordinator; first frame, memory and image size are given beside main's
 
 ## Log
 
@@ -54,6 +54,16 @@ It brings the launcher's repair for installed apps (T1284), a player's picture f
   - Pushed after it, with no run: main merged in, the portal out of service-check's exceptions (T1228), and two lines by which mac-vm's G7 can run again.
   - Left: memory, and the reading for T1330, both on the Mac's one machine, which another agent has.
 - 2026-12-24T10:22Z T1330's file run once on arm64 in this run's image (035b7643b): matched, inventory empty, exit 0. Sent to Apps.
+- 2026-12-24T10:30Z A Flatpak app opened from the launcher does not get the keyboard, seen on both architectures in G7 (image 035b7643b, the desktop at 6dd6c9db3; the test passes, it does not judge this).
+  - 'zebra' and Return: the app's window (sandbox com.rougeos.test.Wayland) opens and the launcher closes, but neither that window nor Files' is focused or active. On arm64 I read it again about 1, 3 and 8 s later: still nobody at 3 s; at 8 s Files has the keyboard, not the app that was opened.
+  - The test's client uses no activation token (no such code in os/graphics-test/client). desktop/compositor/docs/activation.md says the first window of a program that the last press started takes the keyboard without one, so I expected it to.
+  - I have not found the cause, nor tried an app that does present its token, nor looked for an existing task.
+- 2026-12-24T10:30Z G7 on arm64 in this run's image: G7 to G13, G15, G17 and G18 pass, the launcher's Flatpak app among them.
+  - G14 fails in one check, and the image is not at fault: main's test now expects the picture program's call filter (3c02259d2, T1228), which came after this image was built. Every other check of G14 passes. The new filter with this desktop is for main's own run to show.
+- 2026-12-24T10:31Z unchecked: A full run is read by the coordinator; first frame, memory and image size are given beside main's
+- 2026-12-24T10:31Z Corrected: memory was not compared with main's. I had ticked that item with the others.
+  - First frame (1.00 times main's) and image size (+1.38 MB on x86_64, +1.31 MB on arm64) are given; no test of ours records the desktop's memory.
+  - I read it on the test PC when main's next image is on it, beside the figures of the image before, and tick the item then.
 
 ## Result
 

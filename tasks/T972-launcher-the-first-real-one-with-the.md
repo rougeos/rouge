@@ -5,7 +5,8 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T08:49Z
+updated: 2026-12-24T10:29Z
+blocked: Waits for an image with the tenth build (T1335 of the OS side): one reading of the launcher's times on each machine is left.
 ---
 
 ## Goal
@@ -208,3 +209,6 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
   - After it is on an image: launcher_lab.py once on the test PC and once on the laptop, by their coordinators.
 - 2026-12-24T08:49Z Every app's icon is there in the launcher's first pictures: on main in a48d6d30f; kit run 51544126181 (arm64 and macOS) and desktop run 51544130785 (both processors), read job by job.
   - Left: launcher_lab.py once on the test PC and once on the laptop, when it is in an image.
+- 2026-12-24T10:29Z blocked: The icons read ahead of the first picture are on main. What is left is one reading of the launcher's times on each machine, which needs an image with the tenth build (T1335 of the OS side).
+- 2026-12-24T10:29Z blocked: Waits for an image with the tenth build (T1335 of the OS side): one reading of the launcher's times on each machine is left.
+- 2026-12-24T10:29Z The x86_64 jobs of kit run 51543074606 have ended since: all pass, so the run is green whole, on both architectures and macOS. The branch is in the coordinator's next joint tree (kit/joint-i0).

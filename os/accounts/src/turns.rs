@@ -1,0 +1,333 @@
+//! One password check at a time, on every computer (task T1178): each
+//! derivation takes 512 MiB for about a second (luks.rs `PASSWORD`). The
+//! others wait for their turn, first come first.
+//!
+//! A turn is for one derivation, not for a whole request, so that a sign-in
+//! never waits for more than one check of each account ahead of it.
+//!
+//! A request waits with its account's lock held, so the turn is the last
+//! lock: whoever holds it only derives, and takes no other lock of the
+//! service. A sign-out or a wipe of the same account, which wants that lock,
+//! first moves the account's checks to the front (`hurry`). Each check the
+//! account still has to do then waits for at most one check of another
+//! account: up to three for a password change. Several accounts signed out
+//! at once go in their own order. A wipe or a change of administrators also
+//! waits for a creation under way, since both hold the administrators' lock.
+//!
+//! A request is given up only before its first turn (its caller gone, or
+//! `LONGEST_WAIT`). That is an ordinary failure of the request, undone by the
+//! same recovery as any other: a creation or a repair has written its intent
+//! by then. An account in need of repair stays so, and its recovery key works.
+
+use crate::slow;
+use std::cell::Cell;
+use std::os::fd::{AsRawFd, RawFd};
+use std::os::unix::net::UnixStream;
+use std::sync::{Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+/// The longest a request waits for its first turn: some twenty checks ahead.
+const LONGEST_WAIT: Duration = Duration::from_secs(30);
+/// How often a waiting request looks whether its caller is still there.
+const LOOK: Duration = Duration::from_millis(100);
+
+pub(crate) const BUSY: &str = "Busy: too many passwords are being checked; try again";
+const GONE: &str = "Busy: the caller went away while its password check waited";
+
+#[derive(Default)]
+struct State {
+    taken: bool,
+    /// (ticket, account), one for an account at most.
+    waiting: Vec<(u64, String)>,
+    next: u64,
+    /// Accounts someone waits to sign out; once for each who waits.
+    hurried: Vec<String>,
+}
+
+impl State {
+    /// The ticket whose turn is next.
+    fn head(&self) -> Option<u64> {
+        self.waiting.iter().min_by_key(|(t, a)| (!self.hurried.contains(a), *t)).map(|(t, _)| *t)
+    }
+}
+
+pub struct Queue {
+    state: Mutex<State>,
+    moved: Condvar,
+}
+
+/// The turn, until it is dropped (also by a panic).
+pub struct Turn<'a>(&'a Queue);
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        self.0.state().taken = false;
+        self.0.moved.notify_all();
+    }
+}
+
+pub struct Hurry<'a>(&'a Queue, String);
+
+impl Drop for Hurry<'_> {
+    fn drop(&mut self) {
+        let mut s = self.0.state();
+        if let Some(i) = s.hurried.iter().position(|a| *a == self.1) {
+            s.hurried.remove(i);
+        }
+        drop(s);
+        // Who is next may have changed, and a waiter may sleep until told.
+        self.0.moved.notify_all();
+    }
+}
+
+impl Queue {
+    pub const fn new() -> Queue {
+        Queue { state: Mutex::new(State { taken: false, waiting: Vec::new(), next: 0, hurried: Vec::new() }), moved: Condvar::new() }
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Until something in the queue moves; with `look`, for `LOOK` at most,
+    /// for a waiter that may be given up.
+    fn sleep<'a>(&self, s: MutexGuard<'a, State>, look: bool) -> MutexGuard<'a, State> {
+        if look {
+            self.moved.wait_timeout(s, LOOK).unwrap_or_else(|e| e.into_inner()).0
+        } else {
+            self.moved.wait(s).unwrap_or_else(|e| e.into_inner())
+        }
+    }
+
+    /// Wait for the turn. `give_up`: the longest to wait, and whether the
+    /// caller has gone; None for a request that is not to be given up.
+    pub fn wait(&self, account: &str, give_up: Option<(Duration, &dyn Fn() -> bool)>) -> Result<Turn<'_>, String> {
+        let start = Instant::now();
+        let over = || match give_up {
+            Some((_, gone)) if gone() => Some(GONE),
+            Some((most, _)) if start.elapsed() >= most => Some(BUSY),
+            _ => None,
+        };
+        let mut s = self.state();
+        // One place for an account: its next check joins when this one left.
+        while s.waiting.iter().any(|(_, a)| a == account) {
+            if let Some(why) = over() {
+                return Err(why.into());
+            }
+            s = self.sleep(s, give_up.is_some());
+        }
+        let ticket = s.next;
+        s.next += 1;
+        s.waiting.push((ticket, account.to_string()));
+        let r = loop {
+            // A caller that has gone gets no turn, not even a free one.
+            if let Some(why) = over() {
+                break Err(why.into());
+            }
+            if !s.taken && s.head() == Some(ticket) {
+                s.taken = true;
+                break Ok(Turn(self));
+            }
+            s = self.sleep(s, give_up.is_some());
+        };
+        s.waiting.retain(|(t, _)| *t != ticket);
+        drop(s);
+        self.moved.notify_all();
+        r
+    }
+
+    /// Put `account`'s checks first, as long as the result lives.
+    pub fn hurry(&self, account: &str) -> Hurry<'_> {
+        self.state().hurried.push(account.to_string());
+        self.moved.notify_all();
+        Hurry(self, account.to_string())
+    }
+}
+
+static QUEUE: Queue = Queue::new();
+
+pub fn hurry(account: &str) -> Hurry<'static> {
+    QUEUE.hurry(account)
+}
+
+thread_local! {
+    /// The connection of the request this thread serves.
+    static CALLER: Cell<Option<RawFd>> = const { Cell::new(None) };
+    /// Whether this request has had a turn: from then on it is not given up.
+    static BEGUN: Cell<bool> = const { Cell::new(false) };
+}
+
+/// This thread serves the request that came on `caller`.
+pub fn serving(caller: &UnixStream) {
+    CALLER.set(Some(caller.as_raw_fd()));
+    BEGUN.set(false);
+}
+
+/// Whether the other end of `fd` is closed.
+fn hung_up(fd: RawFd) -> bool {
+    let mut p = libc::pollfd { fd, events: 0, revents: 0 };
+    // SAFETY: one pollfd; no wait.
+    unsafe { libc::poll(&mut p, 1, 0) == 1 && p.revents & (libc::POLLHUP | libc::POLLERR) != 0 }
+}
+
+/// The turn for one derivation of `account`'s, waited for.
+pub fn take(account: &str) -> Result<Turn<'static>, String> {
+    let gone = || CALLER.get().is_some_and(hung_up);
+    let give_up = (!BEGUN.get()).then_some((LONGEST_WAIT, &gone as &dyn Fn() -> bool));
+    // A step of its own in the request's log, apart from the derivation.
+    let turn = slow::timed("waiting for a turn", || QUEUE.wait(account, give_up))?;
+    BEGUN.set(true);
+    Ok(turn)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::sync::Arc;
+
+    /// Until `n` requests are in the queue.
+    fn queued(q: &Queue, n: usize) {
+        let t = Instant::now();
+        while q.state().waiting.len() != n {
+            assert!(t.elapsed() < Duration::from_secs(5), "{:?}", q.state().waiting);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// A thread that waits for `account`'s turn, says so in `got`, and gives
+    /// it back.
+    fn waiter(q: &Arc<Queue>, account: &str, got: &mpsc::Sender<String>) -> std::thread::JoinHandle<()> {
+        let (q, a, got) = (q.clone(), account.to_string(), got.clone());
+        std::thread::spawn(move || {
+            let _t = q.wait(&a, None).unwrap();
+            got.send(a).unwrap();
+        })
+    }
+
+    #[test]
+    fn one_at_a_time_and_first_come_first() {
+        let q = Arc::new(Queue::new());
+        let (got, order) = mpsc::channel();
+        let held = q.wait("a", None).unwrap();
+        let hs: Vec<_> = ["b", "c", "d"].iter().enumerate().map(|(i, a)| {
+            let h = waiter(&q, a, &got);
+            queued(&q, i + 1);
+            h
+        }).collect();
+        assert!(order.recv_timeout(Duration::from_millis(300)).is_err(), "a second turn was given");
+        drop(held);
+        hs.into_iter().for_each(|h| h.join().unwrap());
+        assert_eq!(order.try_iter().collect::<Vec<_>>(), ["b", "c", "d"]);
+    }
+
+    #[test]
+    fn an_account_holds_one_place() {
+        let q = Arc::new(Queue::new());
+        let (got, order) = mpsc::channel();
+        let held = q.wait("x", None).unwrap();
+        let mut hs = vec![waiter(&q, "again", &got)];
+        queued(&q, 1);
+        // Two more of the same account: no place for them yet.
+        hs.push(waiter(&q, "again", &got));
+        hs.push(waiter(&q, "again", &got));
+        std::thread::sleep(Duration::from_millis(250));
+        assert_eq!(q.state().waiting.len(), 1);
+        hs.push(waiter(&q, "other", &got));
+        queued(&q, 2);
+        drop(held);
+        hs.into_iter().for_each(|h| h.join().unwrap());
+        let order: Vec<_> = order.try_iter().collect();
+        assert_eq!(order[..2], ["again", "other"], "{order:?}");
+    }
+
+    #[test]
+    fn a_hurried_account_goes_first() {
+        let q = Arc::new(Queue::new());
+        let (got, order) = mpsc::channel();
+        let held = q.wait("x", None).unwrap();
+        let mut hs = vec![waiter(&q, "b", &got)];
+        queued(&q, 1);
+        hs.push(waiter(&q, "c", &got));
+        queued(&q, 2);
+        let h = q.hurry("c");
+        drop(held);
+        hs.into_iter().for_each(|h| h.join().unwrap());
+        assert_eq!(order.try_iter().collect::<Vec<_>>(), ["c", "b"]);
+        drop(h);
+        assert!(q.state().hurried.is_empty());
+    }
+
+    #[test]
+    fn a_caller_that_went_away_leaves_the_queue() {
+        let q = Arc::new(Queue::new());
+        let (mine, theirs) = UnixStream::pair().unwrap();
+        let held = q.wait("x", None).unwrap();
+        assert!(!hung_up(mine.as_raw_fd()));
+        let (q2, fd) = (q.clone(), mine.as_raw_fd());
+        let h = std::thread::spawn(move || q2.wait("a", Some((Duration::from_secs(60), &|| hung_up(fd)))).map(drop));
+        queued(&q, 1);
+        drop(theirs);
+        assert_eq!(h.join().unwrap(), Err(GONE.to_string()));
+        assert!(q.state().waiting.is_empty());
+        // Nor does it get a turn that is free.
+        drop(held);
+        assert_eq!(q.wait("a", Some((Duration::from_secs(60), &|| true))).map(drop), Err(GONE.to_string()));
+    }
+
+    #[test]
+    fn a_wait_ends_and_the_next_one_moves_up() {
+        let q = Arc::new(Queue::new());
+        let (got, order) = mpsc::channel();
+        let held = q.wait("x", None).unwrap();
+        let q2 = q.clone();
+        let a = std::thread::spawn(move || q2.wait("a", Some((Duration::from_millis(300), &|| false))).map(drop));
+        queued(&q, 1);
+        let b = waiter(&q, "b", &got);
+        queued(&q, 2);
+        assert_eq!(a.join().unwrap(), Err(BUSY.to_string()));
+        drop(held);
+        b.join().unwrap();
+        assert_eq!(order.try_iter().collect::<Vec<_>>(), ["b"]);
+    }
+
+    #[test]
+    fn an_error_or_a_panic_gives_the_turn_back() {
+        let q = Arc::new(Queue::new());
+        let check = |q: &Queue| -> Result<(), String> {
+            let _t = q.wait("a", None)?;
+            Err("BadPassword".into())
+        };
+        assert!(check(&q).is_err());
+        let q2 = q.clone();
+        assert!(std::thread::spawn(move || {
+            let _t = q2.wait("a", None).unwrap();
+            panic!("in a check");
+        }).join().is_err());
+        drop(q.wait("b", Some((Duration::from_secs(1), &|| false))).unwrap());
+    }
+
+    #[test]
+    fn the_wait_for_a_turn_is_a_step_of_the_request() {
+        let held = take("first").unwrap();
+        let h = std::thread::spawn(|| {
+            drop(take("second").unwrap());
+            slow::taken()
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        drop(held);
+        assert_eq!(h.join().unwrap().first().map(|(s, _)| *s), Some("waiting for a turn"));
+    }
+
+    #[test]
+    fn a_request_that_has_begun_is_not_given_up() {
+        let (mine, theirs) = UnixStream::pair().unwrap();
+        serving(&mine);
+        drop(take("begun").unwrap());
+        drop(theirs);
+        // Its caller has gone, and its further checks still get their turn.
+        drop(take("begun").unwrap());
+        serving(&mine);
+        assert_eq!(take("begun").map(drop), Err(GONE.to_string()));
+    }
+}

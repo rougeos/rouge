@@ -717,3 +717,80 @@ mod direction_tests {
         assert_eq!((alpha(&rtl, 1, 1), alpha(&rtl, 38, 1)), (255, 0));
     }
 }
+
+/// Where one line stands (`kit/patches/rune/one-line-starts-by-the-interface.patch`, T1363): with no
+/// direction around it, a right-to-left line that fits begins at the left. What an element around
+/// it says, and what lays out its own way, stays. The components' pictures hold the rest
+/// (`test/text_edge.py`); `El::dir`, by-paragraph text and byte order are said from Rust only.
+#[cfg(test)]
+mod text_edge_tests {
+    use rune::render::cpu_boot::CpuPainter;
+    use rune::{Align, App, AppSpec, Cx, Direction, El, Env, RendererKind, TextStyle, col, text};
+
+    const W: u32 = 200;
+    const H: u32 = 60;
+    const NAME: &str = "\u{5d3}\u{5d5}\u{5d7}";
+
+    fn view(s: &fn(El) -> El, _: &mut Cx<fn(El) -> El>) -> El {
+        s(col().w_full().h_full())
+    }
+
+    fn line(content: &str) -> El {
+        text(content.to_string()).font(TextStyle::new(14.0, 400.0))
+    }
+
+    /// The room left and right of the ink `subject` draws in a box `W` points wide, at scale 1.
+    fn room(subject: fn(El) -> El) -> (u32, u32) {
+        rune::credentials::scoped_headless(|| {
+            let spec = AppSpec::<fn(El) -> El>::new("edge", (W as f32, H as f32), || |e| e, view);
+            let mut rt = App::new(spec).presence_opt_in(true).headless_runtime((W as f32, H as f32), Env::new(false, 1.0));
+            rt.set_renderer_kind(RendererKind::Cpu);
+            rt.set_transparent(true);
+            rt.update(move |s, _| *s = subject);
+            rt.frame(0.0);
+            rt.frame(0.0);
+            let mut out = vec![0; (W * H * 4) as usize];
+            assert!(CpuPainter::new(1).paint_runtime(&mut rt, (W, H), &mut out).is_ok());
+            let inked: Vec<u32> = (0..W).filter(|x| (0..H).any(|y| out[((y * W + x) * 4 + 3) as usize] > 64)).collect();
+            (inked[0], W - 1 - inked[inked.len() - 1])
+        })
+    }
+
+    #[track_caller]
+    fn assert_left(name: &str, subject: fn(El) -> El) {
+        let (left, right) = room(subject);
+        assert!(left < 8 && right > 100, "{name}: {left} left, {right} right");
+    }
+
+    #[track_caller]
+    fn assert_right(name: &str, subject: fn(El) -> El) {
+        let (left, right) = room(subject);
+        assert!(right < 8 && left > 100, "{name}: {left} left, {right} right");
+    }
+
+    #[test]
+    fn a_line_with_no_direction_around_it_stands_by_the_interface() {
+        assert_left("Latin", |e| e.child(line("abc")));
+        assert_left("right to left", |e| e.child(line(NAME)));
+        assert_right("set to the end", |e| e.child(line(NAME).align(Align::End)));
+    }
+
+    #[test]
+    fn what_has_a_direction_or_lays_out_its_own_way_stands_where_it_did() {
+        assert_right("in a right-to-left element", |e| e.child(col().dir(Direction::Rtl).child(line(NAME))));
+        assert_right("Latin in a right-to-left element", |e| e.child(col().dir(Direction::Rtl).child(line("abc"))));
+        assert_left("in a left-to-right element", |e| e.child(col().dir(Direction::Ltr).child(line(NAME))));
+        assert_right("by paragraph", |e| e.child(line(NAME).dir_by_paragraph()));
+        assert_left("byte order", |e| e.child(line(NAME).text_byte_order(true)));
+        assert_right("wrapped", |e| e.child(line(NAME).wrap()));
+    }
+
+    #[test]
+    fn a_one_line_field_stands_by_its_own_text() {
+        fn field(content: &str) -> El {
+            rune::text_input(&rune::TextEdit::new(content), TextStyle::new(14.0, 400.0)).single_line()
+        }
+        assert_right("right to left", |e| e.child(field(NAME)));
+        assert_left("Latin", |e| e.child(field("abc")));
+    }
+}

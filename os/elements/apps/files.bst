@@ -8,7 +8,9 @@
 #   /usr/lib/rouge/apps/files/             package.json (its declaration), dist/app.mjs and app-id,
 #                                          by which the launcher gives it its own folders (T756)
 #   /usr/share/applications/com.rougeos.Files.desktop
-#                                          its desktop entry, DBusActivatable=true, MimeType=inode/directory;
+#                                          its desktop entry, DBusActivatable=true, X-Rouge-OnBus=true,
+#                                          MimeType=inode/directory. Files alone of ours says the first, as
+#                                          it says kit.opensWithin (T1315)
 #   /usr/share/dbus-1/services/com.rougeos.Files.service
 #                                          the session bus starts it through the user manager
 #   /usr/lib/systemd/user/app-com.rougeos.Files.service
@@ -33,7 +35,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 6dd6c9db35c178c721a7e3ad4deee9478f35f5d2
+  ref: 076c9059fbde2aa08b652790ca69de3180f17a98
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -111,7 +113,10 @@ config:
       echo "--- $f"; cat "$f"
     done
     has() { while IFS= read -r line; do [ "$line" = "$2" ] && return 0; done < "$1"; echo "$1: no line '$2'"; exit 1; }
+    # For its kit.opensWithin: a caller that waits hears a refused folder
+    # (D504). Our own launcher calls the bus by the second line.
     has applications/%{appid}.desktop "DBusActivatable=true"
+    has applications/%{appid}.desktop "X-Rouge-OnBus=true"
     has dbus-1/services/%{appid}.service "Name=%{appid}"
     has dbus-1/services/%{appid}.service "SystemdService=%{unit}"
     has systemd/user/%{unit} "Slice=app.slice"
