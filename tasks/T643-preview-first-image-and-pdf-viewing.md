@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:56Z
+updated: 2026-12-23T23:59Z
 parent: T103
 preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents; Compare 100% at 2×
 ---
@@ -125,3 +125,6 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-23T23:54Z Owner, 2026-12-23, after approving the layout
   - Just one thing: let's animate the zoom in/out. And make sure we properly support 2 finger zoom and 2 finger pans in the zoomed image. These should be kit primitives.
 - 2026-12-23T23:56Z Kit T1118 covers a shared control for animated commands and two-finger zoom and pan. Apps T1120 will use it in this design round. T910 is reviewing the first window separately.
+- 2026-12-23T23:59Z Preserved the approved layout on kit/t643-preview-window at the signed local revision a14a7b9cf. The six Apps/Preview entries and original local canvas helpers remain available.
+  - View an image shows 864 × 540 points in an 880 × 592 window. View a small image centers the postcard in a 500 × 320 window. Read a PDF shows a sample in 920 × 620. T685 still owns the default PDF size.
+  - The chosen title spacing is 2 px wider than the original. At 100% each image pixel occupies one point. The comparison control stays in the local sample. T1120 uses the shared title from T667.

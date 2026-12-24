@@ -5,8 +5,7 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:56Z
-blocked: The controlled trial passed. Review against the settled T643 design and current Kit before joining the viewer. Installed opening depends on T844. No document registration here.
+updated: 2026-12-24T00:05Z
 parent: T643
 ---
 
@@ -112,3 +111,13 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 - 2026-12-23T19:43Z checked: Check the first-document path, resizing and closing against the reviewed viewer. Record any missing public Kit support, the remaining installed checks and the two Linux results before landing.
 - 2026-12-23T19:43Z blocked: The controlled trial passed. Review against the settled T643 design and current Kit before joining the viewer. Installed opening depends on T844. No document registration here.
 - 2026-12-23T23:56Z started: Reviewing the signed window trial against current Kit and T849 after layout approval. Keeping zoom interaction work with T1120 and T1118.
+- 2026-12-23T23:58Z The signed trial changes only preview.tsx and useDocument.ts. Current main carries the same T849 source as its parent. T643 and T1014 both use a 500 × 320 minimum and a 920 × 620 fallback. Main has no launch declaration yet.
+  - Kit added Window.title for desktop and assistive clients after the trial. Preparing a small title follow-up in scratch. Host idle was 0% across two checks.
+- 2026-12-23T23:58Z unblocked: Reviewed layout approved by owner on T643. Checking the separate trial against current main without changing the registered sample.
+- 2026-12-24T00:01Z Verified the signature and reapplied just 05a258eee to an isolated copy of main 5f5a9aa19. Both source hashes match. Its parent, T849 and the current Preview app share the same source tree. The older trial branch has unrelated history.
+  - Added a one-line proposal in build/t910/review to pass the drawn title to Kit Window for the desktop and screen readers. The T1014 launcher example also predates byte paths from T663. The viewer already accepts bytes.
+  - Three samples showed 0% host idle. The bounded Linux slot check timed out. No new type, structure, app or visual tests ran. Installed first open remains with T844, T1016 and T1017.
+- 2026-12-24T00:01Z blocked: Awaiting Apps review of the window-title proposal and checks with the current Kit tree. The product manifest and installed grant remain separate.
+- 2026-12-24T00:02Z Host samples showed no idle time and the local check could not get a slot. Running scoped types, structure and the existing Preview tests on hosted arm64 gh-51469123308. The trial tree differs in Kit documentation only before applying the two Preview files and the title change. Check by 00:16 UTC if pending.
+- 2026-12-24T00:05Z unblocked: Apps approved integration after the arm64 hosted check validated the two source hashes, types, structure and 26 existing checks. Signing just the viewer change and title update on the reviewed main revision.
+- 2026-12-24T00:05Z Reviewed both changed sources with Window.title on hosted arm64 gh-51469123308. Source hashes matched. Scoped types, five structure checks and 26 existing tests passed. The no-decoder test skipped because the Linux helper was available. No gesture or installed launch result.

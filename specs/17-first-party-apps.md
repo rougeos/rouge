@@ -91,7 +91,9 @@ Settings shows the service’s automatic app updates switch. Updates are on by d
 
 **Decided in [D525](../decisions/D525-show-app-data.md) (T778).** An advanced setting for administrators can allow changes in Files’ Show App Data view. The default is read-only. Files asks for confirmation in either mode. Q530 covers whose setting it is and how long it applies.
 
-**Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files. Show other users’ totals only where authorized. Do not expose their filenames. T805 asks who can see individual account totals (Q520).
+**Decided in [D526](../decisions/D526-storage-by-account.md) (T805).** Everyone sees their own breakdown. For other accounts the system supplies a single Other People total to ordinary sessions, without account names, identifiers or counts. Mark incomplete readings as partial without identifying anyone. Only administrators can see individual totals. Neither view exposes other people’s files.
+
+**Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files.
 
 OS T803 covers measurements. On the trial image the outer volume reported 969 GB used out of 976 GB with 3 GB of files. The system had already allocated space to the account. Show disk capacity, the account’s free space and possible growth separately. Do not present space allocated to an account as bytes of files. Count shared runtimes once on their own line. Leave unknown usage unattributed. A reclaimable estimate is part of used space, so keep it separate from the capacity bar. Cleanup actions remain open.
 

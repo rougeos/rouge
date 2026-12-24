@@ -14,7 +14,7 @@ The owner asked to understand what takes space by app, file and user. The layout
 
 ## Consequences
 
-Settings needs measurements from the system and a way to distinguish shared space from individual totals. Seeing another account’s usage need not reveal its contents. T805 asks who can see individual totals.
+Settings needs measurements from the system and a way to distinguish shared space from individual totals. Seeing another account’s usage need not reveal its contents. [D526](D526-storage-by-account.md) settles who can see individual totals in T805.
 
 This supersedes no earlier decision.
 
