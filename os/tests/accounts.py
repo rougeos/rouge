@@ -1834,7 +1834,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 66  # so that one that is not reached fails
+APPS_CHECKS = 67  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -2645,7 +2645,8 @@ def part_fp():
            "the time promised; what it says an app gets and is refused is what flatpak remote-info and flatpak info print, under the "
            "image's own ceiling and a strict one, before the install and after it, with a grant too, and the examples of "
            "os/tests/flatpak-would-get word for word, and those of os/tests/apps-service-answers by the names and types of their fields; an app that asks for too much, and a computer whose rules cannot be read, are "
-           "each told as such; the unit that reads the rules is hardened, cannot open the person's other files and refuses who the "
+           "each told as such; the App Store's own controller, bundled from the pinned commit (kit/play.bst, T1349), installs one app, "
+           "updates it to a second build and removes it, as the person; the unit that reads the rules is hardened, cannot open the person's other files and refuses who the "
            "service refuses, and the same program shut in like the service cannot read them; killed in a refresh, it leaves no process and the old catalogue whole; killed six times in a row, both units answer the next call; root, an app's scope with no sandbox, a sandbox with no scope and a real app given "
            "the socket's folder are refused, each with its line in the journal; an app sees neither the sockets nor which apps are "
            "installed, and the same look outside a sandbox finds each; an app and its runtime are installed within 15 seconds while another source is silent, by its name and by its "
