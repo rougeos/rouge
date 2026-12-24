@@ -2529,6 +2529,24 @@ size.
   An app's start registers it, and our build includes it.
 - **Not covered**: the software painter, as before. A layer that also filters, blends, masks or
   isolates keeps its blur to itself, and so does one between two clips with different round corners.
+- **What of ours needs it**, read in the source on 2026-12-24. Anything with `backdrop-material` (or
+  another `backdrop-*` class) that gets a fade, a tilt or a stretch inside a window needs this patch.
+  - Two of the prototypes' pages have both today: the window animations (`apps/prototypes/windows`), and
+    the lock screen when it leaves on a spring or is held part way (`apps/prototypes/lock-screen`).
+  - The lock screen's settled move, on a curve, takes the frosted panels out while it runs. That stays
+    right: with one in it, the whole screen is drawn again at every size.
+  - **The launcher's panel and the app grid's** have the material and no fade yet. One added inside a
+    window needs the patch.
+  - Menus, context menus, a select's list and the menu bar's menus have the material. They come and go
+    at once inside a window, by design ([overlays.md](../../docs/overlays.md), "No motion").
+  - Popovers, dialogs and Quick Look are opaque.
+  - The notification column fades in, on black, without the material. Its other designs have the
+    material and no fade.
+  - The web demo's popover (`apps/web-demo`) is frosted itself and has an entrance and an exit. This patch
+    is for what is inside something that moves; that popover was not looked at.
+  - What the compositor blurs, behind a surface, does not depend on it: a menu in a popup of its own
+    leaves as a picture that holds its blur ([the compositor's README](../../../desktop/compositor/README.md),
+    "How a popup leaves").
 - **Partial redraws**: a change elsewhere in the window still draws only its own part again. One
   within the blur's reach, on the screen, draws the blur again with it.
 - **Tests**: none in the renderer. Behaviour `blur-layers`, on Linux and on the macOS job, and the
