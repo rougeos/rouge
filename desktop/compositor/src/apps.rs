@@ -79,7 +79,7 @@ const PROGRAMS: usize = 64;
 const BINDS: usize = 4;
 
 /// Who a program is, for the person.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Which {
     /// By its id.
     App(String),
