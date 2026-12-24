@@ -237,7 +237,7 @@ function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus })
   if (claim === "forwarded" || claim === "answered" || claim === "yielded") process.exit(0);
   // The native module has read the activation token this start came with, for the app's first
   // window (launches.rs, T511): gone from here on, so that no program the app starts is handed it.
-  delete process.env.XDG_ACTIVATION_TOKEN;
+  for (const name of host.tokenVariables()) delete process.env[name];
 }
 
 /** The environment the app's worker starts with: the process's, without the variables that name

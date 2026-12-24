@@ -40,6 +40,10 @@ Each entry says what changed, and one of:
   menus"). `item(Delete, { isDestructive: true })` is drawn in the danger color, as a `Menu` entry with
   `isDestructive` is.
 
+- **Note. An app on GTK 3 comes to the front too when a person starts it** (T1296). What
+  `launchEnvironment()` gives now has the press's token under two names, as GTK 3 reads only the older one:
+  pass on all of it, never one variable by its name. `startApp`, `openFile` and the rest do so themselves.
+
 - **New. Open something after a check, without taking the keyboard from what came since** (T1198;
   [packages/apps/README.md](../packages/apps/README.md)). `const press = takePress()` in the press's handler,
   then `openFile(path, { press })` when the check is done; also `openFileWith`, `openFiles`, `startApp` and

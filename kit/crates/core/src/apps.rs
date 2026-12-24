@@ -352,10 +352,8 @@ pub fn session_env(ours: impl Iterator<Item = (OsString, OsString)>) -> Vec<(OsS
 pub fn is_handed_on(variable: &str) -> bool {
     const OURS: [&str; 2] = ["KIT_", "RUNE_"];
     const UNITS: [&str; 3] = ["LISTEN_", "DBUS_STARTER_", "WATCHDOG_"];
-    const ONCE: [&str; 26] = [
+    const ONCE: [&str; 24] = [
         "WAYLAND_SOCKET",
-        "XDG_ACTIVATION_TOKEN",
-        "DESKTOP_STARTUP_ID",
         "MALLOC_ARENA_MAX",
         "INVOCATION_ID",
         "JOURNAL_STREAM",
@@ -382,7 +380,7 @@ pub fn is_handed_on(variable: &str) -> bool {
         "PWD",
         "OLDPWD",
     ];
-    !OURS.iter().chain(&UNITS).any(|p| variable.starts_with(p)) && !ONCE.contains(&variable)
+    !OURS.iter().chain(&UNITS).any(|p| variable.starts_with(p)) && !ONCE.contains(&variable) && !launch::TOKEN_VARIABLES.contains(&variable)
 }
 
 /// Requests to open or start another app that have not come back: an app that quits lets them end
@@ -1839,6 +1837,7 @@ mod tests {
             "RUNE_X",
             "WAYLAND_SOCKET",
             "XDG_ACTIVATION_TOKEN",
+            "DESKTOP_STARTUP_ID",
             "MALLOC_ARENA_MAX",
             "INVOCATION_ID",
             "LISTEN_FDS",
