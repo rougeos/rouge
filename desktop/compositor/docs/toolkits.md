@@ -325,8 +325,8 @@ the pointer.
 ## KDE's apps
 
 KDE's apps of widgets first came out as unknown, so nothing was divided for them. Looked at on
-2026-12-23 (T755), in two jobs on a hosted arm64 runner, with the apps from Flathub on KDE's runtime
-6.11 (Qt 6.11.3).
+2026-12-23 and 24 (T755), in three jobs on hosted arm64 runners, with the apps from Flathub on KDE's
+runtime 6.11 (Qt 6.11.3).
 
 **Why.** KDE's style for widgets, Breeze (`breeze6.so`), itself asks for `libQt6Quick`. So an app of
 widgets that wears it maps both of Qt's libraries, and which of the two draws could not be told.
@@ -335,37 +335,64 @@ widgets that wears it maps both of Qt's libraries, and which of the two draws co
 | --- | --- | --- |
 | widgets | Ark, qBittorrent | Qt Widgets, as before |
 | widgets and Quick, for Breeze alone | KCalc, Kate, Okular, Gwenview | Qt Widgets, unknown before |
-| the same and `libQt6QuickWidgets` | Dolphin | unknown |
+| the same and `libQt6QuickWidgets` | Dolphin | Qt Widgets, unknown before |
+| widgets, Quick, `libQt6QuickWidgets` and `libQt6WebEngineCore` | Falkon, a browser | unknown |
 | widgets, Quick and `libQt6QuickControls2` (they are written in QML) | Elisa, KClock, Filelight | unknown |
 
-Nothing more of these was open 8 s later.
+Nothing more of these was open 8 s later (Falkon was read once).
 
-**The distance**, for 100 points of a finger, 25 frames of 4 points with a pause after every third.
-The feel was set to 1, so that only the division is seen. It was read from pictures, by the rows of
-pixels that came back higher up. A plain scroll area of Qt's that says its own position ran beside
-them, in Qt's style and in Breeze, and said the same numbers as its pictures.
+**The distance**, for 100 points of a finger, 25 frames of 4 points. The feel was set to 1, so that
+only the division is seen. It was read from pictures, by the rows of pixels that came back higher up.
+A plain scroll area of Qt's that says its own position ran beside them, in Qt's style and in Breeze,
+and said the same numbers as its pictures. The web pages said their own position too.
 
 | | Before | With the rule |
 | --- | --- | --- |
 | A plain scroll area in Breeze | 600 | 100 |
 | Kate (moves by whole lines of 14) | 420 | 70 |
+| Dolphin, its icons | 839 | 139 |
 | Okular | 1,200 | 200 |
 | Gwenview, its thumbnails | 1,260 | 209 |
-| Dolphin, its icons | 839 | 839, unknown |
-| Elisa, a list | 600 | 600, unknown |
 | Ark, a list (whole rows of 18) | 90 | 90 |
+| Elisa, a list | 600 | 600, unknown |
+| A web page in Falkon | 600 | 600, unknown |
 
-- **Breeze changes no distance.** What differs is the app: Kate, Okular and Gwenview each move by a
-  multiple of their own. Dividing by 6 brings all three nearer, and none to exactly 100. The app's
-  name could tell them apart, and it is not used.
-- **Dolphin goes too far as well.** It has `libQt6QuickWidgets` without `libQt6QuickControls2`, and
-  the three programs in QML have the controls, so that would tell it from them. The other programs
-  that show Quick inside widgets were not looked at, a web page in a window of widgets among them.
+- **Breeze changes no distance.** What differs is the app: Kate, Dolphin, Okular and Gwenview each
+  move by a multiple of their own. Dividing by 6 brings all four nearer, and none to exactly 100. The
+  app's name could tell them apart, and it is not used.
+- **A web page of Qt's moves 6 for 1**, as widgets do and not 12 as Chromium. Sent a sixth, it moved
+  exactly 100. It stays unknown because its flick was not tried: Chromium, whose engine it is, glides
+  by itself.
 - **A program in QML can go too far too.** Elisa moves 6 for 1, where a plain Flickable moves 1 for 1
   (above). It has `libKirigami` open, as KClock and Filelight do. Whether that is the reason was not
   looked at.
-- Not measured: KCalc, KClock and Filelight, which showed nothing that scrolls; a flick, which now
-  gets the compositor's glide in the four apps that became known; x86_64.
+- qutebrowser, on Flathub for arm64 with Qt 5.15, is unknown as every Qt 5 program is. Its page moved
+  6 for 1 as well.
+
+**A flick with the compositor's glide**, at 3,000 points a second. An app now known gets it, where an
+unknown one gets the stop at the lift. Our own apps' content goes 1,041.5 points. Five tries each, two
+of them with no pictures taken meanwhile, which ended at the same place within 7 points.
+
+| | Goes | Its distance times ours | Last moved after the lift |
+| --- | --- | --- | --- |
+| A plain scroll area in Breeze | 1,040 to 1,042 | 1,041 | 0.75 to 0.78 s |
+| Ark | 936 | 937 | 0.71 to 0.72 s |
+| Kate | 728 | 729 | 0.60 to 0.61 s |
+| Dolphin | 1,459 to 1,460 | 1,448 | 0.81 to 0.82 s |
+| Okular | 2,082 to 2,085 | 2,083 | 0.77 s |
+| Gwenview | 2,183 to 2,190 | 2,177 | 0.77 to 0.78 s |
+
+- **There is one glide, not two.** Our glide lasts 0.91 s, and its last 0.1 s moves less than a point. No app moved after it, and none stepped back at any time. At 1,000 points a second the same.
+- **It ends in ever smaller steps**, down to one point. Kate and Ark go by whole lines and rows to the
+  end, as they do under a finger.
+- **Two fingers that rest 0.25 s after the lift end it** (three tries each): the content stopped within
+  0.03 s, in Dolphin within 0.1 s.
+- **None of them coasts by itself.** Sent the flick undivided, with the stop at the lift, five stood
+  still from 0.05 s after it at the latest. Dolphin finished a short smoothing of its own, within 0.1 s, as it does under a
+  finger.
+
+Not measured: KCalc, KClock and Filelight, which showed nothing that scrolls; a flick in a web page of
+Qt's; a real touchpad; x86_64.
 
 ## Running it
 
