@@ -27,7 +27,7 @@
         It asks until the new object is destroyed, or its client has gone.
 
         An id that is no app's, and one object more than the compositor counts
-        (1024 of all clients), ask for nothing. Neither is an error: the id comes
+        (1024 of one client), ask for nothing. Neither is an error: the id comes
         from an app, and no app may end the service's connection.
       </description>
       <arg name="id" type="new_id" interface="rouge_awake_ask_v1"/>

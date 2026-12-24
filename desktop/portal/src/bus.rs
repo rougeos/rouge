@@ -88,7 +88,7 @@ impl ReadHalf for Read {
         loop {
             let message = self.messages.receive_message(number, &mut Vec::new(), &mut Vec::new()).await?;
             let Ways { dialogs: (dialogs, to_dialogs), awake: (awake, to_awake) } = &self.ways;
-            // Both are asked: a `Close`, and another front end, are for both.
+            // Both are asked: a request's path, its `Close`, and another front end are for both.
             let for_awake = awake.admit(&message, dialogs.front_end().as_deref());
             let for_dialogs = dialogs.admit(&message);
             if for_awake.is_none() && for_dialogs.is_none() {

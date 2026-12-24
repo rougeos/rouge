@@ -25,7 +25,7 @@ use self::request::{Kind, Request};
 use crate::bus::{BUS, is_from_bus, send};
 use crate::{PATH, say};
 
-const CHOOSER: &str = "org.freedesktop.impl.portal.FileChooser";
+pub const CHOOSER: &str = "org.freedesktop.impl.portal.FileChooser";
 pub const REQUEST: &str = "org.freedesktop.impl.portal.Request";
 /// Who may ask: the portal's front end, and nobody else.
 pub const FRONT_END: &str = "org.freedesktop.portal.Desktop";

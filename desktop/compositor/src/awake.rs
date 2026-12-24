@@ -71,8 +71,8 @@ use proto::{
 /// The XML as an input of this file (see src/painter.rs).
 const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-awake-v1.xml");
 
-/// The apps that may ask through the portal at once, whoever says so; one more
-/// is not counted.
+/// The apps that one client may say ask through the portal, at once; one more is
+/// not counted.
 const MAX_ASKS: usize = 1024;
 /// The surfaces of one app that may ask at once; one more is not counted.
 const MAX_PER_APP: usize = 64;
@@ -118,8 +118,9 @@ pub struct Awake {
     asked: HashMap<ObjectId, u32>,
     /// The surfaces whose requests are counted, and for whom.
     keepers: HashMap<ObjectId, Who>,
-    /// The apps that ask through the portal, by the object that says so.
-    asks: HashMap<ObjectId, String>,
+    /// The apps that ask through the portal, by the object that says so, with
+    /// whose that is.
+    asks: HashMap<ObjectId, (ClientId, String)>,
     /// The apps the person stopped.
     stops: HashSet<String>,
     /// As the piece is told it.
@@ -154,7 +155,7 @@ impl Awake {
 
     /// Whether the app asks now, either way.
     fn has_asked(&self, id: &str) -> bool {
-        self.asks.values().any(|i| i == id) || self.keepers.values().any(|k| matches!(k, Who::App(i) if i == id))
+        self.asks.values().any(|(_, i)| i == id) || self.keepers.values().any(|k| matches!(k, Who::App(i) if i == id))
     }
 }
 
@@ -304,15 +305,16 @@ impl GlobalDispatch2<RougeAwakeManagerV1, Comp> for AskGlobal {
 }
 
 impl Dispatch2<RougeAwakeManagerV1, Comp> for AskManager {
-    fn request(&self, state: &mut Comp, _: &Client, _: &RougeAwakeManagerV1, req: mgr::Request, _: &DisplayHandle, init: &mut DataInit<'_, Comp>) {
+    fn request(&self, state: &mut Comp, client: &Client, _: &RougeAwakeManagerV1, req: mgr::Request, _: &DisplayHandle, init: &mut DataInit<'_, Comp>) {
         match req {
             mgr::Request::Destroy => {}
             mgr::Request::Ask { id, app } => {
                 let object = init.init(id, Ask);
-                if !is_app_id(&app) || state.awake.asks.len() >= MAX_ASKS {
+                let client = client.id();
+                if !is_app_id(&app) || state.awake.asks.values().filter(|(of, _)| *of == client).count() >= MAX_ASKS {
                     return;
                 }
-                state.awake.asks.insert(object.id(), app);
+                state.awake.asks.insert(object.id(), (client, app));
                 state.schedule_redraw();
             }
         }
@@ -415,7 +417,7 @@ impl Comp {
         for l in layer_map_for_output(&self.output).layers() {
             l.with_surfaces(&mut look);
         }
-        let asks: HashSet<&str> = self.awake.asks.values().map(String::as_str).collect();
+        let asks: HashSet<&str> = self.awake.asks.values().map(|(_, app)| app.as_str()).collect();
         for w in self.space.elements().filter(|_| !asks.is_empty()) {
             let Some(client) = w.toplevel().and_then(|t| t.wl_surface().client()) else { continue };
             let Some(id) = client.get_data::<ClientState>().and_then(id_of).filter(|id| asks.contains(id)) else { continue };
@@ -430,15 +432,17 @@ impl Comp {
 
     /// The person stopped apps, or allows them again, on the piece that shows
     /// them. It only takes away what an app asked for, or gives that back. One
-    /// that asks for nothing now is not stopped (it may just have gone), and one
-    /// that is stopped may be allowed at any time.
+    /// that asks for nothing now, or has no connection (it may just have gone,
+    /// and what the portal said of it is still to end), is not stopped: that
+    /// would hold for its next start. One that is stopped may be allowed at any
+    /// time.
     pub fn awake_said(&mut self, said: Vec<Say>) {
         // The last word on each.
         let said: BTreeMap<String, Word> = said.into_iter().map(|s| (s.id, s.awake)).collect();
         for (id, word) in said {
             match word {
                 Word::Stop => {
-                    if self.awake.has_asked(&id) && !self.awake.stops.contains(&id) {
+                    if self.awake.has_asked(&id) && !self.awake.stops.contains(&id) && !self.connected(|i| i == id).is_empty() {
                         tracing::info!("app {id}: stopped from keeping the screen on");
                         self.awake.stops.insert(id);
                     }
@@ -459,6 +463,18 @@ impl Comp {
         if !self.peers.left.swap(false, Ordering::Relaxed) || self.awake.stops.is_empty() {
             return;
         }
+        let connected = self.connected(|id| self.awake.stops.contains(id));
+        for id in self.awake.stops.difference(&connected) {
+            tracing::info!("app {id}: its last connection has gone, and it may keep the screen on when it runs again");
+        }
+        if connected.len() < self.awake.stops.len() {
+            self.awake.stops = connected;
+            self.keep_awake_look();
+        }
+    }
+
+    /// Those of the apps meant that have a connection.
+    fn connected(&self, is_meant: impl Fn(&str) -> bool) -> HashSet<String> {
         let handle = self.dh.backend_handle();
         let mut clients = Vec::new();
         handle.with_all_clients(|c| clients.push(c));
@@ -467,18 +483,12 @@ impl Comp {
             let Ok(data) = handle.get_client_data(client) else { continue };
             let Some(client) = data.downcast_ref::<ClientState>() else { continue };
             if !client.gone.load(Ordering::Relaxed)
-                && let Some(id) = id_of(client).filter(|id| self.awake.stops.contains(*id))
+                && let Some(id) = id_of(client).filter(|id| is_meant(id))
             {
                 connected.insert(id.to_string());
             }
         }
-        for id in self.awake.stops.difference(&connected) {
-            tracing::info!("app {id}: its last connection has gone, and it may keep the screen on when it runs again");
-        }
-        if connected.len() < self.awake.stops.len() {
-            self.awake.stops = connected;
-            self.keep_awake_look();
-        }
+        connected
     }
 }
 

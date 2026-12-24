@@ -7,8 +7,10 @@
 //!   at a time, and the next part waits until the compositor has read this one. So an app that asks and
 //!   ends without rest fills no queue, and a compositor that hangs holds up nothing but this.
 //! - **When the connection ends** the compositor has dropped all of it. A new one is made, and the
-//!   list is said again (docs/screen-on.md, section 2).
+//!   list is said again (docs/screen-on.md, section 2). One that hangs loses its connection too: what
+//!   it was told may be over, and another one may have its place.
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::future::poll_fn;
 use std::io;
 use std::path::PathBuf;
@@ -28,6 +30,8 @@ const MANAGER: &str = "rouge_awake_manager_v1";
 const AGAIN_IN: Duration = Duration::from_secs(2);
 /// How long the person's service manager may take to say what the compositor's socket is called.
 const MANAGERS_ANSWER: Duration = Duration::from_secs(5);
+/// How long the compositor may take to read what it was told.
+const STILL: Duration = Duration::from_secs(5);
 /// How much is said before the compositor is waited for: some 10 KB, which a socket holds.
 const AT_ONCE: usize = 32;
 
@@ -45,25 +49,29 @@ const ASK: u16 = 1;
 const DESTROY: u16 = 0;
 
 /// Keeps the compositor told of `apps`, for as long as anyone may change them. It connects when the
-/// first of them asks.
-pub async fn tell(bus: Connection, mut apps: watch::Receiver<BTreeSet<String>>) {
+/// first of them asks. Says why it ended.
+pub async fn tell(bus: Connection, mut apps: watch::Receiver<BTreeSet<String>>) -> String {
     let mut last = String::new();
     while apps.wait_for(|apps| !apps.is_empty()).await.is_ok() {
         let ended = match Compositor::connect(&bus).await {
             Ok(mut compositor) => {
-                last.clear();
-                compositor.follow(&mut apps).await
+                let ended = compositor.follow(&mut apps).await;
+                if compositor.has_heard {
+                    last.clear();
+                }
+                ended
             }
             Err(error) => Err(error),
         };
-        let Err(why) = ended.map_err(|error| error.to_string()) else { return };
-        // The same trouble again is not said again.
+        let Err(why) = ended.map_err(|error| error.to_string()) else { break };
+        // The same trouble again is not said again, until a compositor has heard all of it.
         if why != last {
             say(format_args!("no app can keep the screen on through the portal: {why}"));
             last = why;
         }
         tokio::time::sleep(AGAIN_IN).await;
     }
+    "nobody says any more which apps keep the screen on".into()
 }
 
 /// The compositor's socket. The person's service manager knows its name. This program may have been
@@ -72,12 +80,16 @@ pub async fn tell(bus: Connection, mut apps: watch::Receiver<BTreeSet<String>>) 
 async fn socket(bus: &Connection) -> Option<PathBuf> {
     let question = ("org.freedesktop.systemd1.Manager", "Environment");
     let answer = bus.call_method(Some("org.freedesktop.systemd1"), "/org/freedesktop/systemd1", Some("org.freedesktop.DBus.Properties"), "Get", &question);
-    let name = match tokio::time::timeout(MANAGERS_ANSWER, answer).await {
+    let name: PathBuf = match tokio::time::timeout(MANAGERS_ANSWER, answer).await {
         Ok(Ok(answer)) => display(answer.body().deserialize::<Value<'_>>().ok()?.try_into().ok()?)?.into(),
-        _ => std::env::var_os("WAYLAND_DISPLAY").filter(|name| !name.is_empty())?,
+        _ => std::env::var_os("WAYLAND_DISPLAY").filter(|name| !name.is_empty())?.into(),
     };
-    // (A name that is a whole path stays what it is.)
-    Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join(name))
+    place(name, std::env::var_os("XDG_RUNTIME_DIR"))
+}
+
+/// A name that is a whole path is the place already.
+fn place(name: PathBuf, folder: Option<OsString>) -> Option<PathBuf> {
+    if name.is_absolute() { Some(name) } else { Some(PathBuf::from(folder?).join(name)) }
 }
 
 /// The display's name in an environment.
@@ -90,6 +102,8 @@ struct Compositor {
     manager: u32,
     /// What it was told, by app.
     said: BTreeMap<String, u32>,
+    /// It has read all there was to say, once.
+    has_heard: bool,
 }
 
 impl Compositor {
@@ -102,7 +116,7 @@ impl Compositor {
         let manager = wire.ids.take();
         wire.write(REGISTRY, BIND, &[Word::Number(name), Word::Text(MANAGER), Word::Number(1), Word::Number(manager)]);
         wire.settle().await?;
-        Ok(Self { wire, manager, said: BTreeMap::new() })
+        Ok(Self { wire, manager, said: BTreeMap::new(), has_heard: false })
     }
 
     /// Returns without an error when nobody can change the apps any more.
@@ -110,6 +124,7 @@ impl Compositor {
         loop {
             let (over, new) = differences(&self.said, &apps.borrow_and_update());
             if over.is_empty() && new.is_empty() {
+                self.has_heard = true;
                 let is_watched = {
                     let (mut changed, mut heard) = (pin!(apps.changed()), pin!(self.wire.hear()));
                     poll_fn(|context| match (changed.as_mut().poll(context), heard.as_mut().poll(context)) {
@@ -201,8 +216,12 @@ impl Wire {
         self.written.extend(body);
     }
 
-    /// Everything is written, and the compositor has done it.
+    /// Everything is written, and the compositor has done it. One that stands still is given up.
     async fn settle(&mut self) -> io::Result<()> {
+        tokio::time::timeout(STILL, self.exchange()).await.unwrap_or_else(|_| Err(io::Error::new(io::ErrorKind::TimedOut, "the compositor does not answer")))
+    }
+
+    async fn exchange(&mut self) -> io::Result<()> {
         let callback = self.ids.take();
         self.write(DISPLAY, SYNC, &[Word::Number(callback)]);
         while !self.written.is_empty() {
@@ -361,6 +380,14 @@ mod tests {
         let named = |lines: &[&str]| display(lines.iter().map(ToString::to_string).collect());
         assert_eq!(named(&["LANG=C", "WAYLAND_DISPLAY=wayland-1", "X=WAYLAND_DISPLAY=a"]).as_deref(), Some("wayland-1"));
         assert_eq!([named(&[]), named(&["WAYLAND_DISPLAY="]), named(&["OLD_WAYLAND_DISPLAY=wayland-1"])], [None, None, None]);
+    }
+
+    #[test]
+    fn a_whole_path_needs_no_folder() {
+        let at = |name: &str, folder: Option<&str>| place(name.into(), folder.map(Into::into));
+        assert_eq!(at("wayland-1", Some("/run/user/1000")), Some("/run/user/1000/wayland-1".into()));
+        assert_eq!(at("/run/wl", Some("/run/user/1000")), Some("/run/wl".into()));
+        assert_eq!([at("/run/wl", None), at("wayland-1", None)], [Some("/run/wl".into()), None]);
     }
 
     #[test]
