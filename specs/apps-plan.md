@@ -239,6 +239,8 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T931 checks installed apps and access on the development image. Exercise the Store controller with local reads only and compare it with the answers from OS T807.
   - T1156 found that omitting unreadable system apps could make an uncertain update look available. OS T1158 and Kit T1159 cover incomplete readings. OS T1142 covers the lab check.
   - T1162 follows an incomplete list through the Store. Keep known account apps and matching access details. Check that an app missing from the answer stays unconfirmed and that the Store offers no uncertain update or installation.
+  - In T1252 check how an incomplete system list affects the Install and Update actions from T851. Include a later Retry when the first request may have reached the service.
+  - With Kit T1254 and OS T516, use the installation IDs of every branch and follow jobs across a disconnect. T851 and T852 need the same job snapshots and saved update setting. Removing the program keeps app data. Files’ separate choice to erase data still needs OS T770.
   - T889 measures offline browsing and search from each source’s AppStream catalog. Keep the selected source and app together through a refresh. Ask for build details when the person opens the app page.
   - T979 checks that the description and pictures on an open page belong to the branch the service now offers, even when a refresh replaces the catalog at the same location.
   - T987 keeps the other branches available for an exact lookup on the app page while showing one search result per source and app. Retire the old listings when the inventory changes.
@@ -268,6 +270,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T1202 checks that Notes can retry the latest edit after the library runs out of space. T617 can make space available again while the editor is still open.
   - In T1248 close just one Notes window after a failed edit. Check whether the draft survives if Close arrives before the next render while another window remains open.
   - T1251 checks whether Quit can be accepted while a note is being saved. Compare protecting the edit before a blocked write with registering a draft after the write fails.
+  - In T1253 measure the cost of asking Kit to protect each edit on Linux. Include a burst of typing and separate keystrokes.
   - A forced end can still lose the rejected text. T977 asks whether Notes should try a separate private recovery file after a failed write (Q526).
 - Settings storage (T802) shows what uses space by app, file and user, with OS accounting in T803. T813 calculates the account breakdown and ranks apps and files. T831 checks which categories have complete readings and distinguishes an account installation from the copy in the system image. Keep shared runtimes and unmatched usage separate. Coordinate the Storage pane with Kit T372.
   - In T805 the owner chose one Other People total for ordinary accounts and individual totals for administrators ([D526](../decisions/D526-storage-by-account.md)). Check both replies with OS T803.

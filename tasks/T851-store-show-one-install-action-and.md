@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T01:50Z
+updated: 2026-12-24T05:35Z
 blocked: Waiting for T508 design approval, T807 Stage B service calls and matching Kit support before checking the installed Store on main.
 parent: T508
 ---
@@ -49,3 +49,5 @@ Show when an update is installed while the earlier version is still running. Kee
   - The trial used simulated jobs. Installed behavior and persistence through process exit still need the real service.
 - 2026-12-24T01:50Z T1162 checked the new service responses. Only an explicit yes from a fresh offer permits an install. A list can be fresh but incomplete. Do not infer absence if the system part is unknown.
   - An older service can explicitly claim an update despite missing system information. Recheck the app and its source before any operation. A missing system reading is separate from an empty installation.
+- 2026-12-24T05:35Z OS T516 now has a working branch. Kit T1254 covers the matching reader and actions. T1252 checks the existing trial against the new format.
+  - Install takes the commit from Look. Remove takes every installation identifier. Supply the same set for Update. Match Watch by job even when a job appears before its reply.
