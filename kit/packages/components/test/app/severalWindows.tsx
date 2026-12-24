@@ -1,12 +1,13 @@
-// An app of several windows (test/several_windows.py; docs/app-structure.md, "Several windows"): each
-// has a title bar that moves it, a button that counts its presses, a field, a menu and a line of text
-// that the check changes from outside. A socket at SEVERAL_SOCK takes one JSON line and answers one:
+// An app of several windows (test/several_windows.py, and on macOS several_windows_mac.py;
+// docs/app-structure.md, "Several windows"): each has a title bar that moves it, a button that counts
+// its presses, a field, a menu and a line of text that the check changes from outside. A socket at SEVERAL_SOCK takes one JSON line and answers one:
 //
 //   {"cmd":"set","ids":["a","b"]}      renders the windows of these names, in this order; answers once
 //                                      the first frame that shows it is on screen, with `ms` from the line;
 //                                      with "blank":["b"], those have nothing in them, and it answers at once
 //   {"cmd":"tick","id":"b"}            changes the text of that window; answers once it is on screen
 //   {"cmd":"title","id":"b","to":"T"}  gives it another title
+//   {"cmd":"fixed","id":"b","to":true}  that window may not be closed by the person; false: it may again
 //   {"cmd":"blank","id":"c"}           renders one more, with nothing in it
 //   {"cmd":"fill","id":"c"}            gives that one its content
 //   {"cmd":"swap","id":"c"}            puts another `<Window>` of the same `id` in its place
@@ -71,7 +72,7 @@ const Line = tiwi.text`
 //
 
 /** What the check changes from outside, by the window's name. */
-const fromSocket: { set: (ids: readonly string[]) => void; swap: (id: string) => void; fill: Record<string, () => void>; tick: Record<string, () => void>; title: Record<string, (to: string) => void> } = { set: () => {}, swap: () => {}, fill: {}, tick: {}, title: {} };
+const fromSocket: { set: (ids: readonly string[]) => void; swap: (id: string) => void; fill: Record<string, () => void>; tick: Record<string, () => void>; title: Record<string, (to: string) => void>; fixed: Record<string, (to: boolean) => void> } = { set: () => {}, swap: () => {}, fill: {}, tick: {}, title: {}, fixed: {} };
 let rendered: readonly string[] = [];
 let heir: string | undefined;
 const blank = new Set<string>();
@@ -123,12 +124,14 @@ const One: FC<OneProps> = props => {
   const { id, onClose } = props;
   const [title, setTitle] = useState(`Window ${id}`);
   const [isBlank, setBlank] = useState(blank.has(id));
+  const [isFixed, setFixed] = useState(false);
   useEffect(() => {
     fromSocket.title[id] = setTitle;
+    fromSocket.fixed[id] = setFixed;
     fromSocket.fill[id] = () => setBlank(false);
   }, [id]);
   return (
-    <Window id={id} title={title} initialSize={SIZES[id]} minSize={MINIMUMS[id]}
+    <Window id={id} title={title} isClosable={!isFixed} initialSize={SIZES[id]} minSize={MINIMUMS[id]}
       onClose={() => { note({ event: "window-closed", id }); onClose(); }}
       onResizeEnd={(size) => note({ event: "resized", id, size: [size.width, size.height] })}>
       <Ear id={id} />
@@ -214,6 +217,9 @@ if (SOCK) {
         answer({ isOpen: bringForward(id) });
       } else if (cmd === "title") {
         fromSocket.title[id]!(to);
+        answer({});
+      } else if (cmd === "fixed") {
+        fromSocket.fixed[id]!(to);
         answer({});
       } else if (cmd === "work") {
         setUnfinishedWork({ summary: "Copying 214 photos", windowId: id, onQuitRequest: () => note({ event: "quit-request" }) });

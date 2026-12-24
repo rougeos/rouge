@@ -46,6 +46,9 @@ struct Controls {
     /// What the person may not do with it, as the app last said ([`set_controls`]).
     is_close_off: Cell<bool>,
     is_minimize_off: Cell<bool>,
+    /// One of its buttons is off, as last set (macOS).
+    #[cfg(target_os = "macos")]
+    is_button_off: Cell<bool>,
     drawn_on: RefCell<Option<DrawnOn>>,
 }
 
@@ -186,7 +189,7 @@ pub(crate) fn set_controls(slot: Slot, c: WindowControls) -> bool {
     let w = of(slot);
     let was = (w.is_close_off.replace(!c.closable), w.is_minimize_off.replace(!c.minimizable));
     #[cfg(target_os = "macos")]
-    macos::set_buttons(controls(slot));
+    macos::set_buttons(slot, controls(slot));
     was != (!c.closable, !c.minimizable)
 }
 
@@ -285,7 +288,7 @@ pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
     crate::material::after_build(h);
     // A window just opened has all its buttons, and one drawn busy gets them back.
     #[cfg(target_os = "macos")]
-    macos::set_buttons(controls(h.slot));
+    macos::set_buttons(h.slot, controls(h.slot));
     crate::content_size::after_build(h);
     if !frameless() {
         return;
@@ -298,7 +301,7 @@ pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
     // The renderer places the buttons by their frame's top: the frame's own height, read from
     // the window (16 points on macOS 27, round a 14-point light), centered on the line.
     #[cfg(target_os = "macos")]
-    let height = macos::button_height().unwrap_or(Chrome::TRAFFIC_LIGHT);
+    let height = macos::button_height(h.slot).unwrap_or(Chrome::TRAFFIC_LIGHT);
     #[cfg(not(target_os = "macos"))]
     let height = Chrome::TRAFFIC_LIGHT;
     let top = c.center - height / 2.0;
@@ -312,11 +315,11 @@ pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
 /// minimize and zoom buttons take a press), and what draws it (`drawnOn`, as of the last build).
 pub(crate) fn report(slot: Slot) -> serde_json::Value {
     #[cfg(target_os = "macos")]
-    let (controls, full_screen) = macos::controls();
+    let (controls, full_screen) = macos::controls(slot);
     #[cfg(not(target_os = "macos"))]
     let (controls, full_screen): (Vec<[f32; 4]>, bool) = (Vec::new(), false);
     #[cfg(target_os = "macos")]
-    let buttons = macos::enabled_buttons();
+    let buttons = macos::enabled_buttons(slot);
     #[cfg(not(target_os = "macos"))]
     let buttons: Option<[bool; 3]> = None;
     let may = self::controls(slot);
@@ -339,7 +342,10 @@ pub(crate) fn report(slot: Slot) -> serde_json::Value {
 #[cfg(target_os = "macos")]
 mod macos {
     use objc2::runtime::AnyObject;
-    use objc2::{Encode, Encoding, class, msg_send};
+    use objc2::{Encode, Encoding, msg_send};
+    use rune_window::platform::macos::WindowExtMacOS;
+
+    use crate::host::Slot;
 
     /// An `NSRect` (`CGRect` on 64-bit macOS).
     #[repr(C)]
@@ -362,8 +368,7 @@ mod macos {
     /// NSWindowStyleMaskFullScreen and NSWindowStyleMaskFullSizeContentView.
     const FULL_SCREEN: u64 = 1 << 14;
     const FULL_SIZE_CONTENT: u64 = 1 << 15;
-    /// NSWindowStyleMaskTitled, NSWindowStyleMaskClosable and NSWindowStyleMaskMiniaturizable.
-    const TITLED: u64 = 1;
+    /// NSWindowStyleMaskClosable and NSWindowStyleMaskMiniaturizable.
     const CLOSABLE: u64 = 1 << 1;
     const MINIATURIZABLE: u64 = 1 << 2;
 
@@ -372,48 +377,25 @@ mod macos {
         static HEIGHT: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
     }
 
-    /// The app's window, titled and no panel (a menu's surface): the backend opens one. Null without.
-    ///
-    /// # Safety
-    /// On the main thread.
-    unsafe fn app_window() -> *mut AnyObject {
-        // SAFETY: AppKit getters on the main thread, as the caller says.
-        unsafe {
-            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
-            let windows: *mut AnyObject = if app.is_null() { app } else { msg_send![app, windows] };
-            let n: usize = if windows.is_null() { 0 } else { msg_send![windows, count] };
-            for i in 0..n {
-                let win: *mut AnyObject = msg_send![windows, objectAtIndex: i];
-                let mask: u64 = msg_send![win, styleMask];
-                let is_panel: bool = msg_send![win, isKindOfClass: class!(NSPanel)];
-                if mask & TITLED != 0 && !is_panel {
-                    return win;
-                }
-            }
-            std::ptr::null_mut()
-        }
+    /// `f` with the window's own object, which is there for as long as `f` runs. None without a window.
+    fn with_window<T>(slot: Slot, f: impl FnOnce(*mut AnyObject) -> T) -> Option<T> {
+        let window = crate::windows::native(slot)?.ns_window()?;
+        Some(f(window.as_ptr().cast()))
     }
 
     /// Whether the window's close and minimize buttons, their menu items and their shortcuts take the
     /// person's press: AppKit draws the ones that do not in the grey of an inactive window. The
     /// renderer sets this only as it makes a window, all on. Done when it changes, and looked at each
     /// time the view is built while one is off, for a window opened since.
-    pub(super) fn set_buttons(may: super::WindowControls) {
-        thread_local! {
-            static IS_ANY_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-        }
-        let is_any_off = !(may.closable && may.minimizable);
-        if !is_any_off && !IS_ANY_OFF.with(std::cell::Cell::get) {
+    pub(super) fn set_buttons(slot: Slot, may: super::WindowControls) {
+        let w = super::of(slot);
+        if may.closable && may.minimizable && !w.is_button_off.get() {
             return;
         }
         // SAFETY: AppKit on the main thread (the caller runs on the drawing thread, macOS's main
-        // thread); null objects are checked before use.
-        unsafe {
-            let win = app_window();
-            if win.is_null() {
-                return;
-            }
-            IS_ANY_OFF.with(|c| c.set(is_any_off));
+        // thread), on a window that is there.
+        with_window(slot, |win| unsafe {
+            w.is_button_off.set(!(may.closable && may.minimizable));
             let was: u64 = msg_send![win, styleMask];
             let mut mask = was & !(CLOSABLE | MINIATURIZABLE);
             if may.closable {
@@ -433,94 +415,80 @@ mod macos {
             if now != responder && !responder.is_null() {
                 let _: bool = msg_send![win, makeFirstResponder: responder];
             }
-        }
+        });
     }
 
     /// Whether the window's close, minimize and zoom buttons take a press; None without a window.
-    pub(super) fn enabled_buttons() -> Option<[bool; 3]> {
-        // SAFETY: as in set_buttons.
-        unsafe {
-            let win = app_window();
-            if win.is_null() {
-                return None;
-            }
+    pub(super) fn enabled_buttons(slot: Slot) -> Option<[bool; 3]> {
+        // SAFETY: as in set_buttons; null objects are checked before use.
+        with_window(slot, |win| unsafe {
             // NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton.
-            Some([0usize, 1, 2].map(|kind| {
+            [0usize, 1, 2].map(|kind| {
                 let b: *mut AnyObject = msg_send![win, standardWindowButton: kind];
                 if b.is_null() {
                     return false;
                 }
                 let is_enabled: bool = msg_send![b, isEnabled];
                 is_enabled
-            }))
-        }
+            })
+        })
     }
 
     /// The height of the window's close button's frame, in points: what the renderer's
     /// placement counts from (`Titlebar::traffic_lights` is that frame's top). Read once.
-    pub(super) fn button_height() -> Option<f32> {
+    pub(super) fn button_height(slot: Slot) -> Option<f32> {
         if let Some(h) = HEIGHT.with(std::cell::Cell::get) {
             return Some(h);
         }
-        let h = controls_frames(false).0.first().map(|r| r[3]).filter(|h| *h > 0.0);
+        let h = controls_frames(slot, false).0.first().map(|r| r[3]).filter(|h| *h > 0.0);
         HEIGHT.with(|c| c.set(h));
         h
     }
 
     /// The frames of the window's close, minimize and zoom buttons, in the content view's points
     /// from its top-left, when they are shown over a full-size content view (none under a title
-    /// bar, in full screen, or hidden); and whether the window is in full screen. The app's first
-    /// visible window: the backend opens one.
-    pub(super) fn controls() -> (Vec<[f32; 4]>, bool) {
-        controls_frames(true)
+    /// bar, in full screen, or hidden); and whether the window is in full screen.
+    pub(super) fn controls(slot: Slot) -> (Vec<[f32; 4]>, bool) {
+        controls_frames(slot, true)
     }
 
     /// As `controls`; with `over_content` false, the buttons' frames whatever the window's style.
-    fn controls_frames(over_content: bool) -> (Vec<[f32; 4]>, bool) {
+    fn controls_frames(slot: Slot, over_content: bool) -> (Vec<[f32; 4]>, bool) {
         // SAFETY: AppKit getters on the main thread (the caller runs on the drawing thread,
-        // macOS's main thread); null objects are checked before use.
-        unsafe {
-            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
-            if app.is_null() {
+        // macOS's main thread), on a window that is there; null objects are checked before use.
+        let frames = with_window(slot, |win| unsafe {
+            let visible: bool = msg_send![win, isVisible];
+            let content: *mut AnyObject = msg_send![win, contentView];
+            if !visible || content.is_null() {
                 return (Vec::new(), false);
             }
-            let windows: *mut AnyObject = msg_send![app, windows];
-            let n: usize = if windows.is_null() { 0 } else { msg_send![windows, count] };
-            for i in 0..n {
-                let win: *mut AnyObject = msg_send![windows, objectAtIndex: i];
-                let visible: bool = msg_send![win, isVisible];
-                let content: *mut AnyObject = msg_send![win, contentView];
-                if !visible || content.is_null() {
+            let mask: u64 = msg_send![win, styleMask];
+            let full_screen = mask & FULL_SCREEN != 0;
+            if over_content && (full_screen || mask & FULL_SIZE_CONTENT == 0) {
+                return (Vec::new(), full_screen);
+            }
+            let flipped: bool = msg_send![content, isFlipped];
+            let bounds: Rect = msg_send![content, bounds];
+            let mut out = Vec::new();
+            // NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton.
+            for kind in 0usize..3 {
+                let b: *mut AnyObject = msg_send![win, standardWindowButton: kind];
+                if b.is_null() {
                     continue;
                 }
-                let mask: u64 = msg_send![win, styleMask];
-                let full_screen = mask & FULL_SCREEN != 0;
-                if over_content && (full_screen || mask & FULL_SIZE_CONTENT == 0) {
-                    return (Vec::new(), full_screen);
+                let hidden: bool = msg_send![b, isHiddenOrHasHiddenAncestor];
+                if hidden {
+                    continue;
                 }
-                let flipped: bool = msg_send![content, isFlipped];
-                let bounds: Rect = msg_send![content, bounds];
-                let mut out = Vec::new();
-                // NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton.
-                for kind in 0usize..3 {
-                    let b: *mut AnyObject = msg_send![win, standardWindowButton: kind];
-                    if b.is_null() {
-                        continue;
-                    }
-                    let hidden: bool = msg_send![b, isHiddenOrHasHiddenAncestor];
-                    if hidden {
-                        continue;
-                    }
-                    let own: Rect = msg_send![b, bounds];
-                    let r: Rect = msg_send![content, convertRect: own, fromView: b];
-                    let y = if flipped { r.y } else { bounds.h - r.y - r.h };
-                    out.push([r.x as f32, y as f32, r.w as f32, r.h as f32]);
-                }
-                // From the start: the button nearest the window's start edge first.
-                out.sort_by(|a, b| a[0].total_cmp(&b[0]));
-                return (out, false);
+                let own: Rect = msg_send![b, bounds];
+                let r: Rect = msg_send![content, convertRect: own, fromView: b];
+                let y = if flipped { r.y } else { bounds.h - r.y - r.h };
+                out.push([r.x as f32, y as f32, r.w as f32, r.h as f32]);
             }
-            (Vec::new(), false)
-        }
+            // From the start: the button nearest the window's start edge first.
+            out.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            (out, false)
+        });
+        frames.unwrap_or_default()
     }
 }

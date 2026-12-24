@@ -1083,6 +1083,32 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.window-stays: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
+    - &mac-several
+      name: An app of several windows (os.mac.several, T820)
+      # T820: the app of kit/packages/components/test/app/severalWindows.tsx, with the native module
+      # and the workspace above: each window has buttons of its own, and the app's first closes before
+      # the other. Presses on the close buttons are posted through the system. UNJUDGED (2): the
+      # session took none.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/several-windows-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry severalWindows.tsx --css app.css --out dist/severalWindows.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.several: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/several_windows_mac.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.several: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.several UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.several: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
     - &mac-control-tab
       name: An app hears Control-Tab (os.mac.control-tab, T991)
       # T991: the app of kit/packages/components/test/app/controlTab.tsx, with the native module and
@@ -1287,6 +1313,7 @@ jobs:
     - *mac-kept-size
     - *mac-view-size
     - *mac-window-stays
+    - *mac-several
     - *mac-control-tab
     - *mac-back-forward
     - *mac-first-size
