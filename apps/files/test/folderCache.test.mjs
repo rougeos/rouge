@@ -702,6 +702,42 @@ test("entry details check the parent again when a watch misses a replacement", a
   assert.deepEqual(seen, [undefined]);
 });
 
+test("entry details keep one outstanding lookup across disjoint readers", async t => {
+  disableWatches(t);
+  const { root, cache } = await fixture(t);
+  for (let i = 0; i < 12; i++) {
+    await writeFile(join(root, String(i)), "x".repeat(i));
+  }
+  await cache.preload("");
+  const shown = cache.get("");
+  const opened = t.mock.method(fs, "open");
+  const { gate, started } = holdDetailRead(t);
+  const retired = [];
+  const current = [];
+  let pending;
+  try {
+    for (const entry of shown.entries) {
+      const leave = cache.observeDetails("", shown, entry, info => retired.push(info));
+      if (entry === shown.entries[0]) {
+        await started.promise;
+      }
+      await new Promise(resolve => setImmediate(resolve));
+      leave();
+    }
+    cache.observeDetails("", shown, shown.entries.at(-1), info => current.push(info?.size));
+    await new Promise(resolve => setImmediate(resolve));
+    pending = opened.mock.callCount();
+  } finally {
+    gate.resolve();
+  }
+  await eventually(() => current.length);
+  assert.deepEqual(retired, []);
+  assert.deepEqual(current, [BigInt(shown.entries.at(-1).name)]);
+  assert.equal(pending, 1);
+  // One retired pin, then the active pin and its final path check.
+  assert.equal(opened.mock.callCount(), 3);
+});
+
 test("entry details let a fresh reader replace one leaving mid-read", async t => {
   disableWatches(t);
   const { root, cache } = await fixture(t);

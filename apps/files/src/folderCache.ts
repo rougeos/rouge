@@ -84,7 +84,6 @@ const RETRY_MS = 2_000;
 class FolderDetails {
   readonly readers = new Map<string, Set<DetailReader>>();
   readonly requested = new Set<string>();
-  reading = false;
 
   invalidate(name?: string) {
     const clear = (readers: Set<DetailReader>, key: string) => {
@@ -116,6 +115,8 @@ class Folder {
   hasWaitingReader = false;
   changedPreviews?: Set<string> | "all";
   details?: FolderDetails;
+  // A scroll can replace every subscriber before the previous stat returns.
+  readingDetails = false;
 }
 
 // One cache per Files process. Home is a trusted absolute directory. Only canonical
@@ -216,11 +217,11 @@ export class FolderCache {
   // modification date, never the size or date of a link's target.
   private async readDetails(path: string, folder: Folder) {
     const { details, stamp } = folder;
-    if (!details || !stamp || details.reading || folder.isStale || !details.requested.size) {
+    if (!details || !stamp || folder.readingDetails || folder.isStale || !details.requested.size) {
       return;
     }
     const { requested } = details;
-    details.reading = true;
+    folder.readingDetails = true;
     // Group requests from the same turn. Bound each batch even when a view
     // asks for an entire directory, and release a closed view between calls.
     await Promise.resolve();
@@ -253,7 +254,7 @@ export class FolderCache {
               results.set(name, { mtimeNs: info.mtimeNs, size: info.isFile() ? info.size : undefined });
             }
           }
-          if (await this.currentStamp(path, parent) !== stamp) {
+          if (batch.some(current) && await this.currentStamp(path, parent) !== stamp) {
             results.clear();
           }
         } finally {
@@ -263,7 +264,7 @@ export class FolderCache {
     } catch {
       results.clear();
     }
-    details.reading = false;
+    folder.readingDetails = false;
     for (const name of batch) {
       if (!current(name)) {
         continue;
