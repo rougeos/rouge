@@ -5,7 +5,7 @@ status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:40Z
+updated: 2026-12-23T23:32Z
 parent: T989
 ---
 
@@ -35,6 +35,10 @@ Can the signed Store package and start that worker and a per-architecture reader
 - 2026-12-23T19:40Z checked: Describe the supported path or gap for a second entry point, binary location, stopping a read, limiting resources and app exit. Include both Linux targets.
 - 2026-12-23T19:40Z checked: Tell Apps and OS which part belongs to packaging and which can be tested now without changing the app sandbox.
 - 2026-12-23T19:40Z done
+- 2026-12-23T23:32Z The recommendation in the result no longer holds: the base cannot build WebAssembly
+  - The OS coordinator read it in the base's own files: its Rust and its LLVM are built without that target, and an LLVM of our own is too much for one small reader.
+  - Their recommendation is a native program, which was also the faster one in the figures of Apps.
+  - An app cannot package a compiled program of its own today (point 2 of the page). If Apps chooses it, that is work for Kit, and a task of its own.
 
 ## Result
 

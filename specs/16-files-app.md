@@ -1,6 +1,6 @@
 # 16. The Files app
 
-The owner chose Files as the first app in T118 on 2026-12-22. The first read-only window in `apps/files/` starts from the [prototype](../kit/apps/prototypes/files/). T117 tracks delivery.
+The owner chose Files as the first app in T118 on 2026-12-22. The first read-only window in `apps/files/` starts from the [prototype](../kit/apps/prototypes/files/). T117 tracks delivery. The [comparison of seven file managers](files-comparison.md) ranks proposed work against the current browser and design samples.
 
 ## Decided
 
@@ -20,7 +20,7 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 - **Large icons.** Try a grid in sort order that fits as many items on each row as the window allows. Keep the selected item in view on resize. Request thumbnails only for visible items and keep an ordinary icon when a picture is unavailable (Kit T777).
 - **List.** Keep the current table. The owner confirmed the existing 16 pt thumbnail size is useful in this view (T524). A thumbnail uses the icon slot without changing row height.
-- **Columns.** Try adjacent lists along the current folder path. Selecting a folder shows its contents to the right. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
+- **Columns.** Try adjacent lists along the current folder path without a heading over each list. Selecting a folder shows its name in the window title and its contents to the right. Selecting a file keeps the containing folder in the title. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
 
 Restore the window’s working view with its other saved state ([D501](../decisions/D501-restoring-work-in-apps.md)). T786 asks whether to remember a view for one folder in this window or across windows (Q517). [Folder sort options](#folder-sort-options) covers the separate question of sort order.
 
@@ -42,7 +42,9 @@ T659 starts with attaching a picture. Check the dialog above the caller with Fil
 
 **Decided in [D521](../decisions/D521-file-dialog-portal.md) (T692).** The shared desktop portal service forwards Open and Save requests to Files. If Files stops responding, the service returns an error to the caller without killing Files or interrupting a transfer. Keep a responsive dialog open as long as the person needs.
 
-**Open in [Q529](open-questions.md) (T1082).** An app can save in its own sandbox without ever asking Files. In the hosted arm64 trial in T935, gedit showed the new name and exited normally, but the file vanished. T1071 checks the actual image. Should Files offer a way to recover these documents after the app closes, or should saving to a temporary home fail visibly? Preserving private files would also affect how Settings reports storage and what removing the app can erase (T771).
+**Open in [Q529](open-questions.md) (T1082).** An app can save in its own sandbox without ever asking Files. OS reproduced the hosted trial (T935) on the arm64 test image in T1071. In gedit 51.1’s own dialog, saving to the default Home appeared successful. After two normal exits and a forced stop, only the names remained in Recent. A document saved under `user/Documents` through the same dialog survived.
+
+Should Files offer a way to recover these documents after the app closes, or should saving to a temporary home fail visibly? Preserving private files would also affect how Settings reports storage and what removing the app can erase (T771).
 
 Kit handles routing and the parent window (T340, T625, T664). OS wires the service into the image (T341). In Files (T659), measure time to the first usable listing, memory and cancellation while another window is busy. If the caller cancels before the dialog appears, suppress the window. Ignore a late confirmation for a request that has ended.
 
@@ -161,7 +163,13 @@ OS T783 covers the Home volume and sandbox rule. Kit T784 covers a reversible mo
 
 ## Apps location under review
 
-The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar entry that lists installed apps by their localized names and icons. A double-click would start the app. Include built-in apps even before they have saved any data. T778 asks whether a person should be able to browse an app’s saved data, settings and state and what they may change.
+The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar entry that lists installed apps by their localized names and icons. A double-click would start the app. Include built-in apps even before they have saved any data.
+
+**Decided in [D525](../decisions/D525-show-app-data.md) (T778).** Choosing Show App Data opens a warning for the selected app. Only after confirmation may the person browse and copy out their saved data, settings and state. This includes data kept after removal. The view is read-only by default. An advanced setting for administrators can enable writing. Keep the warning in both modes.
+
+Installation and permission records, caches and temporary files stay outside this view. The rule applies in Files. Other apps keep their existing access, including the Home limit on Open and Save. Reset, removal and deleting retained data remain separate actions.
+
+**Open in Q530 (T1115).** Apps and OS propose limiting the setting to the administrator’s own account. Check that the person still has that role and that the app is closed before allowing changes. The scope and duration of the option are under review.
 
 The owner also suggested keeping removed apps visible when the person chose to keep their data. Try dimming these rows below the installed apps, with an explicit status and the saved name and icon. They remain selectable (Kit T772). A double-click could offer to reinstall the app. How to handle a different installation source belongs to OS T770.
 
@@ -200,7 +208,11 @@ In T1057 an isolated Quick Look trial used the same reader as Preview to decode 
 
 All 16 replacements under the same name produced a fresh page. None of the 48 interrupted reads or 24 delayed replies published a stale page. T1062 asks whether to include PDFs and how far to navigate them. The reader gives PDF dimensions in points. The current panel describes image dimensions in pixels.
 
-T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. The interaction and implementation are still under review.
+T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. After a rename moves the selected row, Up and Down continue from its new position.
+
+**Decided ([D527](../decisions/D527-confirm-extension-changes.md)).** Before renaming a file to a different extension, ask for confirmation. Compare the proposed name with the complete original name, even when the list shows a shorter one. If `file.jpg` appears as `file` and the person enters `file.png`, show the change from `.jpg` to `.png`. Changing only the stem needs no such confirmation. Cancelling leaves the file untouched.
+
+**Under review (T634).** Try the wording and the return to editing in the sample. The rule above applies with either display choice. Which extensions the list hides by default remains open.
 
 ## Cache trial
 

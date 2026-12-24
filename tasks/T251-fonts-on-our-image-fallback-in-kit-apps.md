@@ -5,9 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-23T15:53Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-24T00:35Z
 preview: page Thai letters: with loops or without
 ---
 
@@ -39,6 +37,10 @@ This only changes what people who read Thai see.
 2. Without loops
 
 Lean: 1
+
+## Answer
+
+- 2026-12-24T00:15Z option 2: Without loops
 
 ## Thread
 
@@ -336,3 +338,13 @@ Lean: 1
 - 2026-12-23T15:48Z T857 has a fix for the extra memory of the first Korean line, one commit on this branch's head (8497f89e3). It is not taken in yet: the Kit coordinator was asked, and I propose to take it at the landing, before the final run.
   - Both prepared Thai files' patches apply on top of it.
 - 2026-12-23T15:53Z The Kit coordinator settled when T857's fix goes in: at the landing, in the push with the Thai file, before the last run with x86_64, with its check run for Thai too.
+- 2026-12-24T00:15Z answered: option 2 (Without loops)
+- 2026-12-24T00:16Z The owner chose the Thai letters: "Without loops" (option 2, 2026-12-24T00:15Z).
+  - Now: the branch is merged with main, takes T857's fix and the Thai file without loops, and gets its last run with x86_64.
+- 2026-12-24T00:26Z On the branch at 05868222d, pushed: main merged, T857's fix, the Thai file without loops (41,476 bytes, the hash logged before), and the check of what a script opens, for Thai too.
+  - arm64 (gh-51471761993): the first Korean line opens our own file alone in 12 of 12 starts, and in none of 12 with T857's fix taken out. start-failures, inline-text and word-breaks pass.
+  - Not judged there: the Thai check, because the runner has no Thai font, and image-fonts, because that job had not fetched the image's fonts. The next job judges both.
+- 2026-12-24T00:35Z arm64 (gh-51472930973): Thai and Korean text is drawn in our own files, pixel for pixel, at 400, 500 and 600, with the image's fonts beside them; image-fonts passes 16 of 16.
+  - The first Thai line opens our own file alone in 12 of 12 starts, and in none of 12 without T857's fix.
+  - The check skipped Thai where the machine has no Thai font, so no full run would ever have judged it. The skip was not needed and is out (ddd47a8f2).
+  - Open: with the image's fonts the check passes without the fix too, so it can't tell the two apart there. The x86_64 job (gh-51474422196) reads which files are open, to see why.

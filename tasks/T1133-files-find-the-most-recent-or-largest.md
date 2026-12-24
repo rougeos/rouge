@@ -1,0 +1,48 @@
+---
+id: T1133
+title: Files — Find the most recent or largest item in List
+status: in-progress
+owner: Files listing agent
+area: apps
+created: 2026-12-24
+updated: 2026-12-24T00:42Z
+waiting: the owner
+parent: T775
+preview: canvas kit/t1133-files-details: List by name; List by modified date; List by size at minimum width
+---
+
+## Goal
+
+Try sorting List by modification date and size alongside Name. Keep the selection with its file and show which sort is active. Use generated data and leave the default and saved view choices in T637 and T786.
+
+## Thread
+
+- 2026-12-24T00:42Z agent, iteration 1: In Downloads, try Modified to bring the newest file to the top and Size to find the largest. Press the heading again to reverse the order. Follow the selection on Coast map 11.pdf.
+  - The narrow example shows a folder without a size, an empty file with 0 bytes and a file whose size is unknown. All three examples use sample data.
+  - Is the balance between the filename and the details right at the narrow width?
+
+## Done when
+
+- [x] Try a focused design with a recent download, similar names, a directory, a missing reading and an empty file. Keep the name easy to read at narrow widths and keep the ordering clear.
+- [ ] Get owner feedback in the task before visual verification. Use the T1130 measurements to keep names available without waiting for a complete scan.
+- [ ] After approval, verify live changes, keyboard use, selection and ordering at both sizes and on both architectures. Check a fresh installed window after landing.
+
+## Log
+
+- 2026-12-24T00:28Z The column and icon design stays in T775. Start this separate round from the same list using sample dates and sizes.
+- 2026-12-24T00:33Z started: Prepare an isolated List design using the existing T775 views and generated items. Leave T775 on its current iteration and preserve its Kit overlays.
+- 2026-12-24T00:34Z Created an isolated worktree from 3b11f37cb. Copied the six Kit overlays for local design only. The existing table sorts Name and shows Kind. I am keeping the T775 worktree, its review and the saved view choices separate.
+- 2026-12-24T00:35Z Kit Table already supplies the chevron and aria-sort. Its callback proposes ascending first for every column. The design will choose newest or largest on the first press and use the same sort and exact selection to reveal the moved row. The minimum window is 680 pt wide. I will draw that and the regular 980 pt window.
+- 2026-12-24T00:38Z The first offscreen drawing shortened the largest archive before its extension at 680 pt. Returning 12 pt to Name keeps Field recordings.zip and all three map revisions visible. A long survey still truncates in the narrow window. Size shows 0 bytes for the empty file, Unknown for a failed reading and a dash for the folder.
+  - The existing JavaScript dependencies and native module matched and were cloned locally. No new build or install.
+- 2026-12-24T00:38Z Design available for Apps review on kit/t1133-files-details in Apps/Files. Three generated samples start at List by name, List by modified date and List by size at minimum width. All three drew offscreen at 1× and 2× in light and dark. The selected Coast map 11.pdf moves to the top in the date sample.
+  - Modified starts newest first and Size largest first. A second press reverses. Equal values follow natural Name order and unavailable values stay last. Kind remains descriptive. The design uses Kit Table and an exact filename key without changing the saved direction.
+  - Only generated readings were used. Later live work should follow T1130 and show names before details arrive. No interaction tests, live folder, workflow or owner window.
+- 2026-12-24T00:38Z checked: Try a focused design with a recent download, similar names, a directory, a missing reading and an empty file. Keep the name easy to read at narrow widths and keep the ordering clear.
+- 2026-12-24T00:38Z blocked: Awaiting Apps review of the three isolated drawings before the owner design round. Live and keyboard checks remain after approval.
+- 2026-12-24T00:39Z started: The first drawings keep all three map names visible at minimum width. Fifteen rows say File under Kind. Give the sample short useful type labels before review.
+- 2026-12-24T00:40Z unblocked: Apps reviewed the drawings. Refining the file type labels.
+- 2026-12-24T00:42Z All 15 generated downloads now have localized format labels. The other row remains Folder. Only the canvas assigns formats, and the live listing keeps its existing fallback.
+  - The 82 pt Kind column fits Markdown alongside Field recordings.zip and all three map names at 680 pt. Redrew all three entries offscreen at 1× and 2× in light and dark. Sorting, availability and selection are unchanged.
+- 2026-12-24T00:42Z Reviewed the regular and narrow layouts. In the revised sample the long survey name shortens and Kind still identifies it as a PDF. The three similar map names fit at the minimum width. Signed 9ad4ce2e3 on the separate design branch. The original folder views remain in T775.
+- 2026-12-24T00:42Z preview: canvas kit/t1133-files-details: List by name; List by modified date; List by size at minimum width

@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:32Z
-blocked: Waiting for joint Kit verification on both Linux architectures and coordinator landing.
+updated: 2026-12-24T01:02Z
+blocked: Awaiting a complete shared Kit run on both targets after the arm64 component checks timed out. The ten Files tasks remain open.
 parent: T856
 ---
 
@@ -43,3 +43,12 @@ This prepares the existing nonvisual session for T856. Keep transfer commands, t
 - 2026-12-23T23:29Z blocked: Waiting for joint Kit verification on both Linux architectures and coordinator landing.
 - 2026-12-23T23:30Z Apps independently reproduced the two operations finishing after Quit, four failing tests and all 22 corrected scenarios on Linux arm64. With T1088 and T1098, 401 tests passed, one Mac test skipped and Files types and structure passed. Verified the exact signed patch at 5272eb183. Sent to Kit for joint checks.
 - 2026-12-23T23:32Z Kit confirmed inclusion after T1098 in the sixth joint tree. Awaiting both Linux targets.
+- 2026-12-24T00:22Z Read joint run 51466643377 on ad8b82a56 at 00:21 UTC, 35 minutes after push. The arm64 build, unit and picture checks, conformance, behaviour parts 1, 3 and 4, Mac and both compositor jobs passed. Behaviour part 2 is still running. The x86_64 suite follows it. The box image and second Mac job were skipped.
+  - Asked Kit once about the delay. This also holds T1054, T1078, T1081, T1083, T1087, T1088, T1090, T1092 and T1098. Independent work continues.
+- 2026-12-24T00:24Z Kit traced the 26-minute behaviour job to its expanded workload. Kit reported one failure in T1070 when a check tried to press a button after the dialog had closed. The author is investigating. The retry on the same commit was queued at 00:23 UTC.
+  - Keep the ten Files changes open until both targets and the landing are confirmed. Check back by 00:58 UTC. Kit has already answered the delay question.
+- 2026-12-24T00:30Z Kit started a fresh run, 51473038232, on 7da40353c at 00:26 UTC. Only the T1070 window check changed since ad8b82a56. The compositor passed on both targets. The arm64 build and macOS job were still running. The second Linux target follows the arm64 tests. The 00:58 UTC status check stays in place.
+- 2026-12-24T00:42Z At 00:42 UTC the new Kit run on 7da40353c had passed the arm64 build, conformance, debug and Mac job, and both compositor jobs. The four arm64 behaviour jobs, unit pictures and second Mac job were running. Linux x86_64 starts after the arm64 checks.
+- 2026-12-24T00:57Z The 00:57 UTC read of 51473038232 on 7da40353c showed both Mac jobs and the arm64 unit and picture checks passed. Only the second arm64 behaviour job remained in progress before x86_64 could start. No new run requested.
+- 2026-12-24T01:02Z Run 51473038232 failed after 30m05s in the second arm64 behaviour job. The components stage timed out with exit 124. The x86_64 Kit checks did not start. Both compositor jobs passed. Reported the delay to Kit. No evidence of a Files failure in the summary.
+- 2026-12-24T01:02Z blocked: Awaiting a complete shared Kit run on both targets after the arm64 component checks timed out. The ten Files tasks remain open.
