@@ -478,8 +478,9 @@ session's id, and in `kit/packages/react/src/launch.ts`.
   ("Open"). Nothing may wait for it there.
 - **A running app is not told of an offer that was taken.** The desktop's program starts its app again, which reaches it
   as an `activate`. So the framework asks at each launch that comes to a running app, and not only at its start.
-- **No window that comes back may ask to come forward.** One with a token of a press is taken for the person's own.
-  The compositor gives the keyboard to the one that had it.
+- **No window that comes back may ask to come forward.** One with a token of a press, or the first of an app that the
+  person just opened from the shell, is taken for their own. Else the compositor gives the keyboard to the one that
+  had it.
 - **A window that is not to come back** has no name today (`isRestorable={false}`). The compositor leaves it out of the
   record as long as the app has a session in use, so an app with only such windows is not started again.
 - **To try it:** the check's step `windows_come_back` has a program for each case (`s waiting`, `s brought` in
