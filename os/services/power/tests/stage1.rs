@@ -3634,6 +3634,126 @@ async fn d_bus_disconnect_exits_service_loop_with_failure() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+#[tokio::test]
+async fn sensor_toggle_auto_off_and_on_retries_after_claim_failure() {
+    struct FailOnceClaimSensor {
+        fail_next_claim: AtomicBool,
+        claim_calls: Arc<AtomicUsize>,
+        has_als_calls: Arc<AtomicUsize>,
+        signals: mpsc::Receiver<ProxySignal>,
+    }
+    impl SensorTransport for FailOnceClaimSensor {
+        async fn has_ambient_light(&mut self) -> Result<bool, String> {
+            self.has_als_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(true)
+        }
+        async fn claim_light(&mut self) -> Result<(), String> {
+            self.claim_calls.fetch_add(1, Ordering::SeqCst);
+            if self.fail_next_claim.swap(false, Ordering::SeqCst) {
+                Err("transient busy".into())
+            } else {
+                Ok(())
+            }
+        }
+        async fn release_light(&mut self) -> Result<(), String> {
+            Ok(())
+        }
+        async fn read_light_properties(&mut self) -> Result<LightProperties, String> {
+            Ok(LightProperties {
+                has_ambient_light: true,
+                unit: "lux".into(),
+                level: Some(25.0),
+            })
+        }
+        async fn next_signal(&mut self) -> Option<ProxySignal> {
+            self.signals.recv().await
+        }
+    }
+
+    let (sig_tx, sig_rx) = mpsc::channel(8);
+    let claim_calls = Arc::new(AtomicUsize::new(0));
+    let has_als_calls = Arc::new(AtomicUsize::new(0));
+    let sensor = FailOnceClaimSensor {
+        fail_next_claim: AtomicBool::new(true),
+        claim_calls: claim_calls.clone(),
+        has_als_calls: has_als_calls.clone(),
+        signals: sig_rx,
+    };
+    let (auto_tx, auto_rx) = watch::channel(true);
+    let (ev_tx, mut ev_rx) = mpsc::channel(16);
+    let (shut_tx, shut_rx) = watch::channel(false);
+
+    let task = tokio::spawn(run_sensor_with_transport(sensor, auto_rx, ev_tx, shut_rx));
+
+    // Initial claim fails -> emits Present(true), then NoData, and waits in wait_for_service_reappear.
+    assert_eq!(ev_rx.recv().await, Some(SensorEvent::Present(true)));
+    assert_eq!(ev_rx.recv().await, Some(SensorEvent::NoData));
+    assert_eq!(claim_calls.load(Ordering::SeqCst), 1);
+
+    // Toggling auto_brightness OFF then ON re-reads HasAmbientLight and retries ClaimLight!
+    auto_tx.send(false).unwrap();
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), ev_rx.recv()).await.unwrap(),
+        Some(SensorEvent::Present(true))
+    );
+    assert_eq!(claim_calls.load(Ordering::SeqCst), 1);
+
+    auto_tx.send(true).unwrap();
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), ev_rx.recv()).await.unwrap(),
+        Some(SensorEvent::LuxMlux(25_000))
+    );
+    assert_eq!(claim_calls.load(Ordering::SeqCst), 2);
+    assert!(has_als_calls.load(Ordering::SeqCst) >= 2);
+
+    // Subsequent readings stream cleanly!
+    sig_tx
+        .send(ProxySignal::PropertiesChanged {
+            has_ambient_light: None,
+            unit: None,
+            level: Some(60.0),
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), ev_rx.recv()).await.unwrap(),
+        Some(SensorEvent::LuxMlux(60_000))
+    );
+
+    let _ = shut_tx.send(true);
+    let _ = task.await;
+}
+
+#[test]
+fn stale_als_reading_while_auto_off_does_not_pollute_next_room_ema() {
+    let mut engine = j313_engine(true, false);
+    // Switch auto_brightness OFF.
+    let _ = engine.set_preferences(Some(false), None, 100);
+    assert!(!engine.snapshot().prefs.auto_brightness);
+
+    // Feed a stale already-queued 500 lux reading while auto is OFF ->
+    // notes sensor presence only, zero writes, does NOT pollute smoothed_mlux!
+    let w_stale = engine.on_als_lux_mlux(500_000, 200);
+    assert!(w_stale.is_empty());
+    assert_eq!(engine.snapshot().auto_brightness_capable, Some(true));
+    assert_eq!(engine.snapshot().display.effective_bps, 5_000);
+
+    // Switch auto_brightness back ON and feed 10 lux (10_000 mlux) ->
+    // MUST lock directly to 10_000 mlux (display 1420 bps), NOT EMA-averaged
+    // with 500_000 (which would be 377_500 mlux -> display ~5660 bps, kbd 0)!
+    let _ = engine.set_preferences(Some(true), None, 300);
+    let _ = engine.on_als_lux_mlux(10_000, 400);
+    let _ = engine.flush_writes(1_500);
+    assert_eq!(
+        engine.snapshot().display.effective_bps, 1_420,
+        "first reading after re-enabling auto must lock directly to 10 lux without stale EMA carryover"
+    );
+    assert!(
+        engine.snapshot().keyboard.effective_bps > 4_000,
+        "keyboard must not be bright-room suppressed by stale 500 lux reading"
+    );
+}
+
 #[test]
 fn resolve_socket_path_validation() {
     assert!(varlink::resolve_socket_path_from(None).is_err());

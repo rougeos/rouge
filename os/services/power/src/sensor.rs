@@ -157,7 +157,14 @@ pub async fn run_sensor_with_transport<T: SensorTransport>(
             OwnerOutcome::Done => return,
             OwnerOutcome::Reappeared => continue,
             OwnerOutcome::WaitForReappear => {
-                if !wait_for_service_reappear(&mut transport, &tx, &mut shutdown_rx).await {
+                if !wait_for_service_reappear(
+                    &mut transport,
+                    &mut auto_claim_rx,
+                    &tx,
+                    &mut shutdown_rx,
+                )
+                .await
+                {
                     return;
                 }
             }
@@ -167,12 +174,20 @@ pub async fn run_sensor_with_transport<T: SensorTransport>(
 
 async fn wait_for_service_reappear<T: SensorTransport>(
     transport: &mut T,
+    auto_claim_rx: &mut watch::Receiver<bool>,
     tx: &mpsc::Sender<SensorEvent>,
     shutdown_rx: &mut watch::Receiver<bool>,
 ) -> bool {
     loop {
         tokio::select! {
             _ = shutdown_rx.changed() => return false,
+            res = auto_claim_rx.changed() => {
+                if res.is_err() {
+                    return false;
+                }
+                let _ = auto_claim_rx.borrow_and_update();
+                return true;
+            }
             sig = transport.next_signal() => match sig {
                 Some(ProxySignal::ServiceAppeared)
                 | Some(ProxySignal::PropertiesChanged { has_ambient_light: Some(true), .. }) => {

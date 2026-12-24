@@ -959,6 +959,10 @@ impl PowerEngine {
 
     /// Precedence 5: Ambient light sensor delivered a calibrated millilux reading.
     pub fn on_als_lux_mlux(&mut self, raw_mlux: u64, now_ms: u64) -> Vec<BrightnessWrite> {
+        self.sensor_present = Some(true);
+        if !self.prefs.auto_brightness {
+            return Vec::new();
+        }
         self.awaiting_initial_als = false;
         let smoothed = smooth_ema_mlux(
             self.smoothed_mlux,
@@ -967,7 +971,6 @@ impl PowerEngine {
             self.profile.sampling.als_smoothing_den,
         );
         self.smoothed_mlux = Some(smoothed);
-        self.sensor_present = Some(true);
         self.sensor_state = SensorState::Ok;
         self.update_keyboard_from_als(smoothed, now_ms);
         self.update_display_from_als(smoothed, now_ms);
