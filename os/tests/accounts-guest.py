@@ -2089,12 +2089,31 @@ def cmd_gb_alone(user):
     return res
 
 
+def _words_of_signout(user):
+    """USER signed out; meanwhile the word that `list` gives for the account,
+    each change of it once, and the one that `status` gives at the first
+    "closing"."""
+    res = {"words": []}
+    t = threading.Thread(target=lambda: res.update(_gb_signout(user)))
+    while True:
+        ended = t.ident is not None and not t.is_alive()
+        word = next((u["state"] for u in fe("list")[1].get("users", []) if u["user"] == user), None)
+        if res["words"][-1:] != [word]:
+            res["words"].append(word)
+            if word == "closing":
+                res["status"] = fe("status", user)[1].get("state")
+        if ended:
+            return res
+        if t.ident is None:
+            t.start()
+
+
 def cmd_gb_back(user, other):
     """A second account exists, signed out: the same folder, as it was left,
     is given back at its person's sign-out; the person signs in right after."""
     res = {"created": new_space_user(other)}
     with condition(GIVES_BACK):
-        res["signout"] = _gb_signout(user)
+        res["signout"] = _words_of_signout(user)
     check_closed(user, "GB-back")
     res["again"] = _in(user, "GB-back-again")
     return res

@@ -1665,7 +1665,8 @@ def gb_alone_ok(r):
 def gb_back_ok(r):
     s = r["signout"].get("shrink") or {}
     return (r.get("created") is True and gb_out(r["signout"]) and gb_in(r["again"]) and s.get("moved", 0) > 0 and s.get("to", 1 << 62) + (1 << 30) <= s.get("cut", 0)
-            and r["signout"].get("image_allocated", 1 << 62) <= s["to"] + (256 << 20) and s.get("seconds", 1e9) < 15)
+            and r["signout"].get("image_allocated", 1 << 62) <= s["to"] + (256 << 20) and s.get("seconds", 1e9) < 15
+            and r["signout"].get("words") == ["active", "closing", "inactive"] and r["signout"].get("status") == "closing")
 
 
 def gb_during_ok(r):
@@ -1691,7 +1692,8 @@ def part_gb():
            gb_alone_ok(r), json.dumps(r, indent=1))
     r = b.ag("gb-back", "g1", "g2", timeout=900)["result"]
     record("GB2", "With another account, a sign-out gives back what an emptied folder holds",
-           "the same folder once a second account exists: at least 1 GiB more is given back than by the cut, in under 15 s; the same person signs in right after, every file whole",
+           "the same folder once a second account exists: at least 1 GiB more is given back than by the cut, in under 15 s; the account reads active, closing, inactive meanwhile, "
+           "and nothing else; the same person signs in right after, every file whole",
            gb_back_ok(r), json.dumps(r, indent=1))
     r = b.ag("gb-during", "g1", "g2", timeout=1800)["result"]
     record("GB3", "Another person signs in, or the service is restarted or killed, while a sign-out gives back",

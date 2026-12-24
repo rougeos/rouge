@@ -1600,13 +1600,13 @@ struct State {
     /// something was still under way on them (true). Retried by the space
     /// manager's loop.
     rewatch: BTreeMap<String, bool>,
-    /// Folders being signed in or out now, and how often that number has
-    /// changed (`Moving`).
-    moving: (usize, u64),
+    /// The folders being signed in or out now (true: out), and how often that
+    /// list has changed (`Moving`).
+    moving: (Vec<(String, bool)>, u64),
 }
 
 static STATE: Mutex<State> =
-    Mutex::new(State { open: BTreeMap::new(), levels: BTreeMap::new(), rewatch: BTreeMap::new(), moving: (0, 0) });
+    Mutex::new(State { open: BTreeMap::new(), levels: BTreeMap::new(), rewatch: BTreeMap::new(), moving: (Vec::new(), 0) });
 
 /// A folder on its way in or out: it holds space of the partition and is not
 /// in the watched list, so a room request neither counts it nor can take from
@@ -1615,27 +1615,38 @@ static STATE: Mutex<State> =
 /// leaves the list (a sign-out) or is given its space (a sign-in), and dropped
 /// once it is closed, or watched. A folder that is still to be watched again
 /// (`rewatch`) counts as one.
-pub struct Moving(());
+pub struct Moving(String, bool);
 
 impl State {
     fn on_their_way(&self) -> (usize, u64) {
-        (self.moving.0 + self.rewatch.len(), self.moving.1)
+        (self.moving.0.len() + self.rewatch.len(), self.moving.1)
     }
 }
 
 impl Moving {
-    pub fn begin() -> Moving {
+    /// `out`: a sign-out; false: a sign-in.
+    pub fn begin(user: &str, out: bool) -> Moving {
         let mut s = state();
-        s.moving = (s.moving.0 + 1, s.moving.1 + 1);
-        Moving(())
+        s.moving.0.push((user.to_string(), out));
+        s.moving.1 += 1;
+        Moving(user.to_string(), out)
     }
 }
 
 impl Drop for Moving {
     fn drop(&mut self) {
         let mut s = state();
-        s.moving = (s.moving.0.saturating_sub(1), s.moving.1 + 1);
+        if let Some(i) = s.moving.0.iter().position(|(u, out)| *u == self.0 && *out == self.1) {
+            s.moving.0.swap_remove(i);
+        }
+        s.moving.1 += 1;
     }
+}
+
+/// Whether the folder is being signed out now: from the first step, while its
+/// person's programs still end, until it is closed or the sign-out has failed.
+pub fn leaving(user: &str) -> bool {
+    state().moving.0.iter().any(|(u, out)| *out && u == user)
 }
 
 /// Whether a folder was on its way at `before`, or has been since.
@@ -2541,7 +2552,7 @@ fn check_rule(user: &str, image: &File, size: u64) -> Res<()> {
 /// Returns what step 4 did, and the close.
 pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> Res<()>) -> (serde_json::Value, Res<crate::folder::Closed>) {
     use serde_json::json;
-    let _moving = Moving::begin();
+    let _moving = Moving::begin(user, true);
     let watched = forget(user);
     let t0 = Instant::now();
     let deadline = t0 + crate::folder::flush_ceiling();
@@ -5726,7 +5737,8 @@ mod root {
 
     /// A room request that arrives while a folder is on its way out (off
     /// the watched list, what it holds not given back yet) is Busy, to be
-    /// asked again; it is not told that there is no room.
+    /// asked again; it is not told that there is no room. Meanwhile the account
+    /// reads "closing", not "active" nor "opening".
     #[test]
     #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
     fn a_room_request_during_a_sign_out_is_busy_not_a_shortage() {
@@ -5735,6 +5747,8 @@ mod root {
         let vk = create("qa", 3 << 30);
         sign_in("qa", &vk).unwrap();
         let ask = partition().unwrap().1 + (512 << 20);
+        let word = || crate::own::state("qa");
+        assert_eq!(word(), "active");
         let fl = folder_lock("qa");
         let held = fl.lock().unwrap();
         let out_ = std::thread::spawn(|| super::sign_out("qa", Duration::from_secs(10), || Ok(())));
@@ -5743,10 +5757,12 @@ mod root {
             std::thread::sleep(Duration::from_millis(5));
         }
         let r = hold_room(ask, ask).map(|(_, v)| v);
+        let on_its_way = word();
         drop(held);
         let (v, c) = out_.join().unwrap();
         plain(&c.unwrap());
-        eprintln!("during the sign-out: {r:?}; the sign-out: {v}");
+        eprintln!("during the sign-out: {on_its_way:?}, {r:?}; the sign-out: {v}");
+        assert_eq!((on_its_way, word()), ("closing", "inactive"));
         let e = r.err().expect("room made by a folder that had given nothing yet");
         assert!(e["error"].as_str().unwrap().starts_with("Busy"), "{e}");
         // Asked again once it has ended, the room is there.

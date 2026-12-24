@@ -362,7 +362,7 @@ fn op_signin(req: &Value) -> R {
         // while a failed sign-in closes the folder.
         let fl = space::folder_lock(name);
         // From before it is given its space until it is watched.
-        let moving = space::Moving::begin();
+        let moving = space::Moving::begin(name, false);
         let r = (|| -> Res<(Option<String>, space::Plan, u64, std::sync::MutexGuard<'_, ()>)> {
             let held = space::try_lock_for(&fl, space::FOLDER_WAIT)
                 .ok_or_else(|| format!("Busy: the folder of {name} is still being resized; try again"))?;
@@ -441,6 +441,8 @@ fn signout_locked(name: &str) -> R {
     if !folder::is_open(name)? {
         return Ok(json!({"already": true}));
     }
+    // Shown as "closing" from here until it is closed, or watched again.
+    let leaving = space::Moving::begin(name, true);
     // A record that cannot be read does not keep the folder open (review 5,
     // F7): the owner of the folder's top is the user's ID.
     let uid = match record(name) {
@@ -471,6 +473,7 @@ fn signout_locked(name: &str) -> R {
         Ok(c) => c,
         Err(e) => return Err(readopt_after(name, e)),
     };
+    drop(leaving);
     let image_allocated = svc().disk.image(name).map(|f| space::allocated_bytes(&f)).ok();
     // What it gave back goes to the folders still open: now if the space
     // lock is free within 15 s, otherwise at the space manager's next tick
@@ -514,7 +517,6 @@ fn readopt_after(name: &str, e: String) -> String {
     if !mounts::is_mounted(&folder::home_of(name)) || space::is_registered(name) || folder::is_closing(name).unwrap_or(true) {
         return e;
     }
-    let _moving = space::Moving::begin();
     // Registered again as it was: no walk of the image, no allocation, no
     // sync, so the failure stays bounded (review 6, item 4). The caller
     // holds the user's lock.
@@ -728,9 +730,19 @@ fn op_wipe(req: &Value) -> R {
     })
 }
 
-fn state(name: &str) -> &'static str {
+/// The account's folder, in one word, for `status` and `list`: "inactive"
+/// (closed, its key gone), "opening", "active", "closing" (on its way out: a
+/// sign-out from its first step to its last, or a close that was cut short) or
+/// "unknown". The sign-out is asked for first: one that ends between two of
+/// these questions then reads as "closing" or as closed.
+pub fn state(name: &str) -> &'static str {
+    if space::leaving(name) {
+        return "closing";
+    }
     let (Ok(closing), Ok(open)) = (folder::is_closing(name), folder::is_open(name)) else { return "unknown" };
-    if mounts::is_mounted(&folder::home_of(name)) && !closing {
+    if closing {
+        "closing"
+    } else if mounts::is_mounted(&folder::home_of(name)) {
         "active"
     } else if open {
         "opening"
