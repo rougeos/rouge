@@ -36,8 +36,9 @@ Lines of JSON on its standard output, one a message.
 - A source that costs more than listening is served only while it is watched, and the package says
   so: `{"watch":["player.artwork"]}`, the whole list each time it changes, `[]` for none. Until
   then the helper serves none of them. `player.artwork` is the only one.
-- `units` is the one family that may outlive its input, by 5 seconds at most: an app that somebody said to end
-  is ended, though who asked has gone. It writes nothing meanwhile.
+- `units` is the one family that may outlive its input: an app that somebody said to end is ended, though who asked
+  has gone. It writes nothing meanwhile, takes as long as the write would (below), and 30 seconds at the very most.
+  For the same reason a line that nobody takes does not end it; its input does.
 - When it ends for any other reason (the bus went, it failed), every value of its family is
   unknown in the app, and the package starts it again after a pause: 1 second, doubled at each
   end to 30, and 1 again once one has run a minute.
@@ -366,14 +367,16 @@ Its value is `{"runs":[…],"ends":[…]}`:
 - an end, `{"id":…,"start":…,"how":"fault","status":11}`, for each start that ended by itself, until the app's
   next start. 64 at most, and 512 runs.
 
-**How it follows.** It asks the manager to be told (`Subscribe`), and only then lists the units named after an app
-(`app-*.service`, `app-*.scope`), so that nothing falls between. From then on each change comes whole in the
-manager's own signals, and nothing is read again.
+**How it follows.** It asks the manager to be told (`Subscribe`, once: a second time is refused), and only then lists
+the units named after an app (`app-*.service`, `app-*.scope`), so that nothing falls between. From then on each
+change comes whole in the manager's own signals, and nothing is read again but after a reload.
 
 - **Only the manager's connection is heard,** by the unique name that has the manager's: any program of the session
   can send a signal that looks the same.
 - **What is of a service comes first, and then what is of any unit,** so an end is judged at the second. The
   manager's source promises that order.
+- **What was said comes before what was read:** the manager's signals are taken before the answers to calls, in the
+  order they were received. So a unit that ends while the list is read ends as its signals say.
 - **That a unit is new is not acted on.** The manager says each step of its start after that. Reading it would be
   worse than useless: a unit that has gone by then is loaded again under its name, said to be new, and so on
   without end.
@@ -381,25 +384,42 @@ manager's own signals, and nothing is read again.
   is removed, then that each it has again is new, and `Reloading` with false. Of a unit that did not change nothing
   follows. So a removal in between counts for nothing: the runs, their ends and what is being ended stay as they are.
   Once it is done the list is read again, and what the list does not have, or has as over, is dropped, with nothing
-  said of how it ended. This order is from the manager's source (systemd 261) and is not recorded from an image yet.
+  said of how it ended. A unit that the manager will not tell of stays as it was. This order is from the manager's
+  source (systemd 261) and is not recorded from an image yet.
+- **A list that fails** makes the source `unknown`. It is read again after a pause, 1 second and doubled each time to
+  60, and what was being ended still is: a manager that is slow is when that is needed.
+- **512 units at most.** Those that run are read first, and one that is over gives way to one that runs.
 - **A manager that comes back** has another connection, and all of it is read anew.
 
 **How an end is judged,** from the unit's result and its main process's:
 
 | It ended by | Told as |
 | --- | --- |
-| a crash, the watchdog, the memory guard; a fault's signal; a status of 128 and a fault's signal, as a sandbox tells its program's | `fault` |
+| a crash, the watchdog, the memory guard; a fault's signal; a status of 128 and a fault's signal, as a sandbox tells its program's | `fault`, with the signal's number |
 | a status, 0 too; a limit of the manager's; a program that is not there | `exited` |
-| a stop that was asked for, whatever then came of it; a signal that is a normal end or somebody's word (HUP, INT, KILL, PIPE, TERM) | nothing |
+| a stop that was asked for, by us too, whatever then came of it; a signal that is a normal end or somebody's word (HUP, INT, KILL, PIPE, TERM) | nothing |
 | a scope: the manager does not see how its programs end | nothing |
 
 A unit that waits to be started again runs no longer, and its next start is another one.
 
-**A write** is `{"end":"<start>"}`: the manager is asked to stop that start's unit, by a path that is that start's
-alone, and 2 s later to kill what is left in it. `done` once it is over (also if it was over already);
-`refused` with the manager's words, or after 3 s more. A write that comes before the first list waits for it; one
-that comes while the manager reloads is judged by the runs that were kept, and its 2 s count from the write. When
-the input closes first, the end is still seen through, and the helper ends after it.
+**A write** is `{"end":"<start>"}`:
+
+1. The manager is asked to stop that start's unit, by a path that is that start's alone. A manager that does not
+   answer in 2 s is asked again, three times in all: it may be slow, or read its files anew.
+2. What is left 2 s after it took that word is killed. Nothing is killed that it was not first told to stop: it
+   would start some units again.
+3. What is still there 3 s after that is given up.
+
+It is answered `done` once the start is over: its run ends, the list lacks it, or the manager says that it knows no
+such start (also if it was over already). `refused` has the manager's words, or that it does not answer, or that the
+app does not end. `unavailable`: the manager or the bus went.
+
+A write needs no list. One that comes before the first, or while the manager reloads, goes to the manager all the
+same, which says whether there is such a start; one that is no app's is refused. So is the id of all zeros: for the
+manager it means the unit of whoever asks, the app's own.
+
+An app that no longer reads its pipe and does not close it holds its helper in the middle of a line, as in every
+family: what it asked for then waits too.
 
 ### What a family costs at rest
 
@@ -515,12 +535,13 @@ python3 tests/licences.py --metadata        # the crates against the list below
   more after 5 seconds on a hosted runner) are told beside them and held to at most 4.
 - `fake-units/` is a stand-in for the session's service manager, for the checks only; it is never shipped. It says
   a unit's changes in the manager's order, only to who subscribed, and answers by the path of a start. It also
-  reloads, in the order that the manager's source has.
+  reloads, in the order that the manager's source has, and refuses who subscribes twice.
   `tests/units.py` checks: no bus, no manager, one that comes; what runs already and what failed before; a start
   step by step and each way to end; a change said in the manager's name by another connection; a reload, with an app
-  that runs, that went meanwhile, that is being ended and that is ended before the list is there again; an end at once,
-  after the kill, never, refused, of a start that is over, asked for before the list and seen through once the
-  app has gone; the manager going and coming back; forty starts in a burst told in few lines; the bus going; and at
+  that runs, that went meanwhile, that is being ended, that is ended before the list is there again and that cannot
+  be read; a list that fails; six hundred units that are over; an end at once, after the kill, never, refused, of a
+  start that is over, asked for before the list, of a manager that is slow, that does not answer and that goes, and
+  seen through once the app has gone or nobody reads any more; the manager going and coming back; forty starts in a burst told in few lines; the bus going; and at
   rest no line and no wakeup in 10 seconds. The unit tests' steps are those recorded from the image's own manager.
 - `fake-helper/` is the helper with stand-in control groups and units, for the player family's checks
   only; it is never shipped, and `kit-system` itself reads no setting that changes them.
