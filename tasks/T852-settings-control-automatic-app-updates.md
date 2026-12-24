@@ -5,7 +5,7 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:35Z
+updated: 2026-12-24T05:40Z
 blocked: Waiting for the Settings design in T372 and actual automatic update operations in the OS service and Kit. Both installed targets remain unchecked.
 parent: T498
 ---
@@ -37,3 +37,5 @@ Use sample data to design the pending and unavailable states. Keep a missing rea
 - 2026-12-23T15:51Z Replayed all 12 controlled cases with strict types. Shared the wording and state transitions with Kit for T372. OS confirms the replacement Watch starts with a current snapshot and orders later changes. The trial keeps a lost save unsettled through the separate Settings read and never repeats the write.
 - 2026-12-23T15:56Z Reviewed the states with Kit T372. Off or unreadable pauses automatic app updates, including while away. The service currently supplies only the main switch. Keep the additional scheduling preference a design proposal. Manual updates are separate.
 - 2026-12-24T05:35Z T1254 requests the shared Watch and SetUpdates calls from Kit. T516 at 9b99af1b5 specifies that after an uncertain answer the first snapshot of a new Watch supplies the current setting. Use that instead of the earlier separate trial read.
+- 2026-12-24T05:40Z Replayed T1255 against generated values. Use the saved setting returned by SetUpdates. After an uncertain result start a new Watch and use its initial reading. Never repeat a write on reconnect.
+  - Two readers shared one stream. Removing three separate reads preserved the number of subscriptions and writes. OS confirmed the 30 second allowance for SetUpdates. Kit T1254 has the request.

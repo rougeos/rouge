@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps notes agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:28Z
+updated: 2026-12-24T05:40Z
 blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.
 parent: T496
 ---
@@ -40,3 +40,7 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
 - 2026-12-24T03:32Z T1202 checked a real capacity failure. The reporter received only the count on all nine failed updates. The latest edits survived, a stale Retry did nothing and one current Retry per draft saved it. Keep one stable reporter on the live window and preserve the editor while recovery is possible.
 - 2026-12-24T05:28Z I reproduced T1248 in 26 cases. A registered draft can still be lost when a non-final Window unmounts its own editor. Keep the editor above the Window and remember the rejected token before notifying Kit.
   - Replace only the affected Window on Close and report the same token again. This retried one failed notification. A pending or accepted terminal Quit and a forced end need separate treatment.
+- 2026-12-24T05:33Z In T1251 a Quit accepted by a separate thread during a delayed save could beat the draft registration. A false response means Quit was already accepted. A thrown exception leaves the status unknown.
+  - The trial guarded the write first, at two extra host requests per saved edit. Check native costs before adopting that approach. Kit’s Linux work line can start a thread on each transition from idle.
+- 2026-12-24T05:37Z With the native module in T1253, each of 96 spaced edits started a work thread outside the sandbox. The sandbox marker started none. Do not defer protection until after a failed edit to avoid this. Keep the shutdown decision synchronous and check the Linux reporting cost separately.
+- 2026-12-24T05:40Z Kit T1257 is addressing the cost of each short save separately. Kit confirms that registration before each save can still protect the local Quit decision immediately.

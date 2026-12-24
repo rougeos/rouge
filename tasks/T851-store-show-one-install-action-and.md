@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:35Z
+updated: 2026-12-24T05:39Z
 blocked: Waiting for T508 design approval, T807 Stage B service calls and matching Kit support before checking the installed Store on main.
 parent: T508
 ---
@@ -51,3 +51,7 @@ Show when an update is installed while the earlier version is still running. Kee
   - An older service can explicitly claim an update despite missing system information. Recheck the app and its source before any operation. A missing system reading is separate from an empty installation.
 - 2026-12-24T05:35Z OS T516 now has a working branch. Kit T1254 covers the matching reader and actions. T1252 checks the existing trial against the new format.
   - Install takes the commit from Look. Remove takes every installation identifier. Supply the same set for Update. Match Watch by job even when a job appears before its reply.
+- 2026-12-24T05:36Z OS confirmed the service contract at 9b99af1b5 before landing. A background download may go back to Waiting and restart progress. Keep each failed app visible even when Update All succeeds overall. An update with parts that all fail reports failure.
+  - Cancellation ends at Installing or Removing. After T1250 a new language can require an update even when the app build stays the same.
+- 2026-12-24T05:39Z Replayed T1252. Reject stale offers after a refresh and require a new press after any change of installation. Use Kit installationsOf for a full Update or Remove guard. Remove keeps data and can still act on a known account copy when the image inventory is incomplete.
+  - The service identifies a personal job with person. T1256 checks how this affects Watch and cancellation.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:35Z
+updated: 2026-12-24T05:40Z
 blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
@@ -121,3 +121,4 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-24T05:07Z The new Kit reader preserves unknown system status. Files already refuses either removal choice at selection in this case. The simulated recipient still accepted an unknown status after the answer. T1239 covers that interval. There is no live removal call.
 - 2026-12-24T05:35Z Kit T1254 covers the installation IDs of all account branches. The proposed T516 Remove takes the complete set of those IDs. A change in any branch requires another reading and confirmation.
   - The operation leaves data and settings in place. Deleting data remains separate in T770. The current choice must stay disabled without that evidence.
+- 2026-12-24T05:40Z Kit has a typed reader on a work branch. T1258 will check that a change in the second installed branch stops an answer to the previous question. Both choices stay unavailable without the complete set. No live erasure.
