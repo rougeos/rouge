@@ -144,7 +144,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures, not_judged  # noqa: E402
 from kitapp import CLI, NODE, PAINTER_ENV, window_rect  # noqa: E402
-from painter import wait_for  # noqa: E402
+from compositor import wait_for  # noqa: E402
 from lifetime import sway_close  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "launches.mjs")
