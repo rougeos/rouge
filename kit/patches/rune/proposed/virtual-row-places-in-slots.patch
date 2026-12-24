@@ -14,15 +14,21 @@ as its slot has none.
 On macOS, VoiceOver walks a table or an outline by the index each row states, and says the count the
 holder states. Each row stated its place among the rows that exist, which moves as rows leave at the
 top: VoiceOver skipped a row there, then stopped. A row that states its place in the set now answers
-`AXIndex` from it, after the rows that state none (a table's header), and the holder answers
-`AXRowCount` in the same count. A row with a level is left out: its place is one among its siblings.
+`AXIndex` from it, and the holder answers `AXRowCount` in the same count. A row with a level is left out:
+its place is one among its siblings.
+
+VoiceOver reads the index of the first row alone and counts on from there. A table's header is always
+there, so as soon as the first row under it had left, VoiceOver missed a row and stopped. When the rows
+state their place, the header is now left out of `AXRows`. It is the table's `AXHeader`, as it was, and
+one of its children. AppKit's own table is told so too: the first row is row 1, the header no row, and
+VoiceOver's cursor does not go up to it from there.
 
 VoiceOver asks each row it comes to to scroll into view, so with this it walks a list of any length with
 only the rows near the view in the tree.
 
 Not covered: `AXRowCountChanged` is not told when the number of rows changes. A `ListBox` has no index on
 macOS, and VoiceOver goes by its children's order there: it still stops at the last one that exists. A
-table's header still counts as a row.
+table whose rows state no place keeps its header among its rows.
 
 The work is done in the accessibility walk, which only runs while something reads the window: for each
 item in a virtual list, a look at the boxes up to its row, and one at the row's other elements.
@@ -32,31 +38,34 @@ Applies after "VoiceOver says and presses the rows of lists, tables and outlines
 To check: a virtual list of 40 rows with the role `tree`, each row's `treeitem` in two plain boxes, and a
 view of ten. In the accessibility dump each item has its true position and a set size of 40. With
 VoiceOver on, go inside and move with Control-Option-Down: each row is said, on to the last and back up.
-
+The same with the role `grid`, a `row` of `columnheader` above the list, and rows of cells.
 ---
  .../2026-12-24-virtual-row-places-in-slots.md      |  1 +
- crates/rune-a11y/src/macos/node.rs                 |  8 ++-
+ crates/rune-a11y/src/macos/node.rs                 | 16 ++++--
  crates/rune-a11y/src/macos/node/actions.rs         |  8 ++-
  crates/rune-a11y/src/macos/node/class.rs           |  1 +
- crates/rune-a11y/src/macos/table.rs                | 37 ++++++++++--
+ crates/rune-a11y/src/macos/table.rs                | 52 +++++++++++++++--
  crates/rune-runtime-a11y/src/a11y/tree/walk.rs     |  4 +-
  .../rune-runtime-a11y/src/a11y/tree/walk/build.rs  | 65 ++++++++++++++++++++--
- 7 files changed, 107 insertions(+), 17 deletions(-)
+ 7 files changed, 126 insertions(+), 21 deletions(-)
 
 diff --git a/changelog/unreleased/2026-12-24-virtual-row-places-in-slots.md b/changelog/unreleased/2026-12-24-virtual-row-places-in-slots.md
 new file mode 100644
-index 000000000..b3f97b0b6
+index 000000000..551343c51
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-24-virtual-row-places-in-slots.md
 @@ -0,0 +1 @@
-+- **Accessibility:** a row of a virtual list keeps its place (`position_in_set`, `size_of_set`) when the app wraps it in boxes of its own, such as a slot per row. On macOS a table and an outline whose rows state their place answer `AXIndex` and `AXRowCount` from it, so VoiceOver's cursor walks a long list row by row past the rows that exist, and says "row 18 of 40".
++- **Accessibility:** a row of a virtual list keeps its place (`position_in_set`, `size_of_set`) when the app wraps it in boxes of its own, such as a slot per row. On macOS a table and an outline whose rows state their place answer `AXIndex` and `AXRowCount` from it, so VoiceOver's cursor walks a long list row by row past the rows that exist, and says "row 18 of 40". Such a table's header is its `AXHeader` and no longer one of its `AXRows`.
 diff --git a/crates/rune-a11y/src/macos/node.rs b/crates/rune-a11y/src/macos/node.rs
-index ef79259fc..0b36f8053 100644
+index ef79259fc..98253f544 100644
 --- a/crates/rune-a11y/src/macos/node.rs
 +++ b/crates/rune-a11y/src/macos/node.rs
-@@ -32,8 +32,8 @@ use super::roles::{
+@@ -30,10 +30,10 @@ use super::roles::{
+     shortcut_attr,
+ };
  use super::table::{
-     cell_range, columns, container_rows, disclosed_by_row, disclosed_rows, disclosure_level,
+-    cell_range, columns, container_rows, disclosed_by_row, disclosed_rows, disclosure_level,
++    cell_range, columns, counted_rows, disclosed_by_row, disclosed_rows, disclosure_level,
      effective_clip_rect, is_disclosing_row, is_expandable_control, is_row_visible,
 -    is_visible_rows_container, names_columns, place_in_list, press_target, row_index, supports_rows,
 -    table_header, table_headers_for_node,
@@ -76,6 +85,33 @@ index ef79259fc..0b36f8053 100644
      pub(super) fn disclosure_level(&self) -> NSInteger {
          self.resolve(disclosure_level).flatten().unwrap_or(0)
      }
+@@ -636,7 +640,7 @@ impl PlatformNode {
+             if !supports_rows(node) {
+                 return None;
+             }
+-            let platform_nodes = container_rows(node)
++            let platform_nodes = counted_rows(node)
+                 .into_iter()
+                 .map(|child| context.get_or_create_platform_node(child.id()))
+                 .collect::<Vec<Retained<PlatformNode>>>();
+@@ -665,7 +669,7 @@ impl PlatformNode {
+                 return None;
+             }
+             let clip = effective_clip_rect(node);
+-            let platform_nodes = container_rows(node)
++            let platform_nodes = counted_rows(node)
+                 .into_iter()
+                 .filter(|row| is_row_visible(row, clip))
+                 .map(|child| context.get_or_create_platform_node(child.id()))
+@@ -680,7 +684,7 @@ impl PlatformNode {
+             if !NodeWrapper(node).is_container_with_selectable_children() {
+                 return None;
+             }
+-            let platform_nodes = container_rows(node)
++            let platform_nodes = counted_rows(node)
+                 .into_iter()
+                 .filter(|item| item.is_selected() == Some(true))
+                 .map(|child| context.get_or_create_platform_node(child.id()))
 diff --git a/crates/rune-a11y/src/macos/node/actions.rs b/crates/rune-a11y/src/macos/node/actions.rs
 index c425f8ad4..50ced3550 100644
 --- a/crates/rune-a11y/src/macos/node/actions.rs
@@ -115,10 +151,32 @@ index 17e94e9e9..c44097569 100644
                  add_bool_ret!(b, sel!(isAccessibilityDisclosed), is_disclosed);
                  add_bool_arg!(b, sel!(setAccessibilityDisclosed:), set_disclosed);
 diff --git a/crates/rune-a11y/src/macos/table.rs b/crates/rune-a11y/src/macos/table.rs
-index 8b7b8e543..bdfff5833 100644
+index 8b7b8e543..6826b1497 100644
 --- a/crates/rune-a11y/src/macos/table.rs
 +++ b/crates/rune-a11y/src/macos/table.rs
-@@ -109,11 +109,38 @@ pub(crate) fn row_index(node: &NodeRef<'_>) -> Option<NSInteger> {
+@@ -88,6 +88,21 @@ pub(crate) fn container_rows<'a>(node: &NodeRef<'a>) -> Vec<NodeRef<'a>> {
+     rows
+ }
+ 
++/// The rows of `node` for a client that counts them: [`container_rows`], without the header of a table
++/// whose rows state their place. VoiceOver takes the index of the first row it is given and counts on
++/// from there. With a header that stays while the rows under it leave, it misses a row and then
++/// stops. The header is the table's `AXHeader`.
++pub(crate) fn counted_rows<'a>(node: &NodeRef<'a>) -> Vec<NodeRef<'a>> {
++    let mut rows = container_rows(node);
++    if is_table_role(node.role()) {
++        let header = rows.iter().take_while(|row| row_has_column_header(row)).count();
++        if rows.get(header).is_none_or(|row| stated_place(row).is_some()) {
++            rows.drain(..header);
++        }
++    }
++    rows
++}
++
+ fn row_container<'a>(node: &NodeRef<'a>) -> Option<NodeRef<'a>> {
+     let mut cur = node.filtered_parent(&filter);
+     while let Some(parent) = cur {
+@@ -109,11 +124,38 @@ pub(crate) fn row_index(node: &NodeRef<'_>) -> Option<NSInteger> {
      if let Some(index) = node.data().row_index() {
          return NSInteger::try_from(index).ok();
      }
@@ -127,7 +185,7 @@ index 8b7b8e543..bdfff5833 100644
 -        .into_iter()
 -        .position(|row| row.id() == node.id())?;
 -    NSInteger::try_from(pos).ok()
-+    let rows = container_rows(&row_container(node)?);
++    let rows = counted_rows(&row_container(node)?);
 +    let index = match stated_place(node) {
 +        Some((position, _)) => rows_before_the_set(&rows).saturating_add(position),
 +        None => rows.iter().position(|row| row.id() == node.id())?,
@@ -144,7 +202,7 @@ index 8b7b8e543..bdfff5833 100644
 +    Some((row.position_in_set()?, row.size_of_set()?))
 +}
 +
-+/// The rows above those that state a place, such as a table's header.
++/// The rows above those that state a place.
 +fn rows_before_the_set(rows: &[NodeRef<'_>]) -> usize {
 +    rows.iter().take_while(|row| stated_place(row).is_none()).count()
 +}
@@ -155,7 +213,7 @@ index 8b7b8e543..bdfff5833 100644
 +    if !is_table_role(node.role()) && node.role() != Role::Tree {
 +        return None;
 +    }
-+    let rows = container_rows(node);
++    let rows = counted_rows(node);
 +    let before = rows_before_the_set(&rows);
 +    let (_, size) = stated_place(rows.get(before)?)?;
 +    NSInteger::try_from(before.saturating_add(size)).ok()
