@@ -481,6 +481,8 @@ def pointer_and_closing():
         """A press in the middle of the node, which is asserted to lie in the panel."""
         # Bounds are of the surface, which is in the middle of the screen.
         node = wait_for(lambda: d.node(id), 3, 0.02)
+        if not node:  # the check that follows says what did not come of it
+            return
         surface, (x, y, w, h) = d.node("launcher")["bounds"], node["bounds"]
         px, py = (SCREEN[0] - surface[2]) / 2 + x + w / 2, (SCREEN[1] - surface[3]) / 2 + y + h / 2
         assert w > 0 and h > 0 and abs(px - SCREEN[0] / 2) < PLATE[0] / 2 and abs(py - SCREEN[1] / 2) < PLATE[1] / 2, (id, node["bounds"], surface, px, py)
