@@ -208,7 +208,11 @@ In T1057 an isolated Quick Look trial used the same reader as Preview to decode 
 
 All 16 replacements under the same name produced a fresh page. None of the 48 interrupted reads or 24 delayed replies published a stale page. T1062 asks whether to include PDFs and how far to navigate them. The reader gives PDF dimensions in points. The current panel describes image dimensions in pixels.
 
-T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. The interaction and implementation are still under review.
+T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. After a rename moves the selected row, Up and Down continue from its new position.
+
+**Decided ([D527](../decisions/D527-confirm-extension-changes.md)).** Before renaming a file to a different extension, ask for confirmation. Compare the proposed name with the complete original name, even when the list shows a shorter one. If `file.jpg` appears as `file` and the person enters `file.png`, show the change from `.jpg` to `.png`. Changing only the stem needs no such confirmation. Cancelling leaves the file untouched.
+
+**Under review (T634).** Try the wording and the return to editing in the sample. The rule above applies with either display choice. Which extensions the list hides by default remains open.
 
 ## Cache trial
 

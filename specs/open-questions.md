@@ -467,3 +467,4 @@ Questions that were answered by a finding, not by a choice.
 | D524 | [Keep unfinished transfers visible in Files](../decisions/D524-files-transfer-lifetime.md). Resolves Q519 (T799). | 2026-12-23 | Owner |
 | D525 | [Confirm before showing app data in Files](../decisions/D525-show-app-data.md). Read-only by default, with an advanced option for administrators (T778, Q530). | 2026-12-23 | Owner |
 | D526 | [Only administrators see individual storage totals for other accounts](../decisions/D526-storage-by-account.md). Resolves Q520 (T805) and refines D519. | 2026-12-24 | Owner |
+| D527 | [Confirm a filename extension change in Files](../decisions/D527-confirm-extension-changes.md), including when the original extension was hidden (T634). | 2026-12-24 | Owner |

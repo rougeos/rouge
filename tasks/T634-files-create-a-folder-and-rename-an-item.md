@@ -5,8 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:06Z
-waiting: the owner
+updated: 2026-12-24T00:30Z
 parent: T117
 preview: canvas kit/t634-files-cell: New folder and rename
 ---
@@ -51,6 +50,10 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T13:04Z agent, iteration 6: Up and Down now follow the renamed row to its new position. Before, the table kept looking for the old name and jumped to an end of the list.
   - Try renaming Book list to Morning. It moves between Map.pdf and Recordings.zip. Up should select Map.pdf and Down from Morning should select Recordings.zip. Shift should extend the selection from Morning.
   - I checked the selection logic and the sorted drawing offscreen. Does that fix what you saw with the keyboard?
+- 2026-12-24T00:30Z owner: Yes, good.
+  - Also, we should plan to have a dialog that asks for confirmation when changing an extension. And also, the same dialog should be shown when adding an extension to a file where the extension was hidden. For example:
+  - Let's say I have file.jpg, we show just file. If I rename it to file.png, we should ask the user whether they want to change jpg to png.
+- 2026-12-24T00:30Z agent, state: I’ll keep the corrected keyboard behavior. The confirmation will compare the actual extensions, even when the old one was hidden. For file.jpg renamed to file.png, you’ll see both .jpg and .png before anything changes.
 
 ## Done when
 
@@ -125,3 +128,7 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T19:45Z During rename, Table ignores a pointer press but its accessible Open can still select a row and invoke it. Asked Kit to check the shared guard in T1001. Keep the in-progress edit through an unavailable action.
 - 2026-12-23T19:45Z Kit confirmed the edit guard is missing in Table and proposed fixing it there with a per-row isOpenable option. A Files-only guard would already have changed the selection.
 - 2026-12-23T20:06Z Kit T1001 now protects a cell edit from Open on every row, including actions from assistive technology. Use the shared guard when it lands. Preserve the draft, field and selection during a rename.
+- 2026-12-24T00:30Z Owner, 2026-12-24 UTC, confirming keyboard selection after rename and requesting confirmation for an extension change
+  - “Yes, good.
+  - Also, we should plan to have a dialog that asks for confirmation when changing an extension. And also, the same dialog should be shown when adding an extension to a file where the extension was hidden. For example:
+  - Let's say I have file.jpg, we show just file. If I rename it to file.png, we should ask the user whether they want to change jpg to png.”
