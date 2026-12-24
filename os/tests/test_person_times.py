@@ -154,8 +154,13 @@ class FirstStarts(Fresh):
         self.assertEqual(bad, [])
         self.assertIn(P.FIRST_START, "\n".join(lines))
 
+    def test_a_start_that_makes_the_account_after_one_cut_short_is_a_first_start(self):
+        self.started(ACCOUNT)
+        self.assertEqual(self.times()[1], (P.FIRST_START, 20))
+        self.assertEqual(P.judge()[0], [])
+
     def test_the_same_time_in_any_other_start_is_red(self):
-        for made in ((), (AREA,), (ACCOUNT,)):
+        for made in ((), (AREA,)):
             with self.subTest(made=made):
                 self.drop()
                 self.started(*made)

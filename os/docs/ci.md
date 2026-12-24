@@ -113,7 +113,7 @@ Every machine of the image tests times itself, so no test starts one for this (t
 | --- | --- | --- |
 | Start, from power on to the login | 30 s | 23.1 s; 6 to 9 s of it is the test machine's firmware |
 | Start, from the kernel's first line | 18 s | 15.0 s of 280; 10.6 s in the middle |
-| A disk's first start, which makes the machine area and the test account | 28 s | 18.5 s |
+| The start that makes the test account: a disk's first, or the next one where the first was cut short | 28 s | 19.5 s |
 | Restart | 35 s | 26 s, with a program that ignores the order to end |
 | Shut-down | 10 s | 7.4 s |
 | Sign-in to the desktop | 10 s | 3.8 s |

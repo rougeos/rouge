@@ -5,7 +5,7 @@ status: in-progress
 owner: t264-repro
 area: os
 created: 2026-12-21
-updated: 2026-12-24T08:30Z
+updated: 2026-12-24T10:08Z
 ---
 
 ## Goal
@@ -104,3 +104,4 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 - 2026-12-24T08:30Z The repair is read and on main: an artifact that lacks a piece is left out and named, and the others are compared. Elements with one and the same key are told apart.
   - A saved entry with a missing piece is mended when the element is built again; before, the old one was kept.
   - Until then the daily check names one element as not compared.
+- 2026-12-24T10:08Z On main's full run 51550102608 the change of the cache tool behaves: every image job green. Left: one daily check on main that is green with Node and the module in it.

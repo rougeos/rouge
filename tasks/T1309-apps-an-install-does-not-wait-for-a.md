@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-24
-updated: 2026-12-24T09:49Z
+updated: 2026-12-24T10:03Z
 parent: T516
 ---
 
@@ -52,3 +52,6 @@ A person sees nothing for a minute, or an error about a source that the app has 
   - Checked with threads that only start processes beside them: the lock test and what_a_cut_left_goes failed in 3 of 24 repeats. In a trial of the lock's calls alone it was held 8 times in 5,000 with such threads and never without, and the one holder that was seen was such a child.
   - The tests were wrong, not the service. Two helpers are for it now.
   - Merged with today's main (T1223, T1228). The whole suite runs 60 times under load before the push.
+- 2026-12-24T10:03Z Pushed as 24dbf5196, with today's main (T1223, T1228, T916) and all nine points of the readings. Full run 51561538174; it replaces 51554846611.
+  - Tests that take locks, beside threads that only start processes: 3 of 24 repeats failed before, none of 48 after.
+  - The whole suite under load, 60 repeats: 59 green. The one that failed is a_refresh_that_is_killed_leaves_the_old_catalogue, of another kind: it gives a refresh 1.5 s, and on the busy processors the time ran out before the download began. Not repaired here.
