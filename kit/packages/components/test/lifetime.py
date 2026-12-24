@@ -93,6 +93,8 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
     answer, and the line that comes is let go.
   - `again`: it ends and begins again meanwhile: the old stretch's line is let go before the new
     one is asked for.
+  - `next` (T1282): work that begins NEXT_GAP_S after other work ended, FIRST_S long, is listed while
+    it lasts (LASTS_S), whatever was asked a moment before: with the same text and with another.
 - **windowless**: started with `--windowless`, it has no window until it renders one.
 - **refused**: `--windowless` for an app that does not declare it, and the interface thread for
   one that does: the start ends with status 1 and one line saying why.
@@ -955,6 +957,8 @@ ASKS_AFTER_S = 0.1
 STAYS_FOR_S = 5.0
 CHANGES_AFTER_MS = 80
 REST_S = 10
+# The two stretches of `next`, and the time between them.
+FIRST_S, NEXT_GAP_S, LASTS_S = 0.16, 0.04, 0.45
 # The pieces of `short`: how many, and how far apart in ms.
 SAVES = ((1000, 0), (96, 20))
 
@@ -973,7 +977,7 @@ def line_threads(pid):
 
 
 def saving_on_sway(work, login, started, a_line):
-    """T1257: `line.short`, `.lasting`, `.rest`, `.late` and `.again`."""
+    """T1257, T1282: `line.short`, `.lasting`, `.rest`, `.late`, `.again` and `.next`."""
     s = started("saving", login, {"KIT_TRACE_WINDOW": "1"})
 
     def threads_started():
@@ -1057,6 +1061,26 @@ def saving_on_sway(work, login, started, a_line):
         # The three: the line, the new text while it is open, and the new work's with none open.
         check("lifetime.sway.line.again", is_staged and new and opens == [0, 1, 0], {"staged": is_staged, "lines": login.lines(), "open_as_asked": opens})
         s.cmd("done")
+
+        seen, figures = [], {}
+        for name, then in (("same", "Copying 214 photos"), ("other", "Copying 3 photos")):
+            came, began = login.came, time.monotonic()
+            line_call(s.sock, {"cmd": "work", "summary": "Copying 214 photos"})
+            first = bool(wait_for(lambda: login.lines() == [a_line("Copying 214 photos")], 5, 0.005))
+            time.sleep(max(0, began + FIRST_S - time.monotonic()))
+            s.cmd("done")
+            time.sleep(NEXT_GAP_S)
+            began, before = time.monotonic(), len(login.calls)
+            line_call(s.sock, {"cmd": "work", "summary": then})
+            listed = bool(wait_for(lambda: login.lines() == [a_line(then)], began + LASTS_S - time.monotonic(), 0.005))
+            there = time.monotonic() - began
+            # On, so that what an early or a late request would do is seen.
+            wait_for(lambda: login.lines() == [a_line(then)], 3, 0.005)
+            asked = login.calls[before]["at"] - began if len(login.calls) > before else None
+            figures[name] = {"listed": listed, "asked_ms": asked and round(asked * 1000), "there_ms": round(there * 1000), "requests": login.came - came}
+            seen.append(first and listed and (asked or 0) >= ASKS_AFTER_S and login.came - came == 2)
+            s.cmd("done")
+        check("lifetime.sway.line.next", all(seen), figures)
     finally:
         login.answers.set()
         s.stop()
