@@ -5,7 +5,8 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T07:44Z
+updated: 2026-12-24T09:29Z
+blocked: On main. Its test in the image waits for the image that takes the eighth desktop build (T1321).
 parent: T1110
 ---
 
@@ -52,3 +53,4 @@ It is the same in 3687a4105 and on main.
   - Both processors: the launcher's check three of three (26 lines), the parts beside it 275 pass; each of the three faults put back makes its own lines fail (gh-51528594447, gh-51528607753).
   - Not seen yet: a real Flatpak app started from the launcher on the image. That comes with the next pin.
 - 2026-12-24T07:44Z On main in 6dd6c9db3; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the image's test starts an installed Flatpak app from the launcher, with the pin that brings it.
+- 2026-12-24T09:29Z blocked: On main. Its test in the image waits for the image that takes the eighth desktop build (T1321).

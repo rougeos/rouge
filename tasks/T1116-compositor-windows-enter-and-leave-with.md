@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T05:05Z
+updated: 2026-12-24T09:51Z
 waiting: the owner
 preview: canvas kit/t1116-window-motion: Prototypes/Windows/Windows: opening and closing (try)
 ---
@@ -95,3 +95,5 @@ First a design on a page, with the check of T620 in it. The look and its values 
   - The fade of a window that leaves is ready, with its pictures. It waits for the owner's word on the look.
   - The page has three small changes since it was accepted (kit/t1116-compositor 4951bfd6a). It has to land before this branch or with it, as the README links to it.
 - 2026-12-24T05:05Z The page on the compositor's motion is on main in 8321c5d02. No code of it lands before the owner's word.
+- 2026-12-24T09:51Z No word from the owner yet on iteration 2, ten hours after it was posted. The wait on the thread is running again.
+  - The preview is ready to open: the native module it needs is kept, so a press builds nothing. The workflow keeps it until 2026-12-26T23:09Z.
