@@ -11,13 +11,14 @@ In short:
 
 ## What a build makes
 
-Three elements in `os/elements/delivery/`. No image depends on them, and `os/files/product-absent` makes the build fail if a product image ever did.
+Four elements in `os/elements/delivery/`. No image depends on them, and `os/files/product-absent` makes the build fail if a product image ever did.
 
 | Element | What it holds |
 | --- | --- |
 | `framework.bst` | the extension `com.rougeos.Platform.Kit`: Node, libcares, the native module, its fonts and word lists, the framework's launcher, the picture helper with its decoders, their licences, and a small start script |
 | `test-app.bst` | a TEST app, `com.rougeos.TestSample`: what the framework's `create` command makes from its template |
-| `repo.bst` | both in one repository. **Not signed**: signing is never part of a build |
+| `files-trial.bst` | Files of the same commit under a trial's id, `org.example.FilesTrial`, as `kit-react package --id` makes it for anyone. For test DL5 only |
+| `repo.bst` | the framework and the TEST app in one repository, `/repo`, and the trial in another, `/tests`, so that it is never in what is published. **Not signed**: signing is never part of a build |
 
 The framework's files are the image's own, copied from the same artifacts and compared after the copy. libcares is there because Node links it and the stock Platform does not have it. Every other library Node, the module and the picture helper link must be in the list `os/files/delivery/platform-libraries`, or be linked by one that is: a new one stops the build, since an app would not start.
 
@@ -116,14 +117,15 @@ A refused signature is quiet: `flatpak update` says there is nothing to do and e
 
 ## The tests
 
-DL1 to DL4, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/app-delivery-guest.py`). The image is not changed for them: the two empty folders are stood in for with bind mounts, and the keys are made in the machine.
+DL1 to DL5, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/app-delivery-guest.py`). The image is not changed for them: the two empty folders are stood in for with bind mounts, and the keys are made in the machine.
 
 | Test | What it shows |
 | --- | --- |
-| DL1 | sign-in adds the source, checked and with no key; the TEST app, the framework and the platform install from it; the app's window opens in the session; from inside it, the framework's picture helper is found, reads a JPEG and a PNG, and refuses when it is started without a sandbox of its own; its command started again while it is open ends well, and its one window stays |
+| DL1 | sign-in adds the source, checked and with no key; its list says which steps the framework serves and that each app needs one of them; the TEST app, the framework and the platform install from it; the app's window opens in the session; from inside it, the framework's picture helper is found, reads a JPEG and a PNG, and refuses when it is started without a sandbox of its own; its command started again while it is open ends well, and its one window stays |
 | DL2 | an update signed with a new key is taken while both are trusted; one signed with a withdrawn key is refused; a rollback is taken; `app-publish` refuses a second publication at the same time, a single signature, and a list with a key or another address in it |
 | DL3 | seven ways the source can be wrong are each put right; the script killed at 24 moments, spread over its own measured run, never leaves it unchecked; the account holds no key but Flathub's |
 | DL4 | the TEST app does not see `~/user` and keeps its own six folders; an ordinary app has the same six and still reads and writes `~/user`; a file opened through the TEST app's entry is readable, its neighbour is not there |
+| DL5 | Files under a trial's id installs beside the image's Files; both show the person's folder; as a window of each is opened, closed and, after both were ended, opened again, only that app's own saved windows change, in its own folder |
 
 The platform in these tests is a **stand-in** made from the machine's own libraries, under the stock platform's name. It proves the delivery, not that the stock platform has everything an app needs. The program that asks the portal for the picture helper, `flatpak-spawn`, is the stock platform's own, as the image does not have it.
 

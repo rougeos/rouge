@@ -6192,8 +6192,26 @@ def t_node():
 
 
 
+def press(qsock, x, y, size=(1280, 800)):
+    """A press and release of the machine's pointer at a place on its screen."""
+    import socket
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(30)
+    s.connect(qsock)
+    with contextlib.closing(s), s.makefile("rw") as f:
+        f.readline()
+        to = [{"type": "abs", "data": {"axis": a, "value": round(v * 32767 / (n - 1))}} for a, v, n in zip("xy", (x, y), size)]
+        button = [[{"type": "btn", "data": {"down": down, "button": "left"}}] for down in (True, False)]
+        for c in ({"execute": "qmp_capabilities"}, *({"execute": "input-send-event", "arguments": {"events": e}} for e in (to, *button))):
+            f.write(json.dumps(c) + "\n")
+            f.flush()
+            while not {"return", "error"} & json.loads(f.readline()).keys():
+                pass
+            time.sleep(0.1)
+
+
 def t_delivery():
-    """DL1 to DL4 (tasks T245 and T701; decisions D402 and D406; os/docs/app-delivery.md):
+    """DL1 to DL5 (tasks T245, T701 and T1240; decisions D402 and D406; os/docs/app-delivery.md):
     an app of ours, built with the framework as one shared Flatpak extension
     (os/elements/delivery/), from a signed repository whose key is in the
     image's folder of trusted keys only. The machine's side is
@@ -6232,14 +6250,23 @@ def t_delivery():
                 "with `gio launch` of its exported entry starts it with a path of the document portal; the app reads that "
                 "file, and its neighbour is not there beside the document nor by its own path. Recorded: whether it can write "
                 "to the document"),
+        "DL5": ("An app of the image and a trial of the same app in the account keep apart, and share the person's folder",
+                "Files packaged by the framework's own command under the id org.example.FilesTrial, from a repository that "
+                "only this test publishes, is installed beside the image's Files; from its sandbox it reads a marker in the "
+                "person's folder. Then a window of the image's is opened, one of the trial's, each closed by a press on its "
+                "close button, both apps ended, and one of each opened again: after each step only that app's saved windows "
+                "have changed, by that one, in a file of its own in ~/apps/<id>/data, with a key of its own "
+                "(os/tests/app-data-apart.py, which reads both and prints counts only). Each app's window shows the "
+                "person's folder: its picture changes when the marker there is renamed"),
     }
     user, pw = "dl", f"dl-{random.getrandbits(32):08x}"
     qsock = os.path.join(tempfile.mkdtemp(prefix="dl-"), "qmp.sock")
     # Written to by the test, for the room: QEMU throws the changes away.
     v = vm(overlay("DL1"), "DL1", extra_args=["-drive", f"file={A.app_repo_disk},format=raw,if=virtio,snapshot=on",
-                       "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"])
+                       "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-device", "qemu-xhci",
+                       "-device", "usb-tablet", "-qmp", f"unix:{qsock},server=on,wait=off"])
     guest = "python3 -I /run/apprepo/app-delivery-guest.py"
-    done = set()
+    done, place = set(), {}
 
     def phase(cmd, timeout):
         """One phase in the machine: its checks and what it printed."""
@@ -6251,6 +6278,7 @@ def t_delivery():
         except ValueError:
             _, out = v.run("tail -c 3000 /run/dl.out")
             r = {"checks": {f"{cmd.split()[0]} answered": False}, "evidence": out}
+        place["close"] = r.get("close")
         return r["checks"], f"{r['evidence']}\n({cmd.split()[0]}, from outside: {time.time() - t0:.0f} s)"
 
     def judge(tid, checks, ev):
@@ -6277,6 +6305,22 @@ def t_delivery():
         judge("DL2", *phase(f"update {user}", 900))
         judge("DL3", *phase(f"repair {user}", 900))
         judge("DL4", *phase(f"folder {user}", 600))
+        checks, ev, buttons = {}, "", {}
+        for step in ("baseline", "image", "trial", "close-image", "close-trial", "reopen-trial", "reopen-image"):
+            app = step.rsplit("-", 1)[-1]
+            if step.startswith("close"):
+                press(qsock, *buttons[app])
+            c, e = phase(f"beside {user} {step}", 300)
+            checks.update(c)
+            ev += f"\n=== {step}\n{e}"
+            # What a later step stands on.
+            if not all(c.values()):
+                break
+            if not step.startswith("close"):
+                buttons[app] = place["close"]
+        with contextlib.suppress(Exception):
+            screendump(qsock, "DL5-windows")
+        judge("DL5", checks, ev)
         v.poweroff()
     finally:
         with contextlib.suppress(Exception):
@@ -6946,7 +6990,7 @@ TESTS["PC"] = t_product_credentials  # what reaches the product from outside its
 TESTS["PD"] = t_product_dev_door  # the product refuses it
 TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
-TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL4
+TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 
