@@ -12,6 +12,8 @@
 //   calls the bus itself, and one that ends at once (`gio launch`) is gone before the app can ask
 //   who called, so it is refused: the rule that a caller is identified stays strict
 //   (kit_core::launch, rule 1). Our own launcher calls the bus, by the line `X-Rouge-OnBus=true`.
+//   An app with `kit.opensWithin` (Files) says `DBusActivatable=true` all the same: its caller is to
+//   hear that a folder was not opened (D504), which `Exec` cannot tell GIO's callers.
 //   The kinds the app opens (`kit.opens`, T558) are its `MimeType=`, which every standard caller
 //   reads before it asks an app to open a file, and its Exec ends with `--files %F`, the paths a
 //   launcher that runs it opens; an app that opens nothing has neither. The schemes of the links it
@@ -90,6 +92,7 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       `Exec=${start}${decl.links?.length ? " --uris %U" : decl.opens?.length ? " --files %F" : ""}`,
       ...mimeTypes(decl),
       ...opensReadOnly(decl),
+      ...(decl.opensWithin ? ["DBusActivatable=true"] : []),
       // Read by our launcher alone (kit_core::entries), which stays for its answer. The base
       // system's check of the image's entries knows the key (os/tools/desktop-entries-check).
       "X-Rouge-OnBus=true",

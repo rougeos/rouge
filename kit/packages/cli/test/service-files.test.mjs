@@ -34,6 +34,13 @@ test("an app that runs without a window starts with none, and comes back after a
   assert.doesNotMatch(f["applications/com.rougeos.Files.desktop"], /DBusActivatable/);
 });
 
+test("an app that opens in one place only is called on the bus by everyone, so its caller hears a refusal (D504)", () => {
+  const entry = serviceFiles({ id: "com.rougeos.Files", name: "Files", opens: ["inode/directory"], opensWithin: "home" }, { installed: "/usr/lib/rouge/apps/files" })["applications/com.rougeos.Files.desktop"];
+  assert.match(entry, /^DBusActivatable=true$/m);
+  assert.match(entry, /^X-Rouge-OnBus=true$/m);
+  assert.match(entry, /^Exec=.* --files %F$/m);
+});
+
 test("an app without the field starts with its window, and is not restarted", () => {
   const unit = serviceFiles({ id: "com.rougeos.Tasks", name: "Tasks" }, { installed: "/usr/lib/rouge/apps/tasks" })["systemd/user/app-com.rougeos.Tasks.service"];
   assert.doesNotMatch(unit, /--windowless|Restart=/);

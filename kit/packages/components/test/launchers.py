@@ -39,6 +39,8 @@ KINDS = ["inode/directory", "text/plain"]
 # that may). Both stay with no window, so that a window that opens is the launch's.
 FILES = {"id": "com.rougeos.test.Launches", "name": "Files", "opens": KINDS, "runsWithoutWindow": True}
 SETTINGS = {"id": "com.rougeos.Settings", "name": "Settings", "opens": KINDS, "links": ["rouge-settings"], "runsWithoutWindow": True}
+# One that opens in one place only, as Files does: its caller is to hear a refusal (D504).
+WITHIN = {"id": "com.rougeos.test.LaunchesWithin", "name": "Within", "opens": KINDS, "opensWithin": "home", "runsWithoutWindow": True}
 ODD = "a b;'\"$(x) %é#?.txt"
 LINK = "rouge-settings:apps.defaults?kind=a%20b&y=$(z)"
 
@@ -150,8 +152,8 @@ def main():
         return p.returncode
 
     try:
-        files, settings = (Installed(work, kit, share, units, manager) for kit in (FILES, SETTINGS))
-        apps = [files, settings]
+        files, settings, within = (Installed(work, kit, share, units, manager) for kit in (FILES, SETTINGS, WITHIN))
+        apps = [files, settings, within]
         subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
                         "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
         check("launchers.ready", manager.owns, manager.owns)
@@ -214,6 +216,18 @@ def main():
             p = subprocess.run(["sh", "-c", f"{shlex.quote(os.path.join(settings.dir, 'kit-react'))} start --app {shlex.quote(settings.dir)} --bundle {shlex.quote(BUNDLE)} --uris {shlex.quote(address)}"], env=env, timeout=30)
             err = settings.said()
             check(f"launchers.refused.{name}", p.returncode == 1 and words in err and len(settings.events("launch")) == before, {"status": p.returncode, "stderr": err[-300:]})
+
+        # gio waits for the answer of an app it calls on the bus, and ends with it.
+        within.serve()
+        with open(os.path.join(config, "mimeapps.list"), "r+") as f:
+            saved_defaults = f.read()
+            f.seek(0)
+            f.write(saved_defaults.replace(f"inode/directory={FILES['id']}", f"inode/directory={WITHIN['id']}"))
+        p = subprocess.run(["gio", "open", "/usr"], env=env, capture_output=True, text=True, timeout=60)
+        check("launchers.refused.outside-home", p.returncode != 0 and "opens only what is in Home" in p.stderr and within.events("launch") == [],
+              {"status": p.returncode, "stderr": p.stderr[-300:], "got": within.events("launch")})
+        with open(os.path.join(config, "mimeapps.list"), "w") as f:
+            f.write(saved_defaults)
 
         files.serve()
         before, ran = len(files.events("launch")), files.ran()
