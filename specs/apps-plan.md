@@ -63,6 +63,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1189 follows Open back to the picture Quick Look still shows while the next selection loads. A displayed title may differ from the exact filename. Check what reaches the viewer when the name is reused.
    - In T1195 check when Files asks Kit to open the document after a selection change or a delayed file check. Kit T1191 needs the original press to bring the viewer forward.
    - T1266 keeps the original press while the table selects the file. Check that a viewer chosen for an earlier selection cannot open that document after the selection changes.
+   - T1300 checks the point at which Files has handed Open to Kit. T1230 can keep a submitted request alive after the last window closes. A pending selection can still belong to a window that went away.
    - T1288 checks whether Open With can find the same installed viewers that Files lists. Kit T1284 found that the launcher could list an app without being able to start it.
    - Kit T1290 covers a viewer that changes while Open With is open. Check the same case in Settings in T1291, including a choice reached from another app.
    - In T1293 recheck a Settings row if looking up a second name for the same file type reveals a different viewer. Keep the current search and selection.
