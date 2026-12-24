@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A list's row can have a filled icon and a tone: `ListItem.isIconFilled` and `ListItem.iconTone`**
+  (T1141; `list.tsx`). They are the table's two words, on the item, beside its `icon`: a list has no columns.
+  - `isIconFilled: true` draws the icon's filled twin in the outline's place. A glyph with none keeps its
+    outline.
+  - `iconTone` is `"primary"`, `"secondary"` or `"accent"`. Without it the icon has its title's ink, as
+    before: that is `primary`, where a table's default is `secondary`. Files beside folders in the accent
+    want `"secondary"`, said for each.
+  - On a selected row as in a table: the title's ink on the accent and on the tint, its own tone on a gray
+    fill. A disabled row's icon is dimmed with its title. Canvas: "List: filled icons".
 - **Note. `readPicture` and `readPixels` are ready for an app in a Flatpak** (T1016;
   [proposals/pictures.md](proposals/pictures.md), section 5). The calls are the same, and nothing is
   declared for them.
