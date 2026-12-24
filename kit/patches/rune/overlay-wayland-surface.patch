@@ -1,22 +1,5 @@
-Subject: [PATCH] overlay: the Wayland surface a layer-shell overlay is shown in
-
-A host that speaks a protocol of its compositor's own needs the `wl_surface` it is about. A window
-gives it (`wayland_surface()`) and an open popup does (`PopupHost::wayland_surface`); an overlay shown
-in a layer surface gave neither its display nor its surface.
-
-`OverlayHandle::wayland_surface` gives the `wl_display` and the `wl_surface` as raw pointers, as the two
-others do, and the number of that layer surface in the process. The number is there because an overlay
-has another surface each time it is shown, which may be at the address of the one before: a request
-about a surface that is gone is a protocol error in most protocols, so a host has to tell them apart.
-
-It is read from what is already kept beside the surface for its popups, which is emptied when the
-surface is destroyed. No behavior changes.
-
-To check: show an overlay in a layer surface, hide it, show it again. The handle gives a surface each
-time, with a higher number, and none while it is hidden.
----
 diff --git a/crates/rune-host/src/overlay/handle/controls.rs b/crates/rune-host/src/overlay/handle/controls.rs
-index c4d5b5a6..b2efd529 100644
+index c4d5b5a61..b2efd529a 100644
 --- a/crates/rune-host/src/overlay/handle/controls.rs
 +++ b/crates/rune-host/src/overlay/handle/controls.rs
 @@ -250,6 +250,18 @@ impl<T: 'static> OverlayHandle<T> {
@@ -39,7 +22,7 @@ index c4d5b5a6..b2efd529 100644
      #[inline(always)]
      pub fn capture_exclusion(&self) -> OverlaySupport { self.shared.core.capture_exclusion() }
 diff --git a/crates/rune-host/src/platform/layer_shell/popup_parent.rs b/crates/rune-host/src/platform/layer_shell/popup_parent.rs
-index c2ede693..655bb767 100644
+index c2ede693b..655bb7674 100644
 --- a/crates/rune-host/src/platform/layer_shell/popup_parent.rs
 +++ b/crates/rune-host/src/platform/layer_shell/popup_parent.rs
 @@ -4,7 +4,10 @@

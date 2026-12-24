@@ -1,26 +1,12 @@
-Subject: [PATCH] window: a Wayland dialog leaves the screen while it has its parent
-
-A window with a transient parent let go of it as it closed, and the toplevel was destroyed on the
-loop's next pass: 0.1 ms later with the CPU painter, up to 3 ms with a GPU surface to tear down. In
-between it stood on screen as an ordinary window. A compositor that treats a dialog's end in a way of
-its own, with an animation or by who gets the keyboard, was told of a dialog only when it was none.
-
-The surface is unmapped first (a null buffer, committed), and only for a window that has a transient
-parent.
----
- .../unreleased/2026-12-24-dialog-unmapped-with-its-parent.md   |  1 +
- crates/rune-host/src/window/surface/win.rs                     | 10 ++++++++++
- 2 files changed, 11 insertions(+)
-
 diff --git a/changelog/unreleased/2026-12-24-dialog-unmapped-with-its-parent.md b/changelog/unreleased/2026-12-24-dialog-unmapped-with-its-parent.md
 new file mode 100644
-index 00000000..105e695c
+index 000000000..105e695c3
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-24-dialog-unmapped-with-its-parent.md
 @@ -0,0 +1 @@
 +- **A Wayland window with a transient parent leaves the screen while it still has it.** Closing one released its `zxdg_imported_v2` / `xdg_dialog_v1` first and destroyed the toplevel a loop pass later (up to 3 ms with a GPU surface to tear down), so a compositor saw an ordinary window go: no dialog to animate out, and no parent to hand the keyboard back to. The surface is unmapped before the parent is released.
 diff --git a/crates/rune-host/src/window/surface/win.rs b/crates/rune-host/src/window/surface/win.rs
-index 7d9d6a01..e3630bed 100644
+index 7d9d6a010..e3630bed8 100644
 --- a/crates/rune-host/src/window/surface/win.rs
 +++ b/crates/rune-host/src/window/surface/win.rs
 @@ -214,9 +214,19 @@ impl Drop for Win {

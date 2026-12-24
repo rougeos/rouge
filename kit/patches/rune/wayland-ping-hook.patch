@@ -1,12 +1,12 @@
 diff --git a/changelog/unreleased/2026-12-23-ping-hook.md b/changelog/unreleased/2026-12-23-ping-hook.md
 new file mode 100644
-index 0000000000..736b19dc6c
+index 000000000..736b19dc6
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-23-ping-hook.md
 @@ -0,0 +1 @@
 +- **An app can answer the compositor's ping itself, later and from any thread (`rune_window::platform::wayland::set_ping_hook`).** The event loop answered `xdg_wm_base.ping` as it read it, so an app whose own work runs on another thread was seen as responding for as long as its windows could be drawn, however long that work had been stuck. With a hook each ping comes as a `WaylandPing`, which the app answers once its work has gone on; dropped, it is never answered. Without one nothing changes. A native popup's own connection still answers at once.
 diff --git a/crates/rune-window/src/platform/wayland.rs b/crates/rune-window/src/platform/wayland.rs
-index 3e09de0a5f..ca34fbf12d 100644
+index 3e09de0a5..ca34fbf12 100644
 --- a/crates/rune-window/src/platform/wayland.rs
 +++ b/crates/rune-window/src/platform/wayland.rs
 @@ -83,6 +83,44 @@ pub struct WaylandWindowAttributes {
@@ -55,7 +55,7 @@ index 3e09de0a5f..ca34fbf12d 100644
  pub trait WindowAttributesExtWayland {
      /// Sets the Wayland application ID (`general`) and optional instance name.
 diff --git a/crates/rune-window/src/unix/wayland/dispatch.rs b/crates/rune-window/src/unix/wayland/dispatch.rs
-index f5c1e22f4f..e0567deb18 100644
+index f5c1e22f4..e0567deb1 100644
 --- a/crates/rune-window/src/unix/wayland/dispatch.rs
 +++ b/crates/rune-window/src/unix/wayland/dispatch.rs
 @@ -35,6 +35,7 @@ use rune_wayland::xdg::shell::client::xdg_toplevel::{self, XdgToplevel};

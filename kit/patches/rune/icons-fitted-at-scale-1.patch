@@ -1,5 +1,5 @@
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/icon.rs b/crates/rune-runtime-paint/src/runtime/paint/content/icon.rs
-index 98e4d966..040a063e 100644
+index 98e4d966a..040a063ed 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/content/icon.rs
 +++ b/crates/rune-runtime-paint/src/runtime/paint/content/icon.rs
 @@ -12,6 +12,23 @@ fn icon_on_grid(lo: f32, span: f32, exact: f32, c: f32, shift: f32) -> f32 {
@@ -62,7 +62,7 @@ index 98e4d966..040a063e 100644
                  icon_inst_filtered(&q, pos, drawn, turn, premul(color, o, srgb), clip, fade)
              } else {
 diff --git a/crates/rune-text-raster/src/atlas.rs b/crates/rune-text-raster/src/atlas.rs
-index f1625edb..99e31b90 100644
+index f1625edbe..99e31b90f 100644
 --- a/crates/rune-text-raster/src/atlas.rs
 +++ b/crates/rune-text-raster/src/atlas.rs
 @@ -63,7 +63,7 @@ impl std::hash::Hash for GlyphKey {
@@ -75,7 +75,7 @@ index f1625edb..99e31b90 100644
      /// Quantized `El::icon_stroke_scale` (`icon::stroke_scale::quantize`).
      #[doc(hidden)] pub stroke_scale: u16,
 diff --git a/crates/rune-text-raster/src/raster/icons.rs b/crates/rune-text-raster/src/raster/icons.rs
-index 2d7cce97..7433cc67 100644
+index 2d7cce973..7433cc67c 100644
 --- a/crates/rune-text-raster/src/raster/icons.rs
 +++ b/crates/rune-text-raster/src/raster/icons.rs
 @@ -353,6 +353,7 @@ impl RasterState {
@@ -179,7 +179,7 @@ index 2d7cce97..7433cc67 100644
                  }) {
                      Rasterized::Placed(g) => {
 diff --git a/crates/rune-text-types/src/icon/mod.rs b/crates/rune-text-types/src/icon/mod.rs
-index 80f8dd50..ca142634 100644
+index 80f8dd501..ca142634e 100644
 --- a/crates/rune-text-types/src/icon/mod.rs
 +++ b/crates/rune-text-types/src/icon/mod.rs
 @@ -225,6 +225,15 @@ impl<'a> IconData<'a> {
@@ -271,7 +271,7 @@ index 80f8dd50..ca142634 100644
              && self.0.name.as_ref() == other.0.name.as_ref()
              && self.0.body.as_ref() == other.0.body.as_ref()
 diff --git a/crates/rune-text/src/lite_api/sysicons.rs b/crates/rune-text/src/lite_api/sysicons.rs
-index 922396f5..acbf72b3 100644
+index 922396f58..acbf72b3f 100644
 --- a/crates/rune-text/src/lite_api/sysicons.rs
 +++ b/crates/rune-text/src/lite_api/sysicons.rs
 @@ -75,6 +75,8 @@ impl TextSystem {
@@ -284,7 +284,7 @@ index 922396f5..acbf72b3 100644
  
  macro_rules! impl_noop_anim_quad_ladder {
 diff --git a/crates/rune-text/src/system/icons.rs b/crates/rune-text/src/system/icons.rs
-index 74323a4d..20ef9e1d 100644
+index 74323a4d2..20ef9e1d3 100644
 --- a/crates/rune-text/src/system/icons.rs
 +++ b/crates/rune-text/src/system/icons.rs
 @@ -481,4 +481,20 @@ impl TextSystem {
