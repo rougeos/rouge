@@ -34,11 +34,11 @@ thread_local! {
     static DRAWINGS: RefCell<HashMap<(Glyph, u32, bool), OwnedIcon>> = RefCell::new(HashMap::new());
 }
 
-/// Whether icons are fitted to whole pixels at scale 1: always, unless `KIT_ICON_FIT=0` asks for
-/// them as they were before, for a comparison on a real display. Read once.
-fn is_fitting() -> bool {
-    static IS_FITTING: OnceLock<bool> = OnceLock::new();
-    *IS_FITTING.get_or_init(|| std::env::var("KIT_ICON_FIT").as_deref() != Ok("0"))
+/// The largest icon that is fitted to whole pixels at scale 1, in pixels: `KIT_ICON_FIT` where it is
+/// set, for a comparison on a real display (0: none). Read once.
+fn largest_fitted() -> f32 {
+    static LARGEST: OnceLock<f32> = OnceLock::new();
+    *LARGEST.get_or_init(|| std::env::var("KIT_ICON_FIT").ok().and_then(|v| v.parse().ok()).unwrap_or(icon_fit::LARGEST))
 }
 
 fn filled_path(d: &str, opacity: f32) -> String {
@@ -78,14 +78,15 @@ pub fn drawing(g: &Glyph, stroke: f32, filled: bool) -> OwnedIcon {
             _ => stroked_path(&g.o, stroke),
         };
         let (view, body) = (g.v as f32, faint + &drawn);
-        let icon = if is_fitting() {
+        let largest = largest_fitted();
+        let icon = if largest > 0.0 {
             let g = g.clone();
             OwnedIcon::from_parts_fitted("glyph", view, body, move |size| {
                 let path = |l: &Layer| match l.stroke {
                     Some(width) => stroked_path(&l.path, if width == 1.0 { ONE_PIXEL } else { width }),
                     None => filled_path(&l.path, 1.0),
                 };
-                Some(icon_fit::fit(&g, size, stroke, filled)?.iter().map(path).collect())
+                Some(icon_fit::fit(&g, size, largest, stroke, filled)?.iter().map(path).collect())
             })
         } else {
             OwnedIcon::from_parts("glyph", view, body)
