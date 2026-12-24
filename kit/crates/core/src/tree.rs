@@ -121,7 +121,7 @@ enum About {
 #[derive(Default)]
 pub struct Tree {
     /// Each node boxed: the map's slots, with their slack and the room a removal leaves, are 16
-    /// bytes each and not the node's own size, about 3.4 KB (T581).
+    /// bytes each and not the node's own size (T581).
     pub nodes: HashMap<NodeId, Box<Node>>,
     /// The root's children.
     pub root: Vec<NodeId>,
@@ -159,10 +159,12 @@ impl Tree {
     /// The props of an element of `kind`. What cannot be read is taken out of `raw`, so that the
     /// element's next patch finds it readable.
     fn decode(&mut self, kind: Kind, raw: &mut Map<String, Value>) -> Props {
-        let props = match Props::decode(raw) {
-            Ok(props) => props,
-            Err(_) => self.decode_the_rest(kind, raw),
-        };
+        let read = Props::decode(raw);
+        self.or_the_rest(kind, raw, read)
+    }
+
+    fn or_the_rest(&mut self, kind: Kind, raw: &mut Map<String, Value>, read: Result<Props, String>) -> Props {
+        let props = read.unwrap_or_else(|_| self.decode_the_rest(kind, raw));
         self.window_relative |= props.uses_window();
         props
     }
@@ -323,7 +325,8 @@ impl Tree {
             }
             Op::Patch { id, changes } => {
                 let n = self.nodes.get_mut(&id).ok_or_else(|| format!("patch: unknown node {id}"))?;
-                let (kind, mut raw) = (n.kind, std::mem::take(&mut n.raw));
+                let (kind, mut raw, was) = (n.kind, std::mem::take(&mut n.raw), std::mem::take(&mut n.props));
+                let is_changed = Props::SHARED.map(|key| changes.contains_key(key));
                 let template_changed = changes.contains_key("template") || changes.contains_key("key");
                 for (k, v) in changes {
                     if v.is_null() {
@@ -332,7 +335,8 @@ impl Tree {
                         raw.insert(k, v);
                     }
                 }
-                let props = self.decode(kind, &mut raw);
+                let read = Props::decode_again(&raw, &was, is_changed);
+                let props = self.or_the_rest(kind, &mut raw, read);
                 let n = self.nodes.get_mut(&id).expect("checked above");
                 if n.kind == Kind::ShellSurface
                     && let Some(p) = props.shell.as_ref().and_then(crate::shell::ShellSurface::problem)
@@ -349,7 +353,7 @@ impl Tree {
                     i.multiline = props.multiline;
                     self.effects.push((About::Node(id), Effect::InputConfigured(id)));
                 }
-                if n.props.draggable != props.draggable {
+                if was.draggable != props.draggable {
                     self.effects.push((About::Program, Effect::Draggable(id)));
                 }
                 n.props = props;
