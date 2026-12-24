@@ -62,6 +62,7 @@ use smithay::{
     wayland::{seat::WaylandFocus, shell::xdg::ToplevelSurface},
 };
 
+use crate::behind::{MOTION_BYTES, scroll_bytes};
 use crate::state::{ClientState, Comp};
 use crate::toolkit::Toolkit;
 
@@ -453,7 +454,7 @@ impl PointerTarget<Comp> for Under {
     }
     fn motion(&self, seat: &Seat<Comp>, data: &mut Comp, event: &MotionEvent) {
         let event = MotionEvent { location: div(event.location, of(&self.0)), ..event.clone() };
-        if data.behind.movement(&self.0, Some((event.location, event.time))) {
+        if data.behind.movement(&self.0, MOTION_BYTES, Some((event.location, event.time))) {
             PointerTarget::<Comp>::motion(&self.0, seat, data, &event)
         }
     }
@@ -469,20 +470,20 @@ impl PointerTarget<Comp> for Under {
         // A scroll's stop is its release: it is never held.
         if frame.stop.0 || frame.stop.1 {
             self.tell_place(seat, data);
-        } else if !data.behind.movement(&self.0, None) {
+        } else if !data.behind.movement(&self.0, scroll_bytes(&frame), None) {
             return;
         }
         PointerTarget::<Comp>::axis(&self.0, seat, data, axis_own(frame, of(&self.0)))
     }
     fn gesture_swipe_update(&self, seat: &Seat<Comp>, data: &mut Comp, event: &GestureSwipeUpdateEvent) {
-        if !data.behind.movement(&self.0, None) {
+        if !data.behind.movement(&self.0, MOTION_BYTES, None) {
             return;
         }
         let event = GestureSwipeUpdateEvent { delta: div(event.delta, of(&self.0)), ..event.clone() };
         PointerTarget::<Comp>::gesture_swipe_update(&self.0, seat, data, &event)
     }
     fn gesture_pinch_update(&self, seat: &Seat<Comp>, data: &mut Comp, event: &GesturePinchUpdateEvent) {
-        if !data.behind.movement(&self.0, None) {
+        if !data.behind.movement(&self.0, MOTION_BYTES, None) {
             return;
         }
         let event = GesturePinchUpdateEvent { delta: div(event.delta, of(&self.0)), ..event.clone() };
@@ -536,7 +537,7 @@ impl DndFocus<Comp> for Under {
         time: InputTime,
     ) {
         let location = div(location, of(&self.0));
-        if data.behind.movement(&self.0, Some((location, time))) {
+        if data.behind.movement(&self.0, MOTION_BYTES, Some((location, time))) {
             DndFocus::<Comp>::motion(&self.0, data, offer, seat, location, time)
         }
     }

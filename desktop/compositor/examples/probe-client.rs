@@ -140,6 +140,7 @@
 //!                                                presses and where the last was, where it is now, keys
 //!                                                pressed, scroll stops, drops and where the last was
 //!   accept                                       take a drag that comes over (with `clipboard`)
+//!   pointer-more                                 a second wl_pointer
 //!   scrolled                                     "axis H V stops S discrete DH DV sources A,B": the
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
@@ -2683,6 +2684,13 @@ fn main() {
                 format!("leaves {}", cx.state.leaves)
             }
             ["first-configure"] => format!("{:.3}", cx.state.first_configure.as_secs_f64() * 1000.0),
+            // One wl_pointer more, as a library with its own makes one.
+            ["pointer-more"] => {
+                let seat = cx.state.seat.as_ref().expect("a seat");
+                seat.get_pointer(&cx.qh, ());
+                cx.roundtrip();
+                "ok".into()
+            }
             // A drag that comes over a window from now on is taken (`clipboard`).
             ["accept"] => {
                 cx.state.accepts = true;

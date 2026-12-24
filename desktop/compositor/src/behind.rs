@@ -2,7 +2,8 @@
 //! "Floods"): an app busy with a large file or a slow disk, while the person
 //! moves the pointer over it.
 //!
-//! Its socket full, it is sent no more movements after `HOLD_AFTER` of them:
+//! Its socket full, it is sent no more movements once they have taken half of
+//! its store:
 //! the pointer's motion, axis and gesture updates, and a drag's. Nothing
 //! that says what the person did is held, and a place it has not been told
 //! goes first, as a press or a drop carries none. A client that reads is
@@ -12,28 +13,39 @@ use std::{collections::HashMap, io};
 
 use smithay::{
     backend::input::InputTime,
+    input::pointer::AxisFrame,
     reexports::wayland_server::{DisplayHandle, Resource, backend::ClientId, protocol::wl_surface::WlSurface},
     utils::{Logical, Point},
 };
 
 use crate::state::Comp;
 
-/// Movements still sent once a client's socket is full. A short stall loses
-/// nothing: a drawing app gets every point of a stroke.
-const HOLD_AFTER: u32 = 500;
 /// What is kept for a client beyond the kernel's buffer, once it has had the
-/// pointer or the keyboard (the library's own is 4 KiB): room for what the
-/// person types and presses while it does not read. One that fills it is
+/// pointer or the keyboard (the library's own is 4 KiB). One that fills it is
 /// disconnected by the library.
-const STORE: usize = 64 << 10;
+const STORE: usize = 32 << 10;
+/// What movements may take of it once a client's socket is full: half. The
+/// rest is for what the person types and presses meanwhile. A short stall
+/// loses nothing: a drawing app gets every point of a stroke.
+const HOLD_BYTES: u32 = STORE as u32 / 2;
+/// A movement's events, with their frame, to one wl_pointer.
+pub const MOTION_BYTES: u32 = 28;
+
+/// The same for a scroll: the frame and the source, and on each axis that
+/// moves its value, its wheel's steps and its direction.
+pub fn scroll_bytes(frame: &AxisFrame) -> u32 {
+    let axes = u32::from(frame.axis.0 != 0.0) + u32::from(frame.axis.1 != 0.0);
+    20 + axes * if frame.v120.is_some() { 48 } else { 32 }
+}
 
 /// Where a client's pointer or drag is, in its own points.
 pub type Place = (Point<f64, Logical>, InputTime);
 
-#[derive(Default)]
 struct Of {
-    /// Movements since its socket was found full.
-    moves: u32,
+    /// Its wl_pointer objects: each is sent every movement.
+    pointers: u32,
+    /// What movements have taken since its socket was found full.
+    bytes: u32,
     /// The present place, which it has not been told.
     place: Option<Place>,
     /// Something was sent to it since the last end of a frame.
@@ -59,10 +71,10 @@ impl Behind {
 
     /// A movement for the surface's client: whether it is sent. `place` is
     /// kept if it is not.
-    pub fn movement(&mut self, surface: &WlSurface, place: Option<Place>) -> bool {
+    pub fn movement(&mut self, surface: &WlSurface, bytes: u32, place: Option<Place>) -> bool {
         let Some(of) = self.of(surface) else { return true };
-        of.moves = of.moves.saturating_add(1);
-        if of.moves > HOLD_AFTER {
+        of.bytes = of.bytes.saturating_add(bytes.saturating_mul(of.pointers));
+        if of.bytes > HOLD_BYTES {
             of.place = place.or(of.place);
             return false;
         }
@@ -71,9 +83,11 @@ impl Behind {
     }
 
     /// Whether what goes with a movement (the relative motion) is held too.
+    /// (It counts nothing. Whoever offers relative motion or a locked pointer:
+    /// a locked one gets only this, which is then never held.)
     pub fn is_holding(&mut self, surface: &WlSurface) -> bool {
         let Some(of) = self.of(surface) else { return false };
-        let held = of.moves > HOLD_AFTER;
+        let held = of.bytes > HOLD_BYTES;
         of.told |= !held;
         held
     }
@@ -116,7 +130,9 @@ impl Comp {
             && !self.behind.clients.contains_key(&id)
             && is_full(&id)
         {
-            self.behind.clients.insert(id, Of::default());
+            let mut pointers = 0;
+            let _ = self.dh.backend_handle().with_all_objects_for(id.clone(), |o| pointers += u32::from(o.interface().name == "wl_pointer"));
+            self.behind.clients.insert(id, Of { pointers: pointers.max(1), bytes: 0, place: None, told: false });
         }
         let mut owed = false;
         self.behind.clients.retain(|id, of| {

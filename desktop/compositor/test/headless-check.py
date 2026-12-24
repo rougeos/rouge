@@ -1118,11 +1118,11 @@ def behind(renderer, target, work):
 
         was = heard(a)
         stop_it(a)
-        for _ in range(1000):
+        for _ in range(600):
             do("test_key", code=30)
         go_on(a)
-        now = until(a, lambda h: h["keys"] >= was["keys"] + 1000)
-        check(now["keys"] == was["keys"] + 1000, f"{renderer}: 1,000 keys typed while it did not read all come: {now['keys'] - was['keys']:.0f}")
+        now = until(a, lambda h: h["keys"] >= was["keys"] + 600)
+        check(now["keys"] == was["keys"] + 600, f"{renderer}: 600 keys typed while it did not read all come: {now['keys'] - was['keys']:.0f}")
 
         def turn_ms():
             t = time.monotonic()
@@ -1173,6 +1173,21 @@ def behind(renderer, target, work):
         want = (pb[0] + 77 - wb["x"], pb[1] + 33 - wb["y"])
         now = until(b, lambda h: h["drops"] > was["drops"])
         check(now["dropped"] == want, f"{renderer}: a drop on a client that did not read is where it was made: {now['dropped']} (want {want})")
+
+        # Four wl_pointer objects, so four times the bytes a movement.
+        for _ in range(3):
+            a("pointer-more")
+        move(pa(100, 100))
+        stop_it(a)
+        for i in range(3000):
+            step = 15 if i % 2 else -15
+            do("test_scroll", source="wheel", dx=step, dy=step, v120_x=step * 8, v120_y=step * 8)
+        go_on(a)
+        other = Wire(os.path.join(rt, "wayland-behind"))
+        other.sync()
+        other.close()
+        check(window(ctl, "behind.a") is not None and a("pointer").startswith("enter "),
+              f"{renderer}: with four pointers, scrolled faster than it reads, it is not cut off")
 
         # One that never reads is still cut off.
         move(pa(100, 100))
