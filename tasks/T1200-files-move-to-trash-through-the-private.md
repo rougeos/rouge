@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T03:31Z
-blocked: Waiting for Kit to include 01c95b262, both Linux results and landing. The generated account is separate from T783 on the installed image.
+updated: 2026-12-24T03:40Z
+blocked: In the seventh Kit build at 28c58da0e. Waiting for both Linux results and landing. Installed accounts remain with T783.
 parent: T723
 ---
 
@@ -44,3 +44,7 @@ Check what remains on disk across the account migration. Adapt the existing File
 - 2026-12-24T03:31Z Reviewed and signed 01c95b262 based on cfc2f06d1. Sent to Kit for the next joint build. Both bind mount replays also passed on this tree.
   - Linux arm64 passed 426 broader checks and skipped one, including the revised transfer queue. Types and controller structure passed. The initial Mac run resolved the older workspace module, so I linked this worktree’s Kit packages and repeated it. All 40 applicable checks and types passed, 17 Linux skips.
 - 2026-12-24T03:31Z blocked: Waiting for Kit to include 01c95b262, both Linux results and landing. The generated account is separate from T783 on the installed image.
+- 2026-12-24T03:38Z Also ran the complete Files JavaScript suite on arm64 Linux over the merged tree of f2de64562 and 01c95b262. Passed 518 checks, with only the missing-helper case skipped because the helper was present. Files types and structure passed.
+- 2026-12-24T03:40Z In the seventh joint tree (kit/joint-g1), read by the kit coordinator. Its full run judges both architectures.
+- 2026-12-24T03:40Z Kit confirmed inclusion at 28c58da0e. The Apps tree matches the reviewed combination, including all 13 signed changes. Both hosted Linux suites still pending.
+- 2026-12-24T03:40Z blocked: In the seventh Kit build at 28c58da0e. Waiting for both Linux results and landing. Installed accounts remain with T783.

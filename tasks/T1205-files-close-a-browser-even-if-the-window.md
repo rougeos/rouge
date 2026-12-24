@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T03:36Z
+updated: 2026-12-24T03:43Z
+blocked: Waiting for Apps review and the independent Linux checks. The saved row remains if SQLite refused its deletion.
 parent: T856
 ---
 
@@ -17,11 +18,23 @@ Keep the window lifecycle independent of that last write. A real sign-out still 
 
 ## Done when
 
-- [ ] Show the current behavior when retiring an active browser and a pending restore fails. Include the next activation and the state of the session, database, transfers and dialogs.
-- [ ] If reproduced, make the smallest nonvisual correction. Keep actual save errors distinct from success, avoid logging names or paths and exercise ordinary Close and sign-out as controls.
+- [x] Show the current behavior when retiring an active browser and a pending restore fails. Include the next activation and the state of the session, database, transfers and dialogs.
+- [x] If reproduced, make the smallest nonvisual correction. Keep actual save errors distinct from success, avoid logging names or paths and exercise ordinary Close and sign-out as controls.
 - [ ] Review and verify the change on both Linux targets before landing. Name what happens to a saved row when the database cannot be changed.
 
 ## Log
 
 - 2026-12-24T03:36Z started
 - 2026-12-24T03:36Z A browser marks its controller finished before removing the stored row. The current close handler clears the active controller and dismisses the window only after the removal returns. The same risk applies to a pending restore. Checking both paths with a locked generated database.
+- 2026-12-24T03:38Z The explicit Close handler calls finish or retire before dismissing. The controller disables itself first and its database transaction starts with BEGIN IMMEDIATE. I will hold that lock on a separate connection and observe the next Activate, a live draft and a transfer through the existing startup fixture.
+- 2026-12-24T03:39Z A competing SQLite writer reproduced SQLITE_BUSY (5) on f2de64562. Neither active Close nor pending Close dismissed the window. Active Close left the controller disabled and ignored Activate. Pending Close allowed Activate, but the old callback then retired the new key. A rejected initial render also lost its original exception when cleanup hit the lock and blocked activation.
+  - The held transfer and Save request survived. Healthy Close retired only its key. Session end kept the row. I will guard the explicit retirement paths and keep sign-out unchanged.
+- 2026-12-24T03:39Z checked: Show the current behavior when retiring an active browser and a pending restore fails. Include the next activation and the state of the session, database, transfers and dialogs.
+- 2026-12-24T03:40Z The two-file draft guards explicit retirement and preserves the original error when cleaning up a failed Open. The final session handler is unchanged. Three new checks failed on f2de64562 and passed on the draft. The macOS launch group passed 52 checks with 10 Linux-only skips.
+  - Both locked Close paths now dismiss once. The next Activate after unlocking opens a fresh browser. A stale Close leaves its key alone, and a healthy Close removes just that fresh key. A subsequent session end retains both the refused row and a live key without another retirement attempt.
+- 2026-12-24T03:42Z Files strict types and the startFiles component and controller structure check passed on Mac. The independent Linux launch run is still waiting for one of the three shared slots, with a 150-second ceiling including the run.
+- 2026-12-24T03:42Z checked: If reproduced, make the smallest nonvisual correction. Keep actual save errors distinct from success, avoid logging names or paths and exercise ordinary Close and sign-out as controls.
+- 2026-12-24T03:42Z The Linux attempt ended after 150 seconds in the shared queue, before acquiring a slot. No Linux check ran in this attempt. The controlled baseline, draft comparison and Mac regression results are ready for review.
+- 2026-12-24T03:42Z blocked: Waiting for Apps review and the independent Linux checks. The saved row remains if SQLite refused its deletion.
+- 2026-12-24T03:43Z Coordinator reproduced the locked Close on both paths. The original render error also disappeared behind a failed cleanup. All three cases now pass on macOS. The Save draft and transfer stayed live.
+  - The full Linux run has waited over 170 seconds for one of three shared slots. It has a seven minute limit including the tests. Using that one run for both reviews.
