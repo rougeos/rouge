@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T17:31Z
+updated: 2026-12-24T18:47Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T112
@@ -21,13 +21,13 @@ Design the framework and desktop handoff with T112 and T122. Review the principl
 
 You close a window, and an hour later you open that app again. Should its window come back where it was on the screen?
 
-An app of ours already comes back at the size you left it (being built now, T565). The place is the desktop's to keep, and today it forgets it: a window you open again is placed like a new one, in the middle.
+It is built that way since today's build, for every app of ours that has one window: it comes back at its place, with its size. It follows my recommendation and can still be changed.
 
-On a Mac, most windows come back where they were. I recommend the same: it returns to its place on the same display. If that display is gone, it opens where you can reach it, and the old place is kept for when the display returns.
+Files does not do it yet. When you close its last window and open Files again, that window counts as a new one and is placed like one. With a yes, Files' first window takes the place of the one you closed last. A second window beside it stays a new one.
 
-Either way, after a restart everything comes back as it was, as you decided before.
+On a Mac, most windows come back where they were. If the display is gone, the window opens where you can reach it, and the old place is kept for when the display returns.
 
-It holds for windows that an app gives a name to, so a second window of the same kind is still placed as a new one.
+Either way, what was open at a restart comes back as it was, as you decided before.
 
 1. Yes, always back where it was
 2. Only after a restart; otherwise like a new window
@@ -47,3 +47,4 @@ Lean: 1
   - The coordinator's first reading of the parts, to be designed and shown to the owner before building: the session remembers which apps were running and starts them again (it is what starts programs today, spec 34); each app restores its own windows and their content from its database; the compositor puts each window back where it was by the app's identity and the window's key. An app that does not restore itself is still started, with a fresh window in its old place.
   - Open, for the design: which restarts count (signing in again, a restart of the machine, an update, a compositor crash), the person's control over it, and other toolkits' apps.
 - 2026-12-23T17:31Z asked: You close a window, and an hour later you open that app again. Should its window come back where it was on the screen? An app of ours already comes back at the size you left it (being built now, T565). The place is the desktop's to keep, and today it forgets it: a window you open again is placed like a new one, in the middle. On a Mac, most windows come back where they were. I recommend the same: it returns to its place on the same display. If that display is gone, it opens where you can reach it, and the old place is kept for when the display returns. Either way, after a restart everything comes back as it was, as you decided before. It holds for windows that an app gives a name to, so a second window of the same kind is still placed as a new one. (1: Yes, always back where it was; 2: Only after a restart; otherwise like a new window; 3: Not yet: I will say more in the thread)
+- 2026-12-24T18:47Z reworded: You close a window, and an hour later you open that app again. Should its window come back where it was on the screen? It is built that way since today's build, for every app of ours that has one window: it comes back at its place, with its size. It follows my recommendation and can still be changed. Files does not do it yet. When you close its last window and open Files again, that window counts as a new one and is placed like one. With a yes, Files' first window takes the place of the one you closed last. A second window beside it stays a new one. On a Mac, most windows come back where they were. If the display is gone, the window opens where you can reach it, and the old place is kept for when the display returns. Either way, what was open at a restart comes back as it was, as you decided before. (1: Yes, always back where it was; 2: Only after a restart; otherwise like a new window; 3: Not yet: I will say more in the thread)
