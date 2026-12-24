@@ -5,7 +5,7 @@ status: in-progress
 owner: t1276-lock-signin
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:25Z
+updated: 2026-12-24T18:41Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -82,3 +82,4 @@ Lean: 1
 - 2026-12-24T18:25Z The page has the new figures of a password check (d1578e411 on kit/t1360-lock-state, the page alone).
   - The lock waits 45 s for an answer instead of 15 s, as agreed with both coordinators. The service does not end a check that has begun, so this limit is the only one.
   - It also says what the screen does while a check runs, what giving up means, and what "no room in memory" is.
+- 2026-12-24T18:41Z Step 1b is on main in fa0dc02e5: locked is a state of the desktop, with its cover. No password is asked yet. The page has the times of a password check as measured, 443b9a1d7.

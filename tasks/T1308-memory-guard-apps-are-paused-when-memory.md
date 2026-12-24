@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-24T18:25Z
+updated: 2026-12-24T18:46Z
 parent: T114
 ---
 
@@ -53,3 +53,8 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
   - For the owner later, with the dialog to look at: a 4 GiB computer would pause and ask at about 1.2 to 1.4 times its memory.
   - Next: the service is built with pausing switched off, so that it only writes down when it would pause. It is switched on when the desktop has the dialog.
 - 2026-12-24T18:25Z Build started (t1308-build): rouge-memory on base/memory-guard. Part A first: the rule, watch only.
+- 2026-12-24T18:34Z Part A done: the rule, watch only; 17 unit tests pass and it runs by hand (no PSI in that machine).
+  - At rest: 1 thread, under 2 MiB resident, about 5 ms of processor time in 60 s.
+  - Recorded traces: the four bad loads are caught, the three healthy ones left alone. Part B begun.
+- 2026-12-24T18:37Z Part B written: service, unit, element, pausing files, README; 31 unit tests pass. Next: MG1.
+- 2026-12-24T18:46Z Pushed base/memory-guard (service, MG1) for a full run. Stall reading seen on a hosted runner with PSI; the trigger is refused in its container, MG1 checks it on our kernel. The account service's Release call waits for T1305 and T1317 on main.

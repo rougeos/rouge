@@ -1,11 +1,11 @@
 ---
 id: T1379
 title: Settings — Watch the active account’s storage report through Kit
-status: in-progress
+status: done
 owner: t1379-storage-report
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:04Z
+updated: 2026-12-24T18:41Z
 parent: T803
 ---
 
@@ -17,8 +17,8 @@ Keep whole, partial and missing values separate, including zero. Expose the view
 
 ## Done when
 
-- [ ] Exercise a replacement at equal totals, administrative rights lost, two folders with no account, service stop and return, unreadable data and expiry after 30 seconds. No previous administrator detail survives a change or loss of access.
-- [ ] Publish the typed reader and subscription contract to Apps. Check both Linux architectures, including reopening an atomic replacement, and document behavior on unsupported systems.
+- [x] Exercise a replacement at equal totals, administrative rights lost, two folders with no account, service stop and return, unreadable data and expiry after 30 seconds. No previous administrator detail survives a change or loss of access.
+- [x] Publish the typed reader and subscription contract to Apps. Check both Linux architectures, including reopening an atomic replacement, and document behavior on unsupported systems.
 
 ## Log
 
@@ -32,3 +32,11 @@ Keep whole, partial and missing values separate, including zero. Expose the view
   - Hosted arm64 gh-51563675728 and x86_64 gh-51563703397: run.sh 464 PASS, 0 FAIL (storage 43), package Node tests 116 pass, 0 fail, 1 skipped. Both runs are marked failed only because clippy was not installed.
   - arm64: 19 faults put back, all seen red.
   - Clippy alone, gh-51639867949: 0 errors, 4 older warnings (T1374), none in storage.rs.
+- 2026-12-24T18:41Z checked: Exercise a replacement at equal totals, administrative rights lost, two folders with no account, service stop and return, unreadable data and expiry after 30 seconds. No previous administrator detail survives a change or loss of access.
+- 2026-12-24T18:41Z checked: Publish the typed reader and subscription contract to Apps. Check both Linux architectures, including reopening an atomic replacement, and document behavior on unsupported systems.
+- 2026-12-24T18:41Z done
+
+## Result
+
+On main in 9136a6f2e, with Settings' figures over it in 0b08482bb: the framework reads and watches the account's storage report; kit run 51640389189 on arm64 and macOS, desktop run 51640394019 on both processor types, and desktop run 51643588724 on the tree that landed, read job by job (the kit run's x86_64 jobs were still running then).
+Not tried against the real service, which is not built yet (T803): every computer says 'no reading' until then.

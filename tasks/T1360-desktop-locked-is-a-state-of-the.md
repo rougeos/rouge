@@ -5,7 +5,7 @@ status: in-progress
 owner: t1276-lock-signin
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:03Z
+updated: 2026-12-24T18:41Z
 parent: T1276
 ---
 
@@ -94,3 +94,5 @@ None of the five questions that wait for the owner can change it. When the scree
   - The line is ExecStart in os/files/test-session/leader. It has to change together with the pin that first takes this code; without it the test image starts locked, with nothing to open it.
   - Not checked: a return on which activating the card fails, and that a terminal key under the lock is not counted as a press. Both are read in the code only.
   - The branch merges into main at 0886e2d15 without a conflict. It is ready for the coordinator.
+- 2026-12-24T18:41Z On main in fa0dc02e5; kit run 51640389189 on arm64 and macOS, desktop run 51640394019 on both processor types, and desktop run 51643588724 on the tree that landed, read job by job (the kit run's x86_64 jobs were still running then).
+  - Open: item 8, the test image's line that starts its session open, which comes with the OS side's pin of this build.

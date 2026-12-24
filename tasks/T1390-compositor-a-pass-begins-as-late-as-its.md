@@ -2,10 +2,10 @@
 id: T1390
 title: Compositor: a pass begins as late as its own drawing allows, so that an app's answer is on the screen one refresh sooner
 status: in-progress
-owner: queued: a new agent, after T1377
+owner: t1390-late-pass
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:27Z
+updated: 2026-12-24T18:41Z
 parent: T820
 ---
 
@@ -37,3 +37,9 @@ The ideas come from public documentation and our own measurements; no code of an
   - At once as today: at rest, with no clock of the screen's, before a few passes are measured, and where passes take so long that no client could answer in what is left.
   - A picture that came one refresh too late for having waited sends every pass back to the early start, for a second at first and longer each time, and the margin grows.
   - The headless screen shows a frame the moment it is drawn, which no real one does. For the check it gets, on request, a refresh of its own: what is drawn is shown, and said to be shown, at the next one.
+- 2026-12-24T18:31Z Handed on to a new agent, as the coordinator asked. Nothing is built and nothing is on a branch.
+  - What the next one needs beyond the design is in the main checkout, build/t1390/handover.md: the places in the code, how to measure, the traps, and what to try first.
+  - An unfinished draft that has never been compiled is beside it (draft.diff).
+- 2026-12-24T18:33Z assigned: t1390-late-pass
+- 2026-12-24T18:35Z started
+- 2026-12-24T18:41Z Red seen: a headless screen with refreshes of its own, a client answering in 4 ms beside a moving window, shown 33.3 ms after its callback (180 of 180 frames), both renderers (gh-51645499608).
