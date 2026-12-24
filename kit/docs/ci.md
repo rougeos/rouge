@@ -396,8 +396,9 @@ Last done on 2026-12-24 (T1127), with the times of runs 51480052907 and 51486420
 shard was made and the unit tests left the pictures' job. Nine moves: `prototypes`, `lists`,
 `lifetime`, `launches` and `scroll-place` to shard 5, `compositor-gone` and `radio-tab` to 1,
 `images` to 2, `overlay-surfaces` to 3. The parts' seconds went from 744, 1536, 1050 and 851 to 836
-in each of the five. A sixth shard would have made it about 700, 2.3 minutes less for one more
-runner in each run and architecture.
+in each of the five. The first run with them (51495845202) took 15.0 to 15.6 minutes a shard and gave
+its verdict after 19.1, against 31.6 and 32.0 in the two runs before. A sixth shard would make a
+shard about 700 seconds, but the unit job takes 15.3 minutes and would then be the last.
 
 The numbers of shards in what follows are those of the day it was written; a part's shard is the
 one its file names.
