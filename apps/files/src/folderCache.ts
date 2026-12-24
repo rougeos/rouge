@@ -4,7 +4,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 import { promisify, types } from "node:util";
 import type { FilePath } from "@rouge-kit/apps";
 import {
-  identifyEntries, moveWithoutReplacing, openRegularFile, type DirectoryIdentities, type FileFacts,
+  createFolder, identifyEntries, moveWithoutReplacing, openRegularFile, type DirectoryIdentities, type FileFacts,
   type linkedFolders, type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
 } from "@rouge-kit/fs";
 import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
@@ -422,6 +422,7 @@ export class FolderCache {
       throw Object.assign(new Error(), { code: "ESTALE" });
     }
     const handle = await this.openDirectory(path);
+    let refreshed: FolderSnapshot | undefined;
     try {
       const { dev, ino } = await handle.stat({ bigint: true });
       if (identity !== `${dev}:${ino}` || identity !== folder.identity || this.folders.get(path) !== folder) {
@@ -430,26 +431,53 @@ export class FolderCache {
       if (original) {
         await this.checkEditParent(path, handle, original.identity);
         if (original.signal.aborted || this.closed) throw staleEntry();
-      }
-      await mkdir(`/proc/self/fd/${handle.fd}/${name}`);
-      // Once mkdir has succeeded no later failure can make it retryable.
-      if (original) {
+        const made = await createFolder(handle, name);
+        switch (made.kind) {
+          case "created": case "unproven": break;
+          case "exists": throw Object.assign(new Error(), { code: "EEXIST" });
+          case "invalidName": throw Object.assign(new TypeError(), { code: "EINVAL" });
+          case "unsupported": throw Object.assign(new Error(), { code: "ENOTSUP" });
+          case "noSpace": throw Object.assign(new Error(), { code: "ENOSPC" });
+          case "failed": throw Object.assign(new Error(), { code: made.code });
+        }
+        // Both outcomes may have left a folder. Never retry or remove it by name.
         try {
           await this.refreshEdit(path, undefined, path, name);
-          const listing = this.get(path);
-          // mkdir gives no child identity. At least reject a missing or
-          // non-directory entry before asking the browser to select it.
-          if (!listing || listing.error || folderIndex(listing).get(name)?.kind !== "directory"
-            || !await this.currentStamp(path, handle)) return "unverified" as const;
+          if (made.kind === "unproven") return "unverified" as const;
+          refreshed = folder.snapshot;
+          if (!refreshed || refreshed.error || folderIndex(refreshed).get(name)?.kind !== "directory") {
+            return "unverified" as const;
+          }
+          const { directory: child } = await this.identify(made.folder, []);
+          if (child.kind !== "identified" || !child.identity.length || !await this.currentStamp(path, handle)) {
+            return "unverified" as const;
+          }
+          // Keep the child open through the last comparison. A later action
+          // still has to check its own target, as a name can change again.
+          const status = await movedItem({ directory: handle, name }, child.identity, this.identify);
+          if (status !== "confirmed") return status;
         } catch {
           return "unverified" as const;
+        } finally {
+          if (made.kind === "created") await made.folder.close().catch(() => {});
         }
+      } else {
+        await mkdir(`/proc/self/fd/${handle.fd}/${name}`);
       }
     } finally {
       if (original) await handle.close().catch(() => {});
       else await handle.close();
     }
-    if (!original) await this.refreshEdit(path, undefined, path, name);
+    if (original) {
+      // A late watch may be for our own write. Give it one read to confirm
+      // the same listing, after the last identity read and both closes.
+      if (folder.isStale && folder.pending) await folder.pending.promise;
+      if (this.folders.get(path) !== folder || folder.isStale || folder.snapshot !== refreshed) {
+        return "unverified" as const;
+      }
+    } else {
+      await this.refreshEdit(path, undefined, path, name);
+    }
     return "confirmed" as const;
   }
 

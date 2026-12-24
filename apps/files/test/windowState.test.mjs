@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import native from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { link, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -923,6 +923,140 @@ test("closing or ending a window during an edit cannot revive it or write to a r
   restored.finish("closed");
 });
 
+// Keep the Kit wrapper and the opened folders real, controlling just the
+// native answer. This also runs on Linux without the native module.
+function folderWriter(t, home, overrides = {}) {
+  const previous = globalThis.__kitHost;
+  const pins = new Set();
+  const opened = [];
+  const createFolder = t.mock.fn(async (fd, bytes, mode) => {
+    const name = Buffer.from(bytes).toString();
+    const answer = overrides[name];
+    if (answer && answer.kind !== "unproven") return answer;
+    const path = `/proc/self/fd/${fd}/${name}`;
+    try {
+      await mkdir(path, { mode });
+    } catch (error) {
+      if (error.code === "EEXIST") return { kind: "exists" };
+      throw error;
+    }
+    if (answer) return answer;
+    const child = await open(path, "r");
+    const close = t.mock.method(child, "close");
+    opened.push({ child, close });
+    return child;
+  });
+  globalThis.__kitHost = { createFolder };
+  t.after(() => {
+    globalThis.__kitHost = previous;
+    assert.ok([...pins].every(handle => handle.fd === -1));
+    for (const { child, close } of opened) {
+      assert.equal(child.fd, -1);
+      assert.equal(close.mock.callCount(), 1);
+    }
+  });
+  const proof = async path => ({ kind: "identified", identity: Buffer.from(String((await stat(path)).ino)) });
+  const cache = new FolderCache(home, async (handle, names) => {
+    pins.add(handle);
+    const path = `/proc/self/fd/${handle.fd}`;
+    const directory = await proof(path);
+    const entries = await Promise.all(names.map(name => proof(path + "/" + name)));
+    return { directory, entries };
+  });
+  return { cache, createFolder, opened };
+}
+
+test("a new folder never retries an unproven creation or a failed check after creation", {
+  skip: process.platform !== "linux",
+}, async t => {
+  delayWatches(t);
+  const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "folder-proof-"));
+  const db = await LiveDb.open(":memory:");
+  const view = new FilesWindows(db).open();
+  const { cache, createFolder, opened } = folderWriter(t, home, {
+    replaced: { kind: "unproven" },
+    unreadable: { kind: "unproven", errno: 13 },
+    full: { kind: "noSpace" },
+    volume: { kind: "unsupported" },
+    refused: { kind: "failed", errno: 13 },
+  });
+  t.after(async () => {
+    view.finish("quit");
+    db.raw.close();
+    cache.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  await cache.preload("");
+  const start = () => view.beginCreateFolder(cache, cache.get(""));
+  for (const [name, code] of [["full", "ENOSPC"], ["volume", "ENOTSUP"], ["refused", "EACCES"]]) {
+    await assert.rejects(start().confirm(name), { code });
+  }
+  for (const name of ["replaced", "unreadable"]) {
+    const edit = start();
+    assert.equal(await edit.confirm(name), "unverified");
+    assert.ok(cache.get("").entries.some(entry => entry.name === name));
+    await assert.rejects(edit.confirm("again"), { code: "ESTALE" });
+  }
+  assert.equal(opened.length, 0);
+  const identify = cache.identify;
+  for (const failure of ["child", "entry", "cancel"]) {
+    const edit = start();
+    await edit.ready;
+    cache.identify = async (handle, names) => {
+      if (handle.fd === opened.at(-1)?.child.fd && failure === "child") throw new Error("unreadable handle");
+      if (names.length) {
+        assert.ok(opened.at(-1).child.fd >= 0);
+        if (failure === "entry") throw new Error("unreadable entry");
+        edit.cancel();
+      }
+      return identify(handle, names);
+    };
+    assert.equal(await edit.confirm(failure), failure === "cancel" ? "superseded" : "unverified");
+    cache.identify = identify;
+    assert.equal(opened.at(-1).child.fd, -1);
+    await assert.rejects(edit.confirm("again"), { code: "ESTALE" });
+  }
+  assert.deepEqual(view.get().selected, []);
+  assert.equal(createFolder.mock.callCount(), 8);
+  assert.deepEqual((await readdir(home)).sort(), ["cancel", "child", "entry", "replaced", "unreadable"]);
+});
+
+test("a late new folder read accepts an unchanged listing but not a known replacement", {
+  skip: process.platform !== "linux",
+}, async t => {
+  delayWatches(t);
+  const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "folder-read-"));
+  const db = await LiveDb.open(":memory:");
+  const view = new FilesWindows(db).open();
+  const { cache } = folderWriter(t, home);
+  t.after(async () => {
+    view.finish("quit");
+    db.raw.close();
+    cache.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  await cache.preload("");
+  const identify = cache.identify;
+  cache.identify = async (handle, names) => {
+    const proof = await identify(handle, names);
+    if (names[0] === "swap") {
+      // Hold the final answer until the cache sees another folder under
+      // that same name. A swap without any notification is unobservable.
+      await rename(join(home, "swap"), join(home, "moved"));
+      await mkdir(join(home, "swap"));
+      await cache.prepareForOpen("");
+    } else if (names[0] === "ordinary") {
+      void cache.prepareForOpen("");
+    }
+    return proof;
+  };
+  const begin = () => view.beginCreateFolder(cache, cache.get(""));
+  assert.equal(await begin().confirm("swap"), "unverified");
+  assert.deepEqual(view.get().selected, []);
+  assert.equal(await begin().confirm("ordinary"), "selected");
+  assert.deepEqual(view.get().selected, ["ordinary"]);
+});
+
 test("a failed selection write after creating a folder is separate from a collision", {
   skip: process.platform !== "linux",
 }, async t => {
@@ -932,9 +1066,7 @@ test("a failed selection write after creating a folder is separate from a collis
   const view = windows.open();
   const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "creation-"));
   await writeFile(join(home, "note"), "original");
-  const cache = new FolderCache(home, async () => ({
-    directory: { kind: "identified", identity: token(1) }, entries: [],
-  }));
+  const { cache } = folderWriter(t, home);
   t.after(async () => {
     cache.close();
     await rm(home, { recursive: true, force: true });
@@ -1021,7 +1153,7 @@ test("a new folder keeps the original byte path and parent through a corrected n
   assert.deepEqual(view.get(), { path, selected: [name], direction: "descending" });
 });
 
-test("a new folder checks dismissal before mkdir and a failed refresh cannot offer a retry", nativeEdit, async t => {
+test("a new folder checks dismissal before creating and selects no replacement directory", nativeEdit, async t => {
   delayWatches(t);
   const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "pending-folder-"));
   const started = Promise.withResolvers();
@@ -1057,15 +1189,16 @@ test("a new folder checks dismissal before mkdir and a failed refresh cannot off
     if (name === "created") throw new Error("read failed");
     await rename(join(home, name), join(home, "moved-" + name));
     if (name === "file") await writeFile(join(home, name), "replacement");
+    if (name === "directory") await mkdir(join(home, name));
     await refresh(path, source, target, name);
   });
-  for (const name of ["gone", "file", "created"]) {
+  for (const name of ["gone", "file", "directory", "created"]) {
     const after = view.beginCreateFolder(cache, cache.get(""));
-    assert.equal(await after.confirm(name), "unverified");
+    assert.equal(await after.confirm(name), name === "directory" ? "changed" : "unverified");
     await assert.rejects(after.confirm("again"), { code: "ESTALE" });
     assert.deepEqual(view.get().selected, []);
   }
-  assert.deepEqual((await readdir(home)).sort(), ["created", "file", "moved-file", "moved-gone"]);
+  assert.deepEqual((await readdir(home)).sort(), ["created", "directory", "file", "moved-directory", "moved-file", "moved-gone"]);
 });
 
 test("a corrected rename still targets the original item and parent after a conflict", nativeMove, async t => {
