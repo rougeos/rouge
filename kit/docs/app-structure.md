@@ -472,7 +472,8 @@ A window has the app's name until its `<Window>` says another:
   what a screen reader says as the person comes to the window. Give the name of what the window shows,
   the same as in its `<WindowFrame title>`, which only draws it. It may change while the window is open.
 - `id` is the app's own name for the window, the same after a restart. An app with one window leaves it
-  out; in an app of several each has its own ("Several windows").
+  out; in an app of several each has its own ("Several windows"). By it the desktop puts a window that is
+  opened again where it was ("A window that is opened again is where it was").
 - A `<Window>` is at the top of the app's tree, under components and contexts only. Inside a `<Column>` or
   any other element it is refused: nothing of it is drawn, and a line in the log says why.
 
@@ -591,7 +592,8 @@ design is [proposals/window-content-size.md](proposals/window-content-size.md)):
   `key` rendered in the same commit: that is the same window. One that closed and is rendered again
   is a new window, with its own first size.
 - Which size a window opens at, the first that is given: `--size`, `initialSize` (below),
-  `initialContentSize`, `size` in the declaration, the framework's default.
+  `initialContentSize`, `size` in the declaration, the framework's default. Over all but `--size` goes the size that
+  the desktop kept for the window ("A window that is opened again is where it was").
 
 ### A window that opens at the size it kept
 
@@ -619,8 +621,27 @@ The template does it whole: `useWindowSize.ts` is the controller, with its table
 - **Keep one for each window**, by the key the window is restored by, not one for the app: a new
   document does not open at the size another was dragged to.
 - An app that runs without a window gives it on each `<Window>` it renders.
-- Where the window goes on the screen is the desktop's to say, never the app's.
+- Where the window goes on the screen is the desktop's to say, never the app's. Where the desktop has a place
+  for the window (below), the size it had there goes over `initialSize`.
 - To lay out by the size as it changes, follow an element with `useViewSize`.
+
+### A window that is opened again is where it was
+
+The desktop keeps where each window of an app was, its size, and whether it was maximized or full screen
+(T423, T426; [proposals/restoring-apps.md](proposals/restoring-apps.md)). An app with one window has this with
+nothing to write. In an app of several, the `id` says which window it is.
+
+- **Give the `id` from the window's first render on, and the same one the next time.** The desktop is told once,
+  before the window is there. A later one is not told, and in development a line in the log says so.
+- **Make it a random one for each window that the app keeps**, its row's key for instance. Never a path or a
+  title: the desktop keeps it in a file. 125 bytes at most.
+- **A window that belongs to a moment opens as a new one each time:** give a chooser, a Quick Look or a transfer
+  `isRestorable={false}`. A window with a `parent` always does.
+- The windows without an `id` have one place between them, that of the one used last.
+- The desktop keeps 64 places for an app. An open window's stays; of the closed ones, those used last.
+- On our desktop only so far. On another, and on a Mac, a window opens as before, at `initialSize`.
+- An app started by hand has this too if the system gives it a data folder (`XDG_DATA_HOME`, as `kit-react
+  dev` does). `--size` goes over the size it had, and that start's window is a new one.
 
 ### The smallest a window may be
 
@@ -822,8 +843,8 @@ export const App: FC = () => {
 };
 ```
 
-- **Each has an `id`**, the app's own name for it, the same after a restart: the key of a document or of a
-  row in the database. A second `<Window>` with the `id` of one that is open is not drawn, and a line in the
+- **Each has an `id`**, the app's own name for it, the same after a restart: the key of its row in the database.
+  A second `<Window>` with the `id` of one that is open is not drawn, and a line in the
   log says so; so to show a folder that is open already, look for its window first. Two without an `id`
   count as the same.
 - **The same `id` is the same window.** A `<Window>` that takes another's place in one commit, with its
