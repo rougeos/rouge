@@ -165,7 +165,7 @@ cmd_start() {
     if [ "$comp" = anvil ]; then
       printf '[Service]\nEnvironmentFile=-/run/rouge-test-session/compositor.env\nExecStart=\nExecStart=%s\n' "$ANVIL"
     else
-      printf '[Service]\nExecStart=\nExecStart=%s --control --cursor-theme /usr/share/icons/rouge --scale %s\n' "$OURS" "$scale"
+      printf '[Service]\nExecStart=\nExecStart=%s --control --start open --cursor-theme /usr/share/icons/rouge --scale %s\n' "$OURS" "$scale"
     fi > "$dropin"
     systemctl daemon-reload
   fi
