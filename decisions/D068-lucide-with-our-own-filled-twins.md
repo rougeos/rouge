@@ -68,7 +68,7 @@ Three of the first filled twins were judged weak and redrawn: calendar, share an
 
 ## Refinement, 2026-12-24: how icons are fitted on a 1x display
 
-On a display at scale 1 an icon is fitted when it is first drawn, not made ahead. Its stems have their edges on whole pixels; a line on the icon's center stays centered, and soft. At any other scale an icon is drawn as it is.
+On a display at scale 1 an icon of up to 16 px is fitted when it is first drawn, not made ahead. Its stems have their edges on whole pixels; a line on the icon's center stays centered, and soft. A larger icon, and any icon at another scale, is drawn as it is.
 
 The question was the line in the middle. At 12, 14 and 16 px an icon's center falls between two pixels, so a line one pixel wide is either sharp and half a pixel off, or centered and soft. The first fitted drawings were sharp, and the owner saw it on 2026-12-22: "for icons like the + button that are centered, the fitted version is off of center."
 
@@ -86,7 +86,9 @@ The orchestrator leaned to the fifth: it is centered and even, at the price that
 
 The owner chose it, in the task board's app: "Yes for centered lines kept, soft. But let's schedule some testing on a real 1x screen at some point so that I can confirm that it's really the best approach. We can always switch to option 1 later if it turns out not to be amazing." Option 1 is the first of the seven, today's drawing. The owner gave no further reason, and none is added here.
 
-So the choice is made from pictures and stands until that look, which is task T1131. The way back is a switch, `KIT_ICON_FIT=0`.
+The limit of 16 px is the orchestrator's, set the same day: the owner chose from icons of 12, 14 and 16 px. Above them a line's width would jump, at the controls' stroke from 1 px in an icon of 20 px to 2 px in one of 22, which nobody had been shown.
+
+So the choice is made from pictures and stands until that look, which is task T1131. It shows icons of 18 to 24 px both ways too, and the owner decides there whether the fit goes further. The way back is a switch, `KIT_ICON_FIT=0`.
 
 What was accepted: a plus, a minus and other centered lines stay as soft as they were. Fitting costs about 0.09 ms the first time an icon is drawn at a size, and nothing after. Fitted drawings made ahead, the other way to build it, would have added about 1 MB to the icon package for three sizes only, and a component would have had to know its display's scale.
 

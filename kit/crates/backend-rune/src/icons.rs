@@ -7,8 +7,8 @@
 //! Rune keys its rasters by the icon's identity, so each distinct drawing (path, stroke width,
 //! filled or not) is made once and kept.
 //!
-//! On a display at scale 1 an icon at its own size is drawn fitted to whole pixels
-//! (kit_core::icon_fit): Rune asks the drawing for it when it first rasterises a size there.
+//! On a display at scale 1 an icon of up to 16 pixels, at its own size, is drawn fitted to whole
+//! pixels (kit_core::icon_fit): Rune asks the drawing for it when it first rasterises a size there.
 
 use std::cell::RefCell;
 use std::collections::HashMap;

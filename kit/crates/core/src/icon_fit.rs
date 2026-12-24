@@ -13,6 +13,7 @@
 //! - Stems are placed from the center outward, and a glyph whose pixels mirror each other has one
 //!   side placed and the other mirrored, so it stays symmetric.
 //!
+//! An icon of more than 16 pixels is drawn as at any other scale.
 //! An outline without a straight stem (a circle, a check, a star) is not fitted: a whole-pixel
 //! stroke only thins it. Nothing here knows a renderer or a scale: the backend asks for a fit
 //! where it draws an icon at its own size at scale 1.
@@ -21,8 +22,9 @@ use std::fmt::Write;
 
 use crate::props::Glyph;
 
-/// Past this many pixels a glyph is an illustration, with strokes many pixels wide.
-const LARGEST: f32 = 256.0;
+/// The largest icon that is fitted, in pixels. The owner chose from icons of 12, 14 and 16; above
+/// them a line's width jumps, at the controls' stroke from 1 pixel at 20 to 2 at 22.
+const LARGEST: f32 = 16.0;
 
 /// Path data longer than this is left as it was (renderers bound what they read).
 const LONGEST: usize = 64 * 1024;
