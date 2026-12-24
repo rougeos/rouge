@@ -837,7 +837,9 @@ shares no build with the renderer.
     frames only each admitted material's picture, with what it was made from, and the blur's
     health are kept. Nothing is put off to a later frame.
   - OpenGL ES: a dual filter (down then up by halves, as many levels as the deviation needs),
-    then the saturation, drawn live, also while a window moves.
+    then the saturation, drawn live, also while a window moves. One blur is one piece of work for
+    the graphics card (the material's stats, `pieces`): what is behind is drawn as a frame of the
+    library's, and the filter's steps are GL calls of our own that go with the next one (T1507).
   - pixman: the same blur on the CPU. While the compositor's grab moves a window whose picture
     only moved (same size and mask) and whose last blurs took more than a quarter of a frame
     (`FREEZE_OVER_MS`, 4 ms, their median), the picture is kept frozen, moved with the window;

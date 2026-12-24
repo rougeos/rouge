@@ -124,6 +124,10 @@ taps); the last one also applies the saturation and crops the margin. The number
 the taps' offset are chosen from the size wanted: five halvings give a standard deviation of
 about 30 pixels, six about 60 (fitted on the filter's impulse response). Written for this.
 
+A frame of the library's ends with a fence and a flush, each a trip through the kernel on a real
+card. So the passes are GL calls of our own, with nothing handed over between them (T1507): one
+blur is one piece of work, the drawing of what is behind, and the passes go with the next.
+
 Damage and cache:
 
 - A surface's blurred picture is kept between frames, with its own damage. It is made again only
@@ -134,7 +138,8 @@ Damage and cache:
   window moved over the wallpaper is re-blurred each frame.
 - Kept: one picture a surface with material, the size of its seen box (MEASURE: a 1000x700 pt
   window at scale 2 is 11 MB in RGBA), plus the passes' pictures, which shrink by four each
-  level and are reused. They go with the surface, or when it is hidden for a second.
+  level and are reused. They go with the surface, or when it is hidden for a second. The kept
+  picture is written again while its size does not change.
 
 ## 6. Without a GPU (pixman)
 

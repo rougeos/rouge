@@ -21508,6 +21508,16 @@ def materials(renderer, target, work):
                     x0, y0, n = round(w["x"] * scale), round(w["y"] * scale), round(12 * scale)
                     blue = max(rows[y][x * 4 + 2] for y in range(y0, y0 + n) for x in range(x0, x0 + n))
                     check(blue <= BG[2] + 6, f"{name}: dark: the corner band's bluest pixel {blue}, the background's {BG[2]} (corners)")
+                if look == "light":
+                    # One blur is one piece of work for the graphics card
+                    # (T1507), at every depth of the filter: five halvings at
+                    # scale 1, six at 2. pixman hands over none.
+                    s0 = stats()
+                    ask(ctl, {"cmd": "bench", "frames": 4, "reblur": True}, timeout=60)
+                    s1 = stats()
+                    made, handed = s1["blurs"] - s0["blurs"], s1["pieces"] - s0["pieces"]
+                    want = made if renderer == "gles" else 0
+                    check(made >= 4 and handed == want, f"{name}: {made} blurs over 4 frames handed over {handed} pieces, want {want} (pieces)")
                 if look == "light" and scale != 1.5:
                     # The idle line: at rest, no frame and no blur.
                     time.sleep(0.3)
@@ -21675,6 +21685,31 @@ def materials(renderer, target, work):
                   f"{s1['without'] - s0['without']} counted drawn without (the front at {at['x']},{at['y']}, the material's window at "
                   f"{back['x']},{back['y']}) (covered)")
             for pr in (pf, pb):
+                pr.close()
+                probes.remove(pr)
+            # What changes behind a material is drawn by the output's own frame
+            # over the whole of the material, whose picture changed (T1507: it
+            # is written again in the same texture). Judged by the damage of the
+            # frames drawn: `picture` draws everything, and would show it right.
+            ps, ws = new("toplevel 40 40 777777")
+            pm, wm = new(f"toplevel 240 160 {LIGHT}")
+            for c in ("shape drag 0 0 240 40", "shape commit", "material win rects 0 0 240 160 0", "material win commit"):
+                pm(c)
+            small, over_it = byid(ws), byid(wm)
+            to = (small["x"] - 100, small["y"] - 60)
+            ask(ctl, {"cmd": "test_drag", "x": over_it["x"] + 60, "y": over_it["y"] + 15, "to_x": to[0] + 60, "to_y": to[1] + 15})
+            there = wait_for(lambda: (byid(wm)["x"], byid(wm)["y"]) == to, 5)
+            time.sleep(0.5)
+            s0, p0 = stats(), ask(ctl, {"cmd": "frames"})["frames"]
+            said = ps("repaint xrgb ff2060c0")
+            drew = wait_for(lambda: frames(ctl) > p0["drawn"], 3)
+            time.sleep(0.3)
+            s1, p1 = stats(), ask(ctl, {"cmd": "frames"})["frames"]
+            px_drawn, area = p1["damaged_px"] - p0["damaged_px"], round(240 * scale) * round(160 * scale)
+            check(bool(there) and bool(drew) and s1["blurs"] > s0["blurs"] and px_drawn >= area,
+                  f"{name}: a window changes behind a material: {s1['blurs'] - s0['blurs']} blurs, {px_drawn} pixels drawn by the "
+                  f"output's frames, at least the material's {area} (output damage; {said}, in place {bool(there)})")
+            for pr in (pm, ps):
                 pr.close()
                 probes.remove(pr)
             # A client that commits 65 small separate damages: the material is
@@ -21979,6 +22014,10 @@ def materials(renderer, target, work):
             told, tried, again, told_on = (lambda: in_log("frames in a row had a blur failing"),
                                            lambda: in_log("a blur tried again failed"), lambda: in_log("a blur tried again was drawn"),
                                            lambda: in_log("the clients are told the blur is drawn again"))
+            w = byid(wid)
+            mid = (w["x"] + 120, w["y"] + 80)
+            whole = lambda: png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+            healthy = whole()
             s0, t0, r0, a0, o0 = stats(), told(), tried(), again(), told_on()
             ask(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 300})
             ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=120)
@@ -21988,6 +22027,11 @@ def materials(renderer, target, work):
             s1, t1 = stats(), told()
             # Still failing at the first try (0.3 s).
             failed_try = wait_for(lambda: tried() > r0, 3)
+            # A blur that stops in the middle of its steps (OpenGL ES) harms
+            # nothing drawn after it: the window has the bare tint, and, the
+            # blur back, the whole picture is the one from before.
+            bare = px(*mid)
+            check(close(bare, over(LIGHT, BG), 4), f"{name}: failing: the window has the bare tint: {bare}, want {over(LIGHT, BG)} (failing)")
             # Blurs made to fail no more: that alone does not end it; the next try does.
             ask(ctl, {"cmd": "set_material", "on": True, "fail": False})
             back = wait_for(lambda: ask(ctl, {"cmd": "material"})["drawn"] and stats()["kept"] >= 1, 5)
@@ -21996,6 +22040,9 @@ def materials(renderer, target, work):
                   f"{name}: one window whose blur fails every frame: off {bool(off)} after {s1['failed'] - s0['failed']} failures, "
                   f"said {t1 - t0} times, {s1['admitted']} admitted while off; a try that failed {bool(failed_try)}; "
                   f"back by itself {bool(back)}, the try said {again() - a0} times, the clients told {told_on() - o0} times (failing)")
+            same = wait_for(lambda: whole() == healthy, 3, 0.2)
+            apart = 0 if same else sum(a != b for x, y in zip(whole(), healthy) for a, b in zip(x, y))
+            check(bool(same), f"{name}: after the failures the whole picture is as before them: {apart} bytes differ (failing)")
             p.close()
             probes.remove(p)
             # A client's buffer that imported cleanly is made unreadable (its
