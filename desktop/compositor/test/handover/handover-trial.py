@@ -569,16 +569,23 @@ def inside(opts):
         order_vt(first.vt)
         until(lambda: watch.by(first.name), 3)
     if opts.unplug and ready:
+        def plug(status):
+            """Tells the virtual card, then has the kernel look again, as a real card's driver does by itself."""
+            put(opts.unplug, status)
+            for file in glob.glob(f"/sys/class/drm/card{n}-*/status"):
+                put(file, "detect")
+                say(f"   {file.split('/')[-2]} is {text(file).strip()}")
+
         say("\n6. The screen goes while the second waits behind")
         said = second.start(card if opts.card else None, "none")
-        put(opts.unplug, "2")
+        plug("2")
         order_vt(second.vt)
         t0 = time.monotonic()
         ended = until(lambda: second.show("ActiveState") in ("failed", "inactive"), 6, 0.02)
         say(f"   {said}; {f'it ended {time.monotonic() - t0:.1f} s after it came to the front' if ended else 'IT DID NOT END in 6 s'} ({second.show('Result')}, {second.show('ExecMainStatus')})")
         for line in text(second.log).splitlines()[-6:]:
             say(f"      {line[:400]}")
-        put(opts.unplug, "1")
+        plug("1")
         order_vt(first.vt)
         until(lambda: watch.by(first.name), 3)
     say("\nThe first switch, event by event")

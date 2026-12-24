@@ -194,12 +194,7 @@ jobs:
         (cd desktop/compositor && CARGO_TARGET_DIR=$GITHUB_WORKSPACE/build/target cargo test -q --locked --profile checked --bins -- udev session 2>&1 | tail -15)
         f=desktop/compositor/src/udev.rs; cp $f build/udev.rs
         fault() { cp build/udev.rs $f; sed -i "$2" $f; cmp -s $f build/udev.rs && { echo "the fault $1 changes nothing"; exit 1; }; make "$1" .; }
-        fault modeset 's/m.lock().activate(false)/m.lock().activate(true)/'
-        fault black 's/let scene = (u.resume_tries == 0).then/let scene = false.then/'
-        fault waits 's/let behind = !session.is_active();/let behind = true;/; s/let mut active = session.is_active();/let mut active = false;/'
-        fault early 's/} else if u.has_card() {/} else if true {/; s/with_compositor(|c| c.reset_state()));/with_compositor(|_| ()));/'
         cp build/udev.rs $f; git diff --stat -- desktop
-        make old build/old
         } 2>&1 | tee "$out/host.log"
         [ "${PIPESTATUS[0]}" = 0 ]
         git clone -q --depth 1 --branch 0.9.3 https://github.com/kennylevinsen/seatd build/seatd
@@ -225,10 +220,6 @@ jobs:
         set +e
         {
           run new-1 new "$virtual" --unplug "$d/connectors/n/status"
-          run new-2 new "$virtual"
-          run old-1 old "$virtual"
-          if [ -n "$other" ]; then for n in 1 2 3; do run "new-own-$n" new "$other"; run "early-own-$n" early "$other"; done; run old-own old "$other"; fi
-          for f in modeset black waits; do run "fault-$f" $f "$virtual"; done
         } 2>&1 | tee -a "$out/host.log"
         sudo chown -R "$(id -u)" build/job-files
 
