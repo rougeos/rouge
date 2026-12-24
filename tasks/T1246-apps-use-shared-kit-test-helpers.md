@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:53Z
+updated: 2026-12-24T07:29Z
 blocked: Hosted Settings passed. Files awaits the next combined Kit run on both Linux targets and landing.
 parent: T118
 ---
@@ -38,3 +38,4 @@ Two existing checks still load Kit’s entire component test to read the shared 
 - 2026-12-24T05:25Z Kit picked 616c90414 as 5c77d4399. Both Python files match. The experimental Settings provider remains a separate check when that code changes. Files runs in the regular suite.
 - 2026-12-24T06:53Z The first joint run exposed an import missed in my review. Files reopening relied on the component folder that check.py used to add. The first two checks did not exercise it.
   - Reproduced the missing launches module before 08c464afc in a private Linux environment. After the Kit correction, launches, painter and lifetime all came from the component tests, bench came from the benchmarks and kitapp came from the shared helpers. No full component suite was loaded. The joint run still needs to pass.
+- 2026-12-24T07:29Z I applied the thirteen reviewed patches for twelve Apps tasks to an isolated index from main. The result matches all 24 changed paths under apps in 39eec92f5, including the corrected reopening imports. The two Linux results from run 51534947132 remain pending.

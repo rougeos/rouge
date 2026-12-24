@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:27Z
+updated: 2026-12-24T07:29Z
 blocked: Waiting for the x86_64 DL5 comparison on T1240 and the separate installed arm64 check.
 parent: T891
 ---
@@ -50,3 +50,4 @@ Check what can run now from the existing ingredients. Record any missing packagi
 - 2026-12-24T07:26Z blocked: Waiting for the x86_64 DL5 comparison on T1240 and the separate installed arm64 check.
 - 2026-12-24T07:26Z OS confirmed that the first installed x86_64 run reached the baseline. The trial installed, read the shared Home marker and found both window lists empty. The next launch failed before the five remaining checks. The arm64 package is built but has no installed caller yet.
 - 2026-12-24T07:27Z T1311 will trace the arm64 test inputs and rehearse the seven steps before using an installed image. The image and trial package need the same framework and desktop pin.
+- 2026-12-24T07:29Z The arm64 VM driver supports the graphics groups but lacks the delivery test’s repository disk. Filed OS T1312 to run the same comparison with a matching repository and an isolated TEST image. It need not hold up the existing pin.
