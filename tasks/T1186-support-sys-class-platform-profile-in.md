@@ -5,8 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:46Z
-blocked: waiting for the owner's answer
+updated: 2026-12-24T03:21Z
+blocked: Waiting for how the change to the program is carried (the owner's call)
 waiting: the owner
 ---
 
@@ -65,3 +65,9 @@ I recommend the small fork. It is what you chose for the Mac's kernel, and the c
   - The hardware has no faster third state on a laptop without a fan. The switch for the boost alone saves 0.6 W, so it is no replacement.
 - 2026-12-24T02:46Z asked: How do we get a low-power mode in the battery menu of a MacBook Air? The laptop has two real modes, balanced and low power. The program behind the menu, power-profiles-daemon, only takes a computer that has a third, faster one. The MacBook Air has none, because it has no fan. **What low power does there, measured on the M1:** with one processor core busy the whole laptop draws 5.4 watts instead of 8.2, and that core is 39% slower. At rest nothing changes. The change to the program is a few lines. But its license is the GPL, and you decided that this repository holds no GPL files, so the change cannot lie here as a patch. I recommend the small fork. It is what you chose for the Mac's kernel, and the change goes on the list for other projects that you asked us to keep. It needs your yes because it is a new public repository in the organization. (1: A small fork of our own, with this one change (Recommended); 2: The same, and we also propose the change to the project now, in public; 3: Wait: no power modes on these laptops until the project changes it by itself)
 - 2026-12-24T02:46Z Coordinator: the Mac must show exactly two modes. Preparing the change, the unit, G15 and the page, locally; nothing is pushed until the owner has answered how the change is carried.
+- 2026-12-24T03:21Z Prepared, nothing pushed.
+  - The change to the program is one commit on 1fded7c in the scratch clone; the project's own tests pass with it (161 of 161).
+  - In a VM of our image a class device from a scratch module was written through the unit's sandbox; without the new unit lines the write fails.
+  - G15 has the new step: it fails with 0.30 and with 1fded7c, and passes with the change.
+  - Unit, udev rule, G15 and the page are committed locally on base/power-class. The element's pin waits for how the change is carried.
+- 2026-12-24T03:21Z blocked: Waiting for how the change to the program is carried (the owner's call)

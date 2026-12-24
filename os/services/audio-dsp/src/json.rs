@@ -88,19 +88,17 @@ impl JsonValue {
         self.as_object()?.iter().find(|(k, _)| k == key).map(|(_, v)| v)
             .ok_or_else(|| format!("missing '{key}'"))
     }
-    pub fn get_optional_str(&self, key: &str) -> Result<Option<String>, String> {
-        match self.as_object()?.iter().find(|(k, _)| k == key) {
-            None | Some((_, JsonValue::Null)) => Ok(None),
-            Some((_, JsonValue::String(s))) => Ok(Some(s.clone())),
-            Some(_) => Err(format!("'{key}': expected string or null")),
-        }
-    }
     pub fn get_str(&self, key: &str) -> Result<&str, String> {
         self.get(key)?.as_str().map_err(|e| format!("'{key}': {e}"))
     }
-    pub fn get_cdb(&self, key: &str) -> Result<i32, String> {
-        parse_cdb_decimal(self.get(key)?.as_number_str().map_err(|e| format!("'{key}': {e}"))?)
-            .map_err(|e| format!("'{key}': {e}"))
+    /// Parse a dB value represented as either an exact decimal JSON string (e.g. `"-23.00"`) or
+    /// an exact JSON decimal number (e.g. `-23.00`) into integer `cdB` (0.01 dB), zero floats.
+    pub fn get_cdb_str_or_num(&self, key: &str) -> Result<i32, String> {
+        let raw = match self.get(key)? {
+            JsonValue::String(s) | JsonValue::Number(s) => s.as_str(),
+            _ => return Err(format!("'{key}': expected dB string or number")),
+        };
+        parse_cdb_decimal(raw).map_err(|e| format!("'{key}': {e}"))
     }
     fn get_uint(&self, key: &str) -> Result<&str, String> {
         let raw = self.get(key)?.as_number_str().map_err(|e| format!("'{key}': {e}"))?;
@@ -111,9 +109,6 @@ impl JsonValue {
     }
     pub fn get_u32(&self, key: &str) -> Result<u32, String> {
         self.get_uint(key)?.parse().map_err(|_| format!("'{key}': u32 overflow"))
-    }
-    pub fn get_u64(&self, key: &str) -> Result<u64, String> {
-        self.get_uint(key)?.parse().map_err(|_| format!("'{key}': u64 overflow"))
     }
     pub fn get_array(&self, key: &str) -> Result<&[JsonValue], String> {
         self.get(key)?.as_array().map_err(|e| format!("'{key}': {e}"))
