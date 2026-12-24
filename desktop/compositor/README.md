@@ -51,6 +51,8 @@ shares no build with the renderer.
       record says that the session went behind meanwhile.
     - The check is a trial run by hand (`test/handover/handover-trial.py`): it needs two sessions
       and a card, which the headless check has not.
+  - On a screen it starts locked, and there is no password yet: give it `--start open` (below, "The
+    lock").
   - Scrolling (D200, T369; `src/scroll.rs`): every scroll goes through one function, and a
     client is sent `wl_pointer.axis` in surface points. A finger's movement on a trackpad is
     multiplied by `gain * v / (v + v_half) * (1 + (top - 1) * v² / (v² + v_grow²))`, where `v`
@@ -434,6 +436,31 @@ shares no build with the renderer.
   app is in front, its app id and its title, from a descriptor only the pieces that ask for it get
   (`feed = yes`; `ROUGE_SHELL_FEED`, lines of JSON; who can read it and what it says are in
   "Security notes").
+- **The lock** (T1360; `src/lock.rs`, `docs/proposals/lock-and-sign-in.md`). Whether the screen is locked is a
+  state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
+  - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a
+    gesture. Each one's keyboard and pointer are taken, its menu is closed, its drag is cancelled, the move or
+    resize of a window ends, and no activation token from before opens anything.
+  - **A key or a button that is down** as it locks, or is pressed under the lock, is nobody's from then on, also
+    when it is let go after it. Of a modifier the window is told that it is up.
+  - **The keyboard comes back** as the lock opens, to the window that had it, or to the layer surface that asks
+    for it. What opened meanwhile is under the windows that were there, without it.
+  - **What still works**: the keys of the system (volume, brightness) and Ctrl+Alt+F1 to F12.
+  - **The cover** is a plain color and a padlock, drawn by the compositor. It comes and goes on the
+    compositor's own clock, whatever the clients do. While locked the desktop is not drawn at all, so nothing
+    of it can be seen through anything, and no frame is drawn while nothing changes.
+  - **"Locked" is said** (the log's line, `shown` in `lock_state`) once a frame with the cover alone was on the
+    screen.
+  - **Every start on a screen is a locked one**, after a crash too, but for one with a permission to open.
+    That is the file `permit` in the folder `$CREDENTIALS_DIRECTORY`: the word `none`, or one decimal number,
+    the microseconds of `CLOCK_BOOTTIME` until which it is good.
+    - It is read once, at the start, and used the first time that the session comes to the front.
+    - An order to lock and a sleep end it. One that is more than 60 s ahead, or is neither, is left aside with a
+      line in the log.
+    - What the compositor starts does not get the variable.
+  - **Not yet**: the password (step 3 of the page), the lock program (step 5), a sleep (step 6) and the moves
+    of the approved look (step 9). Nothing in a session gives the order, and nothing could open it again. So
+    until step 3 a session starts with `--start open`: an order alone locks it, and the control socket opens it.
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
   of them can take the compositor down. The compositor starts each one itself: `--shell
@@ -1218,6 +1245,9 @@ shares no build with the renderer.
   | `{"cmd":"display_properties"}` | Read only (T537; `src/display_props.rs`): `connectors`, each with its `name` (as `Interface-N`), `id`, `state`, `size_mm`, `properties` (each `name`, `kind`: boolean, range, signed range, enum, bitmask, blob or an object's kind; its `value`; the `range` of a range, the `choices` of an enum; a blob by its `size` only; `mutable` and `atomic`), `edid` (decoded below; null without one) and `crtc` (the CRTC driving it, null when none: `id`, `ours` when the compositor drives it, its `properties`, and its `primary_plane` with `id`, `ours` and `properties`); and `active` (whether the session holds the screen now). No probe is forced and nothing is set. `edid`: `size`, `version`, `checksum_ok`, `input` (`digital`; from EDID 1.4 `bits_per_color` and `interface`), `srgb_default`, `chromaticity` (`red`, `green`, `blue`, `white` as CIE 1931 x and y, to 1/1024), and `extensions`: a CTA-861 one with its `blocks` (`colorimetry`: the wide colour spaces it takes, among BT2020RGB, BT2020YCC, DCI-P3, opRGB and the YCC ones; `hdr static metadata`: its `eotf` list, SDR, PQ or HLG, and `max_luminance_cd_m2`, `max_frame_average_cd_m2`, `min_luminance_cd_m2` when stated; `hdmi vendor`: `deep_color_bits_per_pixel`), any other by its `tag` only (DisplayID is not decoded); `error` for what a short or broken blob does not hold. Headless: `connectors` empty and `why` |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
   | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"lock"}` | the order to lock. Answers as `lock_state` |
+  | `{"cmd":"lock_state"}` | `lock`: its `stage` (`open`, `locking`, `locked`, `opening`), `shown` (whether it may be said that the screen is locked), `in_front` (whether the session has the screen) and `may_open` (whether a permission to open is still kept) |
+  | `{"cmd":"unlock"}` | opens it as the right password will. Refused unless the compositor was started with `--start open`, or has test input on |
   | `{"cmd":"touchpad"}` | the touchpads' `settings` (`tap_to_click`, `tap_and_drag`, `natural_scrolling`, `disable_while_typing`), their `default`, and `devices`: each touchpad's name and what the settings did on it (`applied`: true taken, false refused by libinput, null not offered) |
   | `{"cmd":"set_touchpad","tap_to_click":true}` | any of the four set now (true or false), on every touchpad, or `"default":true` alone for the defaults. Answers as `touchpad`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"scrolling"}` | how a finger's travel becomes scroll distance: `gain`, `v_half`, `top`, `v_grow` (speeds in libinput's units a second), the `default` of each, and a note on the units |
@@ -1890,7 +1920,7 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 ## Not in it yet
 
 A wallpaper chosen by the person (T810's second part); panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
-Xwayland; the session lock; screen capture protocols; input injection; the pointer path of T106;
+Xwayland; the lock's password and its program; screen capture protocols; input injection; the pointer path of T106;
 the reserved action of T107; minimize; a server frame's hover look; the start-up picture as the first
 frame; a configuration file for the shell's processes; the rule for a new window without an
 activation token (designed in `docs/activation.md`, T511); per-client quotas; a BuildStream element.
@@ -1920,8 +1950,8 @@ copying it in (about 55 MB with line tables, 6 MB stripped).
 
 ## Run
 
-In the session, as the unit's program (spec 34): no options. By hand on a VT, with a logind
-session: `rouge-compositor`. Options:
+In the session, as the unit's program (spec 34): `--start open`, until the lock has its password. By hand on
+a VT, with a logind session: `rouge-compositor --start open`. Options:
 
 ```
 --headless [--size WxH]           no screen (default 1280x800; 1 to 16384 a side)
@@ -1938,6 +1968,8 @@ session: `rouge-compositor`. Options:
 --shell-folders DIR[:DIR...]      read these folders of shell pieces instead, lowest first
 --drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
 --wallpaper gradient|none         what is behind everything (default gradient; none: a plain color, for checks)
+--start locked|open               how it starts (default: locked on a screen, but for a permission to open; open
+                                  headless). open goes away with the lock's password (above, "The lock")
 ```
 
 Logs go to stderr (the journal under systemd). The filter is `ROUGE_COMPOSITOR_LOG`, by default
@@ -1958,7 +1990,7 @@ cat > /run/systemd/user/rouge-compositor.service.d/50-ours.conf <<'EOF'
 NotifyAccess=main
 EnvironmentFile=
 ExecStart=
-ExecStart=/home/dev/user/rouge-compositor --control
+ExecStart=/home/dev/user/rouge-compositor --control --start open
 EOF
 systemctl -M dev@ --user daemon-reload
 rouge-session start dev
@@ -2288,6 +2320,24 @@ back, is gone in the next frame. Twenty in one batch leave sixteen pictures; thr
 one. A client killed with its menu open leaves none, and one that cut the menu's pool before it
 destroyed the menu is ended alone (T588's case, met as the picture is made). An exit the protocol
 has not is a protocol error.
+
+And the lock (task T1360), in four steps, each started as on a screen, with a permission:
+
+- `lock_table`: each cell of the page's table that has no password, sleep or lock program in it. What an
+  event makes of a stage, at once, and whether the window has the keyboard then. The two moves end by the clock alone.
+- `lock_input`: one of each thing a person can do reaches a window while it is open, and none of them from the
+  order on, while the cover comes and under it. What was held, a menu, a drag and a window's move end. A key pressed
+  before the lock or during it is in no keyboard enter after it. A window and a layer surface that come under the
+  lock wait. A token from before it opens nothing, nor does a press on the bar. An order while an app opens.
+- `lock_cover`, on both renderers: over a red window that draws all the time, then over one that has stopped
+  answering, the cover is whole within its time, and from then on no pixel is anything but the cover's. No frame
+  is drawn under it, and no material is blurred. The pointer goes with the order. The desktop is the same after
+  it, to the pixel. Then at scales 2 and 1.5, and the shrink way.
+- `lock_starts`: with no permission, `none`, a good one, one that has passed, one too far ahead, and something else.
+  Killed while open and while locked. What it starts has no `CREDENTIALS_DIRECTORY`. `--start open`.
+
+A permission that lapses before the session is in front is a unit test: without a screen a session is in front
+from its start. The lock over a real change of terminals was tried by hand on a virtual card (T1360's log).
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the

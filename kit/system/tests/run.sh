@@ -3,7 +3,7 @@
 # then, side by side, the power family against the stand-in on a private bus, the sound family
 # against stand-ins for the sound server's tools, the player family against stand-in players on a
 # private bus, the units family against a stand-in manager, the apps family against folders made for
-# it, and the artwork program with the helper's asking of it; and last the crates against their list with the licences cargo reads.
+# it, the storage family against files written as the account service writes them, and the artwork program with the helper's asking of it; and last the crates against their list with the licences cargo reads.
 # The unit job's stage `system` (tests/ci/suite.sh).
 # Prints PASS/FAIL lines; exits non-zero on any failure.
 set -uo pipefail
@@ -16,7 +16,7 @@ cargo test --release --locked -q 2>&1 | grep -E "^test result|FAILED|panicked" ;
   && echo "PASS system.cargo-test" || { echo "FAIL system.cargo-test"; failed=1; }
 # The families' checks, side by side, each with a bus and folders of its own, their time being mostly
 # waits (T1247). A new one is a name here; its lines begin `PASS name.`.
-parts=(power sound player units apps artwork)
+parts=(power sound player units apps storage artwork)
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 pids=()

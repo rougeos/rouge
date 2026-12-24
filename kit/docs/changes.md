@@ -29,6 +29,24 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. A window that is opened again is where it was** (T426, T423; [app-structure.md](app-structure.md), "A
+  window that is opened again is where it was"). The desktop keeps its place, its size, and whether it was
+  maximized, over a restart too. An app with one window has it with nothing to write.
+  - **Act, in an app of several windows:** each `<Window>` has its `id` from its first render on, the same one the
+    next time, and random: never a path or a title, which the desktop would then have in a file.
+  - **Act:** a window that belongs to a moment (a chooser, a Quick Look, a transfer) says
+    `isRestorable={false}`, new. It then opens as a new one each time. One with a `parent` always does.
+  - The size it had goes over `initialSize`, so an app that keeps a size (`onResizeEnd`) changes nothing: on a
+    desktop that keeps none, its own counts as before.
+  - **Act, for a window that opens at the size of what it shows** (`initialContentSize`, a picture's): without an `id`
+    it would open at the size of the last one. It says `isRestorable={false}` too, as Preview does.
+  - On our desktop only so far, for an app with a data folder. To use it: build the native module again.
+
+- **New. Where the disk's space is: `storage.report` in `@rouge-kit/system`** (T1379;
+  [packages/system/README.md](../packages/system/README.md#storagereport)). The person's own report, watched,
+  with each figure whole, partial or missing, and an administrator's lines for the other accounts. `noService` is
+  "no reading": drop what was shown. The system's service (T803) is not built yet, so every computer says that.
+
 - **Note. `trashed` and `restored` do not prove which item was moved** (T1357;
   [packages/fs/README.md](../packages/fs/README.md#what-the-two-moves-promise)). The code is as it was; the words
   promised too much. An item that takes the name between the comparison with `item` and the move is moved in its
@@ -45,6 +63,13 @@ Each entry says what changed, and one of:
   that a folder was not opened (D504); `gio launch` of its entry from a program that ends at once is still
   refused. Packaged (Flatpak) apps: nothing changes.
 
+- **Note. `apps.running` counts every app's units** (T1371): one named with a launcher before the id
+  (`app-shell-ID-12.scope`) or with a random part that is no number was in no total.
+
+- **Note**: a name in Hebrew or Arabic now begins beside its icon: one line of right-to-left text
+  that fits its box stands at the left, like the text around it, and `text-right` at the right. Its
+  letters run as before. Wrapped text and text fields stand where they did (T1363).
+
 - **New. Apps' icons that are there the first time they are shown** (T972;
   [proposals/app-icons.md](proposals/app-icons.md), section 7). `readAppIconsAhead(icons, side)` in
   `@rouge-kit/components` has the icons of many apps read while no icon that is shown is waited for, up to the
@@ -53,8 +78,8 @@ Each entry says what changed, and one of:
   that each is decoded once. Nothing to change where neither is used.
 
 - **Note.** Opening a file at the moment its app crashes starts the app again (T1304). `openFile`, `startApp` and a
-  second start of the app could answer that it was not started, when they came in the last moment of the crashed
-  process. Nothing to change.
+  second start of the app could answer that it was not started, or that no answer came, when they came in the last
+  moment of the crashed process. Nothing to change.
 
 - **Note. The desktop's own programs find the person's Flatpak apps** (T1284). `startApp`, `openFile`, the list of
   apps for a file and saving a default app answered `appMissing`, or left the app out, in a program that the
