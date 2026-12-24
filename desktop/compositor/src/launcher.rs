@@ -348,7 +348,8 @@ impl Comp {
         let is_unmapped = had && !has;
         let first = !is_unmapped && !is_configured(surface);
         if !is_unmapped {
-            self.launcher_tell_size(&l);
+            let answers = self.take_size_asked(l.layer_surface());
+            self.launcher_tell_size(&l, answers);
         }
         if let Some(i) = self.launcher_piece() {
             // No zone: a panel reserves nothing.
@@ -415,11 +416,16 @@ impl Comp {
         fitted(self.launcher.asked, self.output_rect().size)
     }
 
-    /// The kept panel is told its size, if that is another or it has none yet.
-    fn launcher_tell_size(&self, l: &LayerSurface) {
+    /// The kept panel is told its size, if that is another or it has none yet,
+    /// and in any case where it `answers` a size it asked for.
+    fn launcher_tell_size(&self, l: &LayerSurface, answers: bool) {
         let size = self.launcher_size();
         l.layer_surface().with_pending_state(|s| s.size = Some(size));
-        l.layer_surface().send_pending_configure();
+        if answers {
+            l.layer_surface().send_configure();
+        } else {
+            l.layer_surface().send_pending_configure();
+        }
     }
 
     /// The output changed: the kept panel is told its size on it, once it has
@@ -430,7 +436,7 @@ impl Comp {
         if self.launcher.is_open {
             in_the_middle(l.wl_surface(), self.launcher_size());
         } else if is_configured(l.wl_surface()) {
-            self.launcher_tell_size(&l);
+            self.launcher_tell_size(&l, false);
         }
     }
 
