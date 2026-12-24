@@ -763,8 +763,17 @@ async function rowBrowser(t) {
   };
   const sent = [];
   const writes = [];
+  const taken = [];
   globalThis.__kitHost = {
+    takePress() {
+      taken.push(browser.press);
+      return browser.press;
+    },
     OpenRequest: class {
+      press(value) {
+        assert.equal(this.kept, undefined);
+        this.kept = value;
+      }
       giveUp() {
         this.gaveUp = true;
         return [canceled];
@@ -772,7 +781,7 @@ async function rowBrowser(t) {
     },
     openFiles(paths, id, request) {
       const answer = Promise.withResolvers();
-      sent.push({ paths, id, request, answer });
+      sent.push({ paths, id, request, answer, atCall: browser.press });
       return answer.promise;
     },
     saveDefaultApp(kind, id) {
@@ -783,7 +792,7 @@ async function rowBrowser(t) {
   };
   let tree;
   const browser = {
-    sent,
+    press: {}, taken, sent,
     writes,
     view,
     replace(next) {
@@ -937,6 +946,7 @@ test("only the latest invoked row survives rapid changes, and a folder goes thro
   });
   assert.equal(b.view.get().path, folder + "/" + child.name);
   assert.equal(b.sent.length, 1);
+  assert.equal(b.taken.length, 3);
 });
 
 test("only the explicit group command submits a multiple selection in T921 order", async t => {
@@ -950,6 +960,8 @@ test("only the explicit group command submits a multiple selection in T921 order
   assert.equal(b.sent.length, 0);
   await act(() => { void b.group.open(); void b.group.open(); });
   assert.deepEqual(b.sent.map(job => job.paths), [[literalPath, bytePath]]);
+  assert.deepEqual(b.taken, []);
+  assert.equal(b.sent[0].request.kept, undefined);
 });
 
 test("a fresh listing can reuse the same row object for a different file with the same name", async t => {
@@ -1002,3 +1014,58 @@ test("an invocation while busy cannot repeat the handoff if the reply reaches th
   });
   assert.deepEqual(b.sent.map(job => job.paths), [[literalPath]]);
 });
+
+test("Open keeps the file press across layout, then the viewer choice uses its own press", async t => {
+  const b = await rowBrowser(t);
+  const first = b.press;
+  await act(() => {
+    b.view.update({ selected: [bytes.name] });
+    b.current.invoke([bytes.name]);
+    assert.equal(b.sent.length, 0);
+    b.press = {};
+    b.current.invoke([bytes.name]);
+  });
+  assert.equal(b.taken.length, 1);
+  assert.equal(b.sent.length, 1);
+  assert.equal(b.sent[0].request.kept, first);
+  assert.equal(b.sent[0].atCall, b.press);
+  assert.deepEqual(b.sent[0].paths, [bytePath]);
+  const choice = { kind: "needsChoice", fileKind: "image/png", reason: "noDefault", apps: [imageApp] };
+  await act(() => b.sent[0].answer.resolve([choice]));
+  b.press = {};
+  await act(() => {
+    void b.current.opening.openWith(imageApp.id);
+    assert.equal(b.sent.length, 2);
+    assert.equal(b.sent[1].id, imageApp.id);
+    assert.equal(b.sent[1].atCall, b.press);
+    assert.equal(b.sent[1].request.kept, undefined);
+  });
+  assert.equal(b.taken.length, 1);
+});
+
+for (const [change, invalidate] of [
+  ["selection", b => b.view.update({ selected: [bytes.name] })],
+  ["listing with the very same rows", b => b.replace({ entries: [literal, bytes, child, image] })],
+  ["held refresh", b => { b.refreshing = true; }],
+]) {
+  test("an old viewer choice cannot launch or write before render after a changed " + change, async t => {
+    const b = await rowBrowser(t);
+    await act(() => {
+      void b.current.opening.open();
+      assert.equal(b.sent.length, 1);
+      assert.equal(b.sent[0].request.kept, undefined);
+    });
+    const choice = { kind: "needsChoice", fileKind: "image/png", reason: "noDefault", apps: [imageApp] };
+    await act(() => b.sent[0].answer.resolve([choice]));
+    const old = b.current.opening;
+    await act(() => {
+      invalidate(b);
+      void old.setDefaultAndOpen(imageApp.id);
+      void old.openWith(imageApp.id);
+    });
+    await act(() => { void b.current.opening.openWith(imageApp.id); });
+    assert.equal(b.sent.length, 1);
+    assert.deepEqual(b.writes, []);
+    assert.deepEqual(b.taken, []);
+  });
+}
