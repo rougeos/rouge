@@ -2,12 +2,14 @@
 // service's subscription (src/serviceSource.ts), over the socket of the package's stand-in.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { current, watch, write } from "../src/family.ts";
 import { powerService } from "../src/powerService.ts";
 import { followService } from "../src/serviceCall.ts";
 import { brightness } from "../src/sources.ts";
 import { startFakePower, startFakeService } from "../src/testing.ts";
+import { readInterface } from "./interfaceFile.mjs";
 
 const source = brightness.automatic;
 const value = (isPresent, isOn) => ({ kind: "value", value: { isPresent, isOn } });
@@ -64,10 +66,14 @@ test("a computer that cannot, one the service does not know yet, and an answer t
   fake.set({ isCapable: false });
   await until(() => seen.length === 2);
   assert.deepEqual(seen, [{ kind: "unknown" }, value(false, true)]);
-  // A service from before the field: not known, which is neither "off" nor "it cannot".
-  fake.set({ isCapable: undefined });
-  await until(() => seen.length === 3);
-  assert.deepEqual(current(source), { kind: "unknown" });
+  // A service that never says, then one whose word is no yes or no: neither is "off", or "it cannot".
+  for (const [i, isCapable] of [undefined, "yes"].entries()) {
+    fake.set({ isCapable: true });
+    await until(() => seen.length === 3 + 2 * i);
+    fake.set({ isCapable });
+    await until(() => seen.length === 4 + 2 * i);
+    assert.deepEqual(current(source), { kind: "unknown" });
+  }
 });
 
 test("a write is done once its value is shown, and the confirmed one stays until then", async (t) => {
@@ -159,4 +165,29 @@ test("a subscription waits for its first answer only", async (t) => {
   assert.deepEqual(told, [1]);
   isSilent = true;
   assert.deepEqual(await followService(method, {}, { onProgress: () => {} }), { kind: "unknown", reason: "timeout" });
+});
+
+// The service comes with T601: until its folder is there, there is no file to hold this to.
+const SERVICE = new URL("../../../../os/services/power/", import.meta.url);
+
+test("what is read, what is asked and the stand-in are as the service's interface file says", { skip: !existsSync(SERVICE) && "no power service here yet" }, async (t) => {
+  const { name, types, methods, errors } = readInterface(readFileSync(new URL(`${powerService.interface}.varlink`, SERVICE), "utf8"));
+  assert.equal(name, powerService.interface);
+  const { Subscribe, SetPreferences } = methods;
+  const typeOf = ({ optional, name }) => (optional ? `?${optional.name}` : name);
+  assert.equal(typeOf(Subscribe.answer.fields.auto_brightness_capable), "?bool");
+  assert.equal(typeOf(Subscribe.answer.fields.prefs), "Preferences");
+  assert.equal(typeOf(types.Preferences.fields.auto_brightness), "bool");
+  assert.equal(typeOf(SetPreferences.parameters.fields.auto_brightness), "?bool");
+  for (const error of ["NotAllowed", "InvalidParameter", "TooManySubscribers", "Failed"]) assert.ok(errors.includes(error), error);
+
+  const fake = await power(t);
+  process.env.XDG_RUNTIME_DIR = fake.folder;
+  const over = new AbortController();
+  let told;
+  await followService({ service: powerService, method: "Subscribe", read: (p) => p }, {}, { signal: over.signal, onProgress: (p) => { told = p; over.abort(); } });
+  const fields = (type) => Object.keys(type.fields).sort();
+  assert.deepEqual(Object.keys(told).sort(), fields(Subscribe.answer));
+  assert.deepEqual(Object.keys(told.prefs).sort(), fields(types.Preferences));
+  assert.deepEqual(Object.keys(told.display).sort(), fields(types.ChannelState));
 });
