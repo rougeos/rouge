@@ -266,9 +266,9 @@ impl Sessions {
         }
     }
 
-    /// The guard that was given last is to be given again.
-    pub fn has_guard_failed(&self) -> bool {
-        self.record.as_ref().is_some_and(Record::has_guard_failed)
+    /// What was given last, of the record or of the guard, is to be given again.
+    pub fn has_failed(&self) -> bool {
+        self.record.as_ref().is_some_and(|r| r.has_failed() || r.has_guard_failed())
     }
 
     pub fn is_guarded(&self) -> bool {

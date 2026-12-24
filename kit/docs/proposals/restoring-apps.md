@@ -459,6 +459,47 @@ Steps 1 to 3 are built. What the third is to the desktop's program and to an app
 
 It stands on several windows in one app (T820), on T662's list of apps for steps 3 and 5, and on T1116 for a fade.
 
+### What step 4 finds
+
+The compositor's half is there: `desktop/compositor/protocols/rouge-restore-v1.xml`, `src/waiting.rs` and
+`src/entries.rs`. The framework's half begins in `kit/crates/backend-rune/src/window_names.rs`, which has the
+session's id, and in `kit/packages/react/src/launch.ts`.
+
+- **The question** is `rouge_restore_manager_v1.get_waiting(id, session)`, with the id in `.window-session`. The answer
+  is a `window` event for each, from the front to the back, and then `done`. A session that is new has none, so there
+  is nothing to ask.
+- **To ask is to take the turn.** Nobody starts the app from then on, and its windows have 60 s to show.
+- **`brought`** says that the app has made those that it brings. A window that it was told of, and for which no
+  toplevel was restored by then, is over at once. One that is made and has not drawn yet is waited for. To say
+  nothing (`destroy`) costs those 60 s and no more.
+- **The names are as the compositor has them,** with the word before the `id` or the one for a window without one.
+  `window_names.rs` takes it off for the app.
+- **Where there is no such protocol,** the app starts as it does today: on another desktop, and in a sandbox for now
+  ("Open"). Nothing may wait for it there.
+- **A running app is not told of an offer that was taken.** The desktop's program starts its app again, which reaches it
+  as an `activate`. So the framework asks at each launch that comes to a running app, and not only at its start.
+- **No window that comes back may ask to come forward.** One with a token of a press is taken for the person's own.
+  The compositor gives the keyboard to the one that had it.
+- **A window that is not to come back** has no name today (`isRestorable={false}`). The compositor leaves it out of the
+  record as long as the app has a session in use, so an app with only such windows is not started again.
+- **To try it:** the check's step `windows_come_back` has a program for each case (`s waiting`, `s brought` in
+  `examples/probe-client.rs`). A real app's own check is `298-window-names.sh`; the desktop's program is not needed for
+  it, since an app that asks has its turn.
+
+### What step 5 finds
+
+- **The piece** says `restores = yes` in its file, beside `feed = yes`. One piece can. What it is told and what it says
+  back is in the compositor's README.
+- **`start` is what is to be started now,** in that order. Each app stays there until the piece says `started` or
+  `failed`. A piece that starts anew is told the same, and to start an app twice does no harm.
+- **`started` is when the clocks begin:** 3 s until the next app, 60 s until its windows are given up. It is said as the
+  unit runs, and `failed` as that ends with no window.
+- **The start carries no token of a press.** With one, the app would come forward as the person's own.
+- **`open` and `dismiss`** are the offer's two answers. `end` is the box in the question before a restart or a sign-out,
+  and is best said before the end is asked for. Said later it counts too, until the session is gone.
+- **Until this step is there nobody starts the apps.** What was open waits for 2 minutes after a sign-in and is offered
+  from then on, for 7 days, to nobody. An app that the person opens finds its windows' places as before.
+
 **The checks,** besides the proof. Each is seen to fail once:
 
 - The compositor and the desktop's program are killed, one at a time, before and after every write and every change of

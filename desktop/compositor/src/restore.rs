@@ -354,9 +354,9 @@ impl Comp {
         }
     }
 
-    /// One that could not be written, with the record's next write (sessions.rs).
+    /// What could not be written, with the record's next write (sessions.rs).
     pub fn guard_given_again(&self) {
-        if self.sessions.has_guard_failed() {
+        if self.sessions.has_failed() {
             self.guard_given();
         }
     }
@@ -699,8 +699,12 @@ impl Comp {
         if let Some(opened) = self.sessions.opened(record::LAST) {
             self.record_opened(opened, true);
         }
-        // (An end that was told is written.)
-        if self.restore.pause.is_none() {
+        if self.restore.pause.is_some() {
+            // (An end that was told is written, unless that failed.)
+            if self.sessions.has_failed() {
+                self.end_written();
+            }
+        } else {
             let kept = self.kept_at_end(is_asked);
             let kept = self.as_wanted(kept);
             self.sessions.write(kept);
