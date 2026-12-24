@@ -3279,10 +3279,13 @@ def windows_come_back(renderer, target, work):
         f.write("#!/bin/sh\nexit 0\n")
     os.chmod(os.path.join(tools, "systemctl"), 0o755)
     now, probes, n = {}, [], [0]
-    GOOD = str(10**15)
 
     def says(ok, what):
         return check(ok, f"{renderer}: {what} (T426)")
+
+    def good():
+        """The permission that a sign-in leaves for the first start (lock.rs)."""
+        return str(time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1000 + 15_000_000)
 
     def begin(speed=None, shift=False, permit=None, slow=None, write=None, login=False):
         n[0] += 1
@@ -3559,14 +3562,14 @@ def windows_come_back(renderer, target, work):
         end()
 
         # Shift, at a sign-in and at no other start.
-        for what, shift, permit, want in (("Shift held at a sign-in: all are offered", True, GOOD, ([], [FILM, TERM, MANY])), ("Shift, and no sign-in", True, "none", ([FILM], [])), ("Shift, and a permit that is over", True, "1", ([FILM], [])), ("a sign-in without Shift", False, GOOD, ([FILM], []))):
+        for what, shift, permit, want in (("Shift held at a sign-in: all are offered", True, good, ([], [FILM, TERM, MANY])), ("Shift, and no sign-in", True, "none", ([FILM], [])), ("Shift, and a permit that is over", True, "1", ([FILM], [])), ("a sign-in without Shift", False, good, ([FILM], []))):
             fills()
-            begin(shift=shift, permit=permit)
+            begin(shift=shift, permit=permit() if permit is good else permit)
             says(comes(want, 2) == want, f"{what}: {told()}")
             end()
 
         fills()
-        begin(shift=True, permit=GOOD)
+        begin(shift=True, permit=good())
         film = app(FILM)
         film(f"s get one {ids[FILM]} 1")
         film("s open f1 " + OPEN + "one")
@@ -3673,6 +3676,24 @@ def windows_come_back(renderer, target, work):
         says(r == (["f2"], None) and shown()[0] in (["o", "f2", "f1"], ["f2", "o", "f1"]) and shown()[1] == "o" and asks() == [], f"not once the person has pressed elsewhere; what they opened since has it, and is not covered: {r}, {shown()}, {asks()}")
         end()
 
+        # Behind the lock.
+        fills()
+        begin()
+        ask(now["ctl"], {"cmd": "lock"})
+        film = starts(FILM)
+        film(f"s get one {ids[FILM]} 3")
+        film("s open f2 " + OPEN + "two")
+        film("s open f1 " + OPEN + "one")
+        r = shown(), comes(([TERM, MANY], []))
+        ask(now["ctl"], {"cmd": "unlock"})
+        wait_for(lambda: shown()[1], 3)
+        says(r == ((["f2", "f1"], None), ([TERM, MANY], [])) and shown() == (["f2", "f1"], "f2"), f"behind the lock they come back too, and the one that had the keyboard has it as that opens: {r}, {shown()}")
+        ask(now["ctl"], {"cmd": "lock"})
+        settled()
+        r = on_disk()[0]
+        end()
+        says(r == ("Film", "two", True, False) and on_disk()[0] == r, f"locked, it is known still which one had it, and written with the end: {r}, {on_disk()}")
+
         # The setting, and the word for one end.
         fills()
         begin()
@@ -3699,6 +3720,8 @@ def windows_come_back(renderer, target, work):
         many, term, film = fill()
         settled()
         drag("f1", 9, 7)
+        # (The desktop's own question on the end has the keyboard by then.)
+        now["desk"]("layer question overlay 200 100 00ff00 keyboard=exclusive")
         t = time.monotonic()
         s = call()
         r = answer(s), time.monotonic() - t
@@ -3711,7 +3734,7 @@ def windows_come_back(renderer, target, work):
         time.sleep(0.3)
         r = json.load(open(record)) == first, told()
         end()
-        says(r == (True, ([], [])) and json.load(open(record)) == first and [e[:2] for e in on_disk()] == [FIVE[1][:2], FIVE[0][:2], *(e[:2] for e in FIVE[2:])] and marks() == (False, False), f"what goes from then on changes nothing, nor does what comes: {r}, {on_disk()}, {marks()}")
+        says(r == (True, ([], [])) and json.load(open(record)) == first and [e[:3] for e in on_disk()] == [("Film", "one", True), ("Film", "two", False), *(e[:3] for e in FIVE[2:])] and marks() == (False, False), f"what goes from then on changes nothing, nor does what comes: {r}, {on_disk()}, {marks()}")
         begin(speed=10)
         r = comes(([FILM], []))
         s = answer(call())

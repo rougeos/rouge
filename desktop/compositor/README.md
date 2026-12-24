@@ -1653,7 +1653,7 @@ What a client can and cannot do today:
     after 2 minutes is offered.
   - **A window that comes back** goes under those that were in front of it and all that the person has opened or
     used since, and asks for no attention. Only the one that had the keyboard may take it: if nobody has it, the
-    person has not pressed elsewhere, and no key is down.
+    person has not pressed elsewhere, and no key is down. Behind the lock it has it as that opens.
   - **An app that names none** has its first window where the one was, at a size of its own.
   - **An app asks which of its windows are to come back** (`protocols/rouge-restore-v1.xml`, `src/waiting.rs`,
     every app), and says when it has made those that it brings. It has its turn by asking.
@@ -1669,7 +1669,7 @@ What a client can and cannot do today:
     says that windows come back, until a minute after the last; one that the compositor runs. An end on purpose
     takes both out. If it cannot be written or read, nothing comes back by itself.
   - **Shift** (`src/devices.rs`): the kernel is asked which keys are down as the keyboards are opened. It counts
-    only where the permit among the unit's credentials says that a person has just signed in.
+    only where the permission of the start ("The lock", `lock::Permit`) says that a person has just signed in.
 - **The session's end is told to the compositor first** (`src/ending.rs`, `src/login.rs`;
   [spec 34](../../specs/34-session.md), section 5). What is open then is written, and whoever told it is answered
   once that is on the disk. Nothing that goes afterwards changes it.

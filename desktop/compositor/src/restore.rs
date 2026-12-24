@@ -18,8 +18,8 @@
 //!   it, and under all that the person has opened or used since.
 //! - **The keyboard** goes to the one that had it and to no other, if nobody has it
 //!   and the person has not gone elsewhere (a button pressed, or a key that asks for
-//!   something), and only with no key down. No window that comes back asks for
-//!   attention. What the person's own press opened comes forward as ever.
+//!   something), and only with no key down. Under the lock (lock.rs) it has it as
+//!   that opens. No window that comes back asks for attention. What the person's own press opened comes forward as ever.
 //! - **An end that is told** (ending.rs): what is open is written there and then,
 //!   and whoever told it is answered once it is on the disk. From then on nothing
 //!   changes in it, whatever goes, and no app is started. If the compositor is still
@@ -459,9 +459,17 @@ impl Comp {
         Some(Entry { app, name, place: self.place_now(w)?, had_keyboard, aside: None })
     }
 
+    /// The window that has the keyboard, or gets it back: from the desktop's own
+    /// question on the end, say, or from the lock.
+    fn window_with_keyboard(&self) -> Option<Window> {
+        let had = self.keyboard_had();
+        let w = had.iter().chain(self.feed_focused()).find_map(|s| self.window_for_surface(s))?;
+        Some(dialogs::root_of(&w))
+    }
+
     /// The windows that are open, from the front to the back.
     fn entries_open(&self) -> Vec<Entry> {
-        let focus = self.feed_focused().and_then(|s| self.window_for_surface(s)).map(|w| dialogs::root_of(&w));
+        let focus = self.window_with_keyboard();
         self.space.elements().rev().filter_map(|w| self.entry_of(w, sessions::name_of(w), focus.as_ref() == Some(w))).collect()
     }
 
@@ -490,7 +498,7 @@ impl Comp {
         self.restore.went.retain(|(at, _)| now < *at + GOES);
         self.restore.keyboard_for.take_if(|k| k == w);
         let Some((name, closed)) = sessions::with(w, |s| (s.last_name(), s.closed)) else { return };
-        let had_keyboard = self.feed_focused().is_some_and(|s| w.toplevel().is_some_and(|t| t.wl_surface() == s));
+        let had_keyboard = self.window_with_keyboard().as_ref() == Some(w);
         if closed.is_none_or(|at| now >= at + CLOSES)
             && let Some(entry) = self.entry_of(w, name, had_keyboard)
         {

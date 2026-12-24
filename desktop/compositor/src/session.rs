@@ -172,25 +172,6 @@ pub fn went_behind() -> bool {
     })
 }
 
-/// Whether a person has just signed in here, and this is the start for that: the
-/// permit in our unit's credentials (T1306) is good. At any other start, as after
-/// an end by a fault, it is the word `none`, and so it is without one.
-pub fn is_sign_in() -> bool {
-    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-    // SAFETY: writes one timespec into a value of its size.
-    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
-    let now = t.tv_sec as u64 * 1_000_000 + t.tv_nsec as u64 / 1000;
-    let dir = std::env::var_os("CREDENTIALS_DIRECTORY").map(std::path::PathBuf::from);
-    dir.and_then(|d| std::fs::read(d.join("permit")).ok()).is_some_and(|text| is_good(&text, now))
-}
-
-/// The permit is the moment until which it is good, in microseconds since the
-/// machine started, its sleep counted.
-fn is_good(permit: &[u8], now: u64) -> bool {
-    let until = std::str::from_utf8(permit).ok().and_then(|t| t.trim_end().parse::<u64>().ok());
-    until.is_some_and(|until| now <= until)
-}
-
 /// Call `on_gone` once when logind removes the session or starts closing it
 /// (spec 34 section 3: the compositor leaves when its session goes). Watches
 /// /run/systemd/sessions with inotify, as sd_login_monitor does.
@@ -230,14 +211,6 @@ pub fn on_session_gone<D: 'static>(handle: &LoopHandle<'static, D>, id: String, 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_permit_is_good_until_its_moment() {
-        assert!(is_good(b"1000", 1000) && is_good(b"1000\n", 7));
-        for bad in [&b"none"[..], b"", b"999", b"-1", b"1000 1000", b"\xff"] {
-            assert!(!is_good(bad, 1000), "{bad:?}");
-        }
-    }
 
     /// Only a record that says so makes the session one that is behind.
     #[test]
