@@ -38,7 +38,8 @@ export type TrashResult =
  * Moves the entry `from` to the open Trash folder `trash`, under its own name there or the next free
  * one, with a record of where it was. The record is written first: a computer that stops in between
  * leaves a record without an item, never an item without a record. Given `item`, another item that
- * has come under the name is not moved.
+ * has come under the name is not moved, unless it came in the very short time between the comparison
+ * and the move: `trashed` does not prove which one it was (README.md, "What the two moves promise").
  *
  * Both directories may be closed as soon as this returns its promise. Rejects only for a mistake in
  * the caller's code (an argument of another type, a path or a date that cannot be recorded) or a
