@@ -199,13 +199,10 @@ fn as_paths(paths: &[Uint8Array]) -> Vec<PathBuf> {
     paths.iter().map(|p| OsString::from_vec(p.to_vec()).into()).collect()
 }
 
-/// Has the app that `request` opens come forward for the press that this one is answering. Asked for
-/// at once, while that press is the person's last; its answer comes as the files are looked at. `app`:
-/// which one, if the caller says so: the desktop shows it as opening.
+/// Has the app that `request` opens come forward for the press that this one is answering. The
+/// press is taken at once, while it is the person's last. `app`: which one, if the caller says so.
 fn for_press(request: &Request, app: Option<&str>) {
-    let (tx, rx) = std::sync::mpsc::channel();
-    request.for_press(rx);
-    crate::backend().press_token(app, Box::new(move |token| _ = tx.send(token)));
+    request.for_press(crate::backend().press_token(app));
 }
 
 /// JavaScript thread: opens the files at `paths` (absolute), each in the app `with` or in the default
