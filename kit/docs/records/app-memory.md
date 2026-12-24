@@ -6,7 +6,7 @@ by who holds it, then the cuts this shows, with what each saves and costs.
 **In short.** A heavy app (Tasks) holds about 110 MB of its own. More than half of that is JavaScript
 memory, and most of the JavaScript memory is empty: V8 holds 55 MB for objects that take 18. That is so
 in the first seconds. V8 gives most of the empty part back by itself, 20 to 35 s after the app has worked,
-and Tasks then holds 60 to 90 MB. A collection of our own at rest was built and left out, because it only
+and Tasks then holds 60 to 110 MB. A collection of our own at rest was built and left out, because it only
 came a little sooner ([below](#a-collection-at-rest-built-and-left-out)). An ordinary app (Files) holds
 45 MB. A piece of the desktop holds 78 to 100 MB on a machine with no graphics card, most of it for the
 software GPU.
@@ -178,6 +178,25 @@ on for minutes, beside a copy without the change, and start before the change ac
 
 These are one copy of each kind a run, so no gap of a few MB is certain.
 
+## Work that repeats keeps memory large
+
+T1086. Tasks looked at every file of its folder, some 800, every 2 s, in case the system had not told it of a
+change. It now does so once a minute, and once 2 s after it begins to watch. Two copies of Tasks side by
+side, on a later build than the table above, used with the pointer and then left alone for five minutes, twice:
+
+| | arm64, each minute | arm64, each 2 s | x86_64, each minute | x86_64, each 2 s |
+| --- | --- | --- | --- | --- |
+| Processor time in 120 s alone | 410 ms | 930 ms | 400 ms | 640 ms |
+| Its own MB, 5 to 14 s after the first use | 123.8 | 133.0 | 120.2 | 130.3 |
+| in the fifth minute | 96.8 | 123.3 | 92.1 | 116.3 |
+| Its own MB, 5 to 14 s after the second use | 112.8 | 164.2 | 108.2 | 162.3 |
+| in the second minute | 97.4 | 159.4 | 89.7 | 154.5 |
+| in the fifth minute | 98.2 | 147.7 | 95.4 | 152.4 |
+
+The copies were 9 to 10 MB apart at the start, so that much of each gap is not the change's. With the look
+each 2 s, V8 put off its collection after the second use for 274 s (arm64) and 294 s (x86_64), and then gave
+some 70 MB back at once. What the two hold after more than five minutes was not read.
+
 ## Measuring it again
 
 `kit/tests/bench/memory.py`, in the session of the checks. Its head says how to read the image's build
@@ -189,4 +208,5 @@ The runs behind this page: the image on arm64 (gh-51440016460) and on x86_64 (gh
 what and the smaller space (gh-51442321425), the collection's cost (gh-51450733256). The last two hold
 their trials' scripts in their commands. The collection at rest, arm64 and x86_64: Tasks used and collected
 more often (gh-51487566592, gh-51487581527), its clock stopped (gh-51493294757, gh-51493312396), Files used
-(gh-51495661003, gh-51495676286). Its code is commit 1f6a4df2c, on a branch that was not merged.
+(gh-51495661003, gh-51495676286). Its code is commit 1f6a4df2c, on a branch that was not merged. How often
+Tasks looks at its files: gh-51498901127, gh-51498914200.
