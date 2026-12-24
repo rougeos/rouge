@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T01:07Z
+updated: 2026-12-24T02:20Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-compare: Quick Look Inset; Quick Look
@@ -270,3 +270,5 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-24T01:07Z Reviewed the local comparison at 06ee2d58a on Kit dbf300322. Both entries drew at 1× and 2× in light and dark. The slow example retains the previous picture and title.
   - Kit read the software-rendered frames of 51478023450. The name, picture and dimensions change together. The transition to Damaged, GPU rendering, real overlay and live keys remain unchecked.
 - 2026-12-24T01:07Z preview: canvas kit/t650-compare: Quick Look Inset; Quick Look
+- 2026-12-24T02:20Z T1174 used a real file queue and generated images in an arm64 controller trial. If a readable folder stops listing the selected file after a move, dismiss the preview for that selection. Keeping the panel requested showed a different picture when its name returned. Discarding the request left it closed.
+  - An atomic replacement with no observed gap still refreshed the picture. A missing folder and a deliberately hidden row are separate cases. Check these transitions when connecting the live window. The comparison in iteration 8 is unchanged.
