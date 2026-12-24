@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. An app whose code is stuck is found so by our desktop too** (T662; [threads.md](threads.md), "The
+  compositor's ping"). Until now the desktop saw every app of ours as well for as long as its window drew.
+  - Code that holds the app's thread for 3 s after the person acted on its window makes the app count as not
+    answering: a drag anywhere in the window moves it, and no press reaches it until the code goes on.
+  - The window looks as before, dimmed with the ring from 1 s on, and its close button still closes it.
+  - Long work in pieces, with a turn between two of them, never counts. Nor does code that is still
+    loading, before the app's first window has shown.
+  - A second Quit ends an app that has not reached its question after 3 s, where it was 2.
+  - To have it: build the native module again.
+
 - **New. An app may show several windows** (T820; [app-structure.md](app-structure.md), "Several windows"):
   each `<Window>` at the top of the tree is a window of its own, with its own `id`, title, sizes, focus,
   menus and close.
