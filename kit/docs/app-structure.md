@@ -484,7 +484,8 @@ ordinary window for each, over the window that asked:
   a desktop that cannot do it, the window is an ordinary one and holds nothing, and a line in the log says
   which. On a Mac both are left alone.
 - The app's other windows go on as they were, and none of them is held. A launch brings forward one of
-  those, never a dialog: with only dialogs open, the app is launched as if it had no window.
+  those, never a dialog, unless `onLaunch` answers with the dialog's `id`: with only dialogs open, the app
+  is launched as if it had no window.
 - The window has a size of its own and content like any other: it is not a `<Dialog>`, which is for a
   question. Give the focus to the list (`shouldAutoFocus`), and make Cancel a `<Button isCancel>`: Escape
   goes to what is open in the window first, a Quick Look panel or a menu, and to Cancel after that.
@@ -923,7 +924,7 @@ type Launch =
 
   - An app with one window has nothing to answer: it comes forward as the handler returns.
   - An app of several returns the `id`. Without it, a window that opens meanwhile for something else may
-    be taken for the answer.
+    be taken for the answer; one with a `parent` never is.
   - After half a second without an answer the window used last comes forward, so that a launch into a busy
     app never looks lost. A window that the app opens after that still opens in front.
 - **The launches before the first handler** (the start's own, a call the bus held while the app

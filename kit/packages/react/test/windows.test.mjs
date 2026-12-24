@@ -324,6 +324,25 @@ test("a launch is answered with the window that its handler names, opens or leav
   assert.deepEqual(requests, []);
 });
 
+test("a launch is never answered unasked with a window that belongs to another", async () => {
+  const kit = await load();
+  // As an app that shows file dialogs for others: each over the window that asked.
+  const { App, set } = appOf(kit, [], () => null, (id) => (id.startsWith("dialog") ? { parent: { handle: "asked" } } : {}));
+  await show(kit, h(App));
+  requests.length = 0;
+  const answers = async (handler) => {
+    const off = kit.onLaunch(handler);
+    send({ t: "launch", kind: "open", paths: ["/a"], ask: 7 });
+    await turns();
+    off();
+    return requests.splice(0);
+  };
+  assert.deepEqual(await answers(() => void set(["a", "b", "c", "dialog1"])), [{ op: "launched", ask: 7 }], "the one used last is left to the backend");
+  assert.deepEqual(await answers(() => void set(["a", "b", "c", "dialog1", "d", "dialog2"])), [{ op: "launched", ask: 7, root: rootOf("d") }], "the app's own beside it");
+  assert.deepEqual(await answers(() => "dialog1"), [{ op: "launched", ask: 7, root: rootOf("dialog1") }], "named, it is the answer");
+  assert.deepEqual(await answers(() => (void set(["a", "dialog3"]), "dialog3")), [{ op: "launched", ask: 7, root: rootOf("dialog3") }], "named as it opens");
+});
+
 test("a window is brought forward by its id", async () => {
   const kit = await load();
   const { App } = appOf(kit, []);
