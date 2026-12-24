@@ -1,7 +1,7 @@
 # Several windows in one app (T820)
 
-**State: built on Linux** (T820): steps 1 and 2 of section 8. The macOS part is written and has not run
-yet, and the test PC has not been read. How an app uses several windows is in
+**State: built on Linux and macOS** (T820): steps 1 and 2 of section 8, and the macOS part of step 3. The
+test PC has not been read. How an app uses several windows is in
 [app-structure.md](../app-structure.md), "Several windows"; this page is the design and its reasons.
 
 Accepted by the kit coordinator on 2026-12-23. Before it an app drew one window; a second `<Window>`
@@ -207,10 +207,21 @@ gh-51427645867).
 - **A second app instead** would cost a whole process with its JavaScript, about 135 MB for a part of
   the desktop ([several-surfaces.md](several-surfaces.md)).
 
-Two things this does not say:
+**Read again in an app, once it was built (M)**, on a hosted machine with no graphics card:
 
-- **What our own part adds**: the tree, React and the menus of each window. The checks of section 7
-  read it in an app.
+- In an app that starts as an installed one does, with two memory pools, a second and a third window take
+  1 and 3 MB more, with the tree, React and the menus of each. They are on the screen 23 ms after they are
+  asked for (gh-51480080273, the part `several-windows`). Larger ones that also move take 9 and 2 MB
+  (gh-51489597998, `tests/bench/several_windows.sh`).
+- The first window keeps its frames: 62 a second and 16.3 ms at worst, alone, beside a second at rest, and
+  with a second and a third in which a large square turns. The program's use of a processor goes from 9 to
+  16 and 22 percent (the same run).
+- Windows that come and go leave 1 kB each in the allocator (gh-51499891744), and no thread and no open file
+  (300 of them, gh-51487179841). Before that some 3 to 5 MB fill once, nearly all between the 10th window and
+  the 50th. What they are is not known; JavaScript's garbage they are not.
+
+What this does not say:
+
 - **What a window costs on a graphics card.** The renderer makes a graphics device for each window
   unless one was made ahead (R), and the machine of the trial has no card to read that on. It is read
   on the test PC as soon as an app can show two windows, with what a second window does to the frames of
@@ -283,7 +294,9 @@ way.
 **The first window** is made before the app's code has run, as now, and the first `<Window>` takes it.
 
 **macOS.** The code for the window's buttons takes the first window that AppKit lists (R, `window.rs`).
-The renderer hands out each window's own, and it uses that.
+The renderer hands out each window's own, and it uses that. And the renderer keeps the app's own window,
+hidden, when it closes and the app goes on (R). Shown again it would not wait for its content or take its
+first size, so the app lets go of it as it closes, as an app that runs without a window does.
 
 **The compositor** needs nothing new: it keeps a window's shape by its surface (R).
 
@@ -323,7 +336,7 @@ Under our compositor and on macOS, each seen to fail on today's code first:
   a third window draws: the old one stays until the one now in its place has its first frame, or until half
   a second after its own removal;
 - an app that is stuck, with two windows;
-- the memory after 40 windows have come and gone;
+- what 120 windows leave in memory that come and go;
 - one window: every check of today, unchanged.
 
 ## 8. The order
