@@ -32,7 +32,8 @@
   ],
   "fonts": [
     "KIT_FONT_CODE",
-    "KIT_FONT_INTERFACE"
+    "KIT_FONT_INTERFACE",
+    "KIT_FONT_SCRIPTS"
   ],
   "forms": {
     "HeldPixels": {
