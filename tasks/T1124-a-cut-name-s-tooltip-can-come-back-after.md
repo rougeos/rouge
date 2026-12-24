@@ -1,12 +1,11 @@
 ---
 id: T1124
 title: A cut name's tooltip can come back after the pointer has left, and stays
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T00:31Z
-blocked: finished, waits for the landing: the second commit is 907ef7734 on kit/t1124-submenu
+updated: 2026-12-24T05:05Z
 parent: T861
 ---
 
@@ -45,3 +44,8 @@ Shown on a hosted machine: with the timer made very short, it stayed in 34 of 40
 - 2026-12-24T00:31Z The submenu's repair in a real window (gh-51471697484, arm64): 238 pass, 0 fail, over main, menus, menu-ring, menu-exit and settled.
   - Not judged: overlay-surfaces and shell-menus. They need the compositor, which this job did not have. The joint tree's full run has it.
 - 2026-12-24T00:31Z blocked: finished, waits for the landing: the second commit is 907ef7734 on kit/t1124-submenu
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 2e5e0c6ee; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

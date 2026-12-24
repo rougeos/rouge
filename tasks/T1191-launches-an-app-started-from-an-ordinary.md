@@ -5,7 +5,7 @@ status: in-progress
 owner: t1191-launch-token
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T04:24Z
+updated: 2026-12-24T06:47Z
 ---
 
 ## Goal
@@ -20,11 +20,11 @@ To settle: `openFile` finds the app only after it has read the file, while the t
 
 ## Done when
 
-- [ ] The renderer has a call that asks for a launch token for the last press or key in an ordinary window, with an app's id where one is known; it answers once, and with none where the compositor gives none (a proposed patch with its note, on the pin of the day)
-- [ ] startApp, openFile, openFileWith, openFiles, openSettings and launchEnvironment use it from an ordinary window; a surface of the shell keeps its own way
-- [ ] The part launch-token has the same cases from a window as from the bar, each seen to fail with the call taken out
+- [x] The renderer has a call that asks for a launch token for the last press or key in an ordinary window, with an app's id where one is known; it answers once, and with none where the compositor gives none (a proposed patch with its note, on the pin of the day)
+- [x] startApp, openFile, openFileWith, openFiles, openSettings and launchEnvironment use it from an ordinary window; a surface of the shell keeps its own way
+- [x] The part launch-token has the same cases from a window as from the bar, each seen to fail with the call taken out
 - [ ] Nothing changes on macOS and under a compositor without the protocol, and no token is written to a log
-- [ ] kit/docs/changes.md has its entry, and docs/app-structure.md and the compositor's docs/activation.md no longer say that a window has none
+- [x] kit/docs/changes.md has its entry, and docs/app-structure.md and the compositor's docs/activation.md no longer say that a window has none
 
 ## Log
 
@@ -40,3 +40,14 @@ To settle: `openFile` finds the app only after it has read the file, while the t
 - 2026-12-24T04:07Z gh-51503943527 (8d74523ae): the part with the compositor, every case passes but window-last, whose button only took the window's node away (an app keeps its only window then). With the press never taken, every window case fails and the bar's pass; kit-core 382 passed. gh-51506326957 (26ee76693) has window-last end the app with quit in the same turn.
 - 2026-12-24T04:08Z Read whole by the coordinator at 26ee76693: accepted once the case of the last window is green, with three small changes (no token for an app that is not started; one sentence of the activation page; the check's results folder). It lands after T662's steps 2 and 3, with the next renderer pin.
 - 2026-12-24T04:24Z gh-51506326957: with quit() in the same turn as startApp nothing seems to reach the app, with or without the token (its window shows no mark): the request has not left the ending app. The case now waits for the answer before quit, and asks for the token too. gh-51508769508 (ab7d18031) runs it, probes the same-turn way once more, and has coordinator's points (token asked only as an app is asked to open).
+- 2026-12-24T04:40Z gh-51508769508 (ab7d18031): launch-token 26 PASS, 0 failures, window-last included; kit-core 382 passed; with the window's press never taken, every window case fails. Probe: an app that quits in the same turn as startApp starts nothing (no launch arrives), whatever the token; told the coordinator. gh-51511063576 re-runs backend, apps and typecheck on this head and sees the new unit lines fail.
+- 2026-12-24T04:53Z gh-51511063576 (ab7d18031): kit-core 382 passed, backend 61 passed, apps tests 77 passed 1 skipped, the new unit lines seen to fail; typecheck failed on the test app (a Window without onClose), put right in 41a9eb11d. gh-51512807638 runs typecheck and the part on that head.
+- 2026-12-24T05:02Z checked: The renderer has a call that asks for a launch token for the last press or key in an ordinary window, with an app's id where one is known; it answers once, and with none where the compositor gives none (a proposed patch with its note, on the pin of the day)
+- 2026-12-24T05:02Z checked: startApp, openFile, openFileWith, openFiles, openSettings and launchEnvironment use it from an ordinary window; a surface of the shell keeps its own way
+- 2026-12-24T05:02Z checked: The part launch-token has the same cases from a window as from the bar, each seen to fail with the call taken out
+- 2026-12-24T05:02Z checked: kit/docs/changes.md has its entry, and docs/app-structure.md and the compositor's docs/activation.md no longer say that a window has none
+- 2026-12-24T05:02Z gh-51512807638 (41a9eb11d): typecheck ok, launch-token 26 PASS, 0 failures. Head sent to the coordinator.
+  - Left unticked: nothing on macOS was compiled, and no compositor without the protocol was tried; by reading, both answer with no token.
+  - openFileWith, openFiles and openSettings from a window share startApp's and openFile's way and have no window case of their own.
+- 2026-12-24T05:07Z Accepted by the coordinator at 41a9eb11d. It joins the next tree after T662's steps 2 and 3.
+- 2026-12-24T06:47Z Nothing under way from this agent: accepted by the coordinator at 41a9eb11d, which lands it (#9498).

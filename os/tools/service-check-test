@@ -250,6 +250,24 @@ def portal_paths_of_another(fx, rel):
     return fx.paths()
 
 
+SHELL_PIECE = "usr/share/rouge/shell.d/rouge-example.shell"
+SHELL_TEXT = "# A person service's shell piece.\ncommand = /usr/libexec/rouge-example/rouge-example-user\norder = 20\n"
+
+
+def shell_piece(fx, rel=SHELL_PIECE, text=SHELL_TEXT, person=True, as_link=False):
+    """A service installing a compositor shell piece under shell.d."""
+    if person:
+        as_person(fx)
+    allow(fx, rel)
+    if as_link:
+        fx.write(fx.out, "usr/share/rouge-example/piece.shell", text)
+        allow(fx, "usr/share/rouge-example/piece.shell")
+        fx.link(rel, "../../rouge-example/piece.shell")
+    else:
+        fx.write(fx.out, rel, text)
+    return fx.paths()
+
+
 def no_xattr(fx):
     fx.argv_prefix = ["-c", "import os, runpy, sys; vars(os).pop(\"listxattr\", None); sys.argv = sys.argv[1:]; "
                       "runpy.run_path(sys.argv[0], run_name='__main__')"]
@@ -484,6 +502,23 @@ CASES = [
      lambda fx: (as_person(fx), fx.append(fx.root, "etc/group", "rouge-example:x:400:\n"), fx.users())[2], 1, "etc/group: rouge-example is a service that runs as the person"),
     ("person: another word for the number", "",
      lambda fx: (fx.write(fx.repo, "os/files/services/users", VREG.replace(" 850 ", " anyone ")), fx.users())[1], 1, "not 'name number element'"),
+    # A person service's compositor shell piece (usr/share/rouge/shell.d/{name}.shell).
+    ("ok: shell piece: a person service's shell piece passes", "", lambda fx: shell_piece(fx), 0, ""),
+    ("ok: shell piece: without order passes", "", lambda fx: shell_piece(fx, text="command = /usr/libexec/rouge-example/rouge-example-user --flag\n"), 0, ""),
+    ("shell piece: wrong name (desktop's own shell.shell)", "", lambda fx: shell_piece(fx, rel="usr/share/rouge/shell.d/shell.shell"), 1, "outside the paths a service may use"),
+    ("shell piece: wrong name (without rouge- prefix)", "", lambda fx: shell_piece(fx, rel="usr/share/rouge/shell.d/example.shell"), 1, "outside the paths a service may use"),
+    ("shell piece: a machine service with a shell piece", "", lambda fx: shell_piece(fx, person=False), 1, "only a service that runs as the person may install a shell piece"),
+    ("shell piece: an unknown key (keys = system)", "", lambda fx: shell_piece(fx, text=SHELL_TEXT + "keys = system\n"), 1, "keys is not allowed in a service's shell piece"),
+    ("shell piece: an unknown key (reserves = yes)", "", lambda fx: shell_piece(fx, text=SHELL_TEXT + "reserves = yes\n"), 1, "reserves is not allowed in a service's shell piece"),
+    ("shell piece: an unknown key (foo = bar)", "", lambda fx: shell_piece(fx, text=SHELL_TEXT + "foo = bar\n"), 1, "foo is not allowed in a service's shell piece"),
+    ("shell piece: program outside its own folder", "", lambda fx: shell_piece(fx, text="command = /usr/bin/sh\n"), 1, "must be under /usr/libexec/rouge-example/"),
+    ("shell piece: program with '..' escaping its folder", "", lambda fx: shell_piece(fx, text="command = /usr/libexec/rouge-example/../other/bin\n"), 1, "must be under /usr/libexec/rouge-example/"),
+    ("shell piece: program not installed in the checkout", "", lambda fx: shell_piece(fx, text="command = /usr/libexec/rouge-example/missing\n"), 1, "is not installed by rouge-example"),
+    ("shell piece: a symlink", "", lambda fx: shell_piece(fx, as_link=True), 1, "it must be a regular file"),
+    ("shell piece: no command", "", lambda fx: shell_piece(fx, text="order = 20\n"), 1, "has no command"),
+    ("shell piece: duplicate key", "", lambda fx: shell_piece(fx, text=SHELL_TEXT + "order = 30\n"), 1, "order a second time"),
+    ("shell piece: bad order (out of range)", "", lambda fx: shell_piece(fx, text="command = /usr/libexec/rouge-example/rouge-example-user\norder = 1000\n"), 1, "order must be digits, 0 to 999"),
+    ("shell piece: bad order (+10)", "", lambda fx: shell_piece(fx, text="command = /usr/libexec/rouge-example/rouge-example-user\norder = +10\n"), 1, "order must be digits, 0 to 999"),
     # The checkout itself.
     ("checkout: missing", "", lambda fx: fx.paths(top=os.path.join(fx.out, "nothing")), 1, "the checkout is not there"),
     ("checkout: empty", "", lambda fx: (os.makedirs(os.path.join(fx.out, "empty")), fx.paths(top=os.path.join(fx.out, "empty")))[1], 1, "the checkout is empty"),

@@ -1,11 +1,11 @@
 ---
 id: T1198
 title: Open a file after a delayed check without taking focus from a later press
-status: queued
+status: in-progress
 owner: t1191-launch-token
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T04:08Z
+updated: 2026-12-24T05:32Z
 parent: T1191
 ---
 
@@ -25,3 +25,9 @@ Agree on a public way to open a checked document without taking focus from an un
 ## Log
 
 - 2026-12-24T04:08Z assigned: t1191-launch-token
+- 2026-12-24T05:02Z Ten lines of design sent to the Kit coordinator (not started). Checked in activation.rs: a token asked for an older press opens nothing, so a kept press behaves as wanted without new compositor or renderer work.
+- 2026-12-24T05:06Z started
+- 2026-12-24T05:07Z Built as designed, with coordinator's three points, on kit/t1198-take-press (cccad8c90, on 41a9eb11d). Point 8, read in start.rs: a program kit starts itself is forked twice in a session of its own, so it is nobody's child; the case window-kept-line is in the part to show it. gh-51514920180 compiles and runs it, with two faults.
+- 2026-12-24T05:27Z gh-51514920180 (cccad8c90): all green. launch-token passes with the four new cases; an app started as a child by our own launch does not take the keyboard after a later key (window-kept-line, point 8: nothing to change).
+  - With the kept press not handed on: window-kept-key, -window, -line and the apps test fail. With a window's press never taken: window-kept fails with every earlier window case.
+- 2026-12-24T05:32Z ACCEPTED at cccad8c90, read by the coordinator, code and job (gh-51514920180): the four new cases pass as built, and each deliberate fault fails the cases it should. It goes into the next tree after T1191. Not seen yet: macOS and x86_64 (the tree's full run); the limit of 10 seconds is held by the compositor's own unit tests only.

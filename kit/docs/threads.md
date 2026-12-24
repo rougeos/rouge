@@ -77,18 +77,9 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
   empty slot. The window's last frame stays on screen, because the compositor or window server
   holds its buffer, and input waits in the queue. Someone outside the stuck thread must draw the
   loader:
-  - **On our OS, the compositor.** It already holds the window's last buffer. It pings the
-    window, and the app answers from the interface thread. The ping is the one every Wayland
-    client already answers: `xdg_wm_base.ping`, with `pong`. A client's toolkit answers it while
-    it dispatches the display's events, and in this model that happens on the interface thread
-    between scripts. If no `pong` comes within the limit, the compositor draws the held buffer
-    dimmed, with a loader over it, and keeps pointer and keyboard input from the window. The
-    focus does not move away; input typed meanwhile is dropped, not replayed. When the `pong`
-    comes, it removes the layer, and the app's next frame replaces the held one. The ping is
-    sent while the window has input focus or is visible and has a frame callback pending, every
-    500 ms, so a stuck window is noticed within the limit plus one interval. This is the
-    compositor's part of the shell work; nothing new is needed in the protocol, and the
-    framework needs no change for it. The note for the shell work is below.
+  - **On our OS, the compositor.** It holds the window's last buffer. It asks the app whether it
+    answers (below, "The compositor's ping"), and in this model the thread that is stuck is the one
+    that would. After 3 s it draws a dark layer and a spinner over the window, until the answer.
   - **On macOS, the system.** After about two seconds without the app taking events, the window
     server shows the spinning cursor over the window, and the window keeps its last frame. No
     dimming or loader is drawn. A watchdog thread could draw one through Core Animation, whose
@@ -121,6 +112,25 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
   The layer takes every pointer event. It stays until the app answers: its next batch, or a
   `pong`. Either one also begins the wait anew for the events that still wait: an app that
   answers some of them is slow, not stuck, and the layer says "stuck" (T858).
+- **The compositor's ping** (T662, Linux). A compositor asks a client whether it answers when the person
+  acts on its window (`xdg_wm_base.ping`), and shows it as not answering when nothing comes back in
+  time, 3 s on ours. The question reaches the thread that draws. That thread is free while the app's
+  code is stuck, so the framework does not answer there: it waits until the app's code has turned
+  (`crates/backend-rune/src/ping.rs`).
+  - **Any turn counts.** For each question the app's thread gets a `ping` of our own at once. That
+    one's answer, an answer to an earlier one, a batch: each shows that the code runs. An app that works
+    through a long queue answers.
+  - **Loading is not hanging.** Until a window of the app has shown, the framework answers for it. With no
+    window open, until its code has loaded.
+  - **An app whose thread has ended does not answer,** unless a new thread connects.
+  - The question is also something the app has to answer, as an event is: with no event waiting, the
+    window is drawn busy after the limit all the same.
+  - **The window is shown stuck once.** It is drawn busy at 1 s and the compositor finds the app at 3 s. A
+    window drawn busy says so to our compositor, with the frame that has the layer and until the
+    first without it (`set_own_mark`, `src/shape.rs`). The compositor then draws nothing over it, and a press
+    on its close button closes it as before. The rest is as for any app that does not answer: it moves
+    from anywhere in it, and gets no press.
+  - The behaviour check is `answering`.
 - **Input at once** (T908). On Linux, in windows and shell surfaces. A key, committed text, and a
   press or release go to the app when they arrive, not with the window's next frame. Drawing keeps
   the display's pace, and motion and scrolling still go with the frames.
@@ -328,23 +338,6 @@ need the native module to ask the main thread's loop for it.
   - in the interface model, no frame is drawn while the script is stuck;
   - in the worker model (the default), a jump in the React list during the handler draws the window busy
     until the app answers.
-
-### For the shell work: the compositor's part
-
-- Ping every mapped toplevel that has focus or is visible, every 500 ms (`xdg_wm_base.ping`
-  with a fresh serial). A client that has not answered with `pong` within the busy limit (1 s,
-  the same number as the framework's) is busy.
-- Draw a busy window as its last committed buffer, dimmed (the framework's own busy layer:
-  white at 55 % in light appearance, black at 35 % in dark), with a 28-point ring turning once
-  a second in the middle. Draw it at the compositor's frame rate, because the client draws
-  nothing.
-- While a window is busy, send it no pointer or keyboard events. Keep the focus. Do not queue
-  what the user typed: it is dropped. A close request from the window's title bar or the
-  shortcut offers to stop the app (a later decision).
-- On `pong`, stop drawing the layer. The client's next commit replaces the held buffer.
-- Apps that are not ours get the same treatment: it is the generic hung-window state, in the
-  manner of other desktops, drawn the way the owner described ("a snapshot of the previous
-  window with a loader on top").
 
 ## What each model costs and gives
 

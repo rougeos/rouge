@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T04:37Z
+updated: 2026-12-24T07:00Z
 blocked: T1224 covers the available hosted reader. Installed image and braille checks remain separate.
 parent: T118
 ---
@@ -44,3 +44,10 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
   - Keep the earlier AT-SPI checks and installed-image requirements separate. No changes to the preview or the owner’s session.
 - 2026-12-24T04:26Z blocked: T1224 covers the available hosted reader. Installed image and braille checks remain separate.
 - 2026-12-24T04:37Z T1224 ran Orca with text output only. It identified the rows and restored selection on Back, but it announced three rows in a one-file folder. T1226 tracks the count with Kit. No physical device was exercised.
+- 2026-12-24T04:48Z T1224 reproduced stale counts in real Orca on arm64 in gh-51511646459 with 02425fd8d. The public row counts were 3 → 1 → 3 → 5 → 3. The reader kept saying 3 even when it correctly named the fifth file.
+  - Kit T1226 has both traces. The installed image and device checks remain open.
+- 2026-12-24T06:19Z Kit reproduced the stale counts in T1226. T1278 will repeat the Files trip through the small and large folders with both proposed changes. A pair of changes less than a tenth of a second apart can still give an old count in the Kit test.
+- 2026-12-24T06:45Z The paired trial in T1285 still heard three rows for both one and five after Back. The attributes signal arrived before focus this time. Correct exposed rows alone do not establish a correct announcement. Kit T1226 has the transcript.
+- 2026-12-24T06:46Z Kit confirmed the remaining issue and is testing whether Orca gives focus priority over changed attributes. This is still a hypothesis.
+- 2026-12-24T06:56Z Kit traced the remaining case to Orca 50.3. Focus runs at higher priority than a changed attribute and can read a cached row count. Reordering signals in T1285 did not help. Kit withdrew that reorder and retained the separate count corrections for review. Preserve the failing example.
+- 2026-12-24T07:00Z Kit accepted the two table corrections and documented the remaining Orca focus issue. T1285 remains the failing test. Keep the table identity stable and avoid delaying focus. The installed check remains open.

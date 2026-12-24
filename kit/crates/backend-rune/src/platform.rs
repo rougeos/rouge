@@ -30,8 +30,8 @@ use rune::{App, FontSmoothing, KeyboardDispatch, PointerDispatch, PopupMenuReque
 #[cfg(target_os = "macos")]
 use rune::{GesturePhase, WheelDelta};
 
+use crate::host::Slot;
 use crate::scroll_record;
-
 use crate::view::Host;
 
 /// A key, committed text and a press or release go to the app when they arrive, not with the
@@ -45,7 +45,8 @@ pub(crate) const INPUT_AT_ONCE: (KeyboardDispatch, PointerDispatch) = if cfg!(ta
     (KeyboardDispatch::Immediate, PointerDispatch::Immediate)
 };
 
-pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
+/// For the app's window `slot`. What is the renderer's for the whole process is said again for each.
+pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<Host> {
     app = scrolling(app, p.scroll_physics);
     app = app.keyboard_dispatch(INPUT_AT_ONCE.0).pointer_dispatch(INPUT_AT_ONCE.1);
     // A discrete input waits for the app's answer to the input before it (busy.rs, the input hold).
@@ -64,7 +65,7 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     // After each frame: where the fields' carets are (caret.rs). Frames recorded for checks
     // (rows.rs, `KIT_WATCH_DRAWN`) and for scrolling; the window's shape and its material told to
     // our compositor (shape.rs, material.rs): on Linux every window's, as one in the compositor's
-    // own frame may have something to tell later (shape.rs, `SAID_OFF`). One hook: a second one
+    // own frame may have something to tell later (shape.rs, `HAS_WORD`). One hook: a second one
     // would replace it.
     let is_watched = cfg!(target_os = "linux") || scroll_record::enabled() || crate::rows::watches_drawn();
     app = app.on_frame_drawn(move |rt: &rune::Runtime<crate::view::Host>| {
@@ -72,16 +73,16 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
         if is_watched {
             scroll_record::frame(rt);
             crate::rows::frame_drawn(rt);
-            crate::shape::frame_drawn();
-            crate::material::frame_drawn();
+            crate::shape::frame_drawn(slot);
+            crate::material::frame_drawn(slot);
         }
     });
     // Just before a frame is handed over: the window's shape as that frame draws it (shape.rs), for
     // every window on Linux, as above.
     if cfg!(target_os = "linux") {
-        app = app.on_frame_stage(|e: &rune::FrameStageEvent| {
+        app = app.on_frame_stage(move |e: &rune::FrameStageEvent| {
             if e.stage() == rune::FrameStage::Present && e.boundary() == rune::StageBoundary::Begin {
-                crate::shape::frame_ready();
+                crate::shape::frame_ready(slot);
             }
         });
     }

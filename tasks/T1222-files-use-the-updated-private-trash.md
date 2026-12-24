@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:30Z
+updated: 2026-12-24T06:17Z
 blocked: Waiting on shared Kit verification on both Linux targets and landing. Real account migration remains with OS T783.
 parent: T1200
 ---
@@ -39,3 +39,5 @@ Keep one production location. A session can lack Trash, even in the new layout. 
   - The combined Linux arm64 trial with T1220 passed 574 checks and skipped one for an absent helper. It waited 107 seconds for a slot and ran for 20 seconds. Signed b9d9fdca1 on kit/t1222-trash after T1220 and sent both coordinators the result.
 - 2026-12-24T04:28Z blocked: Waiting on shared Kit verification on both Linux targets and landing. Real account migration remains with OS T783.
 - 2026-12-24T04:30Z Kit accepted T1214, T1216, T1220 and T1222 in that order for the next shared tree. The current workflow 51506102329 precedes all four.
+- 2026-12-24T05:00Z Compared 3becc92a1 with the OS T783 branch d61ed3204. The private mount, directory names and readiness checks agree. Sign-in still succeeds without Trash. Both OS account tests and a real upgrade remain separate.
+- 2026-12-24T06:17Z T617 landed. OS reports 77 account checks passed in the private Trash trial, including a Home grant and a folder already open during deletion. T783 still needs the combined run with the new sign-out path. Installed Files remains a separate check.

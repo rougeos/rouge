@@ -266,6 +266,7 @@ jobs:
         macos() { # and the macOS job's own checks (os.mac, T535, T843; macos.fs, T641, T690; T779)
           native "$1" && return 0
           case "$1" in
+            kit/tests/ci/node-mac|\
             kit/packages/fs/src/*|kit/packages/fs/test/*|\
             kit/packages/components/test/overlay_surfaces*.py|kit/packages/components/test/app/overlaySurfaces.tsx|\
             kit/packages/components/test/view_size.py|kit/packages/components/test/app/viewSize.tsx|\
@@ -277,6 +278,8 @@ jobs:
             kit/packages/components/test/description.py|kit/packages/components/test/app/description.tsx|kit/packages/components/test/macax.swift|\
             kit/packages/components/test/back_forward.py|kit/packages/components/test/app/backForward.tsx|\
             kit/packages/components/test/control_tab_mac.py|kit/packages/components/test/mac_input.py|kit/packages/components/test/app/controlTab.tsx|\
+            kit/packages/components/test/reader_rows_mac.py|kit/packages/components/test/macrows.swift|kit/packages/components/test/app/focusring.tsx|kit/packages/components/test/app/longLists.tsx|kit/packages/components/test/app/chosenResult.tsx|\
+            kit/packages/components/test/edit_menu.py|kit/packages/components/test/app/editMenu.tsx|\
             kit/apps/tasks/test/macpointer.swift) return 0 ;;
           esac
           return 1
@@ -774,6 +777,10 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
+    - &node
+      name: Node, the version we ship
+      # The image's own is another major version (T465). Before any step that runs it.
+      run: kit/tests/ci/node-mac "$RUNNER_TEMP/node"
     - name: Find the renderer built by an earlier run
       id: renderer
       env:
@@ -878,7 +885,7 @@ jobs:
       # T535: the app of kit/packages/components/test/app/overlaySurfaces.tsx with the native
       # module above, its menus in the window and then in child panels of their own
       # (KIT_OVERLAY_SURFACES=1), input posted through the system. Nothing is installed but the
-      # workspace's npm ci, with the runner's own Node. UNJUDGED (2): the session took no posted
+      # workspace's npm ci. UNJUDGED (2): the session took no posted
       # input; a warning with its reason, as for the flick.
       run: |
         t=$(date +%s); code=0
@@ -1082,6 +1089,32 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.window-stays: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
+    - &mac-several
+      name: An app of several windows (os.mac.several, T820)
+      # T820: the app of kit/packages/components/test/app/severalWindows.tsx, with the native module
+      # and the workspace above: each window has buttons of its own, and the app's first closes before
+      # the other. Presses on the close buttons are posted through the system. UNJUDGED (2): the
+      # session took none.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/several-windows-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry severalWindows.tsx --css app.css --out dist/severalWindows.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.several: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/several_windows_mac.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.several: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.several UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.several: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
     - &mac-control-tab
       name: An app hears Control-Tab (os.mac.control-tab, T991)
       # T991: the app of kit/packages/components/test/app/controlTab.tsx, with the native module and
@@ -1106,6 +1139,58 @@ jobs:
         { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.control-tab UNJUDGED::${l:0:900}"; done
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.control-tab: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+    - &mac-reader-rows
+      name: What VoiceOver needs from a list, a table and a sidebar (os.mac.reader-rows, T1084)
+      # T1084, T1121, T1122: the apps focusring.tsx, longLists.tsx and chosenResult.tsx of
+      # kit/packages/components/test/app, with the native module and the workspace above, read through the
+      # system's accessibility interface; its arrow keys are posted through the system. UNJUDGED (2): no press or key reached the window, or the system
+      # does not let the check read other apps.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/reader-rows-mac.log"
+        for app in focusring longLists chosenResult; do
+          (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry $app.tsx --css app.css --out dist/$app.mjs) >>"$log" 2>&1 || code=$?
+        done
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.reader-rows: an app of it does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Three minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 180 python3 kit/packages/components/test/reader_rows_mac.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.reader-rows: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.reader-rows UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.reader-rows: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - &mac-edit-menu
+      name: A menu's Copy, Paste and Undo reach the field with the focus (edit-menu.mac, T1094)
+      # The Linux part's own script and app, with the native module and the workspace above; its presses
+      # and keys are posted through the system. UNJUDGED (2): no press reached the window.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/edit-menu-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry editMenu.tsx --css app.css --out dist/editMenu.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL edit-menu.mac: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/edit_menu.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL edit-menu.mac: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=edit-menu.mac UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "edit-menu.mac: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
     - &mac-back-forward
       name: The mouse's back and forward buttons run Back and Forward (back-forward.mac, T548)
@@ -1134,7 +1219,8 @@ jobs:
     - &mac-first-size
       name: The first frame of a window that makes its picture at the size it is shown (first-size, T865)
       # The Linux part's own script and app, with what the drawn frames held read from the scroll
-      # recorder; nothing here is UNJUDGED. Uses the native module and the workspace above.
+      # recorder. UNJUDGED: the runner was too slow for the window's wait, in three starts (T1111).
+      # Uses the native module and the workspace above.
       if: ${{ !cancelled() }}
       run: |
         t=$(date +%s); code=0; log="$KIT_CI_LOGS/first-size-mac.log"
@@ -1151,7 +1237,8 @@ jobs:
           fi
         fi
         printf '%s\n' "$out"
-        { echo; echo "first-size: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=first-size UNJUDGED::${l:0:900}"; done
+        { echo; echo "first-size: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - &mac-scroll-into-view
       name: An element brought into view, and the focus given to the first thing in one (scroll-into-view, T779)
@@ -1260,6 +1347,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
+    - *node
     - name: Which system this is
       run: |
         mkdir -p "$KIT_CI_LOGS"
@@ -1286,7 +1374,10 @@ jobs:
     - *mac-kept-size
     - *mac-view-size
     - *mac-window-stays
+    - *mac-several
     - *mac-control-tab
+    - *mac-reader-rows
+    - *mac-edit-menu
     - *mac-back-forward
     - *mac-first-size
     - *mac-scroll-into-view

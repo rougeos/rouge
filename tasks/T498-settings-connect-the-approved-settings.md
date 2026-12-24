@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T00:39Z
+updated: 2026-12-24T05:41Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -74,3 +74,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-24T00:38Z Owner, T601, 2026-12-24 UTC
   - “Also, we’ll have a setting to disable automatic brightness. Also: we’ll remember keyboard brightness per user.”
 - 2026-12-24T00:39Z Use the shared setting requested in Kit T1137. Where T601 offers automatic adjustment, the switch covers the display and keyboard together. Keep the last manual keyboard level in the service for use without a sensor or when automatic adjustment is off. Dimming and manual keys remain available.
+- 2026-12-24T05:41Z OS delivered the power service on main at 1291708fd for the next test and development builds. GetState, SetPreferences and Subscribe support the switch through Kit T1137. Hardware without a sensor still needs manual brightness.
+  - A working switch on a supported installed system remains unverified.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t510-touch-probe
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T03:27Z
+updated: 2026-12-24T06:16Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ Starts after T478's first parts and the held input (T444) are on main, since bot
 
 ## Done when
 
-- [ ] A probe app of the framework shows and logs what it receives for a scroll, a glide, a pointer move, a button and a pinch, in the same format as the macOS probe's log (the log's first line names its writer and level, "framework")
-- [ ] The log writer is off unless asked for, costs nothing when off, and writes nothing of the machine or the person
+- [x] A probe app of the framework shows and logs what it receives for a scroll, a glide, a pointer move, a button and a pinch, in the same format as the macOS probe's log (the log's first line names its writer and level, "framework")
+- [x] The log writer is off unless asked for, costs nothing when off, and writes nothing of the machine or the person
 - [ ] A check feeds a replayed trace to the headless compositor with the probe running and reads the probe's log; read by the coordinator and on main
 
 ## Log
@@ -40,3 +40,9 @@ Starts after T478's first parts and the held input (T444) are on main, since bot
   - Three faults put back, each seen caught: no window events (probe-log.ready), no glide (probe-log.glide), a writer thread while off (probe-log.off).
   - The two touchpad tools build from nothing in 5 to 8 s there.
   - Head is 8ddc64ce9 (docs only since). Started a kit run of it (ci all), for the workflow change, x86_64 and macOS.
+- 2026-12-24T04:32Z Read whole by the coordinator at 8ddc64ce9 and accepted. It lands with the next tree, after the OS coordinator has read the workflow's 14 lines. The two macOS reds of its run are the several-windows check that its base still had; the seventh tree has that repaired and is green there.
+- 2026-12-24T04:36Z Kit run 51500485143 (8ddc64ce9, ci all): every job green on arm64 and x86_64, probe-log 10 PASS in behaviour-2 of both. The compositor job's two added tools take 7.5 s (arm64) and 8.6 s (x86_64) to build.
+  - macOS jobs failed: os.mac.several.open and .front (both), os.mac.present.shipped.still (macos). Read as the base's own (T820's last repairs, 0f7928d33 and 3e752bd08, came after b6bda7b5b; the seventh tree 02425fd8d passed its macos job). Not proven by a run of this branch with them.
+- 2026-12-24T04:36Z checked: A probe app of the framework shows and logs what it receives for a scroll, a glide, a pointer move, a button and a pinch, in the same format as the macOS probe's log (the log's first line names its writer and level, "framework")
+- 2026-12-24T04:36Z checked: The log writer is off unless asked for, costs nothing when off, and writes nothing of the machine or the person
+- 2026-12-24T06:16Z The agent's work is finished and its report sent to kit-coordinator: nothing more runs. Waiting on the coordinator to read kit run 51500485143 (its macOS jobs' red lines too) and land kit/t510-touch-probe at 8ddc64ce9.

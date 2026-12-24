@@ -150,7 +150,9 @@ T726 and T727 cover a move on one volume without replacing an existing file. T84
 
 **Open (Q521, T881).** After a crash, Files may have published a destination just before it stopped. A missing completion record leaves the outcome uncertain. Should the recovery report identify the source and destination of each affected transfer, or give only counts by operation? Keeping names in the private window database helps a person check the result but can leave names in backups.
 
-Cross-volume source removal remains open.
+**Open in Q534 (T1297).** When someone moves a file from Home to another disk, should Files put the original in Trash, ask first, remove it permanently or offer Copy Instead? Trash gives a way back but leaves the space in use. For now a move between volumes is refused. The person can request a copy separately.
+
+In T1295 the byte count reached the file size before the destination name existed. Moving the destination folder during the copy left the new file in that folder at its new location. Editing the copy before Files received the result changed the contents while preserving the identity, size, permissions and modification time. None of those observations alone establishes that the original can be removed.
 
 ### Choosing a destination
 

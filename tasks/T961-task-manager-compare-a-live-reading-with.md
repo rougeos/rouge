@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps measurement agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:31Z
+updated: 2026-12-24T05:32Z
 blocked: OS has the comparison. Waiting for T853 and independent timing of the controlled workloads on the installed image.
 parent: T506
 ---
@@ -48,3 +48,5 @@ Only report counts, differences and timing. Keep app identities and private info
 - 2026-12-23T18:50Z blocked: OS has the comparison. Waiting for T853 and independent timing of the controlled workloads on the installed image.
 - 2026-12-23T18:50Z checked: Give OS a bounded read-only check that works without a window or a new service. Exercise it with generated inputs first and record the comparison method. Identify any needed Kit or image support.
 - 2026-12-23T23:31Z OS confirmed the reviewed sampler for T853. Keep the paired counter traces private and report only timing and differences. The installed check still needs independent evidence for both sample boundaries.
+- 2026-12-24T05:32Z I repeated the T1249 trial. Two worker messages can conceal an unchanged poll. With a burst, the correct 0.199 core would have been compared against 1.086 to 1.192 cores. A delayed callback understated use by 0.414 core.
+  - For T853 use a fresh subscription and a known new app to bound the second reading. Require independent evidence of consecutive polls. If the service does not have that evidence, report CPU as inconclusive. The trial’s minimum pause of 0.9 s is an assumption.

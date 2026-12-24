@@ -1,12 +1,11 @@
 ---
 id: T421
 title: Memory: where an app's 85 MB go
-status: in-progress
+status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T04:20Z
-blocked: waits for closes with T1086
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -20,7 +19,7 @@ A measurement first: one app's memory by mapping (the JavaScript runtime, the re
 ## Done when
 
 - [x] A table of one app's and one shell piece's memory by what holds it, measured on the image's own build, in kit/docs.
-- [ ] The cuts it shows, each with what it would save and cost, placed in the plan or left with a reason.
+- [x] The cuts it shows, each with what it would save and cost, placed in the plan or left with a reason.
 - [x] Checked by the coordinator and on main.
 
 ## Log
@@ -85,3 +84,9 @@ A measurement first: one app's memory by mapping (the JavaScript runtime, the re
 - 2026-12-24T04:06Z The page and its bench are on main (ba195bf99). No work is under way here.
   - The second item under Done when is still open, and rightly: on main the page says to build a collection at rest first, which T1086 tried and left out. With T1086's page, in the seventh tree (98fa85581), every cut is either landed, being landed or left with its reason. So this can close when that tree lands.
 - 2026-12-24T04:20Z blocked: waits for closes with T1086
+- 2026-12-24T05:05Z checked: The cuts it shows, each with what it would save and cost, placed in the plan or left with a reason.
+- 2026-12-24T05:05Z done
+
+## Result
+
+Closed with T1086: every cut that the table showed is made or has its own task (two memory pools T522, an element's size T566, a list's records T1145, equal class lists T1100, at rest T1086).

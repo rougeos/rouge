@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:19Z
+updated: 2026-12-24T04:50Z
 blocked: Waiting for shared checks and landing after the current run. A separate intermittent Mac dialog check is under T1216. Native window focus remains unverified.
 parent: T856
 ---
@@ -45,3 +45,6 @@ Keep the present visual design and opening behavior. A queued request can be ans
 - 2026-12-24T04:10Z blocked: Waiting for shared checks and landing after the current run. A separate intermittent Mac dialog check is under T1216. Native window focus remains unverified.
 - 2026-12-24T04:10Z Verified that the signed 63bf1a72d patch matches the Mac replay exactly. The independent navigation timeout now has a separate investigation in T1216.
 - 2026-12-24T04:19Z Kit confirmed inclusion of abc486a07 and T1216 in the next shared tree after 02425fd8d. The current run continues.
+- 2026-12-24T04:49Z T1227 and T1231 separated the reply naming the window from listing completion. A controlled stale listing kept the correct window while the folder refreshed.
+  - A 48,000-entry APFS pair exceeded 500 ms. Linux arm64 tmpfs took at most 71.78 ms across 48 requests. Keep the current limit and check native focus and real storage separately.
+- 2026-12-24T04:50Z T1229 confirmed the current initial window can acquire its name at acceptance. Kit will require the name on the first frame in T426 step 2 and will coordinate that change separately. No current launch API change.

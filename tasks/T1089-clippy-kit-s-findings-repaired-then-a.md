@@ -1,12 +1,11 @@
 ---
 id: T1089
 title: Clippy: kit's findings repaired, then a step of the workflow
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:53Z
-blocked: finished, waits for the landing (kit/t1089-last, 5f3791a3c: 0ae0084f3, then the step)
+updated: 2026-12-24T05:05Z
 parent: T1022
 ---
 
@@ -65,3 +64,8 @@ The coordinator, 2026-12-23: "Only what clippy says, no other tidying. A line wh
 - 2026-12-24T01:48Z checked: No behavior changes: each line is only what clippy asks for, or an allow with its reason
 - 2026-12-24T01:48Z checked: The step in the workflow is written on a branch of its own, with its measured time, for the OS coordinator to read after T1034
 - 2026-12-24T01:53Z The last lines and the step go into the seventh tree (#9065). Its full run is the first with clippy in it.
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in a1ebf4a50 and the step in 25408fc0c.

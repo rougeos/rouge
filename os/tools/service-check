@@ -29,7 +29,11 @@ merges. So it keeps what a service may install small, and reads little.
         %t/NAME/ with SocketMode=0600 and DirectoryMode=0700; Service= and
         Unit= only its own units; SystemCallFilter= refuses @aio or io_uring's
         three calls. A service that the registry says runs as
-        the person has no system unit and no sysusers.d file. rouge-portal
+        the person has no system unit and no sysusers.d file; only a service
+        that runs as the person may install a shell piece
+        (usr/share/rouge/shell.d/NAME.shell, a regular file with only command
+        and optional order 0 to 999, whose program is under /usr/libexec/NAME/
+        and installed in the checkout). rouge-portal
         alone may also install its bus file and the portal front end's two
         files, whose content is read: the bus file starts only its own unit,
         and every portal the desktop names is one its service lists, and the
@@ -113,6 +117,7 @@ BOUND = [
     "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.service",
     "usr/lib/systemd/user/graphical-session.target.wants/{name}-*.socket",
     "usr/lib/sysusers.d/{name}.conf",
+    "usr/share/rouge/shell.d/{name}.shell",
     "usr/share/{name}/**",
     "usr/share/licenses/{name}/**",
 ]
@@ -135,6 +140,13 @@ WANTED_BY = {
 }
 # What a service that runs as the person does not install.
 NOT_AS_PERSON = ("usr/lib/systemd/system/", "usr/lib/sysusers.d/")
+# A compositor shell piece: only a service that runs as the person may install
+# one, as usr/share/rouge/shell.d/{name}.shell (never shadowing the desktop's
+# own pieces). check_shell_piece reads it.
+SHELL_DIR = "usr/share/rouge/shell.d/"
+SHELL_MAX = 4096
+SHELL_ORDER_MAX = 999
+SHELL_KEYS = ("command", "order")
 # A person's socket is theirs alone.
 USER_SOCKET = {"SocketMode": "0600", "DirectoryMode": "0700"}
 UNIT_KINDS = (".service", ".socket", ".timer")
@@ -397,6 +409,8 @@ class Rules:
             return f"{p}: outside the paths a service may use (os/tools/service-check, BOUND)"
         if self.as_person and p.startswith(NOT_AS_PERSON):
             return f"{p}: {self.name} runs as the person; it has no system unit and no user of its own"
+        if not self.as_person and p.startswith(SHELL_DIR):
+            return f"{p}: {self.name} is a machine service; only a service that runs as the person may install a shell piece"
         if not self.in_own(p):
             return f"{p}: not in {own_list}"
         return None
@@ -606,6 +620,64 @@ def check_portal(top, files, bad):
                 bad.append(f"{PORTAL_CONF}: does not name {i}, which {PORTAL_FILE} lists")
 
 
+def check_shell_piece(p, full, name, files, bad):
+    """A person service's compositor shell piece (desktop/compositor/README.md,
+    'The shell's pieces from folders'): regular file, UTF-8, <= 4 KiB, only
+    `command` (required, program under /usr/libexec/{name}/ and installed in
+    the checkout) and optional `order` (digits 0..999). No reserves/feed/keys/
+    awake/launcher or any other key."""
+    try:
+        raw = open(full, "rb").read(SHELL_MAX + 1)
+    except OSError as e:
+        bad.append(f"{p}: {e}")
+        return
+    if len(raw) > SHELL_MAX:
+        bad.append(f"{p}: larger than {SHELL_MAX} bytes")
+        return
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as e:
+        bad.append(f"{p}: not UTF-8 ({e})")
+        return
+    got = {}
+    for n, line in enumerate(text.split("\n"), 1):
+        s = line.strip(" \t")
+        if not s or s.startswith("#"):
+            continue
+        if "=" not in s:
+            bad.append(f"{p}:{n}: not 'key = value'")
+            continue
+        k, v = s.split("=", 1)
+        k, v = k.strip(" \t"), v.strip(" \t")
+        if k not in SHELL_KEYS:
+            bad.append(f"{p}:{n}: {k} is not allowed in a service's shell piece")
+        elif k in got:
+            bad.append(f"{p}:{n}: {k} a second time")
+        else:
+            got[k] = v
+    cmd = got.get("command")
+    if cmd is None:
+        bad.append(f"{p}: has no command")
+    else:
+        argv = [w for w in re.split(r"[ \t]+", cmd) if w]
+        prefix = f"/usr/libexec/{name}/"
+        if not argv:
+            bad.append(f"{p}: command is empty")
+        else:
+            prog = argv[0]
+            rel = prog[1:] if prog.startswith("/") else ""
+            parts = rel.split("/")
+            if not prog.startswith(prefix) or ".." in parts or "." in parts or "" in parts:
+                bad.append(f"{p}: command program {prog} must be under {prefix}")
+            elif rel not in files:
+                bad.append(f"{p}: command program {prog} is not installed by {name}")
+    if "order" in got:
+        o = got["order"]
+        val = number(o)
+        if val is None or len(o) > 3 or val > SHELL_ORDER_MAX:
+            bad.append(f"{p}: order must be digits, 0 to {SHELL_ORDER_MAX}, not {o!r}")
+
+
 def check_entry(p, full, files, rules, own_list, users, opts, notes, bad):
     try:
         check_mode(p, full, opts, notes, bad)
@@ -638,10 +710,14 @@ def check_entry(p, full, files, rules, own_list, users, opts, notes, bad):
         bad.append(f"{p}: in a .wants folder and not a link")
     if p.startswith("usr/lib/sysusers.d/") and is_link:
         bad.append(f"{p}: is a link; it must be a regular file")
+    elif p.startswith(SHELL_DIR) and is_link:
+        bad.append(f"{p}: is a link; it must be a regular file")
     elif is_link:
         check_link(p, full, rules, own_list, bad)
     elif p.startswith("usr/lib/sysusers.d/"):
         check_service_sysusers(full, rules.name, users, bad)
+    elif p.startswith(SHELL_DIR):
+        check_shell_piece(p, full, rules.name, files, bad)
     else:
         where = next((w for w in WANTED_BY if p.startswith(w)), None)
         if where and p.endswith(UNIT_KINDS) and "/" not in p[len(where):]:

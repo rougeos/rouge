@@ -59,7 +59,9 @@ the decoder's process together, whatever either does:
 - **Memory and tasks:** one limit for the unit, the decoder within it: 768 MB and 128 tasks. The
   largest picture, 4,096 pixels a side, took 553 MB and 35 tasks (measured by the base, T882).
 - **Number:** two connections at most (`MaxConnections`), and a request that has not come whole
-  within a second is dropped. The player helper has one run at a time and waits for its end.
+  within a second is dropped. A third connection is closed at once, but for a burst: while the
+  socket pauses, it waits up to a second first, and longer behind many others (12 seconds behind
+  300). The player helper has one run at a time and waits for its end.
 - **A burst never breaks the socket.** By default, too many starts put a socket into a failure that
   lasts until it is restarted: no artwork ever again. The polling limit is set below that one,
   since it only pauses the socket (`PollLimitBurst`, `TriggerLimitBurst`).
@@ -68,7 +70,8 @@ the decoder's process together, whatever either does:
 - No new privileges, few tasks.
 
 A request no longer wanted is canceled by closing the connection. The program watches for that the
-whole time and ends the web client and the decoder at once.
+whole time and ends the web client and the decoder at once. Closing only the writing side cancels
+too, so a caller keeps it open until it has the answer.
 
 **The unit confines little, so the program confines itself.** What stops the pictures, or may, stays
 out of the unit. The base tried each line alone on the image's own service manager, with a sandboxed
@@ -137,6 +140,10 @@ published algorithm with no key, since they are two processes and may be of two 
 its id, title, artists, album and address (`xesam:url`): a player with files that have no title can give
 one id to all of them. Of a text its length and its first 4096 bytes count, and of a list its length and
 its first 64.
+
+What this promises is for the song: a picture shown is one that was asked for that song. It is not
+always that of the address the player names now. When the same song gets a new address and that one
+gives no picture, the old one stays.
 
 **A sandboxed app does not speak on the bus itself: a proxy process does** (seen on our image). So
 the process behind the name is not the app's, and finding no sign of a sandbox in it proves
@@ -358,4 +365,4 @@ usual ones have after the permission ceiling.
   request held to every rule here, the lookup's included.
 - Not covered: a picture handed over through the document portal; a file named by a player of the
   image's own, which runs as `app-<id>.service` and not in a sandbox. Such a player sends its
-  picture inside the message, or its folder (`$XDG_RUNTIME_DIR/app-tmp/<unit>`) is added here.
+  picture inside the message, or its folder is added here: `~/apps/<id>/tmp` since T756.

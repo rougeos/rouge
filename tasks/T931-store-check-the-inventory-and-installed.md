@@ -1,12 +1,11 @@
 ---
 id: T931
 title: Store — Check the inventory and installed access on a development image
-status: in-progress
+status: done
 owner: Store delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T04:18Z
-blocked: OS T1142 will run the reviewed read-only check on the repaired development image under the signed-in test account. The rehearsed candidate requires a service accepting the current interface name.
+updated: 2026-12-24T06:51Z
 parent: T913
 ---
 
@@ -21,7 +20,7 @@ The OS coordinator owns the physical machine and runs the command once the servi
 ## Done when
 
 - [x] Exercise the production Store controller with the public Kit reader, including no installed app and at least one. Compare the read-only answers to the OS test records. Only List and Access may run.
-- [ ] Give OS one bounded command to run under the signed-in test account. Check its JSON result on the development image and distinguish a missing service or empty inventory from a failed lookup.
+- [x] Give OS one bounded command to run under the signed-in test account. Check its JSON result on the development image and distinguish a missing service or empty inventory from a failed lookup.
 
 ## Log
 
@@ -51,3 +50,14 @@ The OS coordinator owns the physical machine and runs the command once the servi
   - No installed session was used. The existing probe remains in place until the new reader is needed.
 - 2026-12-24T03:14Z T1197 replayed the read-only probe with OS 41c40bf85. The two style grants count in the full report. Ordinary recorded Access gives 3 grants and 1 refusal. Access with the account grant gives 6 and 0. No change to the probe is needed for these grants.
 - 2026-12-24T04:18Z Compared the probe with the merged T1188 replies at 19d5c1992. All 32 generated trials matched the earlier records with 31 List, 23 Access and no other calls. Keep the raw granted counts including the two new system defaults. The installed check remains with T1142.
+- 2026-12-24T04:43Z OS scheduled the installed check in T1142 after 06:30 UTC on the updated x86_64 test machine. The newer desktop pin reached main in f63033f09. The image build is separate.
+- 2026-12-24T06:50Z OS reports a match on the x86_64 lab PC using the repaired image of f63033f09. Four installed apps and one source. The selected app had eight grants and ten refusals. Asked for the count-only result and which probe ran. No new run requested.
+- 2026-12-24T06:51Z unblocked
+- 2026-12-24T06:51Z Checked the counts-only reply from OS on the repaired x86_64 machine at f63033f09. Exit zero. The reviewed original bundle matched the reported digest prefix. The result was matched with agrees true, one List, one Access, four apps, one source, eight granted and ten refused for the sampled app.
+  - The run used the original reader. It checks the identity and version of one installed app. It does not establish permission policy, the newer service name, update behavior, the window or arm64.
+- 2026-12-24T06:51Z checked: Give OS one bounded command to run under the signed-in test account. Check its JSON result on the development image and distinguish a missing service or empty inventory from a failed lookup.
+- 2026-12-24T06:51Z done
+
+## Result
+
+The signed-in x86_64 lab account returned the installed list and a matching permission report for one app. The original probe made one call of each kind. T1274 prepares the newer reader and updates check.

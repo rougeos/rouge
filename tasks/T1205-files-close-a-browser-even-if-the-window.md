@@ -1,12 +1,11 @@
 ---
 id: T1205
 title: Files — Close a browser even if the window database refuses a write
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:11Z
-blocked: Kit has the reviewed patch at b6afbbad6. Waiting for both hosted Linux checks and landing.
+updated: 2026-12-24T05:06Z
 parent: T856
 ---
 
@@ -20,7 +19,7 @@ Keep the window lifecycle independent of that last write. A real sign-out still 
 
 - [x] Show the current behavior when retiring an active browser and a pending restore fails. Include the next activation and the state of the session, database, transfers and dialogs.
 - [x] If reproduced, make the smallest nonvisual correction. Keep actual save errors distinct from success, avoid logging names or paths and exercise ordinary Close and sign-out as controls.
-- [ ] Review and verify the change on both Linux targets before landing. Name what happens to a saved row when the database cannot be changed.
+- [x] Review and verify the change on both Linux targets before landing. Name what happens to a saved row when the database cannot be changed.
 
 ## Log
 
@@ -48,3 +47,11 @@ Keep the window lifecycle independent of that last write. A real sign-out still 
   - Kit accepted the patch as b6afbbad6. Compared every Apps file with the reviewed merge. Both hosted results and landing are still required.
 - 2026-12-24T03:54Z blocked: Kit has the reviewed patch at b6afbbad6. Waiting for both hosted Linux checks and landing.
 - 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as 2c0e8ccd4 on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: Review and verify the change on both Linux targets before landing. Name what happens to a saved row when the database cannot be changed.
+- 2026-12-24T05:06Z done
+
+## Result
+
+A browser closes even when the database cannot delete its saved row. That row can remain on disk. The session retires the closed browser and the next ordinary launch starts a fresh row.

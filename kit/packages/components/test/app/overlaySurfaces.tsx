@@ -8,6 +8,7 @@
 // Wider makes the submenu's labels longer a moment later, as Longer does the menu's rows. Tick
 // counts for a few seconds: whether the window goes on while the system's own menu is open (T624).
 // Icons gives the context menu's items icons, and two destructive items after them, the second disabled.
+// Cut takes away the space the context menu is on, and so the menu with it.
 import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-kit/icons";
 import { useRef, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
@@ -141,6 +142,7 @@ const App: FC = () => {
   const [isLong, setIsLong] = useState(false);
   const [isWide, setIsWide] = useState(false);
   const [hasIcons, setHasIcons] = useState(false);
+  const [isCut, setIsCut] = useState(false);
   const [ticks, setTicks] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
   const tick = () => {
@@ -156,6 +158,10 @@ const App: FC = () => {
     { separator: true },
     ...(hasIcons ? CLIPBOARD_ICONS : CLIPBOARD),
   ];
+  const onEdit = (value: string): void => {
+    setPicked(value);
+    setIsCut(value === "cut");
+  };
   return (
     <Page>
       <Top>
@@ -169,11 +175,13 @@ const App: FC = () => {
         <Out id="out-picked" v={picked} />
         <Out id="out-presses" v={presses} />
       </Top>
-      <ContextMenu label="Edit" entries={edit} onAction={setPicked} shouldFill testID="edge-context">
-        <Target>
-          <Hint>Right-click near an edge</Hint>
-        </Target>
-      </ContextMenu>
+      {!isCut && (
+        <ContextMenu label="Edit" entries={edit} onAction={onEdit} shouldFill testID="edge-context">
+          <Target>
+            <Hint>Right-click near an edge</Hint>
+          </Target>
+        </ContextMenu>
+      )}
       <Bottom>
         <Select label="Size" options={SIZES} defaultValue="medium" width={120} onChange={setPicked} testID="edge-select" />
         <Button testID="tick" onPress={tick}>Tick</Button>

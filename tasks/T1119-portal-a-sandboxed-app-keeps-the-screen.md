@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:19Z
+updated: 2026-12-24T04:34Z
 blocked: The coordinator reads the design page before any code is written
 parent: T340
 ---
@@ -104,3 +104,5 @@ The rule is the owner's (D241): "Yes, while the app's window can be seen. The me
   - `awake.py` ran there without the real front end.
 - 2026-12-24T04:19Z The coordinator has read c28ee8c1b whole and accepted it. It lands before T761.
   - The full run 51507553460, with T761 on top, is under way: its portal job runs the checks with the real front end.
+- 2026-12-24T04:34Z The full run 51507553460 has this head in it, under T761: 5,615 pass, 0 fail, 0 unjudged.
+  - Its portal job runs the real front end: 57 unit tests, `awake.py` 91, `check.py` 88 and `dialogs.py` 236, no failure.

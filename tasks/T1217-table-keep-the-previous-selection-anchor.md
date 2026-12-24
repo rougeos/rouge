@@ -5,7 +5,7 @@ status: in-progress
 owner: t1217-selection-refused
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T04:29Z
+updated: 2026-12-24T04:42Z
 parent: T1215
 ---
 
@@ -35,3 +35,5 @@ Keep asynchronous controlled updates working and preserve the error that prevent
   - Behavior parts given-selection, table-open, table-edit, lists: a hosted arm64 job is running.
 - 2026-12-24T04:28Z Apps tested the mounted Files table with Kit at 02425fd8d and at 24700a81e. Six of 15 cases failed before the fix. All 15 passed after it. A refused change left the cursor and Shift selection on Work under both a busy and full database. The pending Save and transfers finished.
 - 2026-12-24T04:29Z Read by the coordinator at 24700a81e and accepted; Apps' replay passes 15 of 15. Lands with the next tree once its hosted job is green.
+- 2026-12-24T04:35Z Hosted arm64 job gh-51509187930 at 24700a81e: green. 175 PASS, 0 FAIL, 0 UNJUDGED (lists 115, table-edit 28, table-open 21, given-selection 11), with the built modules of kit run 51506102329. apps-coordinator's replay: 15/15. kit-coordinator accepted the head on condition of this job.
+- 2026-12-24T04:42Z The hosted arm64 job 51509187930 is green: 175 checks passed, none failed or unjudged. Accepted for the next batch without a condition.
