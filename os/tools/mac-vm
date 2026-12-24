@@ -618,14 +618,15 @@ def cmd_test_delivery(args):
     found = [artifact_of(run, commit, name) for name in ("image-aarch64", "app-repo-aarch64")]
     said = commits(run, commit)
     log("\n" + said)
-    app_disk = os.path.join(D, "apprepo.raw")
+    app_disk, given = os.path.join(D, "apprepo.raw"), os.path.join(D, "image")
     made = (DISK, DISK + ".new", app_disk, CODE)
 
     def clean():
         for f in made:
             if os.path.exists(f):
                 os.unlink(f)
-        shutil.rmtree(os.path.join(D, "downloads"), ignore_errors=True)
+        for d in (given, os.path.join(D, "downloads")):
+            shutil.rmtree(d, ignore_errors=True)
     clean()  # what a killed one left
     try:
         # Both looked at before anything large is fetched.
@@ -634,7 +635,11 @@ def cmd_test_delivery(args):
         image, apps = (fetch(a, downloads) for a in found)
         ensure_key()
         shutil.copyfile(KEY + ".pub", os.path.join(D, "authorized_keys"))
-        in_linux("linux-make", image, "32G", run)
+        # By links of its own: load-image removes the archive that it read.
+        os.makedirs(given)
+        for f in os.listdir(image):
+            os.link(os.path.join(image, f), os.path.join(given, f))
+        in_linux("linux-make", given, "32G", run)
         in_linux("linux-app-disk", apps, app_disk)
         ok = run_test("DL1", memory_of(args), app_repo_disk=app_disk)
         with open(os.path.join(D, "test-dl1", "commits.txt"), "w") as f:
@@ -742,7 +747,9 @@ def linux_app_disk(dl, out):
         for f in GUEST_SCRIPTS:
             shutil.copy(os.path.join(CHECKOUT, f), work + "/files/")
         subprocess.run(["mkfs.ext4", "-q", "-L", "apprepo", "-d", work + "/files", work + "/apprepo.raw", "4G"], check=True)
-        subprocess.run(["cp", "--sparse=always", work + "/apprepo.raw", out], check=True)
+        # Not cp --sparse: over OrbStack's share it left 2 KB of the file and
+        # answered 0.
+        subprocess.run(["dd", "bs=4M", "conv=sparse", "status=none", f"if={work}/apprepo.raw", f"of={out}"], check=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
