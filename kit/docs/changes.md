@@ -111,11 +111,17 @@ Each entry says what changed, and one of:
   - A second `<Window>` was not drawn until now. It is, when it has an `id` that no open one has. Two without
     an `id` still count as one.
   - The page says what a view keeps and loses when it moves into a window of its own.
-  - A launch brings the window used last forward, as before. Choosing another, and bringing one forward from
-    the app, come next.
+  - One that a commit replaces by another stays on the screen until the other is there.
+  - `setUnfinishedWork` takes a `windowId`, when the work is one window's: the others then close at once.
+  - `bringForward(id)` puts an open window in front, with the keyboard.
   - The commands of each `<CommandWindow>` are kept by window: a second one's no longer replace the first's.
   - The checks name a window by its `id` in the inspect interface (`"surface"`).
 
+- **New. `onLaunch` may say which window comes forward** (T820; [app-structure.md](app-structure.md),
+  "Launches"): it returns the window's `id`, `false` for none, or nothing, or a promise of one of them.
+  - With one window there is nothing to change. For an `open`, a link or an action it comes forward as the
+    handler returns, no longer before it is called; for an `activate`, at once as before.
+  - Act, if your handler returns `false` for another reason: that now means that the app refused.
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of

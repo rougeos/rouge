@@ -621,9 +621,15 @@ pub enum Event {
     QuitRequest,
     /// A launch reached the app (docs/app-structure.md, "Launches"): its own start, or a later
     /// one handed to it on the session bus, accepted by [`crate::launch`]'s rules:
-    /// `{"t":"launch","kind":"open","paths":[…]}`.
+    /// `{"t":"launch","kind":"open","paths":[…],"ask":3}`. With `ask`, the interface answers which
+    /// window comes forward for it ([`Request::Launched`]), within half a second.
     #[serde(rename = "launch")]
-    Launch(crate::launch::Launch),
+    Launch {
+        #[serde(flatten)]
+        launch: crate::launch::Launch,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ask: Option<u64>,
+    },
     /// The answer to [`Request::ActivationToken`], once for each: a token, or none where the
     /// desktop gives none. A secret for a few seconds: never written to a log.
     #[serde(rename = "activationtoken")]
@@ -669,6 +675,17 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         root: Option<NodeId>,
     },
+    /// The first frame with the content of a window's node is on the screen: once for each node, also
+    /// for one that takes over a window that is open. `ms`: since when, on the wall clock. `shown`:
+    /// `display` when the display said so, `sent` when it says nothing and `ms` is the time of this
+    /// event. A window's loading state is content.
+    #[serde(rename = "windowshown")]
+    WindowShown { root: NodeId, ms: f64, shown: &'static str },
+    /// The window of a node has the keyboard (`on`), or has it no more; a menu of the window's own that
+    /// takes it changes nothing. `ms`: since when, on the wall clock. A node hears nothing until its
+    /// window has the keyboard, and at once when it takes over a window that has it.
+    #[serde(rename = "windowfocus")]
+    WindowFocus { root: NodeId, on: bool, ms: f64 },
     /// The laid-out size of a node with the `follows_size` prop, in points: after its first layout,
     /// then when it changes. A move is no change, nor is hiding it.
     #[serde(rename = "size")]
@@ -792,14 +809,35 @@ pub enum Request {
     /// What the app is doing that a quit would cut short, in one line, or nothing any more
     /// (`setUnfinishedWork`): `{"op":"unfinished","summary":"Copying 214 photos"}`. Answers whether
     /// it may start: false once the app is quitting, and then nothing is kept.
-    Unfinished { summary: Option<String> },
+    /// `window`: the `id` of the window the work is in, when it is one's: only that one's close
+    /// then waits for the app, and the last one's.
+    Unfinished { summary: Option<String>, window: Option<String> },
     /// Ends the app: `{"op":"quit"}`. With `asks`, as its Quit command does: an app with work under
     /// way is asked first ([`Event::QuitRequest`]).
     Quit { asks: bool },
+    /// The interface's answer to the [`Event::Launch`] numbered `ask`, after the batches sent before
+    /// it: `{"op":"launched","ask":3,"root":7}`, `"window":"b"`, `"refused":true` or nothing more.
+    Launched { ask: u64, answer: LaunchAnswer },
+    /// An open window comes to the front, with the keyboard (`bringForward`):
+    /// `{"op":"bringForward","root":7}`, after the batches sent before it.
+    BringForward { root: NodeId },
     /// The app's Close Window command: the window closes as if the person had pressed its close
     /// control, or stays if that would do nothing: `{"op":"closeWindow","root":7}`. `root`: the
     /// window, by its node; without one, the window used last.
     CloseWindow { root: Option<NodeId> },
+}
+
+/// Which window comes forward for a launch ([`Request::Launched`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LaunchAnswer {
+    /// The one with this node.
+    Root(NodeId),
+    /// The one with this `id`, once a batch opens it.
+    Named(String),
+    /// The app named none: the one used last.
+    Any,
+    /// None: the app refused what was asked.
+    Refused,
 }
 
 impl Request {
@@ -838,8 +876,23 @@ impl Request {
             "activationToken" => Request::ActivationToken {
                 req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
             },
-            "unfinished" => Request::Unfinished { summary: v.get("summary").and_then(Value::as_str).map(str::to_string) },
+            "unfinished" => {
+                let text = |field: &str| v.get(field).and_then(Value::as_str).map(str::to_string);
+                Request::Unfinished { summary: text("summary"), window: text("window") }
+            }
             "quit" => Request::Quit { asks: v.get("asks").and_then(Value::as_bool).unwrap_or(false) },
+            "launched" => Request::Launched {
+                ask: v.get("ask").and_then(Value::as_u64).ok_or("launched: `ask` must be a number")?,
+                answer: match (v.get("root").and_then(Value::as_u64), v.get("window").and_then(Value::as_str)) {
+                    _ if v.get("refused").and_then(Value::as_bool) == Some(true) => LaunchAnswer::Refused,
+                    (Some(root), _) => LaunchAnswer::Root(root as NodeId),
+                    (None, Some(id)) => LaunchAnswer::Named(id.to_string()),
+                    (None, None) => LaunchAnswer::Any,
+                },
+            },
+            "bringForward" => Request::BringForward {
+                root: v.get("root").and_then(Value::as_u64).ok_or("bringForward: `root` must be a number")? as NodeId,
+            },
             "closeWindow" => Request::CloseWindow { root: v.get("root").and_then(Value::as_u64).map(|r| r as NodeId) },
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");

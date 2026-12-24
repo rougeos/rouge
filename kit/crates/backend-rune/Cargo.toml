@@ -60,6 +60,11 @@ overlay-surfaces = []
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# A window's own objects (src/windows.rs): on the display server, for its shape and material, and
+# AppKit's, for its buttons (src/window.rs).
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+rune-window.workspace = true
+
 # The desktop's painter on Linux (src/painter.rs): our compositor's painter protocol, generated
 # from its XML (libc, above, gives memfd for the pieces' buffers). Both are in the lock already
 # (the renderer's windowing uses them).
@@ -67,8 +72,6 @@ libc = "0.2"
 # The app's name on the session bus and its launches (src/bus.rs; T486): the renderer's own
 # client, in the lock already.
 rune-dbus.workspace = true
-# A window's own objects on the display server, for its shape and material (src/windows.rs).
-rune-window.workspace = true
 wayland-client = "0.31"
 wayland-scanner = "0.31"
 # The window's shape on our compositor (src/shape.rs): its protocol names xdg-shell's toplevel,

@@ -795,6 +795,11 @@ Shift-Control-Tab as an app's shortcuts, from a field and with nothing focused, 
 as before. The keys are posted through the system (`mac_input.py`). UNJUDGED, with why, where a press or
 a key did not reach the window. About 15 s.
 
+Another, `os.mac.several` (T820; `packages/components/test/several_windows_mac.py`), opens two windows of
+the app that the Linux part `several-windows` uses, and holds what is AppKit's in each: its own three
+buttons, one of them off in one window and on in the other, which of the two is in front, and the app's
+first window closed before the other. UNJUDGED where no press reached a close button.
+
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer

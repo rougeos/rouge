@@ -5,12 +5,15 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::NodeId;
 use crate::props::Glyph;
 
 /// One menu to open.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SystemMenu {
     pub place: MenuPlace,
+    /// The element of the window it opens in, in an app of several.
+    pub root: Option<NodeId>,
     pub entries: Vec<MenuEntry>,
     /// A select's chosen value: the menu opens with that item over the element, not below it.
     pub selected: Option<String>,
@@ -71,6 +74,7 @@ impl SystemMenu {
         let points = |name: &str, absent: f32| v.get(name).and_then(Value::as_f64).map_or(absent, |n| n as f32);
         Ok(SystemMenu {
             place,
+            root: v.get("root").and_then(Value::as_u64).map(|r| r as NodeId),
             entries: entries(v)?,
             selected: v.get("selected").and_then(Value::as_str).map(str::to_string),
             min_width: points("minWidth", 0.0),
