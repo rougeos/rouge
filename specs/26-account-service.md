@@ -393,6 +393,8 @@ The six after `capacity` are apart from each other and add up to it. A figure is
 
 It says nothing of anyone's files or apps, or of who is signed in. With two accounts, the others' figure is the other person's: not a secret (D526).
 
+**What it costs a request** (measured on a full run, x86_64). The middle time of a sign-in was 1.47 s with the files and 1.47 s without them (`main`), of a sign-out 0.10 s and 0.11 s; creations differ more between test machines than the files could add. Where writing them was a request's longest step, in requests that do little else, it took 1 to 2 ms.
+
 ## 11. Deliberately not built
 
 - Locking folders at sleep, the TPM-bound slot of D120, restart-and-resume, a cloud-held recovery key: the key-slot kinds leave room for each.
