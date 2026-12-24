@@ -188,11 +188,14 @@ def linux_make(dl, size, run):
         mnt = f"{work}/esp"
         os.makedirs(mnt)
         try:
+            # The partition's node can come late, and go again for a moment
+            # while the kernel reads the table a second time.
             for _ in range(50):
-                if os.path.exists(dev + "p1"):
+                if subprocess.run(["mount", dev + "p1", mnt], capture_output=True).returncode == 0:
                     break
-                time.sleep(0.1)
-            sh("mount", dev + "p1", mnt)
+                time.sleep(0.2)
+            else:
+                sh("mount", dev + "p1", mnt)
             try:
                 c = os.path.join(mnt, "loader", "credentials")
                 os.makedirs(c, exist_ok=True)
