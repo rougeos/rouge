@@ -256,9 +256,8 @@ pub struct Comp {
     pub cursor_arrow: MemoryRenderBuffer,
     /// The last drag's icon (told the scale at a change while it lives).
     pub drag_icon: Option<WlSurface>,
-    /// Apps drawn smaller, by app id (app_scale.rs, a trial): none unless a
-    /// start option names one.
-    pub app_scales: Vec<(String, f64)>,
+    /// The file that says whose apps are drawn smaller (app_scale.rs).
+    pub scale_switch: Option<std::path::PathBuf>,
     /// The renderer's largest texture side (the shrink way's bound; set
     /// from the backend at the start, lowered by `test_max_texture`).
     pub max_texture: i32,
@@ -549,7 +548,7 @@ impl Comp {
             pictures: crate::recognize::Pictures::off(),
             cursor_arrow: crate::cursor::arrow(scale),
             drag_icon: None,
-            app_scales: Vec::new(),
+            scale_switch: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
             redrawn: Default::default(),
             backend,
@@ -2260,8 +2259,9 @@ pub struct ClientState {
     /// The client has bound the painter's global, once in its life
     /// (painter.rs: a second bind is a protocol error).
     pub painter_bound: AtomicBool,
-    /// How much smaller than it draws itself the client is shown
-    /// (app_scale.rs).
+    /// The toolkits whose text was raised when it connected, and how much
+    /// smaller than it draws itself the client is shown (app_scale.rs).
+    pub raised: crate::app_scale::Raised,
     pub factor: crate::app_scale::Factor,
 }
 
@@ -2987,7 +2987,6 @@ impl XdgShellHandler for Comp {
 
     /// The focused window's app id goes to the shell's pieces (feed.rs).
     fn app_id_changed(&mut self, surface: ToplevelSurface) {
-        self.trial_app_scale(&surface);
         self.feed_changed(surface.wl_surface());
     }
 

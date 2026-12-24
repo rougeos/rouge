@@ -16,8 +16,9 @@
 //!   as the process likes: an app in a sandbox must not hold the desktop by
 //!   it. At most `READS` are in progress, `READS_EACH` of them for one app;
 //!   one more is not started, and its client is unknown.
-//! - **What a client gains by a false mark.** It can only lie about itself,
-//!   and only how far its own content scrolls changes.
+//! - **What a client gains by a false mark.** It can only lie about itself:
+//!   how far its own content scrolls, and how large its own windows are
+//!   shown (app_scale.rs).
 //! - **Unknown** is everything else, our own apps too: they get what the
 //!   protocol says, unchanged.
 
@@ -304,6 +305,7 @@ impl Comp {
         let waiting = std::mem::take(waiting);
         *now = Known::Is(toolkit);
         drop(now);
+        self.scale_by_toolkit(data, toolkit, &waiting);
         match took {
             Some(t) => tracing::debug!("toolkit: {} for {:?}, read in {:.2} ms", toolkit.name(), data.process.and_then(Process::pid), t.as_secs_f64() * 1000.0),
             None => tracing::info!("toolkit: {:?} not read within {} ms: unknown", data.process.and_then(Process::pid), WAIT.as_millis()),
