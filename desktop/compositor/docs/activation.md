@@ -170,7 +170,8 @@ counts for nothing: the person's own click has brought another window forward, a
 
 Some toolkits never read the token they are started with: GLFW does not, in 3.3, 3.4 or its main branch **(R)**, and
 `winit` leaves it to each program. SDL 2 and 3 use it. An installed app is started by the service manager, so it is
-not "started by another app" either.
+not "started by another app" either. A GLFW window (Fedora 44's library, both processor types) started with the
+token opened behind, with the mark; from the sandbox of the named app it opened in front, with the keyboard **(M)**.
 
 So its window counts as one that showed the token when all of these hold:
 

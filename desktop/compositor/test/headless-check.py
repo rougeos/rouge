@@ -22746,8 +22746,8 @@ STEP_SECONDS = {
     # 21.1 s on run 51463737468.
     "opening": (20, 20),
     "opening_edges": (21, 21),
-    # T1396: not yet measured.
-    "named_app": (8, 8),
+    # T1396: 8.6 s on either renderer on a hosted arm64 runner (gh-51642174544); 3.7 s of it fixed waits.
+    "named_app": (9, 9),
     "focus_after_menu": (8, 8),
     # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
     "popup_exit": (21, 22),
