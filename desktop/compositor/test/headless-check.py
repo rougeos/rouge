@@ -21515,6 +21515,31 @@ def materials(renderer, target, work):
             for pr in (pf, pb):
                 pr.close()
                 probes.remove(pr)
+            # What changes behind a material is drawn by the output's own frame
+            # over the whole of the material, whose picture changed (T1507: it
+            # is written again in the same texture). Judged by the damage of the
+            # frames drawn: `picture` draws everything, and would show it right.
+            ps, ws = new("toplevel 40 40 777777")
+            pm, wm = new(f"toplevel 240 160 {LIGHT}")
+            for c in ("shape drag 0 0 240 40", "shape commit", "material win rects 0 0 240 160 0", "material win commit"):
+                pm(c)
+            small, over_it = byid(ws), byid(wm)
+            to = (small["x"] - 100, small["y"] - 60)
+            ask(ctl, {"cmd": "test_drag", "x": over_it["x"] + 60, "y": over_it["y"] + 15, "to_x": to[0] + 60, "to_y": to[1] + 15})
+            there = wait_for(lambda: (byid(wm)["x"], byid(wm)["y"]) == to, 5)
+            time.sleep(0.5)
+            s0, p0 = stats(), ask(ctl, {"cmd": "frames"})["frames"]
+            said = ps("repaint xrgb ff2060c0")
+            drew = wait_for(lambda: frames(ctl) > p0["drawn"], 3)
+            time.sleep(0.3)
+            s1, p1 = stats(), ask(ctl, {"cmd": "frames"})["frames"]
+            px_drawn, area = p1["damaged_px"] - p0["damaged_px"], round(240 * scale) * round(160 * scale)
+            check(bool(there) and bool(drew) and s1["blurs"] > s0["blurs"] and px_drawn >= area,
+                  f"{name}: a window changes behind a material: {s1['blurs'] - s0['blurs']} blurs, {px_drawn} pixels drawn by the "
+                  f"output's frames, at least the material's {area} (output damage; {said}, in place {bool(there)})")
+            for pr in (pm, ps):
+                pr.close()
+                probes.remove(pr)
             # A client that commits 65 small separate damages: the material is
             # drawn again in those alone (past 64 it was drawn over the box of
             # them all, and the window's own picture was lost between them).
