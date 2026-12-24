@@ -9,7 +9,7 @@
   "counts": {
     "events": 45,
     "examples": 110,
-    "fields": 294,
+    "fields": 295,
     "kinds": 13,
     "listen": 20,
     "operations": 20,
@@ -391,6 +391,7 @@
       "minimizable": "bool",
       "modal": "bool",
       "parent": "text or null",
+      "restorable": "bool",
       "tells_late_size": "bool",
       "title": "text or null"
     },

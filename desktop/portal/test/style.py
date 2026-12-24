@@ -56,7 +56,7 @@ def main():
     made = [folder for folder in ours if not folder.exists()]
     CONFIG.mkdir(parents=True, exist_ok=True)
     text = (Path(__file__).parent.parent / "units" / UNIT).read_text()
-    shipped = "ExecStart=/usr/libexec/rouge-portal/rouge-gtk-style off\n"
+    shipped = "ExecStart=/usr/libexec/rouge-portal/rouge-gtk-style on\n"
     assert text.count(shipped) == 1
 
     def start(command):
@@ -87,9 +87,9 @@ def main():
             f"[Service]\nType=notify\nNotifyAccess=all\n{said}ExecStopPost=-/usr/bin/systemctl --user stop {SESSION}\n")
         app.write_text(f"[Unit]\nPartOf={SESSION}\nAfter={SESSION}\n[Service]\nType=notify\nNotifyAccess=all\n{said}")
         got = start(f"{program} off")
-        check("as it is shipped, it makes nothing", got == ("success", "active", "in time", "off") and not any(map(os.path.lexists, (*FILES, SWITCH, *(f for f in FOLDERS if f in made)))), got)
+        check("off: it makes nothing", got == ("success", "active", "in time", "off") and not any(map(os.path.lexists, (*FILES, SWITCH, *(f for f in FOLDERS if f in made)))), got)
         got = start(f"{program} on")
-        check("on: both files and the switch are there before the session's apps start", got == ("success", "active", "in time", "on") and all(file.is_file() for file in FILES), got)
+        check("on, as it is shipped: both files and the switch are there before the session's apps start", got == ("success", "active", "in time", "on") and all(file.is_file() for file in FILES), got)
         check("and the switch names both", SWITCH.exists() and SWITCH.read_text() == "gtk-3.0\ngtk-4.0\n")
         first = show("ExecMainStartTimestampMonotonic"), show("ExecMainStartTimestampMonotonic", APP)
         systemctl("restart", COMPOSITOR)

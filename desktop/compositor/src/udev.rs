@@ -852,6 +852,7 @@ impl Comp {
                 Ok(()) => {
                     u.flip.queued(Instant::now());
                     self.launcher.queued(&states);
+                    self.lock.queued();
                     // Armed now, not at the next frame asked for: on an idle
                     // screen there may be none, and a completion that never
                     // comes would leave the screen as it is, without a word.
@@ -911,6 +912,7 @@ impl Comp {
                     fb.presented(time, Refresh::fixed(frame), seq, flags);
                 }
                 self.launcher.on_screen(time.into());
+                self.lock.on_screen();
             }
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
@@ -1010,6 +1012,7 @@ impl Comp {
                     "session paused: the screen and input are given back"
                 );
                 self.keep_awake_look();
+                self.lock_on(crate::lock::Event::Away, "another session is in front");
             }
             SessionEvent::ActivateSession => {
                 tracing::info!("session active again");
@@ -1111,7 +1114,13 @@ impl Comp {
             })
         });
         u.flip.taken(Instant::now());
-        let Some((modeset, kernel, ours)) = state else { return self.set_up_screen() };
+        let Some((modeset, kernel, ours)) = state else {
+            // Before the scene of its first commit is made. (If that fails, the
+            // permission to open is used up all the same, and the password is
+            // asked.)
+            self.lock_on(crate::lock::Event::Front, "the session is in front");
+            return self.set_up_screen();
+        };
         let kernel_state = if modeset {
             format!("differs from ours (its mode {}, ours {}): the first frame sets the mode", mode_name(&kernel), mode_name(&ours))
         } else {
@@ -1124,6 +1133,10 @@ impl Comp {
         // The shrink way's picture drawn whole at the first frame back,
         // as the screen's buffers are.
         u.shrink.reset();
+        // The card is ours. Before the frame is made: whether it shows the
+        // desktop or the cover.
+        self.lock_on(crate::lock::Event::Front, "the session is in front");
+        let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
         u.active = true;
         if let Some(t) = u.flip_watchdog.take() {
             self.handle.remove(t);
@@ -1152,10 +1165,15 @@ impl Comp {
             ScreenRenderer::Pixman(r) => Scene::Pixman(unsafe { compose_pixman(r, &input, &mut u.shrink, true) }.elems),
         });
         let found = on_manager!(&u.screen, |m| u.found.again(m.device()))?;
+        let is_scene = scene.is_some();
         u.screen.set_up(&mut u.renderer, &found, input.output, scene)?;
         u.found = found;
         u.active = true;
         u.flip.set_up(Instant::now());
+        if is_scene {
+            self.lock.queued();
+            self.lock.on_screen();
+        }
         tracing::info!("the session is in front for the first time: the screen is set up on {}", u.connector_name);
         let (at, has_window) = (self.ms_since_start(), self.has_window());
         self.frames.drawn(at, t.elapsed(), has_window);

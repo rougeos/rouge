@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T10:00Z
+updated: 2026-12-24T18:35Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -201,3 +201,16 @@ Lean: 1
   - All 27 checks that were red in gh-51552896936 pass now, so those failures came from how that job was built.
   - Reported to the kit coordinator, who has the code in the next tree and moves the renderer's pin.
   - Not covered yet: x86_64, and the rest of the kit workflow with the patched renderer.
+- 2026-12-24T10:06Z Step 3, first the two trials that were asked for: the delay line at the login service from outside the login session, and Shift held since before the keyboard was opened, read from the kernel. A script and a small program for them are with the OS coordinator, who runs them on the test PC. The program is built (gh-51561608547) and not tried on a keyboard yet.
+- 2026-12-24T10:06Z Step 3 begun, as the kit coordinator asked: branch kit/t426-entries, from main with step 2 merged in. Order: the entries and their states in the record, the guard, the words at the end (Ending() on the session's socket, the login service's line, our own SIGTERM), then the question that an app asks. The reading of Shift stays behind one function until the trial on the test PC has answered.
+- 2026-12-24T10:07Z The two assumptions of step 3, tried on the test PC: a program of the person's may hold up a shut-down from their user manager and from the session's unit; and a program that opens the keyboard late is still told that Shift is down. Both hold.
+- 2026-12-24T10:08Z Step 3: both trials on the test PC hold, run by the OS coordinator. The login service gives the person a delay line for shutdown from their user manager and from a system unit that runs as them; all lines together have 5 s. The kernel says that Shift is down to a program that opens the keyboard afterwards; a machine can list several keyboards, so every one is asked and any counts.
+  - Shift counts at a real sign-in only: the permit of the session's unit says which start that is, and every other start reads the word none (T1306, T1317).
+- 2026-12-24T10:09Z Step 2 is in the eleventh build (kit/joint-k0) with the renderer's pin that has its patch. One older test of windows opened with --size expected the old words and was brought up to date there. Step 3 begins.
+- 2026-12-24T18:03Z Step 3, after the pause of the day: the whole of it compiles, and the compositor's 363 unit tests pass (hosted job gh-51565622694, arm64).
+  - The job ended red for two mistakes of the new check, not of the code: its units had names that systemd never gives, so no program counted as an app, and one expectation knew nothing of the guard's file. Both are corrected; the next job runs.
+- 2026-12-24T18:27Z Step 2 is on main in 39e005800: an app's window that is opened again is where it was; kit run 51562471688 and desktop run 51562476324, both processors and macOS, and kit run 51640088752 on the tree that landed, read job by job.
+  - Step 3 (the apps opened again after a restart) is being built.
+- 2026-12-24T18:35Z Step 3 works on the trial branch: the new check `windows_come_back` passes with its 56 cases, four times in a row (gh-51643615200, arm64), with the 363 unit tests, `windows_return` (79) and the linter.
+  - The check found one fault of the code: a program started from a terminal counted as the terminal as its first window showed. Repaired.
+  - Now each of 55 pieces of the code is taken away once, to see that the check catches it (three hosted jobs). Then the clean commits, the desktop workflow and the report.

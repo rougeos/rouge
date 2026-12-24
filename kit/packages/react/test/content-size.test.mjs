@@ -90,7 +90,9 @@ test("what is not a size is said once and counts as none", async () => {
 
 test("a start's own --size wins, and a release build says nothing of a late one", async () => {
   const asked = await load("asked", { env: { KIT_SIZE_ASKED: "1" } });
-  assert.deepEqual((await asked.sent(asked.window({ width: 864, height: 540 }))).flatMap(saidOf), [null]);
+  const [opened] = await asked.sent(asked.window({ width: 864, height: 540 }));
+  assert.deepEqual(saidOf(opened), [null]);
+  assert.equal(windowOf(opened).restorable, false, "nor has the desktop a say in it");
   assert.deepEqual((await asked.sent(asked.window({ width: 900, height: 540 }))).flatMap(saidOf), [], "nor a later one");
   const release = await load("release", { mode: "production" });
   const [batch] = await release.sent(release.window({ width: 864, height: 540 }));
