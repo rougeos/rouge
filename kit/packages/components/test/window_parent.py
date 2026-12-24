@@ -35,7 +35,7 @@ EXAMPLE = os.path.join(HERE, "app", "dist", "fileDialog.mjs")
 EXAMPLE_SIZE = (860, 560)
 # The one app that is asked for dialogs, by its id (crates/backend-rune/src/bus/dialogs.rs).
 FILES, ASKER = "com.rougeos.Files", "com.rougeos.test.Asker"
-KIT_SECTION = {"id": "com.rougeos.test.WindowParent", "runsWithoutWindow": True, "size": [420, 260], "titleBar": "hidden"}
+KIT_SECTION = {"id": "com.rougeos.test.WindowParent", "runsWithoutWindow": True, "opens": ["inode/directory"], "size": [420, 260], "titleBar": "hidden"}
 # Of the framework (crates/backend-rune/src/busy.rs) and of the fixture.
 LETS_GO_S, STUCK_S, LATER_S = 3.0, 6.0, 1.0
 ALONE = "a window is shown on its own"
