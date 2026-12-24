@@ -87,7 +87,8 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 ## Starting an app
 
 `startApp(appId)` takes an id of `apps.names` ([@rouge-kit/system](../system/README.md)): the list is there. It is
-for the desktop's parts and the apps we ship.
+for the desktop's parts and the apps we ship. **Wait for its answer before you quit or close the app's last
+window:** an app that ends in the same turn starts nothing. So too for `openFile` and the rest that start an app.
 
 | `kind` | With | |
 | --- | --- | --- |
