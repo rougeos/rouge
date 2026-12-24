@@ -254,6 +254,8 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T1264 starts one installation for the offer on the current Store page. A changed build needs a new press. After a lost reply read the jobs and local inventory before offering Retry.
   - In T1268 follow Cancel from that installation to its exact job. If installing has already started, keep showing the actual outcome.
   - T1271 removes the account copy through the Store, keeping app data. If the set of installed versions has changed, read the inventory and ask again.
+  - T1273 updates the selected app across its installed branches. Check whether a running version will change at the next launch.
+  - In T1274 prepare a read-only check of the Store and Settings on an image with T516. Compare their first readings and later changes. Keep T931 available for the earlier image.
   - T889 measures offline browsing and search from each source’s AppStream catalog. Keep the selected source and app together through a refresh. Ask for build details when the person opens the app page.
   - T979 checks that the description and pictures on an open page belong to the branch the service now offers, even when a refresh replaces the catalog at the same location.
   - T987 keeps the other branches available for an exact lookup on the app page while showing one search result per source and app. Retire the old listings when the inventory changes.
