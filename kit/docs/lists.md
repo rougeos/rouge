@@ -210,7 +210,8 @@ around it.
 - On macOS a list box over a template list (`List`) is told as an outline and its options as rows, as the
   system's own lists are (`Tree::mac_role`). VoiceOver finds a row that was not there before by the index
   it states, and asks that only of rows. A row says its `aria-label` alone, so nothing inside it is told
-  there. A select's list is a menu, and a list where nothing can be chosen (`role="list"`) keeps its role.
+  there. The place is said as VoiceOver steps into the list, and not at each row, as in the system's own
+  table. A select's list is a menu, and a list where nothing can be chosen (`role="list"`) keeps its role.
 
 ### A row for assistive technology
 
