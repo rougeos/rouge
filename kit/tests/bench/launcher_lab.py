@@ -249,7 +249,7 @@ class Apps:
 
 class Launcher:
     def __init__(self, control, keys):
-        self.control, self.keys = control, keys
+        self.control, self.keys, self.held = control, keys, set()
         info = control.ask("info")
         self.backend, self.output = info["backend"], info["output"]
         self.has_screen = not self.backend.startswith("headless")
@@ -258,15 +258,26 @@ class Launcher:
         frames = self.control.ask("frames")["frames"]
         return frames["flips"] if self.has_screen else frames["drawn"]
 
-    def press(self, code):
-        self.keys.put(code, True)
-        time.sleep(0.01)
-        self.keys.put(code, False)
+    def put(self, code, is_down):
+        if is_down:
+            self.held.add(code)
+        self.keys.put(code, is_down)
+        if not is_down:
+            self.held.discard(code)
 
     def chord(self):
-        self.keys.put(COMMAND, True)
-        self.press(SPACE)
-        self.keys.put(COMMAND, False)
+        self.put(COMMAND, True)
+        self.put(SPACE, True)
+        time.sleep(0.01)
+        self.put(SPACE, False)
+        self.put(COMMAND, False)
+
+    def leave(self):
+        """The panel closed, wherever the script was: a key that is down does nothing when it is pressed."""
+        for code in list(self.held):
+            self.put(code, False)
+        time.sleep(0.3)  # what was pressed last is done by then
+        self.close()
 
     def open(self):
         """Opens the panel: the milliseconds from the key to the refresh that shows it."""
@@ -290,17 +301,17 @@ class Launcher:
             raise Stop("the panel closed by itself; no letter was typed")
         seen, last, is_down = self.refreshes(), None, True
         start = time.monotonic()
-        self.keys.put(CODES[letter], True)
+        self.put(CODES[letter], True)
         while (now := time.monotonic()) - start < most and (last is None or now - last < quiet):
             n = self.refreshes()
             if n != seen:
                 seen, last = n, time.monotonic()
             if is_down and now - start > 0.03:
-                self.keys.put(CODES[letter], False)
+                self.put(CODES[letter], False)
                 is_down = False
             time.sleep(0.001)
         if is_down:
-            self.keys.put(CODES[letter], False)
+            self.put(CODES[letter], False)
         return None if last is None else (last - start) * 1000
 
     def results(self):
@@ -437,7 +448,7 @@ def main():
             if apps:
                 apps.close()
             if launcher:
-                launcher.close()
+                launcher.leave()
         except Stop as why:
             print(f"launcher_lab.py: {why}", file=sys.stderr)
         finally:
