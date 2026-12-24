@@ -1921,7 +1921,7 @@ What a client can and cannot do today:
     is tried again after 10 s. A try that fails doubles the wait, up to 5 minutes. One that is
     drawn turns the blur on, and the clients are told only by a later prepass that drew its
     materials with none failing, never by the try's own. Nothing is placed or admitted while
-    the blur is off.
+    the blur is off. The screen is drawn as usual meanwhile: the wait has a timer of its own.
   - The programs that could not be made (OpenGL ES) are not made again: the blur stays off for
     the renderer's life, and the clients are told. The wait goes back to 10 s only once the
     blur has stayed on for as long as the wait it served; off again before that, it doubles. So
@@ -2358,7 +2358,8 @@ then freezing, is frozen from its first frame; and a frozen drag held still draw
 buffer made unreadable under a material leaves the compositor alive and the blur drawn. pixman's
 one blur at scale 2 is printed, not judged. On both painters, a window dragged across a
 material's edge and inside it for a hundred frames blurs nothing again; a material wholly
-covered takes no part and is not counted as turned away; geometry at i32's ends (an opaque
+covered takes no part and is not counted as turned away; while the blur is off, a minute before it
+is tried again, each change on the screen is drawn at once; geometry at i32's ends (an opaque
 region, a part, a window geometry) is drawn under the checked profile; and the pixels read by 32
 thin full-width materials blurred every frame are printed (reads). Admission, the decision and
 the blur's health are unit cases (`cargo test`, `schedule.rs`), with the rectangle helpers at

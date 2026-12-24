@@ -22444,6 +22444,31 @@ def materials(renderer, target, work):
                   f"{s1['bytes'] / out_bytes:.2f} outputs held, pictures and the passes' together (at most 4) (bound)")
             quiet = wait_for(lambda: (lambda a: (time.sleep(1.0), frames(ctl) == a)[1])(frames(ctl)), 6, 0)
             check(quiet, f"{name}: those {n} materials at rest: a second with no frame (bound)")
+            for pr in probes:
+                pr.close()
+            probes.clear()
+            # While the blur is off, the screen is drawn as usual: each change
+            # at once, though the blur is not tried again for a minute. Judged
+            # by the frames drawn: `picture` draws one of its own. The last of
+            # this compositor, for the blur does not come back in it.
+            pc, wc = new("toplevel 40 40 777777")
+            pm, _ = new(f"toplevel 240 160 {LIGHT}")
+            pm("material win rects 0 0 240 160 0")
+            pm("material win commit")
+            wait_for(lambda: stats()["materials"] == 1 and stats()["kept"] == 1, 5)
+            ask(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 60000})
+            ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=120)
+            off = wait_for(lambda: not ask(ctl, {"cmd": "material"})["drawn"] and stats()["admitted"] == 0, 3)
+            time.sleep(0.3)
+            took = []
+            for rgb in ("2060c0", "c06020", "20c060"):
+                f0, px0, t = frames(ctl), ask(ctl, {"cmd": "frames"})["frames"]["damaged_px"], time.monotonic()
+                said = pc(f"repaint xrgb ff{rgb}")
+                drew = wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["damaged_px"] - px0 >= 40 * 40, 3, 0.01)
+                took.append(round(time.monotonic() - t, 2) if drew else f"none in 3 s ({said}, {frames(ctl) - f0} frames)")
+            still = not ask(ctl, {"cmd": "material"})["drawn"]
+            check(bool(off) and still and all(isinstance(t, float) and t < 2 for t in took),
+                  f"{name}: the blur off {bool(off)}, and still off {still}: a window's three changes are drawn at once, after (s): {took} (off, drawn)")
         finally:
             for pr in probes:
                 pr.close()
