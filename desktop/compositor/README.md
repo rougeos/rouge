@@ -1667,7 +1667,8 @@ What a client can and cannot do today:
     after 2 minutes is offered.
   - **A window that comes back** goes under those that were in front of it and all that the person has opened or
     used since, and asks for no attention. Only the one that had the keyboard may take it: if nobody has it, the
-    person has not pressed elsewhere, and no key is down. Behind the lock it has it as that opens.
+    person has not pressed elsewhere, and no key is down. Behind the lock it has it as that opens. One that the
+    person's own press asked for comes forward as any window does, by a token or by its app's name (T1396).
   - **An app that names none** has its first window where the one was, at a size of its own.
   - **An app asks which of its windows are to come back** (`protocols/rouge-restore-v1.xml`, `src/waiting.rs`), and
     says when it has made those that it brings. It has its turn by asking. An app in a sandbox is not offered this
