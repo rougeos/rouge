@@ -523,7 +523,7 @@ shares no build with the renderer.
     stays. A file of comments only is bad ("no `command`"): it does not remove.
   - The format: one `key = value` a line; blank lines and lines starting with `#` are ignored;
     UTF-8, at most 4 KiB. Blanks are spaces and tabs only, in splitting and trimming (no other
-    Unicode space). Three keys:
+    Unicode space). The keys:
 
     ```
     # /usr/share/rouge/shell.d/panel.shell
@@ -545,6 +545,10 @@ shares no build with the renderer.
       exclusive zone: a menu bar, a dock, the development strip). The session's start waits for
       that space to count (below, "The session's side"). kit writes it with `kit-react
       shell-piece --reserves`; `--shell-reserving CMD` is the same for a command line.
+    - `shows` (optional, `yes` or `no`, default `yes`): `no` says the piece makes no surface (a
+      service that only listens), so the session's start does not wait for it; it is started and
+      started again as any other. Not with `reserves = yes` or a `launcher`, which are surfaces
+      (T1505). A piece that says `no` and shows a surface all the same is served as any other.
     - `feed` (optional, `yes` or `no`, default `no`): the piece is handed the focused window's
       feed (below, "Security notes"). Only a piece that shows the app in front asks (the menu
       bar); kit writes it from the app's declaration (`readsShellFeed`). A `--shell` command never
@@ -1118,7 +1122,8 @@ shares no build with the renderer.
     WAYLAND_DISPLAY=wayland-N`, which has 5 s to answer, and starts the shell's processes (the
     pieces from folders and `--shell`). On a screen `XDG_SESSION_ID` goes with it: the person's
     manager outlives a session, and the next one has another id (T1324).
-  - It sends `READY=1` once every shell process is in, or 2 s after its start (`READY_BOUND` in
+  - It sends `READY=1` once every shell process it waits for (all but a piece with `shows = no`)
+    is in, or 2 s after its start (`READY_BOUND` in
     `src/shell.rs`), whichever comes first (task T351). Why: `READY=1` is what lets
     `graphical-session.target` start, and with it the units that open the session's first
     windows. A window is placed against the layer surfaces' exclusive zones as they are when it
@@ -1143,9 +1148,9 @@ shares no build with the renderer.
     keeps ending is waited for up to the bound. There, a warning names each process still waited
     for, and why (no layer
     surface or painter's global yet; or it reserves space and has no zone yet). So a piece that
-    declares `reserves = yes` and never sets a zone holds every start to the bound. A future
-    piece that makes neither a layer surface nor binds the painter's global would too; it would
-    need a key in its piece file that says not to wait for it (there is none yet).
+    declares `reserves = yes` and never sets a zone holds every start to the bound. So does a
+    piece that makes neither a layer surface nor binds the painter's global, unless its file
+    says `shows = no`: that one is not waited for, and named in no such warning.
   - A piece that reserves space without saying so is in at its first commit, before its zone:
     windows opened at `READY=1` may be placed against the whole screen, and stay where they are
     when its zone comes (a window is not moved when a zone appears later).
@@ -1154,7 +1159,7 @@ shares no build with the renderer.
     first windows were placed before a zone counted. While `READY=1` waits, each commit of a
     shell process's layer surface is logged with its buffer, its zone and the usable area after
     it.
-  - With no shell process, `READY=1` is sent at once. Nothing changes for a window opened later,
+  - With no shell process to wait for, `READY=1` is sent at once. Nothing changes for a window opened later,
     and no window is held back: an app that connects before `READY=1` is served as usual.
   - On SIGTERM (or SIGINT) it leaves its loop and exits 0, so `rouge-session stop` leaves the unit
     inactive, not failed; a crash or a kill still shows as a failure. Clients are disconnected,
@@ -2196,7 +2201,10 @@ the check's and `systemctl` a stand-in on `PATH` that writes down what it is ask
 that gives its bottom zone at 0.4 s holds `READY=1` until then, and a tall window opened at
 `READY=1` lies above the zone; one that never makes a surface holds it to the bound (2 s), not
 less and not much more, with a warning naming it; with no shell process, with only a painter, and
-with one left stopped (it exits 69), `READY=1` comes at once. And a strip whose zone comes after
+with one left stopped (it exits 69), `READY=1` comes at once. A piece from a folder with
+`shows = no` beside one that shows something does not hold it: `READY=1` waits for the other,
+comes with it and not at the bound, and at the bound only the other is named; alone, `READY=1`
+comes at once. And a strip whose zone comes after
 `READY=1` was sent at the bound (T361, case h): of four windows opened at `READY=1`, the one too tall
 for the room left is fitted with one configure, the one that only overhangs the zone is moved in at
 its size with none, the one the person moved over the zone's place stays, and the one inside gets
