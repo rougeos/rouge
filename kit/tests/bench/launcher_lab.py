@@ -307,10 +307,17 @@ class Launcher:
         if not wait_for(lambda: (lambda l: l["ready"] and not l["open"])(self.control.launcher()), 5):
             raise Stop(f"the panel does not close: {self.control.launcher()}")
 
+    def wait_for_the_clock(self):
+        """Past the minute's start if it is near: the bar's clock changes there, and would be taken for the letter's."""
+        left = 60 - time.time() % 60
+        if left < 0.6:
+            time.sleep(left + 0.3)
+
     def type(self, letter, quiet=0.15, most=2.0):
         """Types a letter: the milliseconds to the last refresh it changed, once none came for `quiet`."""
         if not self.control.launcher()["open"]:
             raise Stop("the panel closed by itself; no letter was typed")
+        self.wait_for_the_clock()
         seen, last, is_down = self.refreshes(), None, True
         start = time.monotonic()
         self.put(CODES[letter], True)
