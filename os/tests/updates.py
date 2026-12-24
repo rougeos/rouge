@@ -1950,7 +1950,9 @@ def main():
         reg.terminate()
         shutil.rmtree(A.work, ignore_errors=True)
     passed, evidence = person_times.report(A.out)
-    record("PT", "No start, restart or shut-down was slow or hung", person_times.CRITERION,
+    # One id a job (the workflow's parts), so that the merged report keeps each.
+    part = "I" if A.install else "P" if A.cuts else "B" if A.back else "F" if A.fail else "MS"
+    record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}", person_times.CRITERION,
            "pass" if passed else "fail", evidence)
     bad = [r for r in RESULTS if r["result"] != "pass"]
     print(f"{len(RESULTS)} results, {len(bad)} failed")

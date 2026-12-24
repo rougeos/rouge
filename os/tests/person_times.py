@@ -270,14 +270,21 @@ class Tap:
     """The console's socket, telling the machine what passes."""
 
     def __init__(self, sock, machine):
-        self.sock, self.machine = sock, machine
+        self.sock, self.machine, self.broken = sock, machine, False
 
     def recv(self, n):
         try:
             data = self.sock.recv(n)
         except OSError:
             data = b""
-        self.machine.feed(data, time.monotonic())
+        # This is the thread that reads the console: an error of ours must
+        # not end it, or every later wait of the test fails with no reason.
+        try:
+            self.machine.feed(data, time.monotonic())
+        except Exception as e:
+            if not self.broken:
+                self.broken = True
+                FAULTS.append(f"{self.machine.name}: the console could not be timed: {e!r}")
         return data
 
     def __getattr__(self, name):

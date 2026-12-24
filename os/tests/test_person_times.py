@@ -183,6 +183,27 @@ class Hangs(Fresh):
         self.assertIn("a login that was not timed", P.FAULTS[0])
 
 
+class Tapped(Fresh):
+    def test_an_error_in_the_timing_keeps_the_console_and_is_said_once(self):
+        ours, guest = socket.socketpair()
+        self.addCleanup(ours.close)
+        self.addCleanup(guest.close)
+        m = self.machine()
+
+        def broken(data, now):
+            raise ValueError("a line nobody expected")
+        m.feed = broken
+        tap = P.Tap(ours, m)
+        for said in (b"one\n", b"two\n"):
+            guest.sendall(said)
+            self.assertEqual(tap.recv(64), said)
+        guest.close()
+        self.assertEqual(tap.recv(64), b"")
+        self.assertEqual(len(P.FAULTS), 1)
+        self.assertIn("a line nobody expected", P.FAULTS[0])
+        self.assertIn(P.FAULTS[0], P.judge()[0])
+
+
 class Judged(Fresh):
     def test_each_wait_over_its_limit_fails(self):
         for (kind, condition), (limit, why) in P.LIMITS.items():
