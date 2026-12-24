@@ -11,7 +11,10 @@ import { SurfaceContext, surfaceOf, type Surface, type Told } from "./surfaces.t
 const lastScale = (): Told<number> => ((globalThis as any).__kitDisplayScale ??= { value: 1, listeners: new Set<() => void>() });
 
 /** A surface that is not mounted yet: its display's scale is taken to be the last one told. */
-export const newSurface = (): Surface => ({ scale: { value: lastScale().value, listeners: new Set() } });
+export const newSurface = (): Surface => ({
+  scale: { value: lastScale().value, listeners: new Set() },
+  field: { value: undefined, listeners: new Set() },
+});
 
 /** The scale of the off-screen picture a tree is rendered for (reconciler.ts, batchOf). */
 export const PictureScale = createContext<number | undefined>(undefined);
