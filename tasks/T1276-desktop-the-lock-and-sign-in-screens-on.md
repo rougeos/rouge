@@ -5,7 +5,9 @@ status: in-progress
 owner: t1276-lock-signin
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T07:41Z
+updated: 2026-12-24T07:56Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -17,6 +19,28 @@ The service is on main and says what the screen needs (specs/26-account-service.
 Since 3a5c63823 (T617, D404) an account's folder has a third state, closing: from the first step of a sign-out until the folder is shut. The screen may be shown as soon as the person's programs have ended, with that person as being signed out. Others can sign in meanwhile, and the same person can too and waits for the end.
 
 The answer to the sign-out is still read when it comes, for a failure is said there and nowhere else. A state the screen does not know reads as not signed in yet and not gone either.
+
+## Choice
+
+Locking and signing in: do these five choices suit you?
+
+The look is the one you settled. These are about how it behaves. Each has my pick first; you can take all five at once, or name the ones to change.
+
+Locking by itself. My pick: after 10 minutes without a touch, with the screen dimming 15 seconds before, and each person can change the time or turn it off. An app that keeps the screen on, for a film, also keeps it from locking; the menu bar shows which one, and you can stop it there. The other ways: only when you ask or when the computer sleeps, or only on battery.
+
+Wrong passwords. My pick: five free tries, then waits of 30 seconds, 1, 5 and at most 15 minutes. Restarting gives no new tries. A child at the keyboard then locks you out for a quarter of an hour at most. A Mac is stricter: 1 minute from the fourth try, and up to 8 hours.
+
+A second person, while the first one's screen is locked. My pick: not in the first version. The first person signs out, or the computer is restarted, which closes their open apps. It is the largest piece of work here, and it would come right after. The other way: it is part of the first version, which then comes later.
+
+What a locked screen shows. My pick: nothing of what is open, so no notifications and no song title. Later, a setting to show how many notifications wait and from which apps. Whoever stands there can still press Play, and join a Wi-Fi network the computer already knows, as you may need both before you unlock.
+
+How you know that it is the real lock screen. An app in full screen could draw a copy and ask for your password. My pick: the one key that always leads back to the desktop. On a copy it brings the desktop back; on the real lock screen it does nothing. That key is still to be chosen. The other way: a small picture you choose, which only the real screen can show.
+
+1. Yes to all five, as picked
+2. Yes, but for the ones I name in my answer
+3. Not yet: I want to talk about it first
+
+Lean: 1
 
 ## Done when
 
@@ -48,3 +72,10 @@ The answer to the sign-out is still read when it comes, for a failure is said th
 - 2026-12-24T07:37Z Settled with the OS coordinator: a small program of ours starts the compositor and hands it the connection for password checks, so no other program can ask; one count for signing in and unlocking; waits run on the clock since start-up; a terminal for each session. The page takes these in after the trial's file is written.
 - 2026-12-24T07:38Z Step 0's file runs on a hosted runner, on a virtual card and on the runner's own. First finding: the second compositor is ready in about 0.14 s, but its terminal comes to the front when it starts, before it is ready. Looking for who switches.
 - 2026-12-24T07:41Z Step 0, the main finding, on two cards of a hosted runner with the image's own version of the seat library (0.9.3): our compositor does NOT get ready behind another session today. At its start it asks the card to test its first setting, the card refuses because the session is not in front (permission denied), and it ends. With the older library (0.8.0) it brought its own terminal to the front at the start, which hid this.
+- 2026-12-24T07:50Z Step 0's file is ready: desktop/compositor/test/handover/handover-trial.py. Tried on a hosted runner on two cards; the terminal in front came back in all three cases: the network dropped, the trial killed, the trial hung (runs gh-51538300522 and gh-51539043401). 24 switches: the first frame 6 to 24 ms after the order, and never a refresh with neither picture.
+- 2026-12-24T07:50Z Step 0's file went to the base system's coordinator for the test PC. Next: the page in the form where the session's own unit runs the compositor.
+- 2026-12-24T07:52Z Step 0 ran on the test PC, with a real card (os-coordinator). Behind another session the compositor does not get ready: the driver does not register a buffer for the screen there. In front the change between two compositors is clean: 12 switches, never a moment with neither picture, no mode set. The first frame comes later than on the runners.
+  - A new one killed at the switch leaves a text console in front until somebody switches back.
+- 2026-12-24T07:53Z The page has all of the coordinator's points and the base system's answers; the head is 59bc75391. The five questions went to the coordinator, who asks them. Next is T1324.
+- 2026-12-24T07:53Z asked: Locking and signing in: do these five choices suit you? The look is the one you settled. These are about how it behaves. Each has my pick first; you can take all five at once, or name the ones to change. Locking by itself. My pick: after 10 minutes without a touch, with the screen dimming 15 seconds before, and each person can change the time or turn it off. An app that keeps the screen on, for a film, also keeps it from locking; the menu bar shows which one, and you can stop it there. The other ways: only when you ask or when the computer sleeps, or only on battery. Wrong passwords. My pick: five free tries, then waits of 30 seconds, 1, 5 and at most 15 minutes. Restarting gives no new tries. A child at the keyboard then locks you out for a quarter of an hour at most. A Mac is stricter: 1 minute from the fourth try, and up to 8 hours. A second person, while the first one's screen is locked. My pick: not in the first version. The first person signs out, or the computer is restarted, which closes their open apps. It is the largest piece of work here, and it would come right after. The other way: it is part of the first version, which then comes later. What a locked screen shows. My pick: nothing of what is open, so no notifications and no song title. Later, a setting to show how many notifications wait and from which apps. Whoever stands there can still press Play, and join a Wi-Fi network the computer already knows, as you may need both before you unlock. How you know that it is the real lock screen. An app in full screen could draw a copy and ask for your password. My pick: the one key that always leads back to the desktop. On a copy it brings the desktop back; on the real lock screen it does nothing. That key is still to be chosen. The other way: a small picture you choose, which only the real screen can show. (1: Yes to all five, as picked; 2: Yes, but for the ones I name in my answer; 3: Not yet: I want to talk about it first)
+- 2026-12-24T07:56Z The page has the coordinator's two additions. Its branch cannot take main: the tree it was made from is not in main's history, and a merge would bring 1,423 commits and conflicts with it. So the page and the trial's file are one commit on top of main, the first of kit/t1324-ready-behind (fa1c9535d).

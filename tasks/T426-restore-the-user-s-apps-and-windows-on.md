@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T07:44Z
+updated: 2026-12-24T08:14Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -158,3 +158,17 @@ Lean: 1
   - The desktop workflow runs on a7b25bf87.
   - Step 2: the second run is green (gh-51536048634): window-names 18 PASS, 638 unit tests, 6 node tests, against the renderer with the proposed patch. Its faults are running.
 - 2026-12-24T07:44Z The accepted page is on main in 734413ee0.
+- 2026-12-24T07:54Z Step 1: the desktop workflow is green on a7b25bf87, on both processors (51537714618).
+  - main is merged in, over the eighth tree's head, as the coordinator said. The conflicts were three, and none changed what either side does.
+  - New: in a session that names no state folder the compositor makes its own in the person's, with the rights 0700; one with other rights, of another owner or as a link is not used. Nested and headless keep nothing without STATE_DIRECTORY. Two checks that act as a session (session_ready, the framework's session_start) have a state folder of their own for it.
+  - Two cases for the file (repair 11) and two for that folder are in windows_return.
+  - The merged head 1ef1dfbca is being compiled for the first time, with the whole step, eight faults and the old code (gh-51540250786). The desktop workflow runs once after that.
+- 2026-12-24T08:08Z Step 1 read whole by the coordinator at 1ef1dfbca (sessions, places, record, and what changed in scale, mode and state) and accepted: each of the eleven repairs is there and has a check that fails on the old code. The folder is made for the person alone, and nothing is kept outside a session.
+  - It goes into the ninth build when its desktop run on that head has ended green on both processors.
+  - For later: the sign-in screen will run the same program in a session of its own, and has no windows to keep. It must then keep nothing (T1276's step 8).
+- 2026-12-24T08:14Z Step 2 (kit/t426-names): faults tried on 11989c290, hosted job gh-51538452757.
+  - Caught by a named check: the word before an id left out, every window by one name, isRestorable left out, the id file readable by everybody, the app's first size over the one it had, --size left to the desktop.
+  - The session's id not kept: only ended the check with an error of its own. The check now judges it.
+  - A name that stays its window's until the toplevel goes: caught by nothing. There is a new check on the order of the requests (names.at-once.let-go), not run yet.
+  - Two faults had no check named for them. One now expects the app to stop (the first commit does not wait), the other a unit test (a broken id file taken as it is). Neither has been tried yet.
+  - Step 1's merged head 1ef1dfbca is merged into the branch in my worktree. Not compiled yet: its run starts once step 1 is named.
