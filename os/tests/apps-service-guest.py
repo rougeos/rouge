@@ -196,7 +196,7 @@ put $4 "[Application]\nname=$4\nruntime=$p\nsdk=$p\ncommand=x\n\n[Environment]\n
 flatpak build-update-repo "${sign[@]}" "$repo" >/dev/null
 chmod -R a+rX "$repo"
 """
-checks, evidence = {}, []
+checks, evidence, times = {}, [], [("", time.time())]
 
 
 def beside(name):
@@ -222,6 +222,10 @@ def alike(messages, example):
 
 def note(name, ok, seen):
     checks[name] = bool(ok)
+    # Written as it is known, for accounts.py when this is ended from outside.
+    took = time.time() - times[-1][1]
+    times.append((name, time.time()))
+    print(json.dumps({"check": name, "ok": bool(ok), "seconds": round(took, 1)}), file=sys.stderr, flush=True)
     evidence.append(f"--- {name}: {'ok' if ok else 'NOT AS IT MUST BE'}\n{str(seen)[-1500:]}")
 
 
@@ -566,6 +570,10 @@ def run(user):
     fg.sh(f"mkdir -p {WORK}/remotes && cp {REMOTES}/*.flatpakrepo {WORK}/remotes/")
     with open(f"{WORK}/remotes/{SOURCE}.flatpakrepo", "w") as f:
         f.write("[Flatpak Repo]\nTitle=The test\n")
+    # Flatpak asks every source of the account for what an app needs, and in the
+    # test's machine nothing answers for Flathub's name: each install would wait
+    # four minutes. Until the checks that are about it, nobody is there at once.
+    fg.sh(f"touch /etc/hosts; cp -a /etc/hosts {WORK}/hosts; echo 127.0.0.1 dl.flathub.org >> /etc/hosts; sleep 3")
     web = fg.sh(f"systemd-run --unit=as-web python3 -m http.server {PORT} --bind 127.0.0.1 -d {REPO}/repo && mount --bind {WORK}/remotes {REMOTES}")
     s.restart()
     added = fg.as_user(user, f"flatpak remote-add --user --gpg-import={REPO}/key.gpg {SOURCE} http://127.0.0.1:{PORT}/")
@@ -653,7 +661,9 @@ def run(user):
     permissions(s, test)
 
     # Flathub: a network with nothing behind it, then none at all.
+    # The name service looks at the file every two seconds.
     out = {"id": "org.gnome.Maps", "source": "flathub"}
+    fg.sh(f"cat {WORK}/hosts > /etc/hosts; sleep 3")
     r = s.ask("Look", out, keep="look-source-down")
     note("a source that does not answer is SourceDown, in time", [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.SourceDown"] and r["seconds"] < 31, r)
     routes = fg.sh("ip -4 route show default; ip -6 route show default")
@@ -731,8 +741,11 @@ def run(user):
 if __name__ == "__main__":
     try:
         run(sys.argv[1])
-    except Exception:  # noqa: BLE001 - a check not reached is a failure, with its reason
-        note("the test ran to its end", False, traceback.format_exc())
+    except (Exception, KeyboardInterrupt) as e:  # noqa: BLE001 - a check not reached is a failure, with its reason; the second is accounts.py's, when it takes too long
+        at = [f"{f.name}, line {f.lineno}" for f in traceback.extract_tb(e.__traceback__) if f.filename.startswith("/run/ag/")]
+        note("the test ran to its end", False, f"{traceback.format_exc()}\nit was at: {at}\nthe last check before that: {times[-1][0]}")
+    slow = [f"{b - a:.0f} s: {name}" for (_, a), (name, b) in zip(times, times[1:]) if b - a >= 3]
+    evidence.append(f"--- how long it took (recorded, not judged)\n{times[-1][1] - times[0][1]:.0f} s in all; of 3 s or more:\n" + "\n".join(slow))
     # There is room for a part of it: what failed first, then what is only
     # recorded, then the rest.
     evidence.sort(key=lambda e: (": NOT AS IT MUST BE" not in e.split("\n")[0], e.split("\n")[0].endswith(": ok")))
