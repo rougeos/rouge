@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:32Z
+updated: 2026-12-24T05:27Z
 parent: T427
 ---
 
@@ -22,3 +22,8 @@ It starts when Kit's commit is on main and the desktop's pin has moved to it.
 - [ ] The framework's extension, built by its element, has the group with serves= from Kit's command, run on the commit it is built from
 - [ ] The group is still there in the first real app and in the framework after our delivery elements have exported them, read from the source as an installer reads it
 - [ ] The service refuses nothing for a missing needs until every app in the source has been packaged again; a test holds that order
+
+## Log
+
+- 2026-12-24T05:27Z The third item stays open here: that the service refuses nothing for a missing needs until every app has been packaged again is a rule of the branch that installs (T516).
+  - DL1 holds the source's side of it: it fails while an app on the framework does not say what it needs.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T04:01Z
+updated: 2026-12-24T06:39Z
 blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
 parent: T797
 ---
@@ -111,3 +111,9 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-24T03:32Z T1201 review confirmed a 57 ms response with the three mounted React hooks, but 285 to 308 ms forcing the same three groups to update synchronously at 100,000 jobs. No tested alternative was reliably faster without a regression.
   - Measure acknowledgment at the native handoff, including a late stop during admission. Keep one shared subscription and avoid asking closed windows to read all canceled rows.
 - 2026-12-24T04:01Z T1209 found that Open can answer before the visit is checked. Give each queued request its own answer. Name its live browser on acceptance or a repeat visit, and return false for refusal or cancellation. A transfer must never answer for it.
+- 2026-12-24T06:37Z Repeating the T1280 queue trial for Kit T1282. The Files queue differs between the branches. Keeping every queue and Kit input at 44be56b68 except work_line.rs from 3f949cfcb. No change to the design or window checks.
+- 2026-12-24T06:38Z Replayed five T1280 cases on Linux arm64 with only Kit’s work_line.rs replaced by 3f949cfcb. New batches requested their entries after 109 ms for the same wording and 107 ms for two items, down from 898 and 900 ms.
+  - The short copy previously finished at 445 ms with no line. This time it ran 442 ms and requested an entry after 105 ms. Overlap kept the old entry until the new one arrived. A longer pause gave 110 ms.
+  - One worker per case. All 15 active Quit requests reached Files, all five idle requests proceeded, and the controlled peer saw release within 33 µs of clear. Real sign-out and windows remain separate.
+- 2026-12-24T06:39Z Replayed on arm64 replacing only the Kit worker with 3f949cfcb. The second request took 102 or 103 ms instead of 898 or 900. The copy that finished in 444 ms appeared after 102 ms. All 15 active Quit probes waited for the question and all five idle ones were accepted.
+  - This was a controlled recipient. The last window, actual sign-out and desktop warning remain separate.

@@ -18,6 +18,7 @@ usr/share/rouge/variants/apple/wireplumber/macaudio-acp.lua
 usr/share/alsa/ucm2/ucm.conf
 usr/share/alsa/ucm2/Apple/AppleJ313/**
 usr/share/alsa/ucm2/conf.d/macaudio/**
+usr/share/rouge/variants/apple/power/j313.json
 
 # Apple Silicon SEP machine-secret keeper (os/docs/hardware-variant.md).
 usr/libexec/rouge/variants/apple/machine-secret

@@ -1,0 +1,7 @@
+# Where the elements of the service rouge-power may install files, checked by
+# os/tools/service-check within its own outer bound. One pattern a line: `*`
+# any run of characters but `/`, `**` any run at all.
+usr/libexec/rouge-power/rouge-power
+usr/share/rouge/shell.d/rouge-power.shell
+usr/share/rouge-power/com.rougeos.Power.varlink
+usr/share/licenses/rouge-power/**

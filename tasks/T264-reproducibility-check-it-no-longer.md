@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T03:14Z
+updated: 2026-12-24T06:39Z
 ---
 
 ## Goal
@@ -88,3 +88,6 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - Left: the first green run on main with Node and the module in it. It needs the desktop's next pin (T1110), so it is started by hand once that is on main.
   - How a release compares what it signs is written as open in the boot integrity spec.
 - 2026-12-24T03:14Z The agent's worktree, local branch and scratch files are removed; the logs of the runs named here are kept. The remote branch and its caches are the coordinator's.
+- 2026-12-24T06:39Z Run 51524230431 (by hand, main's artifacts of 3be34aea2): the job for freedesktop-sdk's own elements stopped before it compared anything.
+  - os/tools/own-cache export-keys copies the artifacts it is given and died on an object that is named and not in the cache (FileNotFoundError). The same job passed in 51489855353.
+  - The other four jobs are still building. What to do about it is decided when they have ended.

@@ -14,7 +14,8 @@ player's scope and facts, the real decoder, and the unit's limits.
 The cases: a picture inside the message, for any player; a file in each of a sandboxed app's five
 folders; every file that is refused (another app's, above the folder, through a link at the end, in
 the middle and in the folder's own place, a pipe, a folder, a socket, one too large, an empty one)
-and, for each, that no decoder was started; every doubt about who the player is; the addresses not
+and, for each, that no decoder was started; a home whose top is root's (the rule for another owner's is
+a unit test, artwork/src/folder.rs); every doubt about who the player is; the addresses not
 followed; what the decoder is given; its answers that are not whole, or whole from one that then
 failed; one file the player writes its next song's picture into; a request for another song or
 address than the player says now; the requests that are not one; the caller closing, and the decoder
@@ -575,6 +576,32 @@ try:
     at_home = [f"file://{home}/apps/{APP}/{path}" for path in ("data/data/a%20b/1.png", "cache/c.png", "tmp/browser/t.png")]
     got = [ask(player, a) for a in ("file:///tmp/cover.png", *at_home, f"file://{runtime}/app/{APP}/c.png")]
     report(got == [("A", 1), ("D", 1), ("C", 1), ("T", 1), ("R", 1)], "folders-again", str(got))
+
+    # A home whose top is root's, as on the system's image: /var/tmp is, and anyone may make a
+    # folder in it. `apps` there is made here or the case fails, so what is taken away is this run's.
+    root_home = "/var/tmp"
+    apps = os.path.join(root_home, "apps")
+    made = False
+    try:
+        assert os.stat(root_home).st_uid == 0 != os.getuid(), f"{root_home} is not root's, seen by an ordinary account"
+        os.mkdir(apps)
+        made = True
+        env["HOME"] = root_home
+        for name in ("data", "cache", "tmp"):
+            write(os.path.join(apps, APP, name, "c.png"), f"ok {name[0].upper()}".encode())
+        got = [ask(player, f"file://{apps}/{APP}/{name}/c.png") for name in ("data", "cache", "tmp")]
+        report(got == [("D", 1), ("C", 1), ("T", 1)], "root-home.folders", str(got))
+        # There as anywhere: the app's own folder replaced by a link to a person's.
+        os.rename(os.path.join(apps, APP), os.path.join(apps, "away"))
+        os.symlink(os.path.join(apps, "away"), os.path.join(apps, APP))
+        is_ = ask(player, f"file://{apps}/{APP}/data/c.png")
+        report(is_ == (None, 0), "root-home.folder-is-a-link", str(is_))
+    except (AssertionError, OSError) as error:
+        report(False, "root-home", str(error))
+    finally:
+        env["HOME"] = home
+        if made:
+            shutil.rmtree(apps)
 
     # Every doubt about who it is: no file, and the picture in its message still.
     stranger = subprocess.Popen(["sleep", "600"])

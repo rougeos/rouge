@@ -10,12 +10,14 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
 use crate::props::{Props, WindowProps};
 use crate::protocol::{FieldEdit, Kind, Op};
 use crate::role::Role;
+use crate::styles::ClassList;
 use crate::template::{ListData, TNode};
 use crate::unread::{Unread, without_unread};
 use crate::{NodeId, ROOT};
@@ -24,6 +26,8 @@ pub struct Node {
     pub kind: Kind,
     /// The props as sent, so a patch can change some of them.
     pub raw: Map<String, Value>,
+    /// Its class list where that is one of the interface's shared ones: not in `raw` then.
+    pub classes: Option<Arc<ClassList>>,
     pub props: Props,
     pub parent: NodeId,
     pub children: Vec<NodeId>,
@@ -36,6 +40,11 @@ pub struct Node {
 }
 
 impl Node {
+    /// Its class list as it was sent.
+    pub fn sent_classes(&self) -> Option<&Value> {
+        self.classes.as_ref().map(|c| &*c.sent).or(self.raw.get("tw"))
+    }
+
     /// Whether the element itself can take the keyboard's focus: what its props say
     /// ([`Props::focusable`]), else a field, a range control or a surface. Never a disabled one.
     pub fn takes_focus(&self) -> bool {
@@ -177,6 +186,15 @@ impl Tree {
         let props = read.unwrap_or_else(|_| self.decode_the_rest(kind, raw));
         self.window_relative |= props.uses_window();
         props
+    }
+
+    /// Gives `props` the shared class list of their element, which is of `kind`.
+    fn with_classes(&mut self, kind: Kind, props: &mut Props, list: &ClassList) {
+        props.tw = list.read.clone();
+        self.window_relative |= props.uses_window();
+        if !list.unread.is_empty() {
+            self.name_unread(kind, list.unread.clone());
+        }
     }
 
     #[cold]
@@ -326,8 +344,11 @@ impl Tree {
     /// run again).
     pub fn apply(&mut self, op: Op) -> Result<bool, String> {
         match op {
-            Op::Create { id, kind, props: mut raw } => {
-                let props = self.decode(kind, &mut raw);
+            Op::Create { id, kind, props: mut raw, classes } => {
+                let mut props = self.decode(kind, &mut raw);
+                if let Some(list) = &classes {
+                    self.with_classes(kind, &mut props, list);
+                }
                 let key = key_for(id, &props);
                 if kind == Kind::Input {
                     let state = InputState { value: String::new(), seq: 0, secure: props.secure, multiline: props.multiline };
@@ -360,13 +381,19 @@ impl Tree {
                 }
                 self.rev += 1;
                 let inputs_below = (kind == Kind::Input) as u32;
-                self.nodes.insert(id, Box::new(Node { kind, raw, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key }));
+                self.nodes.insert(id, Box::new(Node { kind, raw, classes, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key }));
                 Ok(false)
             }
-            Op::Patch { id, changes } => {
+            Op::Patch { id, changes, classes } => {
                 let n = self.nodes.get_mut(&id).ok_or_else(|| format!("patch: unknown node {id}"))?;
                 let (kind, mut raw, was) = (n.kind, std::mem::take(&mut n.raw), std::mem::take(&mut n.props));
-                let is_changed = Props::SHARED.map(|key| changes.contains_key(key));
+                let mut is_changed = Props::SHARED.map(|key| changes.contains_key(key));
+                let was_classes = n.classes.take().filter(|_| !is_changed[0]);
+                if classes.is_some() {
+                    is_changed[0] = true;
+                    raw.remove("tw");
+                }
+                let classes = classes.unwrap_or(was_classes);
                 let template_changed = ["template", "key", "counted"].iter().any(|k| changes.contains_key(*k));
                 for (k, v) in changes {
                     if v.is_null() {
@@ -376,7 +403,10 @@ impl Tree {
                     }
                 }
                 let read = Props::decode_again(&raw, &was, is_changed);
-                let props = self.or_the_rest(kind, &mut raw, read);
+                let mut props = self.or_the_rest(kind, &mut raw, read);
+                if let Some(list) = &classes {
+                    self.with_classes(kind, &mut props, list);
+                }
                 let n = self.nodes.get_mut(&id).expect("checked above");
                 if n.kind == Kind::ShellSurface
                     && let Some(p) = props.shell.as_ref().and_then(crate::shell::ShellSurface::problem)
@@ -385,6 +415,7 @@ impl Tree {
                 }
                 n.key = key_for(id, &props);
                 n.raw = raw;
+                n.classes = classes;
                 if n.kind == Kind::Input
                     && let Some(i) = self.inputs.get_mut(&id)
                     && (i.secure != props.secure || i.multiline != props.multiline)

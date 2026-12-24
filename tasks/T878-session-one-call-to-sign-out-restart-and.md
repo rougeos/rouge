@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T02:48Z
+updated: 2026-12-24T07:11Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -155,3 +155,7 @@ A firmware update being written always holds a restart, whatever you choose here
   - Checked after the merge: the service builds, its 21 tests pass, and LV2's script gives every line as wanted in a container with a stand-in for the account service.
   - Not run on an image since the merge: that is the full run, after the owner's answer.
   - At the service's landing, base.yml's branch line goes back to main alone.
+- 2026-12-24T05:03Z For the merge: its units need the line SystemCallFilter=~@aio (T1228), or the checker refuses them.
+- 2026-12-24T07:11Z main's run 51519454364 was red on LV1 alone, by the test's own mistake; nothing was lost.
+  - The program's 182 lines were all there and in order. One had no time beside its number: the order to end goes to every process of the unit, and it ended the `date` that was writing it.
+  - Tried apart, 40 programs told to end 30 times each: 35 lines of 2,864 without a time, none missing. With bash's own clock none of 3,719. The script uses that now.

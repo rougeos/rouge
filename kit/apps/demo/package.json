@@ -13,7 +13,8 @@
   "scripts": {
     "dev": "kit-react dev --entry src/main.tsx --css src/app.css",
     "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
-    "start": "kit-react start --bundle dist/app.mjs"
+    "start": "kit-react start --bundle dist/app.mjs",
+    "touchpad-probe": "kit-react dev --entry src/touchpadProbe.tsx --css src/app.css"
   },
   "dependencies": {
     "@rouge-kit/intl": "*",

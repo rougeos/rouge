@@ -1229,7 +1229,7 @@ EVERYONE = {
     "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
     "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
     "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2", "xdg_session_manager_v1"}
-NOT_APPS = {"wp_security_context_manager_v1", "rouge_popup_exit_manager_v1", "zxdg_importer_v2"}
+NOT_APPS = {"wp_security_context_manager_v1", "rouge_popup_exit_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1"}
 SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1"}
 
 
@@ -1611,7 +1611,9 @@ def kept_awake(renderer, target, work):
     """T868: an app keeps the screen on while its window is seen (awake.rs).
     The piece whose file says `awake = yes` is told on its feed which app does,
     by the name its sandbox or its unit gave it, and can stop it there until it
-    allows it again or the app's last connection has gone. (Which unit a program
+    allows it again or the app's last connection has gone. What an app asks
+    through the portal is said by the portal's service, by the app's name alone,
+    and holds with any window of it that is seen (T1119). (Which unit a program
     is in is said by the check; how the kernel's answer is read is a unit test.)"""
     rt = os.path.join(work, renderer + "-kept-awake")
     folder, entries = (os.path.join(rt, d) for d in ("shell.d", "entries"))
@@ -1938,6 +1940,112 @@ def kept_awake(renderer, target, work):
         check(r == ({}, False) and ok and r3 == ({FILM: False}, True), f"{renderer}: of two requests for a surface the one that counts holds when the other ends: {r}, {r2}, {r3} (T868)")
         crowd.close()
 
+        # Asked through the portal (T1119): its service names the app, and no
+        # surface. The app's windows here ask for nothing themselves.
+        def asks():
+            return ask(ctl, {"cmd": "test_idle"})["asks"]
+
+        portal = Probe(target, cenv)
+        probes.append(portal)
+        then({}, False)
+        for app in (FILM, TALK):
+            portal(f"awake-ask {app}")
+        time.sleep(0.2)
+        r = told(), on(), asks()
+        check(r == ({}, False, 2), f"{renderer}: an app without a window that asks through the portal keeps nothing on: {r} (T1119)")
+        film = inside(film_box, asks=False)
+        ok, r = comes({FILM: False}, True)
+        check(ok, f"{renderer}: with a window that is seen it keeps the screen on, and the bar is told which app: {r} (T1119)")
+        film("unmap")
+        ok, r = comes({}, False)
+        film("remap")
+        ok2, r2 = comes({FILM: False}, True)
+        bar(f"layer cover overlay {SIZE[0]} {SIZE[1]} 202020 anchor=tblr")
+        ok3, r3 = comes({}, False)
+        bar("layer-destroy cover")
+        ok4, r4 = comes({FILM: False}, True)
+        check(ok and ok2 and ok3 and ok4, f"{renderer}: not while its window is hidden: {r}, {r2}, nor covered whole: {r3}, {r4} (T1119)")
+        # Any window of it, whichever connection has it; not another app's.
+        second = inside(film_box, asks=False)
+        film("unmap")
+        second("frame 1000")
+        ok, r = comes({FILM: False}, True)
+        second.close()
+        other = inside(slides_box, asks=False)
+        other("frame 1000")
+        ok2, r2 = comes({}, False)
+        other.close()
+        film("remap")
+        then({FILM: False}, True)
+        check(ok and ok2, f"{renderer}: any window of the app is enough: {r}; another app's is not: {r2} (T1119)")
+        # One line for both ways of asking, and one stop.
+        say("stop", FILM)
+        ok, r = comes({FILM: True}, False)
+        film("keep-awake on")
+        portal(f"awake-ask {FILM}")
+        film("frame 1000")
+        time.sleep(0.2)
+        r2 = told(), on()
+        check(ok and r2 == ({FILM: True}, False), f"{renderer}: the bar stops it: {r}, and that holds for the window's own request and the next through the portal: {r2} (T1119)")
+        say("allow", FILM)
+        then({FILM: False}, True)
+        portal("awake-ask-drop 2")
+        portal("awake-ask-drop 0")
+        ok, r = comes({FILM: False}, True)
+        film("keep-awake off")
+        ok2, r2 = comes({}, False)
+        check(ok and ok2, f"{renderer}: its end through the portal leaves the window's request: {r}, and with that one's end nothing is left: {r2} (T1119)")
+        # It ends with who said it, however that ends.
+        portal(f"awake-ask {FILM}")
+        then({FILM: False}, True)
+        portal.p.kill()
+        ok, r = comes({}, False)
+        check(ok and asks() == 0, f"{renderer}: what the service said goes with it: {r}, {asks()} left (T1119)")
+        # What names no app asks for nothing, and is no error; so is one too many.
+        portal = Probe(target, cenv)
+        probes.append(portal)
+        for app in ("Film", "org..Film", "org.example." + "a" * 244):
+            portal(f"awake-ask {app}")
+        odd = asks()
+        portal(f"awake-ask {TALK} 1024")
+        portal(f"awake-ask {FILM}")
+        film("frame 1000")
+        time.sleep(0.2)
+        r = told(), on(), asks()
+        portal("awake-ask-drop 3")
+        portal(f"awake-ask {FILM}")
+        ok, r2 = comes({FILM: False}, True)
+        check(odd == 0 and r == ({}, False, 1024) and ok, f"{renderer}: names that are no app's are not taken: {odd}; nor the 1,025th request: {r}; with room again it is: {r2} (T1119)")
+        r = film(f"awake-ask {FILM}")
+        check(r.startswith("refused"), f"{renderer}: an app in a sandbox cannot speak for the portal: {r[:80]} (T1119)")
+        portal.close()
+        then({}, False)
+        # They are counted for each client: one that says too much takes no room of the service's.
+        full, portal = Probe(target, cenv), Probe(target, cenv)
+        probes.extend((full, portal))
+        full(f"awake-ask {TALK} 1024")
+        portal(f"awake-ask {FILM}")
+        film("frame 1000")
+        ok, r = comes({FILM: False}, True)
+        check(ok and asks() == 1025, f"{renderer}: another client's 1,024 requests take no room of the service's: {r}, {asks()} (T1119)")
+        full.close()
+        # The person stops it as it goes, with what the service said of it still there: that is no stop
+        # for its next start.
+        film.close()
+        then({}, False)
+        before = stops()
+        say("stop", FILM)
+        time.sleep(0.2)
+        after = stops()
+        portal("awake-ask-drop 0")
+        film = inside(film_box, asks=False)
+        portal(f"awake-ask {FILM}")
+        ok, r = comes({FILM: False}, True)
+        check(ok and after == before, f"{renderer}: a stop that comes once the app has gone does not hold for its next start: {r}, {before} stopped, then {after} (T1119)")
+        portal.close()
+        film.close()
+        then({}, False)
+
         # The bar says something else: it is not heard any more, so no app may
         # be stopped, and none keeps the screen on. It still reads. What it said
         # together with it is not done (below: still stopped).
@@ -2017,6 +2125,492 @@ def kept_awake(renderer, target, work):
             l.close()
         stop(comp, log)
 
+
+
+def app_states(renderer, target, work):
+    """T662: how each app is, for the piece whose file says `apps = yes`
+    (apps.rs): its windows, whether it answers, and whether it is opening, by the
+    name its sandbox or its unit gave it. (Which unit a program is in is said by
+    the check, as in `kept_awake`.) An app may take 1.2 s to open here before it
+    takes long, and has 500 ms to answer."""
+    rt = os.path.join(work, renderer + "-app-states")
+    folder, entries = (os.path.join(rt, d) for d in ("shell.d", "entries"))
+    for d in (rt, folder, entries):
+        os.mkdir(d, 0o700)
+    TERM, FILM, SLIDES, FILES, TALK = ("org.example." + n for n in ("Term", "Film", "Slides", "Files", "Talk"))
+    for app in (TERM, FILM, SLIDES, FILES):
+        open(os.path.join(entries, app + ".desktop"), "w").close()
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    listeners = {}
+    for k, order in (("bar", 10), ("late", 20)):
+        path = os.path.join(rt, k + ".sock")
+        listeners[k] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listeners[k].bind(path)
+        listeners[k].listen(4)
+        with open(os.path.join(folder, k + ".shell"), "w") as f:
+            f.write(f"command = {probe} --connect {path}\norder = {order}\nfeed = yes\napps = yes\n")
+    LATE, PING = 1.2, 0.5
+    name = "wayland-app-states"
+    comp, ctl, cenv, log = start(renderer, target, rt, name,
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": str(int(PING * 1000)), "ROUGE_COMPOSITOR_TEST_LATE_MS": str(int(LATE * 1000))},
+                                 ("--shell-folders", folder))
+    plain = {k: v for k, v in cenv.items() if k != "PROBE_CONTROL"}
+    probes, boxes, bar, late = [], [], None, None
+
+    def expect(ok, what):
+        return check(ok, f"{renderer}: {what} (T662)")
+
+    def states(piece):
+        r = piece("feed")
+        return [json.loads(l) for l in json.loads(r)["lines"]] if r.startswith("{") else []
+
+    def now():
+        return states(bar)[-1]
+
+    def app(id):
+        """What the bar is told of an app: (windows, answers, opening: None, "opening" or "late")."""
+        a = next((a for a in now()["apps"] if a["id"] == id), None)
+        return a and (a["windows"], a["answers"], a.get("opening") and ("late" if a["opening"]["late"] else "opening"))
+
+    def program(title):
+        return next((p for p in now()["programs"] if p["title"] == title), None)
+
+    def comes(read, want, timeout=5):
+        wait_for(lambda: read() == want, timeout)
+        r = read()
+        return r == want, r
+
+    def stays(read, want, time_s):
+        """It is so for that long."""
+        end = time.monotonic() + time_s
+        while time.monotonic() < end:
+            if read() != want:
+                return False, read()
+            time.sleep(0.05)
+        return True, want
+
+    def say(**word):
+        return bar("feed-write " + (json.dumps(word) + "\n").encode().hex())
+
+    def count(words):
+        return sum(words in l for l in open(os.path.join(rt, name + ".log"), errors="replace"))
+
+    def client(unit, env=None, ignores=False):
+        """A program in that unit (None: in no app's)."""
+        group = unit and "/user.slice/user-1000.slice/user@1000.service/app.slice/" + unit
+        ask(ctl, {"cmd": "test_units", "entries": entries, "group": group or "/user.slice/user-1000.slice/user@1000.service/background.slice"})
+        if ignores:
+            was = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        p = Probe(target, env or plain)
+        if ignores:
+            signal.signal(signal.SIGTERM, was)
+        probes.append(p)
+        p("pid")
+        return p
+
+    def service(id):
+        return client(f"app-{id}.service")
+
+    def tab(n):
+        """Started in the terminal."""
+        return client(f"app-{TERM}.slice/tab-{n}.scope")
+
+    def gone(p):
+        p.close()
+        probes.remove(p)
+
+    def win(id, boxed=False, title=None):
+        return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == id and bool(w["sandbox"]) == boxed and title in (None, w["title"]))
+
+    def press_on(w):
+        """A press where no window covers it."""
+        shown = [o for o in ask(ctl, {"cmd": "windows"})["windows"] if o["mapped"]]
+        over = shown[next(i for i, o in enumerate(shown) if o["id"] == w["id"]) + 1:]
+        at = next((x, y) for x in range(w["x"] + 6, w["x"] + w["width"], 12) for y in range(max(w["y"], 28) + 6, w["y"] + w["height"], 12)
+                  if not any(o["x"] <= x < o["x"] + o["width"] and o["y"] <= y < o["y"] + o["height"] for o in over))
+        ask(ctl, {"cmd": "test_click", "x": at[0], "y": at[1]})
+
+    def launch(id, which="last"):
+        """The person presses on the strip, which asks for a token for that app."""
+        ask(ctl, {"cmd": "test_click", "x": 700, "y": 10})
+        bar("pointer")
+        return bar(f"token {which} {id}").split()[-1]
+
+    def pings(p):
+        return int(p("pings").split()[1])
+
+    def since(id):
+        return next((a["opening"]["since"] for a in now()["apps"] if a["id"] == id and "opening" in a), None)
+
+    OPENING, NOTHING = (0, True, "opening"), (0, True, None)
+    try:
+        bar, late = ShellProbe(listeners["bar"]), ShellProbe(listeners["late"])
+        wait_for(lambda: len(states(bar)) >= 2 and len(states(late)) >= 2, 5)
+        first, other = states(bar)[:2], states(late)[:2]
+        refused = late("feed-write " + b'{"apps":"ask"}\n'.hex())
+        expect(first == [{"feed": 1}, {"focus": None, "apps": [], "programs": []}] and other == [{"feed": 1}, {"focus": None}] and refused.startswith("refused")
+               and count("shell piece `late`: `apps = yes` refused") == 1,
+               f"one piece is told of the apps, the first that asks: {first}; the second is not, and cannot write: {other}, {refused}")
+        bar("layer strip top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+
+        # Who is an app.
+        term = service(TERM)
+        ok, r = comes(lambda: app(TERM), (0, True, None))
+        term(f"toplevel 300 200 aa5533 app={TERM}")
+        ok2, r2 = comes(lambda: app(TERM), (1, True, None))
+        focus = now()["focus"]
+        ask(ctl, {"cmd": "test_focus", "id": win(TERM)["id"]})
+        ok3, focus = comes(lambda: now()["focus"], {"app_id": TERM, "title": "probe", "id": TERM})
+        expect(ok and ok2 and ok3 and now()["programs"] == [], f"a program is the app of its unit, before it has a window: {r}, and with one: {r2}; the focus says which: {focus}")
+        copy = tab(1)
+        copy(f"toplevel 260 180 5533aa app={FILM}")
+        copy("title Holiday")
+        ok, r = comes(lambda: (program("Holiday") or {}).get("windows"), 1)
+        p = program("Holiday")
+        ask(ctl, {"cmd": "test_focus", "id": win(FILM)["id"]})
+        ok2, focus = comes(lambda: now()["focus"], {"app_id": FILM, "title": "Holiday", "program": p and p["program"]})
+        expect(ok and p == {"program": p["program"], "app_id": FILM, "title": "Holiday", "windows": 1, "answers": True} and ok2 and app(TERM) == (1, True, None) and app(FILM) is None,
+               f"a copy of an app started in the terminal is neither: {p}, {focus}, the terminal {app(TERM)}, the app {app(FILM)}")
+        copy("title Sunday")
+        ok, r = comes(lambda: bool(program("Sunday")) and not program("Holiday"), True)
+        expect(ok, f"its title is told as it changes: {now()['programs']}")
+        lone = client(None)
+        lone(f"toplevel 200 150 33aa55 app={SLIDES}")
+        lone("title Alone")
+        ok, r = comes(lambda: (program("Alone") or {}).get("app_id"), SLIDES)
+        expect(ok and app(SLIDES) is None and program("Alone")["program"] != p["program"], f"what is in no app's unit is a program by itself, whatever it says: {program('Alone')}")
+        b = Sandbox(rt, "talk", os.path.join(rt, name), engine="org.example.Sandbox", app=TALK)
+        boxes.append(b)
+        talk = client(None, dict(plain, WAYLAND_DISPLAY=b.path))
+        talk(f"toplevel 220 160 aa3355 app={TERM}")
+        ok, r = comes(lambda: app(TALK), (1, True, None))
+        expect(ok and app(TERM) == (1, True, None), f"an app in a sandbox is that app, whatever its window says: {r}, the terminal {app(TERM)}")
+        for w in (win(TERM, True), win(FILM)):  # (it opened by itself, so it asks for attention until it has had the focus)
+            ask(ctl, {"cmd": "test_focus", "id": w["id"]})
+        comes(lambda: (now()["focus"] or {}).get("title"), "Sunday")
+        time.sleep(0.1)
+        built = lambda: ask(ctl, {"cmd": "feed"})["feed"]["built"]  # noqa: E731
+        n = built()
+        for word in (f"app-id {FILM}", "title Else", f"app-id {TERM}"):
+            talk(word)
+        time.sleep(0.1)
+        expect(built() == n, f"so nothing is worked out as its window says another: {built() - n}")
+        told = {}
+        for k, said in (("noid", {}), ("nodot", {"app": "talk"})):
+            b2 = Sandbox(rt, k, os.path.join(rt, name), engine="org.example.Sandbox", **said)
+            boxes.append(b2)
+            p2 = client(None, dict(plain, WAYLAND_DISPLAY=b2.path))
+            p2(f"toplevel 200 140 aa3355 app=org.example.{k}")
+            p2(f"title {k}")
+            ask(ctl, {"cmd": "test_focus", "id": win(f"org.example.{k}", True)["id"]})
+            told[k] = comes(lambda: now()["focus"], {"app_id": f"org.example.{k}", "title": k})[0], program(k), [a["id"] for a in now()["apps"]] == [TALK, TERM] or now()["apps"]
+            gone(p2)
+        expect(set(map(str, told.values())) == {"(True, None, True)"}, f"one whose sandbox gave it no id, or one that is none, is told as nobody: {told}")
+
+        # Opening.
+        t0 = time.monotonic() * 1000
+        launch(FILM)
+        ok, r = comes(lambda: app(FILM), (0, True, "opening"), 1)
+        began = since(FILM)
+        t1 = time.monotonic() * 1000
+        film = service(FILM)
+        ok2, r2 = stays(lambda: app(FILM), (0, True, "opening"), 0.2)
+        film(f"toplevel 240 170 aa5533 app={FILM}")
+        ok3, r3 = comes(lambda: app(FILM), (1, True, None))
+        expect(ok and began is not None and t0 - 1 <= began <= t1 and ok2 and ok3,
+               f"an app that a token names is opening from then ({(began or 0) - t0:.0f} ms after the press): {r}, still as it connects: {r2}, until its window shows: {r3}")
+        launch(FILM)
+        ok, r = stays(lambda: app(FILM), (1, True, None), 0.3)
+        expect(ok, f"one with a window is not opening: {r}")
+        launch(SLIDES)
+        t0 = time.monotonic()
+        ok, r = comes(lambda: app(SLIDES), (0, True, "opening"), 1)
+        ok2, r2 = comes(lambda: app(SLIDES), None, 3)
+        t = time.monotonic() - t0
+        expect(ok and ok2 and t >= LATE - 0.2, f"one that makes no window is opening for a while: {r}, then no more: {r2} after {t:.1f} s")
+        launch(SLIDES)
+        slides = service(SLIDES)
+        slides(f"toplevel 240 170 5533aa app={SLIDES} nobuffer")
+        ok, r = comes(lambda: app(SLIDES), (0, True, "late"), 3)
+        time.sleep(0.3)
+        n = pings(slides)
+        say(apps="ask", id=SLIDES)
+        time.sleep(0.2)
+        n = pings(slides) - n
+        slides("redraw")
+        ok2, r2 = comes(lambda: app(SLIDES), (1, True, None))
+        expect(ok and n == 0 and ok2, f"one whose window waits to be shown takes long: {r}, and is not asked meanwhile ({n}), until it shows: {r2}")
+        gone(slides)
+        comes(lambda: app(SLIDES), None)
+        launch(SLIDES)
+        slides = service(SLIDES)
+        slides(f"toplevel 240 170 5533aa app={SLIDES} nobuffer")
+        ok, r = comes(lambda: app(SLIDES), (0, True, "late"), 3)
+        gone(slides)
+        ok2, r2 = comes(lambda: app(SLIDES), None)
+        expect(ok and ok2, f"or until it goes: {r}, {r2}")
+        token = launch(SLIDES)
+        other = client(None)
+        other("toplevel 200 150 773311 nobuffer")
+        other(f"activate {token}")
+        ok, r = comes(lambda: app(SLIDES), (0, True, "late"), 3)
+        other("redraw")
+        ok2, r2 = comes(lambda: app(SLIDES), None)
+        expect(ok and ok2, f"a window that took the token counts as the app's: {r}, until it shows: {r2}")
+        gone(other)
+
+        # A window that waited before the launch is not what it waits for, nor what keeps the app from being asked.
+        slides = service(SLIDES)
+        slides(f"toplevel 240 170 5533aa app={SLIDES} nobuffer")
+        time.sleep(LATE + 0.1)
+        n = pings(slides)
+        launch(SLIDES)
+        ok, r = comes(lambda: app(SLIDES), OPENING, 1)
+        ok2, r2 = comes(lambda: app(SLIDES), NOTHING, 3)
+        n = pings(slides) - n
+        expect(ok and ok2 and n == 1, f"a window that never showed, from before the launch, does not hold it: {r}, then {r2}; the app is asked ({n})")
+        gone(slides)
+        comes(lambda: app(SLIDES), None)
+
+        # A window that waits goes, and its program stays.
+        launch(SLIDES)
+        slides = service(SLIDES)
+        slides(f"toplevel 240 170 5533aa app={SLIDES} nobuffer")
+        ok, r = comes(lambda: app(SLIDES), (0, True, "late"), 3)
+        slides("drop-main")
+        ok2, r2 = comes(lambda: app(SLIDES), NOTHING, 1)
+        expect(ok and ok2, f"or until that window goes alone: {r}, {r2}")
+        gone(slides)
+        comes(lambda: app(SLIDES), None)
+
+        # The person tries again, and the programs of the app go.
+        launch(SLIDES)
+        comes(lambda: app(SLIDES), OPENING, 1)
+        first = since(SLIDES)
+        time.sleep(LATE - 0.4)
+        launch(SLIDES)
+        ok, r = stays(lambda: app(SLIDES), OPENING, 0.7)
+        second = since(SLIDES)
+        launch(SLIDES)
+        slides = service(SLIDES)
+        launch(SLIDES)
+        time.sleep(0.1)
+        gone(slides)
+        t0 = time.monotonic()
+        ok2, r2 = comes(lambda: app(SLIDES), None, 3)
+        t = time.monotonic() - t0
+        expect(ok and first is not None and second is not None and second - first >= (LATE - 0.5) * 1000, f"one more launch has the whole time again: {r}, {first} then {second}")
+        expect(ok2 and t < LATE - 0.4, f"its programs came and went: it opens no more, {t:.2f} s later: {r2}")
+        # (Held up from when the first has gone, so that the second is there in time however slow the
+        # machine is; tried again if we were slow ourselves.)
+        for _ in range(4):
+            launch(SLIDES)
+            slides = service(SLIDES)
+            launch(SLIDES)
+            slides.p.kill()
+            slides.p.wait()
+            t0 = time.monotonic()
+            ask(ctl, {"cmd": "frames"})
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stall:
+                stall.settimeout(5)
+                stall.connect(ctl)
+                stall.sendall(b'{"cmd":"test_stall","ms":500}\n')
+                t = time.monotonic() - t0
+                gone(slides)
+                slides = Probe(target, plain)
+                probes.append(slides)
+                stall.makefile().readline()
+            slides("pid")
+            if t < LATE / 20:
+                break
+            gone(slides)
+            comes(lambda: app(SLIDES), None, 3)
+        ok, r = stays(lambda: app(SLIDES), OPENING, 0.3)
+        expect(ok, f"one that comes again at once, as one that only looked at the display first, still opens: {r}")
+        gone(slides)
+        comes(lambda: app(SLIDES), None, 3)
+
+        # Whose window says that it is another app, until it no longer does.
+        slides = service(SLIDES)
+        slides(f"toplevel 240 170 5533aa app={FILES}")
+        launch(SLIDES)
+        ok, r = comes(lambda: app(SLIDES), OPENING, 1)
+        slides(f"app-id {SLIDES}")
+        ok2, r2 = comes(lambda: app(SLIDES), (1, True, None), 0.5)
+        expect(ok and ok2, f"a window that turns out to be the app's ends its opening too: {r}, then {r2}")
+        gone(slides)
+        comes(lambda: app(SLIDES), None)
+
+        # Whose token names an app.
+        launch(SLIDES, "none")
+        ok, r = stays(lambda: app(SLIDES), None, 0.3)
+        expect(ok, f"a token for no press names nobody: {r}")
+        told = {}
+        for who, pr, w in (("a sandboxed app", talk, win(TERM, True)), ("another app", film, win(FILM, title="probe"))):  # (the copy says that it is FILM too)
+            press_on(w)
+            pressed = int(pr("pointer").split()[3]) > 0
+            pr(f"token last {SLIDES}")
+            time.sleep(0.1)
+            told[who] = (pressed, app(SLIDES))
+        expect(told == {"a sandboxed app": (True, None), "another app": (True, (0, True, "opening"))}, f"an app in a sandbox names nobody, another does: {told}")
+        comes(lambda: app(SLIDES), None, 3)
+
+        # Nor does a token that names nobody end the launch of the app that it says: used on a window
+        # that is shown, and on one that shows later.
+        talk2 = client(None, dict(plain, WAYLAND_DISPLAY=b.path))
+        talk2("toplevel 200 140 aa3355 nobuffer")
+        launch(SLIDES)
+        ok, r = comes(lambda: app(SLIDES), (0, True, "opening"), 1)
+        talk("activate " + talk(f"token none {SLIDES}").split()[-1])
+        ok2, r2 = stays(lambda: app(SLIDES), (0, True, "opening"), 0.2)
+        talk2("activate " + talk2(f"token none {SLIDES}").split()[-1])
+        talk2("redraw")
+        ok3, r3 = comes(lambda: app(TALK), (2, True, None), 1)
+        ok4, r4 = stays(lambda: app(SLIDES), (0, True, "opening"), 0.2)
+        expect(ok and ok2 and ok3 and ok4, f"an app in a sandbox ends no other's launch by naming it, with a window that is shown: {r}, {r2}; and one that shows then: {r3}, {r4}")
+        launch(SLIDES)
+        film("activate " + film(f"token none {SLIDES}").split()[-1])
+        ok, r = stays(lambda: app(SLIDES), (0, True, "opening"), 0.2)
+        expect(ok, f"nor does any other program with a token for no press: {r}")
+        gone(talk2)
+        comes(lambda: app(SLIDES), None, 3)
+
+        # Whether it answers, asked by the piece alone.
+        term("freeze")
+        ok, r = stays(lambda: app(TERM), (1, True, None), PING + 0.5)
+        say(apps="ask", id=TERM)
+        ok2, r2 = comes(lambda: app(TERM), (1, False, None), 3)
+        marked = not win(TERM)["answering"]
+        term("thaw")
+        ok3, r3 = comes(lambda: app(TERM), (1, True, None), 3)
+        expect(ok and ok2 and marked and ok3, f"an app that hangs is found when the piece asks: {r}, then {r2}, its window too ({marked}); and it answers again: {r3}")
+        n = {k: pings(v) for k, v in (("term", term), ("copy", copy), ("lone", lone), ("talk", talk), ("film", film))}
+        time.sleep(1.1)
+        say(apps="ask")
+        now_ = {}
+        wait_for(lambda: now_.update({k: pings(v) - n[k] for k, v in (("term", term), ("copy", copy), ("lone", lone), ("talk", talk), ("film", film))}) or all(now_.values()), 3)
+        expect(set(now_.values()) == {1}, f"everyone in the list is asked at once: {now_}")
+        tool = tab(2)
+        time.sleep(LATE + 0.1)
+        tool("freeze")
+        say(apps="ask", id=TERM)
+        ok, r = stays(lambda: app(TERM), (1, True, None), PING + 0.5)
+        expect(ok, f"what hangs unseen in an app's unit says nothing of the app: {r}")
+        gone(tool)
+
+        # With no window: the launch asks it, once it may have loaded.
+        files = service(FILES)
+        launch(FILES)
+        time.sleep(0.3)
+        new = pings(files)
+        time.sleep(LATE)
+        launch(FILES)
+        ok, r = comes(lambda: pings(files), 1, 1)
+        comes(lambda: app(FILES), (0, True, None), 3)
+        files("freeze")
+        time.sleep(1)
+        launch(FILES)
+        ok2, r2 = comes(lambda: app(FILES), (0, False, "opening"), 1)
+        ok3, r3 = comes(lambda: app(FILES), (0, False, None), 3)
+        files("thaw")
+        ok4, r4 = comes(lambda: app(FILES), (0, True, None), 3)
+        expect(new == 0 and ok and ok2 and ok3 and ok4, f"an app with no window is asked by a launch, but not while it loads ({new}): {r}; one that hangs: {r2}, then {r3}, then {r4}")
+
+        # Another connection of an app with no window may be one that nobody reads.
+        deaf = service(FILES)
+        time.sleep(LATE + 0.1)
+        deaf("freeze")
+        say(apps="ask", id=FILES)
+        ok, r = stays(lambda: app(FILES), NOTHING, PING + 0.4)
+        expect(ok, f"one of its connections that answers is enough: {r}")
+        deaf.p.kill()
+        gone(deaf)
+
+        # Who destroys what it was asked through runs; and of many binds the last is kept.
+        time.sleep(1)
+        files("nopong on")
+        say(apps="ask", id=FILES)
+        ok, r = comes(lambda: app(FILES), (0, False, None), 3)
+        files("rebind 1")
+        ok2, r2 = comes(lambda: app(FILES), NOTHING, 1)
+        files("nopong off")
+        files("rebind 4")
+        n = pings(files)
+        time.sleep(1)
+        say(apps="ask", id=FILES)
+        ok3, n3 = comes(lambda: pings(files) - n, 1, 1)
+        expect(ok and ok2, f"an app that destroys the xdg_wm_base it was asked through answers again: {r}, then {r2}")
+        expect(ok3, f"it is asked through the fifth that it bound, the others gone: {n3}")
+        time.sleep(1)
+        files(f"toplevel 240 170 5533aa app={FILES} nobuffer")
+        n = pings(files)
+        say(apps="ask", id=FILES)
+        time.sleep(0.2)
+        expect(pings(files) == n, f"nor while its first window waits to be shown: {pings(files) - n}")
+        gone(files)
+
+        # The compositor's own lateness is not the app's.
+        n, was = count("not answering"), count("ms late: the client has")
+        film("pong-delay 1500")
+        say(apps="ask", id=FILM)
+        ask(ctl, {"cmd": "frames"})
+        ask(ctl, {"cmd": "test_stall", "ms": 1300})
+        ok, r = stays(lambda: app(FILM), (1, True, None), 0.8)
+        film("pong-delay 0")
+        expect(ok and count("not answering") == n and count("ms late: the client has") == was + 1, f"held up itself, the compositor gives an app the time once more: {r}")
+        time.sleep(1)
+        was = count("ms late: the client has")
+        film("pong-delay 3500")
+        say(apps="ask", id=FILM)
+        for _ in range(2):
+            ask(ctl, {"cmd": "frames"})
+            ask(ctl, {"cmd": "test_stall", "ms": 1300})
+        ok, r = comes(lambda: app(FILM), (1, False, None), 1)
+        film("pong-delay 0")
+        ok2, r2 = comes(lambda: app(FILM), (1, True, None), 5)
+        more = count("ms late: the client has") - was
+        expect(ok and ok2 and more <= 1, f"and no third time: {r} after {more} more, then {r2}")
+
+        # A program is ended, and no app.
+        stubborn = client(None, ignores=True)
+        stubborn(f"toplevel 200 150 33aa55 app={SLIDES}")
+        stubborn("title Stubborn")
+        comes(lambda: bool(program("Stubborn")), True)
+        numbers = {t: program(t)["program"] for t in ("Sunday", "Alone", "Stubborn")}
+        for k in range(1, 60):
+            if k not in numbers.values():
+                say(apps="end", program=k)
+        time.sleep(0.3)
+        alive = [x.p.poll() is None for x in (term, copy, lone, talk, film, stubborn)]
+        expect(all(alive), f"no app is ended by a number: {alive}")
+        copy("freeze")
+        say(apps="end", program=numbers["Sunday"])
+        wait_for(lambda: copy.p.poll() is not None, 1.5)
+        ok, r = comes(lambda: program("Sunday"), None)
+        expect(copy.p.poll() == -signal.SIGTERM and ok and term.p.poll() is None and app(TERM) == (1, True, None), f"the copy in the terminal is, by itself: {copy.p.poll()}, and the terminal stays: {app(TERM)}")
+        t0 = time.monotonic()
+        say(apps="end", program=numbers["Stubborn"])
+        wait_for(lambda: stubborn.p.poll() is not None, 5)
+        t = time.monotonic() - t0
+        expect(stubborn.p.poll() == -signal.SIGKILL and 1.9 <= t < 4 and lone.p.poll() is None, f"one that does not stop is killed after 2 s: {stubborn.p.poll()} after {t:.1f} s")
+
+        # A word that is none ends what the piece may say.
+        bar("feed-write " + b'{"apps":"end","id":"org.example.Term"}\n'.hex())
+        heard = wait_for(lambda: count("says a line that is not known on its feed") == 1, 3)
+        expect(bool(heard) and term.p.poll() is None, "a word that is none: the piece is not heard any more")
+    except Exception as e:
+        expect(False, f"the step ended early: {e!r}")
+    finally:
+        for p in probes:
+            p.close()
+        for b in boxes:
+            b.close()
+        for s in (bar, late):
+            if s:
+                s.close()
+        stop(comp, log)
+        for l in listeners.values():
+            l.close()
 
 
 def copied_types(renderer, target, work):
@@ -8875,23 +9469,48 @@ def scale_cost(renderer, target, work):
 
 
 def app_scaled(renderer, target, work):
-    """T761 (D235, a trial): an app drawn at three quarters of its size
-    (app_scale.rs). A probe the start option names draws at the scale it is
-    told, through a viewport; at 1, 1.25, 1.5 and 2: the scale it is told,
+    """T761 (D235): GTK's apps are drawn at three quarters of their size
+    (app_scale.rs), those of the versions whose text the session's switch
+    says was raised. A probe that maps GTK's library stands for one. It
+    draws at the scale it is told, through a viewport; at 1, 1.25, 1.5 and 2: the scale it is told,
     its size in our points, its buffer shown one for one; the pointer, a
     press held outside, the scroll, in its points; its popup where it asked
     and kept on the screen; resized by its right and left edges, the other
     edge staying; maximized and fullscreen to the last pixel and back; its
-    bounds; a change of scale at run time; its keys. A client the option
-    does not name is as it was. Then the frame's time, scaled and not
+    bounds; a change of scale at run time; its keys. A client of
+    no known toolkit is as it was. Which are scaled, by toolkit and by
+    switch; one that runs when the switch changes, and one whose toolkit is
+    known too late; and a finger's 100 points are 100 on the screen. Then the frame's time, scaled and not
     (MEASURE)."""
     from math import ceil, floor
     near = lambda v: floor(v + 0.5)  # as the compositor rounds (round() takes a half to the even side)
     rt = os.path.join(work, renderer + "-app-scaled")
     os.mkdir(rt, 0o700)
     name = renderer
-    SMALL = "--trial-app-scale", "org.rouge.CompositorProbe=0.75"
     n = [0]
+    switch = os.path.join(rt, "rouge-gtk-style")
+
+    def turn(*versions):
+        if os.path.lexists(switch):
+            os.unlink(switch)
+        if versions:
+            with open(switch, "w") as out:
+                out.write("".join(v + "\n" for v in versions))
+
+    def of(cenv, *files):
+        """A probe whose process maps files of these names."""
+        maps = []
+        for f in files:
+            at = os.path.join(rt, "libraries", f)
+            os.makedirs(os.path.dirname(at), exist_ok=True)
+            if not os.path.exists(at):
+                with open(at, "wb") as out:
+                    out.write(b"x" * 4096)
+            maps.append(at)
+        return Probe(target, dict(cenv, PROBE_MAPS=":".join(maps)) if maps else cenv)
+
+    gtk = lambda cenv: of(cenv, "libgtk-4.so.1")
+    turn("gtk-3.0", "gtk-4.0")
 
     def comp_at(*args, env=None):
         n[0] += 1
@@ -8906,8 +9525,8 @@ def app_scaled(renderer, target, work):
 
     for scale in (1, 1.25, 1.5, 2):
         at = f"{name} at {scale}x"
-        comp, ctl, cenv, log = comp_at("--scale", str(scale), *SMALL)
-        pr = Probe(target, cenv)
+        comp, ctl, cenv, log = comp_at("--scale", str(scale))
+        pr = gtk(cenv)
         try:
             told = near(scale * 90)
             k = told / 120 / scale
@@ -9027,11 +9646,11 @@ def app_scaled(renderer, target, work):
                 check([v[c] for c in ("x", "y", "width", "height")] == [back[c] for c in ("x", "y", "width", "height")],
                       f"{at}: back from {what}, where and as large as it was: {[v[c] for c in ('x', 'y', 'width', 'height')]} (back from {what})")
 
-            # A client nobody named.
+            # A client of no known toolkit.
             other = subprocess.Popen([os.path.join(target, "examples", "test-client"), "64", "64", "336699", "other"], env=cenv, stdout=subprocess.DEVNULL)
             try:
                 o = wait_for(lambda: (v := window(ctl, "org.rouge.CompositorTest")) and v["mapped"] and v, 5) or {}
-                check(o.get("factor") == 1 and [o["width"], o["height"]] == o["own"] == [64, 64], f"{at}: a client not named is as it draws itself: {o.get('factor')}, {o.get('own')} (others)")
+                check(o.get("factor") == 1 and [o["width"], o["height"]] == o["own"] == [64, 64], f"{at}: a client of no known toolkit is as it draws itself: {o.get('factor')}, {o.get('own')} (others)")
             finally:
                 other.terminate()
                 other.wait(5)
@@ -9053,9 +9672,9 @@ def app_scaled(renderer, target, work):
             pr.close()
             stop(comp, log)
 
-    # Its bounds, and the option refused.
-    comp, ctl, cenv, log = comp_at(*SMALL)
-    pr = Probe(target, cenv)
+    # Its bounds.
+    comp, ctl, cenv, log = comp_at()
+    pr = gtk(cenv)
     try:
         pr("toplevel 3000 3000 33aa55 bounds")
         w = window(ctl) or {}
@@ -9065,14 +9684,112 @@ def app_scaled(renderer, target, work):
     finally:
         pr.close()
         stop(comp, log)
-    for bad in ("a", "a=0.4", "a=1.5", "=0.75"):
-        r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", "--trial-app-scale", bad], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-        check(r.returncode == 2, f"{name}: --trial-app-scale {bad} is refused: exit {r.returncode} (option)")
+
+    # Which are scaled: by toolkit, and by the switch as it was when each connected.
+    comp, ctl, cenv, log = comp_at()
+    try:
+        ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+        clock = 5_000_000_000
+
+        def factor_of(*files):
+            pr = of(cenv, *files)
+            pr("toplevel 300 300 3355aa fractional")
+            return pr, window(ctl) or {}
+
+        def gone(pr):
+            pr.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        four, three, both = ("gtk-4.0",), ("gtk-3.0",), ("gtk-3.0", "gtk-4.0")
+        for versions, files, want in ((both, ("libgtk-4.so.1",), 0.75), (both, ("libgtk-4.so.1", "libadwaita-1.so.0"), 0.75), (both, ("libgtk-3.so.0",), 0.75),
+                                      (both, ("libgtk-3.so.0", "libxul.so"), 1), (both, ("libgtk-3.so.0", "chrome_100_percent.pak"), 1),
+                                      (both, ("libQt6Widgets.so.6",), 1), (both, ("libQt6Widgets.so.6", "libgtk-3.so.0"), 1), (both, ("libQt6Quick.so.6",), 1),
+                                      (both, ("libgtk-3.so.0", "libdecor-0.so.0"), 1), (both, ("libgtk-3.so.0", "libSDL2-2.0.so.0"), 1), (both, (), 1),
+                                      (four, ("libgtk-4.so.1",), 0.75), (four, ("libgtk-3.so.0",), 1), (three, ("libgtk-4.so.1",), 1), (three, ("libgtk-3.so.0",), 0.75),
+                                      ((), ("libgtk-4.so.1",), 1), ((), ("libgtk-3.so.0",), 1)):
+            turn(*versions)
+            pr, w = factor_of(*files)
+            told = pr("scale-told")
+            side = int(300 * want)
+            check(w.get("factor") == want and [w.get("width"), w.get("height")] == [side, side] and told.endswith(f"fractional {int(120 * want)}"),
+                  f"{name}: switch {versions or 'off'}: a client that maps {files or 'none of them'} is drawn at {w.get('factor')} (want {want}), "
+                  f"{w.get('width')}x{w.get('height')}, and told {told} (which apps)")
+            if want != 1:
+                # Its content moves as far as the finger, by what its toolkit makes of it.
+                by = 2.5 if "libgtk-4.so.1" in files else 300 ** (2 / 3) / 10
+                ask(ctl, {"cmd": "test_motion", "x": w["x"] + 100, "y": w["y"] + 100})
+                pr("scrolled-reset")
+                clock += 1_000_000
+                for i in range(11):
+                    clock += 8_000 if i < 10 else 400_000
+                    ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 10 if i < 10 else 0, "time_us": clock})
+                moved = float(pr("scrolled").split()[2]) * by * want
+                check(abs(moved - 100) < 0.2, f"{name}: {files[0]}: 100 points of a finger move its content by {moved:.2f} points of the screen (which apps, scroll)")
+            gone(pr)
+
+        # Switched while an app runs: it stays as it is, its next window too, and the next app follows.
+        for before, after, want in ((both, (), 0.75), ((), both, 1)):
+            turn(*before)
+            pr, w = factor_of("libgtk-4.so.1")
+            turn(*after)
+            pr("extra 1 200 150 aa5533")
+            kept = [x.get("factor") for x in ask(ctl, {"cmd": "windows"})["windows"]]
+            check(w.get("factor") == want and kept == [want, want], f"{name}: the switch changed while an app runs: it was at {w.get('factor')}, and its two windows are at {kept} (want {want}) (switched)")
+            gone(pr)
+            pr, w = factor_of("libgtk-4.so.1")
+            check(w.get("factor") == (1 if want != 1 else 0.75), f"{name}: the next app follows it: {w.get('factor')} (switched)")
+            gone(pr)
+
+        # Switched between an app's connection and its first window: as it was when it connected, by
+        # when it has read its style file or is about to.
+        for before, after, want in ((both, (), 0.75), ((), both, 1)):
+            turn(*before)
+            pr = gtk(cenv)
+            pr("scrolled")  # (Answered: it is connected.)
+            turn(*after)
+            pr("toplevel 300 300 3355aa fractional")
+            w = window(ctl) or {}
+            check(w.get("factor") == want, f"{name}: the switch changed after an app connected and before its first window: {w.get('factor')} (want {want}) (connected)")
+            gone(pr)
+
+        # What is no plain file counts as none, and holds nobody up.
+        for what in ("a pipe", "a link", "a folder"):
+            turn()
+            if what == "a pipe":
+                os.mkfifo(switch)
+            elif what == "a folder":
+                os.mkdir(switch)
+            else:
+                with open(os.path.join(rt, "elsewhere"), "w") as out:
+                    out.write("gtk-4.0\n")
+                os.symlink(os.path.join(rt, "elsewhere"), switch)
+            pr, w = factor_of("libgtk-4.so.1")
+            check(w.get("factor") == 1, f"{name}: a switch that is {what} is none: {w.get('factor')} (switch)")
+            gone(pr)
+            if what == "a folder":
+                os.rmdir(switch)
+    finally:
+        stop(comp, log)
+
+    # Known too late, its toolkit counts for nothing, for good.
+    turn("gtk-3.0", "gtk-4.0")
+    comp, ctl, cenv, log = comp_at(env={"ROUGE_COMPOSITOR_TEST_TOOLKIT_MS": "400"})
+    pr = gtk(cenv)
+    try:
+        pr("toplevel 300 300 3355aa fractional")
+        first = (window(ctl) or {}).get("factor")
+        time.sleep(0.6)
+        pr("extra 1 200 150 aa5533")
+        after = [x.get("factor") for x in ask(ctl, {"cmd": "windows"})["windows"]]
+        check(first == 1 and after == [1, 1], f"{name}: an app whose toolkit is known too late is not scaled: {first}, and its windows once it is: {after} (late)")
+    finally:
+        pr.close()
+        stop(comp, log)
 
     # One that knows whole scales only draws at 1 and is shrunk: smoothed, in
     # both renderers (pixman has one filter for both ways; T761).
-    comp, ctl, cenv, log = comp_at("--scale", "1", *SMALL)
-    pr = Probe(target, cenv)
+    comp, ctl, cenv, log = comp_at("--scale", "1")
+    pr = gtk(cenv)
     try:
         pr("toplevel 240 160 33aa55 whole")
         w = window(ctl) or {}
@@ -9084,12 +9801,12 @@ def app_scaled(renderer, target, work):
         stop(comp, log)
 
     # The frame's time: the same pixels, from an app scaled and one that is not.
-    for args, size, what in (((), "900 600", "not scaled"), (SMALL, "1200 800", "at three quarters")):
-        comp, ctl, cenv, log = comp_at("--size", "2560x1600", "--scale", "2", *args)
+    for kind, size, what in ((of, "900 600", "not scaled"), (gtk, "1200 800", "at three quarters")):
+        comp, ctl, cenv, log = comp_at("--size", "2560x1600", "--scale", "2")
         prs = []
         try:
             for _ in range(4):
-                prs.append(Probe(target, cenv))
+                prs.append(kind(cenv))
                 prs[-1](f"toplevel {size} 33aa55 fractional")
             time.sleep(0.5)
             ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
@@ -12452,7 +13169,9 @@ def toolkits(renderer, target, work):
         for files, toolkit, factor in (((), "unknown", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
                                        (("libQt6Widgets.so.6",), "qt-widgets", 6), (("libQt6Quick.so.6",), "qt-quick", 1),
                                        (("libgtk-3.so.0", "libxul.so"), "firefox", 4), (("libgtk-3.so.0", "chrome_100_percent.pak"), "chromium", 12),
-                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6"), "unknown", 1), (("chrome_100_percent.pak", "libcef.so"), "unknown", 1)):
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickWidgets.so.6"), "qt-widgets", 6),
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickControls2.so.6"), "unknown", 1),
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6WebEngineCore.so.6"), "unknown", 1), (("chrome_100_percent.pak", "libcef.so"), "unknown", 1)):
             p = app(cenv, *files)
             p("toplevel 300 300 3355aa")
             w = window(ctl)
@@ -21102,8 +21821,8 @@ STEP_SECONDS = {
     "fill_wallpaper": (5, 6),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
-    # T755: 10.6 and 34.3 s pixman, 10.5 and 34.3 s gles on run 51354134611.
-    "toolkits": (11, 11),
+    # T755: 12.6 s on either renderer on run 51520037534; 34.3 s on run 51354134611.
+    "toolkits": (13, 13),
     "glides": (34, 34),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
     "touchpad": (1, 1),
@@ -21129,6 +21848,8 @@ STEP_SECONDS = {
     "nobody_there": (17, 17),
     # T868: 12.3 s with each renderer on a hosted arm64 runner.
     "kept_awake": (13, 13),
+    # T662: 43.8 s with each renderer on a hosted arm64 runner (gh-51494600475); 20 s of it fixed waits.
+    "app_states": (44, 44),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
@@ -21160,8 +21881,8 @@ STEP_SECONDS = {
     # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
     # tint's three pictures a scale since, about a second in all.
     "grip_band": (50, 50),
-    # T761: 18.7 and 20.6 s on the runner (2026-12-23).
-    "app_scaled": (19, 21),
+    # T761: 23.1 s pixman, 25.1 s gles on run 51504356041.
+    "app_scaled": (23, 25),
     # T478: run by the touchpad job only (ASKED); not yet measured on a
     # runner: 5.1 s with each renderer on the remote build machine (two
     # replays of a 2.3 s trace, and a compositor's start).
@@ -21257,7 +21978,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

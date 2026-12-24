@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T01:50Z
+updated: 2026-12-24T06:46Z
 blocked: Waiting for T508 design approval, T807 Stage B service calls and matching Kit support before checking the installed Store on main.
 parent: T508
 ---
@@ -49,3 +49,27 @@ Show when an update is installed while the earlier version is still running. Kee
   - The trial used simulated jobs. Installed behavior and persistence through process exit still need the real service.
 - 2026-12-24T01:50Z T1162 checked the new service responses. Only an explicit yes from a fresh offer permits an install. A list can be fresh but incomplete. Do not infer absence if the system part is unknown.
   - An older service can explicitly claim an update despite missing system information. Recheck the app and its source before any operation. A missing system reading is separate from an empty installation.
+- 2026-12-24T05:35Z OS T516 now has a working branch. Kit T1254 covers the matching reader and actions. T1252 checks the existing trial against the new format.
+  - Install takes the commit from Look. Remove takes every installation identifier. Supply the same set for Update. Match Watch by job even when a job appears before its reply.
+- 2026-12-24T05:36Z OS confirmed the service contract at 9b99af1b5 before landing. A background download may go back to Waiting and restart progress. Keep each failed app visible even when Update All succeeds overall. An update with parts that all fail reports failure.
+  - Cancellation ends at Installing or Removing. After T1250 a new language can require an update even when the app build stays the same.
+- 2026-12-24T05:39Z Replayed T1252. Reject stale offers after a refresh and require a new press after any change of installation. Use Kit installationsOf for a full Update or Remove guard. Remove keeps data and can still act on a known account copy when the image inventory is incomplete.
+  - The service identifies a personal job with person. T1256 checks how this affects Watch and cancellation.
+- 2026-12-24T05:43Z OS confirms the repeated Remove after a lost reply may finish with a new job for the same app, no source and no change. Keep that row. A job does not name the Update All it belongs to, so report each app’s error separately.
+  - Kit now has the methods on a work branch at 58dc1475c. It withholds a complete installation set both for two copies of an app row and for an installation claimed twice.
+- 2026-12-24T05:43Z In T1256 the shared runtime alone could complete, leaving the whole request marked done and both apps failed. Report each visible failure. Do not claim that every app is current without a fresh List.
+  - Prefer the returned job ID for matching an action, as a personal job may have come from another caller. Keep a replacement watch separate from its predecessor. A later percentage may legitimately be lower.
+- 2026-12-24T05:45Z T1261 brings the read-only job stream from Kit into Store. Show current progress without assuming it can only rise. Check actions separately against a fresh active page and installation evidence.
+- 2026-12-24T05:53Z The Store job reader in T1261 keeps one subscription for the Store. T1264 will compare the exact offer and the latest reading before starting an installation. A lost reply needs local observation and a fresh explicit press before another write.
+- 2026-12-24T06:04Z T1264 started two independent generated downloads without blocking another app. Following a lost reply, my socket saw only one local Watch and inventory check. T1268 follows Cancel through its acknowledged job.
+  - Keep the installation controller mounted above the app pages. Other windows and real installs still need a check with the signed Store.
+- 2026-12-24T06:10Z T1268 is signed on its work branch. The two readers can share one Cancel while the acknowledged installation waits, prepares or downloads. Only Watch reported cancellation after a deliberately lost answer.
+  - No installed recipient or new UI has been tested. T1271 continues with program removal and retained data.
+- 2026-12-24T06:16Z T1271 shares one Store controller for Install, Cancel and Remove. Removal carries the complete installation set without any option to erase data. T1273 continues with a single app update.
+  - After an unanswered request the Store rereads local evidence. A fresh cancellation is possible if Kit confirms nothing reached the service. Actual app data retention still needs a signed installation check.
+- 2026-12-24T06:20Z T1274 replayed the read-only path against six OS examples. A new answer replaced all five old jobs. A Busy or unsupported Watch looks unknown through the Store. Keep a failure separate from an empty job list in the design.
+- 2026-12-24T06:24Z T1273 now requests one update across the complete account installation set. A previous completion can still say a restart is needed while the current inventory says otherwise. Use the current inventory for running builds. T1279 will bring the confirmed automatic update setting to the same reader.
+- 2026-12-24T06:29Z T1279 keeps both Store pages current when Settings changes automatic updates. An explicit on or off confirms the value. Not readable means automatic updates pause. A missing answer must leave the setting unknown. The T508 preview still uses examples.
+- 2026-12-24T06:38Z A local read after reconnect is worth the cost even if the same jobs are still reported. T1286 follows the exposed stale Update and Remove actions from T1281. Kit has queued T1273 and T1279 after T516.
+- 2026-12-24T06:40Z The T516 OS checks stopped at a 15-minute test deadline. OS measured about 700 seconds waiting for a test source name to resolve and is rechecking that part. The joint Store build still waits for the service.
+- 2026-12-24T06:46Z T1286 at 5f69ad732 retires the old controls and permissions when another window changes the selected installation or the app service reconnects. Verified against generated socket replies. Live service and joint Linux verification remain outstanding.

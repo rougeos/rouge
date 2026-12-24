@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:57Z
+updated: 2026-12-24T06:36Z
 blocked: Waits for the owner's trial on the laptop, the one open item. Everything else is on main; no agent is working on it.
 ---
 
@@ -102,3 +102,47 @@ The engine takes its input from one small type, so that our own reading of the t
 - 2026-12-23T19:48Z blocked: Waits for the owner's trial on the laptop, the one open item. Everything else is on main; no agent is working on it.
 - 2026-12-24T04:57Z The coordinator asks why KCalc counts as unknown, so that its finger scrolling is not divided: one app, or all of KDE's.
   - One hosted job reads what eleven Qt apps from Flathub have open, and how far a finger moves their content. It answers a question for T251 too.
+- 2026-12-24T05:23Z KDE's apps read as "unknown": it is a kind, not KCalc alone (hosted job gh-51514729584, arm64)
+  - KDE's Breeze style links Qt Quick itself, so a plain widgets app has both libraries open: KCalc, Kate, Okular, Gwenview; Dolphin has QuickWidgets too
+  - QML apps (Filelight, KClock, Elisa) have libQt6QuickControls2.so as well; the widgets apps do not
+  - proposed rule, no code yet: widgets and quick without QuickControls2 and without QuickWidgets count as Qt Widgets; the rest stays unknown
+  - not measured: how far a finger moves these apps. The job ran without the compositor's test input, so no scroll reached any app; a second job is asked for
+- 2026-12-24T05:23Z The coordinator accepts the reading and asks for the number: one more hosted job
+  - the finger's distance in Kate or Okular, Dolphin, one QML app and one plain widgets app beside them
+  - the rule for KDE's widgets apps is written on kit/t755-breeze, and Kate or Okular measured again with it; dropped if the number says otherwise
+- 2026-12-24T05:27Z The rule is written on kit/t755-breeze, not committed yet; the job that measures it runs (gh-51517779805, arm64)
+  - eight real apps, from pictures, with today's program and with the rule built in
+  - beside them a small Qt probe that says its own scroll position, in Qt's plain style and in KDE's, so that the picture method has something to be checked against
+- 2026-12-24T05:42Z Measured: how far 100 points of a finger move the content of KDE's apps (hosted job gh-51517779805, arm64, Flathub, KDE's runtime 6.11)
+  - today: Kate 420, Okular 1200, Gwenview 1260, Dolphin 839, Elisa (written in QML) 600; Ark, which we already divide, 90
+  - with the rule built in: Kate 70, Okular 200, Gwenview 209; the others as before
+  - a plain Qt scroll area in KDE's style, which says its own position: 600 today, 100 with the rule. The pictures gave the same numbers as it did
+  - no number for KClock: its page of time zones did not open, and nothing else in it scrolls
+  - the rule stays; next: its texts, the commit and a full run of the head
+- 2026-12-24T05:43Z The rule is committed on kit/t755-breeze (5e73230fb), with unit tests, the headless check's cases and the numbers in docs/toolkits.md
+  - the full run of the compositor's checks is started on that head: 51520037534
+- 2026-12-24T05:57Z kit/t755-breeze is ready for the coordinator's reading (5e73230fb)
+  - the full run of the compositor's checks on it is green: 51520037534, arm64, 5,482 pass, 0 fail
+  - Dolphin goes 8 times too far and could be told by its files; Elisa, written in QML, goes 6 times too far. Neither is built
+  - not tested: a flick in these apps, which now get the compositor's glide; a real touchpad; x86_64
+- 2026-12-24T05:58Z Read whole by the coordinator with run 51520037534 (arm64: 5,482 pass, 0 fail; x86_64 not run) and merged into the next batch: KDE's apps of widgets are known although their style opens Quick's library too. For 100 points of a finger Kate goes 70 (420 before), Okular 200 (1,200), Gwenview 209 (1,260). Next, in one job: a flick in Kate and Okular, and Dolphin (839 today).
+- 2026-12-24T05:59Z 5e73230fb is accepted and goes into the next tree. The coordinator asks for one more job:
+  - a flick in Kate and Okular with our glide, against Ark and the plain probe: how far, how it ends, and whether the app coasts on its own after ours
+  - a rule for Dolphin (Quick inside widgets, but no Quick controls and no web engine), measured beside a browser of widgets that shows Qt's web pages
+  - Kirigami's apps get a task of their own
+- 2026-12-24T06:03Z The job for the flick, Dolphin's rule and Qt's web pages runs (gh-51523046694, arm64)
+  - where a page is during the glide is read from pictures, placed on a map of the page's own rows
+  - compared with our glide's own curve: how far, when it ends, a step back, anything after it
+- 2026-12-24T06:19Z Measured: a flick in KDE's apps with our glide, and Dolphin's rule (hosted job gh-51523046694, arm64)
+  - the same flick moves our apps' content 1,042 points; the plain probe 1,041, Ark 936, Kate 728, Dolphin 1,460, Okular 2,083, Gwenview 2,185: each its own distance times the glide
+  - all six end as the glide does, with no step back, and none coasts on its own after it, nor when two fingers catch it
+  - Dolphin with the rule: 139 for 100 points, 839 before
+  - Qt's web pages (Falkon, a browser of widgets) go 600 for 100 today and would go 100 with the 6; they are told from Dolphin by the web engine's library
+  - next: the texts, the commit, a full run of the head
+- 2026-12-24T06:19Z Dolphin's rule and the flick's numbers are committed on kit/t755-breeze (76124e4c2); the full run of the compositor's checks is started on it: 51525470831
+- 2026-12-24T06:34Z kit/t755-breeze is ready for the coordinator's reading again (76124e4c2)
+  - the full run of the compositor's checks on it is green: 51525470831, arm64, 5,482 pass, 0 fail
+  - open, for the coordinator: whether Qt's web pages get the 6 as well, after a flick is tried in one
+- 2026-12-24T06:36Z Dolphin's rule is accepted at 76124e4c2 and in the next tree (00f37ad95). The flick is right in Kate and Okular as it is: one glide, no jump.
+  - Qt's web pages (a sixth of the distance, with our glide) are a later step, with the KDE apps written in QML: T1267.
+- 2026-12-24T06:36Z 76124e4c2 is read and merged by the coordinator. Qt's web pages go to T1267 with the QML apps. Nothing of this part is open.

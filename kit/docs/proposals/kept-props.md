@@ -1,6 +1,8 @@
 # What the core keeps of what it was sent (T1100)
 
-**State: a proposal**, 2026-12-24, on what T566 left. Nothing here is built.
+**State:** written 2026-12-24, on what T566 left. Changes 1 (T1145) and 2 (T1100) are built since, and
+[lists.md](../lists.md), "What a record weighs" and "Equal class lists are one", says what they gave. Change 3 is not
+built. The rest of this page is as it was written before them.
 
 T1100 asks to keep equal class lists once. The count says that this is worth doing, but that a list's
 records weigh more, so they should come first.

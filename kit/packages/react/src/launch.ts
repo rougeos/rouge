@@ -19,7 +19,8 @@ export type Launch =
 
 /** Which window comes forward for a launch, with the keyboard: the one with this `id`, at once when it
  *  is open, else as the app opens it; `false`: none, as the app refused what was asked; nothing: the
- *  one that the handler's own changes opened, or else the one the person used last. */
+ *  one that the handler's own changes opened, or else the one the person used last. A window that belongs
+ *  to another (`<Window parent>`) comes forward only by its `id`. */
 export type LaunchAnswer = string | false | void;
 
 /** What an app does with a launch, and its answer. A handler that has to look first (is that folder
@@ -143,8 +144,7 @@ export function releaseLaunches(): void {
  * is good for one window, for a few seconds, and only until the person presses something else;
  * a program started without it opens all the same. Never put it in a command line or a log.
  *
- * For a piece of the shell (`<ShellSurface>`). Empty from an ordinary window for now, and where
- * the desktop has no such thing (macOS).
+ * Empty where the desktop has no such thing (macOS).
  */
 export function launchEnvironment(): Promise<Readonly<Record<string, string>>> {
   const l = launches();

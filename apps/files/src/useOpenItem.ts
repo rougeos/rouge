@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { AppsResult, OpenResult, SaveResult } from "@rouge-kit/apps";
+import type { AppsResult, OpenResult, Press, SaveResult } from "@rouge-kit/apps";
 import { controller } from "@rouge-kit/react";
 import { filePath } from "./filePath.ts";
 import type { FolderEntry } from "./folderCache.ts";
@@ -20,6 +20,7 @@ interface Save {
 interface Display {
   readonly target: Buffer;
   readonly state: OpenState;
+  readonly choiceVisit?: () => boolean;
   readonly saveState?: Save;
   readonly pending?: { readonly controller: AbortController; readonly from: Display | undefined };
 }
@@ -28,7 +29,7 @@ export interface OpenItemController {
   readonly canOpen: boolean;
   readonly state: OpenState | undefined;
   readonly saveState: Save | undefined;
-  readonly open: () => Promise<void>;
+  readonly open: (press?: Press) => Promise<void>;
   readonly listApps: () => Promise<void>;
   readonly openWith: (appId: string) => Promise<void>;
   readonly setDefaultAndOpen: (appId: string) => Promise<void>;
@@ -42,7 +43,7 @@ export interface OpenItemController {
 // No access to window state. Navigation, history and the current selection
 // stay with the browser, even on cancellation or a missing default.
 export const useOpenItem = controller(function useOpenItem(
-  home: string | undefined, folder: string, item: FolderEntry | undefined, apps: Apps,
+  home: string | undefined, folder: string, item: FolderEntry | undefined, apps: Apps, isCurrent?: () => boolean,
 ): OpenItemController {
   // The same path can name a replacement. A fresh row starts a fresh
   // request, while sorting or redrawing with the same row changes nothing.
@@ -72,11 +73,19 @@ export const useOpenItem = controller(function useOpenItem(
     };
   }, [target]);
 
-  const request = async (action: "open" | "list" | { readonly appId: string; readonly isDefaultChange: boolean }) => {
+  // A new listing may reuse a row. Retire the old choice without interrupting an Open already sent.
+  useLayoutEffect(() => {
+    if (display?.choiceVisit && display.choiceVisit !== isCurrent && latest.current === display) show(undefined);
+  }, [display, isCurrent]);
+
+  const request = async (
+    action: "open" | "list" | { readonly appId: string; readonly isDefaultChange: boolean }, press?: Press,
+  ) => {
     // Guard in the same event turn, before the disabled control renders.
     if (!target || current.current !== target || latest.current !== display || display?.pending || state?.kind === "noAnswer") {
       return;
     }
+    if ((isCurrent && !isCurrent()) || (display?.choiceVisit && display.choiceVisit !== isCurrent)) return;
     const hasChoice = state?.kind === "apps" || state?.kind === "needsChoice";
     let saveState: Save | undefined;
     if (typeof action === "object") {
@@ -97,11 +106,12 @@ export const useOpenItem = controller(function useOpenItem(
     const publish = () => {
       if (latest.current?.pending !== pending) return;
       const busy = next.kind === "listing" || next.kind === "opening" || saveState?.result.kind === "saving";
-      show({ target, state: next, saveState, pending: busy ? pending : undefined });
+      const choiceVisit = next.kind === "apps" || next.kind === "needsChoice" ? isCurrent : undefined;
+      show({ target, state: next, saveState, choiceVisit, pending: busy ? pending : undefined });
     };
     const send = async () => {
       try {
-        const options = { signal: pending.controller.signal };
+        const options = { signal: pending.controller.signal, press };
         const answer = action === "list" ? await apps.appsForFile(target)
           : action === "open" ? await apps.openFile(target, options)
           : await apps.openFileWith(target, action.appId, options);
@@ -151,7 +161,7 @@ export const useOpenItem = controller(function useOpenItem(
       && state?.kind !== "noAnswer" && state?.kind !== "apps" && state?.kind !== "needsChoice",
     state,
     saveState: display?.saveState,
-    open: () => request("open"),
+    open: press => request("open", press),
     listApps: () => request("list"),
     openWith: appId => request({ appId, isDefaultChange: false }),
     setDefaultAndOpen: appId => request({ appId, isDefaultChange: true }),

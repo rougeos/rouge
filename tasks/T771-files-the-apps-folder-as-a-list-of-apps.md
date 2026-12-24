@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:07Z
+updated: 2026-12-24T07:19Z
 blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
@@ -119,3 +119,14 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-23T23:52Z blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.
 - 2026-12-24T02:16Z T1071 confirmed that removing gedit with the trial private Home retained kept the document for reinstall. Erasing its data erased the saved document too. If the owner chooses persistence in T1082, include documents in the warning and offer inspection and copy out before confirming erasure. No change to the current preview.
 - 2026-12-24T05:07Z The new Kit reader preserves unknown system status. Files already refuses either removal choice at selection in this case. The simulated recipient still accepted an unknown status after the answer. T1239 covers that interval. There is no live removal call.
+- 2026-12-24T05:35Z Kit T1254 covers the installation IDs of all account branches. The proposed T516 Remove takes the complete set of those IDs. A change in any branch requires another reading and confirmation.
+  - The operation leaves data and settings in place. Deleting data remains separate in T770. The current choice must stay disabled without that evidence.
+- 2026-12-24T05:40Z Kit has a typed reader on a work branch. T1258 will check that a change in the second installed branch stops an answer to the previous question. Both choices stay unavailable without the complete set. No live erasure.
+- 2026-12-24T05:44Z T1258 uses the complete set. Reordering the same versions keeps the choice open. Replacing, adding or removing any version invalidates it. The default is to keep the data, and an explicit answer is required.
+  - Both choices remain off the live path. T770 must also compare the full set and distinguish a failure to erase from a failure to remove the app.
+- 2026-12-24T05:52Z T1263 tested the desktop list together with the new installation reader. Reusing a visible row by name or checking only the last rendered ID can preserve a question for a previous selection.
+  - T1265 will retire each selection immediately and discard old requests. A desktop ID locates an installation record. It does not establish who owns saved data.
+- 2026-12-24T05:57Z T1265 now retires the old confirmation even when a new listing arrives just before a click on the other displayed app. The controlled test delivered nothing for the old selection.
+  - The approved surface will need a stable reader, synchronous selection changes and a service that verifies all installation IDs again. No data erasure until OS T770.
+- 2026-12-24T06:48Z The updated lookup in Kit T1284 found the expected entries across five generated environments. A held Files desktop row was refused after replacement. This does not prove an app is uninstalled when a row is missing. Installed starts remain to be checked.
+- 2026-12-24T07:19Z T1300 found a retained Start or Cancel callback can still run if called directly after window close and before React cleanup. A queued reply did not cause this. Check the browser lifetime when connecting the table to Start. Leave submitted launches alone.

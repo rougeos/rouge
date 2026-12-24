@@ -33,7 +33,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import CLI, Inspect, NODE  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 import painter  # noqa: E402
 from painter import COMPOSITOR, ask, near, png_rows, wait_for  # noqa: E402
 

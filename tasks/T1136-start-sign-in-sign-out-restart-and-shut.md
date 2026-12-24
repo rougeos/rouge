@@ -5,7 +5,7 @@ status: in-progress
 owner: t1136-start-times
 area: os
 created: 2026-12-24
-updated: 2026-12-24T04:46Z
+updated: 2026-12-24T06:43Z
 parent: T1117
 ---
 
@@ -43,3 +43,12 @@ What T1117 found in the image's tests:
   - A real figure is over its limit: a first start without a security chip, 18.3 s against 15, of which 7 s are the making of the test account. The branch takes in today's faster creation before its full run; the limit stays.
 - 2026-12-24T04:02Z Coordinator: after the graphics trial, revert the trial commit, merge main (has T1135, 0a80d8021) and push once with no job words. If D3b is still over 15 s, report its parts (kernel's first line, folder made, session up) beside the other two starts; limit stays. Merge checked clean; waiting on run 51505090179.
 - 2026-12-24T04:46Z Second trial 51505090179: sign-out is now seen (0.55 s in G3 and G7, G7 green); G3 red on sign-in only. Its sign-out delay never ran (a sign-out kills the compositor), so a third trial on G3 delays the session unit's return to the console.
+- 2026-12-24T05:20Z Third trial 51511952955: G3 red on sign-out, but as 'the screen did not change in 180 s' (the account record says ok, vt=tty1), not as a ~8 s figure. Trial changes reverted, main merged (T1135), 106 machine-less tests pass, full run pushed.
+- 2026-12-24T05:20Z The third trial is read by the coordinator: a sign-out held up on purpose is red, and a sign-in held up by 12 s is red at 14.9 s, so about 3 s of it are the system's own.
+  - With that, each of the five limits has been seen to fail. The delays are taken out; the full run without them is next.
+- 2026-12-24T05:21Z Correction of the entry before: the sign-out was red because the screen never changed, not because it was slow. A slow sign-out with its real time is not shown yet.
+  - After the full run, one short trial more shows that, and keeps a picture of the screen whenever a wait goes over its limit.
+- 2026-12-24T05:22Z Coordinator: keep the screen's pictures on an over-limit wait (stays), then one more G3 trial. Both committed locally, 109 machine-less tests pass; not pushed until full run 51516745282 ends.
+- 2026-12-24T06:19Z Read by the coordinator in the full run that is under way (51516745282): one figure over its limit, 15.4 s against 15 s, from the kernel's first line, in the memory group's D1.
+  - It is the first start of a test disk, and that start also makes the test account (from about 10.4 to 14.2 s of it). A computer that a person uses does not do that in a start. So this part is to be judged by itself, and the limit of 15 s stays.
+- 2026-12-24T06:43Z Full run 51516745282: only the kernel-to-login limit was passed, in 7 starts (D1, F-hang, I2, R1-R4), each a first start that made the machine area and the test account by its console. Those are now their own wait (28 s); 114 machine-less tests pass. Pushed with the G3 sign-out trial and an 8 s delay on N1, words integrity:memory,G3 and updates.
