@@ -1,26 +1,38 @@
-// An app of several windows (test/several_windows.py; docs/app-structure.md, "Several windows"): each
-// has a title bar that moves it, a button that counts its presses, a field, a menu and a line of text
-// that the check changes from outside. A socket at SEVERAL_SOCK takes one JSON line and answers one:
+// An app of several windows (test/several_windows.py, and on macOS several_windows_mac.py;
+// docs/app-structure.md, "Several windows"): each has a title bar that moves it, a button that counts
+// its presses, a field, a menu and a line of text that the check changes from outside. A socket at SEVERAL_SOCK takes one JSON line and answers one:
 //
 //   {"cmd":"set","ids":["a","b"]}      renders the windows of these names, in this order; answers once
-//                                      the first frame that shows it is on screen, with `ms` from the line
+//                                      the first frame that shows it is on screen, with `ms` from the line;
+//                                      with "blank":["b"], those have nothing in them, and it answers at once
 //   {"cmd":"tick","id":"b"}            changes the text of that window; answers once it is on screen
 //   {"cmd":"title","id":"b","to":"T"}  gives it another title
-//   {"cmd":"work"}, {"cmd":"done"}     it has work under way, or none (`setUnfinishedWork`)
+//   {"cmd":"fixed","id":"b","to":true}  that window may not be closed by the person; false: it may again
+//   {"cmd":"blank","id":"c"}           renders one more, with nothing in it
+//   {"cmd":"fill","id":"c"}            gives that one its content
+//   {"cmd":"swap","id":"c"}            puts another `<Window>` of the same `id` in its place
+//   {"cmd":"work"}, {"cmd":"done"}     it has work under way, or none (`setUnfinishedWork`); with "id", in
+//                                      that window
+//   {"cmd":"heir","id":"c"}            the next window that the person closes makes way for this one
+//   {"cmd":"plan","of":"F"}            what a launch with a folder of the name F does: renders the windows
+//                                      "ids", and answers "to", "after" so many milliseconds
+//   {"cmd":"bring","id":"a"}           `bringForward`
+//   {"cmd":"place","id":"a"}           where the focus is in that window: "place", with none left out
 //   {"cmd":"state"}                    the names of the windows it renders
 //
 // What happens to it is written to SEVERAL_OUT, a JSON line each: a window closed by the person or
 // resized by them, a key that no element used and which window heard it, a press, a menu's choice, a
-// launch, a quit asked, and `closing`.
+// launch, a quit asked, `closing`, and what each window tells of itself (`signal`).
 //
 // SEVERAL_IDS are the windows of a visible start (none by default: the first `set` opens the first).
 // SEVERAL_LAYOUT=unified: each frame is the material of its window.
 import { appendFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
-import { useContext, useEffect, useLayoutEffect, useState, type FC } from "react";
+import { basename } from "node:path";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { Button, Menu, TextInput, WindowFrame } from "@rouge-kit/components";
 import {
-  addKeyListener, isWindowlessStart, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, type WindowSize,
+  addKeyListener, addWindowSignalListener, bringForward, isWindowlessStart, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, type HostNode, type WindowSize,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -46,6 +58,10 @@ const note = (line: object) => {
 //
 
 interface ContentProps {
+  readonly id: string;
+}
+
+interface EarProps {
   readonly id: string;
 }
 
@@ -76,57 +92,93 @@ const Line = tiwi.text`
 //
 
 /** What the check changes from outside, by the window's name. */
-const fromSocket: { set: (ids: readonly string[]) => void; tick: Record<string, () => void>; title: Record<string, (to: string) => void> } = { set: () => {}, tick: {}, title: {} };
+const fromSocket: { set: (ids: readonly string[]) => void; swap: (id: string) => void; fill: Record<string, () => void>; tick: Record<string, () => void>; title: Record<string, (to: string) => void>; fixed: Record<string, (to: boolean) => void>; place: Record<string, () => Promise<unknown>> } = { set: () => {}, swap: () => {}, fill: {}, tick: {}, title: {}, fixed: {}, place: {} };
 let rendered: readonly string[] = [];
+let heir: string | undefined;
+const blank = new Set<string>();
 
 const Content: FC<ContentProps> = props => {
   const { id } = props;
   const [presses, setPresses] = useState(0);
   const [ticks, setTicks] = useState(0);
   const surface = useContext(SurfaceContext);
+  const page = useRef<HostNode>(null);
   useEffect(() => addKeyListener(({ key }) => note({ event: "key", id, key }), surface), [id, surface]);
   // As its `<CommandWindow>` would.
   useLayoutEffect(() => native.publishCommands(() => ({ menus: [`Menus of ${id}`] }), surface), [id, surface]);
   useEffect(() => {
     fromSocket.tick[id] = () => setTicks((n) => n + 1);
+    fromSocket.place[id] = async () => page.current && (await native.focusPlace(page.current));
   }, [id]);
+  // The field and the menu have the same id in every window, as in an app with two of one kind.
   return (
-    <Page id={`page-${id}`}>
+    <Page ref={page} id={`page-${id}`}>
       <Line id={`line-${id}`}>{`${id} at ${ticks}`}</Line>
       <Button testID={`press-${id}`} onPress={() => { note({ event: "press", id }); setPresses((n) => n + 1); }}>{`pressed ${presses}`}</Button>
-      <TextInput testID={`field-${id}`} label={`Field of ${id}`} />
-      <Menu testID={`menu-${id}`} label={`Menu of ${id}`} entries={ENTRIES} onAction={(value) => note({ event: "menu", id, value })}
+      <TextInput testID="field" label={`Field of ${id}`} />
+      <Menu testID="menu" label={`Menu of ${id}`} entries={ENTRIES} onAction={(value) => note({ event: "menu", id, value })}
         trigger={<Button>Menu</Button>} />
     </Page>
   );
 };
 
+/** Hears what its window tells of itself, also while nothing else is in it. */
+const Ear: FC<EarProps> = props => {
+  const { id } = props;
+  const surface = useContext(SurfaceContext);
+  useEffect(() => surface && addWindowSignalListener(({ kind, ms, isConfirmed }) => note({ event: "signal", id, kind, ms, isConfirmed }), surface), [id, surface]);
+  return null;
+};
+
 const One: FC<OneProps> = props => {
   const { id, onClose } = props;
   const [title, setTitle] = useState(`Window ${id}`);
+  const [isBlank, setBlank] = useState(blank.has(id));
+  const [isFixed, setFixed] = useState(false);
   useEffect(() => {
     fromSocket.title[id] = setTitle;
+    fromSocket.fixed[id] = setFixed;
+    fromSocket.fill[id] = () => setBlank(false);
   }, [id]);
   return (
-    <Window id={id} title={title} initialSize={SIZES[id]} minSize={MINIMUMS[id]}
+    <Window id={id} title={title} isClosable={!isFixed} initialSize={SIZES[id]} minSize={MINIMUMS[id]}
       onClose={() => { note({ event: "window-closed", id }); onClose(); }}
       onResizeEnd={(size) => note({ event: "resized", id, size: [size.width, size.height] })}>
-      <WindowFrame title={title} isAppWindow layout={LAYOUT} testID={`frame-${id}`}>
-        <Content id={id} />
-      </WindowFrame>
+      <Ear id={id} />
+      {!isBlank && (
+        <WindowFrame title={title} isAppWindow layout={LAYOUT} testID={`frame-${id}`}>
+          <Content id={id} />
+        </WindowFrame>
+      )}
     </Window>
   );
 };
 
 const App: FC = () => {
   const [ids, setIds] = useState<readonly string[]>(isWindowlessStart() ? [] : START);
+  const [swaps, setSwaps] = useState<Record<string, number>>({});
   useEffect(() => {
     fromSocket.set = setIds;
+    fromSocket.swap = (id) => setSwaps((now) => ({ ...now, [id]: (now[id] ?? 0) + 1 }));
   }, []);
-  useEffect(() => onLaunch((launch) => note({ event: "launch", kind: launch.kind })), []);
+  useEffect(() => onLaunch((launch) => {
+    note({ event: "launch", kind: launch.kind });
+    // What the check has planned for a launch with this folder.
+    const plan = launch.kind === "open" ? plans.get(basename(String(launch.paths[0]))) : undefined;
+    if (!plan) return;
+    const act = () => {
+      if (plan.ids) setIds(plan.ids);
+      return plan.answer ?? undefined;
+    };
+    return plan.after ? new Promise((done) => setTimeout(() => done(act()), plan.after)) : act();
+  }), []);
   rendered = ids;
-  return ids.map((id) => <One key={id} id={id} onClose={() => setIds((now) => now.filter((other) => other !== id))} />);
+  return ids.map((id) => <One key={`${id} ${swaps[id] ?? 0}`} id={id} onClose={() => { const next = heir; heir = undefined; setIds((now) => now.flatMap((other) => (other !== id ? other : next ?? []))); }} />);
 };
+
+/** What a launch with a folder of this name does: the windows from then on, and what it answers, after so
+ *  many milliseconds. */
+const plans = new Map<string, { ids?: readonly string[]; answer?: string | false | null; after?: number }>();
 
 onClosing((reason) => note({ event: "closing", reason }));
 
@@ -138,24 +190,51 @@ if (SOCK) {
       buf += d;
       const nl = buf.indexOf("\n");
       if (nl < 0) return;
-      const { cmd, id, ids, to } = JSON.parse(buf.slice(0, nl));
+      const { cmd, id, ids, to, of, after, blank: withNothing = [] } = JSON.parse(buf.slice(0, nl));
       const answer = (o: object) => c.end(JSON.stringify(o) + "\n");
       const onceShown = () => {
         const asked = Date.now();
         void notifyOnNextCommit().then(({ ms }) => answer({ ms: Math.round((ms - asked) * 10) / 10 }));
       };
       if (cmd === "set") {
-        if (ids.length) onceShown();
+        for (const one of withNothing) blank.add(one);
+        if (ids.length && !withNothing.length) onceShown();
         else answer({});
         fromSocket.set(ids);
       } else if (cmd === "tick") {
         onceShown();
         fromSocket.tick[id]!();
+      } else if (cmd === "blank") {
+        // Its first frame waits for its content: nothing to wait for here.
+        blank.add(id);
+        fromSocket.set([...rendered, id]);
+        answer({});
+      } else if (cmd === "fill") {
+        blank.delete(id);
+        onceShown();
+        fromSocket.fill[id]!();
+      } else if (cmd === "heir") {
+        heir = id;
+        answer({});
+      } else if (cmd === "place") {
+        void fromSocket.place[id]!().then((place) => answer({ place }));
+      } else if (cmd === "swap") {
+        if (withNothing.length) answer({});
+        else onceShown();
+        fromSocket.swap(id);
+      } else if (cmd === "plan") {
+        plans.set(of, { ids, answer: to, after });
+        answer({});
+      } else if (cmd === "bring") {
+        answer({ isOpen: bringForward(id) });
       } else if (cmd === "title") {
         fromSocket.title[id]!(to);
         answer({});
+      } else if (cmd === "fixed") {
+        fromSocket.fixed[id]!(to);
+        answer({});
       } else if (cmd === "work") {
-        setUnfinishedWork({ summary: "Copying 214 photos", onQuitRequest: () => note({ event: "quit-request" }) });
+        setUnfinishedWork({ summary: "Copying 214 photos", windowId: id, onQuitRequest: () => note({ event: "quit-request" }) });
         answer({});
       } else if (cmd === "done") {
         setUnfinishedWork(undefined);

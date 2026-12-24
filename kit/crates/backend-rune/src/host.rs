@@ -144,16 +144,6 @@ impl Drop for Presenting {
     }
 }
 
-/// What applying a batch's operations came to.
-struct Applied {
-    /// The last node of the tree went with it.
-    emptied: bool,
-    /// What the backend does for it, in order, each where it belongs.
-    effects: Vec<(Place, Effect)>,
-    /// The roots whose content changed.
-    touched: Vec<NodeId>,
-}
-
 /// What a batch that was applied to the tree leaves to the states that draw it.
 pub(crate) struct Left {
     /// In order, those of a root.
@@ -182,9 +172,8 @@ impl Program {
     }
 
     /// Applies a batch's operations to the tree, once, whichever roots they touch.
-    fn apply(&self, ops: Vec<Op>) -> Applied {
+    fn apply(&self, ops: Vec<Op>) {
         let mut tree = self.tree.borrow_mut();
-        let had_nodes = !tree.nodes.is_empty();
         let mut problems = Vec::new();
         let mut created = Vec::new();
         for op in ops {
@@ -203,9 +192,7 @@ impl Program {
             }
         }
         drop(overlays);
-        let emptied = had_nodes && tree.nodes.is_empty();
         let warnings = tree.take_warnings();
-        let (effects, touched) = (tree.take_effects_by_root(), tree.take_touched());
         drop(tree);
         for message in problems {
             emit(Event::Error { message });
@@ -213,7 +200,19 @@ impl Program {
         for message in warnings {
             eprintln!("kit: {message}");
         }
-        Applied { emptied, effects, touched }
+    }
+
+    /// What the backend does for the operations applied, in order: what is the program's, and what is
+    /// of a root.
+    pub(crate) fn take_effects(&self) -> (Vec<Effect>, Vec<(Place, Effect)>) {
+        let effects = self.tree.borrow_mut().take_effects_by_root();
+        let (of_roots, programs): (Vec<_>, Vec<_>) = effects.into_iter().partition(|(place, _)| *place != Place::Program);
+        (programs.into_iter().map(|(_, effect)| effect).collect(), of_roots)
+    }
+
+    /// Deletes a window that the interface has taken out of the tree ([`Tree::left`]).
+    pub(crate) fn let_go(&self, window: NodeId) {
+        self.tree.borrow_mut().let_go(window);
     }
 
     /// Notes what a batch says of the app's one window beside the tree.
@@ -263,6 +262,8 @@ pub struct Host {
     /// The window was active or had the keyboard since it was last left: only then does leaving
     /// it close the open overlays (`overlay::window_left`), never in a window that starts behind.
     pub window_in_use: bool,
+    /// What the node in the window was told of it (signals.rs).
+    pub(crate) signals: crate::signals::Signals,
     /// What the app calls the window, as the renderer was last told. None: by the app's name.
     pub title: Option<String>,
     /// The other program's window that it belongs to, and whether it holds that one, as the
@@ -510,21 +511,26 @@ impl Host {
         let t0 = Instant::now();
         let n = b.ops.len() as u64;
         self.program.hear(&b);
-        let Applied { emptied, effects, touched } = self.program.apply(b.ops);
-        if emptied && !crate::windows::is_any_open() {
+        let had_nodes = !self.tree().nodes.is_empty();
+        self.program.apply(b.ops);
+        // Which window draws what from here on, before what is asked of each: those that close at once
+        // are deleted from the tree by it.
+        let moves = (!crate::shell::active()).then(|| crate::windows::place_all(&self.program));
+        if had_nodes && self.tree().nodes.is_empty() && !crate::windows::is_any_open() {
             crate::closing::tree_emptied();
         }
-        let (left, programs): (Vec<_>, Vec<_>) = effects.into_iter().partition(|(place, _)| *place != Place::Program);
-        for (_, effect) in programs {
+        let (programs, effects) = self.program.take_effects();
+        for effect in programs {
             self.effect(effect, tx);
         }
-        let left = Left { effects: left, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
-        let is_drawn_again = if crate::shell::active() {
+        let touched = self.program.tree.borrow_mut().take_touched();
+        let left = Left { effects, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
+        let is_drawn_again = if let Some(moves) = moves {
+            crate::windows::after_batch(self, left, moves);
+            self.take_share(tx)
+        } else {
             crate::shell::after_batch(&self.program, left);
             false
-        } else {
-            crate::windows::after_batch(self, left);
-            self.take_share(tx)
         };
         let us = t0.elapsed().as_secs_f64() * 1e6;
         let mut s = STATS.lock().unwrap();
@@ -650,7 +656,7 @@ impl Host {
         }
     }
 
-    fn effect(&mut self, fx: Effect, tx: &mut Tx) {
+    pub(crate) fn effect(&mut self, fx: Effect, tx: &mut Tx) {
         match fx {
             // Focus the app moves (a list a click selected in, a field a dialog opens on) shows
             // its ring only when the keyboard was the last input, as focus a key moved does: a
@@ -716,7 +722,7 @@ impl Host {
             // The state it is asked of, when the node is gone, may draw nothing to read.
             Effect::FocusPlace(id, ask) if !self.tree().nodes.contains_key(&id) => emit(Event::FocusPlace { ask, rect: None, visible: None }),
             Effect::FocusPlace(id, ask) => tx.read_elements(move |h: &mut Host, elements, _tx| {
-                let is_inside = |key: &str| h.tree().find_key(key).is_some_and(|f| h.tree().is_inside(f, id));
+                let is_inside = |key: &str| h.tree().find_key_in(h.root, key).is_some_and(|f| h.tree().is_inside(f, id));
                 let e = elements.iter().find(|e| e.focused && e.key.as_deref().is_some_and(is_inside));
                 emit(Event::FocusPlace { ask, rect: e.map(|e| e.rect), visible: e.map(|e| e.visible) });
             }),
@@ -795,15 +801,15 @@ mod tests {
     #[test]
     fn what_a_batch_came_to() {
         let host = Host::default();
-        let a = host.program.apply(ops(r#"[["c",1,"input",{}],["a",0,1,0]]"#));
-        assert!(!a.emptied);
-        assert_eq!((a.effects, a.touched), (vec![(Place::Root(ROOT), Effect::InputCreated(1))], vec![ROOT]));
-        assert!(host.program.apply(ops(r#"[["d",0,1]]"#)).emptied);
-        // Nothing was there to go.
-        assert!(!host.program.apply(Vec::new()).emptied);
-        let a = host.program.apply(ops(TWO));
-        assert_eq!(a.touched, [1, 3]);
-        assert_eq!(a.effects, [(Place::Root(1), Effect::InputCreated(2)), (Place::Root(3), Effect::InputCreated(4))]);
+        let came_to = |batch: &str| {
+            host.program.apply(ops(batch));
+            let (programs, effects) = host.program.take_effects();
+            (programs, effects, host.program.tree.borrow_mut().take_touched())
+        };
+        assert_eq!(came_to(r#"[["c",1,"input",{}],["a",0,1,0]]"#), (vec![], vec![(Place::Root(ROOT), Effect::InputCreated(1))], vec![ROOT]));
+        // What was in it is gone for the whole program.
+        assert_eq!(came_to(r#"[["d",0,1]]"#).0, vec![Effect::Deleted(vec![1])]);
+        assert_eq!(came_to(TWO), (vec![], vec![(Place::Root(1), Effect::InputCreated(2)), (Place::Root(3), Effect::InputCreated(4))], vec![1, 3]));
     }
 
     #[test]

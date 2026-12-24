@@ -9,6 +9,9 @@ export interface UnfinishedWork {
   /** One line in the person's language: what, and how many. Never the name of a file, a folder, a
    *  disk or a person: any program on the computer can read it. */
   readonly summary: string;
+  /** The `id` of the `<Window>` it is in, when it is one window's own. Only the close of that one, and of
+   *  the last one, then waits for the app. Without it the close of every window does. */
+  readonly windowId?: string;
   /** The person asked the app to quit. Nothing has been taken down: the app shows its question, or
    *  finishes, and calls `quit()` when it is ready to end. Called again if the person asks again. */
   readonly onQuitRequest: () => void;
@@ -42,7 +45,7 @@ export function setUnfinishedWork(work: UnfinishedWork | undefined): boolean {
   const k = kept();
   // Sent before it is kept: if the host throws, the next call sends it again. Work is sent each
   // time, since the app may have begun to quit after the last answer.
-  if ((work || k.work) && send({ op: "unfinished", summary: work?.summary ?? null }) === "false") return false;
+  if ((work || k.work) && send({ op: "unfinished", summary: work?.summary ?? null, window: work?.windowId }) === "false") return false;
   k.work = work;
   return true;
 }

@@ -16,11 +16,11 @@ mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursiv
 const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 
-// The package's log writes to the process's standard error (platform.ts, log): its lines about a
-// second window are kept here.
+// The package's log writes to the process's standard error (platform.ts, log): its lines about
+// windows and launches are kept here.
 const lines = [];
 const writeSync = fs.writeSync;
-fs.writeSync = (fd, text, ...rest) => (fd === 2 && /a <Window> is not drawn|is in no <Window>/.test(String(text)) ? lines.push(String(text)) : writeSync(fd, text, ...rest));
+fs.writeSync = (fd, text, ...rest) => (fd === 2 && /a <Window> is not drawn|is in no <Window>|onLaunch handler failed/.test(String(text)) ? lines.push(String(text)) : writeSync(fd, text, ...rest));
 syncBuiltinESMExports();
 
 let send;
@@ -211,9 +211,44 @@ test("keys, the mouse's buttons, the scale and a resize reach the window they ar
   send({ t: "displayscale", scale: 2, root: rootOf("b") });
   await turns();
   assert.deepEqual(texts(), ["a at 1", "b at 2", "c at 1"]);
+  // Nothing of a window that is gone reaches the others.
+  send({ t: "key", key: "x", root: 9999 });
+  send({ t: "navigate", to: "back", root: 9999 });
+  assert.deepEqual(heard, []);
   // A key of none is everyone's.
   send({ t: "key", key: "y" });
   assert.deepEqual(heard, ["a y", "b y", "c y", "app y"]);
+});
+
+test("what a window tells of itself reaches the listeners in it, and one that comes late", async () => {
+  const kit = await load();
+  const heard = [];
+  let hearLate = {};
+  const Content = ({ id }) => {
+    const surface = useContext(kit.SurfaceContext);
+    useEffect(() => kit.addWindowSignalListener(({ kind, ms, isConfirmed }) => heard.push([id, kind, ms, isConfirmed]), surface), [surface]);
+    hearLate[id] = () => {
+      const late = [];
+      kit.addWindowSignalListener(({ kind, ms }) => late.push([kind, ms]), surface)();
+      return late;
+    };
+    return null;
+  };
+  const { App, set } = appOf(kit, [], (id) => h(Content, { id }));
+  await show(kit, h(App));
+  send({ t: "windowshown", root: rootOf("a"), ms: 10.5, shown: "display" });
+  send({ t: "windowshown", root: rootOf("b"), ms: 20, shown: "sent" });
+  send({ t: "windowfocus", root: rootOf("b"), on: true, ms: 21 });
+  assert.deepEqual(heard.splice(0), [["a", "shown", 10.5, true], ["b", "shown", 20, false], ["b", "focus", 21, true]]);
+  assert.deepEqual([hearLate.a(), hearLate.b(), hearLate.c()], [[["shown", 10.5]], [["shown", 20], ["focus", 21]], []]);
+  send({ t: "windowfocus", root: rootOf("b"), on: false, ms: 30 });
+  assert.deepEqual([heard.splice(0), hearLate.b()], [[["b", "blur", 30, true]], [["shown", 20]]]);
+  // Of a window that is gone: no one's. One that opens after it has heard nothing yet.
+  const gone = rootOf("b");
+  await set(["a", "c"]);
+  send({ t: "windowfocus", root: gone, on: true, ms: 40 });
+  await set(["a", "b", "c"]);
+  assert.deepEqual([heard, hearLate.b()], [[], []]);
 });
 
 test("each window publishes its own commands", async () => {
@@ -239,6 +274,64 @@ test("each window publishes its own commands", async () => {
   publish.c();
   await set(["a", "b"]);
   assert.deepEqual(sent(), [["app", undefined]]);
+});
+
+test("a launch is answered with the window that its handler names, opens or leaves to be found", async () => {
+  const kit = await load();
+  const { App, set } = appOf(kit, []);
+  await show(kit, h(App));
+  requests.length = 0;
+  const answers = async (handler, { ask = 3, during, ...launch } = { kind: "open", paths: ["/a"] }) => {
+    const off = kit.onLaunch(handler);
+    send({ t: "launch", ask, ...launch });
+    await during?.();
+    await turns();
+    off();
+    return requests.splice(0).map(({ op, ask: of, ...rest }) => (assert.deepEqual([op, of], ["launched", ask]), rest));
+  };
+  assert.deepEqual(await answers(() => "b"), [{ root: rootOf("b") }], "one that is open");
+  assert.deepEqual(await answers(() => "later"), [{ window: "later" }], "one that is not there yet");
+  assert.deepEqual(await answers(() => false), [{ refused: true }]);
+  assert.deepEqual(await answers(() => undefined), [{}], "nothing has changed");
+  // What it opened, in its own turn or after waiting for something.
+  assert.deepEqual(await answers(() => void set(["a", "b", "c", "d"])), [{ root: rootOf("d") }]);
+  assert.deepEqual(await answers(async () => { await Promise.resolve(); void set(["a", "b", "c", "d", "e"]); }), [{ root: rootOf("e") }]);
+  assert.deepEqual(await answers(async () => "a"), [{ root: rootOf("a") }]);
+  // One that fails says nothing.
+  assert.deepEqual([await answers(async () => { throw new Error("gone"); }), await answers(() => { throw new Error("gone"); })], [[{}], [{}]]);
+  assert.equal(lines.filter((line) => line.includes("an onLaunch handler failed: Error: gone")).length, 2);
+  // Two at once: each its own answer, the first one last.
+  const finish = {};
+  const off = kit.onLaunch(({ paths: [path] }) => new Promise((done) => (finish[path] = done)));
+  for (const [ask, path] of [[4, "/a"], [5, "/b"]]) send({ t: "launch", kind: "open", paths: [path], ask });
+  finish["/b"]("b");
+  await turns();
+  finish["/a"]("a");
+  await turns();
+  off();
+  assert.deepEqual(requests.splice(0), [{ op: "launched", ask: 5, root: rootOf("b") }, { op: "launched", ask: 4, root: rootOf("a") }]);
+  // An app that takes none is not waited for. One that takes them only now answers all the same.
+  send({ t: "launch", kind: "open", paths: ["/a"], ask: 6 });
+  await turns();
+  assert.deepEqual(requests.splice(0), [{ op: "launched", ask: 6 }]);
+  const late = kit.onLaunch(() => "a");
+  await turns();
+  assert.deepEqual(requests.splice(0), [{ op: "launched", ask: 6, root: rootOf("a") }]);
+  // One that only shows the app asks nothing.
+  send({ t: "launch", kind: "activate" });
+  await turns();
+  late();
+  assert.deepEqual(requests, []);
+});
+
+test("a window is brought forward by its id", async () => {
+  const kit = await load();
+  const { App } = appOf(kit, []);
+  await show(kit, h(App));
+  requests.length = 0;
+  assert.deepEqual([kit.bringForward("a"), kit.bringForward("gone")], [true, false]);
+  await turns();
+  assert.deepEqual(requests.splice(0), [{ op: "bringForward", root: rootOf("a") }]);
 });
 
 test("Close Window is asked of the window it is in", async () => {

@@ -32,8 +32,9 @@ export interface InstalledApp {
   readonly disk: number;
   /** Which copy runs: the person's, or the one that comes with the system. */
   readonly place: "account" | "image";
-  /** The system carries a copy, whichever one runs. */
-  readonly isInImage: boolean;
+  /** The system carries a copy, whichever one runs. `undefined`: not known (`imageApps`), which is
+   *  shown as that and never as "it does not". */
+  readonly isInImage: boolean | undefined;
   readonly isRunning: boolean;
   /** Whether its source has a newer build, as of when the source was last asked. */
   readonly hasUpdate: Given<boolean, "never-asked" | "not-offered" | "unknown-source" | "source-off">;
@@ -61,7 +62,11 @@ export interface AppSource {
 }
 
 export interface InstalledApps {
+  /** One for each id. */
   readonly apps: readonly InstalledApp[];
+  /** Whether the apps that come with the system could be read. With `not-known`, `apps` may lack some
+   *  of them, and a copy in the account may hide one. A system that comes with none is `known`. */
+  readonly imageApps: "known" | "not-known";
   /** Bytes that the runtimes and extensions in the account take, all together. */
   readonly sharedDisk: Given<number, "not-measured">;
   readonly sources: readonly AppSource[];
@@ -141,7 +146,8 @@ export interface OfferedApp {
   readonly download: number;
   readonly disk: number;
   readonly brings: readonly AppExtra[];
-  /** Whether it can be installed, or why not. */
+  /** Whether it can be installed, or why not. Only `yes` is a yes: `not-known` when the apps that
+   *  come with the system could not be read. */
   readonly can: "yes" | "AlreadyInstalled" | "OtherSource" | "Reserved" | "NoRuntime" | "not-known";
   /** What this build would get here. `not-given`: the source does not say. `rules-not-readable`: this
    *  computer's own rules cannot be read, and an app started now gets nothing; it was not refused
@@ -246,8 +252,11 @@ function givenText<Reason extends string>(o: Fields, name: string, reasons: read
 
 function readInstalled(answer: unknown): InstalledApps {
   const o = fieldsOf(answer);
+  // A service older than the field reads as `not-known` too: it cannot say that it saw them all.
+  const imageApps = oneOf(o.image_apps, ["known"]);
   return {
-    apps: listOf(o.apps, readApp),
+    apps: firstOfEach(listOf(o.apps, (item) => readApp(item, imageApps === "known"))),
+    imageApps,
     sharedDisk: given(o, "shared_disk", countOf, ["not-measured"]),
     sources: listOf(o.sources, readSource),
   };
@@ -259,8 +268,23 @@ function placeOf(v: unknown): "account" | "image" {
   return place;
 }
 
-function readApp(item: unknown): InstalledApp {
+let isRepeatSaid = false;
+
+/** The service gives an id once. A second row of it is left out here, so that no app has to choose
+ *  between two; said once in the log, without the name, which is a stranger's. */
+function firstOfEach(apps: readonly InstalledApp[]): readonly InstalledApp[] {
+  const seen = new Set<string>();
+  const first = apps.filter(({ id }) => !seen.has(id) && seen.add(id));
+  if (first.length < apps.length && !isRepeatSaid) {
+    isRepeatSaid = true;
+    console.warn("[system] the apps service listed an app twice: the first row of each is used");
+  }
+  return first;
+}
+
+function readApp(item: unknown, isImageKnown: boolean): InstalledApp {
   const o = fieldsOf(item);
+  const isInImage = truthOf(o.in_image);
   return {
     id: textOf(o.id),
     name: givenText(o, "name", ["not-given"]),
@@ -269,7 +293,8 @@ function readApp(item: unknown): InstalledApp {
     commit: textOf(o.commit),
     disk: countOf(o.disk),
     place: placeOf(o.place),
-    isInImage: truthOf(o.in_image),
+    // The service says no for one it did not see.
+    isInImage: isInImage || isImageKnown ? isInImage : undefined,
     isRunning: truthOf(o.running),
     hasUpdate: given(o, "update", truthOf, ["never-asked", "not-offered", "unknown-source", "source-off"]),
   };
@@ -290,8 +315,11 @@ function readSource(item: unknown): AppSource {
   };
 }
 
+const CAN = ["yes", "AlreadyInstalled", "OtherSource", "Reserved", "NoRuntime"] as const;
+
 function readOffered(answer: unknown): OfferedApp {
   const o = fieldsOf(answer);
+  const can = given(o, "can", (v) => oneOf(v, CAN), []);
   return {
     id: textOf(o.id),
     source: textOf(o.source),
@@ -303,7 +331,7 @@ function readOffered(answer: unknown): OfferedApp {
     download: countOf(o.download),
     disk: countOf(o.disk),
     brings: listOf(o.brings, readExtra),
-    can: oneOf(o.can, ["yes", "AlreadyInstalled", "OtherSource", "Reserved", "NoRuntime"]),
+    can: can.kind === "value" ? can.value : can.reason,
     permissions: given(o, "permissions", readPermissions, ["not-given", "not-readable", "rules-not-readable", "too-many"]),
   };
 }

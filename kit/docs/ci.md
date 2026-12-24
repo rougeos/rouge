@@ -269,6 +269,11 @@ workflow's own token, not the agents' shared budget). Its lists:
   with an empty cargo home (run 51118089540; where it failed at that pin, as it should, it
   stopped at 43 s, 1m27s a job, run 51070372088): beside the build, so no time to a verdict,
   about 2.3 runner-minutes a run.
+  After it, in the same job, **clippy** (T1089): every crate of the workspace with its tests and
+  tools, a warning as an error, 22 s more on the dependencies just checked (hosted job
+  51460858366). A finding is repaired, or gets an `allow` with its reason beside it. Two things it
+  does not see: `kit-web-cef` and `web-probe`, which would download the web engine and compile a
+  TLS library (330 s), and the code that only macOS compiles.
 
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.
@@ -794,6 +799,11 @@ AppKit would keep to move among a window's views and that our renderer hands on:
 Shift-Control-Tab as an app's shortcuts, from a field and with nothing focused, with Tab and Shift-Tab
 as before. The keys are posted through the system (`mac_input.py`). UNJUDGED, with why, where a press or
 a key did not reach the window. About 15 s.
+
+Another, `os.mac.several` (T820; `packages/components/test/several_windows_mac.py`), opens two windows of
+the app that the Linux part `several-windows` uses, and holds what is AppKit's in each: its own three
+buttons, one of them off in one window and on in the other, which of the two is in front, and the app's
+first window closed before the other. UNJUDGED where no press reached a close button.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when

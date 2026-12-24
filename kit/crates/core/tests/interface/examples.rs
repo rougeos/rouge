@@ -251,10 +251,15 @@ pub fn requests() -> Vec<Value> {
                 {"label": "More", "isDisabled": true, "entries": [{"value": "upper", "label": "Upper", "isDestructive": true}]},
             ],
         }),
-        json!({"op": "system-menu", "id": 8, "at": [12.0, 34.5], "entries": []}),
+        json!({"op": "system-menu", "id": 8, "root": 9, "at": [12.0, 34.5], "entries": []}),
         json!({"op": "activationToken", "req": 3}),
-        json!({"op": "unfinished", "summary": "Copying"}),
+        json!({"op": "unfinished", "summary": "Copying", "window": "transfer"}),
         json!({"op": "quit", "asks": true}),
+        json!({"op": "launched", "ask": 3, "root": 7}),
+        json!({"op": "launched", "ask": 3, "window": "b"}),
+        json!({"op": "launched", "ask": 3, "refused": true}),
+        json!({"op": "launched", "ask": 3}),
+        json!({"op": "bringForward", "root": 7}),
         json!({"op": "closeWindow", "root": 7}),
         json!({"op": "launch", "launch": "chosen"}),
         json!({"op": "launch", "launch": "native"}),
@@ -336,6 +341,8 @@ pub fn events() -> Vec<Event> {
         Event::DisplayScale { scale: 1.5, root: Some(7) },
         Event::WindowResized { width: 640.5, height: 480.5, root: None },
         Event::WindowResized { width: 640.5, height: 480.5, root: Some(7) },
+        Event::WindowShown { root: 7, ms: 1765.5, shown: "display" },
+        Event::WindowFocus { root: 7, on: true, ms: 1765.5 },
         Event::Size { id: 7, w: 30.5, h: 40.5 },
         Event::Dismiss { id: 7 },
         Event::Load { id: 7, width: 640, height: 480 },
@@ -369,8 +376,9 @@ pub fn events() -> Vec<Event> {
             Launch::Action { name: "new".into(), input: Some("a".into()) },
             Launch::Action { name: "new".into(), input: None },
         ]
-        .map(Event::Launch),
+        .map(|launch| Event::Launch { launch, ask: None }),
     );
+    all.push(Event::Launch { launch: Launch::Open { paths: vec!["/a".into()] }, ask: Some(3) });
     all
 }
 

@@ -68,6 +68,7 @@
 //!   they change, nothing (the smaller when one must lag); and from the opaque form to the
 //!   translucent one, nothing first, a frame before the translucent form is painted, so that no
 //!   translucent pixel is ever declared opaque.
+//!
 //! The renderer leaves the region to us (`Window::set_host_owns_opaque_region`, the fork's
 //! patch `host-opaque-region`): it is told only when it changes. Something that may move the
 //! material (a batch of the app's applied, a new size) clears it before that frame is drawn, so
