@@ -10,8 +10,25 @@ We compared the 16 Apps tasks with previews at the start of this review against 
 | --- | --- | --- |
 | Open With · T644 | At 680 × 360, six viewers clip Cancel and Open Once. Nine hide both. The branch and current Kit produce the same result. | Kit T860 keeps the title and actions visible and scrolls the choices. Check arrows, Tab, Shift+Tab and long labels. Recheck Default App Unavailable, No Other App, App Failed to Start, Only One Viewer and Can’t Read Preferences. |
 | Copy and move · T797 | Four rows show useful speeds. With six at 980 × 600 the window hides Keep Both and Skip. A person can see that work is waiting without being able to resolve it. | T856 keeps the decision reachable as the list grows. Restore collapsed work when the last browser closes. Check one queue across pop-outs, finalization without a rate, explicit Quit and cancellation. |
-| Browse Home · T484 | At 680 × 360 three items show identical shortened names and the same Kind, even on selection. Empty and failed reads share faint styling. Measured contrast was 2.12 to 1 in light and 2.54 to 1 in dark. | T866 and Kit T861–T862. Preserve the distinguishing end, expose the complete name and give a failed read a way to recover. Keep display text separate from the bytes used for operations. |
+| Browse Home · T484 | At 680 × 360 three items show identical shortened names and the same Kind, even on selection. Empty and failed reads share faint styling. Measured contrast was 2.12 to 1 in light and 2.54 to 1 in dark. | The T866 preview distinguishes a failed read, an empty folder and a search with no matches. Retry uses the original path. The accessible tree keeps the full names, but the visible endings still need Kit T861. T862 and T871 cover contrast and keeping headers and focus during recovery. |
 | Folder Views · T775 | The ordered grid reflows from five to three across. The selected PDF in Large Icons loses its extension. Columns can expose the full name. | Apply the shared name treatment across List, Large Icons and Columns. Keep the grid ordered. Check selection by keyboard down a deep path, then switch views and return (T776, T779). |
+
+**Files follow-up (T994).** In a 680 × 360 window the shared table kept Name and Kind above the empty folder and above Go Up and Retry after a failed read. Cutting the middle of the name left all three endings visible, including the selected one. The examples ended in `rev 01.pdf`, `rev 02.docx` and `rev 02.pdf`. The toolbar count and Favorites heading were still faint in both themes (T862).
+
+The offscreen comparison used Kit 171946f81 and its matching renderer. The combined design also passed a type check on d4b69b9f6. The registered T866 preview still shows the earlier design. Check the newer Kit and canvas together before updating it.
+
+## Compatibility with Kit on 23 December
+
+T997 compared all 18 registered previews, including recovery and the resizable sidebar, with Kit at `b7b300fd6`. The style check reported no warnings or errors on 335 inputs, counting repeated files across branches. None used the removed window minimum option or the previous player property. This was a source review. The registered designs still need checks with their integrated controls.
+
+| Where | What needs to work when the designs come together |
+| --- | --- |
+| Files and Open With · T644 | Table can select a row and invoke Open in the same call. The draft checks the previous selection and can ignore the newly requested file. Keep the exact invoked name and folder until selection matches. Drop an obsolete request. |
+| Rename and Browse Home · T634, T1001 | The pointer path checks for a pending edit. The accessible action can still select and invoke a row. Kit needs to check the edit guard and which selectable rows should offer Open. |
+| Open and Save · T659, T943 | With the table focused, the default action should enter a selected folder. Save currently submits the name and Attach disables itself. Keep filename submission separate from entering a folder. |
+| Files controls · T771, T775, T797, T875 | The four previews depend on separate work for a selectable absent app, the icon grid, the progress bar and the split view. Check T772, T777, T804 and T822 before moving them to a newer Kit. |
+| Preview · T643, T910 | Leave comparison spacing in the sample. Use the agreed T667 title spacing and keep the 500 × 320 minimum in the packaged app. |
+| Store and Storage · T508, T802 | Connect the Store’s Back button to actual history and the shared command. Settings owns Back on the Storage page. Setup’s previous step is a separate action. |
 
 ## Check the purpose of each screen
 
@@ -39,9 +56,9 @@ The Notes error sample always failed, including after Retry. The new sample in T
 | Image thumbnails · T524 | Keep the compact rows and generic fallback on decode failure. A very wide panorama is a sliver at 1×. Compare real pictures and the selected edge in T642. |
 | New folder and rename · T634 | Preserve inline editing and stem selection. The Projects conflict appears twelve rows below the field. Try the warning beside the field. Recheck Up and Down after a rename changes the sort order. |
 | Quick Look · T650 | The picture and title read clearly. A 500 × 350 parent leaves fragments of the browser toolbar behind the panel. Check filled frames during motion, repeated Space, Escape, rapid selection and focus return on the actual overlay before changing timing. |
-| Browse Home and Redirected Downloads · T658 | Downloads (Incoming) does not explain that Incoming is inside Work while the original Downloads still exists. Show both paths in the special example. |
-| Attach a Picture and Save a Picture · T659 | Start both examples with ordinary Downloads. Keep the typed Save name distinct from selection. Check Quick Look dismissal, Cancel on replacement and the result of a refused write. |
-| Apps · T771 | The confirmation names the app and data size and makes Cancel the default. The alternatives both begin with Remove App. Lead with the data consequence. Account for removal succeeding while data deletion fails. Keep destructive actions unavailable without a matching installation (T836, T770). |
+| Browse Home and After changing the Downloads folder · T658 | The earlier label hid the location of Incoming. The revised sample shows Work/Incoming for new downloads and Downloads for earlier files. The example supplies this history explicitly. A folder name alone cannot establish it. |
+| Attach a Picture and Save a Picture · T659 | The original examples opened Documents with a custom Downloads shortcut. Both now open ordinary Downloads. Selecting 01 Dawn.svg for Quick Look leaves Cover.svg in Save As. Check Quick Look dismissal, Cancel on replacement and the result of a refused write. |
+| Apps · T771 | The fourth preview leads with Keep or Delete, makes Cancel the default and distinguishes an unknown size from no saved data. A simulated Mail removal leaves 286 MB after deletion fails. The row remains selected and a separate confirmation is required to delete the retained data. Changing the selection or replacing the installation dismisses the earlier question. Check these cases against the real inventory before enabling removal (T836, T770). |
 
 ## What was working at the review point
 

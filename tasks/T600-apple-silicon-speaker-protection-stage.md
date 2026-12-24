@@ -5,7 +5,9 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T14:46Z
+updated: 2026-12-23T23:47Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -18,35 +20,30 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
 
 ## Choice
 
-May we play the first sound through the MacBook's own speakers?
+May we try the first sound through the MacBook's own speakers again?
 
-This is the first time our speaker protection drives the real speakers. The program passed all its tests on virtual sound cards, two outside reviewers read it, and their findings are fixed. The next step can only be done on the laptop.
+Your first yes was used up without a sound. The program checks the laptop before it plays anything, and it refused: one value we expected of the speakers' volume control was wrong. Our test's pretend sound card had the same wrong value, so no test had shown it.
 
-What you would hear, about 65 seconds of sound in all, at the level of a quiet room:
-- a soft tone for 3 seconds;
-- a steady test sound for one minute;
-- a few short bursts, where we stop or kill the program on purpose: the sound must end at once.
+What changed since:
+- the value is right, and every other value the program expects was compared with the driver's code, line by line;
+- the program has a silent check now, which is the same code as a real start. It ran on the laptop and found no difference;
+- the pretend sound card behaves like the real driver, and the whole test passed again on the lab PC. The sound never went over the limit, and it ended at once each time we stopped, froze or killed the program.
 
-How loud it can get: the program cannot go above -30 dB, about 0.1% of the speakers' full power, and the kernel has a limit of its own behind it.
+One sentence of my first question was wrong. I wrote that the kernel has a limit of its own behind ours. It does not limit the loudness once our program may play. What the kernel does is mute the speakers when the program ends, freezes, or the laptop goes to sleep. The limit of -30 dB, about 0.1% of the speakers' full power, is our program's alone.
 
-If something goes wrong: the test stops at the first error. If the program crashes, the kernel mutes the speakers at once; if it freezes, within a tenth of a second.
+What you would hear is the same as before, about 65 seconds in all, at the level of a quiet room:
+- a soft tone for 3 seconds, alone. We wait for your word on how it sounded;
+- a steady sound for one minute;
+- a few short bursts that we cut on purpose;
+- then the headphones in and out.
 
-The risk, plainly: at this level, damage to the speakers is very unlikely. A click or a pop when the sound starts or stops is possible. What nobody has seen yet is how the real sound hardware behaves with our program; that is what this test is for.
+The risk: damage at this level is very unlikely. A click when the sound starts or stops is possible. It stops at the first error, and a second try is a new question.
 
-What stays on the laptop: nothing. It runs from memory, and the internal disk is not touched.
-
-It helps if you are next to it: only a person can hear a crackle or a sudden jump. With you there we would also plug headphones in and out, half a minute more.
-
-I recommend yes, with you next to it.
+Nothing stays on the laptop.
 
 1. Yes, with me next to it: I say in the thread when I am ready (Recommended)
 2. Yes, run it without me, and leave the headphones for later
 3. Not yet
-
-## Answer
-
-- 2026-12-23T14:16Z option 1: Yes, with me next to it: I say in the thread when I am ready (Recommended)
-- 2026-12-23T14:17Z option 1: Yes, with me next to it: I say in the thread when I am ready (Recommended); I'm ready. Go.
 
 ## Thread
 
@@ -231,3 +228,19 @@ I recommend yes, with you next to it.
 - 2026-12-23T14:46Z OS coordinator: the corrected program and the table of every assumption against the driver are read. The values are right and the silent run on the laptop found no difference.
   - One change is asked before the owner's question: the silent check is a copy of the real start, so the two could drift apart. They become one piece of code.
   - Then the lab test once, and a new question for the owner's morning.
+- 2026-12-23T15:00Z Unified open() and --check into a single open_and_check() + teardown_handles() path in os/services/audio-dsp/src/pcm_linux.rs at unpushed commit 20e1ac25e9d1511f1dc19a5b0a26f4c26d5af603 (parent 7d191beb86f9, net -216 lines, 0 lines changed in limiter.rs or engine.rs; typed inspect_gain_control TLV result):
+  - Verified 37/37 tests PASS (arm64 debug+release, x86_64 release), clippy 0 warnings.
+  - Live silent --check on the M1 as uid 853 (zero lease grant, zero sound, full cleanup): check ok (profile=j313, 0 differences), 46 ms runtime, 3.9 MiB peak memory.
+  - Handed unpushed commit and refreshed x86_64 lab staging to os-coordinator for short G1 rerun and morning G3 question.
+- 2026-12-23T15:03Z asked: May we try the first sound through the MacBook's own speakers again? Your first yes was used up without a sound. The program checks the laptop before it plays anything, and it refused: one value we expected of the speakers' volume control was wrong. Our test's pretend sound card had the same wrong value, so no test had shown it. What changed since: - the value is right, and every other value the program expects was compared with the driver's code, line by line; - the program has a silent check now, which is the same code as a real start. It ran on the laptop and found no difference; - the pretend sound card behaves like the real driver, and the whole test passed again on the lab PC. The sound never went over the limit, and it ended at once each time we stopped, froze or killed the program. One sentence of my first question was wrong. I wrote that the kernel has a limit of its own behind ours. It does not limit the loudness once our program may play. What the kernel does is mute the speakers when the program ends, freezes, or the laptop goes to sleep. The limit of -30 dB, about 0.1% of the speakers' full power, is our program's alone. What you would hear is the same as before, about 65 seconds in all, at the level of a quiet room: - a soft tone for 3 seconds, alone. We wait for your word on how it sounded; - a steady sound for one minute; - a few short bursts that we cut on purpose; - then the headphones in and out. The risk: damage at this level is very unlikely. A click when the sound starts or stops is possible. It stops at the first error, and a second try is a new question. Nothing stays on the laptop. (1: Yes, with me next to it: I say in the thread when I am ready (Recommended); 2: Yes, run it without me, and leave the headphones for later; 3: Not yet)
+- 2026-12-23T15:03Z OS coordinator: the final program is read (one piece of code for the real start and the silent check, 216 lines fewer), and the short test on the lab PC passed: 9 of 9, and the four new checks for a sound card in a wrong state.
+  - 60 s of steady sound with no gap, 200 freezes at random moments with no old sound played after, nothing above the limit.
+  - A new question is in the owner's inbox. Nothing is granted on the laptop before the answer.
+- 2026-12-23T23:20Z Owner approved G3 speaker test in chat (2026-12-23T23:20Z):
+  - "Yes, go. Run as many tests as you need as long as it's not long nor full volume."
+  - Starting Step 1 (pre-play silent --check + 3 s soft tone at -30 dB via build/t600/run-g3-m1.sh --approved-by-t600 tone) on approved commit 20e1ac25e9d1.
+- 2026-12-23T23:47Z Step 1 outcome on M1 (2026-12-23T23:21Z, commit 20e1ac25e9d1, ceiling -30.00 dB):
+  - Pre-play F10 permissions PASS; mandatory silent --check PASS (profile=j313, 0 differences, 38 ms, 4 MiB peak, 0B swap).
+  - First lease grant hit -EBUSY once (route-moved after WirePlumber UCM startup write); engine waited 1 s, re-verified route, and obtained Speaker protection granted at 23:21:16Z.
+  - Streamed ~2 s of soft 440 Hz tone (-6 dBFS input, -36 dBFS output through -30.00 dB ceiling) with 0 underruns/stalls; ended cleanly at 23:21:18Z (Speaker protection withdrawn: released by the owner, exit 0).
+  - Step 2 was halted before any lease grant or audio playback (seat timer had expired so 0 sound played) to get the owner's word on how Step 1 sounded first.

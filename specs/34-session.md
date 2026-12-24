@@ -77,6 +77,8 @@ Lines of the TEST unit (`os/files/test-session/rouge-compositor.service`, each m
 
 What is stopped with the target, and what brings it back: every unit `PartOf=graphical-session.target` (the desktop's helpers, at the end of this section) stops when the target stops, and every unit `WantedBy=` it starts again when the compositor's `Upholds=` starts the target, after the compositor is ready. A unit that is only `After=` the target is not stopped. The compositor's restart is never cancelled by the target, because nothing in the target's direction stops the compositor.
 
+**When the kernel ends a process of the compositor's unit for lack of memory, the session goes on** (T704, T809). The desktop's parts (the menu bar, later the notifications, the dock and the launcher) are one program that the compositor starts inside its own unit. By default systemd ends a whole unit when the kernel kills one of its processes, and here that would be the session. So the unit says `OOMPolicy=continue`: the compositor starts the lost program again by itself and the windows stay. If the compositor is the one killed, its unit has ended and `Restart=` applies as for any crash.
+
 What the compositor is given, in its environment (from the user manager): `XDG_RUNTIME_DIR` (`/run/user/UID`), `XDG_SESSION_ID`, `XDG_SEAT=seat0`, `XDG_VTNR=8`, `XDG_SESSION_TYPE=wayland`, `XDG_CURRENT_DESKTOP=Rouge`, the session bus address, and the folder's variables from `rouge-signin`.
 
 What the compositor must do:
@@ -136,10 +138,12 @@ A copy of 200 photos should not be cut in half because its person signs out with
 - **An app takes a line when work begins:** `Inhibit("shutdown", <its name>, <the work, in the person's language>, "block-weak")` on `org.freedesktop.login1`. The answer is a file descriptor; closing it takes the line away, and so does the end of the app, a crash included.
 - **The desktop reads the list before a sign-out, a restart or a shutdown** (`ListInhibitors`): the kind, the text, the person and the process of each line. It takes the lines of the kind `shutdown` that belong to the person who is leaving, and shows one question: finish first, or end now.
 - **Which app it is comes from the process, never from the name in the line.** An app of the image and an installed app each run in a unit named after the app; the name in the line is whatever its writer chose.
-- **A line never holds the person.** Once they choose to end, the session ends as above: SIGTERM, and at most 90 s. A desktop that does not answer changes nothing about it.
+- **A line must never hold the person** at the screen, once they choose to end. This is not true yet. The login service ignores such a line only for its own account: with a line of another account, a restart or a shutdown asks for an administrator's password, and any ordinary program may take a full `block`, which holds its own person too. A rule in the image cannot repair it, because the login service does not say whose line is in the way, and the system's own must hold (firmware being written). So the desktop will not ask the login service: it makes one call to the base, which is being designed (T878).
+- **The end itself is as above:** SIGTERM, then the unit's own limit. That is 5 s for an app on our framework, and 90 s by default for any other.
+- **The text is public.** Any program of any account can read every line. It says what the work is and how many, never the name of a file, a folder, a disk or a person.
 - **An app must still survive the end.** A power cut, an empty battery and a forced end ask nobody. The question saves the person's time; it does not make the work safe.
 
-Tried on the image on 2026-12-23: an ordinary program of the person's adds such a line, the list gives its text and its process, and the login service still answers that the person can power off.
+Tried on the image on 2026-12-23: a program in an app's own unit (`app-<id>.service`) adds such a line without a password. The list gives its text and its process, an account without any rights reads it too, and the line is gone when the unit stops. While it stands, the login service still answers that its own person can restart.
 
 Open: a sandboxed app cannot reach the login service. It could ask through the desktop portal's `Inhibit`, whose backend is ours to write (T341); whether a sandboxed app may ask the person to wait is the owner's to rule on. The dialog and the framework's side are the desktop's (T858).
 

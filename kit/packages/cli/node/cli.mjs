@@ -3,6 +3,7 @@
 //
 //   kit-react start [--bundle dist/app.mjs] [--size WxH] [--title-bar shown|hidden] [--interface | --worker | --single] [--windowless] [--from-bus] [--open PATH ...] [--new-instance] [-- backend flags | --files PATH...]
 //   kit-react dev   [--entry src/main.tsx] [--css src/app.css] [--size WxH] [--title-bar shown|hidden]
+//                   under the id <id>.Devel, with data and cache folders of its own (node/dev-folders.mjs)
 //   kit-react build [--entry src/main.tsx] [--out dist/app.mjs] [--css src/app.css]
 //   kit-react start --app DIR ...   start the app installed in DIR (its package.json), from anywhere
 //   kit-react create FOLDER --id ID --name NAME
@@ -15,9 +16,12 @@
 //   kit-react service-files --installed DIR [--bundle dist/app.mjs] [--launcher PATH] --out DIR
 //                   the app's desktop entry, its bus service file and its user unit
 //                   (node/service-files.mjs), written under the --out folder
-//   kit-react package --framework FILE --arch x86_64|aarch64 --out DIR
+//   kit-react package --framework FILE --arch x86_64|aarch64 --out DIR [--id ID]
 //                   the folder this app's Flatpak is made from (node/package.mjs), built,
-//                   checked against its declaration and written in the new folder DIR
+//                   checked against its declaration and written in the new folder DIR; --id,
+//                   another id than the app's own, for a trial build
+//
+//   did-not-start   run by an app's unit as it stops, never by hand (did-not-start.mjs)
 //
 // The app's JavaScript runs in a worker thread by default (D76); --interface runs it on the
 // interface thread instead, an option that works on Linux (launch.mjs, docs/threads.md). --single (Linux only): one JavaScript context; needs the native module built against the
@@ -52,11 +56,12 @@ const startFailed = (e) => {
 switch (cmd) {
   case "start": {
     // An installed app is started from its own folder, where its declaration is.
-    const { launch } = await import("./launch.mjs");
-    const { absoluteStart, openPaths } = await import("./open-paths.mjs");
+    const { launch, takeKeptOpen } = await import("./launch.mjs");
+    const { absoluteStart, openPaths, startBytes } = await import("./open-paths.mjs");
     try {
       // Against the folder the start was made in, before --app's: the bus's paths, nothing folded.
-      const open = openPaths(own, process.cwd(), files);
+      // The start of a kept app again is handed names that are not text beside its arguments.
+      const open = takeKeptOpen() ?? openPaths(own, process.cwd(), files, () => startBytes(argv));
       // Made absolute once, here, for a start of the app again (launch.mjs, keptArenas).
       process.argv = [...process.argv.slice(0, 3), ...absoluteStart(argv, process.cwd())];
       if (opt("--app")) process.chdir(opt("--app"));
@@ -78,7 +83,11 @@ switch (cmd) {
   case "build": {
     const { bundle } = await import("./build.mjs");
     // An invalid declaration fails the build, not the start.
-    (await import("./declaration.mjs")).readDeclaration();
+    const { APP_ID_NAMESPACE, readDeclaration } = await import("./declaration.mjs");
+    const { id } = readDeclaration();
+    // Said here alone, where an app is made: a trial package's id is outside on purpose (T883),
+    // and every start of it reads the declaration again.
+    if (id && !id.startsWith(`${APP_ID_NAMESPACE}.`)) process.stderr.write(`kit-react build: kit.id ${id} is outside ${APP_ID_NAMESPACE}, our apps' namespace\n`);
     await bundle({ entry: opt("--entry", "src/main.tsx"), outfile: opt("--out", "dist/app.mjs"), css: opt("--css", "src/app.css") });
     break;
   }
@@ -121,10 +130,17 @@ switch (cmd) {
     }
     break;
   }
+  case "did-not-start": {
+    (await import("./did-not-start.mjs")).didNotStart(argv[0]);
+    break;
+  }
   case "package": {
     const { packageApp } = await import("./package.mjs");
+    // Given with nothing after it, it is refused as no id, never read as "the app's own".
+    const trial = items.find((x) => x.name === "--id");
+    const trialId = trial && (trial.value ?? "");
     try {
-      const id = await packageApp({ dir: process.cwd(), out: opt("--out"), framework: opt("--framework"), arch: opt("--arch") });
+      const id = await packageApp({ dir: process.cwd(), out: opt("--out"), framework: opt("--framework"), arch: opt("--arch"), id: trialId });
       process.stdout.write(`${opt("--out")}: the package of ${id} for ${opt("--arch")}\n`);
     } catch (e) {
       process.stderr.write(`kit-react package: ${e.message}\n`);

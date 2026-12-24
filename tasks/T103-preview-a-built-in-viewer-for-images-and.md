@@ -5,7 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T14:07Z
+updated: 2026-12-23T20:43Z
+blocked: Package generation passed with Kit T920. The installed viewer still needs the T910 window, T844 read-only grants and a packaged PDF helper. T643 holds the design review.
 ---
 
 ## Goal
@@ -80,3 +81,30 @@ Lean: 1
 - 2026-12-23T13:55Z D239 requires Preview to declare that it only shows documents. Verify the file is readable and unchanged through Files and the Open dialog. Kit T625 is defining the declaration. Keep editing outside the current scope.
 - 2026-12-23T13:57Z OS confirmed a prior write grant can outlive a change to a viewer declaration. The installed declaration must be in place from Preview’s first package. The two entry routes need independent tests with fresh grants.
 - 2026-12-23T14:07Z Kit confirmed the declaration in D239. Preview will set opensReadOnly in its kit metadata from its first package. T849 connects the viewer to the existing reader. Both installed routes still need fresh grants and real files.
+- 2026-12-23T15:19Z OS T527 reserves first-party IDs. The T702 input check remains valid for distribution. Use Kit T883 to package an account-installed trial under another ID, with corresponding desktop entry, bus name and private folders. T844 checks the read-only key. Verify Files and Open with fresh grants separately.
+- 2026-12-23T16:44Z The single-image trial now passes generated checks for early dimensions and closing while a read is in progress. A large image still needs the fitted viewport before decoding to avoid extra work on high-density displays. Kit is checking that order in T865 and T912. T910 covers native sizing. No change to default opening or grants.
+- 2026-12-23T16:46Z Checking the package inputs again for the trial ID and the read-only declaration in the current Kit command. The earlier package experiment predated D239. No actual default is being registered.
+- 2026-12-23T16:46Z Replaying the package input check with T883 and the current viewer. Using generated metadata and a stand-in framework descriptor only.
+- 2026-12-23T16:47Z Kit 649ad75fa rejected kit.opensReadOnly as an unknown declaration field in all four cases. No package or desktop entry was produced.
+  - Used com.rougeos.Preview and --id org.example.PreviewTrial with image/x-preview-trial, both x86_64 and aarch64, and the T702 stand-in descriptor. Reported to the apps coordinator for Kit.
+  - T625 documents the declaration. T844 checks installed entries. Neither provides the missing package output.
+- 2026-12-23T16:47Z All four package attempts stopped at declaration validation on T883. Kit T920 now covers the missing opensReadOnly field for the package and service-files commands. Keep Preview unregistered until the read-only declaration and both installed routes work.
+- 2026-12-23T16:48Z A separate control bundled the viewer export without the read-only declaration. All four controls matched their IDs in metadata, desktop filename, icon and packaged declaration.
+  - Exec=start --files %F and the executable kit-run wrapper preserve the file list. Kit parsed zero, one and two synthetic paths including a space.
+  - The viewer revision lacks a main entry. The control re-exported Preview only. No real read-only package, runtime, bus, private folders or grant tests. The control must not be installed as Preview.
+- 2026-12-23T16:48Z blocked: Waiting for Kit T920 to write the required read-only declaration, T910 for the real image window, and T844 for both installed grant checks. PDF viewing in the package still needs the helper tools.
+- 2026-12-23T16:55Z unblocked: Rechecking the T920 candidate on generated inputs. No installation or grant checks yet.
+- 2026-12-23T16:56Z Retesting T920 at bd57a22c2 and the spelling check at 8f3993c91. Both use the viewer from 829a6291c and a generated bundle-only entry.
+- 2026-12-23T16:57Z T920 replacement 8f3993c91 passes both generators for com.rougeos.Preview and org.example.PreviewTrial on x86_64 and aarch64 package inputs. Package trees match bd57a22c2.
+  - Each exported and service desktop entry has exactly one X-Rouge-OpensReadOnly=true, the synthetic image type and --files %F. Both commands refuse opensReadonly without writing output.
+  - Checked package IDs, names, icons, runtime and SDK labels, launcher, generated bus names and units, and parsing zero to two synthetic paths including spaces.
+  - Used the T702 stand-in descriptor and a bundle-only viewer export from 829a6291c. No install, launch, default registration, runtime access or grant checks. T844 remains open.
+- 2026-12-23T16:58Z blocked: Package generation passed with Kit T920. The installed viewer still needs the T910 window, T844 read-only grants and a packaged PDF helper. T643 holds the design review.
+- 2026-12-23T20:10Z T910 has now passed the controlled one-window checks on both Linux targets. In T1014 the current public reader still reports unsupported in a Flatpak even for JPEG and PNG. Asked Kit to schedule the remaining Flatpak part of T681. A PDF also needs the Poppler tools.
+- 2026-12-23T20:14Z T1014 reproduced all 68 package files with a generated entry point. The trial opened the requested document through a controlled host, but produced no pixels. Asked Kit for the confined reader in T1016 and OS for the helper in the shared extension in T1017. T844 still needs installed grants.
+- 2026-12-23T20:35Z T1026 passed eight controlled Linux arm64 cases with the T1014 entry and Kit reader at 91b50aa73. All documents closed. The direct Linux helper decoded a JPEG outside Flatpak. In the packaged path only the host and helper launch were controlled, and closing dropped late answers.
+  - Still needed together are the actual installed grant from T844, real sandbox cancellation in T1016 and the extension from T1017. Keep PDF and additional documents separate.
+- 2026-12-23T20:35Z For clarity, the Flatpak simulation included its presence marker, the extension, the helper process and its replies. The direct JPEG check used a real helper. Neither check drew a window.
+- 2026-12-23T20:38Z Kit found one helper out of 60 still alive after a 15 second timeout in the earlier sandbox trial. T1026 verified Preview behavior against that earlier version with a controlled launcher. T1029 follows the new method at 13b60dc54. Kit T1016 is checking real processes.
+- 2026-12-23T20:43Z Reviewed T1029 against the revised Kit reader. The generated Preview trial closed 96 documents and released all 36 registered pictures with a controlled launcher. For future repeat launches, wait for the previous view to unmount or use a separate window lifetime.
+  - Kit reports 180 real cancellations per architecture in 78671ab77. The longest took 57 ms on x86_64 and 79 ms on arm64. T844 and T1017 still cover installed access and delivery.

@@ -182,6 +182,30 @@ Before this lands, Files' cold first-commit figure on the image is read against 
 or one the OS coordinator gives. If a normal cold start can pass 300 ms, the bound is revisited
 rather than shipped as a visible wait.
 
+**What the renderer warms at the start does not hold our first frame up by a refresh** (T1045,
+2026-12-23). As its loop starts, the renderer looks for a graphics device and loads the fonts, each
+on a thread of its own. In the renderer's bare example that costs the first frame 8 to 11 ms under
+our compositor. A window asked for just before the loop runs, for which nothing is warmed, does not
+pay it.
+
+Our apps, both ways from one module, under our compositor (headless, drawn by the processor; hosted
+runners of 4 processors with no graphics card, 20 starts each way by turns, medians):
+
+| App | arm64: launcher's start to the first frame | without the warming | x86_64: the same | without the warming |
+| --- | --- | --- | --- | --- |
+| The template | 79.0 ms | 0.8 ms sooner | 74.9 ms | 2.5 ms sooner |
+| Tasks | 169.8 ms | 0.7 ms sooner | 168.4 ms | 3.6 ms sooner |
+| Files | 169.0 ms | 0.9 ms sooner, within the error | 168.6 ms | 2.3 ms sooner |
+
+- The warming makes the window about 10 ms later, but the window is there at least 35 ms before the
+  app's first commit, and waits for it.
+- What is left lies before the first commit, which comes that much sooner without the warming. The
+  time from it to the frame is the same.
+- It is the search for a device: warming only the fonts gave about the same times as warming nothing.
+- With T420 that search loads no driver on a machine with no graphics card
+  ([backend.md](../backend.md), "What draws a window").
+- **Not measured:** a machine with a graphics card, where the driver is another one.
+
 ### What is held, on each platform
 
 **Wayland.** The window and its surface are made as today.

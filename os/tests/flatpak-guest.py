@@ -22,6 +22,7 @@ import json
 import os
 import pwd
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -901,6 +902,96 @@ def ceiling(user):
     return res
 
 
+# --- F13: what an app would get, before it is installed (patch 0006; T782) -----
+
+LOOK_APPS = ([GREEDY] + [f"org.rouge.Test.Ceil.{k}" for k in ("None", "Wild", "Cond", "Every", "GetsAll", "GetsPart", "GetsNone", "GetsEvery")]
+             + ["org.freedesktop.portal.CeilOwn", "org.rouge.Test.Ask.PipeWire"])
+
+
+def would_get(user):
+    """flatpak remote-info for apps that are not installed, then flatpak info
+    for the same apps installed: under the TEST image's own ceiling, the
+    strict one, the strict one with a grant and with the person's override.
+    Then the questions that have no answer."""
+    home, share = f"/home/{user}", f"{WORK}/look-share"
+    every = "org.rouge.Test.Ceil.Every"
+    had = os.path.exists(CEIL_GRANTS)
+    res = {"answers": {}}
+    sh(f"rm -rf {share} && mkdir -p {share} && cp -a {CEIL_SHARE}/. {share}/")
+    with open(f"{share}/ceiling", "w") as f:
+        f.write(CEIL_STRICT)
+    os.chmod(f"{share}/ceiling", 0o644)
+
+    def ask_all(when, command):
+        # The permissions, what is refused, and how each ended.
+        script = "; ".join(f"echo @{a} {o}; {command} --show-{o} {a} 2>&1; echo @rc=$?"
+                           for a in LOOK_APPS for o in ("permissions", "refused"))
+        out = as_user(user, script)[1]
+        for part in re.split(r"^@(?!rc=)", out, flags=re.M)[1:]:
+            name, _, text = part.partition("\n")
+            app, option = name.split()
+            res["answers"].setdefault(state, {}).setdefault(app, {})[f"{when}_{option}"] = text
+
+    def files():
+        # Everything of the account but its cache, where Flatpak keeps the
+        # source's summary.
+        return sh(f"find {home} -path {home}/cache -prune -o -type f -printf '%p %s %T@\\n' | sort")[1]
+
+    res["installed_before"] = as_user(user, "flatpak list --user --app --columns=application")[1].split()
+    for when, command in (("before", "flatpak remote-info --user rouge-test"), ("after", "flatpak info --user")):
+        if when == "after":
+            res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {' '.join(LOOK_APPS)}", timeout=600)
+        else:
+            state = "asked"
+            script = "; ".join(f"echo @{a} metadata; {command} --show-metadata {a}" for a in LOOK_APPS)
+            for part in re.split(r"^@", as_user(user, script)[1], flags=re.M)[1:]:
+                name, _, text = part.partition("\n")
+                res["answers"].setdefault(state, {})[name.split()[0]] = text
+            seen = files()
+        state = "image"
+        t0 = time.time()
+        ask_all(when, command)
+        res[f"{when}_ms_each"] = round((time.time() - t0) * 1000 / len(LOOK_APPS) / 2)
+        res[f"{when}_mount"] = sh(f"mount --bind {share} {CEIL_SHARE}")[0]
+        state = "strict"
+        ask_all(when, command)
+        if when == "before":
+            res["wrote"] = seen != files()
+        state = "granted"
+        sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
+        for a in (every, GREEDY, "org.rouge.Test.Ceil.GetsPart"):
+            with open(f"{CEIL_GRANTS}/{a}", "w") as f:
+                f.write("rouge-flatpak-grant 1\ndevice all\ntalk org.freedesktop.Notifications\nsocket cups\n")
+            os.chmod(f"{CEIL_GRANTS}/{a}", 0o644)
+        ask_all(when, command)
+        sh(f"rm -f {CEIL_GRANTS}/*")
+        state = "override"
+        as_user(user, f"flatpak override --user --unshare=network --nofilesystem=~/user {every}")
+        ask_all(when, command)
+        as_user(user, f"flatpak override --user --reset {every}")
+        sh(f"umount {CEIL_SHARE}")
+
+    # No answer: an error, and nothing on standard output.
+    as_user(user, "flatpak remote-add --user --no-gpg-verify look-down http://127.0.0.1:9/repo")
+    ask1 = "flatpak remote-info --user --show-permissions"
+    res["errors"] = {}
+    for name, cmd in (("unknown_app", f"{ask1} rouge-test org.rouge.Test.Nobody"),
+                      ("unknown_source", f"{ask1} look-nowhere {every}"),
+                      ("source_down", f"{ask1} look-down {every}"),
+                      ("cached", f"{ask1} --cached rouge-test {every}")):
+        t0 = time.time()
+        rc, out = as_user(user, f"{cmd} 2>{home}/user/fg-look; echo \"rc=$?\"; echo @; cat {home}/user/fg-look")
+        res["errors"][name] = {"out": out[-600:], "seconds": round(time.time() - t0, 1)}
+    # Installed already: the source's newest commit answers.
+    res["installed"] = as_user(user, f"{ask1} rouge-test {every}")
+    as_user(user, f"rm -f {home}/user/fg-look; flatpak remote-delete --user --force look-down; "
+                  f"flatpak uninstall --user -y --noninteractive --delete-data {' '.join(LOOK_APPS)}")
+    if not had:
+        sh(f"rmdir {CEIL_GRANTS} /var/lib/rouge/flatpak 2>/dev/null")
+    sh(f"rm -rf {share}")
+    return res
+
+
 # --- F11: no scope, no start ------------------------------------------------------
 
 # Spawn from inside an app, N at once: $1 the flags, $2 how many. Each copy
@@ -968,6 +1059,12 @@ def scope(user):
     group = f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service"
     res["job_fails"] = start(f"echo 0 > {group}/cgroup.max.descendants", *app)
     res["limit_off"] = sh(f"echo max > {group}/cgroup.max.descendants; cat {group}/cgroup.max.descendants")
+    # An id so long that no unit can have the scope's name: the manager
+    # refuses it at every start.
+    long = f"{APP}.Ceil.Long" + "-" * 60
+    res["long_install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {long}")
+    res["long"] = start(":", "flatpak", "run", "--command=bash", long, "-c", script)
+    res["long_removed"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {long}")
     # What still starts: a runtime by itself, one with a grant, the portal's.
     res["runtime"] = start(":", "flatpak", "run", "--command=bash", f"{RUNTIME}//1", "-c", script)
     had = os.path.exists(CEIL_GRANTS)
@@ -997,6 +1094,238 @@ def scope(user):
                                "outside": [g for g in seen.values() if not re.search(rf"/app-flatpak-{re.escape(GREEDY)}-\d+\.scope$", g)],
                                "calls": [calls[0], calls[1][-600:]]}
         as_user(user, f"flatpak kill {GREEDY}")
+    return res
+
+
+# --- F15: the desktop's portal service (T341) ---------------------------------
+
+BACKEND = "org.freedesktop.impl.portal.desktop.rouge"
+# What the app asks, one line an answer: its name, gdbus's status, the time
+# the call took, and the words. gdbus gives up after 60 s, longer than D-Bus's
+# own 25, so a wait shows as one.
+PORTAL_SH = r"""
+export LC_ALL=C
+portal="--dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop"
+call() {
+  n=$1; shift; t=${EPOCHREALTIME/./}; out=$(gdbus call --session --timeout 60 "$@" 2>&1); rc=$?
+  echo "$n rc=$rc ms=$(( (${EPOCHREALTIME/./} - t) / 1000 )) ${out//$'\n'/ }"
+}
+for what in "$@"; do case $what in
+  settings) call settings $portal --method org.freedesktop.portal.Settings.ReadAll "['org.freedesktop.appearance', 'org.gnome.desktop.interface']" ;;
+  file) call file $portal --method org.freedesktop.portal.FileChooser.OpenFile "" "Open" "{}" ;;
+  backend) call backend --dest BACKEND --object-path /org/freedesktop/portal/desktop --method org.freedesktop.impl.portal.Settings.ReadAll "[]" ;;
+  fonts) for f in InterVariable.ttf InterVariable-Italic.ttf FiraCode-VF.ttf; do [ -s /run/host/fonts/rouge/$f ] && echo "font=$f"; done ;;
+  # The font each told name leads to. The runtime has no preferences of its
+  # own: these are the lines a real one has for the system's fonts.
+  names) echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd"><fontconfig><cachedir>/run/host/fonts-cache</cachedir><include>/run/host/font-dirs.xml</include><cachedir>/tmp/fonts</cachedir></fontconfig>' > /tmp/fonts.conf
+    for key in font-name monospace-font-name; do
+      told=$(gdbus call --session --timeout 60 $portal --method org.freedesktop.portal.Settings.ReadOne org.gnome.desktop.interface $key 2>&1)
+      told=${told#*\'}; told=${told%%\'*}; family=${told% *}
+      echo "name=$key|$family|$(FONTCONFIG_FILE=/tmp/fonts.conf fc-match -f '%{file}|%{family[0]}' "${family//-/\\-}" 2>&1)"
+    done ;;
+  watch) gdbus monitor --session $portal | while read -r l; do echo "$EPOCHREALTIME $l"; done ;;
+esac; done
+""".replace("BACKEND", BACKEND)
+
+
+def portal(user):
+    """The settings portal as a sandboxed app sees it, under the TEST image's
+    own ceiling, with the person's file changed and damaged, and the service
+    stopped, killed, frozen and masked. There is no compositor here. What a
+    session gives that this needs is set by hand: the desktop's name, as the
+    leader sets it, and graphical-session.target: the compositor's unit runs a
+    sleep, and the apps that start with a session, which need a compositor,
+    are held back. G3 asks in a real session."""
+    home = f"/home/{user}"
+    folder, unit, front = f"{home}/config/desktop", "rouge-portal.service", "xdg-desktop-portal.service"
+    script = f"{WORK}/portal.sh"
+    with open(script, "w") as f:
+        f.write(PORTAL_SH)
+    os.chmod(script, 0o644)
+
+    def ctl(what):
+        return as_user(user, f"systemctl --user {what}")
+
+    def app(what, flags=""):
+        out = as_user(user, f"flatpak run {flags} --command=bash {APP} -c \"$(cat {script})\" portal {what}", timeout=240)[1]
+        res = {"out": out[-3000:]}
+        for name, rc, ms, words in re.findall(r"^(\w+) rc=(\d+) ms=(\d+) (.*)$", out, re.M):
+            # The first of each name counts; a second question is `<name>_2`.
+            res[name if name not in res else f"{name}_2"] = {"rc": int(rc), "ms": int(ms), "words": words[:1500]}
+        return res
+
+    def put(make):
+        """MAKE writes $n, which then takes the file's place in one step."""
+        return as_user(user, f"cd {folder} && n=.new && rm -f $n && {make} && mv -T $n appearance.json")
+
+    def pid():
+        return ctl(f"show -P MainPID {unit}")[1].strip()
+
+    def json_file(text):
+        return put(f"printf '%s' '{text}' > $n")
+    def front_memory():
+        """The front end's memory now and at its highest since its start, in
+        bytes, and the limit it runs under."""
+        return ctl(f"show -P MemoryCurrent -P MemoryPeak -P MemoryMax -P MemorySwapMax {front}")[1].split()
+    dark = '{"colorScheme":"dark","accentColor":"#0000ff"}'
+    res = {"folder": sh(f"stat -c '%U %a %F' {folder}")[1],
+           "wanted": sh("readlink /usr/lib/systemd/user/graphical-session.target.wants/" + unit)[1]}
+
+    def offers():
+        """The front end's process, and each portal it offers with its version."""
+        out = as_user(user, "busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop")[1]
+        lst, iface = [], None
+        for f in map(str.split, out.splitlines()):
+            if len(f) > 1 and f[1] == "interface":
+                iface = f[0]
+            elif len(f) > 3 and f[0] == ".version":
+                lst.append(f"{iface} {f[3]}")
+        return {"pid": ctl(f"show -P MainPID {front}")[1].strip(), "offers": sorted(lst),
+                "target": ctl("is-active graphical-session.target")[1].strip()}
+    stand_in = "/run/systemd/user/rouge-compositor.service.d"
+    os.makedirs(stand_in, exist_ok=True)
+    with open(f"{stand_in}/90-fg.conf", "w") as f:
+        f.write("[Service]\nType=simple\nExecStart=\nExecStart=/bin/sleep infinity\nExecStopPost=\n"
+                "ExecStopPost=-/usr/bin/systemctl --user stop graphical-session.target\n")
+    held_back = [w for w in os.listdir("/usr/lib/systemd/user/graphical-session.target.wants") if w != unit]
+    ctl(f"mask --runtime {' '.join(held_back)}")
+    ctl("daemon-reload")
+    # Asked before the session is up, and before its leader has told the
+    # manager the desktop's name: an answer, from a front end that then
+    # serves the session as one started in it does.
+    ctl("unset-environment XDG_CURRENT_DESKTOP")
+    ctl(f"stop {front} {unit}")
+    early = res["early"] = {"asked": app("settings"), "before": offers()}
+    res["desktop"] = ctl("set-environment XDG_CURRENT_DESKTOP=Rouge")
+    res["session"] = ctl("start rouge-compositor.service")
+    time.sleep(1)
+    early["asked_up"], early["up"] = app("settings"), offers()
+    ctl(f"restart {front}")
+    early["fresh"] = offers()
+    # And by an app that outlives the compositor, while it is down.
+    ctl("stop rouge-compositor.service")
+    time.sleep(1)
+    early["asked_down"], early["down"] = app("settings"), offers()
+    ctl("start rouge-compositor.service")
+    time.sleep(1)
+    early["asked_again"], early["again"] = app("settings"), offers()
+    res["with_session"] = ctl(f"show -P ActiveState graphical-session.target {unit}")[1].split()
+    ctl(f"stop {front} {unit}")
+    res["first"] = app("settings settings file backend fonts")
+    res["names"] = app("names")
+    res["ceiling_flag"] = app("backend", f"--talk-name={BACKEND}")
+    res["host"] = as_user(user, f"gdbus call --session --dest {BACKEND} --object-path /org/freedesktop/portal/desktop "
+                                "--method org.freedesktop.impl.portal.Settings.ReadAll '[]'")
+    res["put"] = json_file(dark)
+    time.sleep(0.5)
+    res["dark"] = app("settings")
+
+    # A change while the app listens.
+    log = f"{home}/user/fg-portal-watch"
+    watch = subprocess.Popen(drop(user) + ["env", f"XDG_RUNTIME_DIR=/run/user/{uid_of(user)}",
+                                           f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid_of(user)}/bus", "systemd-run", "--user",
+                                           "--wait", "--quiet", "--collect", "--", "sh", "-c",
+                                           f"flatpak run --command=bash {APP} -c \"$(cat {script})\" portal watch > {log} 2>&1"])
+    try:
+        for _ in range(100):
+            if os.path.exists(log) and "is owned by" in open(log).read():
+                break
+            time.sleep(0.1)
+        time.sleep(0.5)
+        # The moment after the new file is in its place, by the same clock.
+        done = as_user(user, f"cd {folder} && printf '%s' '{{\"colorScheme\":\"light\",\"accentColor\":\"#0000ff\"}}' > .new && "
+                             "date +%s.%N && mv -T .new appearance.json")
+        time.sleep(3)
+        text = open(log).read()
+        res["change"] = {"replaced": done[1], "log": text[-1500:]}
+        seen = [(float(t), words) for t, words in re.findall(r"^(\d+\.\d+) (.*SettingChanged.*)$", text, re.M)]
+        res["change"]["signals"] = [[round(t - float(done[1].split()[0]), 3), words] for t, words in seen]
+    finally:
+        as_user(user, f"flatpak kill {APP}")
+        watch.wait(timeout=60)
+
+    # Each damage twice: while the service runs, and at its start.
+    damages = {"broken": "printf '{\"colorScheme\":\"light\"' > $n",
+               "one_megabyte": "{ printf '{\"colorScheme\":\"light\"}'; head -c 1048576 /dev/zero | tr '\\0' ' '; } > $n",
+               "link": f"printf '{{\"colorScheme\":\"light\"}}' > {home}/user/fg-portal-target && ln -s {home}/user/fg-portal-target $n",
+               "pipe": "mkfifo $n"}
+    res["damage"] = {}
+    for name, make in damages.items():
+        json_file(dark)
+        time.sleep(0.5)
+        before = pid()
+        d = {"made": put(make)}
+        time.sleep(0.5)
+        d["running"] = app("settings")
+        d["same_process"] = before == pid() != "0"
+        d["restart"] = ctl(f"restart {unit}")
+        d["started"] = app("settings")
+        res["damage"][name] = d
+    json_file(dark)
+    time.sleep(0.5)
+    before = pid()
+    d = res["damage"]["missing"] = {"made": as_user(user, f"rm {folder}/appearance.json")}
+    time.sleep(0.5)
+    d["running"] = app("settings")
+    d["same_process"] = before == pid() != "0"
+    d["restart"] = ctl(f"restart {unit}")
+    d["started"] = app("settings")
+
+    # The service gone, in each way.
+    json_file(dark)
+    res["front_memory"] = front_memory()
+    # The front end ended: the next question starts another, and is answered
+    # by it and by the service.
+    fronts = [ctl(f"show -P MainPID {front}")[1].strip()]
+    ctl(f"kill -s KILL {front}")
+    res["front_killed"] = app("settings")
+    fronts.append(ctl(f"show -P MainPID {front}")[1].strip())
+    res["front_pids"] = fronts
+    ctl(f"restart {front}")
+    res["stop"] = ctl(f"stop {unit}")
+    res["stopped"] = app("settings")
+    before = pid()
+    res["kill"] = ctl(f"kill -s KILL {unit}")
+    res["killed"] = app("settings")
+    res["killed_pids"] = [before, pid()]
+    # Killed six times within ten seconds, each time once it is up again: the
+    # bus and the unit's own restart both start it, and no limit on starts
+    # may leave it down.
+    asks = (f"gdbus call --session --timeout 5 --dest {BACKEND} --object-path /org/freedesktop/portal/desktop "
+            "--method org.freedesktop.impl.portal.Settings.ReadAll '[]' > /dev/null 2>&1")
+    rc, out = as_user(user, f"t=$(date +%s%N); for i in 1 2 3 4 5 6; do {asks}; systemctl --user show -P MainPID {unit}; "
+                            f"systemctl --user kill -s KILL {unit}; done 2>&1; echo ms=$(( ($(date +%s%N) - t) / 1000000 ))")
+    res["kill_six"] = {"out": out[-600:], "pids": re.findall(r"^(\d+)$", out, re.M), "ms": int((re.findall(r"^ms=(\d+)$", out, re.M) or [-1])[0])}
+    res["killed_six"] = app("settings")
+    ctl(f"reset-failed {unit}")
+    # Recorded only: a process that is there and does not answer.
+    ctl(f"kill -s STOP {unit}")
+    res["frozen"] = app("settings")
+    ctl(f"kill -s CONT {unit}")
+    # The front end's own start, which every app that asks waits for: with
+    # the service, then with it masked.
+    ctl(f"stop {front}")
+    res["front_start"] = app("settings settings")
+    res["mask"] = ctl(f"mask --runtime --now {unit}")
+    res["masked"] = app("settings settings")
+    ctl(f"stop {front}")
+    res["masked_front_start"] = app("settings settings file")
+    res["masked_journal"] = as_user(user, f"systemctl --user status --no-pager -n 15 {front} | cut -c1-240")[1]
+    res["unmask"] = ctl(f"unmask --runtime {unit}")
+    ctl(f"stop {front}")
+    res["back"] = app("settings")
+    res["journal"] = sh(f"journalctl -b --no-pager -o cat _UID={uid_of(user)} USER_UNIT={unit} | tail -40 | cut -c1-300")[1]
+    # An account from before the folder: the next sign-in makes it (folders()
+    # signs out and in; portal_folder() looks).
+    as_user(user, f"rm -rf {folder} {log} {home}/user/fg-portal-target")
+    res["removed"] = not os.path.exists(folder)
+    ctl("unset-environment XDG_CURRENT_DESKTOP")
+    ctl("stop rouge-compositor.service")
+    time.sleep(1)
+    res["after_session"] = ctl(f"show -P ActiveState graphical-session.target {unit} {front}")[1].split()
+    ctl(f"unmask --runtime {' '.join(held_back)}")
+    shutil.rmtree(stand_in)
+    ctl("daemon-reload")
     return res
 
 
@@ -1384,10 +1713,17 @@ def main():
     # After leaks: both write under /var/lib (the grants), and the ceiling
     # mounts over /usr/share.
     step("scope", lambda: scope(user))
+    step("portal", lambda: portal(user))
     step("ceiling", lambda: ceiling(user))
     # Signs the user out and in again.
     step("folders", lambda: folders(user, pw))
+    # The person's manager makes the folder as it starts; `start` returns
+    # when it is up.
+    step("portal_folder", lambda: {"manager": sh(f"systemctl start user@{uid_of(user)}.service"),
+                                   "after": sh(f"stat -c '%U %a %F' /home/{user}/config/desktop")[1]})
     step("delete_data", lambda: delete_data(user))
+    # The greedy app is gone by now: it is asked about before its install.
+    step("would_get", lambda: would_get(user))
     step("remove", lambda: remove(user))
     step("repair", lambda: repair(third, third_pw))
     print(json.dumps(OUT))

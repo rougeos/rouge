@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Keeps the record of a design round's window true (T823).
+
+The record is build/preview/<ID>/status.json of the main checkout: {"state", "branch", "pid",
+"since", ...}, written by dev/focus-mac as the window is built and opened, and read by the Tasks app.
+Run by dev/preview-mac, which is the main checkout's, so that a round whose branch is older gets it too.
+
+    preview-record is-running STATUS   exit 0 while the process that the record names runs
+    preview-record follow STATUS       waits for that process to end, then writes "closed"
+    preview-record sweep FOLDER        writes "closed" in every record under FOLDER whose process is gone
+
+A process number is given again once its process has ended, and after the machine starts again: a
+record from before then named another program, which Open Preview would have ended in the window's
+place. The process that a record names had started when the record was written ("since"), so one
+that started later is another.
+"""
+import calendar, glob, json, os, select, subprocess, sys, time
+
+LIVE = ("building", "starting", "open")
+SLACK_S = 2  # both times are whole seconds
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def started(pid):
+    """When the process started, in seconds since 1970, or None when there is none."""
+    env = dict(os.environ, LC_ALL="C", TZ="UTC0")
+    out = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout.strip()
+    return calendar.timegm(time.strptime(out, "%a %b %d %H:%M:%S %Y")) if out else None
+
+
+def is_running(record):
+    if not record or record.get("state") not in LIVE:
+        return False
+    pid, since = record.get("pid"), record.get("since")
+    if type(pid) is not int or pid <= 1 or type(since) is not int:
+        return False
+    start = started(pid)
+    return start is not None and start <= since + SLACK_S
+
+
+def close(path, record):
+    """Writes "closed", unless the record has become another window's, or was taken away."""
+    if read(path) != record:
+        return
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump({"state": "closed", "branch": record.get("branch", ""), "since": int(time.time())}, f)
+    os.replace(tmp, path)
+
+
+def wait_for_end(pid):
+    """Until the process ends, with no polling: it need not be a child."""
+    try:
+        if hasattr(select, "kqueue"):
+            q = select.kqueue()
+            q.control([select.kevent(pid, select.KQ_FILTER_PROC, select.KQ_EV_ADD | select.KQ_EV_ONESHOT, select.KQ_NOTE_EXIT)], 0)
+            return lambda: q.control(None, 1)
+        fd = os.pidfd_open(pid)
+        return lambda: select.select([fd], [], [])
+    except ProcessLookupError:
+        return lambda: None
+
+
+def follow(path):
+    record = read(path)
+    if not record or record.get("state") not in LIVE:
+        return
+    # Asked for first, looked at after: an end between the two is not missed.
+    wait = wait_for_end(record["pid"]) if type(record.get("pid")) is int else lambda: None
+    if is_running(record):
+        print("following", flush=True)
+        wait()
+    close(path, record)
+
+
+def main(argv):
+    if len(argv) != 2 or argv[0] not in ("is-running", "follow", "sweep"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    what, path = argv
+    if what == "is-running":
+        return 0 if is_running(read(path)) else 1
+    if what == "follow":
+        follow(path)
+        return 0
+    for p in glob.glob(os.path.join(glob.escape(path), "*", "status.json")):
+        record = read(p)
+        if record and record.get("state") in LIVE and not is_running(record):
+            close(p, record)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

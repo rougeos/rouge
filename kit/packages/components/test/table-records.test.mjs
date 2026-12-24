@@ -1,6 +1,6 @@
 // When a table prepares its rows' records (src/table.tsx, src/selectable.ts), and which it sends: not
-// again for a render that changes nothing, whatever new arrays the app gives, and for a picture that
-// arrives though the app's columns are the same ones. The table and the reconciler are bundled
+// again for a render that changes nothing, whatever new arrays, rows and columns the app gives, and for
+// a picture that arrives though the app's columns are the same ones. The table and the reconciler are bundled
 // together, as an app is built, against a fake native host.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +8,7 @@ import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createElement as h } from "react";
+import { createElement as h, Fragment, useEffect } from "react";
 import { styleCompilerEsbuild } from "../../style/src/plugins.mjs";
 
 const pkg = fileURLToPath(new URL("..", import.meta.url));
@@ -21,7 +21,7 @@ await build({
     contents: `
       export { Table } from "./src/table.tsx";
       export { decodedImage, render } from "@rouge-kit/react";
-      export { file } from "@rouge-kit/icons";`,
+      export { file, folder } from "@rouge-kit/icons";`,
     resolveDir: pkg,
     loader: "ts",
   },
@@ -37,8 +37,9 @@ await build({
 
 const batches = [];
 let puts = 0;
+let event;
 globalThis.__kitHost = {
-  connect() {},
+  connect(listener) { event = (e) => listener(JSON.stringify(e)); },
   apply(batch) { batches.push(JSON.parse(batch)); },
   request() { return "null"; },
   dropBytes() {},
@@ -47,17 +48,27 @@ globalThis.__kitHost = {
     return { id, release() {} };
   },
 };
-const { Table, decodedImage, render, file } = await import(pathToFileURL(join(dir, "table.mjs")).href);
+const { Table, decodedImage, render, file, folder } = await import(pathToFileURL(join(dir, "table.mjs")).href);
 
-/** A table of the test's own: each call renders it and gives the records that sends. */
+/** Beside a table: tells that the render it is part of is on screen. */
+const Rendered = ({ tell }) => { useEffect(tell); return null; };
+
+/** A table of the test's own: each call renders it and gives the records that sends (`id` is its
+ *  list's node, for events). It waits for
+ *  the render itself and not for a time: on a busy machine React does one in several turns, and what
+ *  it sent late was read as the next one's. */
 let tables = 0;
 const table = () => {
   const key = ++tables;
-  return async (props) => {
-    render(h(Table, { key, label: "Files", rowKey, columns: COLUMNS, ...props }));
-    await new Promise((r) => setTimeout(r, 20));
-    return batches.splice(0).flatMap((b) => b.ops).filter((o) => o[0] === "rd").flatMap((o) => o[4]);
+  const sent = async (props) => {
+    await new Promise((tell) => render(h(Fragment, null, h(Table, { key, label: "Files", rowKey, columns: COLUMNS, ...props }), h(Rendered, { tell: () => tell() }))));
+    // A render that a layout effect asks for, and the batches, are done by the end of this turn.
+    await new Promise((r) => setImmediate(r));
+    const spliced = batches.splice(0).flatMap((b) => b.ops).filter((o) => o[0] === "rd");
+    sent.id ??= spliced[0]?.[1];
+    return spliced.flatMap((o) => o[4]);
   };
+  return sent;
 };
 
 /** Rows that count how often one of them is read. */
@@ -122,4 +133,82 @@ test("a row that changes, or goes, takes its selection with it", async () => {
   // Gone while the app still names it: selected again when it is back.
   assert.deepEqual((await sent({ rows: ROWS.filter((r) => r.id !== "b"), selected: ["b"] })).filter((r) => r.isSelected), []);
   assert.deepEqual((await sent({ rows: ROWS, selected: ["b"] })).filter((r) => r.isSelected).map((r) => r.key), ["b"]);
+});
+
+test("a name edited in its row reads no row again, and sends only what its selection changes", async () => {
+  const sent = table();
+  const [rows, count] = counted(ROWS);
+  const edit = (more) => ({ row: "b", column: "name", label: "Name", text: "File b", onCommit() {}, onCancel() {}, ...more });
+  await sent({ rows, selected: ["b"] });
+  count.reads = 0;
+  // The table looks focused while the edit lasts: the selected row's look may change, no other's.
+  assert.deepEqual((await sent({ rows, selected: ["b"], edit: edit() })).filter((r) => r.key !== "b"), []);
+  // Another object at each render, as an app gives it; then a refused name.
+  assert.deepEqual(await sent({ rows, selected: ["b"], edit: edit() }), []);
+  assert.deepEqual(await sent({ rows, selected: ["b"], edit: edit({ isInvalid: true }) }), []);
+  await sent({ rows, selected: ["b"] });
+  assert.equal(count.reads, 0);
+});
+
+/** The rows and the columns made anew at each call, as by an app that makes them while it renders. */
+const anew = (change = {}, column = {}) => ({
+  rows: ROWS.map((r) => ({ ...r, size: 1, ...change[r.id] })),
+  columns: [
+    { id: "name", title: "Name", value: (r) => r.name, icon: (r) => (r.isFolder ? folder : file), iconTone: (r) => (r.isFolder ? "accent" : "secondary"), ...column },
+    { id: "size", title: "Size", value: (r) => `${r.size} KB`, isNumeric: true },
+  ],
+});
+const keys = (records) => records.map((r) => r.key);
+
+test("rows and columns made anew with nothing changed send no record", async () => {
+  const sent = table();
+  assert.deepEqual(keys(await sent({ ...anew(), selected: ["b"] })), ["a", "b", "c", "d"]);
+  assert.deepEqual(await sent({ ...anew(), selected: ["b"] }), []);
+});
+
+test("each thing a row shows is sent when it changes, alone", async () => {
+  for (const [change, field, value] of [
+    [{ name: "Other" }, "c0", "Other"],
+    [{ size: 2 }, "c1", "2 KB"],
+    [{ isFolder: true }, "gi", "accent"],
+  ]) {
+    const sent = table();
+    await sent(anew());
+    assert.deepEqual((await sent(anew({ c: change }))).map((r) => [r.key, r[field]]), [["c", value]], JSON.stringify(change));
+    assert.deepEqual(keys(await sent(anew())), ["c"], JSON.stringify(change));
+  }
+  // The icon by itself, the disabled look, and the selection.
+  const sent = table();
+  const plain = { iconTone: undefined };
+  await sent({ ...anew({}, plain), selected: ["b"] });
+  assert.deepEqual(keys(await sent({ ...anew({ d: { isFolder: true } }, plain), selected: ["b"] })), ["d"]);
+  assert.deepEqual((await sent({ ...anew({ d: { isFolder: true } }, plain), selected: ["b"], isDisabled: (r) => r.id === "a" })).map((r) => [r.key, r.sel]), [["a", "off"]]);
+  assert.deepEqual((await sent({ ...anew({ d: { isFolder: true } }, plain), selected: ["c"], isDisabled: (r) => r.id === "a" })).map((r) => [r.key, r.isSelected]), [["b", false], ["c", true]]);
+});
+
+test("another width for a column makes no record again", async () => {
+  const sent = table();
+  let made = 0;
+  const columns = (width) => [{ id: "name", title: "Name", width, isResizable: true, value: (r) => (made++, r.name) }, { id: "id", title: "Id", value: (r) => r.id }];
+  await sent({ rows: ROWS, columns: columns(200) });
+  made = 0;
+  assert.deepEqual(await sent({ rows: ROWS, columns: columns(210) }), []);
+  assert.equal(made, 0);
+});
+
+test("a row whose record is not sent again calls the handlers given last", async () => {
+  const calls = [];
+  const given = (name) => ({ ...anew(), onSelectionChange: (ids) => calls.push([name, ids]), onOpen: (ids) => calls.push([name, "open", ids]) });
+  const sent = table();
+  await sent(given("first"));
+  assert.deepEqual(await sent(given("second")), []);
+  event({ t: "row", id: sent.id, key: "d", action: 0 });
+  await new Promise((r) => setImmediate(r));
+  event({ t: "row", id: sent.id, key: "d", action: 0, count: 2 });
+  assert.deepEqual(calls, [["second", ["d"]], ["second", "open", ["d"]]]);
+  // The row's action Open (its number follows the press's) selects and opens another row at once.
+  await new Promise((r) => setImmediate(r));
+  calls.length = 0;
+  event({ t: "row", id: sent.id, key: "b", action: 1 });
+  assert.deepEqual(calls, [["second", ["b"]], ["second", "open", ["b"]]]);
 });

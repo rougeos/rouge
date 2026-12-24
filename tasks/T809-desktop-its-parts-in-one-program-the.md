@@ -5,7 +5,8 @@ status: in-progress
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:07Z
+updated: 2026-12-23T21:59Z
+blocked: Nothing to build here now. The image starts the one piece with the desktop's next pin (os-coordinator, launcher.bst in that same commit; main's pin is still 96c35739, from before the program). The memory on the test PC is measured after it. A second part waits for T808's step 2, which is not on main yet.
 ---
 
 ## Goal
@@ -18,8 +19,8 @@ It is one unit of the session. If it crashes, the session starts it again and wi
 
 ## Done when
 
-- [ ] The menu bar runs from the desktop's one program, with a place where the next part is added in one line
-- [ ] Killed while windows are open, it is back in under a second and the windows did not move; checked
+- [x] The menu bar runs from the desktop's one program, with a place where the next part is added in one line
+- [x] Killed while windows are open, it is back in under a second and the windows did not move; checked
 - [ ] The image starts that one unit; agreed with the base system's coordinator
 - [ ] The session's memory measured before and after on the test PC
 
@@ -62,3 +63,32 @@ It is one unit of the session. If it crashes, the session starts it again and wi
   - Fixed, and one case added: the program's JavaScript thread ends under our compositor, and the compositor starts it again. Second remote run started.
 - 2026-12-23T14:07Z The coordinator started hosted runs of the program's head 50c4cb575: kit 51351669049 and desktop 51351685650.
   - They do all that my queued run on the build machine was for, so I stopped that one (it was 15th in line).
+- 2026-12-23T14:34Z Hosted runs on 50c4cb575 read. Kit (51351669049): every arm64 and macOS job passed; x86_64 is still building.
+  - All seven of the program's checks pass on arm64: killed, the bar is gone after 51 ms and back after 456 ms with neither window moved; its JavaScript thread ended, 53 ms and 460 ms.
+  - The second one is what the exit still lacked: our compositor starting a piece again after its thread ended.
+  - Desktop (51351685650): 1 line red, not of this task: calloop's warning about a source that is gone (T683's menu check). main already leaves that warning out.
+- 2026-12-23T14:49Z On it again after the stop of all sessions.
+- 2026-12-23T15:03Z x86_64 of the kit run 51351669049 read: green. The five of the program's checks that need no compositor pass there; the two under our compositor are not judged on x86_64 (it is built on arm64 only) and passed on arm64.
+  - The exit is on main (a3f1bf9bf). main is merged into the program's branch: head adc72d254, one kit run on it going (51363446730).
+  - No desktop run: with the exit landed, the branch changes nothing that workflow checks (its own list of files).
+- 2026-12-23T15:06Z The first half is on main as a3f1bf9bf: a piece whose thread has ended ends its process, and the compositor starts it again. The program itself is adc72d254, its run is going.
+- 2026-12-23T16:46Z Written late: the entries from 15:20Z to 16:17Z never reached this file, a mistake in how I called the tool. What happened, in order:
+  - 15:20Z: run 51363446730 on adc72d254 was red. Two checks that landed on main since the branch still used the bar's old program: the desktop's pictures (T810) and the menu bar's start without a display.
+  - 15:20Z, a mistake of mine: a check of the parts' build steps started a compile of the system helper on the owner's Mac, for about two minutes. Stopped, and its folder in my worktree removed. About 30 crates it fetched stay in the shared cargo cache. The coordinator was told then.
+  - 15:26Z: both checks start the desktop's one program now. Pushed 3a229d2d5 with main merged, one run on it, 51368569000.
+  - 16:00Z: its arm64 logs read whole: green, 4,120 PASS, no FAIL, four UNJUDGED. Killed, the bar is gone at 49 ms and back at 457 ms; its thread ended, 80 and 527 ms; no window moved.
+  - The four desktop pictures against those of T810's run, pixel by pixel: only the clock's digits differ.
+  - 16:16Z: x86_64 is green but for one line, a live-query test of T806 that this branch does not touch. Its author has it: a slow disk gives the same failure, and the test is corrected on kit/t806-slow-commit.
+  - Ready to land since 16:00Z: 3a229d2d5. The coordinator has it.
+- 2026-12-23T16:53Z The program is on main as 303a51168 (16:20Z). Compared with the branch's head 3a229d2d5, file by file: nothing is missing.
+  - Left here: the image starts the one piece (with the next pin of the desktop, launcher.bst in that same commit), the time and the session's memory on the test PC, and a second part once T808 is in.
+- 2026-12-23T18:33Z checked: The menu bar runs from the desktop's one program, with a place where the next part is added in one line
+- 2026-12-23T18:33Z checked: Killed while windows are open, it is back in under a second and the windows did not move; checked
+- 2026-12-23T18:33Z Items 1 and 2 are true on main (303a51168).
+  - Item 1: the bar is one line in kit/apps/shell/src/main.tsx, and the next part is one more.
+  - Item 2: killed with windows open, it is back at 457 ms and no window moved (run 51368569000, the program's checks under our compositor).
+- 2026-12-23T18:33Z blocked: Nothing to build here now. The image starts the one piece with the desktop's next pin (os-coordinator, launcher.bst in that same commit; main's pin is still 96c35739, from before the program). The memory on the test PC is measured after it. A second part waits for T808's step 2, which is not on main yet.
+- 2026-12-23T21:59Z For the image's half, from T972 (the launcher): the desktop's program has a second part, the launcher, and its piece file one line more.
+  - The line is `launcher = com.rougeos.Shell.launcher`. kit-react writes it from the program's declaration (`launcherSurface` in kit/apps/shell/package.json), as it does `feed` and `keys`, so nothing is written by hand.
+  - A piece file without that line gives a desktop with no launcher: the compositor then leaves Command-Space to the apps.
+  - The compositor's half is in the fifth tree; the part itself is on kit/t972-framework and lands after it.

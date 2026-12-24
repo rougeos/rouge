@@ -5,7 +5,8 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:25Z
+updated: 2026-12-23T19:48Z
+blocked: Waits for the owner's trial on the laptop, the one open item. Everything else is on main; no agent is working on it.
 ---
 
 ## Goal
@@ -25,8 +26,8 @@ The engine takes its input from one small type, so that our own reading of the t
 
 - [x] The design's section 7.4 says what stage 2 found, in place of the ending it had
 - [x] One place in the compositor says which toolkit a window belongs to and its preset, without a list of app names; an unknown one gets no correction, and that is said in the README
-- [ ] Headless checks: a glide in each toolkit's window follows ours and adds none of its own, a touch stops it, a key press ends it, and each toolkit's distance is within 5% of ours where it has one factor (Qt Widgets and GTK 3 as close as measured)
-- [ ] Our own apps scroll and glide exactly as before, by the checks that exist
+- [x] Headless checks: a glide in each toolkit's window follows ours and adds none of its own, a touch stops it, a key press ends it, and each toolkit's distance is within 5% of ours where it has one factor (Qt Widgets and GTK 3 as close as measured)
+- [x] Our own apps scroll and glide exactly as before, by the checks that exist
 - [ ] Tried on the laptop by the owner, and with one app installed from a store
 
 ## Log
@@ -67,3 +68,35 @@ The engine takes its input from one small type, so that our own reading of the t
   - Qt Quick's 88 of 100 is accepted, to be said in the table with its reason. A mouse that moves over the window goes on ending nothing.
   - Two fingers stop a glide in every app, as the owner tried and found right in our own. In our apps, read in the renderer's source: exactly two resting fingers stop it, and so does a button, a wheel or a key that scrolls. One finger does not, resting or moving the pointer, nor do three.
   - So the ending for a touchpad that moves the pointer goes away again. It is written, not pushed while the runs go, and is being tried on the seven toolkits first.
+- 2026-12-23T14:31Z Read by the coordinator: desktop run 51354134611 on 21f318ecb, 3,173 lines, 0 failed. The framework's run 51354142111 is going. It lands after T609.
+- 2026-12-23T14:51Z On it again after the sessions were stopped. The two-finger ending is written and checked but for one toolkit, Electron, which runs again now.
+  - Nothing is pushed while the framework's run is being read.
+- 2026-12-23T14:55Z The two-finger ending is committed on kit/t755-one-scroll (de5d81b7f), not pushed: it goes in with the next head, once T609 is on main.
+  - Tried on the seven toolkits, 4 tries each: one finger that rests, and one that then moves the pointer over the window, leave the whole glide; two fingers stop it. None adds a glide of its own.
+  - Headless, on both renderers: a line each for a mouse, for one finger that rests and moves the pointer, and for three fingers. glides, holds and scrolling: 0 failed.
+  - In our own apps: that one resting finger lets the glide go on is checked by the framework's run (hold.one). That it also goes on when the finger then moves the pointer is read in the renderer's source, not run.
+  - The framework's run 51354142111 on 21f318ecb: every scroll, flick, hold and lift line passed. Two lines failed, both about a window's first content (first-content, gpu); the coordinator has them looked at.
+  - The third and fourth items stay open until the next head's runs are read.
+- 2026-12-23T16:18Z T609 is on main, so main (46d500b7d) is merged into kit/t755-one-scroll, on this machine only so far.
+  - The branch adds the same lines over main as it did over T609. The two conflicts were the list of steps in the headless check and one renamed function.
+  - It is being built, with the unit tests and the headless steps it touches; then it is pushed for both workflow runs.
+- 2026-12-23T16:25Z Pushed: kit/t755-one-scroll at f352aa3d1, with main (46d500b7d) and the two-finger ending in it. It waits for both workflow runs, which the coordinator starts.
+  - Checked on the merged tree: clippy clean, 238 unit tests, and the 13 headless steps it touches on both renderers, 561 lines, 0 failed.
+  - Left: the runs' readings for the third and fourth items, then the laptop.
+- 2026-12-23T16:35Z Waiting for both workflow runs on f352aa3d1, which the coordinator has started. Nothing is pushed meanwhile.
+- 2026-12-23T16:53Z Desktop run 51382604386 on f352aa3d1: green, the coordinator reads it. The framework's run on the same head is still going, so nothing is pushed yet.
+  - Tonight's batch (main at 829a6291c) is merged on this machine and is being built and checked. One thing changed in it: main now keeps each client's process itself (T511), so the branch's own copy of that number is gone and the toolkit is read by main's.
+- 2026-12-23T17:00Z Tonight's batch is merged and committed (c7dcb22cd), not pushed: the framework's run on f352aa3d1 is still going.
+  - Checked on the merged tree: clippy clean, 258 unit tests, and 14 headless steps on both renderers, 667 lines, 0 failed.
+- 2026-12-23T17:05Z checked: Headless checks: a glide in each toolkit's window follows ours and adds none of its own, a touch stops it, a key press ends it, and each toolkit's distance is within 5% of ours where it has one factor (Qt Widgets and GTK 3 as close as measured)
+- 2026-12-23T17:05Z checked: Our own apps scroll and glide exactly as before, by the checks that exist
+- 2026-12-23T17:05Z The coordinator read both runs on f352aa3d1: desktop 51382604386 and the framework's 51382598022, 0 failed. In our own apps two resting fingers stop a glide within 2 frames, one leaves it going, and a short flick goes as far as before.
+  - Pushed with tonight's main merged: c7dcb22cd. The coordinator lands it with the next joint tree. Left: the laptop.
+- 2026-12-23T17:18Z A program with GTK 3 only for its title bar was taken for a GTK 3 app: SDL's programs load libdecor, which maps it (seen in ScummVM's list by the agent of T876). Its scroll would have been divided by 3.4 to 7.9.
+  - GTK 3 no longer counts beside libdecor or SDL: such a program is unknown and its scroll is sent as it is. 18a3ac1a3, one commit on c7dcb22cd, for the next joint tree.
+  - Checked: clippy clean, 259 unit tests with a new one for this, and the scrolling and toolkits steps on both renderers, 145 lines, 0 failed. No SDL program was scrolled.
+- 2026-12-23T17:22Z Correction: the framework's run 51382598022 has not ended. Its arm64 and macOS jobs are green and were read by the coordinator; four x86_64 jobs (behaviour 1 to 3, unit-pictures) began at 17:10 UTC and still go. I wait for them.
+- 2026-12-23T17:26Z The framework's run 51382598022 has ended: 0 failed, x86_64 included (3,845 lines passed there, read line by line).
+  - On x86_64 the touchpad's own parts (hold, flick, scroll-points) were not judged: that run builds our compositor for arm64 only. So "our own apps glide as before" is shown on arm64, and on x86_64 by nothing yet.
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.
+- 2026-12-23T19:48Z blocked: Waits for the owner's trial on the laptop, the one open item. Everything else is on main; no agent is working on it.

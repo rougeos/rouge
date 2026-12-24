@@ -5,8 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:11Z
-waiting: the owner
+updated: 2026-12-23T23:49Z
 preview: canvas kit/t760-round: Menus: how they leave (compare)
 ---
 
@@ -30,6 +29,19 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
   - What I could not judge: how it feels at the real speed. I have seen it only in still pictures and in numbers.
   - Not in it yet: a menu bar, where one menu takes another's place. There the old one will go at once.
   - your turn: for each of the two, left or right?
+- 2026-12-23T14:30Z owner: 1. Let's go with left, but let's not move the menu before it closes.
+  - 2. Let's go with left.
+- 2026-12-23T14:30Z agent, state: seen
+- 2026-12-23T14:31Z agent, state: Read. Looking at what moves in the select's list as it closes.
+- 2026-12-23T14:34Z agent, iteration 2: The select's list no longer moves as it closes. You were right: it jumped by one row, because it followed the word you had just chosen.
+  - Both of your choices are in: left for the select, left for the submenu.
+  - Look at case 1, on the left: open it, choose another size. The list now fades exactly where it was. The switch at the top slows it down 8 times.
+  - One thing that follows from it: the old word now fades right over the new one, where before the jump hid that. It lasts about a twentieth of a second.
+  - I saw this in recorded positions and still pictures, not at the real speed.
+  - your turn: is the select right now? If so, I finish the checks and hand it over to be landed.
+- 2026-12-23T14:34Z agent: A correction to iteration 2: the two words overlap for about a tenth of a second, not a twentieth. I had written that figure without measuring it.
+- 2026-12-23T23:45Z owner: Yes, that's good. Ship it.
+- 2026-12-23T23:46Z agent, state: seen: it goes to the coordinator to be landed
 
 ## Done when
 
@@ -98,3 +110,45 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
   - The second run is started on the new head.
 - 2026-12-23T14:11Z A branch that never lands, kit/t760-break, puts a fault in for each rule, chosen by a variable, so that one build shows whether menu-exit sees it: no exit, no cut when a menu replaces another, no cut with the page, no drawing order, a clear layer left for half a second, a tint left for good. It is queued on the build machine (job 20261223-141139-e7bb). I do not wait on it.
   - menu-exit.settled was too weak: both of its pictures came after a close, so something left behind for good would have been in both. Its first picture is now from before any menu has opened (5118ab5fa, not in run 51352333441).
+- 2026-12-23T14:34Z Owner, 2026-12-23T14:30Z, on the two cases: '1. Let's go with left, but let's not move the menu before it closes.' and '2. Let's go with left.'
+  - A select's list fades, as every menu; a submenu and its menu both shrink as they fade. Both as built.
+  - The move the owner saw was real: the list hangs from a point that stands for the chosen row, so another choice moved the point, and the leaving list jumped by a row (24 points) in its first frame. At the right edge of a row it moved sideways too, when the button changed width.
+  - Mended in the select alone: the point is there only while the list is open, and the renderer keeps a leaving overlay where it was once its point is gone. No Rust.
+  - Recorded off-screen: the list's middle stays the same from its first leaving frame to its last, for a choice below, a choice above and a select at the right edge; opened again while it fades, it is whole at its new place.
+- 2026-12-23T14:34Z The second hosted run (51352333441, 6d7808071, arm64 and macOS) is green on every job, the settled checks and the pictures included. It does not hold the select's change, nor the stronger menu-exit.settled; the last run will.
+- 2026-12-23T14:36Z kit/t760-layer is at 69f69de50, pushed: the select's fix, its check (menu-exit.stays: the list's middle is the same in every frame, open or leaving), the pages with the owner's answer, and main merged in. The last hosted run is started on it, with macOS.
+  - The coordinator has the results so far and the third rule to read. I wait for the run and for the owner's look at iteration 2; the fault job is still queued on the build machine.
+- 2026-12-23T14:50Z On it again after the session's stop (14:37Z). The listeners are back; run 51357762430 on 69f69de50 is still going, and the owner has not answered iteration 2 yet.
+- 2026-12-23T14:52Z The fault job on the build machine (20261223-141139-e7bb) ended as passed, but judged only half of what it was for.
+  - The layer's Rust unit tests pass: the drawing order, an overlay that goes with its page, a menu that opens.
+  - The faults were not judged at all: the fault branch's own test app did not bundle (a label not written as a message), and the job hid the error. Mended on kit/t760-break.
+  - It runs again, written so that a build that fails, an unbroken case that is not clean, or a fault that nothing sees ends the job as failed. A fault for the new check, menu-exit.stays, is in it.
+- 2026-12-23T15:02Z Run 51357762430 (kit/t760-layer, 69f69de50): one red line, menu-exit.settled, and it is the check's own fault. It opened its menu with Return; Space is the key that opens one, so nothing opened.
+  - Everything else of the run passed, macOS included. The select's fix holds there: its list is drawn in 17 leaving frames and moves by 0 points (menu-exit.stays). x86_64 did not run.
+  - Corrected in e4cd11e33, with main taken in and two lines of the pages: motion.md, the blur fade can be the fade; the review checklist's rule on motion, which said that nothing animates.
+  - A run of e4cd11e33 with x86_64 is started, and the fault job again (20261223-150220-0d3f, 17th in the line). The earlier fault job stopped at the same wrong key.
+- 2026-12-23T15:44Z The faults put in on purpose: the stopped job had shown the unbroken case clean and two of the seven caught (no exit, no replacing at once). The job is given again, whole, on a hosted runner: gh-51372422209.
+- 2026-12-23T15:55Z Run 51363331507 on e4cd11e33 is green on both architectures and on macOS. All 22 lines of the menus' check pass on arm64 and on x86_64, the corrected one (settled) among them.
+  - Not judged there, and not of this change: 19 parts on x86_64 that need our compositor, which that side does not build, and 4 on each side that need a process's own root or namespace.
+  - Main has moved since: this head no longer merges cleanly (host.rs, where T593 changed the same lines, and changes.md). I have the two resolved. They go in with the renderer's new pin once it is on main, then one full run, so that one head is checked and not two.
+  - Still waiting: the faults job (gh-51372422209), and the owner's word on iteration 2.
+- 2026-12-23T15:59Z Faults put in on purpose (gh-51372422209): the unbroken case is clean, and six of the seven are caught (no exit, no replacing at once, no page rule, no order, something left in the way, something left on screen).
+  - The seventh was not: a select's list that goes on following its row as it leaves passed the check meant for it, menu-exit.stays.
+  - The check was blind, by where the select stands: near the window's top, a list lying by a lower row is held at the edge, so it could not have moved.
+  - It now chooses the first row, whose list lies lower, and opens the next list to see that it does lie elsewhere (de2a399a3).
+  - Until that is run against the fault, nothing but the design says that the list stays: it is running, gh-51375655242.
+- 2026-12-23T16:12Z The corrected check that a select's list stays as it leaves was still not right: it failed on the unbroken code three times of three (gh-51375655242). The menus themselves did nothing wrong: the list moved by 0 points as it faded, and by 3.5 with the fault put in.
+  - The cause is the test page. Its select stood in the window's first line, where the window's top edge holds the list in place, so the next list lay only 3.5 points away and the check asks for more than 5.
+  - The select now stands lower on the page, where its list has room. The check itself is not loosened. It runs again, three times unbroken and once with the fault.
+- 2026-12-23T16:23Z The check that a select's list stays as it leaves is right now (gh-51378491438): three of three clean on the unbroken code, 22 checks each, and it fails with the fault put in. The next list lies 24 points away; the leaving one moves by 0, and by 24 with the fault.
+  - The renderer's pin is on main, so main is merged into kit/t760-layer and pushed, 597cdc8c6. The full run is started, x86_64 and macOS with it.
+  - Landing waits for that run and for the owner's word on iteration 2.
+- 2026-12-23T17:20Z The full run passes on arm64, x86_64 and macOS, nothing failed (51380741531, 597cdc8c6); the menus' 22 checks pass on both Linux sides. The parts that need our own compositor are judged on arm64 only, since it is not built for x86_64 there.
+  - All that is left is the owner's word on iteration 2. The branch takes main once more before it lands.
+- 2026-12-23T18:03Z Main with tonight's tree A (171946f81) is merged in and pushed: 0f02a75a7. The types are clean. A check of it together with T769's framework half runs (gh-51401734372). It waits for the owner's word on iteration 2.
+- 2026-12-23T18:13Z Checked again on tonight's main, with T769's framework half on top (gh-51401734372, arm64): no plain test fails and the menus' 22 checks pass. Ready to land on the owner's word on iteration 2.
+- 2026-12-23T23:46Z The owner confirmed iteration 2 in the thread, 2026-12-23T23:45Z: "Yes, that's good. Ship it."
+  - kit/t760-layer (0f02a75a7) no longer merges cleanly: main has 340 commits more, and host.rs and overlay.rs conflict. I merge main into it now and push it again for the coordinator to land.
+- 2026-12-23T23:49Z Both branches are merged with main and the sixth tree (kit/joint-f0) and pushed: kit/t760-layer 603d0ec6f, kit/t769-framework 5eb6dc32d on top of it.
+  - One thing changed in the merge: main now draws several surfaces from one tree, so the open overlays are kept once for the program, each with the root it is in. A menu that opens in one surface leaves a menu closing in another its fade. A unit test covers it.
+  - A hosted check of both runs (gh-51467110663).

@@ -13,9 +13,9 @@
   PAGE_COPIES of it, and by next to nothing once it is taken away;
 - 2,000 pictures of 32 by 32: what each takes beyond its 4 KiB, and nothing once they are let go;
 - 200 pictures of 4 MiB (800 MiB, three times the most a process may hold) made and dropped with no
-  release: none is refused, which needs the engine to collect them as they come; then none is held
-  and the memory is back, but for the room the allocator keeps (ROOM), which a second 200 do not
-  widen.
+  release: none is refused, which needs the engine to collect them as they come; then none is held,
+  and what the allocator has in use is back where it was (KEPT). A second 200 leave no more. The
+  process itself may have kept the allocator's free room (ROOM).
 
     python3 packages/components/test/decoded_pixels.py [cpu|gpu]
 """
@@ -25,7 +25,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures, node, out, wait_for  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import wait_for  # noqa: E402
+from reading import node, out  # noqa: E402
 from images import near, read_ppm, screenshot_ppm  # noqa: E402
 from kitapp import App, RUN  # noqa: E402
 
@@ -40,8 +42,15 @@ PAGE_COPIES = 2.3
 # What may stay after pictures are gone (measured under 2 MiB).
 LEFT = 8 * MIB
 # The free top of a thread's arena that glibc keeps for the next allocations: up to twice the
-# largest block it has seen freed, 64 MiB at most. malloc_trim does not return it.
+# largest block it has seen freed, 64 MiB at most. malloc_trim does not return it. Whether it keeps
+# the room differs from run to run and from one turn to the next: most hosted runs read about 42 MiB
+# left, others none, and two of them none after the first turn and 42 after the second. So how much
+# the room grows says nothing of a leak.
 ROOM = 64 * MIB
+# What may be in use after the pictures are gone, by the allocator's own count, which leaves the free
+# room out: at most 0.11 MiB over 17 starts of four or five turns. One picture kept each turn, or
+# its array alone, which nothing of ours counts, is 4 MiB after the first turn and 8 after the second.
+KEPT = 2 * MIB
 # What a picture of 32 by 32 may take in use beside its pixels: its objects on both sides.
 SMALL_OBJECTS = 1024
 
@@ -139,7 +148,7 @@ def main():
         left = private(a) - before
         check("decoded-pixels.small.gone", held(a) == had and left <= LEFT, {"held": held(a), "left_mib": round(left / MIB, 1)})
 
-        before, had, left = private(a), held(a), []
+        before, used, had, left, kept = private(a), in_use(a), held(a), [], []
         for turn in (1, 2):
             a.inspect.act("do-many")
             most = 0
@@ -150,7 +159,9 @@ def main():
                 time.sleep(0.05)
             check(f"decoded-pixels.many.none-refused.{turn}", out(a, "many") == f"200 made, 0 refused, turn {turn}", {"many": out(a, "many"), "most_held_mib": round(most / MIB)})
             left.append(private(a) - before)
-        check("decoded-pixels.many.gone", held(a) == had and left[0] <= ROOM and left[1] - left[0] <= LEFT, {"held": held(a), "had": had, "left_mib": [round(v / MIB, 1) for v in left]})
+            kept.append(in_use(a) - used)
+        check("decoded-pixels.many.gone", held(a) == had and max(kept) <= KEPT and max(left) <= ROOM + LEFT,
+              {"held": held(a), "had": had, "left_mib": [round(v / MIB, 1) for v in left], "in_use_mib": [round(v / MIB, 2) for v in kept]})
     finally:
         a.stop()
     print(f"{len(failures)} failures", flush=True)

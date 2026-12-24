@@ -1,9 +1,10 @@
 # @rouge-kit/fs
 
-What Node's own calls cannot do safely with a person's files. Three today: renaming an item without
-ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), moving one to
-another folder in the same way, and opening an item only if it is a regular file. Everything else an
-app does with files is `node:fs`. It runs in the app, with the app's own permissions; there is no
+What Node's own calls cannot do safely with a person's files. Seven today: renaming an item without
+ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), moving or
+copying one to another folder in the same way, moving one to the Trash and back, opening an item only
+if it is a regular file, knowing later whether an item is still the same one, and telling which links
+lead to a folder inside the person's home. Everything else an app does with files is `node:fs`. It runs in the app, with the app's own permissions; there is no
 service behind it.
 
 ## `renameWithoutReplacing(directory, from, to)`
@@ -61,7 +62,7 @@ The promise gives one of these. Only `renamed` changed anything:
 - No result holds a path or a word to show: the words are the component's
   ([app-structure.md](../../docs/app-structure.md#what-goes-where)).
 
-## `moveWithoutReplacing(from, to)`
+## `moveWithoutReplacing(from, to, { item })`
 
 The same between two open folders: `Work/Notes.txt` goes to `Archive/Notes.txt` only if `Archive`
 has no `Notes.txt`, in one call of the system's. If another program creates it meanwhile, both files
@@ -77,6 +78,10 @@ const result = await moveWithoutReplacing(
 - **`from` and `to`** are each an `Entry`: an open `directory` and the `name` of one entry of it,
   both as for the rename. The two names can differ. Both directories may be closed as soon as the
   call has returned its promise.
+- **Given `item`**, the identity [`identifyEntries`](#identifyentriesdirectory-names) gave when the
+  person chose the item, another one that has come under its name since is not moved: the answer is
+  `otherItem`. They are compared just before the move. The system moves by name, so an item that
+  takes the name in the very short time between the two is still moved.
 - **It never copies and deletes.** What to offer where a move cannot be done is the app's.
 - **It gives no access.** The app needs to be allowed to write to both folders, and to a folder that
   is moved. Without that the answer is `failed`, with `EACCES` or `EPERM`.
@@ -89,6 +94,7 @@ Only `moved` changed anything:
 | `moved` | Done. |
 | `exists` | The destination has an item of that name, of any kind. Both are as they were. |
 | `missing` | The source has no entry of that name. |
+| `otherItem` | The item of that name is not `item`, or nothing proves that it is: leave `item` out on a volume without identities. |
 | `otherVolume` | The system does not move between these two folders. |
 | `intoItself` | The entry is a folder, and the destination is that folder or one inside it. |
 | `unsupported`, `invalidName` | As for the rename. |
@@ -102,6 +108,157 @@ Only `moved` changed anything:
 - `intoItself`, `missing` and `unsupported` are told apart by a look at the folders after the system
   refused. If they change in that moment, the reason can be the wrong one; nothing was moved.
 - The same folder given twice is a rename, and answers as one.
+
+## `copyWithoutReplacing(from, to, { item, signal, onProgress })`
+
+Copies one regular file to another open folder, only if its name is free there, with a count to show
+and a way to stop.
+
+```ts
+const stop = new AbortController();
+const result = await copyWithoutReplacing(
+  { directory: work, name: "Film.mov" },
+  { directory: archive, name: "Film.mov" },
+  { signal: stop.signal, onProgress: ({ phase, completedBytes, totalBytes }) => show(phase, completedBytes, totalBytes) },
+);
+```
+
+- **Nothing has the name until the copy is whole and on the disk.** The name is then given in one call
+  of the system's, which never replaces. After any answer but `copied` there is nothing new in the
+  destination. The source is only read.
+- **If the app ends in the middle**, nothing is left over on btrfs, ext4 or XFS: the unfinished file
+  has no name, and the system gives its room back. On FAT, exFAT and macOS it is a hidden file,
+  `.copy-….part`, and stays.
+- **If another program removes or replaces that hidden file** while the copy runs, the answer is
+  `failed` with `ENOENT` and the `side` `to`: nothing is given the copy's name, and what has the hidden
+  name then is left alone. It is looked at right before the end, in another call than the one that
+  gives the name, so a change in the very short time between the two is not noticed. Where an
+  unfinished file has no name, none of this can happen.
+- **Two files of one volume can share their data** (btrfs, XFS, APFS). The copy is then made at once:
+  `isShared` is true, `completedBytes` is 0 and `onProgress` is not called. Show no speed.
+- **Each copy has a thread of its own**, so a long one does not hold up the app's other file work. How
+  many run at once is the app's choice.
+- **Given `item`**, the identity `identifyEntries` gave, only that file is copied: another one that has
+  come under the name is `otherItem`, and so is one that nothing proves. What is compared is the file
+  that was opened, so what is copied is what was compared, whatever happens to the name meanwhile.
+- Its permissions and its modification date come with it, where the volume can hold them. Not kept
+  today: extended attributes, and the holes of a sparse file, which take their full size.
+
+**`onProgress`** is called at most every 100 ms and at each change of `phase`:
+
+| `phase` | |
+| --- | --- |
+| `copying` | First at 0 bytes. `totalBytes` is the file's size when it was opened. |
+| `finalizing` | All is written, and the disk is waited for. The copy can still fail. |
+
+`completedBytes` is what reached the disk, so on a slow stick it grows at the stick's speed, and
+`finalizing` is short. The count moves in steps that follow the disk's speed: where the disk writes
+5 MB a second or more, it stands still for about half a second at most, and on a slower one for
+longer. In two places it is of what was written, and `finalizing` can last minutes:
+
+- on macOS;
+- in a container, for a folder of the container's own layers. A folder that is mounted into it counts
+  as on the system itself.
+
+So show `finalizing` as a wait without an end in sight, never as done.
+
+To show a speed, take it over a second or more, never between two calls: the one at 0 bytes and the
+next can come at the same moment, and the count grows in steps.
+
+**`signal`** stops the copy. Wait for the result, which alone tells how it ended: a copy that has its
+name already is `copied`, and a cancel can take a moment, in `finalizing` and on a slow stick.
+
+| `kind` | |
+| --- | --- |
+| `copied` | Done, with `completedBytes` and `isShared`. |
+| `exists` | The destination has an item of that name. `sizes` has the `incoming` and the `existing` one, in bytes; it is missing if that item is not a regular file, or came while the file was copied. |
+| `missing` | The source has no entry of that name. |
+| `notRegular` | The entry is a folder, a link (which is not followed), a pipe or a device. |
+| `otherItem` | The file of that name is not `item`, or nothing proves that it is. |
+| `sourceChanged` | The file changed while it was read. A new call reads it again. |
+| `canceled` | |
+| `noSpace` | The destination's volume is full, or the person's share of it. |
+| `unsupported`, `invalidName` | As for the rename. `unsupported` comes before any data is copied. |
+| `failed` | Any other reason, as the system's `code`, with the `side` it is about: `from` or `to`. A file too large for a FAT volume is `EFBIG`. `ENOENT` with `to` is a destination folder that was removed, or its hidden file (above): try again only after the folder is opened anew. |
+
+- `exists` is first looked for before anything is copied, and decided at the end.
+- A change of the source is known by its size and its modification time. A program that sets the time
+  back is not noticed.
+- To move a file to another volume, do not delete the source on `copied` alone: the name may not have
+  reached the disk yet. That is not part of this package today.
+
+## The Trash: `moveToTrash`, `putBack`, `readTrashRecord`
+
+An item goes to the Trash with a record of where it was, and comes back only if its place is free.
+Nothing is ever replaced on either way.
+
+```ts
+const trashed = await moveToTrash({ directory, name: "Map.jpg" }, trash, { path: "Trips/Map.jpg", deletedAt: new Date() });
+if (trashed.kind === "trashed") {
+  const record = await readTrashRecord(trash, trashed.name);
+  const item = record.kind === "read" ? record.item : undefined;
+  const back = await putBack(trash, trashed.name, { directory, name: "Map.jpg" }, { item });
+}
+```
+
+- **`trash`** is the open Trash folder of the volume the item is on. The app opens it; the system
+  makes it. An app in a sandbox does not see it
+  ([D516](../../../decisions/D516-private-home-trash.md)).
+- **One item a call**, each with its own answer. An app lists the Trash itself, from the folder
+  `files`, and reads a record when it needs one.
+- They do not block: they run on Node's thread pool.
+
+**`moveToTrash(from, trash, { path, deletedAt }, { item })`** gives `trashed` with `name`, the item's exact name
+in the Trash. A second `Map.jpg` is `Map 2.jpg` there, and a very long name is shortened; the record
+has the real one. `path` is the item's place from the top of the volume, which only the app knows.
+Do not give it an item that is in the Trash already: it would get a second name and a second record.
+
+Give `item`, the identity the item had when the person saw it, and one that has come under its name
+since is not moved: the answer is `otherItem`.
+
+**`putBack(trash, name, to, { item })`** gives `restored`. After any other answer the item and its
+record are still in the Trash.
+
+- `isRecordLeft` says that the record could not be removed. The item is back, so do not try again.
+- Give `item` from the record whenever it is there: a name in the Trash can be used again by another
+  item, and the answer is then `otherItem`. Without `item`, whatever has the name is moved.
+
+**`readTrashRecord(trash, name)`** gives `read`, with:
+
+| | |
+| --- | --- |
+| `path` | Where the item was, as bytes; absolute if it begins with `/`. |
+| `deletedAt` | `YYYY-MM-DDThh:mm:ss`, in the person's time. |
+| `parent` | The identity of the folder it was in, to compare with the folder of that path today ([`identifyEntries`](#identifyentriesdirectory-names)). |
+| `item` | The item's own. |
+
+- **Each can be `undefined`.** Another program's record has no identities, nor has one from a volume
+  that gives none, and a `path` or a date that cannot be meant is left out. Ask the person where the
+  item should go.
+- If `parent` is not the folder that has the path today, that is another folder: ask too.
+
+The other answers:
+
+| `kind` | From | |
+| --- | --- | --- |
+| `missing` | all | No such item; for a record, the item has none. |
+| `exists` | `putBack` | The destination has an item of that name. |
+| `otherItem` | both moves | The item of that name is not `item`, or nothing proves that it is: leave `item` out on a volume without identities. |
+| `unreadable` | `readTrashRecord` | What has the record's name is not a record. |
+| `noTrash` | all | The folder has no `files` and `info` that are the person's own, on its volume and not links. |
+| `otherVolume`, `intoItself`, `unsupported` | both moves | As for `moveWithoutReplacing`. An item on another volume is not copied. |
+| `invalidName`, `failed` | all | As for the rename. A full disk is `ENOSPC`: the item stays. |
+
+- **The record is written first**, to the disk, and then the item is moved. If the computer stops in
+  between, a record without an item is left, never an item without a record.
+- The layout is the freedesktop Trash specification's, so other programs read these records and these
+  calls read theirs. The identities are two lines of our own, `X-Rouge-Parent` and `X-Rouge-Item`,
+  which the specification has other programs skip.
+- `item` is compared right before the move, on either way. `moveToTrash` compares it once before the
+  record is written and once after, since the record's way to the disk takes time. The system moves by
+  name, so an item that takes the name in the very short time after that is still moved; the move
+  replaces nothing.
+- Not here: listing, deleting for good and emptying the Trash.
 
 ## `openRegularFile(directory, name)`
 
@@ -149,7 +306,118 @@ try {
 - `OpenFile`, the type of `file`, is `{ fd, close }`. A `FileHandle` is one too, so what takes an
   `OpenFile` takes both.
 
+## `identifyEntries(directory, names)`
+
+For an app that remembers an item and later asks whether it is still the same one, as Files does
+before it highlights a saved selection again
+([D517](../../../decisions/D517-restoring-files-selection.md)). A name does not prove it, nor does an
+inode number: once a file is gone, its number is given to another.
+
+```ts
+const { directory: folder, entries } = await identifyEntries(directory, names);
+const isSame = entries.map((entry, i) => entry.kind === "identified" && Buffer.compare(entry.identity, saved[i]) === 0);
+```
+
+- **`directory` and `names`**: an open directory as for the rename, and any number of names of its
+  entries, each a string or its bytes. One call for all of them. `[]` asks for the directory alone.
+- **`identity` is opaque**, some tens of bytes. Keep it as it is and compare it for equality, whole.
+  It means something on this computer only.
+- **It opens nothing**, follows no link and changes nothing. A pipe, a folder or a file the app may
+  not read has an identity like any other.
+- It does not block: it runs on Node's thread pool, a single call for the whole list. An answer that
+  comes too late is the app's to drop.
+
+Each answer, the directory's and each entry's, in the order of the names:
+
+| `kind` | |
+| --- | --- |
+| `identified` | `identity` is the item's. |
+| `missing` | No entry has the name. Every file system can say so. |
+| `unavailable` | Nothing proves which item it is. `reason` is `fileSystem` (this file system cannot; the directory and all the entries it has answer so) or `otherMount` (another volume is mounted at that name). |
+| `invalidName` | As for the rename. |
+| `failed` | Any other reason, as the system's `code`. |
+
+**What it stays through, and what it does not:**
+
+- It stays through an edit in place, a rename, a move on the same volume, a change of permissions and
+  a restart of the computer.
+- **It is the item's, not its content's.** Many apps save by writing a new file and giving it the old
+  one's name: that is another item, with another identity.
+- It is not the name's either: two hard links of one file have one identity. To find an item at its
+  place, compare its name too.
+- **After a snapshot is restored, every item in it has another identity.** A btrfs snapshot keeps the
+  items' numbers in another subvolume. A copy, or a backup put back, is made of new items as well.
+- A disk copied block by block has the identities of the first.
+- **In a memory file system, such as `/dev/shm`, it ends with the mount**: nothing there lasts
+  through a restart, and no identity from before it is met again.
+
+**Which file systems prove an item** is a list, not a guess: btrfs (a person's home), ext4, XFS and
+the memory file system on Linux, APFS on macOS. For what is on any other the answer is `unavailable`, whatever that one says: a
+FAT or exFAT stick makes its numbers up at each mount, a network share's are the server's, and a
+document shared through a portal is in a file system that is a program and may use a number again.
+
+## `linkedFolders(directory, names, { within, signal })`
+
+For an app that shows a folder with links in it, and lets the person go on through a link only where it
+leads to a folder inside their home.
+
+```ts
+const targets = await linkedFolders(shown, visibleLinks, { within: home, signal });
+const isEnabled = targets.map(target => target.kind === "folder");
+```
+
+- **`directory`** is the open folder that is shown, and **`names`** are the exact names of links in it,
+  each a string or its bytes: at most 256 a call, so ask for the rows that are visible.
+- **`within`** is the open folder that a link may not lead out of. `directory` is that one or inside
+  it; if not, every answer is `unknown`. Both may be closed as soon as the call has returned its promise.
+- **`signal`** gives the call up, as when the person leaves the folder. The promise rejects at once with
+  the signal's reason, also while a disk does not answer.
+- It does not block, and it holds up no other file work: it has a thread of its own. Show the folder
+  first and ask then.
+
+One answer for each name, in their order:
+
+| `kind` | |
+| --- | --- |
+| `folder` | A folder inside `within`, or `within` itself, which the app may list. `path` is its real place: the names from `within` down, each as bytes, none of them a link's. `[]` is `within`. |
+| `other` | A link to a file or to a folder outside, a broken one, one that goes in a circle, or an entry that is no link. |
+| `missing` | No entry has the name any more. |
+| `unknown` | It could not be told: no right to look or to list, or a disk that did not answer in two seconds. Ask again when the row is shown again. |
+| `invalidName` | As for the rename. |
+
+**An answer is for the look of a row, and it can be out of date a moment later.** When the person goes
+through a link, ask again for that one name. Then open the `path` of that answer from `within`, name by
+name, each with `O_DIRECTORY | O_NOFOLLOW`. So what is on the screen is where the person is, whatever
+became of the link.
+
+- **It gives no access**, and opens nothing for the app. A link is never the answer to a request for a
+  file: that one is chosen in the folder it is really in.
+- A link may lead out of `within` and back, and an absolute one may go through a link above it: with
+  `/home` a link to `/var/home`, both ways to a person's folder are the same.
+- **Nothing outside is looked at** but the folders above `within`. A link to a network share elsewhere
+  is `other` at once, and the share is not asked. So is a link that goes through another folder outside,
+  even if it comes back.
+- **A disk that stops answering holds one thread, whatever is asked.** Until it answers again, what
+  leads into it is `unknown` at once, and the other links are told as ever.
+- Calls take turns. Give up the one for a folder that is no longer shown.
+
 ## Platforms
+
+Where links lead:
+
+- **Linux**: the way is walked name by name from the root down. Each entry is pinned without being
+  opened (`O_PATH`), and a link's text is walked in its place, through at most 40 links, as the kernel
+  does. It needs `/proc`: without it every answer is `unknown`.
+- **macOS**: every answer is `unknown`.
+
+The identity:
+
+- **Linux**: `name_to_handle_at`, which gives the kernel's own handle of an item (its number, the
+  generation it was made in, and its subvolume on btrfs), with the volume's UUID. btrfs is asked for
+  it by its own call (`BTRFS_IOC_FS_INFO`), since it does not answer the general one
+  (`FS_IOC_GETFSUUID`, Linux 6.9); before 6.9 the others are `unavailable`. All are open to any
+  program.
+- **macOS**: `getattrlistat`, for the item's 64-bit number and the volume's UUID.
 
 The open:
 
@@ -189,6 +457,15 @@ The operations are in `kit_core::fs`, with the same results:
 - `rename_without_replacing` (`crates/core/src/fs.rs`): `Result<(), RenameError>`.
 - `move_without_replacing` (`crates/core/src/fs/moving.rs`): `Result<(), MoveError>`.
 - `open_regular_file` (`crates/core/src/fs/open.rs`): `Result<File, OpenError>`.
+- `copy_without_replacing` (`crates/core/src/fs/copy.rs`): `Result<Copied, CopyError>`. It blocks until
+  the end, so give it a thread; a `CopyControl` shared with it has the count and the cancel.
+- `move_to_trash`, `put_back` and `read_trash_record` (`crates/core/src/fs/trash.rs`):
+  `Result<OsString, TrashError>`, `Result<bool, TrashError>` (true if the record is left) and
+  `Result<TrashRecord, RecordError>`.
+- `identify_entries` (`crates/core/src/fs/identity.rs`): `Identities`, the directory's
+  `Result<Identity, IdentityError>` and one for each name.
+- `linked_folders` (`crates/core/src/fs/links.rs`): a `LinkTarget` for each name. It takes the folders
+  for its own, since a thread left to a disk that does not answer keeps them.
 
 They block, as `std::fs` does: call them away from the interface thread. The Rust interface's crate
 (`crates/kit`, not started) will export them.
@@ -198,5 +475,11 @@ They block, as `std::fs` does: call them away from the interface thread. The Rus
 - `cargo test -p kit-core fs::`: the operations, with 4,000 renames and 4,000 moves against another
   thread that creates the new name, and 4,000 opens of an entry that another thread keeps changing.
   The other volume is the memory file system at `/dev/shm`, on Linux only.
+  - The identities are checked on every volume at hand that gives them, and on the folders in
+    `KIT_FS_VOLUMES` (a list as in `PATH`), which must.
+  - For the links, the kernel's `/proc` stands for a disk that does not answer. `KIT_FS_HANGS` names a
+    mount that really does not, which `tests/ci/fs-volumes.sh` makes.
+- `cargo run -p kit-core --example identify -- FOLDER [NAME ...]`: what a volume answers, to compare
+  before and after it is mounted again.
 - `npm test -w @rouge-kit/fs`: the same through the native module. Without a module they are
   skipped, and say so; where `CI` is set they fail instead.

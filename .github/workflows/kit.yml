@@ -38,9 +38,8 @@ on:
       - .github/workflows/kit.yml
       # Its limits are checked by the unit job (tests/ci/mac_module_test.py, T673).
       - .github/workflows/kit-mac-module.yml
-      # The painter's and the window shape's protocols, which the Linux backend is generated from (T258).
-      - desktop/compositor/protocols/rouge-painter-v1.xml
-      - desktop/compositor/protocols/rouge-window-shape-v1.xml
+      # Our compositor's protocols, which the Linux backend is generated from (T258).
+      - desktop/compositor/protocols/*.xml
   workflow_dispatch:
     inputs:
       fresh:
@@ -109,13 +108,12 @@ jobs:
         if [ -n "$run" ]; then echo "renderer artifact $key: from run $run"; else echo "renderer artifact $key: none, a cold build"; fi
     - name: Download it
       if: steps.renderer.outputs.run != ''
-      timeout-minutes: 10
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: ${{ steps.renderer.outputs.key }}
-        path: ${{ runner.temp }}/renderer
-        run-id: ${{ steps.renderer.outputs.run }}
-        github-token: ${{ github.token }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        KEY: ${{ steps.renderer.outputs.key }}
+        RUN: ${{ steps.renderer.outputs.run }}
+      # About 750 MB. Over eight connections, each given up when it stalls; it ends by itself after 15 minutes.
+      run: os/tools/ci-get-artifact "$KEY" "$RUNNER_TEMP/renderer" --run "$RUN"
     - name: Unpack it
       if: steps.renderer.outputs.run != ''
       run: kit/tests/ci/renderer.sh unpack "$RUNNER_TEMP/renderer"
@@ -227,7 +225,7 @@ jobs:
             kit/apps/tasks/fixture/*) return 0 ;;
             kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md) return 1 ;;
             kit/*|package.json|package-lock.json|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
-            .github/workflows/kit-mac-module.yml|desktop/compositor/protocols/rouge-painter-v1.xml|desktop/compositor/protocols/rouge-window-shape-v1.xml) return 0 ;;
+            .github/workflows/kit-mac-module.yml|desktop/compositor/protocols/*.xml) return 0 ;;
           esac
           return 1
         }
@@ -265,11 +263,20 @@ jobs:
           esac
           return 1
         }
-        macos() { # and the macOS job's own checks (os.mac, T535; macos.fs, T641, T690)
+        macos() { # and the macOS job's own checks (os.mac, T535, T843; macos.fs, T641, T690; T779)
           native "$1" && return 0
           case "$1" in
             kit/packages/fs/src/*|kit/packages/fs/test/*|\
             kit/packages/components/test/overlay_surfaces*.py|kit/packages/components/test/app/overlaySurfaces.tsx|\
+            kit/packages/components/test/view_size.py|kit/packages/components/test/app/viewSize.tsx|\
+            kit/packages/components/test/present_mac.py|\
+            kit/packages/components/test/window_min_prop.py|kit/packages/components/test/app/minSize.tsx|\
+            kit/packages/components/test/first_size.py|kit/packages/components/test/app/firstSize.tsx|\
+            kit/packages/components/test/kept_size.py|kit/packages/components/test/app/keptSize.tsx|\
+            kit/packages/components/test/scroll_into_view.py|kit/packages/components/test/app/scrollIntoView.tsx|\
+            kit/packages/components/test/description.py|kit/packages/components/test/app/description.tsx|kit/packages/components/test/macax.swift|\
+            kit/packages/components/test/back_forward.py|kit/packages/components/test/app/backForward.tsx|\
+            kit/packages/components/test/control_tab_mac.py|kit/packages/components/test/mac_input.py|kit/packages/components/test/app/controlTab.tsx|\
             kit/apps/tasks/test/macpointer.swift) return 0 ;;
           esac
           return 1
@@ -331,8 +338,7 @@ jobs:
         persist-credentials: false
     - name: Install the development packages
       run: |
-        os/tools/ci-apt-update
-        sudo apt-get install -y -q --no-install-recommends \
+        os/tools/ci-apt-install --no-install-recommends \
           pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
           libxkbcommon-dev libpixman-1-dev libwayland-dev
     - name: Install the toolchain (desktop/compositor/rust-toolchain.toml)
@@ -550,6 +556,17 @@ jobs:
         kit/tests/ci/box.sh start ${{ matrix.suite == 'unit-pictures' && '--rust' || '' }}
     - name: Run ${{ matrix.suite }}
       run: kit/tests/ci/suite.sh ${{ matrix.suite }}
+    - name: File operations on btrfs and ext4, and an item's identity after a remount
+      # On the runner itself: mounting takes root, which the suites' container does not have. It uses
+      # the unit suite's test program, in that container's image.
+      if: ${{ !cancelled() && matrix.suite == 'unit-pictures' }}
+      timeout-minutes: 4
+      run: |
+        t=$(date +%s); code=0
+        kit/tests/ci/fs-volumes.sh >"$KIT_CI_LOGS/fs-volumes.log" 2>&1 || code=$?
+        cat "$KIT_CI_LOGS/fs-volumes.log"
+        printf 'fs-volumes\t%s\t%s\n' "$code" "$(( $(date +%s) - t ))" >>"$KIT_CI_LOGS/stages.tsv"
+        exit "$code"
     - name: Summary
       if: ${{ !cancelled() }}
       run: python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "${{ matrix.suite }} ($RUNNER_ARCH)"
@@ -714,6 +731,7 @@ jobs:
     - name: Get the shards' logs
       # A shard that left none is reported by the check, not here.
       continue-on-error: true
+      timeout-minutes: 5
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         pattern: kit-logs-behaviour-*-${{ env.SHARD_ARCH }}
@@ -751,13 +769,12 @@ jobs:
         if [ -n "$run" ]; then echo "renderer artifact $key: from run $run"; else echo "renderer artifact $key: none, a cold build"; fi
     - name: Download it
       if: steps.renderer.outputs.run != ''
-      timeout-minutes: 10
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: ${{ steps.renderer.outputs.key }}
-        path: ${{ runner.temp }}/renderer
-        run-id: ${{ steps.renderer.outputs.run }}
-        github-token: ${{ github.token }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        KEY: ${{ steps.renderer.outputs.key }}
+        RUN: ${{ steps.renderer.outputs.run }}
+      # About 750 MB. Over eight connections, each given up when it stalls; it ends by itself after 15 minutes.
+      run: os/tools/ci-get-artifact "$KEY" "$RUNNER_TEMP/renderer" --run "$RUN"
     - name: Unpack it
       if: steps.renderer.outputs.run != ''
       run: kit/tests/ci/renderer.sh unpack "$RUNNER_TEMP/renderer"
@@ -885,6 +902,258 @@ jobs:
         fi
         { echo; echo "os.mac.first-content: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
+    - name: One more frame on request, every time (os.mac.present, T843)
+      # T843: the inspect request that pictures wait for, asked again and again of a window that
+      # stands still, with the painter the renderer chooses and with its software one. The bundle
+      # is the first-content step's. No input is posted.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0
+        # Four minutes at most (perl's alarm, as above).
+        out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+          perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 240 python3 kit/packages/components/test/present_mac.py 2>"$KIT_CI_LOGS/present-mac.log") || code=$?
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.present UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        if [ -z "$out" ]; then
+          [ "$code" != 0 ] || code=1
+          out="FAIL os.mac.present: the check printed nothing (exit $code): $(tail -3 "$KIT_CI_LOGS/present-mac.log" | tr '\n' ' ' | cut -c1-600)"
+          echo "$out"
+        fi
+        { echo; echo "os.mac.present: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED|REPORT) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: The scale a component reads is its display's, and follows it (os.mac, T762)
+      # T762: the app of kit/packages/components/test/app/displayScale.tsx, with the native module
+      # and the workspace above; the display is switched to a mode of another scale under it, put
+      # back as the check ends. UNJUDGED (2): the display is at 1, or offers one scale only.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/display-scale-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry displayScale.tsx --css app.css --out dist/displayScale.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.display-scale: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/display_scale_mac.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.display-scale: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.display-scale UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.display-scale: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: The smallest size a window gives itself (window.min-prop, T439)
+      # The Linux part's own script and app; a drag of the window's corner is posted through the
+      # system. UNJUDGED (2): the session took no drag. Uses the native module and the workspace above.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/min-prop-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry minSize.tsx --css app.css --out dist/minSize.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL window.min-prop: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/window_min_prop.py 2>>"$log") || code=$?
+          if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL|UNJUDGED) '; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL window.min-prop: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=window.min-prop UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "window.min-prop: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: A window opens at the size the person left it (kept-size, T565)
+      # The Linux part's own script and app; a drag of the window's corner is posted through the
+      # system. UNJUDGED (2): the session took no drag. Uses the native module and the workspace above.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/kept-size-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry keptSize.tsx --css app.css --out dist/keptSize.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL kept-size: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/kept_size.py 2>>"$log") || code=$?
+          if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL|UNJUDGED) '; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL kept-size: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=kept-size UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "kept-size: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: The size of an element a component reads, and when it renders again (view-size, T865)
+      # The Linux part's own script and app, driven through the inspect interface (no posted input,
+      # so nothing here is UNJUDGED); the change of the display's scale is Linux's. Uses the native
+      # module and the workspace above.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/view-size-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry viewSize.tsx --css app.css --out dist/viewSize.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL view-size: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/view_size.py 2>>"$log") || code=$?
+          if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL) '; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL view-size: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { echo; echo "view-size: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: A window that stays, its close and minimize buttons off (os.mac, T858)
+      # T858: the app of kit/packages/components/test/app/lifetime.tsx, with the native module and
+      # the workspace above, says that its window may not be closed or minimized; input is posted
+      # through the system. UNJUDGED (2): the session took no press on the window's buttons.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/window-controls-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry lifetime.tsx --css app.css --out dist/lifetime.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.window-stays: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/window_controls_mac.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.window-stays: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.window-stays UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.window-stays: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+    - name: An app hears Control-Tab (os.mac.control-tab, T991)
+      # T991: the app of kit/packages/components/test/app/controlTab.tsx, with the native module and
+      # the workspace above; its keys are posted through the system. UNJUDGED (2): no press or key
+      # reached the window.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/control-tab-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry controlTab.tsx --css app.css --out dist/controlTab.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.control-tab: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/control_tab_mac.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.control-tab: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.control-tab UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.control-tab: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+    - name: The mouse's back and forward buttons run Back and Forward (back-forward.mac, T548)
+      # The Linux part's own script and app, with the native module and the workspace above; input is
+      # posted through the system. UNJUDGED (2): the session took no press.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/back-forward-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry backForward.tsx --css app.css --out dist/backForward.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL back-forward.mac: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/back_forward.py 2>>"$log") || code=$?
+          if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL|UNJUDGED) '; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL back-forward.mac: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=back-forward.mac UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "back-forward.mac: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: The first frame of a window that makes its picture at the size it is shown (first-size, T865)
+      # The Linux part's own script and app, with what the drawn frames held read from the scroll
+      # recorder; nothing here is UNJUDGED. Uses the native module and the workspace above.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/first-size-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry firstSize.tsx --css app.css --out dist/firstSize.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL first-size: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/first_size.py 2>>"$log") || code=$?
+          if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL) '; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL first-size: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { echo; echo "first-size: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: An element brought into view, and the focus given to the first thing in one (scroll-into-view, T779)
+      # The Linux part's own script and app, driven through the inspect interface (no posted input,
+      # so nothing here is UNJUDGED); the focus ring's check needs real keys and is Linux's. Uses
+      # the workspace's npm ci from the step above.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry scrollIntoView.tsx --css app.css --out dist/scrollIntoView.mjs) \
+          >"$KIT_CI_LOGS/scroll-into-view-mac.log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          tail -30 "$KIT_CI_LOGS/scroll-into-view-mac.log"
+          echo "FAIL scroll-into-view: its app does not build (exit $code)" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+        fi
+        # Two minutes at most (perl's alarm, as above).
+        out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+          perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/scroll_into_view.py 2>>"$KIT_CI_LOGS/scroll-into-view-mac.log") || code=$?
+        printf '%s\n' "$out"
+        if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL) '; then
+          [ "$code" != 0 ] || code=1
+          echo "FAIL scroll-into-view: the check printed nothing (exit $code): $(tail -3 "$KIT_CI_LOGS/scroll-into-view-mac.log" | tr '\n' ' ' | cut -c1-600)" | tee -a "$GITHUB_STEP_SUMMARY"
+        fi
+        { echo; echo "scroll-into-view: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: An element's accessible description, as assistive technology reads it (description, T544)
+      # The Linux part's own script and app; here it reads through the system's accessibility
+      # interface (macax.swift). UNJUDGED (2): the system does not let the check read other apps.
+      # Uses the workspace's npm ci from the step above.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/description-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry description.tsx --css app.css --out dist/description.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL description: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/description.py 2>>"$log") || code=$?
+          if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL|UNJUDGED) '; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL description: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=description UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "description: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
     - name: The rename that never replaces and the open of a regular file only, on a Mac's file system (macos.fs, T641, T690)
       # The tests of @rouge-kit/fs with the native module above and the workspace os.mac installed.
       # The names that are not UTF-8 are skipped: the Mac's file systems take none.

@@ -23,8 +23,9 @@ const LINK_PAD: f32 = 2.0;
 
 /// Builds paragraph `id`, whose own text look is `look` and font `font`.
 pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: Env) -> El {
-    let resolve = |n: NodeId| h.overrides.effective_style(&h.tree, n, &env);
-    let p = Paragraph::build(&h.tree, id, look, &resolve);
+    let (tree, overrides) = (h.tree(), h.overrides());
+    let resolve = |n: NodeId| overrides.effective_style(&tree, n, &env);
+    let p = Paragraph::build(&tree, id, look, &resolve);
     let dark = env.dark;
     crate::script_fonts::prepare(&p.text);
     let mut e = text(p.text.clone()).font(paint::text_style(font));

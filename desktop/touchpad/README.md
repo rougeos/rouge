@@ -77,10 +77,11 @@ replay sends the trace's `lib` lines, each as the test request for it:
 | motion | `test_motion` with `dx`, `dy` |
 | button | `test_button` with `still` |
 | hold | `test_hold` |
+| pinch | `test_pinch` |
 
 Each request is sent when its time comes on the wall clock. Its `time_us` is moved to the
 compositor's clock by one offset, a whole number of milliseconds, so that a client sees the
-recorded gaps to the millisecond in every replay. Pinches and swipes are counted and left out,
+recorded gaps to the millisecond in every replay. Swipes are counted and left out,
 because the compositor does not take them from the library yet. The contacts themselves wait for
 the stage that reads them (stage 5).
 

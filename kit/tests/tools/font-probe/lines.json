@@ -11,9 +11,9 @@
     {"key": "emoji", "name": "Emoji", "text": "😀🎉👍🏽🇫🇷❤️", "intended": "Noto Color Emoji"}
   ],
   "forms": [
-    {"key": "none", "name": "no language", "text": "直骨角"},
-    {"key": "ja", "name": "kana (ja)", "text": "直骨角の"},
-    {"key": "zh-TW", "name": "bopomofo (zh-TW)", "text": "直骨角ㄅ"},
-    {"key": "ko", "name": "Hangul (ko)", "text": "直骨角한"}
+    {"key": "none", "name": "no language", "text": "次誤述"},
+    {"key": "ja", "name": "kana (ja)", "text": "次誤述の"},
+    {"key": "zh-TW", "name": "bopomofo (zh-TW)", "text": "次誤述ㄅ"},
+    {"key": "ko", "name": "Hangul (ko)", "text": "次誤述한"}
   ]
 }

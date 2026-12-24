@@ -1,0 +1,11 @@
+[
+  { "is": "lighthouse", "new": "1F6D9", "old": "1F600" },
+  { "is": "meteor", "new": "1FA8B", "old": "1F680" },
+  { "is": "eraser", "new": "1FA8C", "old": "1F389" },
+  { "is": "net with handle", "new": "1FA8D", "old": "1F98B" },
+  { "is": "monarch butterfly", "new": "1FACC", "old": "1F34E" },
+  { "is": "pickle", "new": "1FADD", "old": "1F525" },
+  { "is": "cracking face", "new": "1FAEB", "old": "1F31F" },
+  { "is": "leftwards thumb sign", "new": "1FAF9", "old": "1F44D" },
+  { "is": "rightwards thumb sign", "new": "1FAFA", "old": "1F44E" }
+]

@@ -5,8 +5,8 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:13Z
-preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: the Mac's emoji and ours, side by side; Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
+updated: 2026-12-23T20:10Z
+preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: skin tones; Emoji picker: where the categories sit (compare); Emoji picker: every emoji, made-up names
 ---
 
 ## Goal
@@ -96,9 +96,9 @@ Design first, with the owner, in the canvas (design rounds): research, a written
 
 ## Done when
 
-- [ ] A written study of how macOS, Windows, GNOME and one phone system do it (public documentation and behavior seen from outside), and a proposal: layout, search, categories, skin tones, recents, keyboard, where it opens, how it inserts
-- [ ] Prototype entries in the canvas over invented data, and a design round with the owner; the owner says the design is right
-- [ ] The questions that are the owner's are put: the data for names and keywords in every language (a data set and its license), and how it reaches apps that are not ours
+- [x] A written study of how macOS, Windows, GNOME and one phone system do it (public documentation and behavior seen from outside), and a proposal: layout, search, categories, skin tones, recents, keyboard, where it opens, how it inserts
+- [x] Prototype entries in the canvas over invented data, and a design round with the owner; the owner says the design is right
+- [x] The questions that are the owner's are put: the data for names and keywords in every language (a data set and its license), and how it reaches apps that are not ours
 - [ ] Built as a component and a system piece, checked, landed; the apps coordinator told
 
 ## Log
@@ -193,3 +193,18 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - Eight entries stay. The pictures of six are identical to the approved ones; the every-emoji one differs only in its line of measured times; skin tones has a new, single entry.
   - Checked: 110 plain tests, the type check, the pictures. Not checked: Linux, and the stand-ins on a CI runner, which the first hosted run shows.
   - The coordinator decides on the merge with main, the run and the landing.
+- 2026-12-23T14:51Z preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: skin tones; Emoji picker: where the categories sit (compare); Emoji picker: every emoji, made-up names
+- 2026-12-23T14:51Z On it again after the restart. The preview now names the five entries that stay; the comparison of the categories is kept.
+- 2026-12-23T14:53Z The library's gaps are on the board: T872 (press and hold in a list row), T873 (the caret's place, and an insert there), T874 (show a row at a list's top).
+  - Two needed no new task: main's lists now tell which rows are in view (T642), and the caret over a placeholder goes with T821.
+  - The question for the owner on the real picker (key, no text field, apps that can't receive text, names and their license) is written and with the coordinator for review. It is not in the inbox yet.
+- 2026-12-23T14:56Z The proposal's sections 2.3, 4, 6 and 8 brought up to date, 21929c241, one Markdown file, pushed with [skip ci]. It lands with the rest.
+  - The question on the real picker is on a task of its own, T876, so T616 can close when it lands.
+- 2026-12-23T16:40Z The design is approved and with the coordinator to land. Work goes on in T873 and T876; nothing waits here on this agent.
+- 2026-12-23T18:20Z checked: A written study of how macOS, Windows, GNOME and one phone system do it (public documentation and behavior seen from outside), and a proposal: layout, search, categories, skin tones, recents, keyboard, where it opens, how it inserts
+- 2026-12-23T18:20Z checked: Prototype entries in the canvas over invented data, and a design round with the owner; the owner says the design is right
+- 2026-12-23T18:20Z checked: The questions that are the owner's are put: the data for names and keywords in every language (a data set and its license), and how it reaches apps that are not ours
+- 2026-12-23T18:20Z The approved design is on main (15a8e855a, 85b26fc0d). Study and proposal, prototype and design round, and the owner's questions are done, and checked above.
+  - The last item, building the real one, is T876, which waits for the owner's answers there and on T332. Nothing is left to do here: for the coordinator to close, or to keep open until T876 lands.
+- 2026-12-23T18:30Z Stays open until T876 lands (the coordinator, #7702). Nothing to do here until the owner has answered T876 and T332.
+- 2026-12-23T20:10Z Nothing to do here for now: the design is landed, and the picker itself waits for the owner's answers on T876 and T332. Its agent works on T972 meanwhile.

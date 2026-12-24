@@ -1,11 +1,11 @@
 ---
 id: T684
 title: Gradients: a full-screen one with several stops costs too much
-status: in-progress
+status: done
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:33Z
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ Any app or wallpaper with a large gradient pays it, and an older laptop pays mor
 
 ## Done when
 
-- [ ] Measured on its own: one full-screen gradient with two, three and four stops, on the GPU painter, before and after
-- [ ] Each pixel is worked on once, or the reason it cannot be is written down; the pictures do not change
+- [x] Measured on its own: one full-screen gradient with two, three and four stops, on the GPU painter, before and after
+- [x] Each pixel is worked on once, or the reason it cannot be is written down; the pictures do not change
 
 ## Log
 
@@ -73,3 +73,22 @@ Any app or wallpaper with a large gradient pays it, and an older laptop pays mor
   - Left: the 75 timing runs, when nobody is at the machine (it is in use, load 57 to 63), and after T766. Then the build's outputs are removed.
 - 2026-12-23T13:31Z The Mac timings are still not taken: the Mac was in use each time it was looked at since 11:46Z (idle 0 to 3 s, load 33 to 105). A watch now wakes the agent when nobody has used it for five minutes and the load is under 20. The patch itself is ready: its pictures are checked on both systems.
 - 2026-12-23T13:33Z The patch goes into the next joint pin without its timings (coordinator). Its file now carries its message, 3691e5f21; the sources it gives are the same as before. The watch for a quiet Mac goes on for the timings.
+- 2026-12-23T15:25Z The timings were started and stopped after 40 seconds: someone was at the Mac. They are taken again by themselves when nobody has been there for five minutes and the display is off.
+  - The seven figures it took match last night's, at loads from 15 to 46. So the load may now be up to 50, not 20; the figure is the app's own time on the graphics chip.
+  - The old and the new renderer take turns, five rounds each. A round that is interrupted is dropped and taken again.
+- 2026-12-23T16:08Z checked: Measured on its own: one full-screen gradient with two, three and four stops, on the GPU painter, before and after
+- 2026-12-23T16:08Z checked: Each pixel is worked on once, or the reason it cannot be is written down; the pictures do not change
+- 2026-12-23T16:09Z The timings are taken: a gradient of three or four stops now costs what one of two stops costs. Two stops and flat colors did not change.
+  - Full screen of 2880 by 1800, the GPU's time for each layer when six are drawn over each other, before and after (medians of 5): two stops 1.77 and 1.78 ms; three 2.35 and 1.69; four 3.77 and 1.72; a flat color 0.79 and 0.81.
+  - Diagonal: two stops 1.77 and 1.59 (the figures of the two overlap); three 2.27 and 1.67; four 3.80 and 1.77.
+  - Six of three stops went from 53 frames a second to 60, six of four stops from 37 to 60.
+  - One layer alone: three stops (the lock screen's veil) 4.7 and 4.1 ms, four stops 7.7 and 4.0. Before and after do not overlap in either.
+  - The figures for one layer say less than those for six. Two stops alone took 2.9 ms last night and 4.0 tonight with the same renderer, while six deep both nights agree. Five different cases also came out at 7.1 to 7.3 ms a frame tonight. The chip lowering its clock when it has little to do would explain it; that is not shown.
+  - Not explained: one diagonal of four stops alone takes 2.7 ms after the change, less than one of two stops (4.0).
+  - Conditions: Apple M5, both displays asleep, nobody at the machine for 14 to 42 minutes, nice 15, off-screen. The two renderers took turns, five rounds each, 75 figures a side, no turn dropped. Load 27 to 53 at the start of a turn, up to 109 during one; the figures do not rise with it.
+- 2026-12-23T16:09Z The outputs of the compile and of the pictures are removed from the development Mac; the figures, their conditions and the scripts are kept. Nothing is left to do here before the pin with this patch lands.
+- 2026-12-23T16:32Z done
+
+## Result
+
+A gradient of three or four stops costs what one of two stops costs: 2.35 to 1.69 ms and 3.77 to 1.72 ms a frame. On main with the renderer's pin.

@@ -65,5 +65,11 @@ ExecStopPost=-/usr/libexec/rouge-test/session/compositor-stopped
 ExecStopPost=-/usr/bin/systemctl --user stop graphical-session.target
 Restart=on-failure
 RestartSec=1
+# The desktop's parts (its menu bar, its background) run inside this unit.
+# With systemd's default, stop, the kernel killing one of them for lack of
+# memory ends the whole unit, and the session with it. The compositor starts
+# a part again by itself; if the compositor is the one killed, the main
+# process has ended and Restart= applies.
+OOMPolicy=continue
 TimeoutStartSec=60
 TimeoutStopSec=10

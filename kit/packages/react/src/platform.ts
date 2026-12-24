@@ -8,7 +8,7 @@
 //      loop on the main thread (the default model, docs/threads.md), or a thread for
 //      JavaScript other than the main thread (the worker model);
 //   2. a synchronous SQLite with prepared statements (openSqlite);
-//   3. a file watcher (watchPath) for writes to the database from other processes;
+//   3. a file watcher (watchFile) for writes to the database from other processes;
 //   4. a synchronous write to stderr (log), because a worker's console may be relayed through
 //      the blocked main thread;
 //   5. queueMicrotask, setTimeout and performance.now (React's scheduler needs nothing else).
@@ -23,12 +23,77 @@ export const isBun = typeof (globalThis as any).Bun !== "undefined";
 export const inWorker = !isMainThread;
 export const runtimeName = isBun ? "bun" : "node";
 
+/** What the native module answers about a file and the apps for it (`@rouge-kit/apps`, which gives
+ *  each `kind` its own shape: only the fields that kind has are set). */
+export interface AppsAnswer {
+  readonly kind:
+    | "apps" | "activated" | "started" | "delivered" | "canceled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
+    | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed";
+  readonly fileKind?: string;
+  readonly app?: { readonly id: string; readonly name: string };
+  readonly apps?: readonly { readonly id: string; readonly name: string }[];
+  readonly defaultId?: string;
+  readonly defaultFrom?: string;
+  readonly reason?: string;
+  /** The system's own number, positive. */
+  readonly errno?: number;
+  readonly isTimedOut?: boolean;
+}
+
+/** What the native module answers about a kind of file, or about all of them. */
+export interface KindsAnswer {
+  /** Then there are no kinds. */
+  readonly unavailable?: "sandboxed" | "timedOut";
+  readonly kinds: readonly KindAnswer[];
+}
+
+export interface KindAnswer {
+  readonly group: "file" | "web" | "mail";
+  readonly name?: string;
+  readonly extensions: readonly string[];
+  /** As for a file of the kind. */
+  readonly found: AppsAnswer;
+}
+
+/** What became of an app that was to be saved as a kind's default. */
+export interface SaveAnswer {
+  readonly kind: "saved" | "failed" | "unknownKind" | "appUnavailable" | "choicesUnreadable" | "sandboxed" | "timedOut";
+  /** Of the first two: the choices for other kinds changed meanwhile. */
+  readonly didOthersChange?: boolean;
+}
+
+/** One request to open files, or to start an app, to give it up: what became of each, in their order. */
+export interface NativeOpenRequest {
+  giveUp(): AppsAnswer[];
+}
+
+/** Gives up the match it was passed to. */
+export interface NativeMatchCancel {
+  cancel(): void;
+}
+
+/** What a dialog knew of an item: its identity, or that nothing had its name, or neither. */
+export interface NativeShown {
+  readonly identity?: Uint8Array;
+  readonly isMissing?: boolean;
+}
+
 /** A file the native module opened: closed by `close`, or when the object is collected. */
 export interface NativeOpenedFile {
   /** -1 once `close` was called. */
   readonly fd: number;
   readonly facts: { dev: bigint; ino: bigint; size: bigint; mtimeNs: bigint; ctimeNs: bigint };
   close(): Promise<void>;
+}
+
+/** What a running copy shares with the thread that shows it. One that is collected cancels its copy. */
+export interface NativeCopyControl {
+  cancel(): void;
+  progress(): { phase: "preparing" | "copying" | "finalizing"; completedBytes: number; totalBytes: number };
+}
+
+export interface NativeCancel {
+  cancel(): void;
 }
 
 /** Decoded pixels held in the native module until released or collected. */
@@ -47,6 +112,9 @@ export interface NativeHost {
   quit(): void;
   /** The app has finished what it does on `closing` (closing.ts; absent from older modules). */
   closingDone?(): void;
+  /** An error that nothing caught took the app's whole tree down. Ends the process, saying `error`,
+   *  when no window of the app is on screen; else returns (absent from older modules). */
+  appFailed?(error: string, hasDrawn: boolean): void;
   /** Marks a descriptor close-on-exec; false when it is not open (absent from older modules). */
   closeOnExec?(fd: number): boolean;
   /** The app has reached the backend's `ping` numbered `seq` (absent from older modules). */
@@ -68,6 +136,50 @@ export interface NativeHost {
   painterServe?(set: string, onEvent: (json: string) => void, display?: number): void;
   painterSet?(set: string): void;
   painterAnswer?(serial: number, batch: string | undefined, a: number, b: number, reason: string | undefined): void;
+  /** Opening files in other apps (`@rouge-kit/apps`; absent from older modules). A request is made for as
+   *  many files as are then opened with it. One answer for each file, in their order. */
+  OpenRequest?: new (files: number) => NativeOpenRequest;
+  openFiles?(paths: Uint8Array[], appId: string | undefined, request: NativeOpenRequest): Promise<AppsAnswer[]>;
+  appsForFiles?(paths: Uint8Array[]): Promise<AppsAnswer[]>;
+  /** One kind, or none when the system has no such kind; null, every kind that an app opens. */
+  appsForKinds?(kind: string | null): Promise<KindsAnswer>;
+  /** Saves an installed app as the one that opens a kind: the person's choice. */
+  saveDefaultApp?(kind: string, appId: string): Promise<SaveAnswer>;
+  /** Opens Settings with a link to one of its pages. One answer; the request is made for one. */
+  openSettings?(link: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
+  /** Starts an app, or has the one that runs come forward. One answer; the request is made for one. */
+  startApp?(appId: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
+  /** Matches `count` names, each ended by a zero byte, against a file dialog's filters, off this thread
+   *  (`@rouge-kit/apps`; absent from older modules). `floor(filters / 8) + 1` bytes for each name, the lowest
+   *  bit of a byte first: whether its kind is unknown, then whether it passes each filter. Null: given up. */
+  matchFilters?(
+    names: Uint8Array, count: number, filters: { kinds: string[]; patterns: string[] }[], cancel: NativeMatchCancel,
+  ): Promise<Uint8Array | null>;
+  MatchCancel?: new () => NativeMatchCancel;
+  /** Other apps' Open and Save dialogs (`@rouge-kit/apps`, serveFileRequests.ts; absent from older modules). Each
+   *  event is JSON. The number is to stop with; null when this process serves them already. */
+  serveFileRequests?(serves: readonly string[], onEvent: (event: string) => void): number | null;
+  stopFileRequests?(number: number): void;
+  /** Answers the event `request`: the request as JSON, or null when it ended meanwhile. */
+  takeFileRequest?(number: number, id: string): string | null;
+  /** Answers the event `alive`. Without the lists: the app's code could not say. */
+  listFileRequests?(number: number, question: number, ids?: readonly string[], areWaiting?: readonly boolean[]): void;
+  /** A text says what was wrong with the answer. */
+  settleFileRequest?(id: string, outcome: "chosen" | "canceled" | "failed", attempt?: number, filter?: number): string | null;
+  releaseChoice?(id: string): void;
+  /** Looks at a choice again, off this thread, and holds it. `items` are places in `names`. */
+  pinChoice?(id: string, picked: {
+    readonly folder: Uint8Array;
+    readonly folderShown: NativeShown;
+    readonly names: readonly Uint8Array[];
+    readonly shown: readonly NativeShown[];
+    readonly areFolders: boolean;
+    readonly mayBeNew: boolean;
+  }): Promise<{
+    readonly kind: "pinned" | "changed" | "noAnswer" | "folderUnavailable" | "notAllowed" | "superseded";
+    readonly items?: readonly number[];
+    readonly attempt?: number;
+  }>;
   /** Renames an entry of an open directory only if its new name is free (`@rouge-kit/fs`; absent
    *  from older modules). `errno` is the system's own number, positive. */
   renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<
@@ -77,8 +189,10 @@ export interface NativeHost {
   >;
   /** Moves an entry of an open directory to another only if its name is free there (`@rouge-kit/fs`;
    *  absent from older modules). `errno` is the system's own number, positive. */
-  moveWithoutReplacing?(fromDirectory: number, from: Uint8Array, toDirectory: number, to: Uint8Array): Promise<
-    | { kind: "moved" | "exists" | "missing" | "otherVolume" | "intoItself" | "unsupported" }
+  moveWithoutReplacing?(
+    fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array,
+  ): Promise<
+    | { kind: "moved" | "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" }
     | { kind: "invalidName"; name: "from" | "to" }
     | { kind: "failed"; errno: number }
   >;
@@ -87,6 +201,53 @@ export interface NativeHost {
   openRegularFile?(directory: number, name: Uint8Array): Promise<
     | NativeOpenedFile
     | { kind: "notRegular" | "missing" | "invalidName" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** The lasting identities of an open directory and of entries of it (`@rouge-kit/fs`; absent from
+   *  older modules): `names` one after the other, each as long as its number in `lengths` says. The
+   *  answers' form is read by the package's `identifyEntries.ts`. */
+  identifyEntries?(directory: number, names: Uint8Array, lengths: Uint32Array): Promise<{
+    kinds: Uint8Array;
+    values: Int32Array;
+    identities: Uint8Array;
+  }>;
+  /** Where entries of an open directory lead, and whether that is a folder inside another one
+   *  (`@rouge-kit/fs`; absent from older modules). */
+  linkedFolders?(directory: number, names: readonly Uint8Array[], within: number, cancel: NativeCancel): Promise<
+    ({ kind: "folder"; path: Uint8Array[] } | { kind: "other" | "missing" | "unknown" | "invalidName" })[]
+  >;
+  NativeCancel?: new () => NativeCancel;
+  /** Moves an entry of an open directory to an open Trash folder, with its record (`@rouge-kit/fs`;
+   *  absent from older modules). */
+  moveToTrash?(directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string): Promise<
+    | { kind: "trashed"; trashName: Uint8Array }
+    | { kind: "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "invalidName" | "noTrash" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** Moves an item of an open Trash folder to an open directory only if its name is free there
+   *  (`@rouge-kit/fs`; absent from older modules). */
+  putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array): Promise<
+    | { kind: "restored"; isRecordLeft: boolean }
+    | { kind: "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "noTrash" }
+    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** Copies a regular file of an open directory to another only if its name is free there, on a
+   *  thread of its own (`@rouge-kit/fs`; absent from older modules). `control` is a new one. */
+  copyWithoutReplacing?(
+    fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl,
+  ): Promise<
+    | { kind: "copied"; completedBytes: number; isShared: boolean }
+    | { kind: "exists"; incoming?: number; existing?: number }
+    | { kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "canceled" | "unsupported" | "noSpace" }
+    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; side: "from" | "to"; errno: number }
+  >;
+  NativeCopyControl?: new () => NativeCopyControl;
+  /** The record of an item of an open Trash folder (`@rouge-kit/fs`; absent from older modules). */
+  readTrashRecord?(trash: number, name: Uint8Array): Promise<
+    | { kind: "read"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array }
+    | { kind: "missing" | "unreadable" | "invalidName" | "noTrash" }
     | { kind: "failed"; errno: number }
   >;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
@@ -189,9 +350,12 @@ function wrapSqlite(mod: any, path: string): SyncDb {
   return db;
 }
 
-/** Calls `cb` when anything in `dir` changes (used for the WAL file of a database). */
-export function watchPath(dir: string, cb: (file: string) => void): () => void {
-  const w = watch(dir, (_ev, f) => cb(String(f ?? "")));
+/** Calls `onWrite` at each write to the file at `path`, also while its writer keeps it open; and
+ *  `onError` if the watch ends by itself. Throws if the file cannot be watched. A watch on its folder
+ *  would not do: on macOS that one tells of a file only once its writer has closed it. */
+export function watchFile(path: string, onWrite: () => void, onError: (error: Error) => void): () => void {
+  const w = watch(path, () => onWrite());
+  w.on("error", onError);
   return () => w.close();
 }
 

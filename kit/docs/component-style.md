@@ -104,7 +104,8 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
 - **Motion names its purpose.** Something that moves takes the standard set's class for what it is
   doing (`motion-appear`, `motion-move`, `motion-resize`, `motion-state`, `motion-follow`,
   `motion-dismiss`, with `-out` for the way away), never a spring or a duration of its own; the set
-  and its rules are in [motion.md](motion.md) (D229). The switch's thumb is the one exception.
+  and its rules are in [motion.md](motion.md) (D229). The switch's thumb is the one exception. A test
+  holds it for `kit/` and `apps/` (`packages/components/test/motion-one-offs.test.mjs`).
 - **Inline `style`** is for values computed at run time only (a measured size, a position that
   follows a drag, a metric from the control scale). A constant is a class.
 - **A style is private to its file.** A file never exports a piece of a component's styling for
@@ -180,6 +181,11 @@ New text is written localized (D95, D217; how, in
   (`` closeLabel = t`Close` ``). Text outside a message is an error in the library and a warning
   in an app (`unwrappedLevel` in `packages/intl/src/transform.mjs`); a canvas entry and a test
   keep their own text.
+- **A long word in a translation is given its place to break** with a soft hyphen, written `\u00ad`
+  so that a review can see it: between the parts of a compound ("Wiederherstellungs\u00adpunkte"),
+  nowhere else, and only where the word is long for its place. The line that ends there shows a
+  hyphen; anywhere else nothing is drawn, and a screen reader hears the word whole. A button's label
+  stays on one line: one that does not fit is shortened.
 - **An id or a key is never made from what is shown**: `sourceOf(text)` gives a text's English
   as written, the same in every language (a menu's test id, a menu item's value).
 - **An app's own name is a message** (the owner, 2026-12-22, answering T170: "An app's name is a
@@ -187,6 +193,33 @@ New text is written localized (D95, D217; how, in
   name as `` t`Tasks` `` in its window title and wherever else it shows it, so that a language may
   give it its own word. Another maker's app decides for itself; nothing translates a name its
   app wrote as plain text.
+
+## Names and descriptions
+
+What a screen reader says of an element is its name (`aria-label`; a control's `label`), then its
+role and state, then its description (`aria-description`). T544.
+
+- **The name is short, and says what the element is.** It is what the reader hears each time it
+  comes by, and what a person says to press it by voice.
+- **An element that holds a title and more is named by the title alone,** and described by the rest:
+  an empty state, a notice, a card. Its texts stay texts inside it, to be read one by one.
+
+  ```tsx
+  <Empty role="status" aria-label={t`No Tasks`} aria-description={t`Task files in this folder show here as they are written.`}>
+  ```
+
+- **Describe only what helps after the name:** what an empty place is for, what a setting does, why
+  a button cannot be pressed. Never the name again, nor the role or the state, which are said
+  already.
+- **An element given no name takes one from its texts** if it is of a kind that has one (a button, an
+  option, a status). That is right for a button with one word in it.
+  - The name of a status, an alert, a heading, a tab, an option, a switch, an item, a row or a cell
+    then stops at 400 bytes, at the end of a character, with nothing to say that it was cut.
+  - The name of a button, a link, a check box, a radio button or a plain menu item is all of its
+    texts, however long.
+  - So an element that may hold more than a few words is given a name.
+- **A window's name is the app's,** as its `package.json` declares it (`kit.name`). An app that a test
+  starts in another app's folder has that one's name (T376).
 
 ## Files and parts
 

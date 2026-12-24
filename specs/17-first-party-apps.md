@@ -42,7 +42,42 @@ At Actual Size (100%), [one image pixel occupies one screen point](../decisions/
 
 Size a new image window around the picture where it fits. Center a small picture without stretching it at the window minimum. Fit an oversized picture in proportion within the available space. Keep the zoom command available independently of the initial fit.
 
+Animate zooming in and out with the toolbar and keyboard. A two-finger pinch zooms around the point under the gesture. With an image enlarged, two fingers can pan in both directions at once. Kit supplies these shared interactions (T1118). Preview uses them for the document and keeps its own commands and page navigation (T643, T1120).
+
 The second document and initial PDF window remain open in Q512. A restored window uses its saved placement under D501.
+
+## Browsing the Store
+
+T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build. T516 plans read-only catalog access for the signed Store. The sandboxed launch still needs verification.
+
+In the offline trial on 2026-12-23, searching for “pictures PDF” found Preview by its packaged description among 5,407 listings. The trial included Preview’s package declaration before Flatpak had added its bundle. Finding the published build in a real catalog still needs verification. Browsing needed no calls for individual apps. After a refresh, reopening the catalog caught a replacement at the same path within the same second. A late reply for the old selection could no longer replace the new page.
+
+Across 12 starts, results from both sources took a median 862 ms. The temporary reader accounted for most of the delay. Preparing search text once reduced the median query from 3.02 ms to 0.94 ms. All 612 comparisons returned the same entries in the same order. These timings cover generated listings mixed with package samples on a shared machine. They exclude rendering and network access. The production reader and catalog still need measurement.
+
+When one source offers more than one branch of the same app, use the listings for this computer’s architecture. Pick the source’s default branch if available, then `stable`, then the first by name. Keep one entry per source and ID. On the app page, use the branch and commit reported by the service (T807, T817). Check the catalog again after a reported change, even if the path and time appear unchanged.
+
+Within that source, take a build’s description and artwork only from an entry whose Flatpak bundle matches `app/ID/ARCH/BRANCH` exactly (T508, T807). A component ID can name a desktop file and says nothing about the build. If no bundle matches, leave those details unavailable.
+
+T979 tried this with the Store controllers and two generated sources. A search returned 5,404 results with one inventory call. The selected offer could change branches while the installed copy kept its own access report. Replacing the catalog twice at the same path and service timestamp discarded the older read. An automatic reread requested the inventory and installed access only. Looking up the offer again required an explicit action. The trial used local artwork names and a simulated service.
+
+Two questions remain open. Should the Store keep a searchable index in its own cache between launches (Q522, T892)? When may it fetch screenshots from another server (Q523, T893)? The sample uses local artwork.
+
+T989 measured the first 24 results after parsing and matching each of two public AppStream samples. On the same arm64 Mac, the x86_64 catalog yielded 3,425 matches in a median 210 ms and the aarch64 catalog yielded 2,991 in 197 ms. These medians cover three fresh processes per sample, from worker creation through delivery of the rows. They exclude app startup and drawing. The reader used under 4 MB, while the Node process including its worker grew by about 52 MB and 48 MB respectively.
+
+T989 let an obsolete read finish. In the follow-up trial (T993), replacing an active source while two readers ran and two more waited could cancel the old read and lose its replacement. Reserving one pending request per admitted source kept the latest version of all four catalogs through six changes each. Both shutdown and normal completion released every reader and catalog file. The limits in that trial are experimental. Packaging (Kit T992), read access in the signed Store (OS T516) and an installed test remain open.
+
+**Open in Q527 (T1003).** Apps recommends a native catalog reader for each architecture. OS checked the base toolchain on 2026-12-23. It can build the native reader offline. It lacks the Rust target and LLVM backend for WebAssembly, so shipping the worker trial would require maintaining another compiler build.
+
+The worker ends with the Store. A native helper needs packaging support in Kit (T992), a memory limit and explicit shutdown handling. Test delivery with the signed Store on both Linux architectures, including licenses, access through an open catalog file and what happens when the app exits. Q522 covers keeping an index between launches separately.
+
+T1000 compared the same reader over three rounds per catalog on one arm64 Mac. Linux built the WebAssembly module. The labels below identify the catalogs. The times are medians from worker creation through receiving the first 24 matches, excluding the Store window.
+
+| Catalog | Matches | Native helper | Fresh WebAssembly module | Reused module |
+| --- | ---: | ---: | ---: | ---: |
+| x86_64 | 3,425 | 227 ms | 307 ms | 275 ms |
+| aarch64 | 2,991 | 206 ms | 299 ms | 258 ms |
+
+The reader output and both the first page and complete listings matched. Six worker stops during parsing took at most 0.89 ms. Truncated input never published a partial listing. The module used 1.25 MiB of a 32 MiB limit on its linear memory. That limit excludes the worker’s input, output and JavaScript heap. In separate runs the Node process peaked at 144–150 MB with a fresh module and 127–131 MB with the native helper, whose own peak was under 4 MB.
 
 ## Installing and updating apps
 
@@ -54,7 +89,11 @@ Settings shows the service’s automatic app updates switch. Updates are on by d
 
 **Decided in [D519](../decisions/D519-settings-storage.md) (T802).** Show where space goes by app, file and user.
 
-**Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files. Show other users’ totals only where authorized. Do not expose their filenames. T805 asks who can see individual account totals (Q520).
+**Decided in [D525](../decisions/D525-show-app-data.md) (T778).** An advanced setting for administrators can allow changes in Files’ Show App Data view. The default is read-only. Files asks for confirmation in either mode. Q530 covers whose setting it is and how long it applies.
+
+**Decided in [D526](../decisions/D526-storage-by-account.md) (T805).** Everyone sees their own breakdown. For other accounts the system supplies a single Other People total to ordinary sessions, without account names, identifiers or counts. Mark incomplete readings as partial without identifying anyone. Only administrators can see individual totals. Neither view exposes other people’s files.
+
+**Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files.
 
 OS T803 covers measurements. On the trial image the outer volume reported 969 GB used out of 976 GB with 3 GB of files. The system had already allocated space to the account. Show disk capacity, the account’s free space and possible growth separately. Do not present space allocated to an account as bytes of files. Count shared runtimes once on their own line. Leave unknown usage unattributed. A reclaimable estimate is part of used space, so keep it separate from the capacity bar. Cleanup actions remain open.
 

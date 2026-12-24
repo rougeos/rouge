@@ -44,11 +44,14 @@
 import { closeSync, existsSync, fstatSync, writeSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { addonPath } from "@rouge-kit/react/addon";
 import { FONT_FILES, fontsOf, warnMissingFonts } from "./fonts.mjs";
 import { readDeclaration, applyDeclaration, windowOf } from "./declaration.mjs";
+import { giveDevFolders } from "./dev-folders.mjs";
+import { bundleProblem } from "./interface-line.mjs";
 import { failStart, unreadable } from "./start-failure.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -58,15 +61,30 @@ const here = dirname(fileURLToPath(import.meta.url));
 // worker file named from here would not exist there. It imports the app's bundle, which then runs
 // in the worker as it would as the worker's own file (the same workerData, argv and environment);
 // a bundle that fails while loading ends the start with the line and the status failStart gives
-// (start-failure.mjs). Text that esbuild leaves alone: `require` here is the worker's own.
+// (start-failure.mjs). So does a thread that ends once the bundle has loaded and before the app draws:
+// what the app awaits first failed, or it gave up (`process.exit`). Nothing else would hear of it: the
+// renderer reports the thread's end only from the first `render` on (`__kitReportsAppErrors`,
+// packages/react/src/reconciler.ts), and this process would stay with no window (T306). Text that
+// esbuild leaves alone: `require` here is the worker's own.
 const APP_WORKER = `
 const { workerData } = require("node:worker_threads");
 const { writeSync } = require("node:fs");
 const { pathToFileURL } = require("node:url");
-import(pathToFileURL(workerData.bundle).href).catch((e) => {
-  writeSync(2, "kit-react start: the app's bundle " + workerData.bundle + " failed to load: " + (e?.stack ?? e) + "\\n");
-  require(process.env.KIT_ADDON).exitNow(1);
+const host = () => require(process.env.KIT_ADDON);
+const end = (why, code) => {
+  host().appLoaded?.(false);
+  try {
+    writeSync(2, "kit-react start: the app's bundle " + workerData.bundle + " " + why + "\\n");
+  } finally {
+    host().exitNow(code);
+  }
+};
+let failure = "";
+process.on("uncaughtExceptionMonitor", (e) => { failure = ": " + (e?.stack ?? e); });
+process.on("exit", (code) => {
+  if (!globalThis.__kitReportsAppErrors) end("ended before it drew anything, with status " + code + failure, code);
 });
+import(pathToFileURL(workerData.bundle).href).then(() => host().appLoaded?.(true), (e) => end("failed to load: " + (e?.stack ?? e), 1));
 `;
 
 // The design language's fonts (committed in kit/fonts/files), used when they are there and the
@@ -180,20 +198,31 @@ function takeShellDescriptors(host, decl, addon) {
  * docs/proposals/app-lifetime.md, section 2). The allocator reads its limit as the process
  * starts, before any of this runs, so on Linux the launcher starts itself again once, in the
  * same process (`execve`), with MALLOC_ARENA_MAX=2, unless the environment already sets it (a
- * unit file may, and saves that start). Nothing has been started by then: the command line, the
- * imports and the bundle's read (`unreadable`, a file opened and closed) are all that ran.
+ * unit file may, and saves that start). `execve` takes its arguments as text: when a path of `open`
+ * is not, all of them go beside the arguments (KIT_KEPT_OPEN, T663). Nothing has been started
+ * by then: the command line, the imports and the bundle's read (`unreadable`, a file opened and
+ * closed) are all that ran.
  *
  * A program the app starts inherits MALLOC_ARENA_MAX=2, as it inherits the KIT_ variables
  * (KIT_APP_ID, KIT_RUNS_WITHOUT_WINDOW, KIT_WINDOWLESS and the rest): an app that starts others'
  * programs clears from their environment what it does not mean to pass.
  */
-function keptArenas(launchedAt) {
+function keptArenas(launchedAt, open) {
   if (process.platform !== "linux" || process.env.MALLOC_ARENA_MAX !== undefined) return;
   if (typeof process.execve !== "function") {
     process.stderr.write("kit: this Node has no process.execve: the app runs with the allocator's default pools (MALLOC_ARENA_MAX unset)\n");
     return;
   }
-  process.execve(process.execPath, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], { ...process.env, MALLOC_ARENA_MAX: "2", KIT_KEPT_AT: String(launchedAt) });
+  const kept = open.some((path) => typeof path !== "string") ? { KIT_KEPT_OPEN: open.map((path) => Buffer.from(path).toString("hex")).join(",") } : {};
+  process.execve(process.execPath, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], { ...process.env, ...kept, MALLOC_ARENA_MAX: "2", KIT_KEPT_AT: String(launchedAt) });
+}
+
+/** The paths of a start made again by keptArenas, when one of them is not text; else undefined, and
+ *  the arguments name them. Checked like any start's own open, whoever set the variable. */
+export function takeKeptOpen() {
+  const kept = process.env.KIT_KEPT_OPEN;
+  delete process.env.KIT_KEPT_OPEN; // not handed to a program the app starts
+  return kept?.split(",").map((path) => Buffer.from(path, "hex"));
 }
 
 /**
@@ -231,7 +260,7 @@ function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus })
   }
   let claim;
   try {
-    claim = host.claimInstance(process.env.KIT_APP_ID, open, windowless, isSingle, fromBus);
+    claim = host.claimInstance(process.env.KIT_APP_ID, open.map((path) => Buffer.from(path)), windowless, isSingle, fromBus);
   } catch (e) {
     process.stderr.write(`kit-react start: ${e.message}\n`);
     process.exit(1);
@@ -257,16 +286,16 @@ function workerEnv() {
  *  neither the app's code nor a program it starts (another app's launch among them) has it. */
 const TEST_SHOWS = "KIT_TEST_SHOW_BEFORE_CONTENT";
 
-/** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch).
- *  `minSize` ([width, height] in points) is a launcher's own statement of the smallest its window
- *  may be, for a window that is not an app's declared one (the agent canvas's stage, which may be
- *  any size); an app states its own in its declaration (`kit.minSize`). */
-export async function launch({ bundle, dev, css, size, single = false, thread, titleBar, windowless = false, fromBus = false, open = [], newInstance = false, minSize, backendArgs = [], devOptions = {} }) {
+/** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch). */
+export async function launch({ bundle, dev, css, size, single = false, thread, titleBar, windowless = false, fromBus = false, open = [], newInstance = false, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const file = resolve(dev ?? bundle);
   const why = unreadable(file);
   if (why) throw new Error(`cannot read the app's ${dev ? "entry" : "bundle"} ${file}: ${why}`);
+  // Before the app's name is taken, a window, and any of its code (docs/interface-number.md).
+  const mismatch = dev ? undefined : bundleProblem(file);
+  if (mismatch) throw new Error(`cannot start the app's bundle ${file}: ${mismatch}`);
   // The start's time survives the one new start below (keptArenas).
   const launchedAt = Number(process.env.KIT_KEPT_AT) || Date.now();
   delete process.env.KIT_KEPT_AT;
@@ -278,13 +307,17 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   // The first size and the title bar: a flag, then the declaration (kit.size, kit.titleBar).
   const win = windowOf(decl, { size, titleBar }, process.env.KIT_TITLE_BAR);
   const [w, h] = win.size;
+  // A size asked of this start wins over the one the app gives its window's content
+  // (`<Window initialContentSize>`, packages/react/src/reconciler.ts).
+  if (size !== undefined) process.env.KIT_SIZE_ASKED = "1";
+  else delete process.env.KIT_SIZE_ASKED;
   if (decl.runsWithoutWindow) {
     // The interface thread runs Node's loop through the window's state, which such an app gives
     // up while it has no window (docs/threads.md).
     if (thread !== "worker") throw new Error(`an app that runs without a window (kit.runsWithoutWindow) runs its JavaScript in a worker, not on the ${thread} thread`);
     // Not in dev mode: a .Devel app's memory is not what the pools are for, and a second start
     // under a watcher or a debugger would lose them.
-    if (!dev) keptArenas(launchedAt);
+    if (!dev) keptArenas(launchedAt, open);
   } else if (windowless) {
     throw new Error("--windowless is for an app that runs without a window (kit.runsWithoutWindow in its package.json)");
   }
@@ -299,9 +332,9 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   defaultFonts();
   defaultAutocorrect();
   applyDeclaration(decl, { dev: !!dev });
+  if (dev && decl.id) giveDevFolders(process.env, { id: process.env.KIT_APP_ID, home: homedir() });
   if (fromBus && (dev || isNewInstance || !decl.id)) throw new Error("--from-bus is for an installed app's own start by the session's bus: it needs an id, and no dev mode or second instance");
   claimInstance(host, decl, { open, windowless, isNewInstance, fromBus });
-  if (minSize) process.env.KIT_MIN_SIZE = `${minSize[0]}x${minSize[1]}`;
   process.env.KIT_ADDON = addon; // the worker finds it here
   const title = process.env.KIT_TITLE ?? "kit";
   // Read by the native module when it opens the window (kit_core::backend::TitleBar).
@@ -330,7 +363,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
     const start = () => {
       delete process.env[TEST_SHOWS]; // read as the window was made (runHere), before this
       trace("importing the app");
-      import(url).then(() => trace("app loaded"), (e) => failStart(host, "start", `the app's bundle ${file} failed to load`, e));
+      import(url).then(() => { trace("app loaded"); host.appLoaded?.(true); }, (e) => failStart(host, "start", `the app's bundle ${file} failed to load`, e));
     };
     // Started from a tick, not from here: this code may be running inside a promise reaction
     // (an awaited import), and promise reactions cannot run while one is running, so the app's
@@ -352,6 +385,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
     delete process.env[TEST_SHOWS]; // read as the call made the window's settings
     try {
       await import(pathToFileURL(file).href);
+      host.appLoaded?.(true);
     } catch (e) {
       failStart(host, "start", `the app's bundle ${file} failed to load`, e);
     }
