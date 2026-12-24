@@ -228,7 +228,9 @@ mod tests {
     use super::*;
 
     fn overlay(role: Role) -> Props {
-        Props { overlay: Some(Overlay::default()), role: Some(role), ..Props::default() }
+        let mut p = Props { role: Some(role), ..Props::default() };
+        p.rare_mut().overlay = Some(Overlay::default());
+        p
     }
 
     /// Whether what closed goes at once in window 100, whose view runs.

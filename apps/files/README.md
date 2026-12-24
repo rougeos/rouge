@@ -25,10 +25,12 @@ From that root, with `DESTDIR` set to the staging root, run this offline.
   app=${DESTDIR:?}/usr/lib/rouge/apps/files
   install -Dm644 package.json "$app/package.json"
   install -Dm644 dist/app.mjs "$app/dist/app.mjs"
+  node -p 'require("./package.json").kit.id' > "$app/app-id"
 )
 ```
 
-Those two files are the complete app directory. Files adds no external
+The launcher reads `app-id` to provision this app’s own folders. These
+three files are the complete app directory. Files adds no external
 npm or Cargo packages. The bundle uses the workspace’s React, React
 Reconciler and Scheduler. Kit supplies their licenses, the shared fonts
 and the runtime. Keep [the Lucide and Feather notices](../../kit/packages/icons/LICENSE-lucide)
@@ -50,9 +52,14 @@ The desktop entry, user unit and manual start all read those defaults.
 - Read and watch directory listings under `$HOME/user`, including hidden
   entries. Linux uses inotify and `/proc/self/fd` to enumerate opened
   directories without following links. Files does not read file contents.
-- Create `$HOME/apps/com.rougeos.Files/data` privately (0700). Read and
-  write `windows.sqlite` and its WAL and shared-memory sidecars there
-  via Node’s SQLite support.
+- The launcher must provide a private data folder (0700) for this app ID.
+  Files reads and writes `windows.sqlite` and its WAL and shared-memory
+  sidecars in Kit’s `appFolders().data`. The installed database stays in
+  `$HOME/apps/com.rougeos.Files/data`. Trial and development IDs each
+  need their own folder. Files stops at startup if it has none.
+  From a checkout, use `kit-react dev` for automatic provisioning under
+  the development ID. A direct `kit-react start` needs `XDG_DATA_HOME`
+  set to an existing data folder for the declared ID.
 - Kit owns `com.rougeos.Files` on the session bus for this process. The app
   needs no extra base service, network connection or privileged helper.
   Activating an open window leaves its selection intact. Activation

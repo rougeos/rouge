@@ -48,6 +48,7 @@ use smithay::{
 
 use smithay::reexports::pixman;
 
+use crate::app_scale::{AppSurface, Placed};
 use crate::blur::MaterialDraw;
 use crate::damage::{App, Counted};
 use crate::state::Comp;
@@ -67,9 +68,9 @@ smithay::backend::renderer::element::render_elements! {
     /// The cursor's arrow, the painter's pieces, frames' shadows and corners.
     Memory=MemoryRenderBufferRenderElement<R>,
     /// Clients' surfaces: windows, layers, popups, a cursor surface.
-    Surface=Counted<WaylandSurfaceRenderElement<R>>,
+    Surface=Counted<AppSurface<R>>,
     /// A framed window's surfaces, cut to its body (frames.rs).
-    Crop=Counted<CropRenderElement<WaylandSurfaceRenderElement<R>>>,
+    Crop=Counted<CropRenderElement<AppSurface<R>>>,
     /// A fullscreen window's black backdrop (mode.rs).
     Solid=SolidColorRenderElement,
     /// A framed window's parts, on the pixels its one rule gives them
@@ -79,7 +80,7 @@ smithay::backend::renderer::element::render_elements! {
     SnappedSolid=Snapped<SolidColorRenderElement>,
     /// A framed window's surfaces cut to its rounded rectangle on OpenGL
     /// ES (frames.rs, `Round`; T377).
-    Rounded=Counted<Rounded<CropRenderElement<WaylandSurfaceRenderElement<R>>>>,
+    Rounded=Counted<Rounded<CropRenderElement<AppSurface<R>>>>,
     /// A rounded window's dark layer, cut the same.
     RoundedLayer=Rounded<Snapped<MemoryRenderBufferRenderElement<R>>>,
     /// A picture over the whole of a pass: the shrink way's, composed at the
@@ -302,8 +303,8 @@ fn filters<R: Renderer>(r: &mut R, sharp: bool) -> bool {
 /// frame, a filter the renderer refused). The caller then draws with no
 /// damage history (`Filters`). A pass that is not the screen's (a picture,
 /// the check's timing) sets the filter and leaves the record alone.
-fn outer_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, scale: f64, cursor: bool, screen: bool) -> bool {
-    let sh = sharp(s, scale, cursor);
+fn outer_filter<R: RoundDraw>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, scale: f64, cursor: bool, screen: bool) -> bool {
+    let sh = sharp(s, scale, cursor, R::ONE_FILTER);
     let ok = filters(r, sh);
     if !screen {
         return false;
@@ -315,9 +316,9 @@ fn outer_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCa
 
 /// The shrink way's picture's filter set, drawn whole when it is not the
 /// one the picture was last drawn with (or that is not known).
-fn inner_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache) {
+fn inner_filter<R: RoundDraw>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache) {
     // The client's cursor is drawn in the output's pass, never here.
-    let sh = sharp(s, s.scale, false);
+    let sh = sharp(s, s.scale, false, R::ONE_FILTER);
     let ok = filters(r, sh);
     if cache.filters.inner != Some(sh) {
         cache.age = 0;
@@ -328,8 +329,8 @@ fn inner_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCa
 /// Whether a pass drawn at `scale` is enlarged sharp: a whole scale, and
 /// every surface of the pass enlarged by a whole number
 /// (`whole_enlargements`; `cursor`: the pass draws the pointer).
-fn sharp(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
-    scale.fract() == 0.0 && whole_enlargements(s, scale, cursor)
+fn sharp(s: &SceneInput<'_>, scale: f64, cursor: bool, one_filter: bool) -> bool {
+    scale.fract() == 0.0 && whole_enlargements(s, scale, cursor, one_filter)
 }
 
 /// The client's cursor surface, when the pointer shows it (as `cursor`
@@ -356,9 +357,12 @@ fn client_cursor<'a>(s: &SceneInput<'a>) -> Option<&'a WlSurface> {
 /// another (the safe side: a frame smoothed for nothing, never a surface
 /// enlarged by a fraction left sharp); the client's cursor only when the
 /// pass draws it and the pointer shows it (`client_cursor`).
-fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
+/// With a renderer that shrinks with this filter too (`one_filter`), an app
+/// drawn smaller (app_scale.rs) that knows whole scales only is not shrunk
+/// sharp: every fourth of its pixels would be dropped.
+fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool, one_filter: bool) -> bool {
     let mut whole = true;
-    let mut look = |_: &WlSurface, d: &SurfaceData| {
+    let mut look = |s: &WlSurface, d: &SurfaceData| {
         if !whole {
             return;
         }
@@ -366,6 +370,8 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
         let Ok(st) = st.lock() else { return };
         let (Some(size), Some(view)) = (st.buffer_size(), st.view()) else { return };
         let bs = st.buffer_scale().max(1) as f64;
+        let factor = crate::app_scale::of(s);
+        let scale = scale * factor;
         let all = view.src.loc == Point::from((0.0, 0.0)) && view.src.size == size.to_f64();
         let (sw, sh) = (view.src.size.w * bs, view.src.size.h * bs);
         let (dw, dh) = (view.dst.w as f64 * scale, view.dst.h as f64 * scale);
@@ -380,6 +386,10 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
         } else {
             kx <= 1.0 && ky <= 1.0
         };
+        // Less than a pixel over is rounding: drawn one for one.
+        if one_filter && factor < 1.0 && (sw - dw >= 1.0 || sh - dh >= 1.0) {
+            whole = false;
+        }
     };
     for w in s.space.elements() {
         w.with_surfaces(&mut look);
@@ -873,6 +883,9 @@ impl<R: RoundDraw, E: RenderElement<R>> RenderElement<R> for Rounded<E> {
 /// How a renderer draws a client's element: cut to a rounded rectangle, and
 /// out to its outermost pixels when it is enlarged.
 pub trait RoundDraw: Renderer + Sized {
+    /// Whether it shrinks with the filter set for enlarging: Smithay's pixman
+    /// renderer at our pin never reads the other one.
+    const ONE_FILTER: bool;
     /// `e` drawn as it is, each of its outermost pixels wholly the
     /// picture's own (T904).
     fn draw_to_ends<E: RenderElement<Self>>(
@@ -1076,6 +1089,7 @@ fn draw_corners<F: Frame>(
 /// pixman has no program to cut with, and Smithay's frame takes no mask but
 /// an opacity: each corner is cut on its own small picture (`draw_corners`).
 impl RoundDraw for PixmanRenderer {
+    const ONE_FILTER: bool = true;
     /// Smithay's pixman reads clear outside a buffer, so the outermost pixels
     /// of an enlarged one, read partly there, came out too dark. They are
     /// drawn apart, from the nearest of the buffer's.
@@ -1291,6 +1305,8 @@ pub(crate) fn fragment_to_pixels(frame: &mut smithay::backend::renderer::gles::G
 /// (`draw_corners`): the same picture, slower, since what is drawn at a
 /// corner is read back.
 impl RoundDraw for GlesRenderer {
+    const ONE_FILTER: bool = false;
+
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
         frame: &mut Self::Frame<'_, '_>,
@@ -1651,7 +1667,7 @@ where
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
             let app = App::of(l.wl_surface());
-            out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+            out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
             // A layer's material behind it, its fill first (its popups' are not drawn yet).
             let parts = crate::blur::parts_px(l.wl_surface(), loc, scale);
             out.extend(crate::fill::FillElement::new(l.wl_surface(), parts.clone(), None, s.tint).map(OutElems::Fill));
@@ -1701,7 +1717,7 @@ where
         // The client chooses its geometry and its surfaces' places: sums
         // with them are made on values brought into range (shape.rs).
         // A fullscreen window's smaller buffer is drawn centered (mode.rs).
-        let (geo, wbox) = (crate::shape::geometry(w), crate::shape::sane_rect(w.bbox()));
+        let (geo, wbox) = (crate::shape::geometry(w), crate::shape::bbox(w));
         let frame = s.frames.get(&crate::state::win_id(w));
         let origin = loc - geo.loc + frame.map(|f| f.offset).unwrap_or_default();
         let bbox = Rectangle::new(origin + wbox.loc, wbox.size);
@@ -1713,7 +1729,9 @@ where
         if !out_geo.overlaps(reach) && !leaves {
             continue;
         }
-        let render_loc = (origin - out_geo.loc).to_physical_precise_round(scale);
+        // Its surfaces at its app's factor (app_scale.rs).
+        let corner = crate::shape::sane_rect(w.geometry()).loc;
+        let at = Placed::new(loc + frame.map(|f| f.offset).unwrap_or_default(), corner, out_geo.loc, scale, crate::app_scale::of_window(w));
         // A window with a material and no frame of ours is drawn the framed
         // way, with nothing of a frame, so that its material has its place;
         // so is one that a popup is leaving from.
@@ -1725,9 +1743,13 @@ where
         match frame {
             None => {
                 let app = w.toplevel().map(|tl| App::of(tl.wl_surface())).unwrap_or_default();
-                out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+                out.extend(
+                    w.render_elements::<WaylandSurfaceRenderElement<R>>(r, at.surfaces, Scale::from(at.scale), 1.0)
+                        .into_iter()
+                        .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, at.k)))),
+                );
             }
-            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s),
+            Some(f) => window_framed(r, &mut out, w, f, &at, scale, s),
         }
     }
     if s.front_full {
@@ -1761,9 +1783,10 @@ fn desktop_corners(s: &SceneInput<'_>, scale: f64) -> Vec<crate::corners::Piece>
 }
 
 /// A popup's surface from its window's surface, in points: `offset` is its
-/// place from the window's geometry (Smithay's `popups_for_surface`).
+/// place from the window's geometry (Smithay's `popups_for_surface`). In its
+/// app's points (app_scale.rs).
 pub fn popup_from(w: &Window, popup: &PopupKind, offset: Point<i32, Logical>) -> Point<i32, Logical> {
-    crate::shape::geometry(w).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc - crate::shape::sane_rect(popup.geometry()).loc
+    crate::shape::sane_rect(w.geometry()).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc - crate::shape::sane_rect(popup.geometry()).loc
 }
 
 /// Where that is in pixels, from `base`, the window's surface: by the
@@ -1785,8 +1808,7 @@ fn window_framed<R>(
     out: &mut Vec<OutElem<R>>,
     w: &Window,
     f: &crate::frames::Frame,
-    rel: Point<i32, Logical>,
-    origin: Point<i32, Logical>,
+    at: &Placed,
     scale: f64,
     s: &SceneInput<'_>,
 ) where
@@ -1800,18 +1822,20 @@ fn window_framed<R>(
     // (Its popups' too: a popup is of its parent's client.)
     let app = App::of(surface);
     // The window's surfaces' origin on the output, in points, and in
-    // pixels.
-    let render_loc: Point<i32, Physical> = rel.to_physical_precise_round(scale);
+    // pixels, and the scale they are drawn at (app_scale.rs).
+    let (render_loc, drawn) = (at.surfaces, at.scale);
     let popups: Vec<(PopupKind, Point<i32, Logical>)> = PopupManager::popups_for_surface(surface).collect();
     for (popup, offset) in &popups {
-        crate::leaving::draw(r, out, s.gone, surface, render_loc, scale, |from| from == popup.wl_surface());
-        let at = popup_px(render_loc, popup_from(w, popup, *offset), scale);
+        crate::leaving::draw(r, out, s.gone, surface, render_loc, drawn, |from| from == popup.wl_surface());
+        let place = popup_px(render_loc, popup_from(w, popup, *offset), drawn);
         out.extend(
-            render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))),
+            render_elements_from_surface_tree(r, popup.wl_surface(), place, drawn, 1.0, Kind::Unspecified)
+                .into_iter()
+                .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, at.k)))),
         );
         // A popup's material behind it: what is behind it may be its
         // window, another window or the desktop (blur.rs). Its fill first.
-        let parts = crate::blur::parts_px(popup.wl_surface(), at, scale);
+        let parts = crate::blur::parts_px(popup.wl_surface(), place, drawn);
         out.extend(crate::fill::FillElement::new(popup.wl_surface(), parts.clone(), None, tint).map(OutElems::Fill));
         if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), parts, None) {
             m.grabbed = grabbed;
@@ -1821,11 +1845,12 @@ fn window_framed<R>(
             out.push(OutElems::Material(m));
         }
     }
-    crate::leaving::draw(r, out, s.gone, surface, render_loc, scale, |from| popups.iter().all(|(p, _)| p.wl_surface() != from));
+    crate::leaving::draw(r, out, s.gone, surface, render_loc, drawn, |from| popups.iter().all(|(p, _)| p.wl_surface() != from));
     // Every part of the window on the pixels the one rule gives it, from
-    // its surfaces' origin (frames.rs, `snap`; T352).
-    let anchor = rel + origin;
-    let placed = |at: Rectangle<i32, Logical>| crate::frames::place(render_loc, anchor, at, scale);
+    // its surfaces' origin (frames.rs, `snap`; T352), or an app's drawn
+    // smaller from its geometry's corner (app_scale.rs).
+    let (anchor, anchor_px) = (at.anchor, at.anchor_px);
+    let placed = |at: Rectangle<i32, Logical>| crate::frames::place(anchor_px, anchor, at, scale);
     // The window's own material, behind its shadow (which is then not in
     // its backdrop), cut by its rounded outline; none when fullscreen (no
     // outline, and nothing of the desktop behind it to show).
@@ -1836,13 +1861,13 @@ fn window_framed<R>(
     // Its parts, cut straight to what the mode lets be seen, as its surfaces are; the outline
     // stays whole, as theirs does.
     let parts = || -> Vec<crate::blur::PxPart> {
-        let parts = crate::blur::parts_px(surface, render_loc, scale);
+        let parts = crate::blur::parts_px(surface, render_loc, drawn);
         match f.clip.map(placed) {
             Some(c) => parts.iter().filter_map(|p| p.cut(c)).collect(),
             None => parts,
         }
     };
-    let own = || -> Option<crate::blur::MaterialElement<R::TextureId>> {
+    let behind = || -> Option<crate::blur::MaterialElement<R::TextureId>> {
         if !material || f.backdrop.is_some() {
             return None;
         }
@@ -1893,8 +1918,8 @@ fn window_framed<R>(
     if let Some(s) = &f.spinner {
         memory(r, out, std::slice::from_ref(s));
     }
-    let tree = |r: &mut R| -> Vec<WaylandSurfaceRenderElement<R>> {
-        render_elements_from_surface_tree(r, surface, render_loc, scale, 1.0, Kind::Unspecified)
+    let tree = |r: &mut R| -> Vec<AppSurface<R>> {
+        render_elements_from_surface_tree(r, surface, render_loc, drawn, 1.0, Kind::Unspecified).into_iter().map(|e| AppSurface::new(e, at.k)).collect()
     };
     // Cut to its rounded rectangle (T377, T563): every
     // surface of its tree (subsurfaces too, not its popups) cut to the
@@ -1956,7 +1981,7 @@ fn window_framed<R>(
                 out.push(OutElems::Rounded(Counted::new(app, Rounded { inner: e, clip, was, hidden, outside_only: false, at })));
             }
         }
-        shadow_behind(r, out, own());
+        shadow_behind(r, out, behind());
         if let Some((at, buf)) = &f.backdrop {
             let geo = placed(*at);
             out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
@@ -1972,7 +1997,7 @@ fn window_framed<R>(
         Some(rect) => out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(|e| OutElems::Crop(Counted::new(app, e)))),
         None => out.extend(tree(r).into_iter().map(|e| OutElems::Surface(Counted::new(app, e)))),
     }
-    shadow_behind(r, out, own());
+    shadow_behind(r, out, behind());
     if let Some((at, buf)) = &f.backdrop {
         let geo = placed(*at);
         out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));

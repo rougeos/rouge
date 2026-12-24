@@ -8332,6 +8332,233 @@ def scale_cost(renderer, target, work):
                 stop(comp, log)
 
 
+def app_scaled(renderer, target, work):
+    """T761 (D235, a trial): an app drawn at three quarters of its size
+    (app_scale.rs). A probe the start option names draws at the scale it is
+    told, through a viewport; at 1, 1.25, 1.5 and 2: the scale it is told,
+    its size in our points, its buffer shown one for one; the pointer, a
+    press held outside, the scroll, in its points; its popup where it asked
+    and kept on the screen; resized by its right and left edges, the other
+    edge staying; maximized and fullscreen to the last pixel and back; its
+    bounds; a change of scale at run time; its keys. A client the option
+    does not name is as it was. Then the frame's time, scaled and not
+    (MEASURE)."""
+    from math import ceil, floor
+    near = lambda v: floor(v + 0.5)  # as the compositor rounds (round() takes a half to the even side)
+    rt = os.path.join(work, renderer + "-app-scaled")
+    os.mkdir(rt, 0o700)
+    name = renderer
+    SMALL = "--trial-app-scale", "org.rouge.CompositorProbe=0.75"
+    n = [0]
+
+    def comp_at(*args, env=None):
+        n[0] += 1
+        return start(renderer, target, rt, f"{renderer}-as{n[0]}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", **(env or {})}, ("--no-shell-folders", *args))
+
+    def misses(rows, ox, oy, bw, bh, clip=None):
+        """Pixels of the probe's pattern (bw x bh, from (ox, oy)) that are
+        not on the screen as they are in its buffer."""
+        w, h = clip or (len(rows[0]) // 4, len(rows))
+        return sum(pixel(rows, ox + i, oy + j) != (i & 255, j & 255, 0x33)
+                   for j in range(0, bh, 7) for i in range(0, bw, 5) if 0 <= ox + i < w and 0 <= oy + j < h)
+
+    for scale in (1, 1.25, 1.5, 2):
+        at = f"{name} at {scale}x"
+        comp, ctl, cenv, log = comp_at("--scale", str(scale), *SMALL)
+        pr = Probe(target, cenv)
+        try:
+            told = near(scale * 90)
+            k = told / 120 / scale
+            out = (near(SIZE[0] / scale), near(SIZE[1] / scale))
+            whole = (ceil(SIZE[0] / scale - 1e-6), ceil(SIZE[1] / scale - 1e-6))
+            pts = lambda v: ceil(v * k - 0.5)
+            own = lambda v: near(v / k)
+            fill = lambda v: ceil(v / k - 1e-6)
+            buf = lambda v: int(v * told / 120 + 0.5)
+            pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+            win = lambda: window(ctl) or {}
+            corner = lambda: ask(ctl, {"cmd": "test_motion", "x": out[0] - 1, "y": out[1] - 1})
+
+            def shown(w, what):
+                """Its buffer on the screen, one for one, from its place."""
+                corner()
+                bw, bh = buf(w["own"][0]), buf(w["own"][1])
+                place = near(w["x"] * scale), near(w["y"] * scale)
+                left = lambda: misses(pic(), *place, bw, bh)
+                wait_for(lambda: left() == 0, 3)
+                check(left() == 0, f"{at}: {what}: its {bw}x{bh} buffer is shown one for one: {left()} pixels differ (one for one)")
+
+            pr("toplevel 240 160 33aa55 fractional")
+            w = win()
+            got = pr("scale-told")
+            # (A buffer scale of 1 need not be told: it is the protocol's default.)
+            check(got == f"buffer {ceil(told / 120)} fractional {told}" or (told <= 120 and got == f"buffer 0 fractional {told}"), f"{at}: the app is told {told} in 120ths: {got} (told)")
+            check(w.get("own") == [240, 160] and [w["width"], w["height"]] == [pts(240), pts(160)],
+                  f"{at}: its 240x160 are {pts(240)}x{pts(160)} of our points: {w.get('own')}, {w['width']}x{w['height']} (size)")
+            shown(w, "as it opens")
+
+            # The pointer, in its points; then a press held outside it.
+            pos = lambda: [int(v) for v in pr("pointer").split()[-2:]]
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] + 60, "y": w["y"] + 30})
+            got, want = pos(), [int(60 / k + 0.5), int(30 / k + 0.5)]
+            check(got == want, f"{at}: the pointer 60, 30 points into it is at {want} for it: {got} (pointer)")
+            ask(ctl, {"cmd": "test_button", "x": w["x"] + 60, "y": w["y"] + 30, "state": "press"})
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] - 30, "y": w["y"] - 15})
+            got = pos()
+            check(all(abs(g + v / k) <= 0.51 for g, v in zip(got, (30, 15))), f"{at}: held and moved 30, 15 points outside, it is told as far in its own: {got} (pointer held)")
+            ask(ctl, {"cmd": "test_button", "x": w["x"] - 30, "y": w["y"] - 15, "state": "release"})
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] + w["width"] - 1, "y": w["y"] + w["height"] - 1})
+            got = pos()
+            check(230 < got[0] < 240 and 150 < got[1] < 160, f"{at}: at its far corner the pointer is over it, at {got} of 240x160 (pointer, far corner)")
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] + 60, "y": w["y"] + 30})
+            pr("scrolled-reset")
+            ask(ctl, {"cmd": "test_axis", "source": "finger", "dy": 30.0})
+            got = pr("scrolled").split()
+            check(abs(float(got[2]) - 30 / k) < 0.05, f"{at}: a finger's 30 points are {30 / k:.1f} of its own, 30 on the screen: {got[2]} (scroll)")
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            got = pr("keys")
+            check(got.startswith("keys 1 "), f"{at}: a key goes to it: {got} (keys)")
+
+            # A popup above its point (10, 0): there; and a taller one kept
+            # on the screen, sliding down over it.
+            RED = (0xff, 0, 0)
+            r = pr("popup-up 60 40 ff0000")
+            corner()
+            px, py = (int(v) for v in r.split()[1:3])
+            box = [near(w["x"] * scale) + near(px * told / 120), near(w["y"] * scale) + near(py * told / 120), buf(60), buf(40)]
+            rows = pic()
+            inside = [pixel(rows, box[0] + 2, box[1] + 2), pixel(rows, box[0] + box[2] - 3, box[1] + box[3] - 3)]
+            outside = [pixel(rows, box[0] - 3, box[1] + 5), pixel(rows, box[0] + box[2] + 2, box[1] + 5), pixel(rows, box[0] + 5, box[1] - 3)]
+            check(py == -40 and all(close(p, RED) for p in inside) and not any(close(p, RED) for p in outside),
+                  f"{at}: its popup is above its edge, {box[2]}x{box[3]} pixels at {box[:2]}: told {px} {py}, inside {inside}, outside {outside} (popup)")
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] + (px + 30) * k, "y": w["y"] + (py + 20) * k})
+            got = pos()
+            check(got == [30, 20], f"{at}: the pointer in the middle of its popup is at 30 20 of it: {got} (popup, pointer)")
+            pr("popup-destroy")
+            tall = own(w["y"]) + 60
+            r = pr(f"popup-up 60 {tall} ff0000")
+            corner()
+            px, py = (int(v) for v in r.split()[1:3])
+            top = pixel(pic(), near(w["x"] * scale) + near((px + 30) * told / 120), 2)
+            check(-w["y"] / k <= py < -w["y"] / k + 1 and close(top, RED),
+                  f"{at}: a popup too tall for the room above is kept on the screen from its top: told {py}, the top {-w['y'] / k:.1f} away, the pixel there {top} (popup kept)")
+            pr("popup-destroy")
+
+            # Resized by its right edge, then its left one, the other staying.
+            for edge, by, what in ((8, 30, "right"), (4, -30, "left")):
+                w = win()
+                x, y = w["x"] + 40, w["y"] + 40
+                ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+                pr("serial")
+                pr(f"resize {edge}")
+                ask(ctl, {"cmd": "test_motion", "x": x + by, "y": y})
+                pr("frame 500")
+                ask(ctl, {"cmd": "test_button", "x": x + by, "y": y, "state": "release"})
+                pr("frame 500")
+                v = win()
+                want = w["width"] + 30
+                stays = (v["x"] == w["x"]) if edge == 8 else (v["x"] + v["width"] == w["x"] + w["width"])
+                check(v["width"] == want and v["own"] == [own(want), w["own"][1]] and v["height"] == w["height"] and stays,
+                      f"{at}: its {what} edge dragged 30 points: {w['width']} to {v['width']} wide ({v['own']} of its own), at {w['x']} then {v['x']}, the other edge staying: {stays} (resize)")
+                shown(v, f"resized by its {what} edge")
+
+            # Maximized, fullscreen: the screen to its last pixel; and back.
+            back = win()
+            for on, off, what in (("maximize", "toggle-maximize 2", "maximized"), ("fullscreen on", "fullscreen off", "fullscreen")):
+                pr(on)
+                pr("frame 500")
+                v = win()
+                corner()
+                rows = pic()
+                edges = [misses(rows, 0, 0, buf(v["own"][0]), buf(v["own"][1])), pixel(rows, 4, SIZE[1] - 1), pixel(rows, SIZE[0] - 1, 4)]
+                full = whole if what == "fullscreen" else out
+                ok = edges[1] == (4, (SIZE[1] - 1) & 255, 0x33) and edges[2] == ((SIZE[0] - 1) & 255, 4, 0x33)
+                check(0 <= v["width"] - full[0] <= 1 and 0 <= v["height"] - full[1] <= 1 and v["own"] == [fill(full[0]), fill(full[1])] and edges[0] == 0 and ok,
+                      f"{at}: {what}, it is asked for {fill(full[0])}x{fill(full[1])} of its points and covers the screen: {v['own']}, {v['width']}x{v['height']} of {full}, {edges} ({what})")
+                if what == "fullscreen":
+                    pr(off)
+                else:
+                    ask(ctl, {"cmd": "test_quiet_over"})
+                    pr(off)
+                pr("frame 500")
+                v = win()
+                check([v[c] for c in ("x", "y", "width", "height")] == [back[c] for c in ("x", "y", "width", "height")],
+                      f"{at}: back from {what}, where and as large as it was: {[v[c] for c in ('x', 'y', 'width', 'height')]} (back from {what})")
+
+            # A client nobody named.
+            other = subprocess.Popen([os.path.join(target, "examples", "test-client"), "64", "64", "336699", "other"], env=cenv, stdout=subprocess.DEVNULL)
+            try:
+                o = wait_for(lambda: (v := window(ctl, "org.rouge.CompositorTest")) and v["mapped"] and v, 5) or {}
+                check(o.get("factor") == 1 and [o["width"], o["height"]] == o["own"] == [64, 64], f"{at}: a client not named is as it draws itself: {o.get('factor')}, {o.get('own')} (others)")
+            finally:
+                other.terminate()
+                other.wait(5)
+
+            # Another scale while it is open.
+            to = {1: 2, 1.25: 1.5, 1.5: 1, 2: 1.5}[scale]
+            before = win()
+            ask(ctl, {"cmd": "set_scale", "scale": to})
+            pr("frame 500")
+            pr("redraw")
+            pr("frame 500")
+            v, got = win(), pr("scale-told")
+            check(got.endswith(f"fractional {near(to * 90)}") and abs(v["width"] - before["width"]) <= 1,
+                  f"{at}: the screen's scale made {to}: it is told {near(to * 90)} and stays {before['width']} points wide: {got}, {v['width']} (new scale)")
+            scale, told = to, near(to * 90)
+            k, out = told / 120 / to, (near(SIZE[0] / to), near(SIZE[1] / to))
+            shown(v, "after it")
+        finally:
+            pr.close()
+            stop(comp, log)
+
+    # Its bounds, and the option refused.
+    comp, ctl, cenv, log = comp_at(*SMALL)
+    pr = Probe(target, cenv)
+    try:
+        pr("toplevel 3000 3000 33aa55 bounds")
+        w = window(ctl) or {}
+        room = [side - 2 * 8 for side in SIZE]  # what every window is told it has: 8 points clear at each end (T668)
+        check(w.get("own") == [side * 4 // 3 for side in room] and [w["width"], w["height"]] == [ceil((side * 4 // 3) * 0.75 - 0.5) for side in room],
+              f"{name}: an app that keeps within its bounds fills the room it is told, {room}, and no more: {w.get('own')} of its own, {w.get('width')}x{w.get('height')} (bounds)")
+    finally:
+        pr.close()
+        stop(comp, log)
+    for bad in ("a", "a=0.4", "a=1.5", "=0.75"):
+        r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", "--trial-app-scale", bad], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        check(r.returncode == 2, f"{name}: --trial-app-scale {bad} is refused: exit {r.returncode} (option)")
+
+    # One that knows whole scales only draws at 1 and is shrunk: smoothed, in
+    # both renderers (pixman has one filter for both ways; T761).
+    comp, ctl, cenv, log = comp_at("--scale", "1", *SMALL)
+    pr = Probe(target, cenv)
+    try:
+        pr("toplevel 240 160 33aa55 whole")
+        w = window(ctl) or {}
+        got = wait_for(lambda: (f := ask(ctl, {"cmd": "frames"}).get("frames", {}).get("sharp")) == [renderer != "pixman", None] and f, 3) or ask(ctl, {"cmd": "frames"}).get("frames", {}).get("sharp")
+        check([w.get("width"), w.get("height")] == [180, 120] and got == [renderer != "pixman", None],
+              f"{name}: an app that draws at 1 is shown at three quarters, {w.get('width')}x{w.get('height')}, the filter it is shrunk with smoothed: {got} (whole scales)")
+    finally:
+        pr.close()
+        stop(comp, log)
+
+    # The frame's time: the same pixels, from an app scaled and one that is not.
+    for args, size, what in (((), "900 600", "not scaled"), (SMALL, "1200 800", "at three quarters")):
+        comp, ctl, cenv, log = comp_at("--size", "2560x1600", "--scale", "2", *args)
+        prs = []
+        try:
+            for _ in range(4):
+                prs.append(Probe(target, cenv))
+                prs[-1](f"toplevel {size} 33aa55 fractional")
+            time.sleep(0.5)
+            ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
+            ms = sorted(ask(ctl, {"cmd": "bench", "frames": 60}, timeout=300).get("ms") or [0])
+            print(f"MEASURE {name}: four windows of 1800x1200 pixels on 2560x1600, {what}: a whole frame p50 {ms[len(ms) // 2]:.2f} ms, p95 {ms[int(len(ms) * 0.95) - 1]:.2f} ms", flush=True)
+        finally:
+            for p in prs:
+                p.close()
+            stop(comp, log)
+
+
 def scale_review(renderer, target, work):
     """T292, the outside reading's findings (numbered as the coordinator's
     rulings): each check names its number. Written before the fixes and
@@ -17795,6 +18022,21 @@ def opening_edges(renderer, target, work):
         key(ESC)
         goes_back("Escape after that", ib)
 
+        # Typed before the token, which names that key.
+        chord()
+        key(RETURN)
+        key(KEY_A)
+        token(desk)
+        opening = launcher()["openings"]
+        desk(f"layer-keyboard {PANEL} none")
+        desk(f"layer-keyboard {PANEL} exclusive")
+        now = state()
+        on.asks(opening)
+        time.sleep(0.4)
+        is_("typed right after Return, before the token: nobody has the keyboard, and the panel does not come back", (now, launcher()["open"], state()), (nobody, False, nobody))
+        key(ESC)
+        goes_back("Escape after a key before the token", ib)
+
         # The panel's own menu has the keyboard.
         chord()
         click((SIZE[0] // 2, SIZE[1] // 2))
@@ -20152,6 +20394,8 @@ STEP_SECONDS = {
     # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
     # tint's three pictures a scale since, about a second in all.
     "grip_band": (50, 50),
+    # T761: 18.7 and 20.6 s on the runner (2026-12-23).
+    "app_scaled": (19, 21),
     # T478: run by the touchpad job only (ASKED); not yet measured on a
     # runner: 5.1 s with each renderer on the remote build machine (two
     # replays of a 2.3 s trace, and a compositor's start).
@@ -20247,7 +20491,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, kept_awake]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
