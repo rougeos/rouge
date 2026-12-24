@@ -216,8 +216,9 @@ gh-51427645867).
 - The first window keeps its frames: 62 a second and 16.3 ms at worst, alone, beside a second at rest, and
   with a second and a third in which a large square turns. The program's use of a processor goes from 9 to
   16 and 22 percent (the same run).
-- 300 windows that come and go leave 1 kB each in the allocator, and no thread and no open file
-  (gh-51487179841).
+- Windows that come and go leave 1 kB each in the allocator (gh-51499891744), and no thread and no open file
+  (300 of them, gh-51487179841). Before that some 3 to 5 MB fill once, nearly all between the 10th window and
+  the 50th. What they are is not known; JavaScript's garbage they are not.
 
 What this does not say:
 
@@ -335,7 +336,7 @@ Under our compositor and on macOS, each seen to fail on today's code first:
   a third window draws: the old one stays until the one now in its place has its first frame, or until half
   a second after its own removal;
 - an app that is stuck, with two windows;
-- the memory after 40 windows have come and gone;
+- what 120 windows leave in memory that come and go;
 - one window: every check of today, unchanged.
 
 ## 8. The order

@@ -873,7 +873,7 @@ def plain(work, side):
 
 def come_and_go(s):
     """190 windows, each in the place of the one before: nothing is kept of them. By what the allocator has in
-    use, as what the process holds moves by whole pools. The first reading is at the 70th, as some 5 MB fill
+    use, as what the process holds moves by whole pools. The first reading is at the 70th, as 3 to 5 MB fill
     once until then and no more after; the second 120 later, as one alone is up to 0.4 MB off."""
     after = []
     for n in range(1, 191):
