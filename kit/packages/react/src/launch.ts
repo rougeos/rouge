@@ -143,8 +143,7 @@ export function releaseLaunches(): void {
  * is good for one window, for a few seconds, and only until the person presses something else;
  * a program started without it opens all the same. Never put it in a command line or a log.
  *
- * For a piece of the shell (`<ShellSurface>`). Empty from an ordinary window for now, and where
- * the desktop has no such thing (macOS).
+ * Empty where the desktop has no such thing (macOS).
  */
 export function launchEnvironment(): Promise<Readonly<Record<string, string>>> {
   const l = launches();

@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. An app started from a window comes to the front** (T1191). `startApp`, `openFile`, `openFileWith`,
+  `openFiles`, `openSettings` and `launchEnvironment()` now work for a press or key in an ordinary window as they do
+  in a piece of the shell, and the desktop shows a new app as opening. Nothing to change. Call them first thing in
+  the handler. On macOS nothing changes.
+
 - **New. System values: automatic brightness, read and set** (T1137;
   [packages/system/README.md](../packages/system/README.md#brightnessautomatic)). `useSystemValue(brightness.automatic)`
   gives `{ isPresent, isOn }` for the display and the keys together, and `useSystemWrite` sets `{ isOn }`.

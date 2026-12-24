@@ -45,8 +45,9 @@ being started, and the protocol has this for "a visual hint about what applicati
 
 - `startApp`, `openFileWith` and `openSettings` give the app's id with the token (step 3). That covers the dock,
   the launcher, and a launch that reaches a running app with no window.
-- **Not yet:** a launch from an ordinary window (Files opening a photo) has no token, and `openFile` knows the app
-  only once it has read the file, after the press. Both are a task of their own.
+- A launch from an ordinary window (Files opening a photo) names the app too, `openFile` included: the press is
+  taken at the call, and the token asked for once the file is read.
+- **Not yet:** `openFile` from a surface of the shell names no app.
 - The compositor then has an **open launch** of that app. It ends when a window of the app shows, or one
   that took the token.
 - A second press gives it its time anew. If the app's programs came and all went, it ends 1 s later, unless one
