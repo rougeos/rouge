@@ -5,7 +5,8 @@
 TARGET_DIR holds kit-system and kit-system-fake-units (cargo's release folder). Prints one PASS or
 FAIL line a case, and exits non-zero on any FAIL. The cases: no manager, one that comes, what runs
 already and what failed before; a start, step by step; how it ended, by a fault, a status and a stop
-that was asked for; a change that another connection says in the manager's name; the end of one
+that was asked for; a change that another connection says in the manager's name; the manager reading
+its files anew, with an app that runs, that went meanwhile, that is being ended; the end of one
 start: at once, after a kill, never, refused, of one that is over, asked for before the list has
 come, and seen through once the app has gone; the manager going and coming back; a burst, told in
 few lines; and the helper at rest: no line and no wakeup of any of its threads in 10 seconds.
@@ -204,6 +205,54 @@ try:
         held = {k: int(v.split()[0]) / 1024 for k, v in (line.split(":", 1) for line in f) if k in ("VmRSS", "RssAnon")}
     report(not said and before == after, "at-rest", f"{len(after)} threads, {sum(after.values()) - sum(before.values())} wakeups in 10 s, "
            f"{held['VmRSS']:.1f} MB resident, {held['RssAnon']:.1f} MB anonymous")
+
+    # The manager reads its files anew: it says that every unit has gone, and that each it has again
+    # is new. What runs stays as it was told, also while the list that says so is waited for.
+    notes = ("Notes", "2", "running")
+    manager.runs(PHOTOS, start("a"))
+    helper.has([notes, ("Photos", "a", "running")], [])
+    manager.step({"holds": True})
+    manager.step({"reloads": []})
+    said = helper.take(0.5)
+    manager.step({"holds": False})
+    report(not said and not helper.take(0.5) and helper.now() == ([notes, ("Photos", "a", "running")], []), "reload.what-runs-is-still-there",
+           str(helper.now()))
+    # One that goes meanwhile: from the list, or over on it. How it ended was not said.
+    manager.step({"reloads": [{"removed": PHOTOS}]})
+    report(helper.has([notes], []), "reload.one-that-went-meanwhile", str(helper.now()))
+    manager.runs(PHOTOS, start("b"))
+    helper.has([notes, ("Photos", "b", "running")], [])
+    manager.step({"reloads": [dict(unit=PHOTOS, active="failed", sub="failed", start=start("b"), result="core-dump", code=3, status=11)]})
+    report(helper.has([notes], []) and not helper.take(0.3), "reload.one-that-is-over-tells-no-end", str(helper.now()))
+    # One that is being ended: not said to be over, and killed in its time.
+    manager.runs(PHOTOS, start("c"))
+    helper.has([notes, ("Photos", "c", "running")], [])
+    asked = time.monotonic()
+    helper.end(20, start("c"))
+    first = manager.word(2)
+    manager.is_now(PHOTOS, "deactivating", start("c"), "stop-sigterm", job=8)
+    manager.step({"reloads": []})
+    is_early = helper.until(lambda: 20 in helper.answers, 1)
+    second_word = manager.word(4)
+    took = time.monotonic() - asked
+    report([first, second_word] == [{"called": "Stop", "start": start("c"), "with": ["replace"]}, {"called": "Kill", "start": start("c"), "with": ["all", 9]}]
+           and not is_early and 1.9 < took < 3, "reload.what-does-not-end-is-killed", f"{first}, {second_word}, {took:.2f} s, {helper.answers.get(20)}")
+    manager.is_now(PHOTOS, "failed", start("c"), result="signal", code=2, status=9)
+    report(helper.answer(20, 2) == ("done", None) and helper.has([notes], []), "reload.and-is-done-once-it-is-over", str(helper.answers.get(20)))
+    # A write that comes before the list is there again: judged by what was told.
+    manager.runs(PHOTOS, start("d"))
+    helper.has([notes, ("Photos", "d", "running")], [])
+    manager.step({"holds": True})
+    manager.step({"reloads": []})
+    helper.end(21, start("d"))
+    is_early = helper.until(lambda: 21 in helper.answers, 0.5)
+    manager.step({"holds": False})
+    word = manager.word(2)
+    manager.is_now(PHOTOS, "inactive", start("d"), "dead", code=2, status=15)
+    report(not is_early and word == {"called": "Stop", "start": start("d"), "with": ["replace"]} and helper.answer(21, 2) == ("done", None),
+           "reload.a-write-before-the-list", f"{word}, {helper.answers.get(21)}")
+    helper.has([notes], [])
+    manager.called.clear()
 
     # The end of one start: it goes when asked.
     helper.end(2, start(2))

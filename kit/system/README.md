@@ -377,6 +377,11 @@ manager's own signals, and nothing is read again.
 - **That a unit is new is not acted on.** The manager says each step of its start after that. Reading it would be
   worse than useless: a unit that has gone by then is loaded again under its name, said to be new, and so on
   without end.
+- **A manager that reads its files anew** (`daemon-reload`) says `Reloading` with true, then that every unit it had
+  is removed, then that each it has again is new, and `Reloading` with false. Of a unit that did not change nothing
+  follows. So a removal in between counts for nothing: the runs, their ends and what is being ended stay as they are.
+  Once it is done the list is read again, and what the list does not have, or has as over, is dropped, with nothing
+  said of how it ended. This order is from the manager's source (systemd 261) and is not recorded from an image yet.
 - **A manager that comes back** has another connection, and all of it is read anew.
 
 **How an end is judged,** from the unit's result and its main process's:
@@ -392,8 +397,9 @@ A unit that waits to be started again runs no longer, and its next start is anot
 
 **A write** is `{"end":"<start>"}`: the manager is asked to stop that start's unit, by a path that is that start's
 alone, and 2 s later to kill what is left in it. `done` once it is over (also if it was over already);
-`refused` with the manager's words, or after 3 s more. A write that comes before the list waits for it. When the
-input closes first, the end is still seen through, and the helper ends after it.
+`refused` with the manager's words, or after 3 s more. A write that comes before the first list waits for it; one
+that comes while the manager reloads is judged by the runs that were kept, and its 2 s count from the write. When
+the input closes first, the end is still seen through, and the helper ends after it.
 
 ### What a family costs at rest
 
@@ -508,9 +514,11 @@ python3 tests/licences.py --metadata        # the crates against the list below
   and its workers, which run the engine's own housekeeping at times of its choosing, seen once
   more after 5 seconds on a hosted runner) are told beside them and held to at most 4.
 - `fake-units/` is a stand-in for the session's service manager, for the checks only; it is never shipped. It says
-  a unit's changes in the manager's order, only to who subscribed, and answers by the path of a start.
+  a unit's changes in the manager's order, only to who subscribed, and answers by the path of a start. It also
+  reloads, in the order that the manager's source has.
   `tests/units.py` checks: no bus, no manager, one that comes; what runs already and what failed before; a start
-  step by step and each way to end; a change said in the manager's name by another connection; an end at once,
+  step by step and each way to end; a change said in the manager's name by another connection; a reload, with an app
+  that runs, that went meanwhile, that is being ended and that is ended before the list is there again; an end at once,
   after the kill, never, refused, of a start that is over, asked for before the list and seen through once the
   app has gone; the manager going and coming back; forty starts in a burst told in few lines; the bus going; and at
   rest no line and no wakeup in 10 seconds. The unit tests' steps are those recorded from the image's own manager.
