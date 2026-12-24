@@ -5,7 +5,7 @@ status: in-progress
 owner: Files removal agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T13:05Z
+updated: 2026-12-24T13:25Z
 blocked: Run 51587480401 passed arm64 including 65 Files cases and three correct first frames. The workflow skipped x86_64 for this change. Started both targets explicitly in 51590958459 on the same 54f07c753. Check by 14:04 UTC.
 parent: T771
 ---
@@ -38,3 +38,4 @@ Check how the current removal controller distinguishes uncertain size from permi
 - 2026-12-24T12:43Z blocked: Run 51587480401 started at 12:43:21 UTC on 54f07c753. Both Linux checks and a comparison on main after T1435 are pending. Check by 13:43 UTC.
 - 2026-12-24T13:02Z Run 51587480401 on 54f07c753 passed 866 app tests on arm64 including 657 in Files. Matched all 130 added cases individually. Two checks require a system with no helper. Waiting for the two window checks and x86_64 units.
 - 2026-12-24T13:05Z blocked: Run 51587480401 passed arm64 including 65 Files cases and three correct first frames. The workflow skipped x86_64 for this change. Started both targets explicitly in 51590958459 on the same 54f07c753. Check by 14:04 UTC.
+- 2026-12-24T13:25Z On the explicit two-target run 51590958459, arm64 passed all 866 applicable app tests and 65 Files cases. Three first frames each showed the correct 20 rows. The second architecture started after arm64.

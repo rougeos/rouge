@@ -25,6 +25,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
    - In T1447 the short arm64 copies completed before a rate could be measured. Use T914’s slow-volume samples for comparison.
    - T1461 reproduced an understated rate after a stall. T1462 checks whether retaining the first count after the stall corrects all three views.
+   - T1471 measures rates during real copies to a virtual disk with a write limit. Compare each rate and the combined rate with the reported byte counts.
    - T1451 found no private Trash on the current account layout. Retry Put Back and the name conflict after OS T783 switches new accounts.
 4. **Finish viewing and delivery.** Quick Look comes before the separate Preview window. Open an image and a PDF from Files and prove read-only access on the installed system. Check the same launch after closing every window.
    - T1413 traces the current Preview package after the last window closes. Open one picture at a time and check the second launch.
@@ -41,6 +42,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 - **Store (T508).** Search a catalog with thousands of entries, explain access on the app page and show when an update will run (T851). Keep the automatic update setting in Settings (T852). Open questions cover saving the index (T892), screenshot hosts (T893), the catalog reader (T1003) and Update All during an automatic update (T1338).
   - T1470 traces a search and selected app on return while the catalog changes.
+  - T1472 binds a press to the exact result in the current search. Use the selected source for the page even when another source offers the same app.
 - **Settings (T498).** Connect battery, power and updates to the T372 layout. Check defaults reached from Files (T645) and a viewer replaced during a choice (T1291, Kit T1290).
   - The update preference survived two fresh Settings readers on arm64 (T1450). Check x86_64 and the visible control after design approval.
   - T1454 confirmed the saved viewer in Files and Settings across three processes on arm64. Clearing the choice remains untested.
