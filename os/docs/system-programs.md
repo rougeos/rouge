@@ -30,13 +30,17 @@ The next stage, not built: the system marks the sandboxes it starts, and everyth
 
 ## The journal
 
-One line for a file, at most once a minute, with its name and folder, what was tried and by which program:
+One line for a file, with its name and folder, what was tried and by which program:
 
 ```
 Would refuse /home/ana/user/tool: not one of the system's files (run as a program, by bash, user 1000)
 ```
 
-In "refuse" it starts "Refused". At most 30 lines at once, then one a second; the next line says how many were not written. Read it with `journalctl -u rouge-system-programs-journal`. The file's name is the person's and is in the system journal, which administrators read. A program in a person's encrypted folder is named in the machine's journal, on the machine's disk and outside that encryption, as other lines of a session already are.
+In "refuse" it starts "Refused". The line has the file's name alone, without its folder, when the path is too long and when the file was mapped and then made into code.
+
+A file is written once a minute for each way it was tried and each state. At most 30 lines at once, then one a second; the next line says how many were not written. Both limits are best effort: processors that meet at the same moment may write a line more.
+
+ Read it with `journalctl -u rouge-system-programs-journal`. The file's name is the person's and is in the system journal, which administrators read. A program in a person's encrypted folder is named in the machine's journal, on the machine's disk and outside that encryption, as other lines of a session already are.
 
 A program cannot yet ask why something did not start. Files or the desktop telling the person is a later question for the desktop.
 
@@ -46,12 +50,13 @@ A program cannot yet ask why something did not start. Files or the desktop telli
 | --- | --- |
 | `os/system-programs/rule.bpf.c` | The rule: a BPF security module on `bprm_check_security`, `mmap_file` and `file_mprotect`. Declared "Dual MIT/GPL", which the kernel requires of such a module; the file is MIT |
 | `rouge-system-programs.service` | Loads it early in the start, before anyone can sign in (`systemd-user-sessions.service`), pins it under `/sys/fs/bpf/rouge-system-programs/`, ends. About 100 ms (aarch64 VM), most of it processor time |
+| A stop of that unit, a restart, a shut-down | Unpins: the rule is gone. A start loads it again, in the unit's state |
 | `rouge-system-programs-journal.service` | Writes its lines. The rule does not depend on it. About 1.2 MiB |
-| `rouge-system-programs mode [log\|refuse]` | Reads or changes the state, as root, until the next start |
+| `/usr/libexec/rouge-system-programs/rouge-system-programs mode [log\|refuse]` | Reads or changes the state, as root, until the next start |
 
 The state at a start is the argument of `load` in the loader's unit.
 
-If loading fails (a kernel without `BPF_LSM` or BTF, for example one swapped in with `swap-kernel`), the start goes on, the unit is failed, and one line in the journal begins `NOT ENFORCED`.
+If loading fails (a kernel without `BPF_LSM` or BTF, for example one swapped in with `swap-kernel`), the start goes on and the unit is failed. When the loader ran, one line in the journal begins `NOT ENFORCED`; when it did not (it could not be started, or was ended after 15 s), the failed unit is what says it.
 
 One value the rule takes from the kernel is not in those types: `FMODE_BACKING`, a macro. A kernel update could move it with no build error, and the rule would then judge the wrong file under an overlay. After a kernel update, tests SP2 and SP3 are what checks it.
 

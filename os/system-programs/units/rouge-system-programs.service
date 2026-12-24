@@ -5,7 +5,8 @@
 [Unit]
 Description=Rouge: only the system's programs outside a sandbox
 DefaultDependencies=no
-RequiresMountsFor=/sys/fs/bpf
+RequiresMountsFor=/sys/fs/bpf /etc /var/tmp
+Wants=rouge-system-programs-journal.service
 After=systemd-journald.socket
 # Before anyone signs in (user@ and the greeter come after
 # systemd-user-sessions), and not before sysinit.target: loading takes some
@@ -16,9 +17,16 @@ Conflicts=shutdown.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# Sign-in waits for this unit, and a oneshot has no limit of its own.
+TimeoutStartSec=15s
+TimeoutStartFailureMode=kill
 # "log" or "refuse". Every image says log (the OS coordinator alone changes
 # it, after readings on real computers).
 ExecStart=/usr/libexec/rouge-system-programs/rouge-system-programs load log
+# A stop takes the rule away, so a restart applies the state above again. At
+# shut-down it is gone before systemd-shutdown runs what lies on /run, and
+# before a soft reboot changes the root: in "refuse" both would be refused.
+ExecStop=/usr/libexec/rouge-system-programs/rouge-system-programs unload
 # Root: loading a security module and reading pid 1's namespace and mounts.
 # With these, systemd-analyze security says 1.8 (over service.md's 1.0).
 CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_SYS_PTRACE
@@ -30,6 +38,8 @@ PrivateDevices=yes
 PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX
 ReadWritePaths=/sys/fs/bpf
+# No ProtectKernelTunables=: it makes /sys read-only, /sys/fs/bpf with it,
+# ReadWritePaths= or not, and nothing can be pinned (tried).
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes

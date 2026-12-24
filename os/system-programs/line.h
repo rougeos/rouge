@@ -35,8 +35,11 @@ static inline size_t printable(const unsigned char *s, size_t left)
 			return 0;
 		c = c << 6 | (s[i] & 0x3f);
 	}
-	// `least` leaves out longer forms and, for two bytes, C1.
-	if (c < least || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff) ||
+	// `least` leaves out longer forms and, for two bytes, C1. The line and
+	// paragraph ends and the marks that turn the direction of text are left
+	// out too: a name could make the line read as another.
+	if ((c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) ||
+	    c < least || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff) ||
 	    (c >= 0xfdd0 && c <= 0xfdef) || (c & 0xfffe) == 0xfffe)
 		return 0;
 	return n;

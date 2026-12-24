@@ -31,6 +31,8 @@ extern int bpf_path_d_path(const struct path *path, char *buf, size_t size) __ks
 // A macro, so not in BTF: SP2 and SP3 check it after a kernel update.
 #define FMODE_BACKING (1 << 24)
 #define TMPFS_MAGIC 0x01021994
+#define HUGETLBFS_MAGIC 0x958458f6
+#define SB_KERNMOUNT (1 << 22)
 #define S_IFMT 00170000
 #define S_IFCHR 0020000
 #define NSEC 1000000000ULL
@@ -70,8 +72,9 @@ struct {
 	__uint(max_entries, 64 * 1024);
 } lines SEC(".maps");
 
-// The rate limit. Two processors at once may both take the last token: a
-// line more is of no consequence, and the count, signed, goes below zero.
+// The rate limit, best effort and without a lock. Two processors at once may
+// both take the last token: a line more is of no consequence, and the count,
+// signed, goes below zero.
 __u64 filled_at = 0;
 __s32 tokens = BURST;
 __u32 dropped = 0;
@@ -89,10 +92,13 @@ static __always_inline void report(struct file *file, struct dentry *dentry, int
 	};
 	__u64 now = bpf_ktime_get_ns();
 	__u64 *last = bpf_map_lookup_elem(&seen, &key);
-	if (last && now - *last < AGAIN)
+	// Another processor's time may be later than this one's: only a later
+	// `now` counts as time gone by.
+	if (last && (now <= *last || now - *last < AGAIN))
 		return;
 
-	__u64 more = (now - filled_at) / NSEC;
+	__u64 then = filled_at;
+	__u64 more = now > then ? (now - then) / NSEC : 0;
 	if (more) {
 		__u64 have = tokens > 0 ? tokens : 0;
 		tokens = have + more > BURST ? BURST : have + more;
@@ -108,13 +114,12 @@ static __always_inline void report(struct file *file, struct dentry *dentry, int
 		__sync_fetch_and_add(&dropped, 1);
 		return;
 	}
-	tokens -= 1;
+	__sync_fetch_and_add(&tokens, -1);
 	bpf_map_update_elem(&seen, &key, &now, BPF_ANY);
 	r->uid = (__u32)bpf_get_current_uid_gid();
 	r->hook = hook;
 	r->refused = refused;
-	r->dropped = dropped;
-	dropped = 0;
+	r->dropped = __sync_lock_test_and_set(&dropped, 0);
 	bpf_get_current_comm(r->comm, sizeof(r->comm));
 	// The file's own name alone when the path is too long for the record,
 	// and for a backing file, whose user's path the kernel's helper does
@@ -128,31 +133,30 @@ static __always_inline void report(struct file *file, struct dentry *dentry, int
 
 // Anonymous memory that the kernel hands to the hooks as a file: shared
 // anonymous memory (a tmpfs file named "dev/zero", a name no program can
-// give a file of its own) and a private mapping of the device /dev/zero.
+// give a file of its own), anonymous huge pages ("anon_hugepage" on the
+// kernel's own hugetlbfs; a memfd's name there begins "memfd:") and a
+// private mapping of the device /dev/zero.
 static __always_inline int is_anonymous(struct file *file)
 {
 	struct inode *inode = BPF_CORE_READ(file, f_inode);
 	umode_t mode = BPF_CORE_READ(inode, i_mode);
 	if ((mode & S_IFMT) == S_IFCHR)
 		return BPF_CORE_READ(inode, i_rdev) == ((1 << 20) | 5);
-	if (BPF_CORE_READ(inode, i_sb, s_magic) != TMPFS_MAGIC)
-		return 0;
-	char name[10] = {};
+	unsigned long magic = BPF_CORE_READ(inode, i_sb, s_magic);
+	char name[16] = {};
 	const unsigned char *p = BPF_CORE_READ(file, f_path.dentry, d_name.name);
 	bpf_probe_read_kernel_str(name, sizeof(name), p);
-	return name[0] == 'd' && name[1] == 'e' && name[2] == 'v' && name[3] == '/' &&
-	       name[4] == 'z' && name[5] == 'e' && name[6] == 'r' && name[7] == 'o' && !name[8];
+	if (magic == TMPFS_MAGIC)
+		return !__builtin_memcmp(name, "dev/zero", sizeof("dev/zero"));
+	if (magic == HUGETLBFS_MAGIC && (BPF_CORE_READ(inode, i_sb, s_flags) & SB_KERNMOUNT))
+		return !__builtin_memcmp(name, "anon_hugepage", sizeof("anon_hugepage"));
+	return 0;
 }
 
-static __always_inline int judge(struct file *file, __u32 hook)
+// `dentry` is the one the program used, `backing` whether `file` is another
+// (see system_protect).
+static __always_inline int judge(struct file *file, struct dentry *dentry, int backing, __u32 hook)
 {
-	// Under an overlay, the file of a mapping (vma->vm_file, what
-	// file_mprotect sees) is a backing file: the one on the lower layer,
-	// on that layer's file system (backing_file_mmap, vma_set_file). What
-	// counts is the file the program used, which it keeps.
-	int backing = !!(BPF_CORE_READ(file, f_mode) & FMODE_BACKING);
-	struct dentry *dentry = backing ? BPF_CORE_READ((struct backing_file *)file, user_path.dentry)
-					: BPF_CORE_READ(file, f_path.dentry);
 	__u32 dev = BPF_CORE_READ(dentry, d_sb, s_dev);
 	if (dev == root_dev || dev == etc_dev)
 		return 0;
@@ -177,7 +181,8 @@ int BPF_PROG(system_exec, struct linux_binprm *bprm, int ret)
 {
 	if (ret)
 		return ret;
-	return judge(bprm->file, HOOK_EXEC);
+	struct file *file = bprm->file;
+	return judge(file, BPF_CORE_READ(file, f_path.dentry), 0, HOOK_EXEC);
 }
 
 // A file mapped as code: a library, a preload, the loader given a program.
@@ -191,7 +196,7 @@ int BPF_PROG(system_map, struct file *file, unsigned long reqprot, unsigned long
 		return ret;
 	if (!file || !(prot & PROT_EXEC))
 		return 0;
-	return judge(file, HOOK_MAP);
+	return judge(file, BPF_CORE_READ(file, f_path.dentry), 0, HOOK_MAP);
 }
 
 // A file mapped as data and then made into code.
@@ -206,5 +211,12 @@ int BPF_PROG(system_protect, struct vm_area_struct *vma, unsigned long reqprot, 
 	struct file *file = vma->vm_file;
 	if (!file)
 		return 0;
-	return judge(file, HOOK_PROTECT);
+	// Under an overlay, the file of a mapping (vma->vm_file) is a backing
+	// file: the one on the lower layer, on that layer's file system
+	// (backing_file_mmap, vma_set_file). What counts is the file the
+	// program used, which it keeps.
+	int backing = !!(BPF_CORE_READ(file, f_mode) & FMODE_BACKING);
+	struct dentry *dentry = backing ? BPF_CORE_READ((struct backing_file *)file, user_path.dentry)
+					: BPF_CORE_READ(file, f_path.dentry);
+	return judge(file, dentry, backing, HOOK_PROTECT);
 }

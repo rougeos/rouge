@@ -4,6 +4,7 @@
 // kernel, writes what it says to the journal, and changes its state.
 //
 //   rouge-system-programs load log|refuse   load, attach, pin, and end
+//   rouge-system-programs unload            unpin: the rule is gone
 //   rouge-system-programs journal           write the rule's lines, for ever
 //   rouge-system-programs mode [log|refuse] read or change the state
 #include <errno.h>
@@ -39,22 +40,16 @@ static int keep_first(enum libbpf_print_level level, const char *fmt, va_list ar
 	return 0;
 }
 
-// The device of the file system mounted at `at` for pid 1, in the kernel's
-// form; 0 when nothing is mounted there.
-static unsigned int mounted_dev(const char *at)
+// The device of the file system that holds the folder `at`, in the kernel's
+// form; 0 when it cannot be asked. A folder, not a file: an overlay gives a
+// folder its own number, and a file that of its layer unless all layers are
+// one file system (ovl_map_dev_ino).
+static unsigned int folder_dev(const char *at)
 {
-	FILE *f = fopen("/proc/1/mountinfo", "re");
-	char line[4096], point[1024];
-	unsigned int major, minor, dev = 0;
-	if (!f)
+	struct stat st;
+	if (stat(at, &st))
 		return 0;
-	while (fgets(line, sizeof(line), f))
-		// The last mount at a place is the one in use.
-		if (sscanf(line, "%*d %*d %u:%u %*s %1023s", &major, &minor, point) == 3 &&
-		    !strcmp(point, at))
-			dev = (major << 20) | minor;
-	fclose(f);
-	return dev;
+	return (major(st.st_dev) << 20) | minor(st.st_dev);
 }
 
 static int not_loaded(const char *what)
@@ -79,39 +74,82 @@ static int pin_map(struct bpf_map *map, const char *name)
 	return bpf_map__pin(map, path);
 }
 
-static void unpin(void)
+static const char *const pins[] = { "exec", "map", "protect", "settings", "lines" };
+#define PIN_COUNT (sizeof(pins) / sizeof(*pins))
+
+static int is_loaded(void)
 {
-	static const char *const names[] = { "exec", "map", "protect", "settings", "lines" };
 	char path[256];
-	for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++) {
-		snprintf(path, sizeof(path), PINS "/%s", names[i]);
+	for (size_t i = 0; i < PIN_COUNT; i++) {
+		snprintf(path, sizeof(path), PINS "/%s", pins[i]);
+		if (access(path, F_OK))
+			return 0;
+	}
+	return 1;
+}
+
+// Takes away what is pinned, whole or in part. 0 when nothing is left.
+static int unpin(void)
+{
+	char path[256];
+	for (size_t i = 0; i < PIN_COUNT; i++) {
+		snprintf(path, sizeof(path), PINS "/%s", pins[i]);
 		unlink(path);
 	}
-	rmdir(PINS);
+	return rmdir(PINS) && errno != ENOENT ? -1 : 0;
+}
+
+static int unload(void)
+{
+	if (unpin()) {
+		fprintf(stderr, "<3>the rule on programs from outside the system could not be unloaded (%s)\n", strerror(errno));
+		return 1;
+	}
+	puts("unloaded: programs run from anywhere");
+	return 0;
+}
+
+static int set_state(int fd, int refuse)
+{
+	unsigned int zero = 0;
+	struct settings s = { .refuse = refuse };
+	return bpf_map_update_elem(fd, &zero, &s, 0);
+}
+
+// "log" or "refuse"; NULL when the pinned state cannot be read.
+static const char *state(void)
+{
+	unsigned int zero = 0;
+	struct settings s;
+	int fd = bpf_obj_get(PINS "/settings");
+	if (fd < 0)
+		return NULL;
+	int err = bpf_map_lookup_elem(fd, &zero, &s);
+	close(fd);
+	return err ? NULL : s.refuse ? "refuse" : "log";
 }
 
 static int load(int refuse)
 {
-	struct stat ns, home;
+	struct stat ns;
 	char self[PATH_MAX] = "";
-	unsigned int root = mounted_dev("/"), etc = mounted_dev("/etc"), zero = 0;
-	struct settings s = { .refuse = refuse };
 
-	if (!access(PINS, F_OK)) {
-		printf("the rule is already loaded\n");
+	if (is_loaded()) {
+		const char *now = state();
+		printf("the rule is already loaded, in the state %s\n", now ? now : "that cannot be read");
 		return 0;
 	}
-	if (stat("/proc/1/ns/mnt", &ns) || readlink("/proc/self/exe", self, sizeof(self) - 1) < 0 ||
-	    stat(dirname(self), &home) || !root) {
+	// What a load that was killed left.
+	unpin();
+	unsigned int root = folder_dev("/proc/1/root/"), etc = folder_dev("/proc/1/root/etc");
+	if (!root || !etc || stat("/proc/1/ns/mnt", &ns) ||
+	    readlink("/proc/self/exe", self, sizeof(self) - 1) < 0) {
 		snprintf(why, sizeof(why), "%s", strerror(errno));
 		return not_loaded("reading the system's mounts");
 	}
 	// This program is one of the system's: if the root's device is not
-	// where it lives, the rule would refuse everything. Its folder is
-	// asked, not the file: an overlay gives a folder its own number, and a
-	// file that of its layer unless all layers are one file system
-	// (ovl_map_dev_ino).
-	if (((major(home.st_dev) << 20) | minor(home.st_dev)) != root) {
+	// where it lives, the rule would refuse everything.
+	if (folder_dev(dirname(self)) != root) {
 		snprintf(why, sizeof(why), "this program is not on the root's file system");
 		return not_loaded("checking the root");
 	}
@@ -123,20 +161,23 @@ static int load(int refuse)
 		return not_loaded("opening");
 	}
 	rule->rodata->root_dev = root;
-	rule->rodata->etc_dev = etc ? etc : root;
+	rule->rodata->etc_dev = etc;
 	rule->rodata->system_mnt_ns = ns.st_ino;
 	if (rule_bpf__load(rule))
 		return not_loaded("loading");
-	// The state first, then the hooks: no moment in the other state.
-	if (bpf_map__update_elem(rule->maps.settings, &zero, sizeof(zero), &s, sizeof(s), 0)) {
-		snprintf(why, sizeof(why), "%s", strerror(errno));
-		return not_loaded("setting the state");
-	}
+	// The state is "log" (the map's zero) until all is in place: a load
+	// that fails halfway refuses nothing.
 	if (rule_bpf__attach(rule))
 		return not_loaded("attaching");
-	if (mkdir(PINS, 0700) || pin_map(rule->maps.settings, "settings") ||
-	    pin_map(rule->maps.lines, "lines") || pin(rule->links.system_exec, "exec") ||
-	    pin(rule->links.system_map, "map") || pin(rule->links.system_protect, "protect")) {
+	// A folder that is there now is someone else's: left alone.
+	if (mkdir(PINS, 0700)) {
+		snprintf(why, sizeof(why), "%s", strerror(errno));
+		return not_loaded("pinning");
+	}
+	if (pin_map(rule->maps.settings, "settings") || pin_map(rule->maps.lines, "lines") ||
+	    pin(rule->links.system_exec, "exec") || pin(rule->links.system_map, "map") ||
+	    pin(rule->links.system_protect, "protect") ||
+	    set_state(bpf_map__fd(rule->maps.settings), refuse)) {
 		snprintf(why, sizeof(why), "%s", strerror(errno));
 		unpin();
 		return not_loaded("pinning");
@@ -153,8 +194,10 @@ static int write_line(void *ctx, void *data, size_t size)
 	(void)ctx;
 	if (size >= sizeof(struct record)) {
 		format_line(out, sizeof(out), data);
-		puts(out);
-		fflush(stdout);
+		// A line that cannot be written ends the program: Restart= opens
+		// the journal anew.
+		if (puts(out) < 0 || fflush(stdout))
+			return -EIO;
 	}
 	return 0;
 }
@@ -182,25 +225,22 @@ static int journal(void)
 
 static int mode(const char *want)
 {
-	unsigned int zero = 0;
-	struct settings s;
 	int fd = bpf_obj_get(PINS "/settings");
 	if (fd < 0) {
 		fprintf(stderr, "no rule is loaded (%s)\n", strerror(errno));
 		return 1;
 	}
-	if (want) {
-		s.refuse = !strcmp(want, "refuse");
-		if (bpf_map_update_elem(fd, &zero, &s, 0)) {
-			fprintf(stderr, "the state cannot be changed (%s)\n", strerror(errno));
-			return 1;
-		}
+	if (want && set_state(fd, !strcmp(want, "refuse"))) {
+		fprintf(stderr, "the state cannot be changed (%s)\n", strerror(errno));
+		return 1;
 	}
-	if (bpf_map_lookup_elem(fd, &zero, &s)) {
+	close(fd);
+	const char *now = state();
+	if (!now) {
 		fprintf(stderr, "the state cannot be read (%s)\n", strerror(errno));
 		return 1;
 	}
-	puts(s.refuse ? "refuse" : "log");
+	puts(now);
 	return 0;
 }
 
@@ -213,12 +253,14 @@ int main(int argc, char **argv)
 {
 	if (argc == 3 && !strcmp(argv[1], "load") && is_state(argv[2]))
 		return load(!strcmp(argv[2], "refuse"));
+	if (argc == 2 && !strcmp(argv[1], "unload"))
+		return unload();
 	if (argc == 2 && !strcmp(argv[1], "journal"))
 		return journal();
 	if (argc == 2 && !strcmp(argv[1], "mode"))
 		return mode(NULL);
 	if (argc == 3 && !strcmp(argv[1], "mode") && is_state(argv[2]))
 		return mode(argv[2]);
-	fprintf(stderr, "usage: rouge-system-programs load log|refuse | journal | mode [log|refuse]\n");
+	fprintf(stderr, "usage: rouge-system-programs load log|refuse | unload | journal | mode [log|refuse]\n");
 	return 2;
 }

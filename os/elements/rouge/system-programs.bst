@@ -59,7 +59,7 @@ config:
     n=$(find /usr/src /usr/lib/modules -name vmlinux -type f | wc -l)
     [ "${n}" = 1 ] || { echo "expected one vmlinux with the kernel's BTF, found ${n}" >&2; exit 1; }
     bpftool btf dump file "$(find /usr/src /usr/lib/modules -name vmlinux -type f)" format c >vmlinux.h
-    clang -g -O2 -target bpf -D__TARGET_ARCH_%{bpf_arch} -I. -c rule.bpf.c -o rule.bpf.o
+    clang -g -O2 -target bpf -mcpu=v3 -D__TARGET_ARCH_%{bpf_arch} -I. -c rule.bpf.c -o rule.bpf.o
     bpftool gen skeleton rule.bpf.o name rule_bpf >rule.skel.h
     gcc ${CFLAGS} -Wall -Werror -o rouge-system-programs main.c ${LDFLAGS} -lbpf
     gcc ${CFLAGS} -Wall -Werror -o test_line test_line.c ${LDFLAGS}

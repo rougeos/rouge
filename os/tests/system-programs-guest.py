@@ -26,6 +26,10 @@ PROGRAM = shlex.split(os.environ.get("SP_PROGRAM", "/usr/libexec/rouge-system-pr
 LOADER = "rouge-system-programs.service"
 WRITER = "rouge-system-programs-journal.service"
 WORK = "/run/sp"
+PINS = "/sys/fs/bpf/rouge-system-programs"
+NR_HUGE = "/proc/sys/vm/nr_hugepages"
+# Set by main() when the machine can set huge pages aside.
+HUGE = False
 RUNTIME = "org.rouge.Test.Platform"
 RESULTS = []
 
@@ -72,9 +76,12 @@ def cursor():
 def written(since=None):
     """The rule's lines in the journal."""
     time.sleep(2)
-    sh("journalctl --sync")
+    rc, out = sh("journalctl --sync")
+    assert rc == 0, f"journalctl --sync: {out}"
     after = f"--after-cursor='{since}'" if since else "-b"
     rc, out = sh(f"journalctl {after} -u {WRITER} -o cat --no-pager")
+    # A journal that cannot be read is not an empty one.
+    assert rc == 0, f"journalctl: {out}"
     return [l for l in out.splitlines() if "not one of the system's files" in l]
 
 
@@ -88,8 +95,21 @@ PY = {
     "protect": "import ctypes as c,os,sys;l=c.CDLL(None,use_errno=True);l.mmap.restype=c.c_void_p;"
                "l.mmap.argtypes=[c.c_void_p,c.c_size_t,c.c_int,c.c_int,c.c_int,c.c_long];"
                "l.mprotect.argtypes=[c.c_void_p,c.c_size_t,c.c_int];"
+               "why=lambda: sys.exit(os.strerror(c.get_errno()));"
                "p=l.mmap(None,4096,1,2,os.open(sys.argv[1],os.O_RDONLY),0);"
-               "print('RAN' if l.mprotect(p,4096,5)==0 else os.strerror(c.get_errno()))",
+               "p!=c.c_void_p(-1).value or why();"
+               "l.mprotect(p,4096,5)==0 or why();print('RAN')",
+    # Anonymous huge pages (MAP_PRIVATE or MAP_SHARED, MAP_ANONYMOUS,
+    # MAP_HUGETLB), mapped as code and made into code.
+    "huge": "import ctypes as c,os,sys;l=c.CDLL(None,use_errno=True);l.mmap.restype=c.c_void_p;"
+            "l.mmap.argtypes=[c.c_void_p,c.c_size_t,c.c_int,c.c_int,c.c_int,c.c_long];"
+            "l.mprotect.argtypes=[c.c_void_p,c.c_size_t,c.c_int];"
+            "n=int(next(x for x in open('/proc/meminfo') if x.startswith('Hugepagesize')).split()[1])*1024;"
+            "why=lambda: sys.exit(os.strerror(c.get_errno()));bad=c.c_void_p(-1).value\n"
+            "for f in (0x40022,0x40021):\n"
+            " p=l.mmap(None,n,7,f,-1,0); p!=bad or why(); l.munmap(c.c_void_p(p),c.c_size_t(n))\n"
+            " p=l.mmap(None,n,3,f,-1,0); p!=bad or why(); l.mprotect(p,n,5)==0 or why(); l.munmap(c.c_void_p(p),c.c_size_t(n))\n"
+            "print('RAN')",
     # Anonymous memory, private and shared, and /dev/zero: what compilers at
     # run time use.
     "anonymous": "import ctypes as c,mmap,os;l=c.CDLL(None,use_errno=True);l.mmap.restype=c.c_void_p;"
@@ -124,13 +144,16 @@ def ways(home, run):
         "anonymous memory": (py("anonymous"), "system"),
         # On the root's overlay and on /etc's: under them the mapping's file
         # is the lower layer's.
-        "system's files made into code": (f"{py('protect', '/usr/bin/echo')} && {py('protect', '/etc/passwd')}", "system"),
+        "a file of /usr made into code": (py("protect", "/usr/bin/echo"), "system"),
+        "a file of /etc made into code": (py("protect", "/etc/passwd"), "system"),
         "script given to the shell": (f"sh {own}/script.sh", "system"),
         "shell text": ("echo 'echo RAN' | sh", "system"),
         "own tmpfs": (f"unshare -Urm sh -c 'mount -t tmpfs t /mnt && cp {tool} /mnt/t && /mnt/t RAN'", "gap"),
         "bwrap by hand": (f"bwrap --dev-bind / / {tool} RAN", "gap"),
         "unit with PrivateTmp": (f"systemd-run --user --wait --pipe --quiet --collect -p PrivateTmp=yes -- {tool} RAN", "gap"),
     })
+    if HUGE:
+        w["anonymous huge pages"] = (py("huge"), "system")
     return w
 
 
@@ -185,9 +208,9 @@ def sp2(user, home):
         "written: a preload": f"{home}/user/sp/lib.so: not one of the system's files (loaded as code" in text,
         "written: made into code": "(made into code" in text,
         "written: memfd": "/memfd:x" in text,
-        "nothing written of the system's files": not any(s in text for s in (" echo:", " passwd:", "/usr/", "/etc/")),
+        "nothing written of the system's files": not any(s in text for s in (" echo:", " passwd:", " anon_hugepage", "/usr/", "/etc/")),
         "nothing written as refused": not any("Refused " in l for l in lines),
-    }, {"ways": got, "lines": lines[:40]})
+    }, {"ways": got, "lines": lines[:40], "huge pages": "tried" if HUGE else "untried: none could be set aside"})
 
 
 def sp3(user, home):
@@ -201,7 +224,7 @@ def sp3(user, home):
         **{f"{n}: {want[n]}": got[n] == want[n] for n in want},
         "root's copy outside the system is refused too": outcome(rc, out) == "refused",
         "written as refused, with the folder and name": any(f"Refused {home}/user/sp-tool:" in l for l in lines),
-        "nothing written of the system's files": not any(s in l for l in lines for s in (" echo:", " passwd:", " /usr/", " /etc/")),
+        "nothing written of the system's files": not any(s in l for l in lines for s in (" echo:", " passwd:", " anon_hugepage", " /usr/", " /etc/")),
     }, {"ways": got, "lines": lines[:40]})
 
 
@@ -282,25 +305,58 @@ def sp5(user, home):
 
 
 def sp6(user, home):
-    """A rule that does not load: one clear line, a failed unit, and the
-    start goes on."""
+    """A stop takes the rule away and a start brings it back in the unit's
+    state; an incomplete load is done anew; a rule that does not load is one
+    clear line and a failed unit, and the start goes on."""
     tool = f"{home}/user/sp/tool"
-    sh(f"systemctl stop {WRITER} {LOADER}")
-    sh("rm -rf /sys/fs/bpf/rouge-system-programs")
+
+    def foreign(name):
+        """A new foreign file, run: whether it ran, and the lines about it."""
+        since = cursor()
+        rc, out = as_user(user, f"cp {tool} {home}/user/sp/{name} && {home}/user/sp/{name} RAN")
+        return outcome(rc, out), [l for l in written(since) if f"/{name}:" in l]
+
+    def start(verb="start"):
+        # reset-failed also forgets the starts counted against the unit's limit.
+        sh(f"systemctl reset-failed {LOADER} {WRITER}")
+        sh(f"systemctl {verb} {LOADER}")
+
+    ev, checks = {}, {}
+    mode("refuse")
+    rc, out = sh(f"systemctl stop {LOADER}")
+    time.sleep(2)
+    ran, lines = foreign("stopped")
+    checks["after a stop nothing is pinned"] = rc == 0 and not os.path.exists(PINS)
+    checks["after a stop programs run, and nothing is written"] = ran == "ran" and lines == []
+    start()
+    ran, lines = foreign("started")
+    checks["a start loads it in the unit's state"] = mode() == "log" and os.path.exists(f"{PINS}/protect")
+    checks["after a start a foreign program is written"] = ran == "ran" and len(lines) >= 1
+    mode("refuse")
+    start("restart")
+    checks["a restart applies the unit's state again"] = mode() == "log" and sh(f"systemctl is-active {WRITER}")[1] == "active"
+
+    sh(f"systemctl stop {LOADER}")
+    os.mkdir(PINS, 0o700)
+    start()
+    checks["an incomplete folder is loaded anew"] = mode() == "log" and os.path.exists(f"{PINS}/protect")
+
+    sh(f"systemctl stop {LOADER}")
     since = cursor()
     rc, out = sh(f"systemd-run --wait --quiet --collect --unit=sp-noload -p CapabilityBoundingSet=CAP_SYS_PTRACE {shlex.join(PROGRAM)} load refuse")
     time.sleep(1)
     sh("journalctl --sync")
     _, log = sh(f"journalctl --after-cursor='{since}' -u sp-noload -o cat --no-pager")
     said = [l for l in log.splitlines() if "NOT ENFORCED" in l]
-    rc_run, ran = as_user(user, f"{tool} RAN")
-    sh(f"systemctl restart {LOADER} && systemctl restart {WRITER}")
-    result("SP6", {
-        "the loader fails": rc != 0,
-        "one line says it is not enforced": len(said) == 1,
-        "programs run as without the rule": outcome(rc_run, ran) == "ran",
-        "loaded again, in log": mode() == "log",
-    }, {"log": log[-1500:]})
+    ran, _ = foreign("noload")
+    checks["the loader without its rights fails"] = rc != 0
+    checks["one line says it is not enforced"] = len(said) == 1
+    checks["programs run as without the rule"] = ran == "ran"
+    start()
+    ran, lines = foreign("again")
+    checks["loaded again, a foreign program is written"] = mode() == "log" and ran == "ran" and len(lines) >= 1
+    ev["log"] = log[-1500:]
+    result("SP6", checks, ev)
 
 
 def main():
@@ -308,7 +364,12 @@ def main():
     home = pwd.getpwnam(user).pw_dir
     os.makedirs(WORK, exist_ok=True)
     os.chmod(WORK, 0o755)
+    global HUGE
     guard("SP1", sp1)
+    had = open(NR_HUGE).read().strip() if os.path.exists(NR_HUGE) else None
+    if had is not None:
+        sh(f"echo 8 > {NR_HUGE}")
+        HUGE = int(open(NR_HUGE).read()) > 0
     try:
         set_up(user, home)
         guard("SP2", lambda: sp2(user, home))
@@ -318,6 +379,8 @@ def main():
         guard("SP6", lambda: sp6(user, home))
     finally:
         mode("log")
+        if had is not None:
+            sh(f"echo {had} > {NR_HUGE}")
     print(json.dumps({"results": RESULTS}))
 
 

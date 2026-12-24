@@ -1609,7 +1609,9 @@ SP_TITLES = {
             "are refused outside"),
     "SP5": ("The journal's lines", "one for a file however often it is tried; no line forged by a name; a limit, "
             "with what was dropped said"),
-    "SP6": ("A rule that does not load", "one line says it is not enforced, programs run, and it loads again"),
+    "SP6": ("A stop, a start, and a rule that does not load", "a stop leaves nothing pinned and nothing written, a "
+            "start or restart brings the unit's state back, an incomplete load is done anew; a load without its "
+            "rights is one line saying it is not enforced, programs run, and it loads again"),
 }
 
 

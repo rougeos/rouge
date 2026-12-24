@@ -4,6 +4,7 @@
 [Unit]
 Description=Rouge: the journal of programs from outside the system
 DefaultDependencies=no
+RequiresMountsFor=/sys/fs/bpf /etc /var/tmp
 Requires=rouge-system-programs.service
 After=rouge-system-programs.service systemd-journald.socket
 Before=shutdown.target

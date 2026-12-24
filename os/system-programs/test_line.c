@@ -45,6 +45,10 @@ int main(void)
 		{ "a\xc2\x9b" "b", "a??b" },	{ "a\xc2\x80" "b", "a??b" },
 		{ "a\xed\xa0\x80" "b", "a???b" },	{ "a\xc0\xaf" "b", "a??b" },
 		{ "a\xef\xbf\xbf" "b", "a???b" },	{ "a\xe2\x82", "a??" },
+		{ "a\xe2\x80\xa8" "b", "a???b" },	{ "a\xe2\x80\xa9" "b", "a???b" },
+		{ "a\xe2\x80\xaa" "b", "a???b" },	{ "a\xe2\x80\xae" "b", "a???b" },
+		{ "a\xe2\x81\xa6" "b", "a???b" },	{ "a\xe2\x81\xa9" "b", "a???b" },
+		{ "a\xe2\x80\xa7" "b", "a\xe2\x80\xa7" "b" },	{ "a\xe2\x81\xaa" "b", "a\xe2\x81\xaa" "b" },
 	};
 	for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); i++) {
 		char want[64];
