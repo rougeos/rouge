@@ -1933,7 +1933,16 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
         // SAFETY: the context is current (`with_context`); the textures and programs live in it
         // and are held through the calls; `QUAD` is static and read only while the array is on.
         unsafe {
-            while gl.GetError() != ffi::NO_ERROR {}
+            // Errors from before are not this blur's. A few turns at most: a lost context
+            // says so for ever.
+            for _ in 0..8 {
+                if gl.GetError() == ffi::NO_ERROR {
+                    break;
+                }
+            }
+            // OpenGL ES 3 has the word for "what is in there does not matter".
+            let version = gl.GetString(ffi::VERSION);
+            let discards = !version.is_null() && !std::ffi::CStr::from_ptr(version.cast()).to_bytes().starts_with(b"OpenGL ES 2");
             let mut fbo = 0;
             gl.GenFramebuffers(1, &mut fbo);
             gl.BindFramebuffer(ffi::FRAMEBUFFER, fbo);
@@ -1957,6 +1966,11 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
                 if gl.CheckFramebufferStatus(ffi::FRAMEBUFFER) != ffi::FRAMEBUFFER_COMPLETE {
                     res = Err("a picture of the filter cannot be drawn into".to_string());
                     break;
+                }
+                // A card that draws in tiles loads a target's old pixels, unless it is told
+                // that they do not matter. The quad writes every one.
+                if discards {
+                    gl.InvalidateFramebuffer(ffi::FRAMEBUFFER, 1, &ffi::COLOR_ATTACHMENT0);
                 }
                 gl.Viewport(0, 0, d.dst.size().w, d.dst.size().h);
                 gl.UseProgram(d.step.program);
