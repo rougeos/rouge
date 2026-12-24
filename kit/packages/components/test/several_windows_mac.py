@@ -12,8 +12,8 @@ apps/tasks/test/macpointer.swift):
 - `os.mac.several.own-first`: a press on `a`'s close button closes `a` alone, told of `a`. `b` stays, draws
   what changes, and its close button goes off and on as before.
 - `os.mac.several.again`: `a` opened again is on the screen at its own size, with its buttons.
-- `os.mac.several.last`: a press on the close button of each, and the app ends with the last, with 0 and
-  `closing` `closed`.
+- `os.mac.several.last`: a press on the close button of each. `a`'s is told of `a`, and the app ends with the
+  last, `b`: with 0 and `closing` `closed`, and no close told of it (docs/app-structure.md).
 
 macOS only, with a display and a session that takes posted input (the workflow's macOS runner).
 
@@ -176,7 +176,7 @@ def judge(app):
         not_judged(f"{at}.last", "no press reached the window", {"stopped": stopped, "closed": app.closed()})
         return
     reasons = [e["reason"] for e in app.events("closing")]
-    check(f"{at}.last", code == 0 and app.closed() == ["a", "a", "b"] and reasons == ["closed"], seen(status=code, closed=app.closed(), closing=reasons))
+    check(f"{at}.last", code == 0 and app.closed() == ["a", "a"] and reasons == ["closed"], seen(status=code, closed=app.closed(), closing=reasons))
 
 
 def main():

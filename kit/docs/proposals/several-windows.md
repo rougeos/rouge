@@ -1,7 +1,7 @@
 # Several windows in one app (T820)
 
-**State: built on Linux** (T820): steps 1 and 2 of section 8. The macOS part is written and has not run
-yet, and the test PC has not been read. How an app uses several windows is in
+**State: built on Linux and macOS** (T820): steps 1 and 2 of section 8, and the macOS part of step 3. The
+test PC has not been read. How an app uses several windows is in
 [app-structure.md](../app-structure.md), "Several windows"; this page is the design and its reasons.
 
 Accepted by the kit coordinator on 2026-12-23. Before it an app drew one window; a second `<Window>`
@@ -293,7 +293,9 @@ way.
 **The first window** is made before the app's code has run, as now, and the first `<Window>` takes it.
 
 **macOS.** The code for the window's buttons takes the first window that AppKit lists (R, `window.rs`).
-The renderer hands out each window's own, and it uses that.
+The renderer hands out each window's own, and it uses that. And the renderer keeps the app's own window,
+hidden, when it closes and the app goes on (R). Shown again it would not wait for its content or take its
+first size, so the app lets go of it as it closes, as an app that runs without a window does.
 
 **The compositor** needs nothing new: it keeps a window's shape by its surface (R).
 
