@@ -3,9 +3,9 @@
 //! user, with no capability. It speaks Varlink on /run/rouge-leave/socket,
 //! one call per connection, asked with `more`:
 //!
-//!   org.rouge.Leave.SignOut()
-//!   org.rouge.Leave.Restart(evenWithOthers: bool)
-//!   org.rouge.Leave.ShutDown(evenWithOthers: bool)
+//!   com.rougeos.Leave.SignOut()
+//!   com.rougeos.Leave.Restart(evenWithOthers: bool)
+//!   com.rougeos.Leave.ShutDown(evenWithOthers: bool)
 //!
 //! It answers at once that it has begun, or why it has not. After "begun"
 //! the call stays open. When all goes well the caller ends with its session
@@ -33,6 +33,8 @@ use std::time::{Duration, Instant};
 
 const READ_TIME: Duration = Duration::from_secs(10);
 const WRITE_TIME: Duration = Duration::from_secs(5);
+/// For everything the login service is asked before the order, together.
+const ASK_TIME: Duration = Duration::from_secs(10);
 /// A sign-out's: 20 s to reach an account service that is starting again,
 /// 10 s for the first order to the person's programs, 15 s until the last
 /// of them is ended by force.
@@ -53,6 +55,7 @@ struct Service {
     login: Login,
     systemctl: PathBuf,
     busctl: PathBuf,
+    ask_time: Duration,
     sign_out_time: Duration,
     stop_time: Duration,
 }
@@ -68,7 +71,7 @@ fn is_gone(s: &UnixStream, time: Duration) -> bool {
     n > 0 && p.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0
 }
 
-fn end(mut c: Child) {
+fn kill(mut c: Child) {
     let _ = c.kill();
     let _ = c.wait();
 }
@@ -83,25 +86,47 @@ fn is_account_name(n: &str) -> bool {
 }
 
 impl Service {
-    /// The last reply to `call`, or None when there is nobody left to tell.
-    fn call(&self, s: &mut UnixStream, uid: u32, call: &Call) -> Option<Answer> {
-        // Asked after the message has been read: a caller may send it long
-        // after it connected.
-        match self.login.at_the_screen() {
-            Ok(Some(u)) if u == uid => {}
-            Ok(_) => return Some(Answer::NotAllowed {}),
-            Err(e) => return Some(unknown(e)),
-        }
-        match call {
-            Call::SignOut => self.sign_out(s, uid),
-            Call::Stop { how, even_with_others } => self.stop(s, uid, *how, *even_with_others),
+    /// Is `uid` the person at the screen? The answer to them if not.
+    fn check(&self, uid: u32, until: Instant) -> Result<(), Answer> {
+        match self.login.at_the_screen(until) {
+            Ok(Some(u)) if u == uid => Ok(()),
+            Ok(_) => Err(Answer::NotAllowed {}),
+            Err(e) => Err(unknown(e)),
         }
     }
 
-    fn sign_out(&self, s: &mut UnixStream, uid: u32) -> Option<Answer> {
-        let name = match self.login.name(uid) {
+    /// The last reply to a person's program, or None when there is nobody
+    /// left to tell.
+    fn serve(&self, s: &mut UnixStream, uid: u32) -> Option<Answer> {
+        // Before anything is read: the silent connections of others would
+        // otherwise hold every slot for as long as a message may take.
+        let until = Instant::now() + self.ask_time;
+        if let Err(a) = self.check(uid, until) {
+            return Some(a);
+        }
+        let reading = Instant::now();
+        let message = read_message(s, CALL_MAX, READ_TIME).ok()?;
+        // The caller's time is not the login service's.
+        let until = until + reading.elapsed();
+        let call = match messages::parse(&message) {
+            Ok(c) => c,
+            Err(a) => return Some(a),
+        };
+        eprintln!("rouge-leave: uid {uid}: {call:?}");
+        // And after it: a caller may send it long after it connected.
+        if let Err(a) = self.check(uid, until) {
+            return Some(a);
+        }
+        match call {
+            Call::SignOut => self.sign_out(s, uid, until),
+            Call::Stop { how, even_with_others } => self.stop(s, uid, how, even_with_others, until),
+        }
+    }
+
+    fn sign_out(&self, s: &mut UnixStream, uid: u32, until: Instant) -> Option<Answer> {
+        let name = match self.login.name(uid, until) {
             Ok(n) if is_account_name(&n) => n,
-            Ok(n) => return Some(unknown(Fault(format!("uid {uid} has a name no account has: {n:?}")))),
+            Ok(n) => return Some(unknown(Fault::new(format!("uid {uid} has a name no account has: {n:?}")))),
             Err(e) => return Some(unknown(e)),
         };
         // It ends when the unit does, with the unit's result. The unit goes
@@ -120,12 +145,12 @@ impl Service {
         };
         let last = Instant::now() + self.sign_out_time;
         if write_message(s, BEGUN, WRITE_TIME).is_err() {
-            end(unit);
+            kill(unit);
             return None;
         }
         loop {
             if is_gone(s, Duration::from_millis(100)) {
-                end(unit);
+                kill(unit);
                 return None;
             }
             match unit.try_wait() {
@@ -135,9 +160,14 @@ impl Service {
                     }
                     return Some(Answer::Failed { reason: Reason::StillSignedIn });
                 }
-                Ok(Some(_)) | Err(_) => return Some(Answer::Failed { reason: Reason::SignOutFailed }),
+                Ok(Some(_)) => return Some(Answer::Failed { reason: Reason::SignOutFailed }),
+                Err(e) => {
+                    eprintln!("rouge-leave: systemctl: {e}");
+                    kill(unit);
+                    return Some(Answer::Failed { reason: Reason::SignOutFailed });
+                }
                 Ok(None) if Instant::now() >= last => {
-                    end(unit);
+                    kill(unit);
                     return Some(Answer::Failed { reason: Reason::NotYet });
                 }
                 Ok(None) => {}
@@ -145,20 +175,20 @@ impl Service {
         }
     }
 
-    fn stop(&self, s: &mut UnixStream, uid: u32, how: How, even_with_others: bool) -> Option<Answer> {
+    fn stop(&self, s: &mut UnixStream, uid: u32, how: How, even_with_others: bool, until: Instant) -> Option<Answer> {
         // Twice: a line that came between the look and the order is then
         // seen, and named.
         for _ in 0..2 {
-            let (blockers, signed_in) = match (self.login.blockers(), self.login.signed_in()) {
-                (Ok(b), Ok(p)) => (b, p),
-                (Err(e), _) | (_, Err(e)) => return Some(unknown(e)),
+            let (blockers, everyone) = match self.login.blockers(until).and_then(|b| Ok((b, self.login.everyone(until)?))) {
+                Ok(both) => both,
+                Err(e) => return Some(unknown(e)),
             };
             // The caller was at the screen a moment ago: a list without
             // them is not one to read "nobody else" from.
-            if !signed_in.iter().any(|p| p.uid == uid) {
-                return Some(unknown(Fault(format!("uid {uid} is not among those signed in"))));
+            if !everyone.iter().any(|p| p.uid == uid && p.is_signed_in) {
+                return Some(unknown(Fault::new(format!("uid {uid} is not among those signed in"))));
             }
-            let past_lines = match rule::decide(uid, even_with_others, &blockers, &signed_in) {
+            let past_lines = match rule::decide(uid, even_with_others, &blockers, &everyone) {
                 Decision::No(a) => return Some(a),
                 Decision::Go { past_lines } => past_lines,
             };
@@ -189,26 +219,27 @@ impl Service {
     /// the time is over. This service ending first is the good way out.
     fn watch_the_stop(&self, s: &UnixStream) -> Option<Answer> {
         let last = Instant::now() + self.stop_time;
+        let left = |most: Duration| most.min(last.saturating_duration_since(Instant::now()));
         let mut seen = false;
         while Instant::now() < last {
-            if is_gone(s, Duration::from_millis(500)) {
-                return None;
-            }
-            match self.is_preparing() {
+            match self.is_preparing(left(Duration::from_secs(2))) {
                 Some(true) => seen = true,
                 // Only after it was seen to prepare: a "no" alone may be
                 // from before, or from a login service that started again.
                 Some(false) if seen => return Some(Answer::Failed { reason: Reason::TakenBack }),
                 _ => {}
             }
+            if is_gone(s, left(Duration::from_millis(500))) {
+                return None;
+            }
         }
         Some(Answer::Failed { reason: Reason::NotYet })
     }
 
     /// Does the login service say that the computer is about to stop? None:
-    /// it did not say, as when the bus has already stopped. (Its Varlink
-    /// socket does not tell.)
-    fn is_preparing(&self) -> Option<bool> {
+    /// it did not say within `time`, as when the bus has already stopped.
+    /// (Its Varlink socket does not tell.)
+    fn is_preparing(&self, time: Duration) -> Option<bool> {
         let mut c = Command::new(&self.busctl)
             .args(["--timeout=1", "get-property", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "PreparingForShutdown"])
             .stdin(Stdio::null())
@@ -216,7 +247,7 @@ impl Service {
             .stderr(Stdio::null())
             .spawn()
             .ok()?;
-        let last = Instant::now() + Duration::from_secs(2);
+        let last = Instant::now() + time;
         while matches!(c.try_wait(), Ok(None)) && Instant::now() < last {
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -230,22 +261,9 @@ impl Service {
 
     /// One checked caller holding a slot, on its own thread.
     fn handle(&self, mut s: UnixStream, c: &Caller) {
-        // Before anything is read: a sandboxed app shares its person's
-        // slots, and may not hold one.
-        let answer = if !c.is_user_unsandboxed() {
-            Some(Answer::NotAllowed {})
-        } else {
-            match read_message(&mut s, CALL_MAX, READ_TIME) {
-                Err(_) => None,
-                Ok(b) => match messages::parse(&b) {
-                    Err(a) => Some(a),
-                    Ok(call) => {
-                        eprintln!("rouge-leave: uid {}: {call:?}", c.uid());
-                        self.call(&mut s, c.uid(), &call)
-                    }
-                },
-            }
-        };
+        // A sandboxed app shares its person's slots: it holds one for the
+        // moment of the check, and nothing of it is read.
+        let answer = if c.is_user_unsandboxed() { self.serve(&mut s, c.uid()) } else { Some(Answer::NotAllowed {}) };
         if let Some(a) = answer {
             // Not the texts of others: which answer, and the reason.
             match &a {
@@ -259,8 +277,8 @@ impl Service {
     }
 }
 
-fn unknown(Fault(e): Fault) -> Answer {
-    eprintln!("rouge-leave: {e}");
+fn unknown(e: Fault) -> Answer {
+    eprintln!("rouge-leave: {}", e.why);
     Answer::Failed { reason: Reason::Unknown }
 }
 
@@ -274,6 +292,7 @@ fn main() {
         login: Login { socket: "/run/systemd/io.systemd.Login".into() },
         systemctl: "/usr/bin/systemctl".into(),
         busctl: "/usr/bin/busctl".into(),
+        ask_time: ASK_TIME,
         sign_out_time: SIGN_OUT_TIME,
         stop_time: STOP_TIME,
     };

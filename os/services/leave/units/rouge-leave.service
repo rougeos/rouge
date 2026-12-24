@@ -58,8 +58,9 @@ SystemCallErrorNumber=EPERM
 LimitCORE=0
 # Its numbers: 21 threads, made at the start (the accepting one, and PER_UID
 # + TOTAL = 4 + 16 that serve), and at most one program for each that serves
-# (systemctl or busctl).
-MemoryMax=64M
+# (systemctl or busctl). Memory: 22 MB at the most, four calls at once over
+# thousands of lines; twice that and a little.
+MemoryMax=48M
 MemorySwapMax=0
 TasksMax=41
 Restart=on-failure

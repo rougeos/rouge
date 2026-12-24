@@ -2,25 +2,34 @@
 //! be read is a `Fault`, never an empty list.
 
 use crate::messages::{How, Line};
-use crate::rule::{clean, Blocker, SignedIn};
+use crate::rule::{clean, Blocker, Someone, LINES};
 use rouge_peer::write_message;
 use serde::Deserialize;
-use std::io::Read;
+use std::io::{self, BufRead, BufReader, Read};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// For one question and all of its replies.
-const TIME: Duration = Duration::from_secs(5);
 /// For the order to stop, which waits for polkit.
 const ORDER_TIME: Duration = Duration::from_secs(10);
-/// The longest single reply. A line's text has no bound of the login
-/// service's: a longer one is a `Fault`.
+/// The longest reply that is kept whole.
 const REPLY_MAX: usize = 1 << 20;
 
 /// Why a question has no answer, for the journal.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Fault(pub String);
+pub struct Fault {
+    pub why: String,
+    /// The question was not even sent.
+    pub is_unsent: bool,
+}
+
+impl Fault {
+    pub fn new(why: impl Into<String>) -> Fault {
+        Fault { why: why.into(), is_unsent: false }
+    }
+}
 
 /// Why an order was not taken.
 #[derive(Debug, PartialEq, Eq)]
@@ -46,6 +55,90 @@ struct Head {
 #[derive(Deserialize)]
 struct Reply<T> {
     parameters: Option<T>,
+}
+/// A reply over REPLY_MAX, read as it comes: `L` names what is wanted of it,
+/// and the rest is passed over without being kept.
+#[derive(Deserialize)]
+struct LongReply<L> {
+    error: Option<String>,
+    #[serde(default)]
+    continues: bool,
+    parameters: Option<L>,
+}
+/// For what has no business being that long: it cannot be read.
+#[derive(Deserialize)]
+enum Never {}
+
+enum One<T, L> {
+    Whole(T),
+    Long(L),
+}
+
+/// The login service's end of the connection, until `end`.
+struct Timed {
+    s: UnixStream,
+    end: Instant,
+}
+impl Read for Timed {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.s.set_read_timeout(Some(left(self.end)?))?;
+        self.s.read(buf)
+    }
+}
+
+/// What is left of one message: it ends at the NUL, which is taken too.
+struct Rest<'a, R> {
+    from: &'a mut R,
+    is_over: bool,
+}
+impl<R: BufRead> Read for Rest<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.is_over {
+            return Ok(0);
+        }
+        let b = self.from.fill_buf()?;
+        let nul = b.iter().position(|c| *c == 0);
+        let n = nul.unwrap_or(b.len()).min(buf.len());
+        buf[..n].copy_from_slice(&b[..n]);
+        self.is_over = nul == Some(n);
+        self.from.consume(n + usize::from(self.is_over));
+        Ok(n)
+    }
+}
+
+/// The time until `end`; never zero, which would mean "no limit" to the
+/// socket calls.
+fn left(end: Instant) -> io::Result<Duration> {
+    match end.saturating_duration_since(Instant::now()) {
+        Duration::ZERO => Err(io::ErrorKind::TimedOut.into()),
+        t => Ok(t),
+    }
+}
+
+/// Connect within `time`. The standard library's connect waits without a
+/// limit when the other side has stopped accepting and its queue is full.
+fn connect(path: &Path, time: Duration) -> io::Result<UnixStream> {
+    // SAFETY: a zeroed sockaddr_un is a valid one.
+    let mut to: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+    to.sun_family = libc::AF_UNIX as libc::sa_family_t;
+    let p = path.as_os_str().as_bytes();
+    if p.len() >= to.sun_path.len() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    for (to, from) in to.sun_path.iter_mut().zip(p) {
+        *to = *from as libc::c_char;
+    }
+    // SAFETY: a new socket, owned from here on.
+    let s = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
+    if s < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: as above; nothing else has this number.
+    let s = UnixStream::from(unsafe { OwnedFd::from_raw_fd(s) });
+    s.set_write_timeout(Some(time))?;
+    // SAFETY: an address of ours, with its own size.
+    let r = unsafe { libc::connect(s.as_raw_fd(), std::ptr::from_ref(&to).cast(), size_of::<libc::sockaddr_un>() as libc::socklen_t) };
+    if r < 0 { Err(io::Error::last_os_error()) } else { Ok(s) }
 }
 
 #[derive(Deserialize)]
@@ -106,9 +199,20 @@ struct Inhibitor {
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct InhibitorIs {
-    what: Vec<String>,
+    #[serde(flatten)]
+    whose: Whose,
     who: Option<String>,
     why: Option<String>,
+}
+/// All of a line but its two texts, which are the holder's own.
+#[derive(Deserialize)]
+struct LongInhibitor {
+    context: Whose,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Whose {
+    what: Vec<String>,
     mode: String,
     #[serde(rename = "UID")]
     uid: u32,
@@ -122,103 +226,119 @@ impl Login {
     /// is nothing to list, or that an order is taken (seen with systemd
     /// 261.5; its own description of the interface names an error for the
     /// first).
-    fn ask<T: for<'a> Deserialize<'a>>(&self, method: &str, parameters: &str, more: bool, time: Duration, mut take: impl FnMut(T)) -> Result<Option<String>, Fault> {
-        let fault = |e: String| Fault(format!("{method}: {e}"));
-        let end = Instant::now() + time;
-        let mut s = UnixStream::connect(&self.socket).map_err(|e| fault(e.to_string()))?;
+    fn ask<T, L>(&self, method: &str, parameters: &str, more: bool, end: Instant, mut take: impl FnMut(One<T, L>)) -> Result<Option<String>, Fault>
+    where
+        T: for<'a> Deserialize<'a>,
+        L: for<'a> Deserialize<'a>,
+    {
+        let fault = |e: String| Fault::new(format!("{method}: {e}"));
+        let unsent = |e: io::Error| Fault { is_unsent: true, ..fault(e.to_string()) };
+        let mut s = left(end).and_then(|t| connect(&self.socket, t)).map_err(unsent)?;
         let call = format!(r#"{{"method":"{method}","parameters":{parameters},"more":{more}}}"#);
-        write_message(&mut s, call.as_bytes(), time).map_err(|e| fault(e.to_string()))?;
-        let (mut buf, mut chunk) = (Vec::new(), [0u8; 16 << 10]);
+        left(end).and_then(|t| write_message(&mut s, call.as_bytes(), t)).map_err(|e| fault(e.to_string()))?;
+        let mut from = BufReader::with_capacity(64 << 10, Timed { s, end });
         loop {
-            while let Some(i) = buf.iter().position(|b| *b == 0) {
-                let head: Head = serde_json::from_slice(&buf[..i]).map_err(|e| fault(e.to_string()))?;
+            let mut buf = Vec::new();
+            (&mut from).take(REPLY_MAX as u64).read_until(0, &mut buf).map_err(|e| fault(e.to_string()))?;
+            let (one, head) = if buf.last() == Some(&0) {
+                buf.pop();
+                let head: Head = serde_json::from_slice(&buf).map_err(|e| fault(e.to_string()))?;
                 if head.error.is_some() {
                     return Ok(head.error);
                 }
-                let r: Reply<T> = serde_json::from_slice(&buf[..i]).map_err(|e| fault(e.to_string()))?;
-                match r.parameters {
-                    Some(t) => take(t),
-                    None if head.continues => return Err(fault("an empty reply inside a list".into())),
-                    None => {}
-                }
-                if !head.continues {
-                    return Ok(None);
-                }
-                buf.drain(..=i);
+                let r: Reply<T> = serde_json::from_slice(&buf).map_err(|e| fault(e.to_string()))?;
+                (r.parameters.map(One::Whole), head)
+            } else if buf.len() == REPLY_MAX {
+                let all = buf.chain(Rest { from: &mut from, is_over: false });
+                let r: LongReply<L> = serde_json::from_reader(BufReader::new(all)).map_err(|e| fault(format!("a reply over the bound: {e}")))?;
+                (r.parameters.map(One::Long), Head { error: r.error, continues: r.continues })
+            } else {
+                return Err(fault("the connection ended before the reply".into()));
+            };
+            if head.error.is_some() {
+                return Ok(head.error);
             }
-            if buf.len() > REPLY_MAX {
-                return Err(fault("a reply over the bound".into()));
+            match one {
+                Some(one) => take(one),
+                None if head.continues => return Err(fault("an empty reply inside a list".into())),
+                None => {}
             }
-            let left = end.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return Err(fault("no reply in time".into()));
-            }
-            s.set_read_timeout(Some(left)).map_err(|e| fault(e.to_string()))?;
-            match s.read(&mut chunk) {
-                Ok(0) => return Err(fault("the connection ended before the reply".into())),
-                Ok(n) => buf.extend_from_slice(&chunk[..n]),
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(e) => return Err(fault(e.to_string())),
+            if !head.continues {
+                return Ok(None);
             }
         }
     }
 
     /// Every reply to `method`; none when the login service says `none`,
-    /// which is how it answers when there is nothing to list.
-    fn list<T: for<'a> Deserialize<'a>>(&self, method: &str, parameters: &str, more: bool, none: &str) -> Result<Vec<T>, Fault> {
+    /// the other way to say that there is nothing to list.
+    fn list<T: for<'a> Deserialize<'a>>(&self, method: &str, parameters: &str, more: bool, none: &str, end: Instant) -> Result<Vec<T>, Fault> {
         let mut out = Vec::new();
-        match self.ask(method, parameters, more, TIME, |t| out.push(t))? {
+        let last = self.ask(method, parameters, more, end, |one: One<T, Never>| match one {
+            One::Whole(t) => out.push(t),
+            One::Long(never) => match never {},
+        })?;
+        match last {
             None => Ok(out),
             Some(e) if e == none && out.is_empty() => Ok(out),
-            Some(e) => Err(Fault(format!("{method}: {e}"))),
+            Some(e) => Err(Fault::new(format!("{method}: {e}"))),
         }
     }
 
     /// The person whose session is the active one at the screen.
-    pub fn at_the_screen(&self) -> Result<Option<u32>, Fault> {
-        let seats: Vec<Seat> = self.list("io.systemd.Login.ListSeats", r#"{"Id":"seat0"}"#, false, "io.systemd.Login.NoSuchSeat")?;
+    pub fn at_the_screen(&self, end: Instant) -> Result<Option<u32>, Fault> {
+        let seats: Vec<Seat> = self.list("io.systemd.Login.ListSeats", r#"{"Id":"seat0"}"#, false, "io.systemd.Login.NoSuchSeat", end)?;
         let Some(id) = seats.into_iter().next().and_then(|s| s.runtime.active) else { return Ok(None) };
         let id = serde_json::json!({ "Id": id }).to_string();
-        let sessions: Vec<Session> = self.list("io.systemd.Login.ListSessions", &id, false, "io.systemd.Login.NoSuchSession")?;
+        let sessions: Vec<Session> = self.list("io.systemd.Login.ListSessions", &id, false, "io.systemd.Login.NoSuchSession", end)?;
         Ok(sessions.iter().find(|s| s.is_of_a_person() && s.runtime.state == "active").map(|s| s.context.uid))
     }
 
     /// The account name of `uid`, who is signed in.
-    pub fn name(&self, uid: u32) -> Result<String, Fault> {
-        let users: Vec<User> = self.list("io.systemd.Login.ListUsers", &format!(r#"{{"UID":{uid}}}"#), false, "io.systemd.Login.NoSuchUser")?;
-        users.into_iter().find(|u| u.context.uid == uid).map(|u| u.context.name).ok_or_else(|| Fault(format!("no user {uid} is signed in")))
+    pub fn name(&self, uid: u32, end: Instant) -> Result<String, Fault> {
+        let users: Vec<User> = self.list("io.systemd.Login.ListUsers", &format!(r#"{{"UID":{uid}}}"#), false, "io.systemd.Login.NoSuchUser", end)?;
+        users.into_iter().find(|u| u.context.uid == uid).map(|u| u.context.name).ok_or_else(|| Fault::new(format!("no user {uid} is signed in")))
     }
 
-    /// Everyone who is signed in, once each.
-    pub fn signed_in(&self) -> Result<Vec<SignedIn>, Fault> {
-        let sessions: Vec<Session> = self.list("io.systemd.Login.ListSessions", "{}", true, "io.systemd.Login.NoSuchSession")?;
-        let users: Vec<User> = self.list("io.systemd.Login.ListUsers", "{}", true, "io.systemd.Login.NoSuchUser")?;
-        let mut uids: Vec<u32> = sessions.iter().filter(|s| s.is_of_a_person()).map(|s| s.context.uid).collect();
-        uids.sort_unstable();
-        uids.dedup();
-        // Someone whose name is not in the second list signed out between
-        // the two, or is known by the number alone: named by it, not left out.
-        let name = |uid: u32| users.iter().find(|u| u.context.uid == uid).map_or_else(|| uid.to_string(), |u| clean(&u.context.name));
-        Ok(uids.into_iter().map(|uid| SignedIn { uid, name: name(uid) }).collect())
+    /// Everyone the login service knows, once each: those signed in, and
+    /// those of whom only programs are left.
+    pub fn everyone(&self, end: Instant) -> Result<Vec<Someone>, Fault> {
+        let sessions: Vec<Session> = self.list("io.systemd.Login.ListSessions", "{}", true, "io.systemd.Login.NoSuchSession", end)?;
+        let users: Vec<User> = self.list("io.systemd.Login.ListUsers", "{}", true, "io.systemd.Login.NoSuchUser", end)?;
+        let mut all: Vec<Someone> = users.into_iter().map(|u| Someone { uid: u.context.uid, name: clean(&u.context.name), is_signed_in: false }).collect();
+        for s in sessions.iter().filter(|s| s.is_of_a_person()) {
+            match all.iter_mut().find(|u| u.uid == s.context.uid) {
+                Some(u) => u.is_signed_in = true,
+                // Signed out between the two lists: known by the number.
+                None => all.push(Someone { uid: s.context.uid, name: String::new(), is_signed_in: true }),
+            }
+        }
+        Ok(all)
     }
 
-    /// The lines that keep the computer from stopping. Those that only
-    /// delay it, or are about sleep, are not among them. Only what can be
-    /// shown of each is kept, so thousands of them cost little.
-    pub fn blockers(&self) -> Result<Vec<Blocker>, Fault> {
-        let mut out = Vec::new();
-        let end = self.ask("io.systemd.Login.ListInhibitors", "{}", true, TIME, |i: Inhibitor| {
-            let c = i.context;
+    /// The lines that keep the computer from stopping, at most LINES of one
+    /// account's. Those that only delay it, or are about sleep, are not
+    /// among them.
+    ///
+    /// One over the bound counts like any other, for the account it belongs
+    /// to, without its texts.
+    pub fn blockers(&self, end: Instant) -> Result<Vec<Blocker>, Fault> {
+        let mut out: Vec<Blocker> = Vec::new();
+        let last = self.ask("io.systemd.Login.ListInhibitors", "{}", true, end, |one: One<Inhibitor, LongInhibitor>| {
+            let (whose, who, why) = match one {
+                One::Whole(i) => (i.context.whose, i.context.who, i.context.why),
+                One::Long(i) => (i.context, None, None),
+            };
             // Any mode but `delay` counts, one we do not know too.
-            if c.mode != "delay" && c.what.iter().any(|w| w == "shutdown") {
+            let is_blocker = whose.mode != "delay" && whose.what.iter().any(|w| w == "shutdown");
+            if is_blocker && out.iter().filter(|b| b.uid == whose.uid).count() < LINES {
                 let text = |t: Option<String>| clean(&t.unwrap_or_default());
-                out.push(Blocker { uid: c.uid, line: Line { who: text(c.who), why: text(c.why) } });
+                out.push(Blocker { uid: whose.uid, line: Line { who: text(who), why: text(why) } });
             }
         })?;
-        match end {
+        match last {
             None => Ok(out),
             Some(e) if e == "io.systemd.Login.NoSuchInhibitor" && out.is_empty() => Ok(out),
-            Some(e) => Err(Fault(format!("ListInhibitors: {e}"))),
+            Some(e) => Err(Fault::new(format!("ListInhibitors: {e}"))),
         }
     }
 
@@ -228,12 +348,14 @@ impl Login {
             How::Restart => "io.systemd.Shutdown.Reboot",
             How::ShutDown => "io.systemd.Shutdown.PowerOff",
         };
-        match self.ask(method, &format!(r#"{{"skipInhibitors":{past_lines}}}"#), false, ORDER_TIME, |_: Nothing| {}) {
+        let end = Instant::now() + ORDER_TIME;
+        match self.ask(method, &format!(r#"{{"skipInhibitors":{past_lines}}}"#), false, end, |_: One<Nothing, Never>| {}) {
             Ok(None) => Ok(()),
             Ok(Some(e)) if e == "io.systemd.Shutdown.BlockedByInhibitor" => Err(NotTaken::Held),
             Ok(Some(e)) if e == "io.systemd.Shutdown.AlreadyInProgress" => Err(NotTaken::MayBe(e)),
             Ok(Some(e)) => Err(NotTaken::Refused(e)),
-            Err(Fault(e)) => Err(NotTaken::MayBe(e)),
+            Err(f) if f.is_unsent => Err(NotTaken::Refused(f.why)),
+            Err(f) => Err(NotTaken::MayBe(f.why)),
         }
     }
 }

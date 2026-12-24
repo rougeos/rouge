@@ -17,7 +17,7 @@ t = time.monotonic(); s = socket.socket(socket.AF_UNIX); out = []
 def say(what): out.append(f"{time.monotonic() - t:.1f} {what}")
 try:
     s.connect("/run/rouge-leave/socket")
-    c = {"method": "org.rouge.Leave." + sys.argv[1], "more": True}
+    c = {"method": "com.rougeos.Leave." + sys.argv[1], "more": True}
     if len(sys.argv) > 2: c["parameters"] = {"evenWithOthers": sys.argv[2] == "true"}
     s.sendall(json.dumps(c).encode() + b"\0"); buf = b""
     while b := s.recv(65536):
@@ -27,6 +27,18 @@ try:
             say("begun" if m.get("continues") else m["error"].rsplit(".", 1)[-1] + " " + json.dumps(m["parameters"], separators=(",", ":")))
 except OSError as e: say(f"ended ({e.strerror})")
 print("; ".join(out))
+E2
+cat > /run/lv2-silent.py <<'E2'
+"""Four connections that send nothing: how many are answered and closed within 3 s."""
+import socket, time
+c = [socket.socket(socket.AF_UNIX) for _ in range(4)]
+for s in c: s.connect("/run/rouge-leave/socket")
+end, n = time.monotonic() + 3, 0
+for s in c:
+    s.settimeout(max(0.01, end - time.monotonic()))
+    try: n += b"NotAllowed" in s.recv(999)
+    except OSError: pass
+print(n)
 E2
 cat > /run/lv2-loop <<'E2'
 #!/bin/bash
@@ -65,6 +77,8 @@ calls)
     echo "service $(systemd-run -q --wait --pipe --uid=rouge-example $c Restart true 2>&1)"
     echo "behind $(as bob "$c Restart true")"
     echo "behind-signout $(as bob "$c SignOut")"
+    # Four that say nothing: answered all the same, and Ann is served after.
+    echo "silent $(as bob "python3 -I /run/lv2-silent.py")"
     # Both signs of a Flatpak app: its scope's name, and the mount.
     cat > /run/lv2-box <<'E2'
 #!/bin/bash
@@ -90,6 +104,9 @@ E2
     echo "unit-other $(systemd-run -q --wait --pipe --uid=rouge-leave systemctl --no-ask-password start rouge-example.service >/dev/null 2>&1; echo $?)"
     drop rouge-leave-signout@.service $'ExecStart=\nExecStart=/usr/bin/false'
     echo "signout-fails $(as ann "$c SignOut")"
+    # More of them than systemd starts of one unit in ten seconds by default:
+    # the next ones start all the same.
+    echo "signout-fails-on $(for _ in 1 2 3 4 5 6; do as ann "$c SignOut"; done | grep -c signOutFailed)"
     undrop rouge-leave-signout@.service
     # An account service that does not move: said after 45 s, and it still happens.
     systemctl kill -s STOP --kill-whom=main rouge-accounts.service
@@ -99,15 +116,19 @@ E2
     echo "signout-later $(mountpoint -q /home/ann && echo open || echo closed)"
     PASSWORD=$pw rouge-accounts signin ann >/dev/null; echo "signin-again $?"; session ann 9
     # A sign-out that works, and a sign-in that comes while it is under way.
-    as ann "head -c 100M /dev/urandom > /home/ann/user/big; sha256sum < /home/ann/user/big > /home/ann/user/big.sum" >/dev/null
+    as ann "head -c 100M /dev/urandom > /home/ann/user/big; sha256sum /home/ann/user/big > /home/ann/user/big.sum" >/dev/null
     : > /run/lv2/out-ann; t0=$(date +%s%3N); echo "$c SignOut" > /run/lv2/ask-ann
-    for _ in $(seq 100); do [ "$(systemctl show -P ActiveState rouge-leave-signout@ann.service)" = activating ] && break; sleep 0.05; done
+    # Under way once her programs are told to end: a sign-in before that finds
+    # the folder open, and the sign-out then closes it.
+    for _ in $(seq 200); do systemctl -q is-active lv2-ann || break; sleep 0.05; done
     PASSWORD=$pw rouge-accounts signin ann >/dev/null; echo "signin-during $? $(($(date +%s%3N) - t0)) ms"
-    echo "signout-unit $(systemctl show -P Result rouge-leave-signout@ann.service)"
+    # The one that hung, in the end, and this one.
+    finished() { journalctl -b -o cat --no-pager -u rouge-leave-signout@ann.service | grep -c '^Finished '; }
+    for _ in $(seq 50); do [ "$(finished)" = 2 ] && break; sleep 0.1; done; echo "signout-finished $(finished)"
     old() { loginctl list-sessions --no-legend | awk '$3 == "ann" && $4 == "seat0"' | wc -l; }
     for _ in $(seq 50); do [ "$(old)" = 0 ] && break; sleep 0.1; done; echo "gone $(old)"
     echo "last-word $(journalctl -b -o cat --no-pager -t rouge-leave | tail -1)"
-    echo "big $([ "$(sha256sum < /home/ann/user/big)" = "$(cat /home/ann/user/big.sum)" ] && echo whole || echo NOT)"
+    echo "big $(sha256sum -c --status /home/ann/user/big.sum 2>/dev/null && echo whole || echo NOT)"
     session ann 9
     echo "service-is $(systemctl show rouge-leave.service -P ActiveState -P NRestarts -P TasksCurrent -P MemoryPeak | tr '\n' ' ')"
     echo "score $(systemd-analyze security rouge-leave.service --no-pager | tail -1)"

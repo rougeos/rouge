@@ -63,10 +63,10 @@ struct Parameters {
 pub fn parse(b: &[u8]) -> Result<Call, Answer> {
     let Object(raw) = serde_json::from_slice::<Object<Raw>>(b).map_err(|_| Answer::BadRequest {})?;
     let call = match (raw.method.as_str(), raw.parameters.0.even_with_others) {
-        ("org.rouge.Leave.SignOut", None) => Call::SignOut,
-        ("org.rouge.Leave.Restart", Some(even_with_others)) => Call::Stop { how: How::Restart, even_with_others },
-        ("org.rouge.Leave.ShutDown", Some(even_with_others)) => Call::Stop { how: How::ShutDown, even_with_others },
-        ("org.rouge.Leave.SignOut" | "org.rouge.Leave.Restart" | "org.rouge.Leave.ShutDown", _) => return Err(Answer::BadRequest {}),
+        ("com.rougeos.Leave.SignOut", None) => Call::SignOut,
+        ("com.rougeos.Leave.Restart", Some(even_with_others)) => Call::Stop { how: How::Restart, even_with_others },
+        ("com.rougeos.Leave.ShutDown", Some(even_with_others)) => Call::Stop { how: How::ShutDown, even_with_others },
+        ("com.rougeos.Leave.SignOut" | "com.rougeos.Leave.Restart" | "com.rougeos.Leave.ShutDown", _) => return Err(Answer::BadRequest {}),
         _ => return Err(Answer::NoSuchMethod {}),
     };
     // There can be a second reply, and Varlink sends one only to a caller
@@ -115,15 +115,19 @@ pub const BEGUN: &[u8] = br#"{"parameters":{},"continues":true}"#;
 #[derive(Serialize, Debug, PartialEq, Eq)]
 #[serde(tag = "error", content = "parameters")]
 pub enum Answer {
-    #[serde(rename = "org.rouge.Leave.Held")]
+    #[serde(rename = "com.rougeos.Leave.Held")]
     Held { lines: Vec<Line> },
-    #[serde(rename = "org.rouge.Leave.OthersSignedIn")]
-    OthersSignedIn { people: Vec<Person> },
-    #[serde(rename = "org.rouge.Leave.Failed")]
+    #[serde(rename = "com.rougeos.Leave.OthersSignedIn")]
+    OthersSignedIn {
+        people: Vec<Person>,
+        /// How many more there are than are in `people`.
+        more: usize,
+    },
+    #[serde(rename = "com.rougeos.Leave.Failed")]
     Failed { reason: Reason },
-    #[serde(rename = "org.rouge.Leave.NotAllowed")]
+    #[serde(rename = "com.rougeos.Leave.NotAllowed")]
     NotAllowed {},
-    #[serde(rename = "org.rouge.Leave.BadRequest")]
+    #[serde(rename = "com.rougeos.Leave.BadRequest")]
     BadRequest {},
     #[serde(rename = "org.varlink.service.MethodNotFound")]
     NoSuchMethod {},
@@ -143,10 +147,10 @@ mod tests {
 
     #[test]
     fn calls_are_read_strictly() {
-        let restart = |s: &str| parse(format!(r#"{{"method":"org.rouge.Leave.Restart",{s}}}"#).as_bytes());
+        let restart = |s: &str| parse(format!(r#"{{"method":"com.rougeos.Leave.Restart",{s}}}"#).as_bytes());
         assert_eq!(restart(r#""parameters":{"evenWithOthers":true},"more":true"#), Ok(Call::Stop { how: How::Restart, even_with_others: true }));
-        assert_eq!(parse(br#"{"method":"org.rouge.Leave.SignOut","more":true}"#), Ok(Call::SignOut));
-        assert_eq!(parse(br#"{"method":"org.rouge.Leave.SignOut","parameters":{},"more":true}"#), Ok(Call::SignOut));
+        assert_eq!(parse(br#"{"method":"com.rougeos.Leave.SignOut","more":true}"#), Ok(Call::SignOut));
+        assert_eq!(parse(br#"{"method":"com.rougeos.Leave.SignOut","parameters":{},"more":true}"#), Ok(Call::SignOut));
         for bad in [
             r#""more":true"#,
             r#""parameters":{},"more":true"#,
@@ -160,21 +164,21 @@ mod tests {
         ] {
             assert_eq!(restart(bad), Err(Answer::BadRequest {}), "{bad}");
         }
-        for bad in [&b""[..], b"{}", b"[]", br#"["org.rouge.Leave.SignOut",{},true]"#, br#"{"method":"org.rouge.Leave.SignOut","parameters":{"evenWithOthers":true},"more":true}"#] {
+        for bad in [&b""[..], b"{}", b"[]", br#"["com.rougeos.Leave.SignOut",{},true]"#, br#"{"method":"com.rougeos.Leave.SignOut","parameters":{"evenWithOthers":true},"more":true}"#] {
             assert_eq!(parse(bad), Err(Answer::BadRequest {}));
         }
-        assert_eq!(parse(br#"{"method":"org.rouge.Leave.Sleep","more":true}"#), Err(Answer::NoSuchMethod {}));
+        assert_eq!(parse(br#"{"method":"com.rougeos.Leave.Sleep","more":true}"#), Err(Answer::NoSuchMethod {}));
         assert_eq!(restart(r#""parameters":{"evenWithOthers":true}"#), Err(Answer::ExpectedMore {}));
     }
 
     #[test]
     fn answers_are_varlink_errors() {
-        assert_eq!(Answer::NotAllowed {}.bytes(), br#"{"error":"org.rouge.Leave.NotAllowed","parameters":{}}"#);
-        assert_eq!(Answer::Failed { reason: Reason::NotYet }.bytes(), br#"{"error":"org.rouge.Leave.Failed","parameters":{"reason":"notYet"}}"#);
+        assert_eq!(Answer::NotAllowed {}.bytes(), br#"{"error":"com.rougeos.Leave.NotAllowed","parameters":{}}"#);
+        assert_eq!(Answer::Failed { reason: Reason::NotYet }.bytes(), br#"{"error":"com.rougeos.Leave.Failed","parameters":{"reason":"notYet"}}"#);
         let people = vec![Person { name: "marie".into(), lines: vec![Line { who: "Files".into(), why: "Copying \"a\"".into() }] }];
         assert_eq!(
-            String::from_utf8(Answer::OthersSignedIn { people }.bytes()).unwrap(),
-            r#"{"error":"org.rouge.Leave.OthersSignedIn","parameters":{"people":[{"name":"marie","lines":[{"who":"Files","why":"Copying \"a\""}]}]}}"#
+            String::from_utf8(Answer::OthersSignedIn { people, more: 2 }.bytes()).unwrap(),
+            r#"{"error":"com.rougeos.Leave.OthersSignedIn","parameters":{"people":[{"name":"marie","lines":[{"who":"Files","why":"Copying \"a\""}]}],"more":2}}"#
         );
     }
 }

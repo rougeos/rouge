@@ -9,6 +9,11 @@
 Description=Sign out %i
 Requires=rouge-accounts.service
 After=rouge-accounts.service
+# Every try counts: without this line, the sixth within ten seconds would be
+# refused for the five before it.
+StartLimitIntervalSec=0
+# A failed one is not kept: its result is in the journal.
+CollectMode=inactive-or-failed
 
 [Service]
 Type=oneshot
