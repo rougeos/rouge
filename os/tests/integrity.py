@@ -5789,6 +5789,74 @@ def t_leave():
            f"before:\n{before}\nafter:\n{after}")
 
 
+def t_ending():
+    """LV3: the compositor is told before the first program is ended at a
+    sign-out, costs a second at most whatever it does, and is told at a
+    restart by the login service (task T1223, os/tests/ending-guest.sh, with
+    a stand-in for the compositor's socket, os/tests/ending-standin.py)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    d = overlay("LV3")
+    with vm(d, "LV3") as v:
+        v.login(300)
+        push_file(v, os.path.join(here, "ending-guest.sh"), "/run/lv3.sh")
+        push_file(v, os.path.join(here, "ending-standin.py"), "/run/lv3-standin.py")
+        _, outs = v.run("bash /run/lv3.sh signouts 2>&1", timeout=600)
+        mark = v.mark()
+        v.send("\nbash /run/lv3.sh reboot\n")
+        up = relogin(v, mark, timeout=600)
+        after = f"no login after the restart\n{tail(v)}"
+        before = v.text()[mark:].replace("\r", "")
+        if up:
+            push_file(v, os.path.join(here, "ending-guest.sh"), "/run/lv3.sh")
+            _, after = v.run("bash /run/lv3.sh after 2>&1", timeout=300)
+            v.poweroff()
+    seen = {}
+    for line in outs.splitlines():
+        words = line.split()
+        if len(words) > 1 and words[1].startswith("setup="):
+            seen[words[0]] = dict(w.partition("=")[::2] for w in words[1:])
+
+    def ms(s):
+        return int(s) if (s or "").isdigit() else None
+
+    checks, times = {}, []
+    # The stand-ins the compositor's place holds; the last three are no
+    # socket to call, and then nothing of ours runs.
+    for how in ("answer", "silent", "junk", "flood", "close", "none", "file", "link"):
+        r = seen.get(how, {})
+        called, told, took = ms(r.get("called")), ms(r.get("told")), ms(r.get("took"))
+        gap = told - called if told is not None and called is not None else None
+        ran = r.get("setup") == "ok" and r.get("rc") == "0" and r.get("left") == "0" and r.get("failed") == "0"
+        ran = ran and told is not None and took is not None and took <= 5000
+        if how in ("none", "file", "link"):
+            good = called is None and r.get("unit") == "0"
+        else:
+            good = gap is not None and r.get("by") == r.get("uid") and 0 <= gap <= 1800
+            if how == "silent":
+                good = good and gap >= 800
+            if how == "answer":
+                good = good and gap <= 800
+        checks[how] = ran and good
+        times.append(f"{how}: sign-out {took} ms, told {gap} ms after the call")
+    end = seen.get("end", {})
+    checks["the session's end alone"] = (end.get("setup") == "ok" and ms(end.get("told")) is not None
+                                        and end.get("called") == "" and end.get("unit") == "0")
+    a = esp_fields(after)
+    word, told = ms(a.get("word")), ms(a.get("told"))
+    checks["a restart: the login service's word first"] = (
+        up and a.get("signin") == "0" and word is not None and told is not None and word <= told)
+    times.append(f"restart: told {told - word if word and told else None} ms after the login service's word")
+    record("LV3", "A person's compositor is told before their first program is ended at a sign-out",
+           "A stand-in listens on the compositor's socket (XDG_RUNTIME_DIR/rouge-compositor/session) of a signed-in "
+           "person. At a sign-out it is called, by that person's user ID, before a program of theirs gets SIGTERM; one "
+           "that never answers costs about a second; one that answers no Varlink, sends bytes without end or closes at "
+           "once costs no more; each sign-out succeeds within its limit of 5 s and leaves nothing of the person's and "
+           "no failed unit. With no socket, a plain file or a link there, nothing is called. The end of the session "
+           "alone calls nothing. At systemctl reboot a program of the person's service manager that holds a delay line "
+           "of the login service gets its word before a program of theirs is ended", all(checks.values()),
+           "\n".join(times) + f"\nfailed: {[k for k, ok in checks.items() if not ok]}\n{outs}\nrestart:\n{before}\nafter:\n{after}")
+
+
 def t_keeper_dump():
     """MS3: a keeper of the machine's secret that crashes while it holds
     what it would answer leaves no core dump when machine-secret started it
@@ -6765,6 +6833,7 @@ TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
 TESTS["LV1"] = t_leave  # a restart while a person is signed in and working (task T878)
+TESTS["LV3"] = t_ending  # the compositor's word before a sign-out, and at a restart (task T1223)
 TESTS["MS3"] = t_keeper_dump  # a keeper that crashes leaves no core dump (task T362)
 TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its migration (task T260)
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)

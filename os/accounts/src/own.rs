@@ -14,6 +14,7 @@ use crate::procs;
 use crate::space;
 use crate::record::Record;
 use crate::subid;
+use crate::sys;
 use crate::steps::Hook;
 use crate::steps::{self, Ctx, Images, NewAccount, Res};
 use crate::store::Area;
@@ -22,11 +23,11 @@ use crate::util::{self, RUN_DIR, SOCKET};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::Write;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
-#[cfg(feature = "test-hook")]
 use std::time::Duration;
 use std::time::Instant;
 
@@ -433,6 +434,39 @@ fn folder_copy(top: &Path, rec: &Record) -> Option<String> {
     None
 }
 
+/// All the sign-out waits for the compositor's answer, the start of the unit
+/// included (task T1223).
+const ENDING_WAIT: Duration = Duration::from_secs(1);
+
+/// Whether `runtime` (a person's XDG_RUNTIME_DIR) holds the compositor's
+/// session socket. The folder is the person's to write: nothing in it is
+/// opened or connected to (O_PATH), no link is followed and no mount
+/// entered, so no program of theirs can hold up or mislead the look.
+fn has_session_socket(runtime: &str) -> bool {
+    let Ok(dir) = sys::open_dir(runtime) else { return false };
+    sys::open_beneath(dir.as_raw_fd(), "rouge-compositor/session", libc::O_PATH, sys::Beneath::SameMount)
+        .and_then(|s| sys::fstat(s.as_raw_fd()))
+        .is_ok_and(|st| st.st_mode & libc::S_IFMT == libc::S_IFSOCK)
+}
+
+/// The word before a sign-out: the person's compositor, if it listens, is
+/// told that its session ends, so that it can note what is open (spec 34
+/// section 5). The call is made by a unit that runs as the person
+/// (own/rouge-accounts-ending@.service): the service connects to no socket
+/// of theirs and reads nothing from one. Never more than ENDING_WAIT, and
+/// the sign-out goes on whatever comes.
+fn tell_compositor(uid: u32) {
+    if !has_session_socket(&format!("/run/user/{uid}")) {
+        return;
+    }
+    let unit = format!("rouge-accounts-ending@{uid}.service");
+    match util::run("systemctl", &["start", &unit], &[], ENDING_WAIT) {
+        Ok(o) if o.code == 0 => {}
+        Ok(o) => eprintln!("uid {uid}: the compositor was not told of the sign-out: {}", o.text()),
+        Err(e) => eprintln!("uid {uid}: the compositor was not told of the sign-out: {e}"),
+    }
+}
+
 fn signout_locked(name: &str) -> R {
     let t0 = Instant::now();
     if !folder::is_open(name)? {
@@ -448,6 +482,7 @@ fn signout_locked(name: &str) -> R {
             std::fs::symlink_metadata(format!("{}/user", folder::home_of(name))).map_err(|m| format!("{e}; and the folder's owner: {m}"))?.uid()
         }
     };
+    tell_compositor(uid);
     let signalled = procs::end_programs(procs::Ids { uid, sub: subid::range(uid) })?;
     let ended = t0.elapsed().as_secs_f64();
     // Space and close, in the order of `space::sign_out` (spec 26 sections
@@ -890,7 +925,6 @@ fn dispatch(req: &Value) -> R {
 /// The user ID of the process at the other end, as the kernel recorded it
 /// when it connected (`SO_PEERCRED`); None if it cannot be read.
 fn peer_uid(s: &UnixStream) -> Option<u32> {
-    use std::os::fd::AsRawFd;
     // SAFETY: getsockopt into a ucred of the size given.
     let mut c: libc::ucred = unsafe { std::mem::zeroed() };
     let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
@@ -1118,6 +1152,42 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only a socket, at the socket's own place, is one to call: whatever a
+    /// person's program puts there instead, or on the way there, is not
+    /// looked through.
+    #[test]
+    fn only_a_socket_in_its_place_is_called() {
+        use std::os::unix::fs::symlink;
+        let top = std::env::temp_dir().join(format!("ending-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&top);
+        let at = |n: &str| {
+            let d = top.join(n);
+            std::fs::create_dir_all(&d).unwrap();
+            d
+        };
+        let there = |d: &Path| has_session_socket(d.to_str().unwrap());
+        let real = at("real");
+        std::fs::create_dir(real.join("rouge-compositor")).unwrap();
+        let _listener = UnixListener::bind(real.join("rouge-compositor/session")).unwrap();
+        assert!(there(&real));
+        assert!(!there(&at("empty")));
+        assert!(!there(&top.join("nothing")));
+        let file = at("file");
+        std::fs::create_dir(file.join("rouge-compositor")).unwrap();
+        std::fs::write(file.join("rouge-compositor/session"), "").unwrap();
+        assert!(!there(&file));
+        let link = at("link");
+        std::fs::create_dir(link.join("rouge-compositor")).unwrap();
+        symlink(real.join("rouge-compositor/session"), link.join("rouge-compositor/session")).unwrap();
+        assert!(!there(&link));
+        let folder = at("folder");
+        symlink(real.join("rouge-compositor"), folder.join("rouge-compositor")).unwrap();
+        assert!(!there(&folder));
+        symlink(&real, top.join("runtime")).unwrap();
+        assert!(!there(&top.join("runtime")));
+        let _ = std::fs::remove_dir_all(&top);
+    }
 
     // F15 (T262): bytes from a caller that holds are a protocol error: the
     // hold ends at once, not at the ceiling.

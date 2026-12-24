@@ -1,0 +1,70 @@
+# The word before a sign-out (task T1223; spec 34 section 5): the compositor
+# of the person whose user ID is the instance is told that its session ends,
+# before the account service ends the first of their programs. The service
+# starts this unit only when the compositor's socket is there, and waits one
+# second for it. It runs as the person, so the service, which is root,
+# connects to nothing of theirs.
+#
+# The person's own programs can put anything behind the socket. Whatever is
+# there costs that second at most: the unit is killed (not asked to end, so
+# that a stopped process goes too), what is answered is read by nobody and
+# written nowhere. It is a unit of the system and not of the person's own
+# service manager, so that they cannot change it.
+[Unit]
+Description=Tell the compositor of user %i that the session ends
+# A sign-out that the shutdown itself asks for waits for no other unit.
+DefaultDependencies=no
+# A failed one is forgotten, and any number of sign-outs may follow.
+CollectMode=inactive-or-failed
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=%i
+# unix: alone, so that an executable at that place is not run as a service of
+# its own (varlinkctl does that with a path).
+ExecStart=/usr/bin/varlinkctl --quiet --timeout=1 call unix:/run/user/%i/rouge-compositor/session com.rougeos.Session.Ending {}
+StandardOutput=null
+StandardError=null
+TimeoutStartSec=1
+TimeoutStartFailureMode=kill
+# os/docs/service.md, "The system unit".
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+# /run/user is hidden with the homes; the person's own folder there, which the
+# login service mounted, is given back.
+ProtectHome=tmpfs
+BindReadOnlyPaths=/run/user/%i
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+# Not RemoveIPC=yes: it would remove what the person's running apps share.
+KeyringMode=private
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+UMask=0077
+LimitCORE=0
+# Measured (aarch64): 3 MB while it waits for an answer, 19 MB under bytes
+# without end, which ends it after 50 ms.
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=4
