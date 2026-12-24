@@ -435,6 +435,10 @@ pub struct Activation {
     pub presses: Presses<ClientId>,
     /// One, as only the last press counts.
     consent: Option<Consent>,
+    /// The press of the shell's last token that named an app with no window,
+    /// and that app: its first window may use the press as if it had shown
+    /// the token (`open_unasked`).
+    named: Option<(u64, String)>,
     /// `WAITING` at most, one for each surface, press and answer.
     unanswered: Vec<Unanswered>,
     /// `PRESS_LIFE`; shorter for the check, through a test-only variable.
@@ -448,6 +452,7 @@ impl Activation {
             state: XdgActivationState::new::<Comp>(dh),
             presses: Presses::default(),
             consent: None,
+            named: None,
             unanswered: Vec::new(),
             life: PRESS_LIFE,
             judge: judge_for(handle)?,
@@ -520,6 +525,15 @@ impl Activation {
     /// not there, on a token's maker or on its own program.
     fn is_open(&self, surface: &WlSurface) -> bool {
         self.consent.as_ref().is_some_and(|c| c.surface == *surface) || self.unanswered.iter().any(|u| u.surface == *surface)
+    }
+
+    /// The press of the shell's token that named the app of the sandbox that
+    /// `client` came through. What the client says of itself counts for
+    /// nothing. Whether the press still stands, and was not used, is judged
+    /// where a shown token is (`activation_use`).
+    fn named_for(&self, client: &ClientState) -> Option<u64> {
+        let (press, app) = self.named.as_ref()?;
+        (client.app.as_ref()?.id.as_ref() == Some(app)).then_some(*press)
     }
 
     /// The window of `surface` has come forward, or is gone: nothing of a
@@ -679,10 +693,14 @@ impl Comp {
     /// going to its app, it comes forward from there before it is drawn; else it
     /// asks for attention.
     ///
+    /// `is_first`: no window of its client's was shown before. The first
+    /// window of an app that the shell's token named takes that token's
+    /// press, though it showed no token (`Activation::named_for`).
+    ///
     /// One of the last session's that comes back (`is_back`, restore.rs) goes
     /// where it was in that one's order, asks for nothing, and counts as one that
     /// the person had asked for.
-    pub fn open_unasked(&mut self, window: &Window, is_back: bool) {
+    pub fn open_unasked(&mut self, window: &Window, is_first: bool, is_back: bool) {
         if is_back {
             self.restore_stack(window);
         } else {
@@ -711,10 +729,15 @@ impl Comp {
             self.activation_use(its, surface);
             return;
         }
-        let asked = client.filter(|_| !is_others).and_then(|c| self.dh.backend_handle().get_client_data(c.id()).ok()).and_then(|d| d.downcast_ref::<ClientState>()?.asked.clone());
+        let client = client.filter(|_| !is_others);
+        let asked = client.as_ref().and_then(|c| c.get_data::<ClientState>()?.asked.clone());
+        // Last: the app of its sandbox may be the one that the shell's token
+        // named, though the window shows none.
+        let named = client.filter(|_| is_first).and_then(|c| self.activation.named_for(c.get_data::<ClientState>()?));
         match asked.map(|a| (a.answer.get(), a)) {
             Some((Some(true), a)) => self.activation_use(Some(a.press), surface),
             Some((None, a)) if self.activation.wait_for(&surface, a.press, &a.answer) => {}
+            _ if named.is_some() => self.activation_use(named, surface),
             _ if is_back => {}
             _ => self.ask_attention(window, Refusal::NoToken),
         }
@@ -779,7 +802,11 @@ impl XdgActivationHandler for Comp {
             self.opening_begins(press);
         }
         if let Some(id) = names.filter(|_| remembered) {
-            grant.launch = self.launch_begins(id, known.shell.is_some());
+            grant.launch = self.launch_begins(id.clone(), known.shell.is_some());
+            // (A launch begins only for an app with no window.)
+            if let Some(press) = opens.filter(|_| grant.launch.is_some()) {
+                self.activation.named = Some((press, id));
+            }
         }
         data.user_data.insert_if_missing_threadsafe(|| grant);
         remembered

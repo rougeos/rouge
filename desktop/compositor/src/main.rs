@@ -17,6 +17,7 @@ mod decorations;
 mod devices;
 mod dialogs;
 mod display_props;
+mod drag;
 mod ending;
 mod entries;
 mod feed;
@@ -556,6 +557,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         event_loop
             .run(None, &mut state, |state| {
                 state.activation_follow();
+                state.drag_follow();
                 state.pointer_follow();
                 state.restore_turn();
                 state.sessions_follow();

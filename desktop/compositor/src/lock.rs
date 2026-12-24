@@ -491,7 +491,7 @@ impl Comp {
         self.release_input(&[], None);
         self.cancel_hold();
         self.key_repeat_stop();
-        (self.activating, self.bar_held, self.bar_last, self.drag_icon) = (None, None, None, None);
+        (self.activating, self.bar_held, self.bar_last) = (None, None, None);
         // The releases of the buttons held go to nobody.
         for b in self.buttons_down.clone() {
             self.press_kept(b);

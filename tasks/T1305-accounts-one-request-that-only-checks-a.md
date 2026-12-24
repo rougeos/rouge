@@ -5,7 +5,7 @@ status: in-progress
 owner: t1305-check
 area: os
 created: 2026-12-24
-updated: 2026-12-24T18:44Z
+updated: 2026-12-24T19:57Z
 parent: T1276
 ---
 
@@ -63,3 +63,4 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, sections 5 and 6.
 - 2026-12-24T18:44Z Pushed base/password-check (f6c426217).
   - Full base run 51646315908 and accounts-root run 51646315903 are under way.
   - Planted faults all caught.
+- 2026-12-24T19:57Z For the next build of the account service (T803's): the room for a password check counts free compressed swap that nothing could fill, on a computer whose memory is mostly held by devices. It takes the same bound as the memory guard: no more than the memory that can be moved there (found in the reading of T1308). It holds up nothing here.

@@ -44,13 +44,10 @@ All paths are relative to the repository root. The table was written on the `bas
 | `os/tools/vmtest.py`, `os/tests/integrity.py` | The test harness: QEMU (KVM on x86_64, HVF on the Mac for aarch64), edk2 with Secure Boot, swtpm, and a serial console the harness logs in on and runs commands through. `integrity.py` holds the tamper, state and update tests (section 9). |
 | `os/tests/verity-repro.py` | The standalone reproduction of the fs-verity errors (section 9.1). |
 | `os/tools/build-again` | The bit-for-bit comparison (section 11). |
-| `os/tools/` (others) | `bst`, `coverage`, `export-image`, `make-disk`, `inspect-disk`, `boot-qemu` (used on the Mac), `repack-image`, `ci-prepare`, `disk-sampler`. |
-| `.github/workflows/base.yml` | On pushes to `main` (in week three also `base/week3`), and on pull requests, when a build input or one of the base, integrity, accounts and lab workflows changes; or by hand with a choice of kernel: coverage, build both variants and the seal tools on both architectures, cache our elements, lint and measure, then `integrity.yml` on x86_64 (section 12). |
-| `.github/workflows/integrity.yml` | Called by `base.yml`, or run by hand against an earlier base run's images: generates test keys, seals the images (twice, to check that sealing is deterministic), installs them, runs the tests, deletes the keys. |
-| `.github/workflows/kernel.yml` | Builds our kernel alone on both architectures, checks its configuration, that its modules are unsigned, and its relink kit; records time and disk. Pushes to `main` only (in week three also `base/week3`). |
-| `.github/workflows/repro.yml` | The reproducibility check (section 11): once a day on `main`, and by hand, builds again what `main` ships and compares the two. |
+| `os/tools/` (others) | `bst`, `coverage`, `export-image`, `inspect-disk`, `ci-prepare`, `disk-sampler`. |
+| `.github/workflows/` | The OS workflows: what each does and when it runs is in [os/README.md](../os/README.md), "OS workflows". |
 
-Nothing is published to a registry. Images move between jobs as workflow artifacts kept for five days. The aarch64 images are uploaded too, for boot tests on the Mac.
+The lab's image and the TEST/dev image are published from `main` ([os/README.md](../os/README.md)). Images move between jobs as workflow artifacts kept for five days. The aarch64 images are uploaded too, for boot tests on the Mac.
 
 ### 2.1 How the image is put together
 
@@ -76,7 +73,7 @@ Which systemd units start at boot is decided once, when the image is composed, n
 
 ## 3. How to build, seal and test
 
-**In CI.** Merge to `main` (a work branch that needs builds adds its own name to `base.yml`'s push trigger, on that branch only), or run `base.yml` by hand with `kernel` set to `rouge` (the default) or `fdsdk`. Integrity tests follow on x86_64. To rerun only the tests against an existing base run's images, run `integrity.yml` by hand with `run-id` (and `only` for a subset).
+**In CI.** Merge to `main`, push to a work branch `base/<name>` ([os/docs/ci.md](../os/docs/ci.md), "Getting a run on a work branch"), or run `base.yml` by hand with `kernel` set to `rouge` (the default) or `fdsdk`. Integrity tests follow on x86_64. To rerun only the tests against an existing base run's images, run `integrity.yml` by hand with `run-id` (and `only` for a subset).
 
 **Locally, on a Linux machine with podman** (an OrbStack machine works for building and sealing). This recipe was run in week three on aarch64 in the owner's OrbStack machine, starting from images built in CI (section 9.3):
 
@@ -90,7 +87,7 @@ sudo SEAL_OUT=build/out/seal os/tools/seal-image os/.seal-tools localhost/rouge-
 sudo os/tools/make-disk-subvol localhost/rouge-test:sealed build/out/disk.raw 12G 1G
 ```
 
-Booting with Secure Boot needs firmware variables with the test keys enrolled (`virt-fw-vars`, from the `virt-firmware` Python package); `os/tools/vmtest.py` does this for x86_64, and section 9.3 shows the aarch64 equivalent. Week one's `boot-qemu` (it boots an unsealed disk, under HVF on a Mac) is still in `os/tools/`; no workflow or script calls it.
+Booting with Secure Boot needs firmware variables with the test keys enrolled (`virt-fw-vars`, from the `virt-firmware` Python package); `os/tools/vmtest.py` does this for x86_64, and section 9.3 shows the aarch64 equivalent. On an Apple Silicon Mac the aarch64 TEST image is started with `os/tools/mac-vm` ([os/docs/mac-vm.md](../os/docs/mac-vm.md)).
 
 ## 4. Cache coverage and our own cache
 
