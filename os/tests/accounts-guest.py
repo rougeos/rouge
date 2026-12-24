@@ -3732,6 +3732,11 @@ def lock_account(user, password):
     ok, reply, _ = fe("create", user, "--size", "512M", env={"NEWPASSWORD": password})
     if not ok:
         raise RuntimeError(f"create {user}: {reply}")
+    # The kernel lets the image's loop device go a moment after the answer.
+    # Waited for here, so that account_state() does not find it once.
+    end = time.monotonic() + 10
+    while sh(["losetup", "-j", f"{IMAGES}/{user}.home"])[1].strip() and time.monotonic() < end:
+        time.sleep(0.1)
     return reply["recovery_key"]
 
 
