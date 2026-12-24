@@ -407,7 +407,7 @@ mod tests {
             T(Tree::default())
         }
         fn c(&mut self, id: NodeId, kind: Kind, v: Value) -> &mut Self {
-            self.0.apply(Op::Create { id, kind, props: props(v) }).unwrap();
+            self.0.apply(Op::Create { id, kind, props: props(v), classes: None }).unwrap();
             self
         }
         fn a(&mut self, parent: NodeId, child: NodeId) -> &mut Self {
