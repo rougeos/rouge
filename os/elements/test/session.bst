@@ -48,6 +48,5 @@ config:
   - install -Dm644 70-rouge-screen.rules "%{install-root}%{indep-libdir}/udev/rules.d/70-rouge-screen.rules"
   - install -Dm644 rouge-greeter.pam "%{install-root}%{sysconfdir}/pam.d/rouge-greeter"
   - install -Dm644 rouge-greeter.conf "%{install-root}%{indep-libdir}/sysusers.d/50-rouge-greeter.conf"
-  - install -Dm644 rouge-test-greeter-off.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-test-greeter-off.conf"
   - install -Dm644 rouge-graphical.target "%{install-root}%{indep-libdir}/systemd/user/rouge-graphical.target"
   - install -Dm644 50-rouge-session.conf "%{install-root}%{indep-libdir}/systemd/logind.conf.d/50-rouge-session.conf"

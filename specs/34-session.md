@@ -48,7 +48,7 @@ Virtual terminal 8: above logind's automatic gettys (1 to 6) and the graphics te
 
 ### 2.1 What is on the screen when no session is (T1306, being built)
 
-One script, `rouge-screen`, holds the rules, as three units: at the announcement of a graphics card (a udev rule; once a start), 10 s after the start (a timer), and when a person's session leaves (`rouge-screen@USER.service`). It never comes over the session of another person, a text login included. It starts `rouge-greeter.service` (the sign-in screen, terminal 1) and brings it forward; where none is wanted, or it is not up after 20 s, the text login of terminal 1, which otherwise does not start. With no card after 10 s it first loads `simpledrm`, which the kernel does not load by itself, so that a computer whose card has no driver gets a screen. The test image keeps the sign-in screen off (`/run/rouge-greeter.off`) until the rest of T1306 is there.
+One script, `rouge-screen`, holds the rules, as three units: at the announcement of a graphics card (a udev rule; once a start), 10 s after the start (a timer), and when a person's session leaves (`rouge-screen@USER.service`). It never comes over the session of another person, a text login included. It starts `rouge-greeter.service` (the sign-in screen, terminal 1) and brings it forward; where none is wanted, or it is not up after 20 s, the text login of terminal 1, which otherwise does not start. With no card after 10 s it first loads `simpledrm`, which the kernel does not load by itself, so that a computer whose card has no driver gets a screen. Where `/run/rouge-greeter.off` is there, no sign-in screen is wanted.
 
 
 ## 3. The compositor: the contract
