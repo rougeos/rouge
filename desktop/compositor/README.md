@@ -1075,21 +1075,22 @@ shares no build with the renderer.
   - The control socket's frame log says `waited`, `late`, `pace_wakes`, `worst_us`, `wait_us` and
     `whole` (the last passes' time, the card's work included).
   - Measured on the headless screen with refreshes of its own (`ROUGE_COMPOSITOR_TEST_FLIPS`, the
-    check `late_pass`), pixman on a hosted arm64 runner, 60 Hz, 5 s a row, one run, one window,
-    `ROUGE_COMPOSITOR_TEST_DRAW_MS`:
+    check `late_pass`), pixman on a hosted arm64 runner, 60 Hz, 10 s a row, one run, one window that
+    changes at each refresh, `ROUGE_COMPOSITOR_TEST_DRAW_MS`; press to screen is 100 presses at
+    times of no rule (a fixed interval falls into step with the passes and measures that):
 
-  | The compositor draws for | The client draws for | Refreshes missed of 300, before / with | Press to screen, mean ms, before / with |
+  | The compositor draws for | The client draws for | Refreshes missed of 600, before / with | Press to screen, mean ms, before / with |
   | --- | --- | --- | --- |
-  | nothing | 4 ms | none / none | 42 / 26 |
+  | nothing | 4 ms | none / none | 42 / 25 |
   | nothing | 10 ms | none / none | 42 / 25 |
-  | nothing | 14 ms | none / 8 | 42 / 30 |
-  | 3 ms | 4 ms | none / none | 42 / 28 |
-  | 3 ms | 10 ms | none / 4 | 42 / 29 |
-  | 3 ms | 14 ms | none / none | 42 / 44 |
-  | 8 ms | 4 ms | none / none | 40 / 29 |
-  | 8 ms | 10 ms | none / none | 40 / 45 |
-  | 8 ms | 14 ms | none / none | 40 / 44 |
-  | 14 ms | any | none / none | 49 / 49 |
+  | nothing | 14 ms | none / 1 | 41 / 26 |
+  | 3 ms | 4 ms | none / 1 | 42 / 28 |
+  | 3 ms | 10 ms | none / 3 | 42 / 24 |
+  | 3 ms | 14 ms | none / none | 42 / 41 |
+  | 8 ms | 4 ms | none / none | 43 / 25 |
+  | 8 ms | 10 ms | none / none | 42 / 41 |
+  | 8 ms | 14 ms | none / none | 41 / 41 |
+  | 14 ms | any | none / none | 40 to 42 / 41 |
 
     A client that needs more than what is left after the wait is told late in some refreshes and not
     in others, and can lose a few. The real machines have not been measured, and the 2 ms are a guess
