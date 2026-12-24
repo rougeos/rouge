@@ -88,8 +88,8 @@ in step 0). Today the switch to terminal 8 comes before the compositor starts (R
 2. The person's session starts on terminal 8 **behind** it. Our compositor can start on a terminal that is not in front
    and waits with its first frame (R, `src/udev.rs`). Whether it gets all the way to "ready" there has not been tried.
 3. That compositor starts its own lock program, which is given the moment the greeter's background began. The
-   background is worked out from the time alone, with nothing kept between frames (R, `kit/docs/scenes.md`), so it
-   continues where the other one is.
+   background is a function of the time alone (R, `kit/docs/scenes.md`), so it can continue where the other one is. A
+   program counts that time from its own first scene today (R): taking the moment from outside is new.
 4. When its lock program has drawn, the compositor says that it is ready, and root switches to terminal 8. [OS]
 5. The first frame there is the same picture. The approved move into the desktop then plays, **in one compositor, the
    same move as at any unlock.**
@@ -125,7 +125,7 @@ when it is ready. [OS]
 | State | On the screen | Keys and pointer |
 | --- | --- | --- |
 | Open | The desktop | As today |
-| Locking | The approved move, 1.2 s, or the cover at once (sleep, no lock program, reduced power) | **To the lock from the first moment** |
+| Locking | The approved move, 1.2 s; a fade with reduced motion; the cover at once for sleep or with no lock program | **To the lock from the first moment** |
 | Locked | The lock program's surface over the cover | To the lock |
 | Opening | The approved move, 1 s | To the desktop from the first moment |
 
