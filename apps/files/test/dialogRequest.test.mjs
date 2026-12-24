@@ -328,6 +328,37 @@ test("Open accepts 1,000 files and leaves 1,001 selected without confirming a su
   assert.equal(prepare.mock.callCount(), 1);
 });
 
+test("Open choice reports the limit only for a current list of distinct visible files", async t => {
+  const { cache, home } = await fixture(t);
+  const files = Array.from({ length: 1000 }, (_, i) => `item-${i}.png`);
+  for (const file of files) await writeFile(join(home, file), "");
+  const gate = Promise.withResolvers();
+  const request = dialogRequest(cache, { ...several, filters }, new AbortController().signal, async names => {
+    await gate.promise;
+    return { kind: "matched", matches: { fits: row => names[row].endsWith(".png") } };
+  });
+  request.setFilter(await listed(request, false), undefined);
+  request.update(request.get(), { selected: [...files, "photo"] });
+  const matching = request.get();
+  assert.equal(request.openChoice(matching), undefined);
+  gate.resolve();
+  const large = await listed(request);
+  assert.deepEqual(request.openChoice(large), { kind: "tooMany", limit: 1000 });
+  for (const extra of ["Work", "link", "missing", files[0]]) {
+    const mixed = request.update(request.get(), { selected: [...files, extra] });
+    assert.equal(request.openChoice(mixed), undefined);
+    await request.confirm(mixed);
+    assert.equal(request.get(), mixed);
+  }
+  assert.equal(request.openChoice(large), undefined);
+  request.update(request.get(), { selected: large.selected });
+  request.setFilter(request.get(), 0);
+  const narrowed = request.get();
+  assert.deepEqual(request.openChoice(narrowed), { kind: "eligible" });
+  await request.confirm(narrowed);
+  assert.deepEqual(await request.result, { kind: "confirmed", targets: files, filter: 0 });
+});
+
 const filters = [
   { name: "Pictures", kinds: ["image/*"], patterns: ["*.[iI][cC][oO]"] },
   { name: "Pictures", kinds: ["image/png"], patterns: [] },
@@ -592,6 +623,7 @@ test("a filter change during refresh cannot take new evidence for a replacement"
   gate.resolve();
   const refreshed = await listed(request);
   assert.deepEqual(refreshed.selected, ["b.png", "a.png"]);
+  assert.deepEqual(request.openChoice(refreshed), { kind: "reselect" });
   await request.confirm(refreshed);
   request.setFilter(request.get(), 0);
   await request.confirm(request.get());

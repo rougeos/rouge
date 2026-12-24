@@ -598,6 +598,65 @@ test("chooser Select All keeps 1,001 files without submitting and pins exactly 1
   }]);
 });
 
+test("Attach explains the limit and asks for a fresh selection when filtering leaves 1,000 files", async t => {
+  const { attach, save, name, other, home, refresh, pins, proof, cache } = await choosers(t);
+  const { dialog } = attach;
+  const observe = t.mock.method(cache, "observeChoice");
+  const extra = Array.from({ length: 998 }, (_, i) => `First${i + 1}.jpg`);
+  for (const file of extra) await writeFile(join(home, file), "");
+  await rm(join(home, "note")); // refresh adds one non-picture file.
+  await refresh();
+  await until(() => attach.current.rows.length === 1000);
+  await act(() => dialog.setFilter(dialog.get(), undefined));
+  assert.equal(attach.current.links.openChoice, undefined);
+  await act(() => attach.current.links.selectAll());
+  const large = dialog.get();
+  await act(() => attach.current.links.confirm());
+  assert.equal(large.selected.length, 1001);
+  assert.equal(dialog.get(), large);
+  assert.deepEqual(pins, []);
+  assert.deepEqual(attach.current.links.openChoice, { kind: "tooMany", limit: 1000 });
+  assert.equal(save.current.links.openChoice, undefined);
+
+  const files = [name, ...extra, other];
+  await act(() => dialog.setFilter(large, 0));
+  assert.deepEqual(dialog.get().selected, files);
+  assert.deepEqual(attach.current.links.openChoice, { kind: "reselect" });
+  await act(() => attach.current.links.confirm());
+  assert.equal(observe.mock.callCount(), 0);
+  assert.deepEqual(pins, []);
+  await act(() => attach.current.links.selectAll());
+  assert.deepEqual(attach.current.links.openChoice, { kind: "eligible" });
+  await act(() => attach.current.links.confirm());
+  assert.equal(observe.mock.callCount(), 1);
+  assert.equal(dialog.get(), undefined);
+  assert.deepEqual(await attach.answer, { kind: "chosen", choice: {}, filter: 0 });
+  assert.deepEqual(pins, [{
+    folder: Buffer.from(home), folderIdentity: proof("home"),
+    items: files.map(key => ({ name: Buffer.from(key), identity: proof(key) })),
+  }]);
+});
+
+test("Open choice asks again only if the current observation fails", async t => {
+  const { attach, name, other, pins, cache } = await choosers(t);
+  const late = Promise.withResolvers();
+  const observe = t.mock.method(cache, "observeChoice");
+  observe.mock.mockImplementationOnce(async () => undefined);
+  observe.mock.mockImplementationOnce(() => late.promise, 1);
+  await act(async () => { attach.current.links.select([name]); });
+  assert.deepEqual(attach.current.links.openChoice, { kind: "reselect" });
+  await act(() => attach.current.links.confirm());
+  assert.deepEqual(pins, []);
+  await act(() => attach.current.links.select([name]));
+  await act(() => attach.current.links.select([other]));
+  await act(async () => { late.resolve(undefined); });
+  assert.deepEqual(attach.current.links.openChoice, { kind: "eligible" });
+  await act(() => attach.current.links.confirm());
+  assert.equal(attach.dialog.get(), undefined);
+  assert.equal(pins.length, 1);
+  assert.deepEqual(pins[0].items.map(item => item.name), [Buffer.from(other)]);
+});
+
 test("chooser rows hide pictures while a refreshed listing waits for the filter, then narrow by search", async t => {
   const { cache, save, name, other, pause, resume, refresh } = await choosers(t);
   const read = t.mock.method(cache, "readThumbnail", async () => undefined);

@@ -135,11 +135,21 @@ export function dialogRequest(
     else void read();
   }
 
-  function canChoose({ selected, visible }: DialogState) {
-    if (!visible || visible.error || !selected.length || selected.length > MAX_CHOICES
-      || (!allowsSeveral && selected.length !== 1) || new Set(selected).size !== selected.length) return false;
+  function choiceKind({ selected, visible }: DialogState) {
+    if (!visible || visible.error || !selected.length
+      || (!allowsSeveral && selected.length !== 1) || new Set(selected).size !== selected.length) return;
     const rows = folderIndex(visible);
-    return selected.every(name => rows.get(name)?.kind === expected);
+    if (!selected.every(name => rows.get(name)?.kind === expected)) return;
+    return selected.length > MAX_CHOICES ? "tooMany" : "eligible";
+  }
+
+  function openChoice(shown: DialogState) {
+    if (isSaving || shown !== state || shown.isMatching || !shown.snapshot
+      || cache.get(shown.path, true) !== shown.snapshot) return;
+    const kind = choiceKind(shown);
+    if (kind === "tooMany") return { kind, limit: MAX_CHOICES } as const;
+    // Narrowing an oversized selection cannot supply the missing evidence.
+    if (kind) return { kind: observer && !selection ? "reselect" : kind } as const;
   }
 
   function hasNavigationSelection({ selected, snapshot }: DialogState) {
@@ -156,10 +166,17 @@ export function dialogRequest(
     if (observer && !isSaving && (didSelect || !next?.selected.length || next.snapshot !== previous?.snapshot)) {
       selection?.controller.abort();
       selection = undefined;
-      if (didSelect && next?.snapshot && canChoose(next)) {
+      if (didSelect && next?.snapshot && choiceKind(next) === "eligible") {
         const controller = new AbortController();
         const read = cache.observeChoice(next, next.snapshot, controller.signal, observer.identify).catch(() => undefined);
         selection = { controller, read };
+        // A failed read retires only its own selection, even across filter changes.
+        void read.then(answer => {
+          if (!answer && state && selection?.controller === controller) {
+            selection = undefined;
+            publish({ ...state });
+          }
+        });
       }
     }
     // An abort listener can immediately confirm the new selection.
@@ -346,6 +363,7 @@ export function dialogRequest(
 
   return {
     allowsSeveral,
+    openChoice,
     result,
     cancel,
     dispose,
@@ -414,7 +432,7 @@ export function dialogRequest(
         names = [name];
         choice = { kind: "confirmed", target: target(name) };
       } else {
-        if (!canChoose(shown)) return;
+        if (openChoice(shown)?.kind !== "eligible") return;
         const { selected } = shown;
         choice = allowsSeveral
           ? { kind: "confirmed", targets: selected.map(target) }
