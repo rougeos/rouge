@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. The battery drawn to its level: `batteryLevel(82, isCharging)`** of `@rouge-kit/icons` (T619): the
+  menu bar's own drawing, for an `Icon` or anything that takes one.
+  - It is only filled, so it needs no `isFilled`. Name the level in the icon's `label`.
+  - An app that kept its own copy of the bar's battery should use this one.
 - **Note. A closed menu fades for 0.2 s, and a popover appears and leaves with the standard motion**
   (T760; [overlays.md](overlays.md), "Leaving"). Menus, context menus and a select's list still open
   at once. Nothing to change in an app that uses the library's controls.
