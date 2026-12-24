@@ -1,0 +1,310 @@
+"""The helper's units family against a stand-in service manager on a private bus (T662).
+
+    python3 tests/units.py TARGET_DIR
+
+TARGET_DIR holds kit-system and kit-system-fake-units (cargo's release folder). Prints one PASS or
+FAIL line a case, and exits non-zero on any FAIL. The cases: no manager, one that comes, what runs
+already and what failed before; a start, step by step; how it ended, by a fault, a status and a stop
+that was asked for; a change that another connection says in the manager's name; the end of one
+start: at once, after a kill, never, refused, of one that is over, asked for before the list has
+come, and seen through once the app has gone; the manager going and coming back; a burst, told in
+few lines; and the helper at rest: no line and no wakeup of any of its threads in 10 seconds.
+"""
+import json, os, select, shutil, signal, subprocess, sys, tempfile, time
+
+target = sys.argv[1]
+HELPER = os.path.join(target, "kit-system")
+FAKE = os.path.join(target, "kit-system-fake-units")
+PHOTOS, NOTES = "app-org.example.Photos@1.service", "app-org.example.Notes@1.service"
+failed = 0
+
+
+def report(ok, name, detail=""):
+    global failed
+    print(f"{'PASS' if ok else 'FAIL'} units.{name}{': ' + detail if detail else ''}", flush=True)
+    failed += not ok
+
+
+class Process:
+    """A program, its lines one at a time, and lines to it."""
+
+    def __init__(self, argv):
+        self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+        self.fd, self.buf = self.proc.stdout.fileno(), b""
+
+    def next(self, timeout=5.0):
+        end = time.monotonic() + timeout
+        while b"\n" not in self.buf:
+            left = end - time.monotonic()
+            if left <= 0 or not select.select([self.fd], [], [], left)[0]:
+                return None
+            chunk = os.read(self.fd, 65536)
+            if not chunk:
+                return None
+            self.buf += chunk
+        line, self.buf = self.buf.split(b"\n", 1)
+        return line.decode()
+
+    def tell(self, line):
+        self.proc.stdin.write((json.dumps(line) + "\n").encode())
+        self.proc.stdin.flush()
+
+
+class Manager(Process):
+    """The stand-in, and the words it was told about a start."""
+
+    def __init__(self):
+        super().__init__([FAKE])
+        self.called = []
+        assert self.next() == "fake-units: ready", "the stand-in did not start"
+
+    def step(self, step):
+        self.tell(step)
+        while (line := self.next()) != "fake-units: set":
+            assert line is not None, "the stand-in ended"
+            self.called.append(json.loads(line))
+
+    def is_now(self, unit, active, start, sub="", job=0, result="success", code=0, status=0):
+        self.step(dict(unit=unit, active=active, sub=sub or active, start=start, job=job, result=result, code=code, status=status))
+
+    def runs(self, unit, start):
+        self.is_now(unit, "activating", start, "start", job=7)
+        self.is_now(unit, "active", start, "running")
+
+    def word(self, timeout):
+        """The next word it is told, and when."""
+        if not self.called and (line := self.next(timeout)) is not None:
+            self.called.append(json.loads(line))
+        return self.called.pop(0) if self.called else None
+
+
+class Helper(Process):
+    """The helper, its last state and its answers."""
+
+    def __init__(self):
+        super().__init__([HELPER, "units"])
+        self.state, self.answers, self.lines = None, {}, 0
+
+    def take(self, timeout):
+        line = self.next(timeout)
+        if line is None:
+            return False
+        line = json.loads(line)
+        self.lines += 1
+        if "write" in line:
+            self.answers[line["write"]] = line
+        elif "source" in line:
+            self.state = line
+        return True
+
+    def until(self, is_so, timeout=5.0):
+        """Reads on until `is_so`, and says whether it came to be."""
+        end = time.monotonic() + timeout
+        while not is_so():
+            if not self.take(max(0, end - time.monotonic())):
+                return is_so()
+        return True
+
+    def has(self, runs, ends, timeout=5.0):
+        return self.until(lambda: self.now() == (runs, ends), timeout)
+
+    def now(self):
+        value = (self.state or {}).get("value")
+        if value is None:
+            return None
+        return ([(r["id"].split(".")[-1], r["start"][0], r["state"]) for r in value["runs"]],
+                [(e["id"].split(".")[-1], e["start"][0], e["how"], e["status"]) for e in value["ends"]])
+
+    def end(self, write, start):
+        self.tell({"write": "apps.runs", "id": write, "value": {"end": start}})
+
+    def answer(self, write, timeout):
+        self.until(lambda: write in self.answers, timeout)
+        line = self.answers.get(write) or {}
+        return line.get("result"), line.get("detail")
+
+
+def start(digit):
+    return str(digit) * 32
+
+
+def wakeups(pid):
+    """Each thread's switches, voluntary and not, by thread id."""
+    out = {}
+    for tid in os.listdir(f"/proc/{pid}/task"):
+        with open(f"/proc/{pid}/task/{tid}/status") as f:
+            out[tid] = sum(int(line.split(":")[1]) for line in f if "ctxt_switches" in line)
+    return out
+
+
+state = tempfile.mkdtemp(prefix="t662-units-")
+address = f"unix:path={os.path.join(state, 'bus')}"
+env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, MALLOC_ARENA_MAX="2")
+bus_pid = None
+try:
+    # No bus: no service, and tried again.
+    helper = Helper()
+    report(helper.until(lambda: helper.state) and helper.state["state"] == "noService", "no-bus", json.dumps(helper.state))
+    helper.end(1, start(1))
+    report(helper.answer(1, 2) == ("unavailable", None), "no-bus.a-write-is-unavailable")
+    daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={address}"],
+                            capture_output=True, text=True, check=True)
+    bus_pid = int(daemon.stdout)
+    helper.proc.stdin.close()
+    report(helper.proc.wait(5) == 0, "no-bus.ends-with-its-input")
+
+    # A bus, and no manager on it; it comes with an app that runs and one that failed long ago.
+    helper = Helper()
+    report(helper.until(lambda: helper.state) and helper.state == {"source": "apps.runs", "state": "noService"}, "no-manager",
+           json.dumps(helper.state))
+    manager = Manager()
+    report(helper.has([], []), "a-manager-comes", str(helper.state))
+    manager.runs("dbus.service", start(9))
+    manager.is_now(NOTES, "failed", start(8), result="core-dump", code=3, status=11)
+    second = Helper()
+    report(second.has([], []), "what-failed-before-is-not-told", str(second.state))
+    second.proc.stdin.close()
+    helper.has([], [("Notes", "8", "fault", 11)])
+    manager.step({"removed": NOTES})
+
+    # A start, step by step, and each way to end.
+    manager.is_now(PHOTOS, "inactive", start(1), "dead", job=7)
+    manager.is_now(PHOTOS, "activating", start(1), "start", job=7)
+    report(helper.has([("Photos", "1", "starting")], [("Notes", "8", "fault", 11)]), "starting", str(helper.now()))
+    manager.is_now(PHOTOS, "active", start(1), "running")
+    report(helper.has([("Photos", "1", "running")], [("Notes", "8", "fault", 11)]), "running", str(helper.now()))
+    third = Helper()
+    report(third.has([("Photos", "1", "running")], []), "what-runs-already-is-told", str(third.state))
+    third.proc.stdin.close()
+    manager.is_now(PHOTOS, "failed", start(1), result="core-dump", code=3, status=11)
+    report(helper.has([], [("Notes", "8", "fault", 11), ("Photos", "1", "fault", 11)]), "a-fault", str(helper.now()))
+    manager.runs(NOTES, start(2))
+    report(helper.has([("Notes", "2", "running")], [("Photos", "1", "fault", 11)]), "an-end-is-told-until-the-next-start", str(helper.now()))
+    manager.runs(PHOTOS, start(3))
+    manager.is_now(PHOTOS, "failed", start(3), result="exit-code", code=1, status=3)
+    report(helper.has([("Notes", "2", "running")], [("Photos", "3", "exited", 3)]), "a-status", str(helper.now()))
+    # Gone the moment it fails, as a unit made for one start does.
+    manager.step({"removed": PHOTOS})
+    manager.runs(PHOTOS, start(4))
+    manager.is_now(PHOTOS, "deactivating", start(4), "stop-sigterm", job=8)
+    manager.is_now(PHOTOS, "failed", start(4), result="exit-code", code=1, status=1)
+    report(helper.has([("Notes", "2", "running")], []), "a-stop-that-was-asked-for", str(helper.now()))
+
+    # Another connection of the session says that Notes crashed, and that Photos runs.
+    manager.step({"forged": dict(unit=NOTES, active="failed", sub="failed", start=start(2), result="core-dump", code=3, status=11)})
+    manager.step({"forged": dict(unit=PHOTOS, active="active", sub="running", start=start(5))})
+    report(not helper.take(0.5) and helper.now() == ([("Notes", "2", "running")], []), "only-the-manager-is-heard", str(helper.now()))
+
+    # At rest, with an app running.
+    time.sleep(1)
+    before, lines = wakeups(helper.proc.pid), helper.lines
+    said = helper.take(10)
+    after = wakeups(helper.proc.pid)
+    report(not said and before == after, "at-rest", f"{len(after)} threads, {sum(after.values()) - sum(before.values())} wakeups in 10 s")
+
+    # The end of one start: it goes when asked.
+    helper.end(2, start(2))
+    word = manager.word(2)
+    report(word == {"called": "Stop", "start": start(2), "with": ["replace"]}, "end.asks-the-manager-to-stop-it", str(word))
+    manager.is_now(NOTES, "deactivating", start(2), "stop-sigterm", job=8)
+    report(helper.has([("Notes", "2", "ending")], []) and 2 not in helper.answers, "end.is-not-done-before-it-is-over", str(helper.now()))
+    manager.is_now(NOTES, "inactive", start(2), "dead", code=2, status=15)
+    report(helper.answer(2, 2) == ("done", None) and helper.has([], []), "end.is-done-once-it-is-over", str(helper.answers.get(2)))
+    report(manager.word(2.5) is None, "end.nothing-is-killed-that-went")
+    helper.end(3, start(2))
+    report(helper.answer(3, 2) == ("done", None) and manager.word(0.3) is None, "end.one-that-is-over", str(helper.answers.get(3)))
+    helper.tell({"write": "apps.runs", "id": 4, "value": {"end": "org.example.Notes"}})
+    report(helper.answer(4, 2)[0] == "invalid", "end.names-a-start", str(helper.answers.get(4)))
+
+    # It does not go when asked: killed after 2 s. Another start under the same name is not touched.
+    manager.runs(NOTES, start(5))
+    manager.runs(PHOTOS, start(6))
+    helper.has([("Notes", "5", "running"), ("Photos", "6", "running")], [])
+    asked = time.monotonic()
+    helper.end(5, start(5))
+    helper.end(6, start(5))
+    first = manager.word(2)
+    manager.is_now(NOTES, "deactivating", start(5), "stop-sigterm", job=8)
+    second_word = manager.word(4)
+    took = time.monotonic() - asked
+    report([first, second_word] == [{"called": "Stop", "start": start(5), "with": ["replace"]}, {"called": "Kill", "start": start(5), "with": ["all", 9]}]
+           and 1.9 < took < 3, "end.kills-what-is-left-after-2-s", f"{first}, {second_word}, {took:.2f} s")
+    manager.is_now(NOTES, "failed", start(5), result="signal", code=2, status=9)
+    report(helper.answer(5, 2) == helper.answer(6, 2) == ("done", None) and helper.has([("Photos", "6", "running")], []),
+           "end.both-that-asked-are-told", str(helper.now()))
+
+    # Not even then: given up, and it is still shown.
+    helper.end(7, start(6))
+    report(helper.answer(7, 7) == ("refused", "it does not end") and helper.now()[0] == [("Photos", "6", "running")], "end.given-up",
+           str(helper.answers.get(7)))
+    manager.called.clear()
+    while manager.word(0.2):
+        pass
+    manager.step({"refuses": "Stop"})
+    helper.end(8, start(6))
+    report(helper.answer(8, 2) == ("refused", "not this one"), "end.the-manager-refuses", str(helper.answers.get(8)))
+    manager.step({"refuses": None})
+
+    # Asked for before the list has come: neither lost nor said to be over.
+    manager.step({"holds": True})
+    early = Helper()
+    early.end(1, start(6))
+    report(not early.until(lambda: 1 in early.answers, 0.5), "end.waits-for-the-list", str(early.answers))
+    manager.step({"holds": False})
+    word = manager.word(2)
+    report(word == {"called": "Stop", "start": start(6), "with": ["replace"]}, "end.asked-for-before-the-list", str(word))
+
+    # The app goes meanwhile, with a line that waits its turn: what it asked for is seen through,
+    # without turning round and round.
+    manager.is_now(PHOTOS, "deactivating", start(6), "stop-sigterm", job=8)
+    manager.is_now(NOTES, "activating", start(4), "start", job=7)
+    manager.is_now(NOTES, "active", start(4), "running")
+    early.proc.stdin.close()
+    early.proc.stdout.close()
+    time.sleep(0.5)
+    before = sum(wakeups(early.proc.pid).values())
+    time.sleep(1)
+    turns = sum(wakeups(early.proc.pid).values()) - before
+    word = manager.word(3)
+    report(word == {"called": "Kill", "start": start(6), "with": ["all", 9]} and turns < 5, "end.seen-through-once-the-app-has-gone",
+           f"{word}, {turns} wakeups in a second of waiting")
+    manager.is_now(PHOTOS, "failed", start(6), result="signal", code=2, status=9)
+    try:
+        report(early.proc.wait(3) == 0, "end.and-then-the-helper-ends")
+    except subprocess.TimeoutExpired:
+        report(False, "end.and-then-the-helper-ends", "still there")
+
+    # A burst: forty starts and ends, few lines, and the last state is right.
+    manager.is_now(NOTES, "inactive", start(4), "dead", code=2, status=15)
+    helper.has([], [])
+    lines, began = helper.lines, time.monotonic()
+    for i in range(40):
+        manager.runs(NOTES, f"{i % 9 + 1}{i:031x}")
+        manager.is_now(NOTES, "inactive", f"{i % 9 + 1}{i:031x}", "dead", code=1)
+    manager.runs(NOTES, start(7))
+    is_right = helper.has([("Notes", "7", "running")], [])
+    took = time.monotonic() - began
+    report(is_right and helper.lines - lines <= took * 10 + 2, "a-burst-is-few-lines", f"{helper.lines - lines} lines in {took:.2f} s for 161 changes")
+
+    # The manager goes, and comes back with others.
+    manager.step({"leaves": True})
+    report(helper.until(lambda: helper.state["state"] == "noService"), "the-manager-goes", json.dumps(helper.state))
+    manager.runs(PHOTOS, start(2))
+    manager.step({"leaves": False})
+    report(helper.has([("Notes", "7", "running"), ("Photos", "2", "running")], []) or helper.now() == ([("Photos", "2", "running"), ("Notes", "7", "running")], []),
+           "the-manager-comes-back", str(helper.now()))
+    manager.is_now(PHOTOS, "failed", start(2), result="core-dump", code=3, status=6)
+    report(helper.has([("Notes", "7", "running")], [("Photos", "2", "fault", 6)]), "and-is-followed-again", str(helper.now()))
+
+    # The bus goes: so does the helper, and the package starts another.
+    os.kill(bus_pid, signal.SIGTERM)
+    bus_pid = None
+    try:
+        report(helper.proc.wait(5) == 0, "the-bus-goes")
+    except subprocess.TimeoutExpired:
+        report(False, "the-bus-goes", "the helper is still there")
+finally:
+    if bus_pid:
+        os.kill(bus_pid, signal.SIGTERM)
+    shutil.rmtree(state, ignore_errors=True)
+sys.exit(1 if failed else 0)

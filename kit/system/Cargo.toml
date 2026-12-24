@@ -1,7 +1,7 @@
 # The framework's helper for system values (README.md), in a workspace of its own: its crates never
 # enter kit's workspace, the renderer's build or the compositor's (D228).
 [workspace]
-members = ["helper", "artwork", "fake-power", "fake-player", "fake-artwork", "fake-helper"]
+members = ["helper", "artwork", "fake-power", "fake-units", "fake-player", "fake-artwork", "fake-helper"]
 resolver = "3"
 
 [workspace.package]

@@ -21,6 +21,7 @@ mod player;
 mod power;
 mod reads;
 mod sound;
+mod units;
 
 use std::ffi::c_int;
 use std::path::PathBuf;
@@ -51,8 +52,8 @@ pub fn run(outside: Outside) -> ExitCode {
     // piece, and then keeps up to 64 MB for good.
     mallopt(M_MMAP_THRESHOLD, 1 << 20);
     let family = std::env::args().nth(1).unwrap_or_default();
-    if !["power", "sound", "player", "apps"].contains(&family.as_str()) {
-        eprintln!("kit-system: usage: kit-system power|sound|player|apps");
+    if !["power", "sound", "player", "apps", "units"].contains(&family.as_str()) {
+        eprintln!("kit-system: usage: kit-system power|sound|player|apps|units");
         return ExitCode::from(2);
     }
     lines::send(&serde_json::json!({ "protocol": PROTOCOL, "family": family }));
@@ -61,9 +62,8 @@ pub fn run(outside: Outside) -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    // Power and the apps take no writes: their input only ends them. The player's family reads its
-    // own.
-    if family != "player" {
+    // Power and the apps take no writes: their input only ends them. The others read their own.
+    if family != "player" && family != "units" {
         input::spawn(|_| true, || std::process::exit(0));
     }
     if family == "apps" {
@@ -78,10 +78,10 @@ pub fn run(outside: Outside) -> ExitCode {
         .thread_keep_alive(std::time::Duration::from_millis(1))
         .build()
         .expect("a runtime of one thread");
-    if family == "power" {
-        runtime.block_on(power::run());
-    } else {
-        runtime.block_on(player::run(outside));
+    match family.as_str() {
+        "power" => runtime.block_on(power::run()),
+        "units" => runtime.block_on(units::run()),
+        _ => runtime.block_on(player::run(outside)),
     }
     ExitCode::SUCCESS
 }
