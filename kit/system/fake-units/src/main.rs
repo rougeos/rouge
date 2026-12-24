@@ -106,13 +106,24 @@ async fn say_changed(conn: &Connection, step: &Json) -> Result<(), Failure> {
 }
 
 impl Units {
-    fn quietly(&mut self, steps: &[Json]) {
+    /// The manager gives a start's id once: a step that gives it to a second unit is the check's fault.
+    fn is_now(&mut self, step: Json) -> Result<(), Failure> {
+        let (unit, start) = (text(&step, "unit").to_string(), text(&step, "start"));
+        if !start.is_empty() && self.all.iter().any(|(other, step)| *other != unit && text(step, "start") == start) {
+            return Err(format!("{unit} has another unit's start: {start}").into());
+        }
+        self.all.insert(unit, step);
+        Ok(())
+    }
+
+    fn quietly(&mut self, steps: &[Json]) -> Result<(), Failure> {
         for step in steps {
             match step["removed"].as_str() {
                 Some(unit) => drop(self.all.remove(unit)),
-                None => drop(self.all.insert(text(step, "unit").to_string(), step.clone())),
+                None => self.is_now(step.clone())?,
             }
         }
+        Ok(())
     }
 
     async fn step(&mut self, conn: &Connection, other: &Connection, step: Json) -> Result<(), Failure> {
@@ -126,7 +137,7 @@ impl Units {
                 conn.emit_signal(None::<BusName>, ROOT, MANAGER, "UnitRemoved", &(unit, path_of(unit))).await?;
             }
         } else if let Some(steps) = step["quietly"].as_array() {
-            self.quietly(steps);
+            self.quietly(steps)?;
         } else if let Some(meanwhile) = step["reloads"].as_array() {
             if !self.told.is_empty() {
                 conn.emit_signal(None::<BusName>, ROOT, MANAGER, "Reloading", &true).await?;
@@ -134,7 +145,7 @@ impl Units {
                     conn.emit_signal(None::<BusName>, ROOT, MANAGER, "UnitRemoved", &(unit, path_of(unit))).await?;
                 }
             }
-            self.quietly(meanwhile);
+            self.quietly(meanwhile)?;
             if !self.told.is_empty() {
                 for unit in self.all.keys() {
                     conn.emit_signal(None::<BusName>, ROOT, MANAGER, "UnitNew", &(unit, path_of(unit))).await?;
@@ -148,10 +159,10 @@ impl Units {
         } else if step["leaves"] == json!(false) {
             conn.request_name(NAME).await?;
         } else {
+            self.is_now(step.clone())?;
             if !self.told.is_empty() {
                 say_changed(conn, &step).await?;
             }
-            self.all.insert(text(&step, "unit").to_string(), step);
         }
         Ok(())
     }
