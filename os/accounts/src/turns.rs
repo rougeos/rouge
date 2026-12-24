@@ -175,14 +175,6 @@ pub fn checking(caller: &UnixStream, end: Instant) {
     CHECK.set(Some(end));
 }
 
-/// Whether `meminfo` (/proc/meminfo) shows `kib` free to take.
-fn has_free(meminfo: &str, kib: u64) -> bool {
-    meminfo
-        .lines()
-        .find_map(|l| l.strip_prefix("MemAvailable:")?.trim().strip_suffix("kB")?.trim().parse::<u64>().ok())
-        .is_some_and(|free| free >= kib)
-}
-
 /// What a derivation takes, and 64 MiB beside it, so that no program is ended
 /// to make room for it.
 const DERIVATION_KIB: u64 = crate::luks::PASSWORD_KIB as u64 + 64 * 1024;
@@ -202,12 +194,19 @@ pub fn take(account: &str) -> Result<Turn<'static>, String> {
     let give_up = (!BEGUN.get()).then_some((longest, &gone as &dyn Fn() -> bool));
     // A step of its own in the request's log, apart from the derivation.
     let turn = slow::timed("waiting for a turn", || QUEUE.wait(account, give_up))?;
-    BEGUN.set(true);
     // Looked at with the turn in hand: no other derivation takes memory now.
-    if check.is_some() && !std::fs::read_to_string("/proc/meminfo").is_ok_and(|m| has_free(&m, DERIVATION_KIB)) {
+    begin(check.is_some(), || crate::room::enough(std::path::Path::new("/"), DERIVATION_KIB))?;
+    Ok(turn)
+}
+
+/// The request begins its first derivation, and is not given up from here
+/// on; a check only where there is `room` for it.
+fn begin(check: bool, room: impl FnOnce() -> bool) -> Result<(), String> {
+    if check && !room() {
         return Err(NO_MEMORY.into());
     }
-    Ok(turn)
+    BEGUN.set(true);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -338,12 +337,19 @@ mod tests {
     }
 
     #[test]
-    fn a_check_needs_the_memory_of_its_derivation_and_a_little_more() {
-        let meminfo = |kib| format!("MemTotal:  8000000 kB\nMemAvailable:  {kib} kB\n");
+    fn a_derivation_is_counted_with_a_little_more() {
         assert_eq!(DERIVATION_KIB, 576 * 1024);
-        assert!(has_free(&meminfo(DERIVATION_KIB), DERIVATION_KIB));
-        assert!(!has_free(&meminfo(DERIVATION_KIB - 1), DERIVATION_KIB));
-        assert!(!has_free("MemFree: 8000000 kB\n", DERIVATION_KIB), "what cannot be read is not there");
+    }
+
+    #[test]
+    fn a_check_without_room_has_not_begun() {
+        BEGUN.set(false);
+        assert_eq!(begin(true, || false), Err(NO_MEMORY.to_string()));
+        assert!(!BEGUN.get());
+        assert_eq!(begin(true, || true), Ok(()));
+        assert!(BEGUN.get());
+        // Any other request does not ask.
+        assert_eq!(begin(false, || unreachable!()), Ok(()));
     }
 
     #[test]
@@ -357,7 +363,7 @@ mod tests {
         });
         let (got, took) = h.join().unwrap();
         assert_eq!(got, Err(BUSY.to_string()));
-        assert!(took < Duration::from_secs(5), "{took:?}");
+        assert!(took >= Duration::from_millis(200) && took < Duration::from_secs(5), "{took:?}");
         drop(held);
     }
 

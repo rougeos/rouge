@@ -822,6 +822,9 @@ mod tests {
     struct OneImage(String);
 
     impl crate::steps::Images for OneImage {
+        fn open_to_read(&self, user: &str) -> Res<Box<dyn Keys>> {
+            self.open(user)
+        }
         fn open(&self, _: &str) -> Res<Box<dyn Keys>> {
             Ok(Box::new(Device::open_path(&self.0)?))
         }

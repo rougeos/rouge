@@ -5,7 +5,12 @@
 //!
 //! On the connection, any number of times: one line `{"op":"check","length":N}`,
 //! then the N bytes of the password; one line of answer. The bytes go into one
-//! locked block that is zeroed after every request.
+//! locked block that is zeroed after every request. The one exception is the
+//! normalizer's own working space, used only for text that is not in NFC
+//! already (form.rs).
+//!
+//! The compositor connects when the session starts and keeps the connection,
+//! so it knows before it locks that the check exists.
 
 use crate::form;
 use serde_json::{json, Value};
@@ -22,6 +27,9 @@ pub const SOCKET: &str = "/run/rouge/accounts-check";
 const PAM_SERVICE: &str = "rouge-signin";
 /// Connections an account holds at once: one for each of its sessions.
 const PER_ACCOUNT: usize = 4;
+/// Threads that serve connections at once, on the whole computer. A thread
+/// outlives its connection's place while its check is still under way.
+const THREADS: usize = 32;
 /// The longest a request takes to arrive, from its first byte.
 const ARRIVE: Duration = Duration::from_secs(10);
 /// The longest request line (a real one is under 40 bytes).
@@ -63,6 +71,8 @@ pub struct Session {
     pub service: String,
     pub uid: u32,
     pub leader: i32,
+    /// "active", "online" or "closing".
+    pub state: String,
 }
 
 /// What the kernel and the login service say of the process at the other end.
@@ -83,43 +93,51 @@ pub fn caller(peer: &dyn Peer, account: &dyn Fn(u32) -> Option<String>) -> Optio
     let name = account(uid)?;
     let pid = peer.pid()?;
     let s = peer.session()?;
-    let leads = s.service == PAM_SERVICE && s.uid == uid && s.leader == pid;
+    let leads = s.service == PAM_SERVICE && s.uid == uid && s.leader == pid && matches!(s.state.as_str(), "active" | "online");
     // Still the same living process: the number it was compared by was its own.
     (leads && peer.pid() == Some(pid)).then_some((name, s))
 }
 
-/// The connections held, at most one a session.
+/// The connections held, at most one a session, and the threads that serve
+/// them.
 #[derive(Default)]
-pub struct Held(Mutex<Vec<(u64, String, u32, UnixStream)>>);
+pub struct Held(Mutex<(Vec<(u64, String, u32, UnixStream)>, usize)>);
 
-/// A held connection, until it is dropped.
+/// A held connection and its thread, until it is dropped.
 pub struct Place {
     held: Arc<Held>,
     number: u64,
 }
 
 impl Held {
-    fn all(&self) -> MutexGuard<'_, Vec<(u64, String, u32, UnixStream)>> {
+    fn all(&self) -> MutexGuard<'_, (Vec<(u64, String, u32, UnixStream)>, usize)> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn take(self: &Arc<Self>, session: &Session, stream: &UnixStream) -> Option<Place> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let mut all = self.all();
+        let (connections, threads) = &mut *all;
         // One whose other end is closed holds no place, seen or not yet.
-        all.retain(|(.., s)| !crate::turns::hung_up(s.as_raw_fd()));
-        if all.iter().any(|(_, id, ..)| *id == session.id) || all.iter().filter(|(_, _, u, _)| *u == session.uid).count() >= PER_ACCOUNT {
+        connections.retain(|(.., s)| !crate::turns::hung_up(s.as_raw_fd()));
+        if *threads >= THREADS
+            || connections.iter().any(|(_, id, ..)| *id == session.id)
+            || connections.iter().filter(|(_, _, u, _)| *u == session.uid).count() >= PER_ACCOUNT
+        {
             return None;
         }
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        all.push((number, session.id.clone(), session.uid, stream.try_clone().ok()?));
+        connections.push((number, session.id.clone(), session.uid, stream.try_clone().ok()?));
+        *threads += 1;
         Some(Place { held: self.clone(), number })
     }
 }
 
 impl Drop for Place {
     fn drop(&mut self) {
-        self.held.all().retain(|(n, ..)| *n != self.number);
+        let mut all = self.held.all();
+        all.0.retain(|(n, ..)| *n != self.number);
+        all.1 -= 1;
     }
 }
 
@@ -174,27 +192,37 @@ struct Logind {
     service: unsafe extern "C" fn(*const libc::c_char, *mut *mut libc::c_char) -> libc::c_int,
     uid: unsafe extern "C" fn(*const libc::c_char, *mut libc::uid_t) -> libc::c_int,
     leader: unsafe extern "C" fn(*const libc::c_char, *mut libc::pid_t) -> libc::c_int,
+    state: unsafe extern "C" fn(*const libc::c_char, *mut *mut libc::c_char) -> libc::c_int,
 }
 
 fn logind() -> Option<&'static Logind> {
     static L: std::sync::OnceLock<Option<Logind>> = std::sync::OnceLock::new();
     L.get_or_init(|| {
-        // SAFETY: a library name; the symbols have the types of sd-login.h.
-        unsafe {
-            let h = libc::dlopen(c"libsystemd.so.0".as_ptr(), libc::RTLD_NOW);
-            if h.is_null() {
-                return None;
-            }
-            let sym = |name: &std::ffi::CStr| Some(libc::dlsym(h, name.as_ptr())).filter(|p| !p.is_null());
-            Some(Logind {
-                of_pidfd: std::mem::transmute::<*mut libc::c_void, _>(sym(c"sd_pidfd_get_session")?),
-                service: std::mem::transmute::<*mut libc::c_void, _>(sym(c"sd_session_get_service")?),
-                uid: std::mem::transmute::<*mut libc::c_void, _>(sym(c"sd_session_get_uid")?),
-                leader: std::mem::transmute::<*mut libc::c_void, _>(sym(c"sd_session_get_leader")?),
-            })
+        let l = load_logind();
+        if l.is_none() {
+            eprintln!("password check: libsystemd's session calls cannot be loaded; every caller is refused");
         }
+        l
     })
     .as_ref()
+}
+
+fn load_logind() -> Option<Logind> {
+    // SAFETY: a library name; the symbols have the types of sd-login.h.
+    unsafe {
+        let h = libc::dlopen(c"libsystemd.so.0".as_ptr(), libc::RTLD_NOW);
+        if h.is_null() {
+            return None;
+        }
+        let sym = |name: &std::ffi::CStr| Some(libc::dlsym(h, name.as_ptr())).filter(|p| !p.is_null());
+        Some(Logind {
+            of_pidfd: std::mem::transmute::<*mut libc::c_void, _>(sym(c"sd_pidfd_get_session")?),
+            service: std::mem::transmute::<*mut libc::c_void, _>(sym(c"sd_session_get_service")?),
+            uid: std::mem::transmute::<*mut libc::c_void, _>(sym(c"sd_session_get_uid")?),
+            leader: std::mem::transmute::<*mut libc::c_void, _>(sym(c"sd_session_get_leader")?),
+            state: std::mem::transmute::<*mut libc::c_void, _>(sym(c"sd_session_get_state")?),
+        })
+    }
 }
 
 /// A string that sd-login allocated.
@@ -228,7 +256,12 @@ impl Logind {
             if (self.uid)(c.as_ptr(), &mut uid) < 0 || (self.leader)(c.as_ptr(), &mut leader) < 0 {
                 return None;
             }
-            Some(Session { id, service, uid, leader })
+            let mut state = std::ptr::null_mut();
+            if (self.state)(c.as_ptr(), &mut state) < 0 {
+                return None;
+            }
+            let state = taken(state)?;
+            Some(Session { id, service, uid, leader, state })
         }
     }
 }
@@ -254,6 +287,13 @@ impl Block {
         // SAFETY: the mapping just made.
         if unsafe { libc::mlock(at, BLOCK) } != 0 {
             return Err(io::Error::last_os_error());
+        }
+        // In no core dump, and empty in a child.
+        for advice in [libc::MADV_DONTDUMP, libc::MADV_WIPEONFORK] {
+            // SAFETY: the mapping just made.
+            if unsafe { libc::madvise(at, BLOCK, advice) } != 0 {
+                return Err(io::Error::last_os_error());
+            }
         }
         Ok(b)
     }
@@ -299,12 +339,37 @@ fn read_by(s: &mut UnixStream, to: &mut [u8], end: Instant) -> Option<()> {
     Some(())
 }
 
+/// Whether the process of `pidfd` has ended (its descriptor is readable
+/// then).
+fn ended(pidfd: RawFd) -> bool {
+    let mut p = libc::pollfd { fd: pidfd, events: libc::POLLIN, revents: 0 };
+    // SAFETY: one pollfd; no wait.
+    unsafe { libc::poll(&mut p, 1, 0) != 0 }
+}
+
+/// Until there is something to read on `s`, for as long as that takes; None
+/// once the session's leader has ended, whatever there is to read.
+fn awaited(s: RawFd, leader: RawFd) -> Option<()> {
+    let mut p = [s, leader].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+    loop {
+        // SAFETY: two pollfds.
+        let r = unsafe { libc::poll(p.as_mut_ptr(), 2, -1) };
+        if r > 0 {
+            return (p[1].revents == 0).then_some(());
+        }
+        if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+            return None;
+        }
+    }
+}
+
 /// The next request's line: the length it gives. The connection may be silent
-/// for as long as it likes before it. Read a byte at a time, so that no byte
-/// of the password is taken with it. Err(None): the connection is over.
-fn read_line(s: &mut UnixStream, arrive: Duration) -> Result<(usize, Instant), Option<Answer>> {
+/// for as long as it likes before it, while the leader lives. Read a byte at a
+/// time, so that no byte of the password is taken with it. Err(None): the
+/// connection is over.
+fn read_line(s: &mut UnixStream, leader: RawFd, arrive: Duration) -> Result<(usize, Instant), Option<Answer>> {
     let mut line = [0u8; LINE_MAX];
-    s.set_read_timeout(None).map_err(|_| None)?;
+    awaited(s.as_raw_fd(), leader).ok_or(None)?;
     loop {
         match s.read(&mut line[..1]) {
             Ok(0) => return Err(None),
@@ -329,12 +394,13 @@ fn read_line(s: &mut UnixStream, arrive: Duration) -> Result<(usize, Instant), O
     }
 }
 
-/// Answer the requests of an admitted connection until it ends. `check` gets
-/// the password in its one form.
-pub fn serve(mut s: UnixStream, block: &mut Block, arrive: Duration, check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
+/// Answer the requests of an admitted connection until it ends, or the
+/// process of `leader` (a pidfd) does. `check` gets the password in its one
+/// form.
+pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
     let _ = s.set_write_timeout(Some(ARRIVE));
     loop {
-        let (length, end) = match read_line(&mut s, arrive) {
+        let (length, end) = match read_line(&mut s, leader, arrive) {
             Ok(l) => l,
             Err(Some(a)) => {
                 let _ = s.write_all(a.line().as_bytes());
@@ -351,20 +417,29 @@ pub fn serve(mut s: UnixStream, block: &mut Block, arrive: Duration, check: &dyn
         });
         block.wipe();
         let Some(answer) = answer else { return };
-        if s.write_all(answer.line().as_bytes()).is_err() {
+        // Nothing is said once the leader has ended.
+        if ended(leader) || s.write_all(answer.line().as_bytes()).is_err() {
             return;
         }
     }
+}
+
+/// The socket, in place only once everyone may connect to it: who is answered
+/// is decided for each connection.
+fn listen(path: &str) -> io::Result<UnixListener> {
+    let new = format!("{path}.new");
+    let _ = std::fs::remove_file(&new);
+    let listener = UnixListener::bind(&new)?;
+    std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o666))?;
+    std::fs::rename(&new, path)?;
+    Ok(listener)
 }
 
 /// Make the socket and answer on it, on threads of its own. `account`: the
 /// name of the account with this user ID; `check`: its password check.
 pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
              check: fn(&str, &UnixStream, &[u8]) -> Answer) -> io::Result<()> {
-    let _ = std::fs::remove_file(SOCKET);
-    let listener = UnixListener::bind(SOCKET)?;
-    // Anyone may connect; who is answered is decided for each connection.
-    std::fs::set_permissions(SOCKET, std::fs::Permissions::from_mode(0o666))?;
+    let listener = listen(SOCKET)?;
     std::thread::Builder::new().name("check".into()).spawn(move || accept(&listener, &account, check))?;
     Ok(())
 }
@@ -380,7 +455,9 @@ fn accept(listener: &UnixListener, account: &dyn Fn(u32) -> Option<String>, chec
             std::thread::sleep(Duration::from_millis(100));
             continue;
         };
-        let Some((name, place)) = caller(&Real::of(&stream), account).and_then(|(name, session)| Some((name, held.take(&session, &stream)?))) else {
+        let peer = Real::of(&stream);
+        let admitted = caller(&peer, account).and_then(|(name, session)| Some((name, held.take(&session, &stream)?)));
+        let (Some((name, place)), Some(leader)) = (admitted, peer.pidfd) else {
             // One line a minute at most, so that no one fills the log.
             refused += 1;
             if said.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
@@ -392,7 +469,7 @@ fn accept(listener: &UnixListener, account: &dyn Fn(u32) -> Option<String>, chec
         let _ = std::thread::Builder::new().spawn(move || {
             let _place = place;
             match Block::new() {
-                Ok(mut block) => serve(stream, &mut block, ARRIVE, &|s, pw| check(&name, s, pw)),
+                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &|s, pw| check(&name, s, pw)),
                 Err(e) => eprintln!("password check: no locked memory: {e}"),
             }
         });
@@ -425,7 +502,7 @@ mod tests {
     }
 
     fn session(id: &str, uid: u32) -> Session {
-        Session { id: id.into(), service: PAM_SERVICE.into(), uid, leader: 40 }
+        Session { id: id.into(), service: PAM_SERVICE.into(), uid, leader: 40, state: "active".into() }
     }
 
     fn leader() -> Fake {
@@ -456,6 +533,8 @@ mod tests {
         assert_eq!(with(|f| f.session = None), None, "in no session's scope");
         assert_eq!(with(|f| f.session.as_mut().unwrap().service = "systemd-user".into()), None, "another PAM service");
         assert_eq!(with(|f| f.session.as_mut().unwrap().uid = 1001), None, "another account's session");
+        assert_eq!(with(|f| f.session.as_mut().unwrap().state = "closing".into()), None, "a session that is ending");
+        assert!(with(|f| f.session.as_mut().unwrap().state = "online".into()).is_some());
     }
 
     #[test]
@@ -472,15 +551,117 @@ mod tests {
         assert!(held.take(&session("5", 1000), &a).is_none(), "a fifth of one account");
         let (b, _b_far) = pair();
         assert!(held.take(&session("6", 1001), &b).is_some(), "another account");
-        // Its other end closed, before its thread has seen it.
-        drop(a_far);
+        // Its other end closed, before its thread has seen it. Shut down, not
+        // only dropped: a program another test starts holds it for a moment.
+        a_far.shutdown(std::net::Shutdown::Both).unwrap();
         let (c, _c_far) = pair();
         let again = held.take(&session("1", 1000), &c).unwrap();
         // The old thread's end does not take the new place away.
         drop(first);
         assert!(held.take(&session("1", 1000), &c).is_none());
         drop((again, others));
-        assert!(held.all().is_empty());
+        let (connections, threads) = { let all = held.all(); (all.0.len(), all.1) };
+        assert_eq!((connections, threads), (0, 0), "every place given back");
+    }
+
+    #[test]
+    fn the_threads_have_a_bound() {
+        let held = Arc::new(Held::default());
+        // Each caller has gone, so none holds a connection's place; their
+        // threads are still there.
+        let mut places: Vec<_> = (0..THREADS).map(|i| {
+            let (s, _) = UnixStream::pair().unwrap();
+            held.take(&session(&i.to_string(), 1000 + i as u32), &s).unwrap()
+        }).collect();
+        let (s, _far) = UnixStream::pair().unwrap();
+        assert!(held.take(&session("more", 2000), &s).is_none());
+        places.pop();
+        assert!(held.take(&session("more", 2000), &s).is_some());
+    }
+
+    #[test]
+    fn the_block_is_locked_in_no_dump_and_empty_in_a_child() {
+        let mut block = Block::new().unwrap();
+        let at = format!("{:x}-", block.all().as_ptr() as usize);
+        let maps = std::fs::read_to_string("/proc/self/smaps").unwrap();
+        let flags = maps.lines().skip_while(|l| !l.starts_with(&at)).find(|l| l.starts_with("VmFlags:")).unwrap();
+        let flags: Vec<_> = flags.split_whitespace().collect();
+        for f in ["lo", "dd", "wf"] {
+            assert!(flags.contains(&f), "{f} in {flags:?}");
+        }
+    }
+
+    #[test]
+    fn the_socket_is_in_place_with_its_mode() {
+        let path = std::env::temp_dir().join(format!("check-{}", std::process::id()));
+        let path = path.to_str().unwrap();
+        std::fs::write(path, "left from before").unwrap();
+        let _l = listen(path).unwrap();
+        assert_eq!(std::fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o666);
+        assert!(!std::path::Path::new(&format!("{path}.new")).exists());
+        UnixStream::connect(path).unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    fn pidfd(pid: u32) -> OwnedFd {
+        // SAFETY: a system call with two integers; a new descriptor.
+        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) };
+        assert!(fd >= 0);
+        // SAFETY: as above.
+        unsafe { OwnedFd::from_raw_fd(fd as RawFd) }
+    }
+
+    #[test]
+    fn the_connection_ends_with_its_leader() {
+        for pending in [false, true] {
+            let mut leader = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+            let fd = pidfd(leader.id());
+            let (near, far) = UnixStream::pair().unwrap();
+            near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let (got, seen) = std::sync::mpsc::channel();
+            let held = near.try_clone().unwrap();
+            let t = std::thread::spawn(move || {
+                serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &|_, pw| {
+                    got.send(pw.to_vec()).unwrap();
+                    Answer::Right
+                });
+            });
+            if pending {
+                // A request that waits when the leader is found gone.
+                leader.kill().unwrap();
+                leader.wait().unwrap();
+                let _ = (&held).write_all(&request(b"right"));
+            } else {
+                std::thread::sleep(Duration::from_millis(200));
+                assert!(!t.is_finished(), "a silent connection was closed");
+                leader.kill().unwrap();
+                leader.wait().unwrap();
+            }
+            let mut r = BufReader::new(&near);
+            let mut l = String::new();
+            assert!(matches!(r.read_line(&mut l), Ok(0) | Err(_)) && l.is_empty(), "{l}");
+            t.join().unwrap();
+            assert!(seen.try_recv().is_err());
+        }
+    }
+
+    #[test]
+    fn a_check_that_outlives_its_leader_is_not_told() {
+        let mut leader = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+        let fd = pidfd(leader.id());
+        let (near, far) = UnixStream::pair().unwrap();
+        near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        (&near).write_all(&request(b"right")).unwrap();
+        let mut left = Some(&mut leader);
+        let left = std::cell::RefCell::new(&mut left);
+        serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &|_, _| {
+            let l = left.borrow_mut().take().unwrap();
+            l.kill().unwrap();
+            l.wait().unwrap();
+            Answer::Right
+        });
+        let mut l = String::new();
+        assert!(matches!(BufReader::new(&near).read_line(&mut l), Ok(0)) && l.is_empty(), "{l}");
     }
 
     /// A connection served by `serve`; what `check` was given, in order.
@@ -489,7 +670,9 @@ mod tests {
         let (got, seen) = std::sync::mpsc::channel();
         let t = std::thread::spawn(move || {
             let mut block = Block::new().unwrap();
-            serve(far, &mut block, arrive, &|_, pw| {
+            // This process stands for the leader.
+            let leader = pidfd(std::process::id());
+            serve(far, leader.as_raw_fd(), &mut block, arrive, &|_, pw| {
                 got.send(pw.to_vec()).unwrap();
                 if pw == b"right" { Answer::Right } else { Answer::Wrong(0) }
             });
@@ -553,7 +736,7 @@ mod tests {
             (&s).write_all(part).unwrap();
             let start = Instant::now();
             let block = t.join().unwrap();
-            assert!(start.elapsed() < Duration::from_secs(3));
+            assert!(start.elapsed() >= arrive && start.elapsed() < Duration::from_secs(3), "{:?}", start.elapsed());
             assert!(seen.try_recv().is_err());
             assert!(block.iter().all(|b| *b == 0), "a part of a password stayed");
         }

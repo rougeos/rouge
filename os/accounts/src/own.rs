@@ -262,12 +262,14 @@ fn password(req: &Value, key: &str) -> Result<Formed, String> {
     Ok(Formed::new(need(req, key)?))
 }
 
-/// The same for one that is being set: no longer than a check takes.
+/// The same for one that is being set: short enough that every way of typing
+/// it is one a check takes. (An empty one is refused as no password at all.)
 fn new_password(req: &Value, key: &str) -> Result<Formed, String> {
-    if need(req, key)?.len() > form::MAX {
-        return Err(format!("a password is at most {} bytes", form::MAX));
+    let formed = password(req, key)?;
+    if formed.bytes().len() > form::NEW_MAX {
+        return Err(format!("a password is at most {} bytes", form::NEW_MAX));
     }
-    password(req, key)
+    Ok(formed)
 }
 
 /// The longest a check waits for the account's lock and then its turn.
@@ -280,9 +282,11 @@ fn check_password(name: &str, caller: &UnixStream, secret: &[u8]) -> Answer {
     let t0 = Instant::now();
     let started = util::now_ns();
     util::log_line("ops.log", &json!({"t": started.to_string(), "event": "start", "op": "check", "user": name}).to_string());
+    // This thread serves check after check: the steps of each start at none.
+    slow::taken();
     turns::checking(caller, t0 + CHECK_WAIT);
     let ul = user_lock(name);
-    let r = match slow::timed(USERS_LOCK, || lock_by(&ul, t0 + CHECK_WAIT)) {
+    let r = match slow::timed(USERS_LOCK, || lock_by(&ul, t0 + CHECK_WAIT, caller)) {
         Some(_u) => HOOK.at("check", name, 1).and_then(|()| steps::check(&ctx(), name, secret)),
         None => Err(turns::BUSY.to_string()),
     };
@@ -303,9 +307,12 @@ fn check_password(name: &str, caller: &UnixStream, secret: &[u8]) -> Answer {
     answer
 }
 
-/// `m`, waited for until `end`.
-fn lock_by(m: &Mutex<()>, end: Instant) -> Option<std::sync::MutexGuard<'_, ()>> {
+/// `m`, waited for until `end`, and not once the caller has gone.
+fn lock_by<'a>(m: &'a Mutex<()>, end: Instant, caller: &UnixStream) -> Option<std::sync::MutexGuard<'a, ()>> {
     loop {
+        if turns::hung_up(caller.as_raw_fd()) {
+            return None;
+        }
         match m.try_lock() {
             Ok(g) => return Some(g),
             Err(std::sync::TryLockError::Poisoned(e)) => return Some(e.into_inner()),
@@ -1333,27 +1340,40 @@ mod tests {
     }
 
     #[test]
-    fn a_password_is_taken_in_its_one_form_and_a_new_one_is_no_longer_than_a_check_takes() {
-        let req = json!({"password": "cafe\u{301}\u{a0}1", "new_password": "x".repeat(form::MAX + 1),
-                         "long": "x".repeat(form::MAX)});
+    fn a_password_is_taken_in_its_one_form_and_a_new_one_is_short_and_not_empty() {
+        // The limit is on the form: a longer spelling of 256 bytes is taken.
+        let req = json!({"password": "cafe\u{301}\u{a0}1", "over": "x".repeat(form::NEW_MAX + 1),
+                         "long": "\u{3000}".repeat(form::NEW_MAX), "empty": ""});
         assert_eq!(password(&req, "password").unwrap().bytes(), "caf\u{e9} 1".as_bytes());
         assert_eq!(new_password(&req, "password").unwrap().bytes(), "caf\u{e9} 1".as_bytes());
-        assert!(new_password(&req, "new_password").is_err());
-        assert!(new_password(&req, "long").is_ok());
+        assert!(new_password(&req, "over").is_err());
+        assert_eq!(new_password(&req, "long").unwrap().bytes().len(), form::NEW_MAX);
+        assert!(new_password(&req, "empty").is_err());
         // One that exists is checked whatever its length.
-        assert!(password(&req, "new_password").is_ok());
+        assert!(password(&req, "over").is_ok());
         assert!(password(&req, "absent").is_err());
     }
 
     #[test]
-    fn a_check_does_not_wait_for_an_account_past_its_end() {
+    fn a_check_does_not_wait_for_an_account_past_its_end_or_its_caller() {
         let m = Mutex::new(());
         let held = m.lock().unwrap();
+        let (caller, far) = UnixStream::pair().unwrap();
         let t = Instant::now();
-        assert!(lock_by(&m, t + std::time::Duration::from_millis(100)).is_none());
-        assert!(t.elapsed() >= std::time::Duration::from_millis(100));
+        assert!(lock_by(&m, t + Duration::from_millis(100), &caller).is_none());
+        assert!(t.elapsed() >= Duration::from_millis(100));
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(Duration::from_millis(200));
+                far.shutdown(std::net::Shutdown::Both).unwrap();
+            });
+            let t = Instant::now();
+            assert!(lock_by(&m, t + Duration::from_secs(30), &caller).is_none());
+            assert!(t.elapsed() >= Duration::from_millis(100) && t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+        });
         drop(held);
-        assert!(lock_by(&m, Instant::now()).is_some());
+        let (caller, _far) = UnixStream::pair().unwrap();
+        assert!(lock_by(&m, Instant::now(), &caller).is_some());
     }
 
     #[test]

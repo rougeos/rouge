@@ -34,6 +34,8 @@ mod folder;
 #[cfg(not(feature = "homed"))]
 mod form;
 #[cfg(not(feature = "homed"))]
+mod room;
+#[cfg(not(feature = "homed"))]
 mod luks;
 #[cfg(not(feature = "homed"))]
 mod own;

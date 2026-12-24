@@ -286,7 +286,11 @@ pub fn loop_from(image: &File, label: &str) -> Res<(File, String)> {
         let mut cfg: LoopConfig = unsafe { std::mem::zeroed() };
         cfg.fd = image.as_raw_fd() as u32;
         // SAFETY: F_GETFL takes no argument.
-        let read_only = unsafe { libc::fcntl(image.as_raw_fd(), libc::F_GETFL) } & libc::O_ACCMODE == libc::O_RDONLY;
+        let flags = unsafe { libc::fcntl(image.as_raw_fd(), libc::F_GETFL) };
+        if flags < 0 {
+            return Err(format!("loop device for {label}: the image's access mode: {}", last_err()));
+        }
+        let read_only = flags & libc::O_ACCMODE == libc::O_RDONLY;
         cfg.info.lo_flags = LO_FLAGS_AUTOCLEAR | if read_only { LO_FLAGS_READ_ONLY } else { 0 };
         for (i, b) in label.bytes().take(63).enumerate() {
             cfg.info.lo_file_name[i] = b;

@@ -183,9 +183,7 @@ pub trait Images {
     fn exists(&self, user: &str) -> Res<bool>;
     fn open(&self, user: &str) -> Res<Box<dyn Keys>>;
     /// The same, to read: nothing done through it can change the image.
-    fn open_to_read(&self, user: &str) -> Res<Box<dyn Keys>> {
-        self.open(user)
-    }
+    fn open_to_read(&self, user: &str) -> Res<Box<dyn Keys>>;
     /// Make `<user>.home.new`: copy-on-write off, `size` bytes, sparse, the
     /// header region allocated.
     fn begin(&self, user: &str, size: u64) -> Res<()>;
@@ -1174,6 +1172,9 @@ pub mod tests {
     pub struct Imgs(pub Rc<Disk>);
 
     impl Images for Imgs {
+        fn open_to_read(&self, user: &str) -> Res<Box<dyn Keys>> {
+            self.open(user)
+        }
         fn names(&self) -> Res<Vec<String>> {
             let mut v: Vec<String> = self.0.imgs.borrow().iter().filter(|(_, i)| i.finished).map(|(n, _)| n.clone()).collect();
             v.sort();

@@ -2,12 +2,18 @@
 //! is, every other space becomes the plain space, then NFC. The service makes
 //! it everywhere it takes a password, so that text typed with a composed or a
 //! separate accent is one password, and no caller has to think of it. No code
-//! point is refused.
+//! point is refused. The one thing that holds a password outside the buffers
+//! given here is the normalizer's own working space (`unicode-normalization`),
+//! used only for text that is not in NFC already; it is not zeroed.
 
 use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
 
 /// The longest password, in bytes as given.
 pub const MAX: usize = 1024;
+
+/// The longest new password, in bytes of its form: every way of typing it
+/// (separate accents, other spaces) is then within `MAX`.
+pub const NEW_MAX: usize = MAX / 4;
 
 /// The most bytes the form of `n` bytes can take (NFC's largest growth).
 pub const fn grown(n: usize) -> usize {
@@ -26,6 +32,11 @@ fn space(c: char) -> char {
 /// small (never with `grown(text.len())` bytes). Text that is in NFC already
 /// (all ASCII is) is only looked at.
 pub fn write(text: &str, out: &mut [u8]) -> Option<usize> {
+    // ASCII is its own form: copied, never taken apart.
+    if text.is_ascii() {
+        out.get_mut(..text.len())?.copy_from_slice(text.as_bytes());
+        return Some(text.len());
+    }
     let spaced = || text.chars().map(space);
     let mut n = 0;
     let mut put = |c: char| {
@@ -93,6 +104,19 @@ mod tests {
         // No case folding, no width mapping, no trimming, controls kept.
         for s in ["  Pass\tWord  ", "\u{ff21}\u{fb01}\u{b2}", "a\u{200b}b", ""] {
             assert_eq!(form(s), s);
+        }
+    }
+
+    // Every way of typing a new password that is accepted fits the line.
+    #[test]
+    fn no_spelling_of_a_form_is_more_than_four_times_as_long() {
+        assert!(NEW_MAX * 4 <= MAX);
+        for c in (0..=0x10ffff).filter_map(char::from_u32) {
+            let f = form(&c.to_string());
+            // Another code point for the same text, or the widest space.
+            assert!(c.len_utf8() <= 4 * f.len(), "{c:?}");
+            let apart: usize = f.nfd().map(|d| if d == ' ' { '\u{3000}'.len_utf8() } else { d.len_utf8() }).sum();
+            assert!(apart <= 4 * f.len(), "{c:?}");
         }
     }
 
