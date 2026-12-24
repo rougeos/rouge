@@ -1229,7 +1229,7 @@ EVERYONE = {
     "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
     "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
     "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2"}
-NOT_APPS = {"wp_security_context_manager_v1", "rouge_popup_exit_manager_v1", "zxdg_importer_v2"}
+NOT_APPS = {"wp_security_context_manager_v1", "rouge_popup_exit_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1"}
 SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1"}
 
 
@@ -1611,7 +1611,9 @@ def kept_awake(renderer, target, work):
     """T868: an app keeps the screen on while its window is seen (awake.rs).
     The piece whose file says `awake = yes` is told on its feed which app does,
     by the name its sandbox or its unit gave it, and can stop it there until it
-    allows it again or the app's last connection has gone. (Which unit a program
+    allows it again or the app's last connection has gone. What an app asks
+    through the portal is said by the portal's service, by the app's name alone,
+    and holds with any window of it that is seen (T1119). (Which unit a program
     is in is said by the check; how the kernel's answer is read is a unit test.)"""
     rt = os.path.join(work, renderer + "-kept-awake")
     folder, entries = (os.path.join(rt, d) for d in ("shell.d", "entries"))
@@ -1937,6 +1939,88 @@ def kept_awake(renderer, target, work):
         r3 = told(), on()
         check(r == ({}, False) and ok and r3 == ({FILM: False}, True), f"{renderer}: of two requests for a surface the one that counts holds when the other ends: {r}, {r2}, {r3} (T868)")
         crowd.close()
+
+        # Asked through the portal (T1119): its service names the app, and no
+        # surface. The app's windows here ask for nothing themselves.
+        def asks():
+            return ask(ctl, {"cmd": "test_idle"})["asks"]
+
+        portal = Probe(target, cenv)
+        probes.append(portal)
+        then({}, False)
+        for app in (FILM, TALK):
+            portal(f"awake-ask {app}")
+        time.sleep(0.2)
+        r = told(), on(), asks()
+        check(r == ({}, False, 2), f"{renderer}: an app without a window that asks through the portal keeps nothing on: {r} (T1119)")
+        film = inside(film_box, asks=False)
+        ok, r = comes({FILM: False}, True)
+        check(ok, f"{renderer}: with a window that is seen it keeps the screen on, and the bar is told which app: {r} (T1119)")
+        film("unmap")
+        ok, r = comes({}, False)
+        film("remap")
+        ok2, r2 = comes({FILM: False}, True)
+        bar(f"layer cover overlay {SIZE[0]} {SIZE[1]} 202020 anchor=tblr")
+        ok3, r3 = comes({}, False)
+        bar("layer-destroy cover")
+        ok4, r4 = comes({FILM: False}, True)
+        check(ok and ok2 and ok3 and ok4, f"{renderer}: not while its window is hidden: {r}, {r2}, nor covered whole: {r3}, {r4} (T1119)")
+        # Any window of it, whichever connection has it; not another app's.
+        second = inside(film_box, asks=False)
+        film("unmap")
+        second("frame 1000")
+        ok, r = comes({FILM: False}, True)
+        second.close()
+        other = inside(slides_box, asks=False)
+        other("frame 1000")
+        ok2, r2 = comes({}, False)
+        other.close()
+        film("remap")
+        then({FILM: False}, True)
+        check(ok and ok2, f"{renderer}: any window of the app is enough: {r}; another app's is not: {r2} (T1119)")
+        # One line for both ways of asking, and one stop.
+        say("stop", FILM)
+        ok, r = comes({FILM: True}, False)
+        film("keep-awake on")
+        portal(f"awake-ask {FILM}")
+        film("frame 1000")
+        time.sleep(0.2)
+        r2 = told(), on()
+        check(ok and r2 == ({FILM: True}, False), f"{renderer}: the bar stops it: {r}, and that holds for the window's own request and the next through the portal: {r2} (T1119)")
+        say("allow", FILM)
+        then({FILM: False}, True)
+        portal("awake-ask-drop 2")
+        portal("awake-ask-drop 0")
+        ok, r = comes({FILM: False}, True)
+        film("keep-awake off")
+        ok2, r2 = comes({}, False)
+        check(ok and ok2, f"{renderer}: its end through the portal leaves the window's request: {r}, and with that one's end nothing is left: {r2} (T1119)")
+        # It ends with who said it, however that ends.
+        portal(f"awake-ask {FILM}")
+        then({FILM: False}, True)
+        portal.p.kill()
+        ok, r = comes({}, False)
+        check(ok and asks() == 0, f"{renderer}: what the service said goes with it: {r}, {asks()} left (T1119)")
+        # What names no app asks for nothing, and is no error; so is one too many.
+        portal = Probe(target, cenv)
+        probes.append(portal)
+        for app in ("Film", "org..Film", "org.example." + "a" * 244):
+            portal(f"awake-ask {app}")
+        odd = asks()
+        portal(f"awake-ask {TALK} 1024")
+        portal(f"awake-ask {FILM}")
+        film("frame 1000")
+        time.sleep(0.2)
+        r = told(), on(), asks()
+        portal("awake-ask-drop 3")
+        portal(f"awake-ask {FILM}")
+        ok, r2 = comes({FILM: False}, True)
+        check(odd == 0 and r == ({}, False, 1024) and ok, f"{renderer}: names that are no app's are not taken: {odd}; nor the 1,025th request: {r}; with room again it is: {r2} (T1119)")
+        r = film(f"awake-ask {FILM}")
+        check(r.startswith("refused"), f"{renderer}: an app in a sandbox cannot speak for the portal: {r[:80]} (T1119)")
+        portal.close()
+        film.close()
+        then({}, False)
 
         # The bar says something else: it is not heard any more, so no app may
         # be stopped, and none keeps the screen on. It still reads. What it said

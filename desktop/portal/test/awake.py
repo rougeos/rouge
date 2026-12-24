@@ -1,0 +1,507 @@
+#!/usr/bin/env python3
+"""The check of what keeps the screen on (docs/screen-on.md, section 9): the built program on private
+buses, with a stand-in for the compositor that has only `rouge_awake_v1`, and this check in the place
+of the portal's front end. The step `through` has the real front end, and an app in a sandbox before it.
+
+    python3 -I test/awake.py --program target/checked/rouge-portal [--only NAME] [--no-front-end]
+
+Needs what check.py needs, and bubblewrap for the step `through`. Where the order of two things
+matters, one of them is held back until the other has happened (`Between`): nothing is left to a wait.
+"""
+import argparse, contextlib, itertools, json, os, signal, socket, struct, subprocess, sys, tempfile, threading, time, traceback
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from check import FRONT, FRONT_ENDS, NAME, PATH, SETTINGS, Bus, Gio, GLib, check, failures, timed, until  # noqa: E402
+
+INHIBIT, REQUEST = "org.freedesktop.impl.portal.Inhibit", "org.freedesktop.impl.portal.Request"
+BUS = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
+FILM, TALK, LAST = "org.example.Film", "org.example.Talk", "zz.example.Last"
+SIGN_OUT, SWITCH, SUSPEND, IDLE = 1, 2, 4, 8
+MANAGER = "rouge_awake_manager_v1"
+WITHIN = 5.0
+numbers = itertools.count(1)
+
+
+class Compositor:
+    """Its socket, and what is said there. It checks the words as the real one's library does."""
+
+    def __init__(self, path, offers=True):
+        self.path, self.offers, self.faults, self.highest, self.connected = path, offers, [], 0, 0
+        self.reads = threading.Event()
+        self.reads.set()
+        self.start()
+
+    def start(self):
+        self.path.unlink(missing_ok=True)
+        self.said, self.open = {}, []
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(str(self.path))
+        self.listener.listen()
+        threading.Thread(target=self.accept, args=(self.listener,), daemon=True).start()
+
+    def stop(self):
+        """As a crash: the socket stays there, and nobody answers."""
+        for one in (self.listener, *self.open):
+            with contextlib.suppress(OSError):
+                one.shutdown(socket.SHUT_RDWR)
+            one.close()
+        until(lambda: not self.said)
+
+    def accept(self, listener):
+        with contextlib.suppress(OSError):
+            while True:
+                connection, _ = listener.accept()
+                self.open.append(connection)
+                self.connected += 1
+                threading.Thread(target=self.serve, args=(connection,), daemon=True).start()
+
+    def serve(self, connection):
+        objects = {1: "display"}
+        def tell(object, event, body=b""):
+            connection.sendall(struct.pack("=II", object, (8 + len(body)) << 16 | event) + body)
+        def text(value):
+            return struct.pack("=I", len(value) + 1) + value + bytes(4 - len(value) % 4)
+        def new(id, kind):
+            if id in objects:
+                self.faults.append(f"{id} is in use")
+            self.highest = max(self.highest, id)
+            objects[id] = kind
+        def take(size):
+            data = b""
+            while len(data) < size:
+                self.reads.wait()
+                if not (more := connection.recv(size - len(data))):
+                    raise EOFError
+                data += more
+            return data
+        try:
+            while True:
+                object, second = struct.unpack("=II", take(8))
+                request, body = second & 0xffff, take((second >> 16) - 8)
+                kind = objects.get(object)
+                if (kind, request) == ("display", 0):
+                    id, = struct.unpack("=I", body)
+                    new(id, "callback")
+                    del objects[id]
+                    tell(id, 0, bytes(4))
+                    tell(1, 1, body)
+                elif (kind, request) == ("display", 1):
+                    id, = struct.unpack("=I", body)
+                    new(id, "registry")
+                    for name, interface in enumerate(["wl_compositor", "wl_shm", *([MANAGER] if self.offers else [])], 5):
+                        tell(id, 0, struct.pack("=I", name) + text(interface.encode()) + struct.pack("=I", 1))
+                elif (kind, request) == ("registry", 0):
+                    if body[:-8] != struct.pack("=I", 7) + text(MANAGER.encode()):
+                        self.faults.append(f"bound {body}")
+                    new(struct.unpack("=I", body[-4:])[0], "manager")
+                elif (kind, request) == ("manager", 1):
+                    id, size = struct.unpack("=II", body[:8])
+                    new(id, "ask")
+                    self.said[connection, id] = body[8:8 + size - 1].decode()
+                elif (kind, request) == ("ask", 0):
+                    del objects[object], self.said[connection, object]
+                    tell(1, 1, struct.pack("=I", object))
+                else:
+                    self.faults.append(f"{kind} has no request {request}")
+        except (EOFError, OSError):
+            for key in [key for key in self.said if key[0] is connection]:
+                del self.said[key]
+
+    def apps(self):
+        """Who asks, each as often as it was said."""
+        return sorted(self.said.copy().values())
+
+
+class Between:
+    """Between the program and its bus: each message passes whole. One that the program sends can be
+    held back, and one from the bus put in."""
+
+    def __init__(self, bus, path):
+        self.bus, self.hold, self.held, self.passes = bus, None, threading.Event(), threading.Event()
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(str(path))
+        self.listener.listen()
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while True:
+            self.program, _ = self.listener.accept()
+            bus = socket.socket(socket.AF_UNIX)
+            bus.connect(str(self.bus))
+            self.lock = threading.Lock()
+            begun = threading.Event()
+            threading.Thread(target=self.pump, args=(self.program, bus, begun, True), daemon=True).start()
+            threading.Thread(target=self.pump, args=(bus, self.program, begun, False), daemon=True).start()
+
+    def pump(self, source, to, begun, is_program):
+        data = b""
+        with contextlib.suppress(OSError):
+            while more := source.recv(65536):
+                data += more
+                if not begun.is_set():
+                    # The greeting, up to its last word, which is the program's.
+                    greeting, word, rest = data.partition(b"BEGIN\r\n") if is_program else (data, b"", b"")
+                    to.sendall(greeting + word)
+                    data = rest
+                    if not word:
+                        continue
+                    begun.set()
+                while len(data) >= 16:
+                    order = "<" if data[:1] == b"l" else ">"
+                    body, fields = struct.unpack_from(order + "I", data, 4)[0], struct.unpack_from(order + "I", data, 12)[0]
+                    size = 16 + (fields + 7) // 8 * 8 + body
+                    if len(data) < size:
+                        break
+                    message, data = data[:size], data[size:]
+                    if is_program and self.hold and self.hold in message:
+                        self.hold = None
+                        self.held.set()
+                        self.passes.wait()
+                    if is_program:
+                        to.sendall(message)
+                    else:
+                        with self.lock:
+                            to.sendall(message)
+        for one in (source, to):
+            with contextlib.suppress(OSError):
+                one.shutdown(socket.SHUT_RDWR)
+
+    def holding(self, member):
+        """From the next such call on, nothing of the program's reaches the bus."""
+        self.held.clear()
+        self.passes.clear()
+        self.hold = member.encode() + b"\0"
+
+    def put_in(self, name, old, new):
+        """The bus says that a name has changed hands."""
+        message = Gio.DBusMessage.new_signal(BUS[1], BUS[2], "NameOwnerChanged")
+        message.set_sender(BUS[0])
+        message.set_serial(1 << 30)
+        message.set_body(GLib.Variant("(sss)", (name, old, new)))
+        with self.lock:
+            self.program.sendall(message.to_blob(Gio.DBusCapabilityFlags.NONE))
+
+
+class App:
+    """A connection to the bus, as the front end names it in the path of a request."""
+
+    def __init__(self, desk):
+        self.connection = desk.bus.connect()
+        self.name = self.connection.get_unique_name()
+
+    def path(self, word=None):
+        return f"{PATH}/request/{self.name[1:].replace('.', '_')}/{word or f't{next(numbers)}'}"
+
+    def end(self, desk):
+        """Its connection goes, and the bus has seen that."""
+        self.connection.close_sync(None)
+        until(lambda: not desk.has_owner(self.name), WITHIN)
+
+
+class Desk:
+    """A bus with the program on it, a compositor, and this check around them."""
+
+    def __init__(self, work, program, front_end, compositor=True):
+        self.work = work
+        address = f"env DBUS_SESSION_BUS_ADDRESS=unix:path={work}/run/between WAYLAND_DISPLAY=wayland-t"
+        self.bus = Bus(work, f"{address} {program}", front_end, (SETTINGS, INHIBIT))
+        self.between = Between(work / "run/bus", work / "run/between")
+        self.compositor = Compositor(work / "run/wayland-t") if compositor else None
+        self.front = None if front_end else self.front_end()
+        self.bus.read_all()
+
+    def front_end(self):
+        connection = self.bus.connect()
+        connection.call_sync(*BUS, "RequestName", GLib.Variant("(su)", (FRONT, 4)), None, 0, 5000, None)
+        return connection
+
+    def has_owner(self, name):
+        return self.bus.call(BUS[0], BUS[2], "NameHasOwner", GLib.Variant("(s)", (name,)), path=BUS[1])[0]
+
+    def call(self, method, arguments, front=None, path=PATH, interface=INHIBIT):
+        """The answer, or the error's name."""
+        try:
+            return (front or self.front).call_sync(NAME, path, interface, method, arguments, None, 0, 5000, None).unpack()
+        except GLib.Error as error:
+            return Gio.DBusError.get_remote_error(error) or error.message
+
+    def ask(self, path, app=FILM, flags=IDLE, front=None):
+        """Whether it was taken."""
+        reason = {"reason": GLib.Variant("s", "Playing a film nobody should read of")}
+        return self.call("Inhibit", GLib.Variant("(ossua{sv})", (path, app, "", flags, reason)), front) == ()
+
+    def close(self, path):
+        return self.call("Close", None, path=path, interface=REQUEST)
+
+    def are(self, *apps):
+        """The compositor is told of these."""
+        return until(lambda: self.compositor.apps() == sorted(apps), WITHIN)
+
+    def settled(self, *apps):
+        """And of these alone, once something said later has reached it."""
+        path = self.app.path()
+        self.ask(path, LAST)
+        came = until(lambda: LAST in self.compositor.apps(), WITHIN)
+        seen = [app for app in self.compositor.apps() if app != LAST]
+        self.close(path)
+        gone = until(lambda: LAST not in self.compositor.apps(), WITHIN)
+        return came and gone and seen == sorted(apps) == self.compositor.apps()
+
+    def log(self):
+        return self.bus.log.read_text()
+
+
+# ---------------------------------------------------------------- the steps
+def holds(desk):
+    """A request, its end, and what is not held."""
+    first, second = desk.app.path(), App(desk).path()
+    taken, seconds = [], timed(lambda: taken.append(desk.ask(first)))
+    check("a request to keep the screen on is taken, at once", taken == [True] and seconds < 0.5, f"{seconds * 1000:.0f} ms")
+    check("the compositor is told which app asks", desk.are(FILM), desk.compositor.apps())
+    desk.ask(second)
+    check("told once, however often it asks", desk.settled(FILM), desk.compositor.apps())
+    desk.close(first)
+    check("it asks for as long as one of them is open", desk.settled(FILM), desk.compositor.apps())
+    desk.ask(first, TALK)
+    check("another app is told of beside it", desk.are(FILM, TALK), desk.compositor.apps())
+    desk.close(second)
+    check("its last request closed, it asks no longer", desk.are(TALK), desk.compositor.apps())
+    desk.close(first)
+    check("and nothing is left", desk.are(), desk.compositor.apps())
+    seen = {flags: desk.ask(desk.app.path(), "org.example.Flags", flags) for flags in range(16)}
+    check("only the screen: sign-out, switching user and sleep are not taken, alone or together", seen == {flags: flags >= IDLE for flags in range(16)}, seen)
+    monitor = [desk.call("CreateMonitor", GLib.Variant("(ooss)", (desk.app.path(), PATH + "/session/1_1/s", FILM, ""))) for _ in range(2)]
+    check("when the screen is locked or dark is not told", monitor == [(2,), (2,)], monitor)
+    check("an answer about the session's end changes nothing", desk.call("QueryEndResponse", GLib.Variant("(o)", (PATH,))) == ())
+    odd = [desk.call("Other", None), desk.call("Inhibit", GLib.Variant("(s)", ("x",))), desk.call("Inhibit", None, path="/other")]
+    check("what is no call of the portal's gets an error", odd == [f"org.freedesktop.DBus.Error.{error}" for error in ("UnknownMethod", "InvalidArgs", "UnknownObject")], odd)
+    stranger = desk.ask(desk.app.path(), TALK, front=desk.bus.connection)
+    check("nobody but the front end may ask", not stranger and desk.settled("org.example.Flags"), (stranger, desk.compositor.apps()))
+    check("the log has no word of an app's", "film" not in desk.log().lower().replace("films", ""), desk.log()[-300:])
+
+
+def ends(desk):
+    """The ends that nobody asks for."""
+    app = App(desk)
+    path = app.path()
+    desk.ask(path)
+    desk.ask(desk.app.path("other"), TALK)
+    desk.are(FILM, TALK)
+    app.end(desk)
+    check("the app's connection goes: its requests end, and no other's", desk.are(TALK), desk.compositor.apps())
+    # The bus never gives a name twice. If one did, it would not be who asked.
+    desk.between.put_in(app.name, "", app.name)
+    check("its name comes back: it holds nothing", desk.settled(TALK), desk.compositor.apps())
+    app = App(desk)
+    desk.ask(app.path())
+    desk.are(FILM, TALK)
+    desk.between.put_in(app.name, app.name, ":1.999999")
+    check("its name goes to another one, which is not who asked", desk.are(TALK), desk.compositor.apps())
+
+    app = App(desk)
+    path = app.path()
+    app.end(desk)
+    taken = desk.ask(path)
+    check("an app that is gone before its request comes holds nothing", taken and desk.settled(TALK), desk.compositor.apps())
+    for member, what in (("AddMatch", "written down, and not yet followed"), ("NameHasOwner", "followed, and not yet looked up")):
+        app, came = App(desk), []
+        desk.between.holding(member)
+        arguments = GLib.Variant("(ossua{sv})", (app.path(), FILM, "", IDLE, {}))
+        desk.front.call(NAME, PATH, INHIBIT, "Inhibit", arguments, None, 0, 5000, None, lambda *_: came.append(True))
+        held = until(desk.between.held.is_set, WITHIN) and desk.are(FILM, TALK)
+        app.end(desk)
+        desk.between.passes.set()
+        until(lambda: came, WITHIN)
+        check(f"one that goes as its request is {what}, holds nothing", held and desk.are(TALK) and desk.settled(TALK), (held, desk.compositor.apps()))
+
+    path = desk.app.path()
+    desk.close(path)
+    taken = desk.ask(path)
+    check("a request that was closed before it came is over", taken and desk.settled(TALK), desk.compositor.apps())
+    desk.ask(desk.app.path())
+    desk.are(FILM, TALK)
+    desk.front.close_sync(None)
+    check("the front end goes: all requests end", desk.are(), desk.compositor.apps())
+    desk.front = desk.front_end()
+    check("the next front end is served", desk.ask(desk.app.path()) and desk.are(FILM), desk.compositor.apps())
+    os.kill(desk.bus.pid(), signal.SIGKILL)
+    check("this program goes: the compositor has nothing left of it", desk.are(), desk.compositor.apps())
+    until(lambda: not desk.bus.is_running(), WITHIN)
+    desk.bus.read_all()
+    check("started again, it takes the first that asks", desk.ask(desk.app.path()) and desk.are(FILM), desk.compositor.apps())
+
+
+def limits(desk):
+    paths = [desk.app.path() for _ in range(65)]
+    taken = [desk.ask(path) for path in paths]
+    check("64 requests of one app, and not the next", taken == [True] * 64 + [False], taken.count(True))
+    check("another app is taken still", desk.ask(desk.app.path("b"), TALK))
+    desk.close(paths[0])
+    check("with one closed there is room again", desk.ask(paths[64]) and not desk.ask(paths[1]))
+    odd = {"no id": "", "no app's id": "Film", "a path in it": "org.example/Film", "256 bytes": "org.example." + "a" * 244}
+    seen = {what: desk.ask(desk.app.path(), id) for what, id in odd.items()}
+    check("who the person could not be told of is not taken", not any(seen.values()), seen)
+    odd = {"256 bytes": desk.app.path("a" * (256 - len(desk.app.path("")) - 1)), "no connection": f"{PATH}/request/film/a", "a name of its own": f"{PATH}/request/org_example/a", "another place": "/a"}
+    seen = {what: desk.ask(path) for what, path in odd.items()}
+    longest = desk.app.path("a" * (255 - len(desk.app.path("x")) + 1))
+    check("a path that is too long, or not the portal's, is not taken", not any(seen.values()) and len(longest) == 255 and desk.ask(longest, TALK), seen)
+    others = [desk.ask(desk.app.path(), f"org.example.App{number}") for number in range(1100)]
+    check("1,024 requests in all, and not the next", others == [True] * (1024 - 66) + [False] * (1100 - 1024 + 66), others.count(True))
+    check("the compositor is told of every app of them", until(lambda: len(desk.compositor.apps()) == 1024 - 64, WITHIN), len(desk.compositor.apps()))
+
+
+def compositor_goes(desk):
+    """What was asked outlives the compositor's end; nothing is taken while it is away."""
+    desk.ask(desk.app.path())
+    closed = desk.app.path()
+    desk.ask(closed, TALK)
+    desk.are(FILM, TALK)
+    desk.compositor.stop()
+    until(lambda: "the compositor ended the connection" in desk.log(), WITHIN)
+    taken = desk.ask(desk.app.path(), "org.example.Meanwhile")
+    settings = desk.bus.read_all()
+    desk.close(closed)
+    check("the compositor is away: nothing is taken, and the rest of the portal answers", not taken and settings)
+    desk.compositor.start()
+    check("it is back: it is told again of what is still asked", desk.are(FILM), desk.compositor.apps())
+    check("and new requests are taken", until(lambda: desk.ask(desk.app.path(), TALK), WITHIN) and desk.are(FILM, TALK), desk.compositor.apps())
+    lines = desk.log().count("no app can keep the screen on through the portal")
+    check("the log says so once or twice", 1 <= lines <= 2, desk.log()[-300:])
+
+
+def compositor_hangs(desk):
+    """A compositor that reads nothing holds up nobody, and is told how it is once it reads."""
+    desk.ask(desk.app.path(), TALK)
+    desk.are(TALK)
+    desk.compositor.reads.clear()
+    before = desk.bus.status("VmRSS")
+    def flood():
+        for number in range(1500):
+            path = desk.app.path()
+            desk.ask(path, f"org.example.App{number}")
+            desk.close(path)
+    flooded = timed(flood)
+    answer = timed(desk.bus.read_all)
+    grown = desk.bus.status("VmRSS") - before
+    check("while it hangs, 1,500 requests come and go", answer < 0.5 and grown < 2048, f"{flooded:.1f} s, then an answer in {answer * 1000:.0f} ms, {grown} KB more")
+    desk.ask(desk.app.path())
+    desk.compositor.reads.set()
+    check("it reads again: it is told how it is now", desk.are(FILM, TALK), desk.compositor.apps())
+    for _ in range(300):
+        path = desk.app.path()
+        desk.ask(path, "org.example.Often")
+        until(lambda: "org.example.Often" in desk.compositor.apps(), WITHIN)
+        desk.close(path)
+        until(lambda: "org.example.Often" not in desk.compositor.apps(), WITHIN)
+    check("the numbers of its objects are used again", desk.compositor.highest < 100, desk.compositor.highest)
+
+
+def compositor_missing(desk):
+    """A session without one, and one whose compositor does not take this."""
+    taken = desk.ask(desk.app.path())
+    check("no compositor: not taken, and the settings are served", not taken and desk.bus.read_all())
+    desk.compositor = Compositor(desk.work / "run/wayland-t", offers=False)
+    until(lambda: "does not offer" in desk.log(), WITHIN)
+    taken, tries = desk.ask(desk.app.path()), desk.compositor.connected
+    time.sleep(2.5)
+    check("one that does not offer it: not taken, and it is not asked again and again", not taken and tries == desk.compositor.connected == 1, desk.compositor.connected)
+
+
+INFO = "[Application]\nname={app}\nruntime=runtime/org.example.Platform/x/1\n\n[Instance]\ninstance-id=1\n"
+INSIDE = """
+import json, sys
+from gi.repository import Gio, GLib
+flags = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
+bus, responses, handles = Gio.DBusConnection.new_for_address_sync(sys.argv[1], flags, None, None), {}, {}
+bus.signal_subscribe("org.freedesktop.portal.Desktop", "org.freedesktop.portal.Request", "Response", None, None, 0, lambda *signal: responses.update({signal[2]: signal[-1].unpack()[0]}))
+for line in sys.stdin:
+    word, *more = line.split()
+    if word == "ask":
+        options = {"handle_token": GLib.Variant("s", more[1]), "reason": GLib.Variant("s", "A film")}
+        handles[more[1]], = bus.call_sync("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Inhibit", "Inhibit",
+                                          GLib.Variant("(sua{sv})", ("", int(more[0]), options)), None, 0, 25000, None).unpack()
+        end = GLib.get_monotonic_time() + 5_000_000
+        while handles[more[1]] not in responses and GLib.get_monotonic_time() < end:
+            GLib.MainContext.default().iteration(False)
+        print(responses.get(handles[more[1]]), flush=True)
+    elif word == "close":
+        bus.call_sync("org.freedesktop.portal.Desktop", handles[more[0]], "org.freedesktop.portal.Request", "Close", None, None, 0, 5000, None)
+        print("closed", flush=True)
+"""
+
+
+def through(desk):
+    """An app in a sandbox, and the real front end."""
+    (desk.work / "inside.py").write_text(INSIDE)
+    def app(id):
+        info = desk.work / f"info-{id}"
+        info.write_text(INFO.format(app=id))
+        # What the front end reads of an app in a Flatpak sandbox: this file at the top of its files.
+        return subprocess.Popen(["bwrap", "--dev-bind", "/", "/", "--tmpfs", "/mnt", "--ro-bind", str(info), "/.flatpak-info", sys.executable, "-I", str(desk.work / "inside.py"), desk.bus.address],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(desk.bus.log, "a"), text=True, bufsize=1)
+    def say(process, line):
+        process.stdin.write(line + "\n")
+        return process.stdout.readline().strip()
+    film, talk = app(FILM), app(TALK)
+    try:
+        seen = say(film, f"ask {IDLE} a")
+        check("an app in a sandbox asks the portal, and the compositor is told its id", desk.are(FILM), (seen, desk.compositor.apps()))
+        say(talk, f"ask {SUSPEND} a")
+        say(talk, f"ask {IDLE | SUSPEND} b")
+        check("another asks for sleep, and then for the screen too", desk.are(FILM, TALK), desk.compositor.apps())
+        say(film, "close a")
+        check("the app closes it", desk.are(TALK), desk.compositor.apps())
+        say(film, f"ask {IDLE} b")
+        desk.are(FILM, TALK)
+        talk.kill()
+        check("the app is killed", desk.are(FILM), desk.compositor.apps())
+        os.kill(desk.bus.pid(FRONT), signal.SIGKILL)
+        check("the front end is killed", desk.are(), desk.compositor.apps())
+    finally:
+        for process in (film, talk):
+            process.kill()
+            process.wait()
+
+
+STEPS = [holds, ends, limits, compositor_goes, compositor_hangs, compositor_missing, through]
+
+
+def run(step, program, front_end):
+    with tempfile.TemporaryDirectory(prefix="rouge-portal-check-") as work:
+        desk = Desk(Path(work).resolve(), program, front_end if step is through else None, step is not compositor_missing)
+        try:
+            desk.app = App(desk)
+            step(desk)
+        except Exception as error:
+            place = traceback.extract_tb(error.__traceback__)[1]
+            check(f"the step ran to its end ({type(error).__name__}: {error}, line {place.lineno})", False)
+        finally:
+            desk.bus.close()
+        log = desk.log() if desk.bus.log.exists() else ""
+        check("the compositor finds no fault in what it was told", not desk.compositor or not desk.compositor.faults, desk.compositor and desk.compositor.faults[:3])
+        check("nothing in the log panicked", "panicked" not in log)
+        if failures:
+            print("the programs' log\n" + log[-3000:], flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--program", required=True, type=Path)
+    parser.add_argument("--only", action="append", choices=[step.__name__ for step in STEPS])
+    parser.add_argument("--no-front-end", action="store_true")
+    options = parser.parse_args()
+    front_end = None if options.no_front_end else next((path for path in FRONT_ENDS if os.access(path, os.X_OK)), None)
+    if not front_end and not options.no_front_end:
+        sys.exit("no xdg-desktop-portal here (--no-front-end if that is known)")
+    for step in STEPS:
+        if (options.only and step.__name__ not in options.only) or (step is through and not front_end):
+            continue
+        print(f"\n{step.__name__}", flush=True)
+        print(f"      {timed(lambda: run(step, options.program.resolve(), front_end)):.1f} s", flush=True)
+    print(f"\n{len(failures)} failed: {'; '.join(failures)}" if failures else "\nall passed", flush=True)
+    sys.exit(bool(failures))
+
+
+if __name__ == "__main__":
+    main()

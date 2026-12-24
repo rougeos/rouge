@@ -22,13 +22,13 @@ use zbus::{Connection, Message};
 
 use self::look::{Answer, Choice, Found, Progress};
 use self::request::{Kind, Request};
-use crate::bus::{BUS, is_from_bus};
+use crate::bus::{BUS, is_from_bus, send};
 use crate::{PATH, say};
 
 const CHOOSER: &str = "org.freedesktop.impl.portal.FileChooser";
-const REQUEST: &str = "org.freedesktop.impl.portal.Request";
+pub const REQUEST: &str = "org.freedesktop.impl.portal.Request";
 /// Who may ask: the portal's front end, and nobody else.
-const FRONT_END: &str = "org.freedesktop.portal.Desktop";
+pub const FRONT_END: &str = "org.freedesktop.portal.Desktop";
 
 const FILES: &str = "com.rougeos.Files";
 const FILES_PATH: &str = "/com/rougeos/Files";
@@ -51,9 +51,6 @@ const BETWEEN_QUESTIONS: Duration = Duration::from_secs(5);
 /// How long a Files that says it is ending has for it. Past that it is asked again: a person can
 /// take back that they quit it.
 const UNTIL_GONE: Duration = Duration::from_secs(5);
-/// How long the bus may take nothing from here. Nothing else goes on meanwhile, so past it the program
-/// ends and is started again.
-const UNTIL_SENT: Duration = Duration::from_secs(10);
 /// How long Files may say nothing, or nothing of a request.
 const SILENCE: Duration = Duration::from_secs(15);
 /// What a new request has while Files is known to hang.
@@ -143,6 +140,11 @@ impl Gate {
             }
             Type::Signal => None,
         }
+    }
+
+    /// Who the front end is, as of the last message.
+    pub fn front_end(&self) -> Option<String> {
+        self.lock().front_end.clone()
     }
 
     /// Said before the call is sent.
@@ -333,7 +335,7 @@ impl Dialogs {
         }
         let mut unknown = 4_u32;
         while unknown > 0 {
-            dialogs.send().await?;
+            send(&dialogs.connection, &mut dialogs.out).await?;
             let Some(event) = dialogs.events.recv().await else { return Err("the bus says nothing any more".into()) };
             if matches!(event, Event::Answered(Call::Follow | Call::OwnerOf(_), ..)) {
                 unknown = unknown.saturating_sub(1);
@@ -354,7 +356,7 @@ impl Dialogs {
 
     async fn step(&mut self) -> Result<(), Failure> {
         let next = self.keep_time(Instant::now())?;
-        self.send().await?;
+        send(&self.connection, &mut self.out).await?;
         let event = match next {
             Some(next) => tokio::time::timeout_at(next.into(), self.events.recv()).await,
             None => Ok(self.events.recv().await),
@@ -364,17 +366,6 @@ impl Dialogs {
             Ok(Some(event)) => self.take(event, Instant::now()),
             Ok(None) => Err("nothing more is heard of the bus".into()),
         }
-    }
-
-    /// Everything that was written since the last time, in that order.
-    async fn send(&mut self) -> Result<(), Failure> {
-        let all = async {
-            for message in self.out.drain(..) {
-                self.connection.send(&message).await?;
-            }
-            Ok(())
-        };
-        tokio::time::timeout(UNTIL_SENT, all).await.unwrap_or_else(|_| Err("the bus takes nothing any more".into()))
     }
 
     fn take(&mut self, event: Event, now: Instant) -> Result<(), Failure> {
@@ -403,7 +394,8 @@ impl Dialogs {
             if member != "Close" {
                 return self.refuse(call, "org.freedesktop.DBus.Error.UnknownMethod", "No such method");
             }
-            // Answered also when it has ended already: the two can cross.
+            // Answered also when it has ended already: the two can cross. (And when it is one to keep the
+            // screen on, which awake.rs ends.)
             self.out.push(answer(call, &())?);
             let ids: Vec<u64> = self.requests.iter().filter(|(_, open)| open.request.handle == path).map(|(id, _)| *id).collect();
             return ids.into_iter().try_for_each(|id| self.end(id, ENDED));
