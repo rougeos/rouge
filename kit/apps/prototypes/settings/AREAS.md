@@ -39,9 +39,9 @@ It replaces the "Ten rooms" of the first five iterations, after the owner's answ
   - **Adjust Brightness Automatically** (D300, T601; its value: T1137) is one switch for the screen and the keyboard's light together, on by default. The owner, 2026-12-24, answering T601: "Also, we'll have a setting to disable automatic brightness. Also: we'll remember keyboard brightness per user."
     - A level set by hand holds until the light in the room changes a good deal; then it follows the room again.
     - Where the light cannot be read, the row is not there, and brightness by hand stays (the entry "Settings: screen missing: no light sensor").
-    - When the service does not answer, the switch is not shown as Off: the same form as Update Apps Automatically.
-    - The line under the title names what can follow the room: the screen, the keyboard's light, or both. For the real one: the prototype's laptop has both.
-    - From the power service (`com.rougeos.Power`): the row is there when `auto_capable` is true for the display or the keyboard, its value is `prefs.auto_brightness`, and a failed save comes back as an error.
+    - What the row shows follows `brightness.automatic` (`kit/packages/system/README.md`). No service, or a computer that cannot: no row. The service away for a moment: the row stays, disabled, and never reads as Off.
+    - A change that was refused leaves the switch at the saved value, and "Couldn’t save this change." stands in the line's place until the next change, as for Update Apps Automatically.
+    - The line under the title says "any keyboard light", so that it is true on a computer whose keyboard has none.
     - The service also keeps the keyboard's idle time. It is not offered here, since the owner asked for the one switch.
 - **Turning Off and Sleep** (linked): with Battery & Power.
 
