@@ -538,11 +538,12 @@ python3 tests/power.py target/release       # the family against the stand-in, o
 python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
 python3 tests/units.py target/release       # the units family against a stand-in manager
 python3 tests/apps.py target/release        # the apps family, on folders made for it
+python3 tests/storage.py target/release     # the storage family, on files written as the service writes them
 python3 tests/artwork.py target/release     # the artwork program, and the helper asking it
 python3 tests/licences.py --metadata        # the crates against the list below
 ```
 
-`bash tests/run.sh` does all of it. It runs the six families' checks side by side, each with a bus
+`bash tests/run.sh` does all of it. It runs the families' checks side by side, each with a bus
 and folders of its own, and prints each one whole, in the order above; one that fails, is killed or
 passes no line makes it fail, under its name (`FAIL system.player`). A new check of this kind must
 share no bus, path or process name with another.
@@ -573,6 +574,14 @@ share no bus, path or process name with another.
   rest no line and no wakeup in 10 seconds. The unit tests' steps are those recorded from the image's own manager.
 - `fake-helper/` is the helper with stand-in control groups and units, for the player family's checks
   only; it is never shipped, and `kit-system` itself reads no setting that changes them.
+- `tests/storage.py` runs the helper's storage family on files written as the account service writes
+  them (a new file, mode 0440, renamed over the old one), in a folder and with an owner the stand-in
+  helper takes from it (`KIT_FAKE_SPACE`, `KIT_FAKE_SPACE_OWNER`). The cases: no folder, one that
+  comes; the three states of a figure; a replacement at equal totals; a renewal that says nothing and
+  renews the age; an administrator's lines, two with no account, and none left when the role goes;
+  no figure carried over; files it does not understand or must not believe; the file and the folder
+  going and coming back; 400 replacements while it reads; the ages 30 and 31; the timer's clock;
+  and at rest not one wakeup in 3 seconds.
 - `fake-player/` is a stand-in media player, for the checks only; it is never shipped: one process
   a player, so that a check can stop one (SIGSTOP) to make a player that never answers, or hold
   its reads from its first moment (`--hold`). `tests/player.py` starts a private session bus and
