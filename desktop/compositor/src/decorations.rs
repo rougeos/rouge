@@ -143,6 +143,8 @@ pub struct Held {
     window: u64,
     part: u32,
     pub button: u32,
+    /// Its window showed by itself at the press that its app does not answer.
+    was_marked: bool,
 }
 
 /// The last press on a bar, for the double press.
@@ -530,7 +532,7 @@ impl Comp {
                 tracing::info!("close: window {} is held by a dialog: not closed", win_id(w));
             }
             Part::Button(i) => {
-                self.bar_held = Some(Held { window: win_id(w), part: i, button });
+                self.bar_held = Some(Held { window: win_id(w), part: i, button, was_marked: self.shows_not_answering(w) });
                 self.schedule_redraw();
             }
         }
@@ -548,8 +550,9 @@ impl Comp {
         }
         let Some(tl) = w.toplevel().cloned() else { return true };
         match held.part {
-            // What draws a window that shows it by itself can still close it (T662).
-            CLOSE if !self.answering(&w) && !self.shows_not_answering(&w) => {
+            // What draws a window that shows it by itself can still close it (T662), also if it takes the
+            // word back while the button is held.
+            CLOSE if !self.answering(&w) && !self.shows_not_answering(&w) && !held.was_marked => {
                 tracing::info!("close: window {} is not answering: not closed (Force Quit is to come)", held.window);
             }
             // Held since the press.

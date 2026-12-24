@@ -1323,19 +1323,8 @@ impl Comp {
             return;
         }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-        if shell.send_ping(serial).is_err() {
-            return;
-        }
-        // Sent now, not at the end of this turn of the loop: the frame drawn
-        // after the press that caused it (an idle callback, before the
-        // turn's flush) can take longer than the delay, which would count
-        // against the client (T357: CI's GLES runs marked an answering
-        // client and lost its menu). Its pong, read before an expired
-        // timer is (calloop), then counts.
-        let _ = self.dh.flush_clients();
-        p.shell = shell;
-        p.pending = Some(serial);
-        p.last = Some(now);
+        // Its timer first: a ping with no end would be waited for always, and
+        // no other sent.
         let delay = self.ping_delay;
         let timer = smithay::reexports::calloop::timer::Timer::from_duration(delay);
         let inserted = self.handle.insert_source(timer, move |_, _, state| {
@@ -1361,9 +1350,27 @@ impl Comp {
             }
             smithay::reexports::calloop::timer::TimeoutAction::Drop
         });
-        if let Err(e) = inserted {
-            tracing::warn!("the ping's timer could not be registered: {e}");
+        let timer = match inserted {
+            Ok(t) => t,
+            Err(e) => {
+                tracing::warn!("the ping's timer could not be registered: {e}: not asked");
+                return;
+            }
+        };
+        if shell.send_ping(serial).is_err() {
+            self.handle.remove(timer);
+            return;
         }
+        // Sent now, not at the end of this turn of the loop: the frame drawn
+        // after the press that caused it (an idle callback, before the
+        // turn's flush) can take longer than the delay, which would count
+        // against the client (T357: CI's GLES runs marked an answering
+        // client and lost its menu). Its pong, read before an expired
+        // timer is (calloop), then counts.
+        let _ = self.dh.flush_clients();
+        p.shell = shell;
+        p.pending = Some(serial);
+        p.last = Some(now);
     }
 
     /// A client has just been marked not answering (D202, S1): what it
