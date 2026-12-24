@@ -209,13 +209,15 @@ gh-51427645867).
 
 **Read again in an app, once it was built (M)**, on a hosted machine with no graphics card:
 
-- A second and a third window take 1 and 3 MB more, with the tree, React and the menus of each, and are on
-  the screen 23 ms after they are asked for (gh-51480080273, the part `several-windows`).
-- The first window keeps its frames: 62 a second and 16.1 ms at worst, alone, beside a second at rest, and
-  with a second and a third in which a large square turns. The program's use of a processor goes from 5 to
-  10 and 15 percent (gh-51487179841, `tests/bench/several_windows.sh`).
-- 300 windows that come and go leave 1 kB each in the allocator, and no thread and no open file (the same
-  run).
+- In an app that starts as an installed one does, with two memory pools, a second and a third window take
+  1 and 3 MB more, with the tree, React and the menus of each. They are on the screen 23 ms after they are
+  asked for (gh-51480080273, the part `several-windows`). Larger ones that also move take 9 and 2 MB
+  (gh-51489597998, `tests/bench/several_windows.sh`).
+- The first window keeps its frames: 62 a second and 16.3 ms at worst, alone, beside a second at rest, and
+  with a second and a third in which a large square turns. The program's use of a processor goes from 9 to
+  16 and 22 percent (the same run).
+- 300 windows that come and go leave 1 kB each in the allocator, and no thread and no open file
+  (gh-51487179841).
 
 What this does not say:
 
