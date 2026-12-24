@@ -15,6 +15,8 @@ for name, module in (("a", stale), ("b", stale), ("fresh", fresh)):
                        cwd=KIT, capture_output=True, text=True,
                        env=dict(os.environ, HOME=home, KIT_ADDON=module, RUNE_CPU_FIRST="off", XDG_STATE_HOME=os.path.join(WORK, "state"), KIT_CANVAS_RUN=os.path.join(WORK, "run")))
     print(f"{name}: exit {r.returncode}: " + r.stderr.strip().splitlines()[-1][:300], flush=True)
+    if r.returncode:
+        print(r.stderr[-3000:], flush=True)
 
 
 def pictures(name):

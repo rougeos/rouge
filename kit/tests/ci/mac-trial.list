@@ -1,13 +1,11 @@
-# What this branch tries: see mac-trial beside this file. T465, third run: the macOS job's look at the
-# libraries on a stale pin, and the canvas's pictures with the modules of run 51462742393.
+# What this branch tries: see mac-trial beside this file. T465, fourth run: one snapshot in run
+# 51466822991, with the new libraries, did not start in 20 s. How often, with which module, and where.
 patches=()
 keep=()
 parts() {
   local m=$root/build/t465/modules
-  part macos.metal-libraries 1200 kit/tests/ci/metal-libraries
-  shasum -a 256 "$logs/metal-libraries.patch"
   gh run download 51462742393 -n kit-mac-trial-module -D "$m" && ls -l "$m"
   python3 -m venv build/t465/venv && build/t465/venv/bin/pip -q install pillow numpy
   part pictures.1 1200 build/t465/venv/bin/python kit/tests/ci/t465_pictures.py 1 "$m/stale.node" "$m/fresh.node"
-  part pictures.2 1500 build/t465/venv/bin/python kit/tests/ci/t465_pictures.py 2 "$m/stale.node" "$m/fresh.node"
+  part hang 1800 python3 kit/tests/ci/t465_hang.py 100 "$m/stale.node" "$m/fresh.node"
 }
