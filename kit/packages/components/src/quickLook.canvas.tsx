@@ -1,6 +1,6 @@
 // Quick Look over a list of files (T102), with pictures drawn in code: a small one at once and the
 // file's own after a delay the entry sets, a damaged file, one that is no picture, a very tall and
-// a very wide picture. The panel's look is plain until its round (T650).
+// a very wide picture. Its two looks are side by side here until the owner has chosen (T650).
 import { useEffect, useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import {
@@ -13,6 +13,7 @@ import { Column } from "./column.tsx";
 import { List } from "./list.tsx";
 import { Preview } from "./preview.tsx";
 import { QuickLook, type QuickLookItem } from "./quickLook.tsx";
+import { LARGEST_PICTURE, type QuickLookLook } from "./quickLookSize.ts";
 import { SegmentedControl } from "./segmentedControl.tsx";
 import { useQuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
 
@@ -35,7 +36,7 @@ const SIZE = [980, 560] as const;
 
 /** The longer side of the panel's picture area at a display's scale of 2, and of a thumbnail, in
  *  pixels: what a decoder is asked for, whatever the file's size. */
-const DRAWN = 1040;
+const DRAWN = 2 * LARGEST_PICTURE.width;
 const SMALL = 64;
 
 /** Hills under a sky, in the shape of a picture of `width` by `height`, `longer` pixels on its
@@ -89,9 +90,11 @@ let made: readonly Sample[] | undefined;
 /** The files, their pictures drawn when an entry first asks: the canvas's start does not wait. */
 const samples = () => made ??= [
   pictured("Lake at dusk.jpg", "image/jpeg", 1600, 1000, 210),
-  pictured("Coastal trail.jpg", "image/jpeg", 1500, 1000, 20),
+  pictured("Coastal trail.jpg", "image/jpeg", 1000, 1500, 20),
+  pictured("Orchard.jpg", "image/jpeg", 1400, 1400, 100),
   pictured("Bell tower.png", "image/png", 400, 3200, 260),
   pictured("Desert hills.png", "image/png", 6400, 400, 190),
+  pictured("Small stamp.png", "image/png", 160, 120, 300),
   pictured("No thumbnail yet.png", "image/png", 1200, 1200, 330, false),
   sample("Damaged.jpg", "image/jpeg", undefined, { failure: "corrupt" }),
   sample("Garden plan.pdf", "application/pdf", undefined, { failure: "unsupported" }),
@@ -120,12 +123,18 @@ function useDelayedPicture(item: QuickLookItem, delay: number): QuickLookPicture
 //
 
 interface BrowserProps {
+  readonly look: QuickLookLook;
   readonly selected: string;
   readonly testID: string;
   readonly onSelect: (id: string) => void;
 }
 
+interface SteppingProps {
+  readonly look: QuickLookLook;
+}
+
 interface StillProps {
+  readonly look: QuickLookLook;
   /** The sample shown. */
   readonly name: string;
   readonly isWaiting?: boolean;
@@ -166,7 +175,7 @@ const Note = tiwi.text`
 //
 
 const Browser: FC<BrowserProps> = props => {
-  const { selected, testID, onSelect } = props;
+  const { look, selected, testID, onSelect } = props;
   const [isLooking, setIsLooking] = useState(true);
   const files = useMemo(() => samples().map(({ item }) => ({ id: item.id, title: item.name, icon: item.kind.startsWith("image/") ? image : fileText })), []);
   const at = samples().findIndex(({ item }) => item.id === selected);
@@ -181,6 +190,7 @@ const Browser: FC<BrowserProps> = props => {
       {isLooking && shown ? (
         <QuickLook
           item={shown.item}
+          look={look}
           testID={`${testID}-panel`}
           onStep={by => onSelect(samples()[at + by]?.item.id ?? selected)}
           onOpen={() => {}}
@@ -191,7 +201,8 @@ const Browser: FC<BrowserProps> = props => {
   );
 };
 
-const Stepping: FC = () => {
+const Stepping: FC<SteppingProps> = props => {
+  const { look } = props;
   const registry = useCommandRegistry(KEYMAP);
   const [selected, setSelected] = useState(samples()[0]!.item.id);
   const [delay, setDelay] = useState("600");
@@ -205,7 +216,7 @@ const Stepping: FC = () => {
         </Controls>
         <Fakes fakes={[fake(useQuickLookPicture, item => useDelayedPicture(item, Number(delay)))]}>
           <CommandScope name="files">
-            <Browser selected={selected} testID="ql" onSelect={setSelected} />
+            <Browser look={look} selected={selected} testID="ql" onSelect={setSelected} />
           </CommandScope>
         </Fakes>
       </Room>
@@ -214,14 +225,14 @@ const Stepping: FC = () => {
 };
 
 const Still: FC<StillProps> = props => {
-  const { name, isWaiting } = props;
+  const { look, name, isWaiting } = props;
   const registry = useCommandRegistry(KEYMAP);
 
   return (
     <CommandWindow registry={registry}>
       <Room>
         <Fakes fakes={[fake(useQuickLookPicture, item => isWaiting ? WAITING : sampleOf(item.id)?.result ?? WAITING)]}>
-          <QuickLook item={sampleOf(name)!.item} testID="ql" onStep={() => {}} onOpen={() => {}} onClose={() => {}} />
+          <QuickLook item={sampleOf(name)!.item} look={look} testID="ql" onStep={() => {}} onOpen={() => {}} onClose={() => {}} />
         </Fakes>
       </Room>
     </CommandWindow>
@@ -234,10 +245,19 @@ const Still: FC<StillProps> = props => {
 
 const settings = { group: GROUP, size: SIZE, padding: 0 };
 
-export const Browse = entry("Over a List of Files", () => <Preview><Stepping /></Preview>, { ...settings, moving: true, keywords: ["preview"] });
-export const Waiting = entry("Waiting for the Picture", () => <Preview><Still name="Lake at dusk.jpg" isWaiting /></Preview>, { ...settings, moving: ["ql-loading"] });
-export const Shown = entry("Picture", () => <Preview><Still name="Lake at dusk.jpg" /></Preview>, settings);
-export const Tall = entry("Very Tall", () => <Preview><Still name="Bell tower.png" /></Preview>, settings);
-export const Wide = entry("Very Wide", () => <Preview><Still name="Desert hills.png" /></Preview>, settings);
-export const Damaged = entry("Damaged", () => <Preview><Still name="Damaged.jpg" /></Preview>, settings);
-export const NoPreview = entry("No Preview", () => <Preview><Still name="Garden plan.pdf" /></Preview>, settings);
+export const FlushBrowse = entry("Picture to the Edges: Over a List", () => <Preview><Stepping look="flush" /></Preview>, { ...settings, moving: true, keywords: ["preview"] });
+export const FlushWaiting = entry("Picture to the Edges: Waiting", () => <Preview><Still look="flush" name="Lake at dusk.jpg" isWaiting /></Preview>, { ...settings, moving: ["ql-loading"] });
+export const FlushLandscape = entry("Picture to the Edges: Landscape", () => <Preview><Still look="flush" name="Lake at dusk.jpg" /></Preview>, settings);
+export const FlushPortrait = entry("Picture to the Edges: Portrait", () => <Preview><Still look="flush" name="Coastal trail.jpg" /></Preview>, settings);
+export const FlushTall = entry("Picture to the Edges: Very Tall", () => <Preview><Still look="flush" name="Bell tower.png" /></Preview>, settings);
+export const FlushWide = entry("Picture to the Edges: Very Wide", () => <Preview><Still look="flush" name="Desert hills.png" /></Preview>, settings);
+export const FlushSmall = entry("Picture to the Edges: Small", () => <Preview><Still look="flush" name="Small stamp.png" /></Preview>, settings);
+export const FlushDamaged = entry("Picture to the Edges: Damaged", () => <Preview><Still look="flush" name="Damaged.jpg" /></Preview>, settings);
+export const InsetBrowse = entry("Picture in a Panel: Over a List", () => <Preview><Stepping look="inset" /></Preview>, { ...settings, moving: true, keywords: ["preview"] });
+export const InsetWaiting = entry("Picture in a Panel: Waiting", () => <Preview><Still look="inset" name="Lake at dusk.jpg" isWaiting /></Preview>, { ...settings, moving: ["ql-loading"] });
+export const InsetLandscape = entry("Picture in a Panel: Landscape", () => <Preview><Still look="inset" name="Lake at dusk.jpg" /></Preview>, settings);
+export const InsetPortrait = entry("Picture in a Panel: Portrait", () => <Preview><Still look="inset" name="Coastal trail.jpg" /></Preview>, settings);
+export const InsetTall = entry("Picture in a Panel: Very Tall", () => <Preview><Still look="inset" name="Bell tower.png" /></Preview>, settings);
+export const InsetWide = entry("Picture in a Panel: Very Wide", () => <Preview><Still look="inset" name="Desert hills.png" /></Preview>, settings);
+export const InsetSmall = entry("Picture in a Panel: Small", () => <Preview><Still look="inset" name="Small stamp.png" /></Preview>, settings);
+export const InsetDamaged = entry("Picture in a Panel: Damaged", () => <Preview><Still look="inset" name="Damaged.jpg" /></Preview>, settings);

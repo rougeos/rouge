@@ -26,7 +26,7 @@ await build({
       export { QuickLook } from "./src/quickLook.tsx";
       export { usePictureReadBy, useQuickLookPicture } from "./src/useQuickLookPicture.ts";
       export { readWith } from "../pictures/src/readPicture.ts";
-      export { fake, Fakes } from "@rouge-kit/react";
+      export { fake, Fakes, useViewSize } from "@rouge-kit/react";
       export { CloseQuickLook, CommandPlaceContext, CommandRegistry, defineShortcuts } from "@rouge-kit/commands";`,
     resolveDir: pkg,
     loader: "ts",
@@ -112,7 +112,8 @@ function files() {
 function shown(item, read = reader().read) {
   const said = [];
   const registry = new m.CommandRegistry({ keymap: KEYMAP, onError: (e) => { throw new Error(e.message); } });
-  const fakes = read ? [m.fake(m.useQuickLookPicture, (it) => m.usePictureReadBy(it, read))] : [];
+  // No host lays the panel out here: the room it has is given.
+  const fakes = [m.fake(m.useViewSize, () => ({ width: 900, height: 600 })), ...(read ? [m.fake(m.useQuickLookPicture, (it) => m.usePictureReadBy(it, read))] : [])];
   const tree = (it) => h(m.CommandPlaceContext.Provider, { value: { registry, scope: registry.root } }, h(m.Fakes, { fakes }, it && h(m.QuickLook, {
     item: it, testID: "ql", onStep: (by) => said.push(by), onOpen: () => said.push(`open ${it.id}`), onClose: () => said.push("close"),
   })));

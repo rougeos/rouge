@@ -1,74 +1,62 @@
-// What a Quick Look panel shows of one item: its name, its size, the panel's controls and the
-// picture. It lives as long as the item is shown (quickLook.tsx keys it by the item's id). All its
-// first frame needs is in the item, so the panel is never blank: the thumbnail, or the kind's
-// icon, until the file's own picture is on screen.
-import { chevronLeft, chevronRight, externalLink, fileText, image, x, type Icon as IconData } from "@rouge-kit/icons";
-import { select, t, Tr, type Text } from "@rouge-kit/intl";
+// What a Quick Look panel draws of the item it shows (quickLook.tsx): a title bar with the close
+// control, the name and the picture's size, and under it the picture, or the kind's icon and why
+// there is none.
+import { fileText, image } from "@rouge-kit/icons";
+import { select, t, Tr } from "@rouge-kit/intl";
 import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useEffect, useState, type FC } from "react";
+import { useState, type FC } from "react";
+import { Column } from "./column.tsx";
 import { Icon } from "./icon.tsx";
-import { Pressable } from "./pressable.tsx";
-import type { QuickLookItem } from "./quickLook.tsx";
-import { useQuickLookPicture } from "./useQuickLookPicture.ts";
-
-//
-// Constants.
-//
-
-/** How long a picture is waited for before the panel says that it is loading. */
-const SLOW_MS = 500;
+import type { QuickLookShown } from "./quickLook.tsx";
+import { BAR_HEIGHT, type QuickLookLook, type Size } from "./quickLookSize.ts";
+import { Row } from "./row.tsx";
+import { WindowControl } from "./windowControl.tsx";
 
 //
 // Props.
 //
 
 interface QuickLookContentProps {
-  readonly item: QuickLookItem;
+  readonly shown: QuickLookShown;
+  readonly look: QuickLookLook;
+  /** The picture's, in points. */
+  readonly size: Size;
+  /** The picture waited for, this item's or the next one's, is taking long. */
+  readonly isSlow: boolean;
   readonly testID: string | undefined;
-  readonly onStep: (by: -1 | 1) => void;
-  readonly onOpen: () => void;
   readonly onClose: () => void;
-}
-
-interface HeaderButtonProps {
-  readonly label: Text;
-  readonly icon: IconData;
-  readonly testID: string | undefined;
-  readonly onPress: () => void;
 }
 
 //
 // Style.
 //
 
-const Header = tiwi.view`
-  flex
-  flex-row
+const Header = tiwi(Row)`
+  shrink-0
   items-center
-  h-11
-  ps-2.5
-  pe-2.5
-  gap-1
+
+  ${{
+    look: {
+      flush: `
+        ps-3
+        pe-4
+        gap-2.5
+      `,
+      inset: `
+        ps-1
+        pe-2.5
+        gap-1.5
+      `,
+    },
+  }}
 `;
 
-// The bare icon button's look (iconButton.tsx) without its place in the Tab order.
-const HeaderFrame = tiwi(Pressable)`
-  flex
-  flex-row
-  items-center
-  justify-center
-  min-w-0
+const Light = tiwi(Row)`
   shrink-0
-  size-6
-  rounded-md
-  corner-continuous
-  text-primary
-  active:bg-fill-3
 `;
 
 const Name = tiwi.text`
-  ms-1.5
   text-sm
   font-semibold
   truncate
@@ -77,28 +65,39 @@ const Name = tiwi.text`
 `;
 
 const Detail = tiwi.text`
-  me-1.5
   text-xs
   text-secondary
   shrink-0
 `;
 
-// Its size is what a picture is decoded for (`AREA`, useQuickLookPicture.ts).
-const Stage = tiwi.view`
+// It follows the panel's size through a resize and cuts the picture, which has its own already.
+const Stage = tiwi(Column)`
   relative
-  flex
-  flex-col
+  flex-1
+  min-h-0
   items-center
   justify-center
   gap-3
-  w-full
-  h-[325px]
+  overflow-hidden
   text-tertiary
+
+  ${{
+    look: {
+      flush: "",
+      // INSET (quickLookSize.ts), and the window's corner less it.
+      inset: `
+        mx-2
+        mb-2
+        rounded-window-card
+        corner-continuous
+        bg-window-content
+      `,
+    },
+  }}
 `;
 
 const Picture = tiwi(Image)`
-  absolute
-  inset-0
+  shrink-0
 `;
 
 const Reason = tiwi.text`
@@ -110,58 +109,41 @@ const Reason = tiwi.text`
 // Component.
 //
 
-/** One of the panel's controls: pressed by the pointer and by assistive technology, never focused,
- *  so that the caller's list keeps the arrow keys. */
-const HeaderButton: FC<HeaderButtonProps> = props => {
-  const { label, icon, testID, onPress } = props;
-
-  return (
-    <HeaderFrame label={label} isFocusable={false} onPress={onPress} testID={testID}>
-      <Icon icon={icon} size={14} />
-    </HeaderFrame>
-  );
-};
-
 export const QuickLookContent: FC<QuickLookContentProps> = props => {
-  const { item, testID, onStep, onOpen, onClose } = props;
-  const { name, kind, thumbnail } = item;
-  const { picture, failure } = useQuickLookPicture(item);
-  const [isSlow, setIsSlow] = useState(false);
-  const size = picture?.originalSize;
-
-  useEffect(() => {
-    const timer = setTimeout(() => setIsSlow(true), SLOW_MS);
-    return () => clearTimeout(timer);
-  }, []);
+  const { shown, look, size, isSlow, testID, onClose } = props;
+  const { name, kind, thumbnail, id } = shown.item;
+  const { picture, failure } = shown.result;
+  const [isOver, setIsOver] = useState(false);
 
   return (
     <>
-      <Header>
-        <HeaderButton label={t`Close Quick Look`} icon={x} testID={testID && `${testID}-close`} onPress={onClose} />
+      <Header $look={look} style={{ h: BAR_HEIGHT[look] }} role="none">
+        <Light role="none" onHoverChange={setIsOver}>
+          <WindowControl kind="close" label={t`Close Quick Look`} hasGlyph={isOver} testID={testID && `${testID}-close`} onPress={onClose} />
+        </Light>
         <Name testID={testID && `${testID}-name`}>{name}</Name>
-        {size ? <Detail testID={testID && `${testID}-size`}><Tr>{size.width} × {size.height}</Tr></Detail>
-          : isSlow && !failure ? <Detail testID={testID && `${testID}-loading`}><Tr>Loading…</Tr></Detail>
+        {isSlow ? <Detail testID={testID && `${testID}-loading`}><Tr>Loading…</Tr></Detail>
+          : picture ? <Detail testID={testID && `${testID}-size`}><Tr>{picture.originalSize.width} × {picture.originalSize.height}</Tr></Detail>
           : undefined}
-        <HeaderButton label={t`Previous`} icon={chevronLeft} testID={testID && `${testID}-previous`} onPress={() => onStep(-1)} />
-        <HeaderButton label={t`Next`} icon={chevronRight} testID={testID && `${testID}-next`} onPress={() => onStep(1)} />
-        <HeaderButton label={t`Open`} icon={externalLink} testID={testID && `${testID}-open`} onPress={onOpen} />
       </Header>
-      <Stage>
-        {failure || (!picture && !thumbnail) ? <Icon icon={kind.startsWith("image/") ? image : fileText} size={64} stroke={1} /> : undefined}
+      <Stage $look={look} role="none">
         {failure ? (
-          <Reason testID={testID && `${testID}-failure`}>
-            {t`${select(failure, {
-              unsupported: "There is no preview for this file.",
-              corrupt: "This picture is damaged.",
-              tooLarge: "This picture is too large to preview.",
-              other: "This file can’t be read.",
-            })}`}
-          </Reason>
+          <>
+            <Icon icon={kind.startsWith("image/") ? image : fileText} size={64} stroke={1} />
+            <Reason testID={testID && `${testID}-failure`}>
+              {t`${select(failure, {
+                unsupported: "There is no preview for this file.",
+                corrupt: "This picture is damaged.",
+                tooLarge: "This picture is too large to preview.",
+                other: "This file can’t be read.",
+              })}`}
+            </Reason>
+          </>
+        ) : picture ? (
+          <Picture key={`${id}-picture`} source={{ pixels: picture.pixels }} label={name} style={{ w: size.width, h: size.height }} testID={testID && `${testID}-picture`} />
+        ) : thumbnail ? (
+          <Picture key={`${id}-thumbnail`} source={{ pixels: thumbnail }} isDecorative style={{ w: size.width, h: size.height }} testID={testID && `${testID}-thumbnail`} />
         ) : undefined}
-        {/* The picture is drawn by the frame that is given its pixels, so it takes the thumbnail's
-            place with no frame of neither. */}
-        {thumbnail && !picture && !failure ? <Picture source={{ pixels: thumbnail }} isDecorative testID={testID && `${testID}-thumbnail`} /> : undefined}
-        {picture ? <Picture source={{ pixels: picture.pixels }} label={name} testID={testID && `${testID}-picture`} /> : undefined}
       </Stage>
     </>
   );
