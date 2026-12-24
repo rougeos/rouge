@@ -1356,7 +1356,8 @@ that fades or moves", below, is its successor, written anew (T1123).
   line boxes, not one ring a line. Where the boxes of two neighboring lines meet, the stretch of
   edge they share is left out; outer corners keep their radius (less where the step is shorter)
   and inner ones are square. A step's edge lies where the box that reaches further out has it, as
-  that box's own ring would. The pieces never lie on each other, so that a half-transparent ring
+  that box's own ring would. Sides that differ by no more than a ring width, as where a
+  wrapped line has no padding at its break, are drawn as one side. The pieces never lie on each other, so that a half-transparent ring
   is never painted twice. Two boxes that share no more than two ring widths
   sideways, or have a gap between them, keep two rings. A box that joins no other is drawn as
   before, and each range has its own outline. One pass over a text's decorations
