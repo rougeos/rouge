@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T07:39Z
+updated: 2026-12-24T08:06Z
 ---
 
 ## Goal
@@ -290,3 +290,9 @@ Nothing stays on the laptop.
 - 2026-12-24T07:39Z Both outside readings of the speaker filters (b79609535) are in and judged. No way past the ceiling, no unstable filter, no wrong formula.
   - Eight changes go back to the Mac coordinator in one round: very small numbers, tighter limits for the equalizer, four more refusals when a profile is loaded, a whole block of silence when a value is not finite, the checked block as the only thing that can be written, an end with an error when a drop fails, and corrected text.
   - After that the G1 gate again, then the merge. No shipped profile uses the filters.
+- 2026-12-24T08:05Z Pushed final #9670 outside-review hardening + #9658 fixes on mac/t600-phase2-dsp (682715755):
+  - Applied all 10 items: 1e-30 subnormal flushing (biquad z1/z2/y and envelope s before s*s, peak_env, rms_ms); shelf/HP/LP Q<=1.0 (peaking Q<=20.0) and total positive EQ boost <= +12.0 dB; fail-closed refusals for attack>release, rms_target>peak_threshold, empty dsp/{}, explicit empty eq:[], and JSON strings for freq_hz/q/gain_db; LimiterError::NonFiniteSample zeroing full block and resetting state on CeilingViolation path; ProcessedBlock<'a> borrowing checked samples for write_hw_period + write_hw_zero_period prefill; release_lease_and_drop propagating drop errors; README continuous ceiling basis and 'Before the ceiling is raised' section; shipped j313.json test failing when file is missing (skipped only inside hardware-agnostic audio-dsp.bst sandbox).
+  - Verified offline: 49/49 repo cargo tests pass with -D warnings; services/audio-dsp/audio-dsp.bst builds offline (51 s, debug+release tests, abi_check.c, ELF64 stripped & no-mock guards).
+  - Verified on bare-metal M1 little cores (taskset -c 0-3, offline, zero sound): subnormal decay (1,800 silent blocks after 1-LSB impulse) BEFORE 56.54 us med / 82.04 us max -> AFTER 65.67 us med / 114.83 us max (2.15% of 5,333 us); full 10k-block DSP chain AFTER 65.79 us med / 144.67 us max (2.71% of 5,333 us), 0 violations; rouge-audio-dsp --check ok (profile=j313, 0 differences).
+  - Handed 682715755 to os-coordinator for diff review and bare-metal lab G1 verification (local OrbStack VM jiffies timer hit host macOS load 12-24 preemption after passing A-D, 7/9, 1/9, 15s soak 0 underruns, and 150/200 C2 pauses).
+- 2026-12-24T08:06Z Coordinator: 682715755 is read whole against b79609535 and accepted; the ten points are in it. Before the merge: G1 once more, on the test PC, as soon as the build for it is staged.
