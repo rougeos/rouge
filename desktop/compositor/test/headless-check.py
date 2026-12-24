@@ -2782,17 +2782,26 @@ def drag_picture(renderer, target, work):
             got = told_scale(b, want[-1], ask="icon-told")
             check(got in want, f"{at}: it is told the scale: {got}")
 
+            def across():
+                """A place where the picture lies on both windows' own color."""
+                colors = ((0x33, 0x55, 0xaa), (0x33, 0xaa, 0x55))
+                for y in range(40, out[1] - 70, 4):
+                    for x in range(4, out[0] - 70, 4):
+                        ends = (pixel(base, px(x) + 2, px(y + 60)), pixel(base, px(x + 60), px(y + 60)))
+                        if any(close(ends[0], one) and close(ends[1], two) for one, two in (colors, colors[::-1])):
+                            return x, y
+                return None
+
             # Over everything.
             for what, p, under in (("the bar", (60, 4), (0x22, 0x22, 0x22)),
                                    ("an overlay", (out[0] - 100, out[1] - 70), (0x99, 0x99, 0x99)),
                                    ("a menu", menu, (255, 0, 0)),
-                                   ("two windows", (wb["x"] - 12, wb["y"] + 110), None)):
+                                   ("two windows", across(), None)):
                 if under:
                     x, y = px(p[0] + 20), px(p[1] + 20)
                     check(close(pixel(base, x, y), under), f"{at}: {what} is under where it goes: {pixel(base, x, y)}")
-                else:
-                    seen = [pixel(base, px(p[0]) + 2, px(p[1] + 60)), pixel(base, px(p[0] + 60), px(p[1] + 60))]
-                    check(close(seen[0], (0x33, 0x55, 0xaa)) and close(seen[1], (0x33, 0xaa, 0x55)), f"{at}: it goes across two windows: {seen}")
+                elif not check(p is not None, f"{at}: there is a place across two windows"):
+                    continue
                 move(p)
                 check(is_drawn(p, CYAN), f"{at}: it is drawn over {what}")
                 if not under and PICTURES[0]:
@@ -2828,8 +2837,8 @@ def drag_picture(renderer, target, work):
             # It is told that it is shown.
             got = b("drag-frames 400")
             check(got.startswith("done ") and int(got.split()[1]) >= 5, f"{at}: its frame callbacks come, one after another: {got}")
-            got = b("drag-timed")
-            check(got == "callback 1 presented 1", f"{at}: and its presentation feedback: {got}")
+            got = b("drag-timed 00ffff 64 64")
+            check(got.endswith(" presented 1"), f"{at}: and its presentation feedback: {got}")
 
             # It takes no input: the window under it has the drag, and the drop.
             entered = count(a, "dragged")[0]

@@ -285,8 +285,9 @@
 //!   drag-draw RRGGBB W H [DX DY]                 the icon drawn again, moved by wl_surface.offset DX DY: "ok"
 //!   drag-child X Y W H RRGGBB                    a subsurface of the icon at (X, Y): "ok"
 //!   drag-cancel                                  the drag's data source destroyed, the icon kept: "ok"
-//!   drag-frames MS / drag-timed                  `cursor-frames` for the icon; one frame of it asking both:
-//!                                                "callback C presented P" (the events that came)
+//!   drag-frames MS                               `cursor-frames` for the icon
+//!   drag-timed RRGGBB W H                        `drag-draw`, asking both: "callback C presented P" (the
+//!                                                events that came)
 //!   paced N MS                                   N frames, each drawn when the last one's callback came, each
 //!                                                asking presentation feedback: "done D presented P ms T"
 //!   timed                                        one frame: "callback C presented P", in ms from its commit: when
@@ -3003,13 +3004,18 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["drag-timed"] => {
+            ["drag-timed", rgb, w, h] => {
+                // (A new buffer: a commit of damage alone draws no frame to
+                // be presented.)
+                let (rgb, w, h): (u32, i32, i32) = (u32::from_str_radix(rgb, 16).unwrap(), w.parse().unwrap(), h.parse().unwrap());
                 let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
                 let s = cx.state.icon.clone().expect("a drag icon");
                 let (d0, p0) = (cx.state.done, cx.state.presented);
+                let buf = cx.buffer(w, h, rgb);
                 s.frame(&cx.qh, ());
                 p.feedback(&s, &cx.qh, ());
-                s.damage_buffer(0, 0, 1, 1);
+                s.attach(Some(&buf), 0, 0);
+                s.damage_buffer(0, 0, w, h);
                 s.commit();
                 cx.dispatch_until(Instant::now() + Duration::from_secs(2), |st| st.done > d0 && st.presented > p0);
                 format!("callback {} presented {}", cx.state.done - d0, cx.state.presented - p0)
