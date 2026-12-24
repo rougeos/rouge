@@ -36,8 +36,13 @@ Each entry says what changed, and one of:
 
 - **New. An app started from a window comes to the front** (T1191). `startApp`, `openFile`, `openFileWith`,
   `openFiles`, `openSettings` and `launchEnvironment()` now work for a press or key in an ordinary window as they do
-  in a piece of the shell, and the desktop shows a new app as opening. Call them first thing in the handler, and
-  wait for the answer before quitting: an app that quits in the same turn starts nothing. On macOS nothing changes.
+  in a piece of the shell, and the desktop shows a new app as opening. Call them first thing in the handler. On
+  macOS nothing changes.
+
+- **New. An app may quit right after it asks for another** (T1230). `startApp`, `openFile` and the rest, followed by
+  `quit()` or the last window's close, now go out: the window goes at once, and the process ends once they have
+  been answered, 3 s at most. Before, they could be lost. Wait for the answer only to know it. An end by a signal
+  (sign-out, restart, an update) does not wait.
 
 - **New. System values: automatic brightness, read and set** (T1137;
   [packages/system/README.md](../packages/system/README.md#brightnessautomatic)). `useSystemValue(brightness.automatic)`

@@ -385,6 +385,33 @@ pub fn is_handed_on(variable: &str) -> bool {
     !OURS.iter().chain(&UNITS).any(|p| variable.starts_with(p)) && !ONCE.contains(&variable)
 }
 
+/// Requests to open or start another app that have not come back: an app that quits lets them end
+/// first, for a bounded time (backend-rune's `closing`), since one that exits before its call has
+/// been taken starts nothing. Back means answered, or the program begun: an app refuses a caller
+/// that has left the bus by the time it asks who it is, so a call that is only written is not
+/// enough.
+static UNDER_WAY: AtomicUsize = AtomicUsize::new(0);
+
+/// One such request, from where it is asked for until this is dropped.
+pub struct UnderWay(());
+
+impl UnderWay {
+    pub fn begin() -> UnderWay {
+        UNDER_WAY.fetch_add(1, Ordering::SeqCst);
+        UnderWay(())
+    }
+
+    pub fn count() -> usize {
+        UNDER_WAY.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for UnderWay {
+    fn drop(&mut self) {
+        UNDER_WAY.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// A request's state, file by file, shared with the caller that may give it up: for each file,
 /// whichever comes first, the handing over or the giving up, decides, once.
 #[derive(Clone)]

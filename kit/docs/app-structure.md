@@ -311,6 +311,10 @@ effect, so that a component that goes away takes its handler with it:
   termination, hang-up or interrupt signal, as at the end of a session, an update restarting it,
   a terminal closed or Ctrl-C). D501 tells the first from the other two: an explicit close
   retires the window from the open set, a quit or a restart keeps it.
+- **What the app has asked of another goes out first.** A `startApp`, `openFile` or other request
+  of `@rouge-kit/apps` that opens or starts an app, still under way, is waited for, with the window
+  gone: **3 s** from the event at most, the handlers' time within it, and one line in the log if it
+  was not enough. A quit with none under way takes no longer. `"ended"` waits for none.
 - **The event is the process's, not a window's.** An app has one window per process today. When
   it has several, closing one of them while others stay open gives nothing from this: that is the
   window's own close, for the window's component to handle. An app that runs without a window

@@ -237,7 +237,11 @@ pub fn open_files<'a>(env: &'a Env, paths: Vec<Uint8Array>, with: Option<String>
     for_press(&request.0, with.as_deref());
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
     let paths = as_paths(&paths);
-    on_a_thread(env, move |places| apps::open(&paths, with.as_deref(), places, disks(), deliver, &request).into_iter().map(AppsAnswer::from).collect::<Vec<_>>())
+    let under_way = apps::UnderWay::begin();
+    on_a_thread(env, move |places| {
+        let _under_way = under_way;
+        apps::open(&paths, with.as_deref(), places, disks(), deliver, &request).into_iter().map(AppsAnswer::from).collect::<Vec<_>>()
+    })
 }
 
 /// JavaScript thread: opens Settings with `link`, one to a page of it. One answer. `request` was made
@@ -252,7 +256,11 @@ pub fn open_settings<'a>(env: &'a Env, link: String, request: &OpenRequest) -> R
     }
     for_press(&request.0, Some(apps::SETTINGS));
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
-    on_a_thread(env, move |places| vec![AppsAnswer::from(apps::open_settings(&link, places, disks(), deliver, &request))])
+    let under_way = apps::UnderWay::begin();
+    on_a_thread(env, move |places| {
+        let _under_way = under_way;
+        vec![AppsAnswer::from(apps::open_settings(&link, places, disks(), deliver, &request))]
+    })
 }
 
 /// JavaScript thread: starts the app `id`, or has the one that runs come forward. One answer.
@@ -264,7 +272,11 @@ pub fn start_app<'a>(env: &'a Env, id: String, request: &OpenRequest) -> Result<
     }
     for_press(&request.0, Some(&id));
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
-    on_a_thread(env, move |places| vec![AppsAnswer::from(apps::start(&id, places, disks(), deliver, &request))])
+    let under_way = apps::UnderWay::begin();
+    on_a_thread(env, move |places| {
+        let _under_way = under_way;
+        vec![AppsAnswer::from(apps::start(&id, places, disks(), deliver, &request))]
+    })
 }
 
 /// JavaScript thread: for each file of `paths` (absolute), the apps for it and the default among them.
