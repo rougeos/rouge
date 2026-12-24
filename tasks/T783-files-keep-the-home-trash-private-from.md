@@ -5,7 +5,7 @@ status: in-progress
 owner: t783-home-trash
 area: os
 created: 2026-12-23
-updated: 2026-12-24T04:38Z
+updated: 2026-12-24T04:49Z
 parent: T723
 ---
 
@@ -45,3 +45,4 @@ Keep payloads and their original locations inaccessible through an app’s gener
   - A change of place, before anything uses it: the person's volume is mounted a second time at /home/.volume/<uid>, not at /run/rouge/volume/<uid>. A service that is told to keep out of /home would have reached the files through the old place.
   - Six small repairs go with it. Then one run of the account tests, and the full run.
 - 2026-12-24T04:38Z After the readings: second mount moved to /home/.volume/<uid>, the top's owner and mode checked, a foreign mount there left alone, flush through the second mount, test checks tightened; the workflow of root tests now takes every ignored test. Unit and root tests pass in rouge-base. Now: TR and F21 again in a VM, then one push.
+- 2026-12-24T04:49Z The decision record (D415) and the spec text for the first landing are written, ready to go in with it: two layouts, the second mount, what happens when it cannot be made.
