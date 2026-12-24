@@ -679,11 +679,12 @@ mod direction_tests {
     fn pixels(style: serde_json::Value, direction: Direction) -> Vec<u8> {
         rune::credentials::scoped_headless(|| {
             let style: Style = serde_json::from_value(style).unwrap();
-            let init = move || Subject { direction, style: style.clone() };
+            let init = || Subject { direction: Direction::Ltr, style: Style::default() };
             let spec = AppSpec::<Subject>::new("direction", (SIDE as f32, SIDE as f32), init, view);
             let mut rt = App::new(spec).presence_opt_in(true).headless_runtime((SIDE as f32, SIDE as f32), Env::new(false, 1.0));
             rt.set_renderer_kind(RendererKind::Cpu);
             rt.set_transparent(true);
+            rt.update(move |s, _| *s = Subject { direction, style });
             rt.frame(0.0);
             rt.frame(0.0);
             let mut out = vec![0; (SIDE * SIDE * 4) as usize];
