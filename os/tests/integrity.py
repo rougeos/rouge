@@ -3704,10 +3704,22 @@ def launcher_steps(state, press, shot, app, name):
     strokes(*"zebra")
     time.sleep(1)
     shot("G7-launcher-flatpak")
+    entered = time.time()
     strokes("ret")
     s3, opened = until(lambda s: is_kept(s) and any((w["sandbox"] or {}).get("app") == "com.rougeos.test.Wayland" for w in s["windows"]), 60)
     checks["an installed Flatpak app's name typed and Return: a window of that app opens from its sandbox, and the panel is gone"] = ok and opened
     note("'zebra' typed and Return", s3)
+
+    # The test's client uses no activation token, so no window has the keyboard
+    # until the compositor's wait for one is over (desktop/compositor/src/
+    # opening.rs, OPENING, 5 s): then the window that had it has it again.
+    def is_given_back(n):
+        had = [w for w in n["windows"] if w["focused"] and w["active"]]
+        return (len(had) == 1 and had[0]["app_id"] == app
+                and any((w["sandbox"] or {}).get("app") == "com.rougeos.test.Wayland" for w in n["windows"]))
+    s4, back = until(is_given_back, max(0, entered + 8 - time.time()))
+    checks["within 8 s of that Return the window that had the keyboard has it again, and the client's has not"] = opened and back
+    note(f"{round(time.time() - entered, 2)} s after that Return", s4)
     if (s2.get("launcher") or {}).get("open"):
         strokes("esc", "esc")
     return checks, seen, [round(t / 1000) for t in times(s2)[count:]]
@@ -3807,7 +3819,7 @@ def t_play():
             "screen (ours counts its first frame) with the keyboard in no window, and Escape takes it away; 'files' typed there "
             "and Return opens a window of Files, which has the keyboard; Command-Space twice opens and closes it, with the same windows "
             "and the keyboard in the same one; 'zebra' typed there and Return opens a window of the tests' Flatpak app, installed for the person "
-            "and not running, from its sandbox, with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); stop "
+            "and not running, from its sandbox, and within 8 s of that Return the window of Files has the keyboard and is drawn active again, and the client's is not (that client uses no activation token, T455); with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); stop "
             "and sign-out exit 0. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-flatpak.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return")
     # G8, recorded from the same machine and session (task T519, D225,
