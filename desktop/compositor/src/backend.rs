@@ -21,7 +21,7 @@ use smithay::{
         pixman,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     },
-    utils::{Physical, Size},
+    utils::{Monotonic, Physical, Size, Time},
     wayland::presentation::Refresh,
 };
 
@@ -521,10 +521,10 @@ impl Comp {
         if let Backend::Headless(Headless { flips: Some(f), .. }) = &mut self.backend {
             f.pending = false;
         }
-        let time = Duration::from(self.clock.now()).saturating_sub(at.elapsed());
+        let time: Time<Monotonic> = Duration::from(self.clock.now()).saturating_sub(at.elapsed()).into();
         let flags = wp_presentation_feedback::Kind::Vsync | wp_presentation_feedback::Kind::HwClock;
         fb.presented(time, Refresh::fixed(self.frame_duration()), seq, flags);
-        self.launcher.on_screen(time);
+        self.launcher.on_screen(time.into());
         self.lock.on_screen();
         if self.dirty {
             self.render();
