@@ -317,8 +317,8 @@ shares no build with the renderer.
   - `windows` on the control socket gives `factor`, and `own`: the size in the app's points.
   - Not done: a touch screen and text input (the compositor has neither yet; each needs its places
     converted with the factor, at the same edge), pointer constraints (not offered), the corners of
-    a scaled window with a server frame on the software renderer (left square), and which apps are
-    to be scaled (a rule shared with T755).
+    a scaled window with a server frame on the software renderer (not looked at since they are cut
+    another way there, T563), and which apps are to be scaled (a rule shared with T755).
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is

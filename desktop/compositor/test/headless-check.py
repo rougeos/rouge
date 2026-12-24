@@ -8517,8 +8517,9 @@ def app_scaled(renderer, target, work):
     try:
         pr("toplevel 3000 3000 33aa55 bounds")
         w = window(ctl) or {}
-        check(w.get("own") == [SIZE[0] * 4 // 3, SIZE[1] * 4 // 3] and w["width"] <= SIZE[0] and w["height"] <= SIZE[1],
-              f"{name}: an app that keeps within its bounds fills the screen and no more: {w.get('own')} of its own, {w.get('width')}x{w.get('height')} (bounds)")
+        room = [side - 2 * 8 for side in SIZE]  # what every window is told it has: 8 points clear at each end (T668)
+        check(w.get("own") == [side * 4 // 3 for side in room] and [w["width"], w["height"]] == [ceil((side * 4 // 3) * 0.75 - 0.5) for side in room],
+              f"{name}: an app that keeps within its bounds fills the room it is told, {room}, and no more: {w.get('own')} of its own, {w.get('width')}x{w.get('height')} (bounds)")
     finally:
         pr.close()
         stop(comp, log)
