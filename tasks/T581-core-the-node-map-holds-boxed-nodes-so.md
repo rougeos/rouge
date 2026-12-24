@@ -1,11 +1,11 @@
 ---
 id: T581
 title: Core: the node map holds boxed nodes, so that its growth is small
-status: in-progress
+status: done
 owner: t389-perf
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:52Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ It waits on a measurement, the coordinator's condition: conformance timings and 
 
 ## Done when
 
-- [ ] Conformance timings and canvas switching measured before and after at 2 and 4 CPUs, with the figures in the log
-- [ ] If no slower beyond noise: landed, with the memory at a map's doubling measured before and after
+- [x] Conformance timings and canvas switching measured before and after at 2 and 4 CPUs, with the figures in the log
+- [x] If no slower beyond noise: landed, with the memory at a map's doubling measured before and after
 - [ ] If slower: the figures and the decision not to, in the log
 
 ## Log
@@ -80,3 +80,22 @@ It waits on a measurement, the coordinator's condition: conformance timings and 
   - The figures are in kit/docs/lists.md, "Measuring and checking it".
   - The lifetime check's notes said it sees the node map kept after a window closes. With small slots it no longer does: such a map is about 0.1 MB by its size, worked out and not measured. Both notes say so now.
   - The head goes to the coordinator once the merged code is green in its hosted job (gh-51434677902). The full run is the joint tree's.
+- 2026-12-23T21:06Z Ready for the joint tree: head dbfe57e69 of kit/t581-boxed-nodes, pushed.
+  - Hosted job gh-51434677902 at 2da6cd960 (the branch merged with main): core tests all pass; parts lists, main, held-drag, caret, live-query, range, input-at-once and scroll-place 428 pass, 0 fail, 0 unjudged.
+  - dbfe57e69 adds only two pages and one test comment to that, and no job ran on it.
+  - It merges cleanly with the joint tree at 2307dd7cf. Read, not compiled: the Rust that tree adds has no place that needs a node out of its box.
+  - The list figure at 4 processors stands in kit/docs/lists.md as not decided. The full run is the joint tree's.
+- 2026-12-23T22:10Z The fifth tree's full run (51443097444, at 0658efee2) read for this work's lines: arm64 and macOS green, 0 FAIL in every job.
+  - The core's 355 tests pass. The parts lists, main, held-drag, caret, live-query, range, input-at-once, scroll-place and lifetime all ran, each judged and passed.
+  - The four UNJUDGED lines on arm64 are start cases of T808's kind, where the runner allows no such root or user namespace; none is this work's.
+  - x86_64 is still running.
+- 2026-12-23T22:42Z The x86_64 half of the fifth tree's run (51443097444) read too: every job green, 0 FAIL, and the parts of this work passed as on arm64.
+  - Not judged there: lifetime.ours, since that half has no compositor of ours; it passed on arm64.
+  - A correction to the last entry: the four start cases not judged on arm64 are of the part launches, and have nothing to do with T808.
+- 2026-12-23T22:42Z checked: Conformance timings and canvas switching measured before and after at 2 and 4 CPUs, with the figures in the log
+- 2026-12-23T22:44Z checked: If no slower beyond noise: landed, with the memory at a map's doubling measured before and after
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in c0563b591: 382 to 332 MB at 8,000 elements, and no slower; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

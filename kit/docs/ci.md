@@ -541,8 +541,9 @@ compositor and is in shard 2; without the binary it is UNJUDGED. Its script runs
 by a real pointer) and `scroll-place` (T549: scroll views that open where they were left; 3 s on a
 hosted runner) are in shard 1.
 `answering` (T662: an app whose code is stuck, loading, slow or ended, as our compositor finds it; its ping
-waits 1.5 s there, not 3) took 28 s on a hosted arm64 runner
-(gh-51466206654), its two apps built.  It needs the compositor and is in shard 2.
+waits 1.5 s there, not 3) took 28 s on a hosted arm64 runner (gh-51466206654), its two apps built. It
+needs the compositor and is in shard 2.
+
 `description` (T544: an element's name and description, read from outside the app) takes 1 s on a hosted
 runner (arm64, gh-51395234365), beside its app's bundle, and is in shard 4.
 
@@ -581,6 +582,13 @@ of a second surface (T808); it needs the compositor and is in shard 2.
 compositor) took 26 s on a hosted arm64 runner (gh-51405107778). It is in shard 2, for the
 compositor. `surface-gap` (T808: what the launcher and the lock screen do to the
 bar's animation in the same program) took 19 s there; it needs no compositor and is in shard 3.
+
+`several-windows` (T820: an app of several windows, each with a size, a title, the keyboard, menus and
+frames of its own, the app's first closed before the others, and what a further one costs; on sway and
+under our compositor) took 38 s on a hosted arm64 runner (gh-51461068081). There a second and a third
+window had their first frame 25 ms after they were asked for. They took 1 and 3 MB of private memory in
+an app that runs without a window, whose allocator has two pools (37 MB with its first window), and 11
+and 9 MB in one that ends with its last (77 MB). It needs the compositor and is in shard 2.
 
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
