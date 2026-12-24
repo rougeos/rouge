@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves). Until the next pin it also holds `overlay-rests-with-compositor.patch` (its note is below).
 
 ## Building with a proposed patch
 
@@ -1680,7 +1680,8 @@ that fades or moves", below, is its successor, written anew (T1123).
   `TimerFrame::quiet`, which only asks. So a window drawn on the card presented each frame that kit asks
   about twice: its first, those of `present`, and every one an app waits for (`notifyOnNextCommit`). The
   second took the window's frame callback, and the next change waited for another refresh.
-- **Not changed**: a shell surface, which draws each such frame twice for a reason of its own (T1492). A
+- **Not changed**: a shell surface, which drew each such frame twice for a reason of its own (the next
+  note). A
   window drawn on the CPU, whose own path presents nothing for a frame that changed
   nothing. A window that moves draws at each refresh with the patch and without it.
 - **Tests**: none in the renderer. In the framework: behaviour `presented` (`presented.gpu.window.asked`
@@ -1689,6 +1690,25 @@ that fades or moves", below, is its successor, written anew (T1123).
   runner with a software driver: 60 frames and 33.4 ms between two without it, 30 and 16.7 ms with it.
 - **Upstream**: a candidate, a plain slip.
 - **In the pin** since 2026-12-24: `378b346e` (tag `pin-2026-12-24m`), on `451f0b41`.
+
+### A layer surface rests although its compositor draws nothing of its own
+
+- **What**: `proposed/overlay-rests-with-compositor.patch`. An overlay rests, and so can take the quiet
+  check, unless its compositor drew more than the UI pass in the last frame or the frame has compositor
+  markers: the rule a window has. The trait that an overlay's app implements gains
+  `compositor_draws_own`.
+- **Why**: T1492. An overlay never rested with any compositor attached, and kit attaches its scenes to
+  every shell surface, where they mostly draw nothing. So the menu bar, the launcher and the dock drew
+  each frame that an app waits on twice, and the next change waited for another refresh.
+- **Not changed**: a surface that shows a scene, or another compositor's own drawing, never rests, as
+  before. A window has its own path.
+- **What it changes besides**: a shell surface now rests as a window does, so a frame that only a timer
+  asks for, and that changes nothing, presents nothing.
+- **Tests**: none in the renderer. In the framework: behaviour `presented` (`presented.strip.asked` and
+  `.chain` fail without the patch). Thirty changes in a shell surface on a hosted runner with a software
+  driver: 60 frames and 33.3 ms between two without it, 30 and 16.7 ms with it.
+- **Upstream**: a candidate: an overlay with an effect compositor attached never rests.
+- **In the pin**: not yet.
 
 ### Scrolling: a finger scroll in surface points, one for one
 
