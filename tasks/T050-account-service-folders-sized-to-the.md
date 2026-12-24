@@ -1,11 +1,11 @@
 ---
 id: T050
 title: Account service: folders sized to the space set aside for them
-status: in-progress
+status: done
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-23T05:06Z
+updated: 2026-12-24T10:25Z
 ---
 
 ## Goal
@@ -50,7 +50,7 @@ Not measured: folders of several hundred GB, months of real use, a power cut dur
 - [x] Space divided between signed-in users; given back at sign-out within a time limit
 - [x] Old sparse folders open and are brought under the rule
 - [x] No account can reach another account's folder (D158), tested
-- [ ] Full stress run passes; reviewed and merged to main; checked on the lab desktop
+- [x] Full stress run passes; reviewed and merged to main; checked on the lab desktop
 
 ## Log
 
@@ -258,3 +258,11 @@ Not measured: folders of several hundred GB, months of real use, a power cut dur
 - 2026-12-23T05:06Z Coordinator: the owner's answer of 2026-12-23 is recorded as decision D404, which refines D155: the resizing is kept and made cheap by the three changes, giving space back runs after the sign-out has answered, and the limit-by-quota design keeps being tested in the background. No trim.
   - The owner's addition, in their words: 'Also, let's make sure we can do that in the background, without delaying the UI state of signing out (and handle things like signing back in and such).'
   - The work is two new tasks: T617 (the changes; its design first, since a folder that is still open after the screen says signed out changes what a sign-out promises) and T618 (the quota design's tests). Both are placed in the plan. What stays open on this task is its last item: the full stress run
+- 2026-12-24T10:25Z checked: Full stress run passes; reviewed and merged to main; checked on the lab desktop
+- 2026-12-24T10:25Z done
+
+## Result
+
+Every account's folder has its share of the space, and gives it back at sign-out. On main since T617 landed.
+  - The account jobs, the ones with sudden stops included, are green on main's last full run (51550102608), and the test PC has run it daily.
+  - What went on from here has its own tasks: the cheap giving back (T617, done) and the trial of limits by quota (T618).

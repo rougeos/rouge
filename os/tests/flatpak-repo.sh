@@ -198,6 +198,10 @@ if [ "$with_wayland" = wayland ]; then
   mkdir -p "$wl/files" "$wl/export"
   printf '[Application]\nname=com.rougeos.test.Wayland\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=rouge-gfx-client\n\n[Context]\nsockets=wayland;\n' \
     "$arch" "$arch" > "$wl/metadata"
+  # Listed by the launcher, and opened from there (integrity G7, T1284).
+  mkdir -p "$wl/export/share/applications"
+  printf '[Desktop Entry]\nType=Application\nName=Zebra\nExec=rouge-gfx-client shm --size 480x300 --seconds 60\n' \
+    > "$wl/export/share/applications/com.rougeos.test.Wayland.desktop"
   flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$wl" stable >/dev/null
   rm -rf "$wl"
 fi

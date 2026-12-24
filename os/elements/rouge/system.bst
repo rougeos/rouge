@@ -93,6 +93,8 @@ depends:
 - rouge/upower-config.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
+# Kernel settings that keep running programs apart.
+- rouge/hardening.bst
 - rouge/presets.bst
 # The font preferences (T373): Noto for each script, the Han variant by the
 # text's language (os/docs/fonts.md).

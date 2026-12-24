@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import native from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { link, mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -11,6 +11,7 @@ import { addonPath } from "@rouge-kit/react/addon";
 import { build } from "esbuild";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
+import { folderWriter } from "./folderWriter.mjs";
 import { provisionData } from "./appData.mjs";
 import { dialogRequest } from "../src/dialogRequest.ts";
 import { FolderCache } from "../src/folderCache.ts";
@@ -923,49 +924,6 @@ test("closing or ending a window during an edit cannot revive it or write to a r
   restored.finish("closed");
 });
 
-// Keep the Kit wrapper and the opened folders real, controlling just the
-// native answer. This also runs on Linux without the native module.
-function folderWriter(t, home, overrides = {}) {
-  const previous = globalThis.__kitHost;
-  const pins = new Set();
-  const opened = [];
-  const createFolder = t.mock.fn(async (fd, bytes, mode) => {
-    const name = Buffer.from(bytes).toString();
-    const answer = overrides[name];
-    if (answer && answer.kind !== "unproven") return answer;
-    const path = `/proc/self/fd/${fd}/${name}`;
-    try {
-      await mkdir(path, { mode });
-    } catch (error) {
-      if (error.code === "EEXIST") return { kind: "exists" };
-      throw error;
-    }
-    if (answer) return answer;
-    const child = await open(path, "r");
-    const close = t.mock.method(child, "close");
-    opened.push({ child, close });
-    return child;
-  });
-  globalThis.__kitHost = { createFolder };
-  t.after(() => {
-    globalThis.__kitHost = previous;
-    assert.ok([...pins].every(handle => handle.fd === -1));
-    for (const { child, close } of opened) {
-      assert.equal(child.fd, -1);
-      assert.equal(close.mock.callCount(), 1);
-    }
-  });
-  const proof = async path => ({ kind: "identified", identity: Buffer.from(String((await stat(path)).ino)) });
-  const cache = new FolderCache(home, async (handle, names) => {
-    pins.add(handle);
-    const path = `/proc/self/fd/${handle.fd}`;
-    const directory = await proof(path);
-    const entries = await Promise.all(names.map(name => proof(path + "/" + name)));
-    return { directory, entries };
-  });
-  return { cache, createFolder, opened };
-}
-
 test("a new folder never retries an unproven creation or a failed check after creation", {
   skip: process.platform !== "linux",
 }, async t => {
@@ -973,7 +931,7 @@ test("a new folder never retries an unproven creation or a failed check after cr
   const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "folder-proof-"));
   const db = await LiveDb.open(":memory:");
   const view = new FilesWindows(db).open();
-  const { cache, createFolder, opened } = folderWriter(t, home, {
+  const { cache, createFolder, opened } = folderWriter(t, new FolderCache(home), {
     replaced: { kind: "unproven" },
     unreadable: { kind: "unproven", errno: 13 },
     full: { kind: "noSpace" },
@@ -1028,7 +986,7 @@ test("a late new folder read accepts an unchanged listing but not a known replac
   const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "folder-read-"));
   const db = await LiveDb.open(":memory:");
   const view = new FilesWindows(db).open();
-  const { cache } = folderWriter(t, home);
+  const { cache } = folderWriter(t, new FolderCache(home));
   t.after(async () => {
     view.finish("quit");
     db.raw.close();
@@ -1066,7 +1024,7 @@ test("a failed selection write after creating a folder is separate from a collis
   const view = windows.open();
   const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "creation-"));
   await writeFile(join(home, "note"), "original");
-  const { cache } = folderWriter(t, home);
+  const { cache } = folderWriter(t, new FolderCache(home));
   t.after(async () => {
     cache.close();
     await rm(home, { recursive: true, force: true });

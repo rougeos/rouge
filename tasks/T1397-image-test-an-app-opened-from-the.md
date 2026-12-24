@@ -1,0 +1,26 @@
+---
+id: T1397
+title: Image test: an app opened from the launcher has the keyboard at once
+status: queued
+owner: os-coordinator
+area: os
+created: 2026-12-24
+updated: 2026-12-24T18:12Z
+parent: T1284
+---
+
+## Goal
+
+In the image's test an installed app opened from the launcher does not get the keyboard, because our small test client ignores the token the launcher hands it. Real apps (GTK, Qt, browsers) use theirs.
+
+Kit asks to see that way hold in the image: with the token used, the app's window has the keyboard at once.
+
+## Done when
+
+- [ ] The test client presents XDG_ACTIVATION_TOKEN with its first window (xdg_activation_v1)
+- [ ] G7 judges that the opened app's window has the keyboard at once, and, for a start without the token, that the window before has it back after about 6 s
+
+## Log
+
+- 2026-12-24T18:10Z base/desktop-pin12 (from main at 133b1f72b), committed locally: rouge-gfx-client presents XDG_ACTIVATION_TOKEN (cargo check passes); G7 opens it by a second entry that ignores the token (the keyboard comes back within 8 s) and by Zebra (the keyboard at once). Not run in an image yet; it goes into the one run of the next pin.
+- 2026-12-24T18:12Z Also prepared as a second local commit, to be amended with the pin (T1360): --start open in the test session's compositor line, and G3 reads the lock's stage (open with the option, locked with it taken off). Waiting for Kit's twelfth joint build on main; nothing pushed.

@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), a window's first commit left to the app (`first-commit-hold.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-24j   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-24l   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -416,6 +416,8 @@ Patches added after this base, with the checks their authors named (not reverted
 | VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`, in the pin from `be2f9afa`) | `os.mac.reader-rows` (`.table.rows`), which fails without it | T1213 |
 | A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.table.count`), which fails without it; heard with Orca | T1226 |
 | What is inside a list's row says its place and the size of the list as they are now, also when only other rows changed (`a11y-row-insides-follow-the-list.patch`, `be2f9afa`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.table.count`, `assistive.table.places`), which fail without it | T1226 |
+| A Wayland window's first commit can be left to the app (`first-commit-hold.patch`, `32f6fcd0`, in the pin from `32f6fcd0`) | behaviour `window-names` (`names.first-commit`). Without the patch kit does not build (`window_names.rs`) | T426 |
+| One line of right-to-left text that fits its box stands by the interface and not by its first letter (`one-line-starts-by-the-interface.patch`, `451f0b41`, in the pin from `451f0b41`) | behaviour `text-edge` and the backend's `text_edge_tests`, which fail without it | T1363 |
 
 ## Worth offering upstream
 
@@ -511,6 +513,8 @@ This is the renderer's part of the running list of patches that their own projec
 | VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`) | yes | the system's own tables tell theirs so |
 | A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`) | yes | a plain fault: a screen reader goes on saying the count it first read |
 | What is inside a list's row says its place and the size of the list as they are now, also when only other rows changed (`a11y-row-insides-follow-the-list.patch`, `be2f9afa`) | yes | a plain fault: a row keeps the old size of its table until it is drawn anew |
+| A Wayland window's first commit can be left to the app (`first-commit-hold.patch`, `32f6fcd0`) | yes | any app that names its windows for `xdg-session-management` needs it |
+| One line of right-to-left text that fits its box stands by the interface and not by its first letter (`one-line-starts-by-the-interface.patch`, `451f0b41`) | yes | a list of names in several scripts has every name beside its picture, as `text-align: start` has it on the web |
 
 ## The patches
 
@@ -2090,7 +2094,7 @@ size.
 
 ### Window: a Wayland window's first commit left to the app (T426)
 
-- **What**: `proposed/first-commit-hold.patch`, written on `be2f9afa2e` (`pin-2026-12-24j`).
+- **What**: `first-commit-hold.patch`.
   `App::hold_first_commit(true)` makes each native window without its first commit. It is made at
   `AppHandle::release_first_commit`, in the turn of the loop that follows, after what the app asked of
   the window until then (its parent) and before what it asks of its size. `WindowExtWayland::release_first_commit`
@@ -2107,7 +2111,7 @@ size.
 - **Its proof**: the behaviour part `window-names`: `names.first-commit` reads the order from the display's
   protocol, and every place it checks depends on it. No unit case of the renderer's is written.
 - **Upstream**: yes: any app that names its windows needs it.
-- **Status**: proposed, not in the pin.
+- **In the pin** since 2026-12-24: `32f6fcd0` (in `32f6fcd0`, tag `pin-2026-12-24k`), on `be2f9afa`.
 
 ### Window: a Wayland window hears its own activated state (T593)
 
@@ -2922,6 +2926,26 @@ size.
 - **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.table.count`, `assistive.table.places`), which fail without it.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `be2f9afa` (in `be2f9afa`, tag `pin-2026-12-24j`), on `657d2fc3`.
+
+### Text: a right-to-left line begins beside what is before it (T1363)
+
+- **What**: `one-line-starts-by-the-interface.patch`. A line that no element gave a
+  direction took its edges from its own letters, so a Hebrew or Arabic name stood at the far end
+  of its row. One line that reads right to left and fits its box now stands as the interface does,
+  left to right: `Start` at the left, `End` at the right, as CSS's `text-align: start` follows
+  `direction` and not the text. Its letters run as before.
+- **Unchanged**: a line that does not fit (it is cut at its own end), wrapped text, text with line
+  breaks, text under `El::dir`, `dir_by_paragraph`, byte order and fields. A one-line field with
+  right-to-left text is given that direction when it is prepared, which lays it out as before and
+  tells it from a label.
+- **Defaults**: changed for every window that sets no `El::dir`; no new method.
+- **Cost**: for a right-to-left line only, a look for a line break in it each time its place is
+  asked; for a one-line field, a look for its text's direction each time it is prepared.
+- **Tests**: none added in the renderer, and none of its expectations changes by reading (its
+  right-to-left cases set a direction, wrap or are fields). In the framework: behaviour
+  `text-edge` and the backend's `text_edge_tests`, which fail without it.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `451f0b41` (in `451f0b41`, tag `pin-2026-12-24l`), on `32f6fcd0`.
 
 ## Open
 

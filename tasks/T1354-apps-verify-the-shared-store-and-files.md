@@ -1,12 +1,11 @@
 ---
 id: T1354
 title: Apps — Verify the shared Store and Files changes in the next Kit build
-status: in-progress
+status: done
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:06Z
-blocked: Landed on main. Check the remaining x86_64 results on 51558020255 by 10:37 UTC before closing.
+updated: 2026-12-24T10:26Z
 parent: T118
 ---
 
@@ -19,7 +18,7 @@ Count the actual app checks on each architecture. Record individual job failures
 ## Done when
 
 - [x] Compare the proposed tree with the reviewed commits. Repeat the affected checks on the combined tree, including old selections, shared requests and grouped updates. Give Kit the exact set and any differences.
-- [ ] Check the final files on main, individual unit and Files window results on arm64 and x86_64, and any pending coverage. Distinguish the installed OS trials and design approvals.
+- [x] Check the final files on main, individual unit and Files window results on arm64 and x86_64, and any pending coverage. Distinguish the installed OS trials and design approvals.
 
 ## Log
 
@@ -43,3 +42,14 @@ Count the actual app checks on each architecture. Record individual job failures
 - 2026-12-24T10:06Z Kit landed the seven changes through 076c9059f before the x86_64 results. Verified the Apps tree matches de37be97c, including T1349. Only Kit documentation differs in the framework comparison.
   - Replacement arm64 logs passed 787 app checks with two decoder skips, all 51 additional headings and all 65 Files window checks. The last of 62,718 files was named after 2.3 seconds. No x86_64 log available yet.
 - 2026-12-24T10:06Z blocked: Landed on main. Check the remaining x86_64 results on 51558020255 by 10:37 UTC before closing.
+- 2026-12-24T10:26Z 51558020255 succeeded on de37be97c. All 30 jobs passed. Both Linux logs include all 51 new checks, 787 applicable app passes, two decoder skips and 65 Files window passes. All three launch races on each target opened the requested folder.
+  - On x86_64 the directory test named the last of 97,430 files after 2.8 seconds. The earlier desktop run 51554354837 covers the same desktop sources. The Apps tree on main at 076c9059f matches the tested tree.
+- 2026-12-24T10:26Z unblocked
+- 2026-12-24T10:26Z checked: Check the final files on main, individual unit and Files window results on arm64 and x86_64, and any pending coverage. Distinguish the installed OS trials and design approvals.
+- 2026-12-24T10:26Z done
+
+## Result
+
+All seven changes landed by 076c9059f. Both Linux targets passed 787 applicable app tests and all 65 Files window checks. Each skipped two inapplicable decoder cases. The 51 additional tests passed on both.
+
+The x86_64 checks finished after landing. These checks cover the controllers and existing windows. They do not verify the installed app service or an unapproved design.

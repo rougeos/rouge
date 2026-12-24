@@ -49,7 +49,7 @@ mod tests {
         let (one, two) = (now(false).unwrap(), now(false).unwrap());
         assert!(now(true).is_err(), "others hold it");
         drop((one, two));
-        let old = now(true).unwrap();
+        let old = crate::tests::lock(&path, true);
         assert!(now(false).is_err());
         // As Flatpak ends: the file is taken away, then let go.
         std::fs::remove_file(&path).unwrap();

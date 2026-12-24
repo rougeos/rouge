@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps notes agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T06:54Z
+updated: 2026-12-24T13:40Z
 blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.
 parent: T496
 ---
@@ -54,3 +54,4 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
 - 2026-12-24T06:38Z The T1283 private trial recovered after a released lock or a disk with space again. The original ID, revision, selection and content had to match. Do not invoke ordinary Retry when closing. That can create a new note on conflict and tries to register work after shutdown begins.
 - 2026-12-24T06:54Z T1289 at 0fdad63da adds one conditional write on session end. Ordinary Quit and Close do not do this. The current sample and app still install no tracker.
   - Share a tracker above the windows, forward all states and the same editor reference, keep the reader mounted through any question and retire a deliberate discard immediately. Do not change the library on a reader with a rejected edit. The private test covered several readers with a fixed library each.
+- 2026-12-24T13:40Z The later Notes candidate 2d1d37c0d includes the original text check on manual Retry and on edits to a rejected draft. T1476 confirmed the ordinary peer case and T1477 adds the same-key replacement guard. Carry this source into window integration.

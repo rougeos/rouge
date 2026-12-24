@@ -858,8 +858,9 @@ async function transferChooser(t, item) {
   return { cache, service, source, home };
 }
 
-async function transferBrowsers(t) {
-  quietWatch(t);
+async function transferBrowsers(t, watch) {
+  if (watch) mockWatch(t, watch);
+  else quietWatch(t);
   const { cache, service, home } = await transferChooser(t, { kind: "identified", identity: Uint8Array.of(2) });
   const db = await LiveDb.open(":memory:");
   const windows = new FilesWindows(db);
@@ -898,7 +899,7 @@ async function transferBrowsers(t) {
     panes.push(pane);
     return pane;
   }
-  return { browser, cache, service, home };
+  return { browser, cache, service, home, windows };
 }
 
 test("a canceled or stale browser choice cannot be replayed against the next selection", async t => {
@@ -931,12 +932,14 @@ test("a canceled or stale browser choice cannot be replayed against the next sel
     await first.done;
   });
   assert.equal(separate.dialog.get(), separate.shown);
+  assert.equal(first.current.status, undefined);
   await act(async () => {
     await writeFile(join(home, "another"), "");
     await cache.prepareForOpen("");
   });
   assert.equal(separate.dialog.get(), undefined);
   await other.done;
+  assert.deepEqual(other.current.status, { kind: "staleListing" });
   assert.deepEqual(service.active(), []);
   for (const selected of [[], ["photo", "Work"], ["photo", "link"], ["photo", "gone"], ["photo", "photo"]]) {
     await act(() => first.view.update({ selected }));
@@ -947,14 +950,70 @@ test("a canceled or stale browser choice cannot be replayed against the next sel
   assert.equal(first.current.canTransfer, false);
   await first.show();
   const pending = await first.choose();
-  await act(() => first.view.update({ path: "Work" }));
+  await act(() => {
+    first.view.update({ path: "Work" });
+    first.view.update({ path: "" });
+  });
   assert.equal(pending.dialog.get(), undefined);
   await first.done;
+  assert.equal(first.current.status, undefined);
   assert.equal(copy.mock.callCount() + move.mock.callCount(), 0);
   assert.deepEqual(cache.transfers.snapshot().transfers, []);
 });
 
-test("the chooser keeps visible order and the queue keeps both speeds after selection and close", async t => {
+for (const operation of ["copy", "move"]) {
+  test("a changed listing retires the browser " + operation + " until a fresh press", async t => {
+    let notify;
+    const { browser, cache, home, windows, service } = await transferBrowsers(t, (_path, _options, changed) => {
+      notify = changed;
+      return { close() {}, on() {} };
+    });
+    const image = join(home, "other.jpg");
+    await writeFile(image, "first");
+    await cache.prepareForOpen("");
+    const pane = await browser();
+    const start = t.mock.method(cache, operation === "copy" ? "startCopies" : "startMoves", assert.fail);
+    const before = pane.current;
+    const first = await pane.choose(operation);
+    await act(() => windows.resize(pane.view.key, { width: 800, height: 600 }));
+    assert.equal(first.dialog.get(), first.shown);
+    await act(async () => {
+      await writeFile(image, "second");
+      notify("change", "other.jpg");
+      await cache.preload("");
+    });
+    await pane.done;
+    assert.deepEqual(pane.current.status, { kind: "staleListing" });
+    assert.equal(pane.current.canTransfer, true);
+    await act(() => before.start(operation));
+    assert.deepEqual(service.active(), []);
+
+    const second = await pane.choose(operation);
+    await first.dialog.confirm(first.shown);
+    assert.equal(second.dialog.get(), second.shown);
+    const old = cache.get("").entries.find(entry => entry.name === "photo");
+    await act(async () => {
+      const replacement = join(home, "Work", "replacement");
+      await writeFile(replacement, "replacement");
+      await rename(replacement, join(home, "photo"));
+      await utimes(home, 1, 1);
+      await cache.prepareForOpen("");
+    });
+    await pane.done;
+    assert.equal(cache.get("").entries.find(entry => entry.name === "photo"), old);
+    assert.deepEqual(pane.current.status, { kind: "staleListing" });
+    assert.deepEqual(service.active(), []);
+    const third = await pane.choose(operation);
+    await act(async () => {
+      third.dialog.cancel();
+      await pane.done;
+    });
+    assert.deepEqual(pane.current.status, { kind: "canceled" });
+    assert.equal(start.mock.callCount(), 0);
+  });
+}
+
+async function runningCopies(t, delayReceipt) {
   const { browser, cache, home } = await transferBrowsers(t);
   await writeFile(join(home, "second"), "");
   await cache.prepareForOpen("");
@@ -964,6 +1023,8 @@ test("the chooser keeps visible order and the queue keeps both speeds after sele
   const pane = await browser({ selected: [rows[1].name, rows[0].name], direction: "descending" });
   const before = pane.view.get();
   const calls = [];
+  const reply = Promise.withResolvers();
+  const admitted = Promise.withResolvers();
   let now = 0;
   const queue = new TransferQueue((request, options) => {
     const result = Promise.withResolvers();
@@ -981,18 +1042,33 @@ test("the chooser keeps visible order and the queue keeps both speeds after sele
         sourceParent: Buffer.of(1), destinationParent: target.chosenIdentity, item: Buffer.of(2),
       });
     }
-    return { kind: "queued", ids: group.admit() };
+    const ids = group.admit();
+    admitted.resolve();
+    if (delayReceipt) await reply.promise;
+    return { kind: "queued", ids };
   });
   const { dialog, shown } = await pane.choose();
   await act(async () => {
     await Promise.all([dialog.confirm(shown), dialog.confirm(shown)]);
     assert.equal(dialog.get(), undefined);
+    await Promise.race([admitted.promise, pane.done]);
+  });
+  if (delayReceipt) {
+    await act(async () => {
+      await writeFile(join(home, "arrival"), "");
+      await cache.prepareForOpen("");
+    });
+    assert.equal(pane.current.status, undefined);
+  }
+  await act(async () => {
+    reply.resolve();
     await pane.done;
   });
   assert.equal(start.mock.callCount(), 1);
   assert.equal(pane.view.get(), before);
   assert.deepEqual(calls.map(call => call.request.name), rows.map(row => row.name));
-  assert.deepEqual(pane.current.status, { kind: "queued", ids: calls.map(call => call.request.id) });
+  if (delayReceipt) assert.equal(pane.current.status, undefined);
+  else assert.deepEqual(pane.current.status, { kind: "queued", ids: calls.map(call => call.request.id) });
   for (const call of calls) call.onProgress({ phase: "copying", completedBytes: 0 });
   await act(() => pane.view.update({ selected: [] }));
   pane.view.finish("closed");
@@ -1003,9 +1079,12 @@ test("the chooser keeps visible order and the queue keeps both speeds after sele
   }
   assert.equal(queue.snapshot().bytesPerSecond, 30);
   for (const call of calls) call.finish({ kind: "copied", completedBytes: 20, isShared: false });
-});
+}
 
-for (const change of ["cancel", "close", "disappear"]) {
+test("the chooser keeps visible order and the queue keeps both speeds after selection and close", t => runningCopies(t, false));
+test("a changed listing before the browser receives a queued answer cannot undo admission", t => runningCopies(t, true));
+
+for (const change of ["cancel", "close", "disappear", "retry", "cancel then refresh"]) {
   test("retire a browser Move after confirmation during destination preparation: " + change, async t => {
     const { browser, cache, home } = await transferBrowsers(t);
     const pane = await browser();
@@ -1023,19 +1102,34 @@ for (const change of ["cancel", "close", "disappear"]) {
     assert.equal(dialog.get(), undefined);
     assert.equal(await Promise.race([entered.promise, pane.done]), true);
     if (change === "close") pane.view.finish("closed");
-    if (change === "cancel") pane.current.status.cancel();
-    if (change === "disappear") {
+    if (change === "cancel" || change === "cancel then refresh") pane.current.status.cancel();
+    let next;
+    const previous = pane.done;
+    if (change === "disappear" || change === "retry" || change === "cancel then refresh") {
       await act(async () => {
-        await rm(join(home, "photo"));
+        if (change === "disappear") await rm(join(home, "photo"));
+        else await writeFile(join(home, "another"), "");
         await prepare("");
       });
-      assert.equal(pane.current.canTransfer, false);
+      assert.equal(pane.current.canTransfer, change !== "disappear");
+      if (change === "retry") next = await pane.choose("move");
     }
     await act(async () => {
       release.resolve();
-      await pane.done;
+      await previous;
     });
     if (change === "cancel") assert.equal(pane.current.status.kind, "canceled");
+    if (change === "cancel then refresh") assert.equal(pane.current.status, undefined);
+    if (change === "disappear") assert.deepEqual(pane.current.status, { kind: "staleListing" });
+    if (next) {
+      assert.equal(next.dialog.get(), next.shown);
+      assert.equal(pane.current.status.kind, "choosing");
+      await act(async () => {
+        next.dialog.cancel();
+        await pane.done;
+      });
+      assert.equal(pane.current.status.kind, "canceled");
+    }
     assert.equal(start.mock.callCount(), 0);
     assert.deepEqual(cache.transfers.snapshot().transfers, []);
   });
@@ -1707,7 +1801,7 @@ test("Save folder retires an outstanding check and blocks reentrant Save until c
   assert.equal(check.mock.callCount(), 1);
   assert.ok(request.get());
   finish.resolve();
-  assert.equal(await creating, true);
+  assert.deepEqual(await creating, { confirmed: undefined });
   assert.equal(await request.createFolder(shown, "Stale"), false);
   request.subscribe(request.cancel);
   assert.equal(await request.createFolder(request.get(), "Canceled"), false);

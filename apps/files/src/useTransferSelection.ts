@@ -12,6 +12,14 @@ type Requests = Pick<ReturnType<typeof fileRequests>, "transfer">;
 type Status = Awaited<ReturnType<Requests["transfer"]>>
   | { readonly kind: "choosing"; readonly id: string; readonly cancel: () => void };
 
+interface View {
+  readonly visit: symbol;
+  readonly display: symbol;
+  readonly snapshot: FolderSnapshot | undefined;
+  status?: Status;
+  pending?: AbortController;
+}
+
 export interface TransferSelectionController {
   readonly canTransfer: boolean;
   readonly status: Status | undefined;
@@ -28,18 +36,21 @@ export const useTransferSelection = controller(function useTransferSelection(
   const { path, selected } = state;
   const { rows, byName } = listing;
   const names = useMemo(() => new Set(selected), [selected]);
-  const visit = useMemo(() => Symbol(), [window, cache, requests, state, snapshot, rows]);
-  const [last, setLast] = useState<{ visit: symbol; status: Status }>();
-  const status = last?.visit === visit ? last.status : undefined;
-  const active = useRef<{ visit: symbol; status?: Status }>(undefined);
+  const visit = useMemo(() => Symbol(), [window, cache, requests, state]);
+  const display = useMemo(() => Symbol(), [visit, snapshot, rows]);
+  const [last, setLast] = useState<{ display: symbol; status: Status }>();
+  const status = last?.display === display ? last.status : undefined;
+  const latest = useRef<string>(undefined);
+  const active = useRef<View>(undefined);
   useLayoutEffect(() => {
-    active.current = { visit };
+    active.current = { visit, display, snapshot };
     return () => {
-      const pending = active.current?.status;
+      const pending = active.current?.pending;
       active.current = undefined;
-      if (pending?.kind === "choosing") pending.cancel();
+      // A prior Cancel or window close keeps its own abort reason.
+      pending?.abort(display);
     };
-  }, [visit]);
+  }, [visit, display, snapshot]);
 
   const canTransfer = !!window?.isOpen && !!cache && !!snapshot && !snapshot.error && status?.kind !== "choosing"
     && selected.length > 0 && selected.length === names.size && selected.every(key => {
@@ -49,7 +60,7 @@ export const useTransferSelection = controller(function useTransferSelection(
 
   async function start(operation: "copy" | "move") {
     const view = active.current;
-    if (!canTransfer || view?.visit !== visit || view.status !== status || !window?.isOpen
+    if (!canTransfer || view?.display !== display || view.status !== status || !window?.isOpen
       || !snapshot || window.get() !== state || cache?.get(path) !== snapshot) return;
     const entries = selected.length === 1 ? [byName.get(selected[0])!] : rows.filter(row => names.has(row.name));
     if (entries.length !== selected.length) return;
@@ -61,15 +72,26 @@ export const useTransferSelection = controller(function useTransferSelection(
     const signal = AbortSignal.any([controller.signal, window.closed]);
     const stop = window.subscribe(cancel);
     const id = randomUUID();
+    latest.current = id;
+    view.pending = controller;
     view.status = { kind: "choosing", id, cancel };
-    setLast({ visit, status: view.status });
+    setLast({ display, status: view.status });
     try {
       const answer = await requests.transfer({ id }, operation, { path, listing: snapshot, entries }, signal);
-      if (active.current === view && window.isOpen) {
-        view.status = answer;
-        setLast({ visit, status: answer });
+      const current = active.current;
+      if (current?.visit !== visit || !window.isOpen || latest.current !== id) return;
+      if (current === view) {
+        current.status = answer;
+      } else {
+        // Explain only a listing change. A job can already belong to the
+        // queue while the reply is still in flight.
+        if (signal.reason !== display || current.snapshot === snapshot
+          || (answer.kind !== "canceled" && answer.kind !== "staleListing")) return;
+        current.status = { kind: "staleListing" };
       }
+      setLast({ display: current.display, status: current.status });
     } finally {
+      view.pending = undefined;
       stop();
     }
   }

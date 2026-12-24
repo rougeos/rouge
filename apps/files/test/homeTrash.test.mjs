@@ -48,7 +48,7 @@ after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
 
 // A private generated Home on one volume. Only the native exercise
 // supplies Kit itself. The others control each reply independently.
-async function fixture(t, operations, base = build) {
+async function fixture(t, operations, base = build, moveEntry) {
   if (base === build) await mkdir(build, { recursive: true });
   const volume = await mkdtemp(join(base, "home-trash-"));
   const root = join(volume, "files");
@@ -57,13 +57,14 @@ async function fixture(t, operations, base = build) {
   const note = join(root, "Work/note");
   await writeFile(note, "new");
   if (!operations) await writeFile(join(volume, files, "note"), "old");
-  const cache = new FolderCache(root);
-  const trash = await cache.openHomeTrash(volume, operations ?? {
+  const io = operations ?? {
     identifyEntries: async (_, names) => ({ directory: identified(parent), entries: names.map(() => identified(item)) }),
     readTrashRecord: async () => record,
     moveToTrash: assert.fail,
     putBack: assert.fail,
-  });
+  };
+  const cache = new FolderCache(root, io.identifyEntries, undefined, moveEntry);
+  const trash = await cache.openHomeTrash(volume, io);
   if (!operations) assert.ok(trash);
   t.mock.method(fs, "watch", () => { throw new Error("no watches"); });
   syncBuiltinESMExports();
@@ -260,6 +261,173 @@ test("Undo keeps the exact numbered move through refresh, a new selection and re
   assert.equal(await readFile(home.note, "utf8"), "new");
   assert.deepEqual(restored, Array(2).fill([Buffer.from(target.key), Buffer.from("note"), { item }]));
   assert.equal(await readFile(join(home.volume, files, "note"), "utf8"), "old");
+});
+
+for (const [arrival, kind] of [
+  ["different", "trashChanged"], ["missing", "trashChanged"],
+  ["failed", "trashUnverified"], ["rejected", "trashUnverified"], ["lost folder", "trashUnverified"],
+]) {
+  test(`a committed Trash move with no confirmed arrival retires the earlier Undo (${arrival})`, async t => {
+    const home = await fixture(t);
+    const app = await browser(t, home);
+    const folder = join(home.volume, files);
+    const saved = join(folder, target.key);
+    const next = join(folder, "note 3");
+    const io = home.trash.fs;
+    io.moveToTrash = async () => {
+      await rename(home.note, saved);
+      return { kind: "trashed", name: Buffer.from(target.key) };
+    };
+    await act(() => app.current.move());
+    assert.equal(app.current.canUndo, true);
+    const oldUndo = app.current.undo;
+    await writeFile(home.note, "second", { flag: "wx" });
+    await home.cache.preload("Work");
+    await app.render();
+
+    const checks = [];
+    io.moveToTrash = t.mock.fn(async () => {
+      await rename(home.note, next);
+      if (arrival === "lost folder") await rename(folder, folder + "-aside");
+      io.identifyEntries = async (handle, names) => {
+        checks.push({ handle, names });
+        if (arrival === "rejected") throw new Error("no answer");
+        const entry = arrival === "different" ? identified(Buffer.of(3))
+          : arrival === "missing" ? { kind: "missing" } : { kind: "failed", code: "EACCES" };
+        return { directory: identified(parent), entries: [entry] };
+      };
+      return { kind: "trashed", name: Buffer.from("note 3") };
+    });
+    const read = t.mock.method(io, "readTrashRecord");
+    await act(() => app.current.move());
+    assert.deepEqual(app.current.answer, { kind, key: "note 3" });
+    assert.equal(app.current.canUndo, false);
+    assert.equal(app.current.canMove, false);
+    await act(() => oldUndo());
+    await act(() => app.current.undo());
+    assert.equal(read.mock.callCount(), 0);
+    assert.equal(io.moveToTrash.mock.callCount(), 1);
+    assert.deepEqual(home.cache.get("Work").entries, []);
+    if (arrival === "lost folder") {
+      assert.deepEqual(checks, []);
+      await rename(folder + "-aside", folder);
+    } else {
+      assert.deepEqual(checks.map(check => check.names), [[Buffer.from("note 3")]]);
+      assert.equal(checks[0].handle.fd, -1);
+    }
+    assert.equal(await readFile(saved, "utf8"), "new");
+    assert.equal(await readFile(next, "utf8"), "second");
+  });
+}
+
+test("the arrival check uses the returned byte name on the Trash files directory", async t => {
+  const { cache, trash, volume, listing } = await fixture(t);
+  const raw = Buffer.of(0xff, 32, 50);
+  let check;
+  trash.fs.moveToTrash = async () => {
+    trash.fs.identifyEntries = async (handle, names) => {
+      check = { handle, names, ino: (await handle.stat({ bigint: true })).ino };
+      return { directory: identified(parent), entries: [identified(item)] };
+    };
+    return { kind: "trashed", name: raw };
+  };
+  const result = await cache.moveToTrash(trash, "Work", listing, "note");
+  assert.deepEqual(result, { kind: "trashed", undo: { ...target, key: "\0ff2032" } });
+  assert.ok(check);
+  assert.deepEqual(check.names, [raw]);
+  assert.equal(check.ino, fs.statSync(join(volume, files), { bigint: true }).ino);
+  assert.equal(check.handle.fd, -1);
+});
+
+for (const [arrival, kind] of [
+  ["different", "restoreChanged"], ["missing", "restoreChanged"],
+  ["failed", "restoreUnverified"], ["rejected", "restoreUnverified"], ["moved parent", "restoreUnverified"],
+]) {
+  test(`a committed Put Back consumes Undo even without a confirmed arrival (${arrival})`, async t => {
+    const home = await fixture(t);
+    const app = await browser(t, home);
+    const io = home.trash.fs;
+    const saved = join(home.volume, files, target.key);
+    io.moveToTrash = async () => {
+      await rename(home.note, saved);
+      return { kind: "trashed", name: Buffer.from(target.key) };
+    };
+    await act(() => app.current.move());
+    assert.equal(app.current.canUndo, true);
+    const checks = [];
+    let destination;
+    io.putBack = t.mock.fn(async (_, key, to) => {
+      assert.deepEqual(key, Buffer.from(target.key));
+      destination = to.directory;
+      await rename(saved, home.note);
+      if (arrival === "missing") await rename(home.note, home.note + "-saved");
+      if (arrival === "different") {
+        // Replace it as the refresh publishes. Checking only before the
+        // refresh would still confirm the original at the old name.
+        const stop = home.cache.subscribe("Work", () => {
+          stop();
+          fs.renameSync(home.note, home.note + "-saved");
+          fs.writeFileSync(home.note, "replacement", { flag: "wx" });
+        });
+      }
+      io.identifyEntries = async (handle, names) => {
+        checks.push({ handle, names });
+        if (arrival === "rejected") throw new Error("no reply");
+        if (arrival === "moved parent") {
+          await rename(join(home.root, "Work"), join(home.root, "Away"));
+          await mkdir(join(home.root, "Work"));
+          await writeFile(join(home.root, "Work/peer"), "other");
+        }
+        const entry = arrival === "failed" ? { kind: "failed", code: "EACCES" }
+          : arrival === "missing" ? { kind: "missing" }
+          : identified(fs.existsSync(home.note + "-saved") ? Buffer.of(3) : item);
+        return { directory: identified(parent), entries: [entry] };
+      };
+      return { kind: "restored", isRecordLeft: true };
+    });
+    const undo = app.current.undo;
+    await act(() => undo());
+    assert.deepEqual(app.current.answer, { kind, isRecordLeft: true });
+    assert.equal(app.current.canUndo, false);
+    await act(() => undo());
+    await act(() => app.current.undo());
+    assert.equal(io.putBack.mock.callCount(), 1);
+    assert.equal(destination.fd, -1);
+    assert.equal(checks[0].handle, destination);
+    assert.deepEqual(checks.map(check => check.names), [[Buffer.from(target.name)]]);
+    const names = home.cache.get("Work").entries.map(row => row.name).sort();
+    assert.deepEqual(names, (await readdir(join(home.root, "Work"))).sort());
+    const original = arrival === "moved parent" ? join(home.root, "Away/note")
+      : arrival === "different" || arrival === "missing" ? home.note + "-saved" : home.note;
+    assert.equal(await readFile(original, "utf8"), "new");
+    if (arrival === "different") assert.equal(await readFile(home.note, "utf8"), "replacement");
+  });
+}
+
+test("a late Put Back checks the original byte name on its borrowed handle after close", async t => {
+  const { cache, trash } = await fixture(t);
+  const started = Promise.withResolvers();
+  const reply = Promise.withResolvers();
+  const checks = [];
+  trash.fs.readTrashRecord = async () => ({ ...record, path: Buffer.concat([Buffer.from("Work/"), Buffer.of(0xfe)]) });
+  trash.fs.putBack = async (_, key, to) => {
+    assert.deepEqual(key, Buffer.of(0xfd));
+    assert.deepEqual(to.name, Buffer.of(0xfe));
+    started.resolve(to.directory);
+    trash.fs.identifyEntries = async (handle, names) => {
+      checks.push({ handle, names });
+      return { directory: identified(parent), entries: [identified(item)] };
+    };
+    return reply.promise;
+  };
+  const pending = cache.putBack(trash, { ...target, key: "\0fd", name: "\0fe" });
+  const destination = await started.promise;
+  cache.close();
+  reply.resolve({ kind: "restored", isRecordLeft: false });
+  assert.deepEqual(await pending, { kind: "restored", isRecordLeft: false });
+  assert.deepEqual(checks.map(check => check.names), [[Buffer.of(0xfe)]]);
+  assert.equal(checks[0].handle, destination);
+  assert.equal(destination.fd, -1);
 });
 
 test("an absent private mount has no fallback", async t => {
@@ -487,6 +655,54 @@ test("refused, changed or unproven sources stay in place", async t => {
   await assert.rejects(cache.moveToTrash(trash, "Work", listing, "note"), { code: "ESTALE" });
   assert.equal(await readFile(note, "utf8"), "new");
 });
+
+for (const first of ["Trash", "Rename"]) {
+  test(first + " keeps its source through browser close until the operation settles", async t => {
+    const started = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    const calls = [];
+    const attempt = async kind => {
+      calls.push(kind);
+      if (calls.length === 1) {
+        started.resolve();
+        await gate.promise;
+        throw new Error("lost reply");
+      }
+      return { kind: "missing" };
+    };
+    const home = await fixture(t, undefined, build, () => attempt("Rename"));
+    home.trash.fs.moveToTrash = () => attempt("Trash");
+    const app = await browser(t, home);
+    const other = app.windows.open();
+    other.update(app.view.get());
+    t.after(() => other.finish("ended"));
+    const edit = other.beginRename(home.cache, home.listing, "note");
+    await edit.ready;
+    const rename = () => edit.confirm("renamed");
+    const trash = () => app.current.move();
+    let pending;
+    await act(async () => {
+      pending = first === "Trash" ? trash() : assert.rejects(rename(), /lost reply/);
+      await started.promise;
+    });
+    (first === "Trash" ? app.view : other).finish("closed");
+    try {
+      if (first === "Trash") await assert.rejects(rename(), { code: "EBUSY" });
+      else {
+        await act(trash);
+        assert.deepEqual(app.current.answer, { kind: "failed", code: "EBUSY" });
+      }
+      assert.deepEqual(calls, [first]);
+    } finally {
+      gate.resolve();
+      await act(() => pending);
+    }
+    // The failure must release the reservation without retrying either command.
+    assert.deepEqual(calls, [first]);
+    assert.equal((await home.cache.moveToTrash(home.trash, "Work", home.listing, "note")).kind, "missing");
+    assert.deepEqual(calls, [first, "Trash"]);
+  });
+}
 
 test("close before delivery refuses the operation, a late success remains committed", async t => {
   for (const before of [true, false]) {

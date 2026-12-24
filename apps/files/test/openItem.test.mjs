@@ -49,7 +49,10 @@ const imageApps = Object.freeze({ kind: "apps", apps: [imageApp], defaultId: ima
 
 async function openController(t, apps = kitApps, selection = image, path = "") {
   const result = {};
-  const useOpen = Array.isArray(selection) ? useOpenSelection : useOpenItem;
+  const useOpen = Array.isArray(selection) ? (home, path, entries) => {
+    const visit = { path, selected: entries.map(row => row.name), direction: "ascending" };
+    return useOpenSelection(home, visit, { entries }, entries);
+  } : useOpenItem;
   const Read = ({ folder, entry }) => {
     result.current = useOpen(dir + "/", folder, entry, apps);
     return undefined;
@@ -819,7 +822,8 @@ async function rowBrowser(t) {
     const { snapshot } = useFolder(path);
     const { byName } = folderRows(snapshot, direction, search);
     browser.current = useOpenRow("/sample", window, snapshot, byName, go, kitApps);
-    browser.group = useOpenSelection("/sample", path, selected.map(name => byName.get(name)).filter(Boolean));
+    const items = selected.map(name => byName.get(name)).filter(Boolean);
+    browser.group = useOpenSelection("/sample", window.state, snapshot, items);
     return undefined;
   }
   t.after(async () => {
@@ -1035,6 +1039,40 @@ test("only the explicit group command submits a multiple selection in T921 order
   assert.equal(b.sent[0].request.kept, undefined);
 });
 
+test("group Open uses the refreshed listing and keeps a pending reply across an unrelated change", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.view.update({ selected: [bytes.name, literal.name] }));
+  const old = b.group;
+  b.refreshing = true;
+  await act(() => { void old.open(); });
+  assert.equal(b.sent.length, 0);
+  b.refreshing = false;
+  await act(() => b.replace({ entries: [literal, bytes] }));
+  await act(() => { void old.open(); });
+  assert.equal(b.sent.length, 0);
+  await act(() => { void b.group.open(); void b.group.open(); });
+  await act(() => b.replace({ entries: [literal, bytes, image] }));
+  assert.equal(b.group.state.kind, "opening");
+  await act(() => b.sent[0].answer.resolve([delivered, { kind: "noAnswer", app: imageApp }]));
+  assert.equal(b.group.state.kind, "answers");
+  assert.equal(b.group.canOpen, false);
+  await act(() => { void b.group.open(); });
+  assert.deepEqual(b.sent.map(job => job.paths), [[bytePath, literalPath]]);
+  assert.equal(b.sent[0].request.gaveUp, undefined);
+});
+
+test("group Open retires late answers after replacement without withdrawing the request", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.view.update({ selected: [literal.name, bytes.name] }));
+  await act(() => { void b.group.open(); });
+  await act(() => b.replace({ entries: [{ ...literal }, { ...bytes }] }));
+  await act(() => b.sent[0].answer.resolve([delivered, delivered]));
+  assert.equal(b.group.state, undefined);
+  assert.equal(b.sent[0].request.gaveUp, undefined);
+  await act(() => { void b.group.open(); });
+  assert.deepEqual(b.sent.map(job => job.paths), [[literalPath, bytePath], [literalPath, bytePath]]);
+});
+
 test("a fresh listing can reuse the same row object for a different file with the same name", async t => {
   const b = await rowBrowser(t);
   await act(() => {
@@ -1119,6 +1157,19 @@ for (const [change, invalidate] of [
   ["listing with the very same rows", b => b.replace({ entries: [literal, bytes, child, image] })],
   ["held refresh", b => { b.refreshing = true; }],
 ]) {
+  test("group Open refuses a changed " + change + " before render", async t => {
+    const b = await rowBrowser(t);
+    await act(() => b.view.update({ selected: [literal.name, bytes.name] }));
+    const old = b.group;
+    assert.equal(old.canOpen, true);
+    await act(() => {
+      invalidate(b);
+      void old.open();
+    });
+    assert.deepEqual(b.sent, []);
+    assert.equal(b.group.state, undefined);
+  });
+
   test("an old viewer choice cannot launch or write before render after a changed " + change, async t => {
     const b = await rowBrowser(t);
     await act(() => {

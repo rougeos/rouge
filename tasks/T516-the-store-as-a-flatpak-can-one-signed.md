@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T08:05Z
+updated: 2026-12-24T18:12Z
 ---
 
 ## Goal
@@ -188,3 +188,8 @@ The part that only reads (what is installed, what an app would get) is being bui
   - Work on this landing is finished on my side.
 - 2026-12-24T08:05Z The second step is on main (2efe2b965): install, update, remove, cancel, the setting for updates, and their notices. Merged by the coordinator with main's one change of the same file; the service's own 79 tests pass on the merged code.
   - Left in this task: the store itself as a sandboxed app, which waits for T527.
+- 2026-12-24T09:56Z The second step is on main and published. The work goes on under T1309 and T1250 (an install waits for silent sources, an app's own source first), whose full run is under way; then the App Store as a sandboxed app (stage C), which needs T527.
+- 2026-12-24T18:12Z Cleaned up after stage B, T1309 and T1250: the test VM's disk (5.6 GB), 3.3 GB of build output, and on the shared build machine the packages flatpak, flatpak-devel and ostree with all 80 that came with them.
+  - Checked first: no source, script or container of others uses them. The notes and pages of this task stay.
+  - Not removed: the worktree apps-own-source, though all of it is on main. tools/folders keeps every folder whose name begins with apps-, as the apps coordinator's.
+  - Whoever runs the service's own tests on that machine again needs the three packages back. Stage C waits for T527.

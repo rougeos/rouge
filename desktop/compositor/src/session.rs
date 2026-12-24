@@ -25,6 +25,16 @@ pub fn take_notify_socket() -> Option<String> {
     v
 }
 
+/// The folder of what systemd gave this start alone (`LoadCredential=`), the
+/// permission to open among it (lock.rs). Taken out of the environment in the
+/// same way.
+pub fn take_credentials() -> Option<std::path::PathBuf> {
+    let dir = std::env::var_os("CREDENTIALS_DIRECTORY").map(std::path::PathBuf::from).filter(|d| d.is_absolute());
+    // SAFETY: called at the start of main, before any other thread exists.
+    unsafe { std::env::remove_var("CREDENTIALS_DIRECTORY") };
+    dir
+}
+
 /// `systemctl --user set-environment WAYLAND_DISPLAY=...`: the contract's
 /// first way, so that every unit and app the manager starts finds us. And
 /// `XDG_SESSION_ID`, on a screen: the manager outlives a session, and the

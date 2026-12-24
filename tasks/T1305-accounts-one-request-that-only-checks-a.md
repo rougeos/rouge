@@ -5,7 +5,7 @@ status: in-progress
 owner: t1305-check
 area: os
 created: 2026-12-24
-updated: 2026-12-24T09:51Z
+updated: 2026-12-24T18:44Z
 parent: T1276
 ---
 
@@ -48,3 +48,18 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, sections 5 and 6.
   - The socket is /run/rouge/accounts-check: beside the service's folder, which stays root's alone.
   - Only the leader of a session of our sign-in is answered; one limit of 10 s for a check's waiting.
   - The code is written; unit tests next.
+- 2026-12-24T10:22Z Code, unit tests and image tests LK1 to LK6 committed on base/password-check, not pushed.
+  - 171 unit tests pass; each new rule's test caught a planted fault.
+  - LK1 to LK6 passed by hand on the build machine, with real login sessions (LK5 with a stand-in for the free memory). Not yet run in the image.
+  - Spec 26 section 18.4 has what is built, as a proposal.
+- 2026-12-24T10:24Z Built and committed on its branch (25391b24c), not pushed. I have read the whole change; both outside readings are running.
+  - Holds: one line of request, the answer for the session's own account only, the image opened to be read, one locked block for the password, 171 unit tests.
+  - A point of mine: where less than 576 MiB is free, the right password is refused. A person whose own apps hold the memory would stay locked out. Room has to be made first; the memory guard's design (T1308) says how, and the readings were asked too.
+  - It waits for T1178 to land, then main is merged in and one full run is made.
+- 2026-12-24T18:09Z Coordinator's repair round begun: service points 1 to 8, the test points, the open point on memory and the contract's sentence.
+- 2026-12-24T18:35Z Repair round committed on base/password-check, main merged.
+  - Unit tests 181 passed on the build machine; LK1 to LK6 passed by hand, LK5 there with a recorded meminfo.
+  - Planted faults are being run again; then one push, one full run.
+- 2026-12-24T18:44Z Pushed base/password-check (f6c426217).
+  - Full base run 51646315908 and accounts-root run 51646315903 are under way.
+  - Planted faults all caught.

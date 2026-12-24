@@ -103,7 +103,9 @@ export interface WindowProps {
   /** The size of the window's content when it is first shown: a picture's own size, a page's. The
    *  title bar, the insets and a sidebar are added to it, and the window is held to the room on the
    *  screen and to its smallest size. The last value given before the window is shown counts; a later
-   *  one does nothing. Left out, the window opens at `kit.size`. */
+   *  one does nothing. Left out, the window opens at `kit.size`. Where the desktop has a place for the
+   *  window, the size it had there goes over this one: a window that shows something else each time
+   *  says `isRestorable={false}`. */
   readonly initialContentSize?: ContentSize;
   /** The size the window is first shown at: the one the app kept from `onResizeEnd`. It goes over
    *  `initialContentSize` and `kit.size`, and is held to the room on the screen and to the smallest

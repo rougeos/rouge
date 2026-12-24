@@ -1,11 +1,11 @@
 ---
 id: T1304
 title: Two unit tests that fail once in twenty on a busy computer
-status: in-progress
+status: done
 owner: t1304-flaky-tests
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T10:03Z
+updated: 2026-12-24T18:41Z
 ---
 
 ## Goal
@@ -17,8 +17,8 @@ Two unit tests failed once each in the repeats of T1247, on computers with 2 and
 
 ## Done when
 
-- [ ] The cause of each is shown, and is said to be in the test or in the code
-- [ ] Each passes 100 times in a row on 2 processors with other work beside it, and still fails when its own fault is put back
+- [x] The cause of each is shown, and is said to be in the test or in the code
+- [x] Each passes 100 times in a row on 2 processors with other work beside it, and still fails when its own fault is put back
 
 ## Log
 
@@ -45,3 +45,17 @@ Two unit tests failed once each in the repeats of T1247, on computers with 2 and
   - x86_64 (gh-51557411562): old 4 red of 100, repaired 1 red of 100 with 'noAnswer'. That is a third outcome: the open was sent to the dying app. Probing /proc for it.
 - 2026-12-24T10:03Z The repair is on main in 00182e2a0; kit run 51558020255 (arm64 and macOS) and desktop run 51554354837 (both processors), read job by job.
   - Left: the second cause of the crashed-app test on arm64 under heavy load, about one round in ten, being measured.
+- 2026-12-24T10:11Z A third cause, in the code: after the core is written the dying app can still be read and is not seen as dying (9 of 200 crashes), so the open is sent to it. Told the coordinator, with a proposed rule; waiting.
+- 2026-12-24T10:12Z Coordinator: yes, PF_SIGNALED in launch::is_dying, in this task. Merging main and writing it.
+- 2026-12-24T18:02Z Proofs at a3e667493a, both green.
+  - arm64 (gh-51563257952): crashed-app test 0 red of 100 with the flag rule, 0 of 100 without it; apps suite 79 pass, 1 skipped; kit-core 387 in the main target; three faults red.
+  - x86_64 (gh-51563285101): the same, 200 rounds each.
+  - The look at a 12-thread program: 17 to 105 us (arm64), 31 to 201 us (x86_64).
+  - The load did not bring the third cause out this time, also without the rule. Report sent to the coordinator.
+- 2026-12-24T18:41Z checked: The cause of each is shown, and is said to be in the test or in the code
+- 2026-12-24T18:41Z checked: Each passes 100 times in a row on 2 processors with other work beside it, and still fails when its own fault is put back
+- 2026-12-24T18:41Z done
+
+## Result
+
+On main in 6b868d1a0: the cause was in the code, not in the tests. An app that crashed holds its name while it writes out its memory, and a second start took it for one that lives and does not answer; kit run 51640389189 on arm64 and macOS, desktop run 51640394019 on both processor types, and desktop run 51643588724 on the tree that landed, read job by job (the kit run's x86_64 jobs were still running then).

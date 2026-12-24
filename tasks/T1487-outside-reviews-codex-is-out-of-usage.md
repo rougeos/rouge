@@ -1,0 +1,40 @@
+---
+id: T1487
+title: Outside reviews: Codex is out of usage until 26 December
+status: queued
+owner: os-coordinator
+area: os
+created: 2026-12-24
+updated: 2026-12-24T18:32Z
+blocked: waiting for the owner's answer
+waiting: the owner
+---
+
+## Goal
+
+Codex has reached its usage limit and answers again on 26 December at 14:24 (the Mac's time).
+
+Every service that runs with privilege is read by two outside harnesses before it merges, Codex and Gemini. Until then the first is missing. The Apps coordinator works on Codex too and has not been heard since 10:03 today.
+
+## Choice
+
+Codex is out of usage until 26 December, 14:24. What should happen to work that needs its reading before it merges?
+
+Waiting for it now: the tool that updates a Mac's boot pieces (T261). Soon: the memory guard (T1308) and a change to how a person's folder is written (T1482).
+
+The Apps coordinator runs on Codex as well and stands still since 10:03, as far as I can see. Only more usage helps there.
+
+1. Gemini and a fresh Claude reader now, Codex reads it afterwards
+2. Wait for Codex; other work goes on
+3. I buy more Codex usage
+
+Lean: 1
+
+## Done when
+
+- [ ] It is settled what stands in for the missing reading until Codex answers again
+- [ ] What was merged meanwhile has had its Codex reading afterwards
+
+## Log
+
+- 2026-12-24T18:32Z asked: Codex is out of usage until 26 December, 14:24. What should happen to work that needs its reading before it merges? Waiting for it now: the tool that updates a Mac's boot pieces (T261). Soon: the memory guard (T1308) and a change to how a person's folder is written (T1482). The Apps coordinator runs on Codex as well and stands still since 10:03, as far as I can see. Only more usage helps there. (1: Gemini and a fresh Claude reader now, Codex reads it afterwards; 2: Wait for Codex; other work goes on; 3: I buy more Codex usage)

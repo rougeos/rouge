@@ -448,7 +448,7 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
   keep the work visible renders another `<Window>` in the commit that takes the closed one away:
 
   ```tsx
-  if (queue.isUnderWay && !isBrowserOpen) return <Window key="transfers" isClosable={false} onClose={onClose}>…</Window>;
+  if (queue.isUnderWay && !isBrowserOpen) return <Window key="transfers" isRestorable={false} isClosable={false} onClose={onClose}>…</Window>;
   return isBrowserOpen ? <Window key="browser" onClose={closeBrowser}>…</Window> : null;
   ```
 
@@ -637,6 +637,8 @@ nothing to write. In an app of several, the `id` says which window it is.
   title: the desktop keeps it in a file. 125 bytes at most.
 - **A window that belongs to a moment opens as a new one each time:** give a chooser, a Quick Look or a transfer
   `isRestorable={false}`. A window with a `parent` always does.
+- **So does a window that opens at the size of what it shows** (`initialContentSize`, a picture's), unless it has an `id` of its
+  own: it would open at the size that the last one had.
 - The windows without an `id` have one place between them, that of the one used last.
 - The desktop keeps 64 places for an app. An open window's stays; of the closed ones, those used last.
 - On our desktop only so far. On another, and on a Mac, a window opens as before, at `initialSize`.
@@ -834,7 +836,7 @@ export const App: FC = () => {
         </Window>
       ))}
       {transfers.length > 0 && (
-        <Window key="transfers" id="transfers" title={t`Transfers`} onClose={closeTransfers}>
+        <Window key="transfers" id="transfers" title={t`Transfers`} isRestorable={false} onClose={closeTransfers}>
           <Transfers transfers={transfers} />
         </Window>
       )}

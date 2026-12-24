@@ -140,7 +140,7 @@ Two kinds of apps are GTK and show a page or a document: web browsers built on G
 
 ## Which apps are scaled
 
-Approved by the desktop's coordinator on 2026-12-23. It is written, and off until sandboxed apps are given the two files (T1188): [gtk-style.md](../../portal/docs/gtk-style.md) says how the font is raised and what the switch is.
+Approved by the desktop's coordinator on 2026-12-23. It is on since 2026-12-24, when sandboxed apps were given the two files (T1188) and it was seen on a real machine: [gtk-style.md](../../portal/docs/gtk-style.md) says how the font is raised and what the switch is.
 
 **An app is scaled when GTK 4 or GTK 3 draws its windows, as `toolkit.rs` already finds out for scrolling** (T755). There is no list of names.
 

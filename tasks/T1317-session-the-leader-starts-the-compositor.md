@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-24T09:30Z
+updated: 2026-12-24T18:32Z
 parent: T1306
 ---
 
@@ -75,3 +75,8 @@ What the desktop sees stays the same but for one thing: after a crash the login 
 - 2026-12-24T09:28Z Both readings' points are made locally and tried in the VM (not pushed).
   - Found while trying: the permission file does not reach the compositor in the pushed unit, because OpenFile= does not expand the user's name in its path. The choice of fix is with the coordinator.
 - 2026-12-24T09:30Z The permission to open is now the unit's credential 'permit', 'none' when there is no file: tried in the VM (first start, after a kill, a start with no file). Waiting for run 51552035649 to end, then one push.
+- 2026-12-24T18:32Z Causes of the red graphics job, found in the VM:
+  - G5 (j): the permission file's path was not expanded. Now the unit's credential.
+  - G8 and the stop: the compositor was stopped before the session's target, so Files ended on a lost display and counted as failed. The unit now takes the target down first (ExecStop=).
+  - G8 to G17: the test made a link in a folder it no longer made.
+  - G7's launcher step: a PAM session gets CAP_WAKE_ALARM; Files, in the person's manager, may then not look at the process that asks it to open, and refuses. The unit now removes it (CapabilityBoundingSet=), and G3 checks that the session's processes hold no capability.

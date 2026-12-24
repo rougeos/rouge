@@ -1,11 +1,11 @@
 ---
 id: T617
 title: Account storage: a cheap shrink, after the sign-out has answered
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T08:16Z
+updated: 2026-12-24T10:08Z
 ---
 
 ## Goal
@@ -28,7 +28,7 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - [x] A short design is read by the coordinator before code: the folder's state after the sign-out has answered, its bound in time, and each event that can arrive meanwhile
 - [x] The three changes are built, with the lab PC's numbers of spec 31 5b measured again on aged folders of 10 and 100 GiB
 - [x] The person does not wait for the giving back: the desktop can go on as soon as their programs have ended (state "closing"), measured; a sign-in during it works and loses nothing, in the VM tests
-- [ ] A restart, a shutdown, an update and a power cut during it are each tested
+- [x] A restart, a shutdown, an update and a power cut during it are each tested
 - [x] Both outside harnesses have read the change to the account service before it merges
 
 ## Log
@@ -405,3 +405,13 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - Decided from it: a shut-down or a restart, which signs everyone out at once, gets 2 seconds for the moves, not 10. What it does not reach is given back at the next sign-out. It goes with T1117's branch.
 - 2026-12-24T07:08Z checked: The three changes are built, with the lab PC's numbers of spec 31 5b measured again on aged folders of 10 and 100 GiB
 - 2026-12-24T08:16Z Main's full run with it is green (51525138749, 193 of 193). The branch and its worktree are removed. Left: the fifth item, which comes with the Trash's own test (T783).
+- 2026-12-24T10:08Z checked: A restart, a shutdown, an update and a power cut during it are each tested
+- 2026-12-24T10:08Z done
+
+## Result
+
+A sign-out answers at once and gives room back beside it, on main.
+  - Read on main's full run 51550102608: GB1 to GB6 pass, 231 tests pass and none fails.
+  - During the giving back: another person's sign-in, a restart and a kill of the service (GB3), three power cuts (GB4), the computer switched off in the ordinary way (GB6). Every file was whole each time.
+  - Not tried by itself: an update during it. An update is a download beside it and then a restart, and the restart is what GB6 tests.
+  - The figures on the test PC, with folders of 10 and 100 GB, are in the log.

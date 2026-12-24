@@ -221,8 +221,8 @@ impl<C: PartialEq> Presses<C> {
         self.last.as_ref().filter(|p| p.number == press).map(|p| p.at)
     }
 
-    /// The person took the input back (the way out), or the screen is locked,
-    /// once there is a lock: no press counts, nor a window that went.
+    /// The person took the input back (the way out), or the screen is locked
+    /// (lock.rs): no press counts, nor a window that went.
     pub fn forget(&mut self) {
         (self.last, self.closed) = (None, None);
     }
@@ -454,6 +454,14 @@ impl Activation {
         })
     }
 
+    /// The screen is locked (lock.rs): no token made before is good again, also
+    /// after it, and none that was used waits any more.
+    pub fn forget(&mut self) {
+        self.presses.forget();
+        self.consent = None;
+        self.unanswered.clear();
+    }
+
     /// For the check: a press of nobody's in particular, and a good token
     /// for it, as the person's own start of an app gives one.
     pub fn press_token(&mut self) -> String {
@@ -573,7 +581,7 @@ impl Comp {
     /// it while an app opens (opening.rs). A dialog of another app's window
     /// goes by that window, whatever its own app has (T664).
     fn is_its_apps_turn(&self, window: &Window) -> bool {
-        let is_free = !self.is_opening() && self.exclusive_layer().is_none() && !self.is_input_held();
+        let is_free = !self.is_opening() && !self.keyboard_is_kept() && !self.is_input_held();
         is_free
             && self.space.element_location(window).is_some()
             && !self.is_of_another_app(window)
@@ -614,14 +622,14 @@ impl Comp {
     }
 
     /// The window that has the keyboard, or gets it back: when the layer
-    /// surface that holds it exclusively goes, or as an app that opens is
-    /// waited for no longer (opening.rs). None: nobody has it, nor had it.
+    /// surface that holds it exclusively goes, as an app that opens is
+    /// waited for no longer (opening.rs), or as the lock opens (lock.rs). None: nobody has it, nor had it.
     /// `Err`: somebody had it and no window is left, or a layer surface has it
     /// that no window waits for, or that a window would take it from.
     pub(crate) fn keyboard_window(&self) -> Result<Option<Window>, ()> {
         let focus = self.seat.get_keyboard().and_then(|k| k.current_focus()).filter(|f| f.alive());
         let is_exclusive = self.exclusive_layer().is_some();
-        if is_exclusive || (self.is_opening() && focus.is_none()) {
+        if is_exclusive || self.lock.is_shut() || (self.is_opening() && focus.is_none()) {
             return match self.keyboard_had() {
                 Some(had) => self.window_back(Some(&had)).map(Some).ok_or(()),
                 None if is_exclusive => Err(()),
