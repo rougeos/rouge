@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:08Z
+updated: 2026-12-24T07:13Z
 parent: T644
 ---
 
@@ -24,3 +24,7 @@ Review the existing one-file, many-file and installed app controllers with priva
 
 - 2026-12-24T07:07Z started
 - 2026-12-24T07:08Z 6783556a2 contains Kit T1230 and Files T1266. The current Files table enables Open only for folders. I will mount the existing document, group and installed-app controllers against real Kit JavaScript with recorded replies. Native code counts Open and Start through return, while viewer lookup and saving a default use separate threads outside that hold.
+- 2026-12-24T07:11Z The package runs without a window, so a normal last-browser close keeps the process alive. With a generated in-memory FilesWindows database and the Kit JS reconciler, a held selection sent zero calls on close and exactly one with the retained press when still current.
+  - A forced callback in the close handler's turn, before unmount, rejected with Unknown Files window. Checking other routes and later event turns separately. The table does not expose those file actions yet.
+- 2026-12-24T07:13Z For one file, several files and an installed app, immediate and delayed close each left the submitted request alone. An old reply did not change a fresh request for the same target. A completed or canceled lookup plus an old viewer action sent no stale launch or write after unmount.
+  - Forcing a retained callback before React teardown still reached Kit for grouped Open and Start, or canceled a request. If deleting the saved row was refused, the retained default action also reached Open and Save. This is a controller integration gap. Native late input was not exercised.

@@ -226,9 +226,13 @@ The owner also suggested keeping removed apps visible when the person chose to k
 
 The OS plan (T770) keeps data, configuration and state for an app removed on its own. It removes the program, menu entry, permissions, cache and temporary files. Files sends the choice to the platform. It never infers permission to delete data from a missing size.
 
-**Planned handoff to the apps service (T818, T807).** The question belongs to the app the person selected. Files closes it if the selection changes or the app disappears. On confirmation the service checks the app ID, source, installation location and the opaque installation identifier. An update keeps that identifier. A reinstall gets a new one, even within the same second. The installation date is for display only.
+**Planned handoff to the apps service (T818, T1258, T1265).** The question belongs to the app the person selected. Files closes it when the selection changes or the app disappears. Before sending a choice, check the account, app ID, source and every installed branch. Stable and beta versions can share one data folder. Kit’s `installationsOf` supplies the complete set of installation identifiers. Updates keep them and a reinstall changes them. The date is only for display.
 
-If the service reports a change, refresh the list and ask again. If the reply is lost, refresh before offering another action. Never repeat the removal automatically. For an app with no installation record the service can remove the program and keep the data. A request to remove both must leave both intact and explain why. This differs from an unknown data size, which still permits both choices for a recorded installation.
+Files cannot offer removal when it cannot rule out a built-in copy or Kit cannot supply the whole set. An older service that omits the other branches leaves the set unknown. Even an app installed from the terminal can have an installation identifier without a separate record linking it to its saved data. In that case only removing the program and keeping the data is possible. An unknown data size alone does not rule out either choice.
+
+**Service trial (T516, T1299, T1301).** The service checks the whole set again when the job runs. If it has changed, refresh and ask again. The current Remove operation always keeps data. A request to remove both must leave both intact until the platform can carry out that choice (T770).
+
+An accepted request can still fail. In a two-window trial with a simulated service, treating acceptance as completion allowed three requests for one pending job. Share pending work across Files windows for that app. Match completion by the job identifier. After a lost answer, refresh the inventory and report what is currently installed. A completed job for the same app alone cannot confirm the request. Never repeat removal automatically.
 
 The [app model](03-app-model.md) separates the installed program from the folder holding its data. Directory names alone cannot tell Files which apps are installed. This proposal leaves the Home limit on requests from other apps unchanged.
 
