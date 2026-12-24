@@ -366,7 +366,9 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         begun = starts()
         held_for(LATE_S)
         arrived, s = launch(in_other("sw-open"), person_goes_on)
-        check("launch-token.window-late", ready and arrived and s == kept, {"arrived": arrived, "state": s, "wanted": kept})
+        # It was given a token, and the press after it made that one count for nothing.
+        had = bool(open(given).read().splitlines()[-1])
+        check("launch-token.window-late", ready and arrived and s == kept and had, {"arrived": arrived, "state": s, "wanted": kept, "had_token": had})
         held_for(0)
 
         def by_name(kit, press):
@@ -427,8 +429,11 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
             time.sleep(STILL_S)
             s = window_of(LINE["id"])
             by_line = bus_owner(LINE["id"])
-            seen = {"answer": said, "ms_to_window": took, "good_tokens": [before, named()], "opening": openings() - told, "window": s}
-            good = bool(ready and said == [answered] and s and s["focused"] and windows()[-1]["id"] == s["id"] and named() == before + 1)
+            # The program is a child of the other window's app, which our compositor lets come forward
+            # without a token (T511): that it was given one is looked at here.
+            had = bool(os.path.exists(given_line) and open(given_line).read().splitlines()[-1])
+            seen = {"had_token": had, "answer": said, "ms_to_window": took, "good_tokens": [before, named()], "opening": openings() - told, "window": s}
+            good = bool(had and ready and said == [answered] and s and s["focused"] and windows()[-1]["id"] == s["id"] and named() == before + 1)
             check(name, good, seen)
             if by_line:
                 os.kill(by_line, signal.SIGTERM)

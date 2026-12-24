@@ -2473,6 +2473,7 @@ mod tests {
     #[test]
     fn a_token_that_did_not_arrive_goes_with_what_is_sent_next() {
         let (request, places) = (pressed(1, Some("abc")), World::new("token-again").places());
+        request.ask_press("org.a");
         let handing = Handing { is_in_front: true, ..Handing::new(&request, &[0], app("org.a"), &places) };
         let token = Some("abc".to_string());
         assert_eq!((handing.press_token(), handing.press_token()), (token.clone(), None));
