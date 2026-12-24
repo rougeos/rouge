@@ -555,7 +555,7 @@ The recovery key opened the folder after every one (175/175 ×2, 100/100 ×3). I
 22. When undoing a password change would leave no password slot, the account is left as it is and reported `NeedsRepair`: sign-in with the recovery key, sign-out and wipe still work, and `repair` with the recovery key sets a new password (section 6.1). `repair` is root only and refused while the password slot is intact.
 23. A creation intent records that its account was published, and a published account's image is never removed by recovery (section 6.3).
 24. While a record cannot be read, no image is taken back in at that start (section 6.7).
-25. The unit's limits: `TasksMax=1024`, `MemoryMax=75%` of the machine's memory, and the capability set of section 9.
+25. The unit's limits: `TasksMax=1024`, `MemoryMax=75%` of the machine's memory with no swap (`MemorySwapMax=0`, T1508), and the capability set of section 9.
 26. The machine area's folder (`/var/lib/rouge/machine`, the `@machine` subvolume's root) is made root's alone, 0700, at every boot before the area is opened, and a link or a non-regular file in place of the area's image is refused (security re-review, finding 2; in `rouge-machine-area`).
 27. A wipe of an account whose record and header copy both cannot be read revokes nothing and says so in the log (section 6.4).
 28. An account whose record cannot be read, but whose header copy verifies, does not stop new accounts from being made: its ID is taken from the header copy (section 6.7).
