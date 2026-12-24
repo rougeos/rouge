@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:29Z
+updated: 2026-12-24T01:33Z
 parent: T650
 ---
 
@@ -27,3 +27,4 @@ Check what happens when a change affects the selected file itself. Separate that
 - 2026-12-24T01:24Z Tracing exact-key rows through the Files and Kit readers. Comparing a plain sort, viewport changes and a replacement with and without a named watch event.
 - 2026-12-24T01:27Z Prepared a Linux run with generated JPEGs, real file opens and a held reply after decoding. The first bounded wait for a shared guest slot expired after 28 seconds before extraction. Checking availability before retrying.
 - 2026-12-24T01:29Z All three guest slots stayed busy for over a minute. The replay now checks for a free slot before taking the drawing lock. Added cases for giving the selected thumbnail back to an offscreen row and a refresh without a watch.
+- 2026-12-24T01:33Z All three local Linux slots have been occupied for more than three minutes, including a lock process observed for over 90 minutes. Asked OS whether this is expected. The current bounded replay waits without holding the Mac drawing lock. T1153 is proceeding separately.

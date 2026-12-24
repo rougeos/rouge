@@ -1,11 +1,11 @@
 ---
 id: T1153
 title: Files — Show the current copy speeds and window controls in the transfer design
-status: queued
+status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:29Z
+updated: 2026-12-24T01:31Z
 parent: T797
 ---
 
@@ -20,3 +20,8 @@ Keep every transfer simulated. Preserve the choices under review, including the 
 - [ ] Show how the last window stays open for unresolved work. Keep the controls for returning an individual transfer to the group. Use the shared meter for the full queue and each visible group, including an empty copy.
 - [ ] Keep the source name distinct from the proposed and final destinations in Keep Both. Draw the result at the usual and narrow sizes and review it in T797.
 - [ ] After the owner approves, verify with the native windows and live queue under T856. Check keyboard, close and stop paths and Linux on both architectures before landing.
+
+## Log
+
+- 2026-12-24T01:31Z started
+- 2026-12-24T01:31Z Comparing the existing simulated transfer design with the current Files queue and Kit window controls. Keeping the registered trial unchanged.
