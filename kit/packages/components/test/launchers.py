@@ -18,13 +18,13 @@ Linux:
     python3 packages/components/test/launchers.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, shlex, signal, subprocess, sys, tempfile, time, urllib.parse
+import json, os, shlex, shutil, signal, subprocess, sys, tempfile, time, urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from checks import check, failures  # noqa: E402
+from checks import check, failures, not_judged  # noqa: E402
 from kitapp import CLI, NODE, PAINTER_ENV, window_rect  # noqa: E402
 from compositor import wait_for  # noqa: E402
 from lifetime import sway_close  # noqa: E402
@@ -125,6 +125,11 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} "$@" 2>>{shlex.quote(self.err)}
 
 
 def main():
+    # In an OrbStack machine that is a bridge to the Mac it runs on: it would open these files there.
+    opener = shutil.which("xdg-open")
+    if opener and os.path.realpath(opener).startswith("/opt/orbstack-guest/"):
+        not_judged("launchers", "xdg-open here opens on the Mac that runs this machine: run it in a container or on Actions", opener)
+        return 0
     work = tempfile.mkdtemp(prefix="kit-launchers-", dir="/tmp")
     share, units, config = (os.path.join(work, d) for d in ("share", "units", "config"))
     for d in (os.path.join(share, "applications"), os.path.join(share, "mime"), units, config):
