@@ -19,7 +19,8 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
 # The account's settings, for gtk-3.0 and gtk-4.0, and the session's runtime folder, for the switch.
-ReadWritePaths=%E %t
+# (Without the first there is nothing to write to, and the program says so.)
+ReadWritePaths=-%E %t
 PrivateTmp=yes
 PrivateDevices=yes
 PrivateNetwork=yes

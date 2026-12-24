@@ -54,4 +54,5 @@ gtk-4.0
 
 - Unit tests in `src/bin/rouge-gtk-style.rs`: each case above, on folders of their own.
 - The compositor's step `app_scaled` (`desktop/compositor/test/headless-check.py`): which apps are scaled, by toolkit and by switch.
+- `test/style.py`: the unit from `units/`, started by the person's own service manager before a stand-in for the compositor, on, off, hanging, and writing where it may not. It is run by hand: the workflow's machines have no such manager.
 - Not checked: the unit in an image.
