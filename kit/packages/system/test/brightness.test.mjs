@@ -1,0 +1,162 @@
+// Automatic brightness (src/powerService.ts) and the general piece under it, a source fed by a
+// service's subscription (src/serviceSource.ts), over the socket of the package's stand-in.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
+import { current, watch, write } from "../src/family.ts";
+import { powerService } from "../src/powerService.ts";
+import { followService } from "../src/serviceCall.ts";
+import { brightness } from "../src/sources.ts";
+import { startFakePower, startFakeService } from "../src/testing.ts";
+
+const source = brightness.automatic;
+const value = (isPresent, isOn) => ({ kind: "value", value: { isPresent, isOn } });
+
+/** Watches the source with the runtime folder at `folder`: each value it had, in order. */
+function watching(t, folder) {
+  process.env.XDG_RUNTIME_DIR = folder;
+  const seen = [];
+  const end = watch(source, () => seen.push(current(source)));
+  t.after(end);
+  return { seen, end };
+}
+
+async function until(holds, ms = 5000) {
+  const start = performance.now();
+  while (!holds()) {
+    assert.ok(performance.now() - start < ms, `not so in ${ms} ms: ${holds}`);
+    await sleep(2);
+  }
+  return performance.now() - start;
+}
+
+async function power(t, state) {
+  const fake = await startFakePower(state);
+  t.after(() => fake.stop());
+  return fake;
+}
+
+test("not known, then the saved choice, then a change made elsewhere", async (t) => {
+  const fake = await power(t, { isOn: false });
+  const { seen } = watching(t, fake.folder);
+  assert.deepEqual(current(source), { kind: "unknown" });
+  await until(() => seen.length === 1);
+  fake.set({ isOn: true });
+  await until(() => seen.length === 2);
+  assert.deepEqual(seen, [value(true, false), value(true, true)]);
+});
+
+test("a change that is not of the switch gives no new value", async (t) => {
+  const fake = await power(t);
+  const { seen } = watching(t, fake.folder);
+  await until(() => seen.length === 1);
+  const first = current(source);
+  for (let i = 0; i < 5; i++) fake.set({}); // as a fade's steps do
+  fake.set({ isOn: false });
+  await until(() => current(source) !== first);
+  assert.deepEqual(seen, [value(true, true), value(true, false)]);
+});
+
+test("a computer that cannot, one the service does not know yet, and an answer that cannot be read", async (t) => {
+  const fake = await power(t, { isCapable: null });
+  const { seen } = watching(t, fake.folder);
+  await until(() => seen.length === 1);
+  fake.set({ isCapable: false });
+  await until(() => seen.length === 2);
+  assert.deepEqual(seen, [{ kind: "unknown" }, value(false, true)]);
+  // A service from before the field: not known, which is neither "off" nor "it cannot".
+  fake.set({ isCapable: undefined });
+  await until(() => seen.length === 3);
+  assert.deepEqual(current(source), { kind: "unknown" });
+});
+
+test("a write is done once its value is shown, and the confirmed one stays until then", async (t) => {
+  const fake = await power(t);
+  const { seen } = watching(t, fake.folder);
+  await until(() => seen.length === 1);
+  const result = write(source, { isOn: false });
+  assert.deepEqual(current(source), value(true, true));
+  assert.deepEqual(await result, { kind: "done" });
+  assert.deepEqual(current(source), value(true, false));
+});
+
+test("a refused write leaves the confirmed value, and the next one may do", async (t) => {
+  const fake = await power(t, { canSave: false });
+  const { seen } = watching(t, fake.folder);
+  await until(() => seen.length === 1);
+  assert.deepEqual(await write(source, { isOn: false }), { kind: "refused", detail: "com.rougeos.Power.Failed" });
+  assert.deepEqual(current(source), value(true, true));
+  fake.set({ canSave: true });
+  assert.deepEqual(await write(source, { isOn: false }), { kind: "done" });
+});
+
+test("writes go one at a time: the last wins, those that waited are superseded", async (t) => {
+  const fake = await power(t);
+  const { seen } = watching(t, fake.folder);
+  await until(() => seen.length === 1);
+  const results = await Promise.all([false, true, false].map((isOn) => write(source, { isOn })));
+  assert.deepEqual(results.map((r) => r.kind), ["done", "superseded", "done"]);
+  assert.deepEqual(current(source), value(true, false));
+});
+
+test("the service goes and comes back: not known at once, not there after a second, then its value", async (t) => {
+  const fake = await power(t);
+  const { seen } = watching(t, fake.folder);
+  await until(() => seen.length === 1);
+  await fake.end();
+  await until(() => seen.length === 2);
+  assert.deepEqual(current(source), { kind: "unknown" });
+  assert.equal((await write(source, { isOn: false })).kind, "unavailable");
+  const waited = await until(() => seen.length === 3);
+  assert.deepEqual(current(source), { kind: "noService" });
+  assert.ok(waited > 700, `not there after ${waited} ms`);
+  await fake.start();
+  await until(() => seen.length === 4);
+  assert.deepEqual(current(source), value(true, true));
+});
+
+test("no service at all, one that refuses this app, and one that is full", async (t) => {
+  const folder = "/nowhere";
+  const none = watching(t, folder);
+  await until(() => none.seen.length === 1);
+  assert.deepEqual(current(source), { kind: "noService" });
+  none.end();
+  for (const [error, kind] of [["NotAllowed", "noService"], ["TooManySubscribers", "unknown"]]) {
+    const fake = await startFakeService(powerService, (call) => call.fail(error));
+    t.after(() => fake.stop());
+    const { seen, end } = watching(t, fake.folder);
+    await until(() => seen.length === 1);
+    assert.deepEqual(current(source), { kind }, error);
+    end();
+  }
+});
+
+test("one subscription for all who read it, closed with the last", async (t) => {
+  const fake = await power(t);
+  const a = watching(t, fake.folder), b = watching(t, fake.folder);
+  await until(() => a.seen.length === 1 && b.seen.length === 1);
+  assert.equal(fake.followers(), 1);
+  a.end();
+  fake.set({ isOn: false });
+  await until(() => b.seen.length === 2);
+  assert.equal(a.seen.length, 1);
+  b.end();
+  await until(() => fake.followers() === 0);
+  assert.deepEqual(current(source), { kind: "unknown" });
+});
+
+test("a subscription waits for its first answer only", async (t) => {
+  let isSilent = false;
+  const fake = await startFakeService(powerService, (call) => {
+    if (isSilent) return;
+    call.progress({ n: 1 });
+    setTimeout(() => call.answer({ n: 2 }), 150);
+  });
+  t.after(() => fake.stop());
+  const method = fake.at({ service: powerService, method: "Subscribe", read: ({ n }) => n, isSubscription: true, timeoutMs: 50 });
+  const told = [];
+  assert.deepEqual(await followService(method, {}, { onProgress: (n) => told.push(n) }), { kind: "done", value: 2 });
+  assert.deepEqual(told, [1]);
+  isSilent = true;
+  assert.deepEqual(await followService(method, {}, { onProgress: () => {} }), { kind: "unknown", reason: "timeout" });
+});

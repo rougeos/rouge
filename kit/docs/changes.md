@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. System values: automatic brightness, read and set** (T1137;
+  [packages/system/README.md](../packages/system/README.md#brightnessautomatic)). `useSystemValue(brightness.automatic)`
+  gives `{ isPresent, isOn }` for the display and the keys together, and `useSystemWrite` sets `{ isOn }`.
+  - It waits for the system's power service (T601), which is not on `main` yet: until then the value is `noService`,
+    and an app shows no control. `startFakePower` stands in for it in a test.
+  - **Note.** `WritableSource` is now one of two kinds, a helper's or an app's own. An app that only passes
+    one to `useSystemWrite` changes nothing.
 - **Act, in an app that reads `InstalledApp.isInImage`: it can be `undefined`, for "not known"** (T1159;
   [packages/system/README.md](../packages/system/README.md), "Calling a service of the system's"). The apps
   that come with the system cannot always be read, and the list then used to say that there are none.
