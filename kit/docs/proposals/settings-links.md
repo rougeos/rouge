@@ -1,7 +1,9 @@
 # An app invites the person to a page of Settings
 
-The link, its helper and what Settings needs to take it are built (T646, "What is built" below). There is no
-Settings app yet, and the way for sandboxed apps is not built. The owner, 2026-12-23 (T572): "We will need to make sure that
+**State: partly built** (T646, D234). Built: the link, its helper and what Settings needs to take it
+("What is built" below). Not yet: the way for sandboxed apps, and the Settings app itself.
+
+The owner, 2026-12-23 (T572): "We will need to make sure that
 settings can be deeplinked by apps that want to invite the user to change a default app." Example: a
 PDF reader has a button that opens the PDF choice in Settings.
 

@@ -1,0 +1,404 @@
+#!/usr/bin/env python3
+"""The launcher (T972; docs/proposals/launcher.md) in the desktop's one program, started by our
+compositor from a piece file as `kit-react shell-piece` writes it. What the compositor does by itself
+is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here is the panel:
+
+- it is ready with nobody asking, and off the screen, and made only once the bar's first frame is on
+  it, as one thread draws both; at the key it is in the middle, whole in its
+  first picture, and the letters typed right after are in its field;
+- Escape takes the text, then the panel, and the window that had the keyboard has it again; the next
+  opening starts afresh; nothing is drawn while it is away and nothing changes;
+- the arrows and Return start the app that was selected, also when one that was installed meanwhile
+  comes before it, and the app gets a token that brings its window in front; an app installed or
+  removed while the panel is away is right at the next opening;
+- an app that cannot start: the panel comes back to say so, once; if something was typed meanwhile it
+  stays away, and says so at the next opening;
+- at another scale the panel is right in its first picture;
+- with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
+  again; the program is ended once for it, not again, and the menu bar stays.
+
+The apps are desktop entries in a folder made for the run, read by the system helper (kit/system), as
+for the menu bar's check. The compositor's binary as for the painter's (painter.py); without one all of
+it is UNJUDGED, except on arm64 in the workflow, where a missing one is a FAIL. Linux:
+
+    python3 apps/shell-launcher/test/launcher.py
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+SHELL = os.path.join(KIT, "apps", "shell")
+for folder in (os.path.join(KIT, "tests", "lib"), os.path.join(KIT, "packages", "components", "test")):
+    sys.path.insert(0, folder)
+from kitapp import CLI, NODE, Inspect, InspectError, find  # noqa: E402
+from behaviour import check, failures  # noqa: E402
+from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
+from shell import window  # noqa: E402
+
+BUNDLE = os.path.join(SHELL, "dist", "app.mjs")
+FAULTS = os.path.join(SHELL, "test", "app", "dist", "faults.mjs")
+HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "target", "addon", "kit-system"),
+                       os.path.join(KIT, "system", "target", "release", "kit-system")) if h]
+HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
+SCREEN, PLATE = (1200, 800), (560, 488)
+LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE = 125, 57, 1, 28, 108, 14
+CODES = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51)))
+# The menu bar's black, between its mark and its middle.
+BAR = (200, 14)
+
+
+class Desktop:
+    """Our compositor with the desktop's program as its one piece, and a folder of apps."""
+
+    def __init__(self, bundle, env=None, renderer="pixman", prepare=lambda desktop: None):
+        self.work = tempfile.mkdtemp(prefix="kit-launcher-", dir="/tmp")
+        self.at = lambda *p: os.path.join(self.work, *p)
+        self.apps = self.at("data", "applications")
+        os.makedirs(self.apps)
+        os.makedirs(self.at("home"))
+        for id, name in (("org.example.Files", "Files"), ("org.example.Settings", "Settings"), ("org.example.TaskManager", "Task Manager")):
+            self.install(id, name, image=True)
+        # The graphics driver's own files are looked for in the data folders, which are these here.
+        os.symlink("/usr/share/vulkan", self.at("image", "share", "vulkan"))
+        prepare(self)
+        os.mkdir(self.at("shell.d"), 0o700)
+        written = subprocess.run([NODE, CLI, "shell-piece", "--name", "desktop", "--installed", "/usr/lib/desktop", "--order", "20", "--reserves"],
+                                 cwd=SHELL, capture_output=True, text=True, check=True).stdout
+        # The command is the checkout's, with what a piece's cleared environment does not have.
+        given = {"KIT_INSPECT": self.at("inspect"), "KIT_ADDON": os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node"),
+                 "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_IMAGE": self.at("image"), "FLATPAK_SYSTEM_DIR": self.at("flatpak"),
+                 "HOME": self.at("home"), "XDG_DATA_HOME": self.at("data"), "XDG_DATA_DIRS": self.at("image", "share"), **(env or {})}
+        command = " ".join(["/usr/bin/env", *(f"{k}={v}" for k, v in given.items()), os.path.realpath(NODE), CLI, "start", "--app", SHELL, "--bundle", bundle])
+        self.piece = [l for l in written.splitlines() if l and not l.startswith("#")]
+        with open(self.at("shell.d", "desktop.shell"), "w") as f:
+            f.write("\n".join(f"command = {command}" if l.startswith("command") else l for l in self.piece) + "\n")
+        self.log_path = self.at("compositor.log")
+        self.log = open(self.log_path, "w")
+        env = dict(os.environ, XDG_RUNTIME_DIR=self.work, ROUGE_COMPOSITOR_TEST_INPUT="1")
+        for name in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET"):
+            env.pop(name, None)
+        self.p = subprocess.Popen([COMPOSITOR, "--headless", "--size", "%dx%d" % SCREEN, "--scale", "1", "--renderer", renderer, "--socket", "desktop",
+                                   "--control", "--shell-folders", self.at("shell.d"), "--wallpaper", "none"], cwd=KIT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
+        self.ctl = self.at("desktop.control")
+        self.app = Inspect(self.at("inspect"))
+        self.ours = {"XDG_RUNTIME_DIR": self.work, "WAYLAND_DISPLAY": "desktop"}
+        self.started = time.monotonic()
+        if not wait_for(lambda: os.path.exists(self.ctl), 15):
+            raise RuntimeError(f"no compositor: {self.text()[-1500:]}")
+
+    def install(self, id, name, command="/bin/true", image=False, icon=None):
+        """A desktop entry, put in place whole, as an installer does."""
+        folder = self.at("image", "share", "applications") if image else self.apps
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, ".new"), "w") as f:
+            f.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec={command}\n" + (f"Icon={icon}\n" if icon else ""))
+        os.rename(os.path.join(folder, ".new"), os.path.join(folder, id + ".desktop"))
+
+    def marks(self, id):
+        """A command that writes the token it was given into a file, and that file."""
+        script, told = self.at(f"{id}.sh"), self.at(f"{id}.told")
+        with open(script, "w") as f:
+            f.write(f'printf "token=%s\\n" "$XDG_ACTIVATION_TOKEN" >{told}.new; mv {told}.new {told}\n')
+        return f"/bin/sh {script}", told
+
+    def text(self):
+        return open(self.log_path, errors="replace").read()
+
+    def key(self, code, state=None):
+        ask(self.ctl, {"cmd": "test_key", "code": code, **({"state": state} if state else {})})
+
+    def chord(self):
+        self.key(LOGO, "press")
+        self.key(SPACE)
+        self.key(LOGO, "release")
+
+    def type(self, text):
+        for letter in text:
+            self.key(CODES[letter])
+
+    def now(self):
+        return ask(self.ctl, {"cmd": "launcher"})["launcher"]
+
+    def is_ready(self):
+        return wait_for(lambda: (lambda n: n["ready"] and not n["open"])(self.now()), 10, 0.02)
+
+    def is_closed(self):
+        return bool(wait_for(lambda: not self.now()["open"], 5, 0.02))
+
+    def picture(self):
+        return png_rows(ask(self.ctl, {"cmd": "picture"})["png"])
+
+    def tree(self):
+        try:
+            return self.app.tree()
+        except (InspectError, OSError, ValueError):
+            return {}
+
+    def node(self, id):
+        return find(self.tree(), id)
+
+    def field(self):
+        node = self.node("launcher-field")
+        return None if node is None else node.get("value", "")
+
+    def listed(self):
+        """The ids of the apps shown, in the grid or the list, and those that are selected."""
+        out = []
+
+        def walk(node):
+            id = node.get("id") or ""
+            if id.startswith("launcher-org."):
+                out.append((id[len("launcher-"):], "selected" in (node.get("states") or [])))
+            for child in node.get("children") or []:
+                walk(child)
+        walk(self.tree())
+        return [id for id, _ in out], [id for id, is_selected in out if is_selected]
+
+    def shows(self, ids, timeout=8):
+        """Whether exactly these come to be shown."""
+        return bool(wait_for(lambda: self.listed()[0] == ids, timeout, 0.05))
+
+    def focused(self):
+        return [w["id"] for w in ask(self.ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+
+    def pid(self):
+        return next((int(l.split("(pid ")[1].split(")")[0]) for l in reversed(self.text().splitlines()) if "started (pid " in l), None)
+
+    def stop(self, name):
+        self.p.send_signal(signal.SIGTERM)
+        try:
+            self.p.wait(10)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+        self.log.close()
+        saved = os.path.join(KIT, "tests", "results", "launcher")
+        os.makedirs(saved, exist_ok=True)
+        shutil.copy(self.log_path, os.path.join(saved, f"compositor-{name}.log"))
+        shutil.rmtree(self.work, ignore_errors=True)
+
+
+def plate_edges(rows, scale=1.0):
+    """The plate's middle color, and whether it reaches the plate's edges and no further (its corners
+    and its hairline aside), in the middle of the screen at `scale`."""
+    cx, cy = SCREEN[0] // 2, SCREEN[1] // 2
+    w, h = PLATE[0] * scale / 2, PLATE[1] * scale / 2
+    x, y = round(cx - w), round(cy + h) - round(20 * scale)
+    color = pixel(rows, x + round(6 * scale), y)
+    inside = near(color, pixel(rows, round(cx + w) - round(6 * scale), y))
+    beyond = [near(color, pixel(rows, at, y)) for at in (x - round(4 * scale), round(cx + w) + round(4 * scale))]
+    return color, inside and not any(beyond)
+
+
+def as_it_ships():
+    d = Desktop(BUNDLE, {"KIT_SHELL_TRACE": "1"})
+    opened = []
+    try:
+        check("launcher.piece-file", "launcher = com.rougeos.Shell.launcher" in d.piece, {"piece": d.piece[1:]})
+        # When the bar is on the screen, and when the panel could be shown: they share a thread that draws.
+        since, end = {}, time.monotonic() + 40
+        while len(since) < 2 and time.monotonic() < end:
+            is_there = {"bar": any(s.get("label") == "menu-bar" and "shown" in (s.get("states") or []) for s in d.tree().get("children") or []), "panel": d.now()["ready"]}
+            for what in is_there:
+                if is_there[what]:
+                    since.setdefault(what, round((time.monotonic() - d.started) * 1000))
+            time.sleep(0.005)
+        ready, ready_ms = "panel" in since, since.get("panel")
+        image = ["org.example.Files", "org.example.Settings", "org.example.TaskManager"]
+        listed = d.shows(image)
+        opened.append(window(d.ours))
+        mine = wait_for(d.focused, 10)
+        time.sleep(0.5)
+        rows = d.picture()
+        check("launcher.ready-and-off-the-screen", ready and listed and not d.now()["open"] and not plate_edges(rows)[1],
+              {"ms_after_the_compositor": since, "listed": d.listed()[0], "now": d.now()})
+        # One thread draws both. (The program's own times, of its first lines on each.)
+        at = {}
+        for l in d.text().splitlines():
+            if "kit: shell trace " in l:
+                ms, what = l.split("kit: shell trace ", 1)[1].split(" ", 1)
+                at.setdefault(what.split(": Presented")[0].strip(), int(ms))
+        bar, panel = (next((at[w] for w in at if w.startswith(start)), None) for start in ("menu-bar: first frame presented", "launcher: show requested"))
+        check("launcher.made-after-the-bars-first-frame", bar is not None and panel is not None and bar <= panel, {"bar_ms": bar, "panel_ms": panel, "lines": sorted(at.items(), key=lambda i: i[1])[:12]})
+        if not ready:
+            print(d.text()[-3000:], flush=True)
+            return
+
+        # The key, with letters at once, and the picture of the first frame.
+        d.chord()
+        rows = d.picture()
+        d.chord()
+        d.is_ready()
+        color, whole = plate_edges(rows)
+        check("launcher.whole-in-its-first-picture", whole, {"color": color})
+        d.chord()
+        d.type("set")
+        found = d.shows(["org.example.Settings"])
+        check("launcher.letters-typed-at-once", found and d.field() == "set" and d.listed()[1] == ["org.example.Settings"],
+              {"field": d.field(), "listed": d.listed()})
+        d.key(ESC)
+        cleared = wait_for(lambda: d.field() == "", 3, 0.02) and d.now()["open"]
+        check("launcher.escape-takes-the-text-first", bool(cleared) and d.shows(image) and d.listed()[1] == [], {"field": d.field(), "listed": d.listed()})
+        d.key(ESC)
+        check("launcher.escape-then-closes", d.is_closed() and d.focused() == mine, {"now": d.now(), "focused": d.focused(), "was": mine})
+        d.is_ready()
+        d.chord()
+        d.type("zz")
+        nothing = wait_for(lambda: d.node("launcher-none"), 3, 0.02)
+        d.chord()
+        afresh = d.is_closed() and d.is_ready() and d.shows(image) and d.field() == ""
+        check("launcher.starts-afresh", bool(nothing and afresh), {"no_results": bool(nothing), "field": d.field(), "listed": d.listed()})
+
+        # Away and at rest.
+        time.sleep(1.5)
+        frames = lambda: [ask(d.ctl, {"cmd": "frames"})["frames"]["drawn"], d.app.frames()]
+        before = frames()
+        time.sleep(2)
+        after = frames()
+        check("launcher.draws-nothing-at-rest", before == after, {"screen_and_app_frames": [before, after]})
+
+        # An app installed while it is away, started with the arrows; another is installed meanwhile.
+        command, told = d.marks("notes")
+        d.install("org.example.Notes", "Notes", command)
+        d.shows([*image, "org.example.Notes"])
+        d.chord()
+        for _ in range(4):
+            d.key(106 if d.listed()[1] else DOWN)
+            time.sleep(0.1)
+        picked = d.listed()[1]
+        d.install("org.example.Aaa", "Aaa")
+        time.sleep(1.5)
+        held = d.listed()
+        d.key(ENTER)
+        closed = d.is_closed()
+        token = (wait_for(lambda: os.path.exists(told) and open(told).read(), 10) or "").strip()
+        check("launcher.starts-what-is-selected", picked == ["org.example.Notes"] and held == ([*image, "org.example.Notes"], picked) and closed and len(token) > len("token="),
+              {"picked": picked, "held": held, "closed": closed, "token_given": len(token) > len("token=")})
+        opened.append(window({**d.ours, "XDG_ACTIVATION_TOKEN": token[len("token="):]}))
+        front = wait_for(lambda: d.focused() and d.focused() != mine, 5)
+        check("launcher.its-window-comes-in-front", bool(front), {"focused": d.focused(), "before": mine})
+        check("launcher.a-later-app-is-listed", d.shows([*image, "org.example.Aaa", "org.example.Notes"]), {"listed": d.listed()[0]})
+        os.remove(os.path.join(d.apps, "org.example.Aaa.desktop"))
+        check("launcher.a-removed-app-goes", d.shows([*image, "org.example.Notes"]), {"listed": d.listed()[0]})
+
+        # One that cannot start.
+        d.install("org.example.Broken", "Broken", "/nonexistent/program")
+        d.shows([*image, "org.example.Broken", "org.example.Notes"])
+        d.is_ready()
+        d.chord()
+        d.type("broken")
+        d.shows(["org.example.Broken"])
+        d.key(ENTER)
+        notice = lambda: (d.node("launcher-notice") or {}).get("label")
+        said = wait_for(notice, 10)
+        back = wait_for(lambda: d.now()["open"], 3, 0.01)
+        d.chord()
+        gone = d.is_closed() and wait_for(lambda: d.node("launcher-notice") is None, 3, 0.02)
+        check("launcher.comes-back-for-an-app-that-does-not-open", "Broken" in str(said) and bool(back and gone), {"said": said, "back": bool(back), "gone": bool(gone)})
+        d.is_ready()
+        d.chord()
+        d.type("broken")
+        d.shows(["org.example.Broken"])
+        d.key(ENTER)
+        d.type("ls")
+        said = wait_for(notice, 10)
+        time.sleep(0.5)
+        away = not d.now()["open"]
+        d.is_ready()
+        d.chord()
+        still = notice()
+        d.chord()
+        d.is_closed()
+        check("launcher.not-over-what-is-typed", "Broken" in str(said) and away and still == said, {"said": said, "away": away, "at_the_opening": still})
+        if d.now()["open"]:  # by a fault above: what follows has it away
+            d.chord()
+            d.is_closed()
+
+        # Another scale, whole in its first picture. The keyboard's marks are the bar's and the window's.
+        ask(d.ctl, {"cmd": "set_scale", "scale": 1.25})
+        time.sleep(1.5)
+        d.chord()
+        color, whole = plate_edges(d.picture(), 1.25)
+        d.chord()
+        check("launcher.right-at-another-scale", whole, {"color": color})
+        ask(d.ctl, {"cmd": "set_scale", "scale": 1})
+        time.sleep(1)
+
+        for i in range(20):
+            d.is_ready()
+            time.sleep(0.1 + 0.003 * (i % 5))  # the frame without it is over: a key in one waits for the next
+            d.chord()
+            time.sleep(0.15)
+            d.chord()
+        shown = sorted(ms / 1000 for ms in d.now()["shown_us"][-20:])
+        median = statistics.median(shown) if shown else -1
+        print(f"MEASURE launcher: from the key to the screen {median:.1f} ms at the median, {shown[-1] if shown else -1:.1f} at the most, of {len(shown)}; "
+              f"after the compositor's start the bar is on the screen at {since.get('bar')} ms and the panel is ready at {ready_ms} ms", flush=True)
+        # Wide, for a shared runner: a panel that is drawn at the key takes some 60 ms (T972's trial).
+        check("launcher.one-refresh-from-the-key", len(shown) >= 20 and 0 < median < 34, {"median_ms": round(median, 1), "n": len(shown)})
+    finally:
+        for w in opened:
+            w.stop()
+        d.stop("ships")
+
+
+def broken_for_good():
+    state = os.path.join(tempfile.mkdtemp(prefix="kit-launcher-state-", dir="/tmp"), "state.json")
+    with open(state, "w") as f:
+        f.write('{"launcher": true}')
+    d = Desktop(FAULTS, {"FAULTS_STATE": state})
+    failed = lambda: d.text().count('"event":"part-failed","part":"launcher"')
+    is_bar_drawn = lambda: near(pixel(d.picture(), *BAR), (0, 0, 0), 8)
+    ended = lambda: d.text().count("has no panel")
+    still = lambda: d.text().count("still has no panel")
+    try:
+        bar = wait_for(is_bar_drawn, 40)
+        out = wait_for(lambda: failed() >= 5, 20)
+        first = d.pid()
+        check("launcher.broken.left-out-and-the-bar-stays", bool(bar and out) and is_bar_drawn() and not d.now()["surface"], {"failures": failed(), "now": d.now()})
+        d.chord()
+        again = wait_for(lambda: failed() >= 6, 1.5, 0.02)
+        check("launcher.broken.the-key-has-it-tried-again", bool(again) and d.pid() == first, {"failures": failed()})
+        gone = wait_for(lambda: d.pid() != first, 6, 0.02)
+        back = wait_for(is_bar_drawn, 15)
+        second = d.pid()
+        check("launcher.broken.the-program-is-ended-once", bool(gone and back) and ended() - still() == 1, {"pids": [first, second], "lines": [ended() - still(), still()]})
+        for _ in range(2):
+            wait_for(lambda: failed() >= 11, 20)
+            d.chord()
+            time.sleep(2.6)
+        check("launcher.broken.and-not-again", d.pid() == second and ended() - still() == 1 and still() == 2 and is_bar_drawn(), {"pid": [second, d.pid()], "lines": [ended() - still(), still()]})
+        with open(state + ".new", "w") as f:
+            f.write("{}")
+        os.rename(state + ".new", state)
+        time.sleep(0.3)
+        d.chord()
+        shown = wait_for(lambda: d.now()["open"], 5, 0.02)
+        check("launcher.broken.repaired-it-opens-at-the-key", bool(shown) and d.pid() == second, {"now": d.now()})
+    finally:
+        d.stop("broken")
+        shutil.rmtree(os.path.dirname(state), ignore_errors=True)
+
+
+def main():
+    for bundle in (BUNDLE, FAULTS):
+        if not os.path.exists(bundle):
+            check("launcher.app", False, f"no bundle at {os.path.relpath(bundle, KIT)} (behaviour.sh builds it)")
+            return len(failures)
+    if not os.access(COMPOSITOR, os.X_OK):
+        if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
+            check("launcher.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one (arm64 in the workflow)")
+        else:
+            print(f"UNJUDGED launcher: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)", flush=True)
+        return len(failures)
+    if HELPER is None:
+        check("launcher.system-helper", False, "no system helper, so there are no apps to list: none at " + ", ".join(HELPERS))
+        return len(failures)
+    as_it_ships()
+    broken_for_good()
+    print(f"{len(failures)} failures", flush=True)
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

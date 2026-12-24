@@ -5,8 +5,16 @@
 // (apps/tasks/src/format.ts), so that a language can say it its own way. The names of days and
 // months and the 12-hour clock are written here until formatting in the core (`fmt.dateTime`, the
 // localization plan's stage 3) gives the session's own, its region's 24-hour clock included.
+//
+// With a press to run it is a control: its box is the prototype's menu title (24 pt high, 8 pt
+// around the time), lit while it is pressed and while what it opens is open. The box reaches out
+// into the bar's own spacing, so the time stands where it does as text. The bar gives it no press
+// yet: what it opens is settled in T203, and until then it is text, not a button that does nothing.
+// The Do Not Disturb glyph has its place before the time, 12 pt from it as every status icon.
 import type { FC } from "react";
-import { Select, t, Tr, type Msg } from "@rouge-kit/intl";
+import { bellOff } from "@rouge-kit/icons";
+import { Icon, Pressable } from "@rouge-kit/components";
+import { select, t, type Msg } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { useClock } from "./useClock.ts";
 
@@ -26,8 +34,35 @@ const MONTHS: readonly Msg[] = [
 ];
 
 //
+// Props.
+//
+
+interface ClockProps {
+  /** Notifications are held back: its glyph stands before the time. The bar cannot know yet. */
+  readonly isDoNotDisturb?: boolean;
+  /** What it opens is open. */
+  readonly isOpen?: boolean;
+  /** Opens or closes it. Without it the clock is text. */
+  readonly onPress?: () => void;
+}
+
+//
 // Style.
 //
+
+const TimeBox = tiwi(Pressable)`
+  flex
+  flex-row
+  items-center
+  h-6
+  px-2
+  -ms-2
+  -me-2
+  rounded-md
+  corner-continuous
+  active:bg-white/12
+  open:bg-white/12
+`;
 
 const Time = tiwi.text`
   text-xs
@@ -38,7 +73,8 @@ const Time = tiwi.text`
 // Component.
 //
 
-export const Clock: FC = () => {
+export const Clock: FC<ClockProps> = props => {
+  const { isDoNotDisturb, isOpen, onPress } = props;
   const { now, offset } = useClock();
   // A date whose UTC fields read as the wall clock in the session's zone.
   const wall = new Date(now + offset * 60_000);
@@ -50,9 +86,16 @@ export const Clock: FC = () => {
   const minute = String(wall.getUTCMinutes()).padStart(2, "0");
   const half = hours < 12 ? "am" : "pm";
 
+  const words = t`${weekday} ${month} ${day}  ${hour}:${minute} ${select(half, { am: "AM", other: "PM" })}`;
+
   return (
-    <Time testID="menu-bar-clock">
-      <Tr>{weekday} {month} {day}  {hour}:{minute} <Select value={half} am="AM" other="PM" /></Tr>
-    </Time>
+    <>
+      {isDoNotDisturb ? <Icon icon={bellOff} label={t`Do Not Disturb is on`} testID="menu-bar-do-not-disturb" /> : null}
+      {onPress ? (
+        <TimeBox label={words} isOpen={isOpen} popup="dialog" testID="menu-bar-clock" onPress={onPress}>
+          <Time>{words}</Time>
+        </TimeBox>
+      ) : <Time testID="menu-bar-clock">{words}</Time>}
+    </>
   );
 };

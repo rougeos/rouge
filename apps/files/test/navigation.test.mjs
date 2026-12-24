@@ -52,6 +52,7 @@ await build({
           import { useNavigation } from "./src/useNavigation.ts";
           import { useSidebar } from "./src/useSidebar.ts";
           import { useWindowState } from "./src/useWindowState.ts";
+          export { quit, setUnfinishedWork } from "@rouge-kit/react";
           export const host = {};
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
           export const onClosing = fn => { host.finish = fn; return () => {}; };
@@ -212,6 +213,45 @@ test("a callback from a previous selection cannot change history or clear the ne
   assert.equal(save.current.canGoBack, false);
   assert.equal(save.current.state.path, "");
   assert.equal(save.current.state.name, "New draft");
+});
+
+test("only the matching row Open may follow its own selection before the next render", async t => {
+  await fixture(t);
+  const before = host.browser;
+  await act(() => {
+    before.select(["Work"]);
+    before.go("Photos");
+    before.openFolder("Photos");
+  });
+  assert.equal(host.browser.state.path, "");
+  assert.deepEqual(host.browser.state.selected, ["Work"]);
+  assert.equal(host.browser.canGoBack, false);
+  await act(() => {
+    before.openFolder("Work");
+    before.select(["Photos"]);
+  });
+  assert.equal(host.browser.state.path, "");
+  assert.deepEqual(host.browser.state.selected, ["Work"]);
+
+  const selected = host.browser;
+  await act(() => {
+    selected.select(["Photos"]);
+    selected.update({ selected: ["Work"] });
+    selected.openFolder("Photos");
+  });
+  assert.equal(host.browser.state.path, "");
+  assert.equal(host.browser.canGoBack, false);
+  const home = host.browser;
+  await act(() => home.openFolder("Work"));
+  await act(() => {
+    home.select(["Photos"]);
+    home.openFolder("Photos");
+  });
+  assert.equal(host.browser.state.path, "Work");
+  assert.deepEqual(host.browser.state.selected, []);
+  await act(() => host.browser.step(-1));
+  assert.equal(host.browser.canGoBack, false);
+  assert.deepEqual(host.browser.state.selected, ["Work"]);
 });
 
 test("a same-turn Save edit cannot leave a rejected visit in history", async t => {
@@ -564,6 +604,57 @@ test("Linux desktop visits keep a byte folder distinct from both lookalikes", {
 // Use Kit-shaped answers in place of a native resolver. Only the Files
 // directory handles, listing, selection and navigation are real here.
 const folder = (...parts) => ({ kind: "folder", path: parts.map(part => Buffer.from(part)) });
+
+test("Select All in Attach skips navigation rows but still lets a person enter a folder link", async t => {
+  const { chooser, home } = await fixture(t);
+  await fs.symlink("../Photos", join(home, "Work", "places"));
+  await fs.symlink("missing", join(home, "Work", "broken"));
+  const files = ["image2.jpg", "image10.jpg", "note.txt"];
+  for (const name of files) await fs.writeFile(join(home, "Work", name), "");
+  const d = await chooser({ kind: "open", picks: "files", allowsSeveral: true }, async (_, names) =>
+    names.map(name => name.toString() === "places" ? folder("Photos") : { kind: "unknown" }));
+  await act(() => d.current.go("Work"));
+  await until(() => d.current.state.snapshot);
+  await act(() => d.current.links.show(["places", "broken"]));
+  await until(() => d.current.links.isOpenable("places"));
+  assert(d.current.links.isDisabled("broken"));
+  await act(() => d.current.links.selectAll());
+  assert.deepEqual(d.current.state.selected, files);
+
+  await act(() => d.current.links.select(["Notes", "image2.jpg"]));
+  await act(() => d.current.links.confirm());
+  assert.equal(d.request.get().path, "Work");
+  assert.deepEqual(d.current.state.selected, ["Notes", "image2.jpg"]);
+  await act(() => d.current.links.select(["places"]));
+  await act(() => d.current.links.confirm());
+  await until(() => d.current.state.path === "Photos");
+  await act(() => d.current.step(-1));
+  await until(() => d.current.state.snapshot && d.current.links.isOpenable("places"));
+  await act(() => d.current.update({ direction: "descending", selected: [] }));
+  const stale = d.current.links;
+  await act(() => d.current.setSearch("image"));
+  await act(() => stale.selectAll());
+  assert.deepEqual(d.current.state.selected, []);
+  await act(() => d.current.links.selectAll());
+  assert.deepEqual(d.current.state.selected, ["image10.jpg", "image2.jpg"]);
+  await act(() => d.current.links.confirm());
+  assert.equal(d.request.get(), undefined);
+  assert.deepEqual(await d.request.result, { kind: "confirmed", targets: ["Work/image10.jpg", "Work/image2.jpg"] });
+});
+
+test("Select All does not narrow a single-file Open to the only file in a mixed listing", async t => {
+  const { chooser, home } = await fixture(t);
+  await fs.writeFile(join(home, "Work", "note"), "");
+  const d = await chooser({ kind: "open", picks: "files", allowsSeveral: false });
+  await act(() => d.current.go("Work"));
+  await until(() => d.current.state.snapshot);
+  await act(() => d.current.links.selectAll());
+  await act(() => d.current.links.confirm());
+  assert.deepEqual(d.request.get().selected, ["Notes", "note"]);
+  await act(() => d.current.links.select(["note"]));
+  await act(() => d.current.links.confirm());
+  assert.deepEqual(await d.request.result, { kind: "confirmed", target: "Work/note" });
+});
 
 test("folder links wait for a visible lookup and navigate without becoming a Save choice", async t => {
   const { chooser, home } = await fixture(t);

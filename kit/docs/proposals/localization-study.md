@@ -1,5 +1,7 @@
 # Localization in the app framework: a proposal
 
+**State: a study** (Q86, 2026-12-15), replaced in part by [localization.md](localization.md) (T165).
+
 > **2026-12-18:** the interface a developer writes, the workflow and the catalog file are now
 > proposed in [localization.md](localization.md) (T165), which replaces sections 4 and 10 here
 > and changes the catalog of section 3.2. The rest of this study stands as written.

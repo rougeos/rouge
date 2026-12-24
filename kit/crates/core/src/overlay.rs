@@ -3,9 +3,9 @@
 //!
 //! The node is placed against an anchor (another node, by its key, or a point in the window).
 //! Without one it is laid out in the layer as its own style says (a dialog: a full-window scrim
-//! that centres its panel). It is drawn complete and placed in the first frame it appears, and is
-//! gone in the frame after it is removed (D70): no entrance or exit motion, and the placement is
-//! worked out in the same layout pass as the content.
+//! that centres its panel). It is laid out whole and placed in the first frame it appears (D70):
+//! the placement is worked out in the same layout pass as the content. Once removed it is gone in
+//! the next frame, or fades as its own style asks, a picture that nothing can press (T760).
 use serde::Deserialize;
 
 /// Which side of its anchor an overlay goes to. `start` and `end` follow the reading direction

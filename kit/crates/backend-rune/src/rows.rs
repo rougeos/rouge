@@ -30,7 +30,7 @@ use kit_core::style::{Env, Inherited};
 use rune::{El, Tx, el};
 use serde_json::{Value, json};
 
-use crate::host::{OWN_WINDOW, Slot};
+use crate::host::Slot;
 use crate::view::{Host, build};
 use crate::{emit, now_ms};
 
@@ -442,7 +442,7 @@ pub fn watch(h: &Host, seq: u64) {
     }
     let mut m = serde_json::Map::new();
     for n in h.tree().nodes.values() {
-        if WATCH.iter().any(|k| *k == n.key) {
+        if WATCH.contains(&n.key) {
             let mut raw = n.raw.clone();
             raw.remove("children");
             m.insert(n.key.clone(), Value::Object(raw));
@@ -496,18 +496,18 @@ fn lists_json() -> Vec<Value> {
         .collect()
 }
 
-/// Called after each frame the window drew, once it is encoded: what the lists hold now is what
+/// Called after each frame the window `slot` drew, once it is encoded: what the lists hold now is what
 /// that frame shows. Records the frame while recording: when it started, how long the update
 /// (input, the view, layout with any wait for rows, paint) and the encoding took, and the empty
 /// slots of each list's visible rows. The renderer's hook changes nothing about when frames run.
-pub fn frame_encoded(f: &rune::FrameEncoded) {
+pub fn frame_encoded(slot: Slot, f: &rune::FrameEncoded) {
     if f.outcome() != rune::FrameOutcome::Drawn || !PROBE.lock().unwrap().recording {
         return;
     }
     let wall = |at: Instant| now_ms() - Instant::now().saturating_duration_since(at).as_secs_f64() * 1000.0;
     let lists = lists_json();
-    // A shell surface's frame has its overlay's name, the app's own window's none.
-    let slot = f.window().and_then(crate::shell::slot_of).unwrap_or(OWN_WINDOW);
+    // The surfaces' frames come to the app's own state, each with its overlay's name.
+    let slot = f.window().and_then(crate::shell::slot_of).unwrap_or(slot);
     let mut p = PROBE.lock().unwrap();
     if p.recording {
         let v = p.views.remove(&slot).unwrap_or_default();

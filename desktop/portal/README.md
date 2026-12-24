@@ -1,8 +1,10 @@
 # The desktop's portal backend
 
-`rouge-portal` is the one session service behind the portals that show or hold something of the desktop's (T340). An app, sandboxed or not, asks the portal's front end (`xdg-desktop-portal`, in the image); the front end asks this program. Two interfaces are in it: the settings portal, and an app's Open and Save dialogs. Notifications and the app chooser come later, as modules of the same program.
+`rouge-portal` is the one session service behind the portals that show or hold something of the desktop's (T340). An app, sandboxed or not, asks the portal's front end (`xdg-desktop-portal`, in the image); the front end asks this program. Three interfaces are in it: the settings portal, an app's Open and Save dialogs, and an app's word that it keeps the screen on. Notifications and the app chooser come later, as modules of the same program.
 
 **The dialogs are not offered yet.** This program's half is built and checked with a stand-in for Files (T935); `rouge.portal` names them once Files shows them. All about them is in [docs/file-dialogs.md](docs/file-dialogs.md): the messages, the limits, the threats and the checks. The rest of this page is about the program, and the settings portal.
+
+**Keeping the screen on** (T1119, D241) has its own page too, [docs/screen-on.md](docs/screen-on.md). This program only says which apps ask; the compositor has the rule and the list.
 
 It is a Cargo workspace of its own, a member of neither `kit/`'s nor the compositor's.
 
@@ -53,8 +55,9 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 - `main.rs`: starts the rest, takes the name, and ends when the bus does.
 - `appearance.rs`: the file's text to values, and the values to the portal's keys. No input or output.
 - `store.rs`: reads and watches the file, on a thread of its own. At rest nothing wakes.
-- `bus.rs`: the connection to the bus. It reads past what is too long before it is kept, and hands what concerns the dialogs to them, in the bus's order.
+- `bus.rs`: the connection to the bus. It reads past what is too long before it is kept, and hands to each module what concerns it, in the bus's order.
 - `dialogs.rs`: the requests' life, in one task. `dialogs/request.rs`: what an app asks, into what Files is told. `dialogs/look.rs`: the last look at the chosen files. `dialogs/entry.rs`: whether an app only shows files. The last two run on threads of their own, for a disk may never answer.
+- `awake.rs`: the requests to keep the screen on, in one task. `awake/compositor.rs`: what the compositor is told of them, and the few messages of Wayland that takes.
 - `settings.rs`: the settings interface, and its signals. What readers are given is the state whose signals have begun, never a newer one of the file: so an app is told of every change to what it has read.
 
 **An answer waits for nothing.** The front end calls this program and waits: once as it starts itself, and once for each read by an app. GTK 4 then waits for the front end with no limit of time. So whatever holds up an answer here holds up the start of apps. The one wait is at the program's own start: half a second at most, for the first read of the file.
@@ -93,6 +96,7 @@ The unit may read the person's folder and write nowhere, and has no network and 
 cargo test --locked --profile checked
 python3 -I test/check.py --program target/checked/rouge-portal
 python3 -I test/dialogs.py --program target/checked/rouge-portal
+python3 -I test/awake.py --program target/checked/rouge-portal
 python3 test/unit.py --program target/checked/rouge-portal
 python3 test/toolkits.py --program target/checked/rouge-portal
 ```
@@ -100,6 +104,7 @@ python3 test/toolkits.py --program target/checked/rouge-portal
 - `test/check.py` runs the program on a private bus, started by it as in the session, and calls it directly and through the real front end. It covers each line of the table above, wrong and very large calls, a flood of them, rest, a restart, and the end of the bus. The workflow `desktop` runs it (job `portal`). It takes about 40 s.
 - `test/dialogs.py` checks the file dialogs, with a stand-in for Files that hangs, ends and answers wrongly as it is told, and `test/disk.py`, a disk that stops answering. Its steps run side by side; two and a quarter minutes in all, for one of them leaves a dialog open that long. The same job runs it.
   - With `--files "COMMAND"` it runs one step more, `framework`: this program with the framework's own half of the dialogs, which COMMAND starts without a display (`node ../../kit/packages/apps/test/files.mjs`, with the native module in `KIT_ADDON`). It is run by hand until that half is on `main`.
+- `test/awake.py` checks the requests to keep the screen on, with a stand-in for the compositor that goes, hangs and comes late. It sits between the program and its bus and holds a message back where the order of two things matters. Its last step has the real front end, and an app in a sandbox made with bubblewrap. The same job runs it.
 - `test/unit.py` starts it from `units/` with the person's own service manager and bus, ends it twelve times in a row, and sees it come back each time. It is run by hand: the workflow's machines have no such manager.
 - `test/toolkits.py` starts a GTK 4, a libadwaita, a GTK 3 and a Qt 6 app behind the front end, reading their settings as in a sandbox, and changes the file under them. It is run by hand, where those toolkits are.
 

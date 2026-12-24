@@ -1,12 +1,14 @@
 # Inline runs in a text element (a proposal)
 
-Task T169. A text element holds one string today. This note proposes how a text element holds a
+**State: built** in TSX (T169), and still described here. The Rust form is not.
+
+A text element held one string before this. This note proposes how a text element holds a
 sentence whose parts are styled differently, pressed (a link) or drawn (an icon), wrapping and
 truncating as one paragraph. Localization depends on it (D95; `localization.md`, sections 3.3 and
 6.5), and spec 13 lists rich text among the gaps.
 
-Status: read by the kit coordinator on 2026-12-18 and built on branch `kit/t169`, with the
-coordinator's answers folded in (hover, the focus ring, the Rust form). The questions left at the
+The kit coordinator read it on 2026-12-18, and the
+answers are folded in (hover, the focus ring, the Rust form). The questions left at the
 end are the owner's.
 
 ## 1. What exists

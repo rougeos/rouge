@@ -8,9 +8,16 @@ on a background thread, and the box shows the boxes until it arrives.
 
 - `fallback-fonts.first-frame`: in each of STARTS (12) fresh starts of test/app/fallbackFonts.tsx, held
   to two cores with a busy loop on each (a loaded runner, where the background load is late),
-  Hebrew lines are shown, then Arabic lines, each the first text of its script in the process;
+  Hebrew lines are shown, then Arabic lines, then Korean and Thai ones (each drawn in our own file
+  for its script, opened then: KIT_FONT_SCRIPTS, D232), each the first text of its script in the process;
   every sampled picture of each change is the one before it or the settled one
   (tests/lib/frames.py, `watch`).
+- `fallback-fonts.own-file.korean`, `.thai`: in the same starts, the lines open our own file and none
+  of the system's (T857). Without `script_fonts.rs`'s question to the text system, the first Korean line
+  opened the system's fonts of Han characters too, 38.6 MB, and drew nothing with them. The files are
+  the ones the app holds mapped (/proc/<pid>/maps) before the lines and after. A machine with no font
+  for the script judges it as well: without the question the app opens other fonts in search of one,
+  as it did for Thai in 12 starts of 12 on the runner (T251).
 
 How strong a pass is. This catches a race, so it could pass without the fix by chance. Measured
 on the remote build machine (T356, 2026-12-21), 60 starts each: without the renderer's option,
@@ -35,6 +42,7 @@ from checks import check, failures  # noqa: E402
 
 STARTS = 12
 CORES = "0-1"
+OWN = {"korean": "RougeSystemKorean.ttf", "thai": "RougeSystemThai.ttf"}  # packages/cli/node/fonts.mjs
 
 
 def has_font(lang):
@@ -42,14 +50,28 @@ def has_font(lang):
     return bool(out.strip())
 
 
-def hold(a):
-    """Every thread of the app's process and of its children on CORES."""
+def pids_of(a):
+    """The app's process and its children."""
     pids, i = [a.p.pid], 0
     while i < len(pids):
         pids += [int(p) for p in subprocess.run(["pgrep", "-P", str(pids[i])], capture_output=True, text=True).stdout.split()]
         i += 1
-    for pid in pids:
+    return pids
+
+
+def hold(a):
+    """Every thread of the app's process and of its children on CORES."""
+    for pid in pids_of(a):
         subprocess.run(["taskset", "-a", "-p", "-c", CORES, str(pid)], capture_output=True)
+
+
+def fonts_open(a):
+    """The font files the app's process, or a child of its, holds mapped."""
+    out = set()
+    for pid in pids_of(a):
+        with open(f"/proc/{pid}/maps") as f:
+            out |= {line.split(None, 5)[5].strip() for line in f if line.rstrip().endswith((".ttf", ".ttc", ".otf"))}
+    return out
 
 
 def one(i):
@@ -61,12 +83,14 @@ def one(i):
         hold(a)
         time.sleep(0.3)
         win = Window(a.inspect.path, os.path.join(RUN, "fallback-fonts", f"{i:02}"))
-        bad = {}
-        for script in ("hebrew", "arabic"):
+        bad, opened = {}, {}
+        for script in ("hebrew", "arabic", *OWN):
+            before = fonts_open(a)
             r = watch(win, lambda: a.action(f"ff-{script}"), f"{script}")
             if not r["ok"]:
                 bad[script] = r.get("bad")
-        return bad
+            opened[script] = sorted(fonts_open(a) - before)
+        return bad, opened
     finally:
         a.stop()
 
@@ -78,13 +102,14 @@ def main():
         sys.exit(0)
     busy = [subprocess.Popen(["taskset", "-c", str(c), "sh", "-c", "while :; do :; done"]) for c in CORES.split("-")]
     try:
-        bad, errors = {}, []
+        bad, errors, opened = {}, [], []
         for i in range(STARTS):
             try:
-                b = one(i)
+                b, files = one(i)
             except Exception as x:  # noqa: BLE001
                 errors.append(f"start {i}: {x}")
                 continue
+            opened.append(files)
             if b:
                 bad[i] = b
     finally:
@@ -92,6 +117,11 @@ def main():
             p.kill()
     check("fallback-fonts.first-frame", not bad and not errors,
           {"starts": STARTS, "starts_with_a_frame_between": len(bad), "bad": bad, "errors": errors[:3]})
+    for script, name in OWN.items():
+        files = [f[script] for f in opened]
+        own = [[os.path.basename(x) for x in f] == [name] for f in files]
+        check(f"fallback-fonts.own-file.{script}", len(own) == STARTS and all(own),
+              {"starts": STARTS, "our_file_alone": sum(own), "opened": sorted({x for f in files for x in f})})
     sys.exit(len(failures))
 
 

@@ -3,6 +3,7 @@
 
 use std::sync::{Arc, LazyLock};
 
+use kit_core::backend::Backend;
 use kit_core::file_requests::{Newest, Serves, Settled, requests};
 use napi::{Env, JsDeferred};
 use napi::bindgen_prelude::*;
@@ -15,7 +16,10 @@ use napi_derive::napi;
 pub fn serve_file_requests(serves: Vec<String>, on_event: Function<String, ()>) -> Result<Option<u32>> {
     let serves = Serves::from_words(&serves).map_err(|word| Error::from_reason(format!("no dialog is called {word}")))?;
     let tell: super::EventFn = on_event.build_threadsafe_function().callee_handled::<false>().build()?;
-    Ok(requests().serve(serves, Arc::new(move |event| _ = tell.call(event, ThreadsafeFunctionCallMode::NonBlocking))))
+    Ok(requests().serve(serves, Arc::new(move |event| {
+        crate::backend().expect_answer();
+        tell.call(event, ThreadsafeFunctionCallMode::NonBlocking);
+    })))
 }
 
 #[napi]

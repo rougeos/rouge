@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:40Z
+updated: 2026-12-24T00:22Z
 ---
 
 ## Goal
@@ -316,3 +316,6 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - Point 9 is true: the sign-out's shrink does not look at the mark of a failed image sync
   - Point 10 is not real at the start-up: the unit ends every process of its group (KillMode=control-group), and the start-up watches no open folder while its group holds another process. A comment will say so
   - Left out by the coordinator's word, and harmless as I read them: a growth whose size cannot be read afterwards is made again (bounded by the floor), and the order of the repairs can be unfair while the list of open folders changes at every pass
+- 2026-12-23T23:57Z The repairs for the outside readings' points 1 to 9 and the comment for 10 are written on base/full-mark, not committed yet: 127 of 127 unit tests pass, six of them new; the root tests are next. T534's rename is committed there on its own (a1e2f9a7f). Nothing is pushed until T1107 has landed
+- 2026-12-24T00:22Z The review's repairs are committed locally on base/full-mark (9fe37d63e). 127 of 127 unit tests pass, and six root tests: the two new ones and four that go through the repair
+  - One root test failed at its own guard, a_sign_out_taken_back: its first attempt met the short reading of T922, and in the second the sign-out's shrink, refused six times, ran out of its 60 s on the busy Mac, which the guard did not take for a refusal. A shrink cut short leaves the same mark, so the guard now looks at the folder: asked, and its size as it was. It runs again

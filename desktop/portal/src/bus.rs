@@ -3,18 +3,20 @@
 //! - **It is measured before it is kept.** The bus library holds up to 128 MB for one message. Here a
 //!   body past `LONGEST` is read past, and the library gets the message without it. So its sender is
 //!   refused like any other whose arguments do not fit.
-//! - **What the file dialogs wait for goes to them in one queue**, in the order the bus has it: the
-//!   front end's calls, answers, and who holds which name. So a `Close` right behind its request, or a
-//!   name that changes hands before an answer, is never seen the other way around. Nobody else's
-//!   message is in it (`Gate`), so nobody else can fill it: then nothing more would be read.
+//! - **What a module waits for goes to it in one queue**, in the order the bus has it (the file
+//!   dialogs, and what keeps the screen on): the front end's calls, answers, and who holds which name.
+//!   So a `Close` right behind its request, or a name that changes hands before an answer, is never
+//!   seen the other way around. Nobody else's message is in it (each has its `Gate`), so nobody else
+//!   can fill it: then nothing more would be read.
 use std::fmt::Display;
 use std::io;
 use std::os::fd::OwnedFd;
+use std::time::Duration;
 
 use tokio::net::UnixStream;
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::mpsc;
-use zbus::Message;
+use zbus::{Connection, Message};
 use zbus::address::Address;
 use zbus::address::transport::{Transport, UnixSocket};
 use zbus::connection::Builder;
@@ -22,7 +24,7 @@ use zbus::connection::socket::{ReadHalf, Socket, Split};
 use zbus::export::async_trait::async_trait;
 use zbus::fdo::ConnectionCredentials;
 
-use crate::dialogs::{Event, Gate};
+use crate::{awake, dialogs};
 
 /// The longest arguments that are kept. Files takes 512 KB, and asking it adds some words to an app's
 /// own: less than this leaves for them.
@@ -31,17 +33,27 @@ const LONGEST: usize = 511 * 1024;
 const PASSED: usize = 64 * 1024;
 /// The part of a message that says how long the rest is.
 const START: usize = 16;
+/// How long the bus may take nothing from here. What sends waits for it, so past it the program ends
+/// and is started again.
+const UNTIL_SENT: Duration = Duration::from_secs(10);
 
 /// The bus's own name, as the sender of what it says itself.
 pub const BUS: &str = "org.freedesktop.DBus";
 
-/// A connection still to be built. What the gate admits goes to `dialogs`.
-pub async fn connect(gate: Gate, dialogs: mpsc::Sender<Event>) -> Result<Builder<'static>, Box<dyn std::error::Error>> {
+/// Where the messages go that a module waits for: what its gate admits, to its queue.
+#[derive(Debug, Clone)]
+pub struct Ways {
+    pub dialogs: (dialogs::Gate, mpsc::Sender<dialogs::Event>),
+    pub awake: (awake::Gate, mpsc::Sender<awake::Event>),
+}
+
+/// A connection still to be built.
+pub async fn connect(ways: Ways) -> Result<Builder<'static>, Box<dyn std::error::Error>> {
     let address = Address::session()?;
     let Transport::Unix(unix) = address.transport() else { return Err(not_ours(&address)) };
     let UnixSocket::File(path) = unix.path() else { return Err(not_ours(&address)) };
     let (read, write) = UnixStream::connect(path).await?.into_split();
-    let read = Read { messages: Measured { socket: read, early: Vec::new(), early_files: Vec::new(), left: 0, passed: 0 }, gate, dialogs };
+    let read = Read { messages: Measured { socket: read, early: Vec::new(), early_files: Vec::new(), left: 0, passed: 0 }, ways };
     Ok(Builder::socket(Halves(read, write)))
 }
 
@@ -64,8 +76,7 @@ impl Socket for Halves {
 #[derive(Debug)]
 struct Read {
     messages: Measured,
-    gate: Gate,
-    dialogs: mpsc::Sender<Event>,
+    ways: Ways,
 }
 
 #[async_trait]
@@ -76,9 +87,20 @@ impl ReadHalf for Read {
         self.messages.early_files.append(early_files);
         loop {
             let message = self.messages.receive_message(number, &mut Vec::new(), &mut Vec::new()).await?;
-            let Some(event) = self.gate.admit(&message) else { return Ok(message) };
-            // When the dialogs are gone the program is ending.
-            let _ = self.dialogs.send(event).await;
+            let Ways { dialogs: (dialogs, to_dialogs), awake: (awake, to_awake) } = &self.ways;
+            // Both are asked: a `Close`, and another front end, are for both.
+            let for_awake = awake.admit(&message, dialogs.front_end().as_deref());
+            let for_dialogs = dialogs.admit(&message);
+            if for_awake.is_none() && for_dialogs.is_none() {
+                return Ok(message);
+            }
+            // When one of them is gone the program is ending.
+            if let Some(event) = for_awake {
+                let _ = to_awake.send(event).await;
+            }
+            if let Some(event) = for_dialogs {
+                let _ = to_dialogs.send(event).await;
+            }
         }
     }
 
@@ -192,6 +214,17 @@ impl Size {
         // The first bytes are a multiple of 8 themselves.
         Self { header: fields.checked_next_multiple_of(8).unwrap_or(usize::MAX), body }
     }
+}
+
+/// Sends all of it, in that order.
+pub async fn send(connection: &Connection, messages: &mut Vec<Message>) -> Result<(), Box<dyn std::error::Error>> {
+    let all = async {
+        for message in messages.drain(..) {
+            connection.send(&message).await?;
+        }
+        Ok(())
+    };
+    tokio::time::timeout(UNTIL_SENT, all).await.unwrap_or_else(|_| Err("the bus takes nothing any more".into()))
 }
 
 /// Whether the bus itself says this.

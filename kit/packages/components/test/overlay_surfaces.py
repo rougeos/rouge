@@ -39,6 +39,10 @@ What it reports, for each path:
   window, only to the room the window leaves beside its menu);
 - `os.<path>.follows`: the window made larger with the menu open: the menu stays beside its
   trigger, which moved;
+- `os.surface.exit`: a menu closed with Escape is shown leaving by the compositor (T769: a picture
+  made, its `leaving`); one whose choice takes away what it is on goes at once (none made);
+- `os.surface.sandboxed`: in an app that came through a sandbox, which our compositor offers no exit,
+  a menu goes at once, and the next one opens and picks;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
 - `os.surface.tree`: with the menu open in its popup, each of its items is in the window's tree once,
   in the window's points, where the pointer finds it;
@@ -66,7 +70,7 @@ target/compositor/rouge-compositor. Each check prints PASS or FAIL with what it 
 status is the number of failures.
 
     python3 packages/components/test/overlay_surfaces.py   # after building test/app/overlaySurfaces.tsx"""
-import json, os, re, shutil, signal, statistics, subprocess, sys, tempfile, time
+import importlib.util, json, os, re, shutil, signal, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -77,9 +81,10 @@ sys.path.append(os.path.join(KIT, "tests", "conformance"))
 # and the macOS runner's python has no PIL (behaviour.py's pictures need it).
 from verdicts import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
+from waits import at_rest  # noqa: E402
 if sys.platform != "darwin":
     # Our compositor's helpers, which need pictures; the macOS check takes only the shared names.
-    from painter import COMPOSITOR, ask, rss_of, wait_for  # noqa: E402
+    from compositor import COMPOSITOR, ask, rss_of, wait_for  # noqa: E402
     from atspi import Client  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "overlay_surfaces.mjs")
@@ -131,9 +136,10 @@ def readout(a, id):
     return json.dumps(n)[:120]
 
 
-def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW):
-    """Our compositor, and the app in it with the menu's path chosen."""
-    path = ("surface" if surfaces else "window") + purpose
+def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None):
+    """Our compositor, and the app in it with the menu's path chosen. `sandbox`: the app comes through
+    a socket of its own, as from a sandbox (headless-check.py, `Sandbox`)."""
+    path = ("sandboxed" if sandbox else "surface" if surfaces else "window") + purpose
     rt = os.path.join(work, path)
     os.mkdir(rt, 0o700)
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
@@ -146,9 +152,10 @@ def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW):
     ctl = os.path.join(rt, path + ".control")
     if not wait_for(lambda: os.path.exists(ctl), 15):
         raise RuntimeError("compositor did not start: " + open(log_path, errors="replace").read()[-1500:])
-    app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": path, "KIT_OVERLAY_TRACE": "1", "KIT_OVERLAY_SURFACES": "1" if surfaces else "0"}
+    box = sandbox and sandbox(rt, "app", os.path.join(rt, path), engine="org.example.Sandbox", app="org.example.App", instance="1")
+    app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": box.path if box else path, "KIT_OVERLAY_TRACE": "1", "KIT_OVERLAY_SURFACES": "1" if surfaces else "0"}
     a = App(bundle=bundle, size=size, n=0, painter=PAINTER, cwd=KIT, env=app_env)
-    a.surfaces = surfaces
+    a.surfaces, a.box = surfaces, box
     a.wait_first_frame(30)
     a.wait_sockets()
     a.inspect.idle(5)
@@ -191,10 +198,7 @@ def key(ctl, code):
 
 
 def settle(a):
-    try:
-        a.inspect.idle(3)
-    except Exception:
-        pass
+    at_rest("overlay-surfaces.idle", lambda: a.inspect.idle(3))
 
 
 def open_menu(a, ctl, w, again=True):
@@ -300,7 +304,7 @@ def context_open(a, ctl, w, surfaces, offsets, at):
     new = [i for i in opened_ids(a) if i not in before]
     menu = rect_of(a, w, surfaces, new[0] if new else None, CONTEXT)
     if not surfaces and menu:
-        learn(a, CONTEXT, ("transform", "copy"), offsets, "ctx")
+        learn(a, CONTEXT, ("transform", "cut", "copy"), offsets, "ctx")
     seen["menu"] = menu
     return menu, before, seen
 
@@ -768,8 +772,29 @@ def run(work, surfaces, offsets):
         check(f"os.{path}.follows", beside and is_open(a), {"menu": r, "trigger": trig, "open": is_open(a)})
         close_menu(a, ctl)
         w = resize(a, ctl, size0) or w
-        open_menu(a, ctl, w)
 
+        # How it goes (T769). Closed alone, the compositor shows it leaving; gone with what it is
+        # on, it goes at once, as in the window (overlay.rs).
+        if surfaces:
+            made = lambda: ((ask(ctl, {"cmd": "leaving"}).get("leaving") or {}).get("stats") or {}).get("made")  # noqa: E731
+            shows, at = [], (w["x"] + w["width"] / 2, w["y"] + w["height"] / 2)
+            for how in ("escape", "cut"):
+                menu, _, seen = context_open(a, ctl, w, surfaces, offsets, at)
+                m0 = made()
+                if how == "escape":
+                    key(ctl, ESC)
+                elif menu and "ctx-cut" in offsets:
+                    click(ctl, menu[0] + offsets["ctx-cut"][0], menu[1] + offsets["ctx-cut"][1])
+                closed = wait_for(lambda: not is_open(a, CONTEXT), 3)
+                settle(a)
+                time.sleep(0.4)
+                shows.append((how, bool(menu) and bool(closed), None if m0 is None else made() - m0))
+            if shows[0][2] is None:
+                print(f"UNJUDGED os.{path}.exit: the compositor has no exit for a popup", flush=True)
+            else:
+                check(f"os.{path}.exit", shows == [("escape", True, 1), ("cut", True, 0)] and readout(a, "out-picked") == "cut",
+                      {"closed, pictures made": shows, "picked": readout(a, "out-picked"), "compositor": ask(ctl, {"cmd": "leaving"}).get("leaving")})
+        open_menu(a, ctl, w)
 
         # The window closed with the menu open: the app ends, cleanly.
         t = time.monotonic()
@@ -783,6 +808,36 @@ def run(work, surfaces, offsets):
     finally:
         end(comp, log, log_path, a, path)
     return result
+
+
+def sandboxed(work):
+    """A menu in a popup, in an app that our compositor offers no exit for one: it goes at once, and
+    the app goes on."""
+    source = os.path.join(KIT, "..", "desktop", "compositor", "test", "headless-check.py")
+    spec = importlib.util.spec_from_file_location("headless_check", source)
+    helpers = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helpers)
+    comp, log, log_path, ctl, a = session(work, True, sandbox=helpers.Sandbox)
+    try:
+        w = window(ctl)
+        ms, _ = open_menu(a, ctl, w)
+        key(ctl, ESC)
+        closed = bool(wait_for(lambda: not is_open(a), 3))
+        told = ask(ctl, {"cmd": "leaving"}).get("leaving")
+        settle(a)
+        open_menu(a, ctl, w)
+        key(ctl, DOWN)
+        settle(a)
+        key(ctl, ENTER)
+        picked = bool(wait_for(lambda: readout(a, "out-picked") == "alpha", 3))
+        if not told:
+            print("UNJUDGED os.surface.sandboxed: the compositor has no exit for a popup", flush=True)
+            return
+        check("os.surface.sandboxed", bool(w.get("sandbox")) and ms is not None and closed and picked and told["leaving"] == [] and told["stats"]["made"] == 0,
+              {"sandbox": w.get("sandbox"), "opened": ms is not None, "closed": closed, "then picked": picked, "compositor": told, "log": lines(a, "kit:")[-3:]})
+    finally:
+        end(comp, log, log_path, a, "sandboxed")
+        a.box.close()
 
 
 def slide(work):
@@ -929,6 +984,11 @@ def main():
                 results.append(run(work, surfaces, offsets))
             except Exception as e:  # one path failing still reports the other
                 check(f"os.{'surface' if surfaces else 'window'}.run", False, {"error": str(e)[:600]})
+        if any(r["path"] == "surface" and "window" in r and r.get("press_to_frame_ms") for r in results):
+            try:
+                sandboxed(work)
+            except Exception as e:
+                check("os.surface.sandboxed", False, {"error": str(e)[:600]})
         try:
             slide(work)
         except Exception as e:

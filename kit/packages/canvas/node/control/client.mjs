@@ -9,14 +9,18 @@
 // Each method sends one request (server.mjs) and resolves with its result. Every request first
 // waits for saved files to be hot-updated and the frame to settle; a save that does not compile
 // rejects with the build error (`err.kind === "build"`). `c.last` holds the last answer's extras:
-// `{ sync: { updated, ms }, entryError, ms }`.
+// `{ sync: { updated, ms }, entryError, ms, waits }`; a wait that ran out on the way (waits.mjs) is
+// printed on stderr too, as `WAIT <name> <ms> ms: <why>`.
 import { createConnection } from "node:net";
 import { resolve } from "node:path";
 import { findSession, startHeadless, stopHeadless, listSessions, runDir, KIT } from "./session.mjs";
+import { waitLine, waits } from "./waits.mjs";
 
 // The headless sessions, for checks and benches that start and stop one themselves; `runDir` is
 // where each keeps its log.
 export { startHeadless, stopHeadless, listSessions, findSession, runDir };
+// A check's own waits, which say so when they run out (kit/docs/ci.md).
+export { waits };
 
 export class Canvas {
   constructor(record, { live = false } = {}) {
@@ -45,8 +49,9 @@ export class Canvas {
           const q = this.queue.shift();
           if (!q) continue;
           const r = JSON.parse(line);
+          for (const w of r.waits ?? []) process.stderr.write(waitLine(w) + "\n");
           if ("error" in r) { const e = new Error(r.error); e.kind = r.kind; q.rej(e); }
-          else { this.last = { sync: r.sync, entryError: r.entryError, ms: r.ms }; q.res(r.ok); }
+          else { this.last = { sync: r.sync, entryError: r.entryError, ms: r.ms, ...(r.waits ? { waits: r.waits } : {}) }; q.res(r.ok); }
         }
       });
     });
@@ -77,7 +82,8 @@ export class Canvas {
   open(entry, stage) { return this.request("open", { entry, stage }); }
   /** `{ appearance: "light"|"dark", size: "800x600"|"entry"|…, background, zoom, scale: 1|2|3 }` */
   stage(opts) { return this.request("stage", opts); }
-  knobs(set) { return this.request("knobs", { set }); }
+  /** `rest`: seconds the entry's own motion may take, when a knob starts one of more than 3. */
+  knobs(set, { rest } = {}) { return this.request("knobs", { set, rest }); }
   /** `states`: `["press", "focus"]` or `{ press: true, hover: false }`. */
   state(target, states) { return this.request("state", { target, states }); }
   /** Tries classes (or `{ style }`) on an element, without touching files. */
@@ -92,7 +98,7 @@ export class Canvas {
   measure(target, opts = {}) { return this.request("measure", { target, ...opts }); }
   relate(a, b, opts = {}) { return this.request("relate", { a, b, ...opts }); }
   sample(at, against) { return this.request("sample", typeof at === "string" && !/^[\d.]+,[\d.]+$/.test(at) ? { target: at, against } : { at, against }); }
-  /** What is drawn now; with `{ for: ms, during: {op, …} }` a series of samples (motion). */
+  /** What is drawn now; with `{ for: ms, during: {op, …}, rest }` a series of samples (motion). */
   drawn(target, opts = {}) { return this.request("drawn", { target, ...opts }); }
   contrast(target) { return this.request("contrast", { target }); }
   diff(a, b, opts = {}) { return this.request("diff", { a: a && resolve(a), b: b && resolve(b), ...opts }); }

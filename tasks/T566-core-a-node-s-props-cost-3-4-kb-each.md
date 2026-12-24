@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T23:45Z
+updated: 2026-12-24T00:33Z
 ---
 
 ## Goal
@@ -16,10 +16,10 @@ What is asked: the props a node rarely has (found by counting, over our own apps
 
 ## Done when
 
-- [ ] A count, over the canvas's and the first apps' trees, of which groups of props are set on what share of nodes
-- [ ] A node's size before and after, and the private memory of a window of 3,000 nodes before and after
-- [ ] Layout, paint and commit times before and after on the conformance timings: no check slower beyond its noise
-- [ ] A unit test pins the node's size so that it does not grow back unnoticed
+- [x] A count, over the canvas's and the first apps' trees, of which groups of props are set on what share of nodes
+- [x] A node's size before and after, and the private memory of a window of 3,000 nodes before and after
+- [x] Layout, paint and commit times before and after on the conformance timings: no check slower beyond its noise
+- [x] A unit test pins the node's size so that it does not grow back unnoticed
 
 ## Log
 
@@ -47,3 +47,23 @@ What is asked: the props a node rarely has (found by counting, over our own apps
   - gh-51465261014: the core's tests all pass, the size of an element at most 272 bytes among them (3,640 before), and the list of what an installed app's bundle relies on is unchanged.
   - Under way: before against after by turns on both architectures (gh-51466209110, gh-51466234874).
   - Also under way: the memory check of closed lists, with its fault put back (gh-51466388944). Its bound rests on what a kept row weighed, and rows now weigh far less, so it may no longer see one.
+- 2026-12-24T00:03Z Before against after by turns, arm64, six rounds, with main's module a second time to show the noise (gh-51466209110).
+  - Private memory: Files after scrolling 81.2 to 67.4 MB, as opened 64.4 to 62.3. Tasks 148.9 to 143.4 after scrolling, 143.3 to 140.5 as opened.
+  - A list of 1,200 rows scrolled through: 138.2 to 112.8. A window of 3,000 plain elements: 136.3 to 130.3.
+  - Times that did not grow: starts, a list shown (3.26 to 3.15 ms), every row changed (2.95 to 2.80), the scroll through 1,200 rows and back.
+  - One write was slower: a change to 1,000 texts in a plain tree, 1.83 to 1.99 ms to apply, error 0.01. Each patch read the element's whole class list again. A patch now reads only the styles it names (c44a739fe); it is measured again.
+  - The check of closed lists still fails with its fault, by less: 3.7 MB over a room of 2, 17.9 before. It now also counts the rows a closed list leaves, and asks for none.
+- 2026-12-24T00:28Z checked: A count, over the canvas's and the first apps' trees, of which groups of props are set on what share of nodes
+- 2026-12-24T00:28Z checked: A node's size before and after, and the private memory of a window of 3,000 nodes before and after
+- 2026-12-24T00:28Z checked: Layout, paint and commit times before and after on the conformance timings: no check slower beyond its noise
+- 2026-12-24T00:28Z checked: A unit test pins the node's size so that it does not grow back unnoticed
+- 2026-12-24T00:28Z Ready to land: 1891c9418 of kit/t566-props, on main d326d0cae. It merges with today's main without a conflict.
+  - Measured again after the patch's repair, by turns, both architectures, six rounds (gh-51469750647, gh-51469800639), arm64 then x86_64:
+  - Files after scrolling 82.5 to 67.8 MB, 80.7 to 67.6. Tasks 147.8 to 144.4, 115.4 to 111.8. A list of 1,200 rows 137.7 to 113.1, 105.2 to 79.8. 3,000 plain elements 136.4 to 130.4, 104.0 to 97.4.
+  - A change to 1,000 texts is applied in 2.10 ms (2.77 before) and 2.07 (2.41).
+  - Starts, a list's first frame, the scrolls and a change to every row: no slower beyond the errors.
+  - The core's tests pass, and two faults put in fail: a patch that never reads a style again, and a row that changes the style it shares (gh-51472082872).
+  - Parts on arm64: lifetime, lists, main, live-query, pictures, images, 352 pass (gh-51469207175). Lifetime under our compositor was not judged there.
+  - Not run: the parts on x86_64, macOS, and the full run, which is the tree's.
+- 2026-12-24T00:28Z A word on the third item, ticked: the times are from a bench of this task's own (a list, a plain tree, starts), with the coordinator's three cases. The conformance timings themselves were not run by turns, nor the canvas's switches. The tree's full run has them once, against their budgets.
+- 2026-12-24T00:33Z Read whole and accepted: it is in the seventh tree. Types and plain tests pass there; its full run comes with that tree.

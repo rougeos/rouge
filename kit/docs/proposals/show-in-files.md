@@ -1,6 +1,8 @@
 # Show in Files: an answer that says whether the item was selected
 
-T1041, 2026-12-23. A proposal: nothing here is built or run. It is the framework's part of what T1040 found.
+**State: decided, not built** (T1041). It waits for what a storage reading can give (T803).
+
+Written on 2026-12-23; nothing here was run. It is the framework's part of what T1040 found.
 
 **The problem.** Storage in Settings lists large files and wants a Show in Files button. Opening the
 folder (`openFile`) cannot serve it. `delivered` is said when the launch is queued: the window is

@@ -332,7 +332,7 @@ jobs:
     if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.kit == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
-    steps:
+    steps: &compositor-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
@@ -351,6 +351,7 @@ jobs:
         fi
         rustup show active-toolchain || rustup toolchain install
     - name: Build
+      id: build
       working-directory: desktop/compositor
       run: cargo build --locked --profile checked --bin rouge-compositor
     - name: Hand it to the behaviour job
@@ -360,6 +361,20 @@ jobs:
         path: desktop/compositor/target/checked/rouge-compositor
         retention-days: 1
         if-no-files-found: error
+
+  # The same for the x86_64 behaviour jobs, in every run that has them (T990). Beside the arm64
+  # jobs, also on a branch, where the x86_64 build comes after them: it is ready by then.
+  compositor-x86_64:
+    name: compositor (x86_64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.x86_64 == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    outputs:
+      # The job counts as a success even when it fails (continue-on-error).
+      built: ${{ steps.build.outcome }}
+    steps: *compositor-steps
 
   # The autocorrect rule held to its floors (kit/crates/autocorrect/tests/floors.sh): the shipped
   # lists, a Tatoeba sample and our own docs, checked with LibreOffice's dictionaries fetched at a
@@ -550,9 +565,9 @@ jobs:
       run: |
         chmod +x kit/target/release/vinput kit/target/release/examples/scroll_trace kit/target/addon/kit-system
         if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-compositor; fi
-        # The compositor job (arm64 only) runs with every arm64 test job: on arm64 a part that
-        # needs it fails without it, never UNJUDGED (T437).
-        if [ "$RUNNER_ARCH" = ARM64 ]; then mkdir -p kit/target/compositor && touch kit/target/compositor/required; fi
+        # A compositor job runs with every test job, on both architectures: a part that needs it
+        # fails without it, never UNJUDGED (T437, T990).
+        mkdir -p kit/target/compositor && touch kit/target/compositor/required
         kit/tests/ci/box.sh start ${{ matrix.suite == 'unit-pictures' && '--rust' || '' }}
     - name: Run ${{ matrix.suite }}
       run: kit/tests/ci/suite.sh ${{ matrix.suite }}
@@ -623,13 +638,15 @@ jobs:
 
   behaviour-x86_64:
     name: ${{ matrix.suite }} (x86_64)
-    needs: build-x86_64
+    needs: [build-x86_64, compositor-x86_64]
     # !cancelled(): on main the plan job is skipped, and without a status function here GitHub
     # skips every job downstream of a skipped one (found 2026-12-18: main ran no x86_64 test).
     if: ${{ !cancelled() && needs.build-x86_64.outputs.built == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true
+    env:
+      KIT_COMPOSITOR_BUILT: ${{ needs.compositor-x86_64.outputs.built }}
     strategy:
       fail-fast: false
       matrix:
@@ -653,11 +670,13 @@ jobs:
 
   behaviour-x86_64-after:
     name: ${{ matrix.suite }} (x86_64)
-    needs: build-x86_64-after
+    needs: [build-x86_64-after, compositor-x86_64]
     if: ${{ !cancelled() && needs.build-x86_64-after.outputs.built == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true
+    env:
+      KIT_COMPOSITOR_BUILT: ${{ needs.compositor-x86_64.outputs.built }}
     strategy:
       fail-fast: false
       matrix:
@@ -747,6 +766,8 @@ jobs:
   macos:
     name: macos (arm64)
     needs: plan
+    outputs:
+      module: ${{ steps.module.outcome }}
     if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.macos == 'true') }}
     runs-on: macos-15
     timeout-minutes: 90
@@ -785,6 +806,7 @@ jobs:
         rustup toolchain install || rustup show
         rustc --version
     - name: Build the native module for macOS
+      id: module
       run: |
         mkdir -p "$KIT_CI_LOGS"
         t=$(date +%s); code=0
@@ -803,19 +825,35 @@ jobs:
         echo "$line"
         { echo "### macos (arm64)"; echo; echo "$line"; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: A flick through the system, with its momentum after the lift (scroll.mac-flick.glides, and under reduced motion)
+    - name: Build the window of the flick's check (scroll.mac-flick, T457)
+      # With the module's default features (above): the backend compiled once. The check itself says
+      # when it does not build, so that the other checks run all the same.
+      run: |
+        t=$(date +%s); code=0
+        (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-backend-rune --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
+        mkdir -p kit/target/mac-checks; cp kit/target/addon/kit_node_host.node kit/target/mac-checks/
+        if [ "$code" = 0 ]; then cp kit/target/release/examples/mac_flick kit/target/mac-checks/; else tail -30 "$KIT_CI_LOGS/mac-flick-build.log"; fi
+        echo "the flick's window: exit $code, $(( $(date +%s) - t )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+    - name: Hand the module and that window to the checks on macOS 27 (T1034)
+      if: ${{ github.ref == 'refs/heads/main' || inputs.macos }}
+      continue-on-error: true  # this job decides a landing; without them only the job macos-27 is red
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-mac-checks
+        path: kit/target/mac-checks
+        if-no-files-found: error
+        retention-days: 3
+    - &mac-flick
+      name: A flick through the system, with its momentum after the lift (scroll.mac-flick.glides, and under reduced motion)
       # T457: the one check that runs a window on macOS. A gesture posted through the system's
       # event tap needs the runner's session to take synthetic input; where it does not, the
       # check says UNJUDGED with the reason, which is not a pass.
       run: |
-        t=$(date +%s); code=0
-        # With the module's default features (above): the backend compiled once.
-        (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-backend-rune --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
-        b=$(( $(date +%s) - t ))
-        if [ "$code" != 0 ]; then
-          tail -30 "$KIT_CI_LOGS/mac-flick-build.log"
-          line="FAIL scroll.mac-flick.glides: its window does not build (exit $code, after ${b}s)"
+        code=0; window=kit/target/mac-checks/mac_flick
+        if [ ! -f "$window" ]; then
+          code=1; line="FAIL scroll.mac-flick.glides: its window does not build (mac-flick-build.log of the job macos (arm64))"
         else
+          chmod +x "$window"  # an artifact keeps no modes
           # The runner's session has Reduce Motion on. The check judges the flick as the session has
           # it and again with reduced motion asked for through the renderer's own hook (T469), so
           # the session's setting is turned off for the first, on a hosted runner only (a throwaway
@@ -825,19 +863,19 @@ jobs:
             defaults write com.apple.universalaccess reduceMotion -bool false >>"$KIT_CI_LOGS/mac-flick.log" 2>&1 || true
           fi
           echo "reduce motion: $(defaults read com.apple.universalaccess reduceMotion 2>&1 | head -1); $(sw_vers -productVersion)" >>"$KIT_CI_LOGS/mac-flick.log"
-          line=$(MAC_FLICK_KEEP="$KIT_CI_LOGS" python3 kit/tests/conformance/mac_flick.py kit/target/release/examples/mac_flick 2>>"$KIT_CI_LOGS/mac-flick.log" | grep -E '^(PASS|FAIL|UNJUDGED) ') || code=$?
+          line=$(MAC_FLICK_KEEP="$KIT_CI_LOGS" python3 kit/tests/conformance/mac_flick.py "$window" 2>>"$KIT_CI_LOGS/mac-flick.log" | grep -E '^(PASS|FAIL|UNJUDGED) ') || code=$?
           # UNJUDGED (2): this runner's session did not let the check judge (the reason is on the
           # line). Not a pass and not a failure of the change: the job stays green, the line goes
           # to the summary as a warning, and the fork's gate runs the check in the macOS test VM
           # (kit/patches/rune/README.md, step 5).
           if [ "$code" = 2 ]; then echo "::warning title=scroll.mac-flick.glides UNJUDGED::${line:0:900}"; code=0; fi
           [ -n "$line" ] || line="FAIL scroll.mac-flick.glides: the check printed nothing (exit $code; mac-flick.log)"
-          line=$(printf '%s\n' "$line" | sed "s/\$/ (its window built in ${b}s)/")
         fi
         echo "$line"
         echo "$line" >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: Menus in a surface of their own, at a small window's edges (os.mac, T535)
+    - &mac-menus
+      name: Menus in a surface of their own, at a small window's edges (os.mac, T535)
       # T535: the app of kit/packages/components/test/app/overlaySurfaces.tsx with the native
       # module above, its menus in the window and then in child panels of their own
       # (KIT_OVERLAY_SURFACES=1), input posted through the system. Nothing is installed but the
@@ -871,9 +909,10 @@ jobs:
           out="FAIL os.mac: the check printed nothing (exit $code): $(tail -3 "$KIT_CI_LOGS/overlay-mac.log" | tr '\n' ' ' | cut -c1-600)"
           echo "$out"
         fi
-        { echo; echo "os.mac: ${s}s in all (npm ci ${n}s, the bundle ${b}s, the check $(( s - n - b ))s), exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|KNOWN|FIXED|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        { echo; echo "os.mac: ${s}s in all (npm ci ${n}s, the bundle ${b}s, the check $(( s - n - b ))s), exit $code, $(printf '%s\n' "$out" | grep -c '^WAIT ' || true) waits ran out"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|KNOWN|FIXED|UNJUDGED|WAIT|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: A window's first frame on screen holds its content (os.mac, T590)
+    - &mac-first-content
+      name: A window's first frame on screen holds its content (os.mac, T590)
       # T590: the app of kit/packages/components/test/app/firstContent.tsx with its first render
       # kept back 1.5 s, and the native module above: the window must not come on screen before
       # that render's frame (the owner's rule: a window never opens blank). Uses the workspace's
@@ -902,7 +941,8 @@ jobs:
         fi
         { echo; echo "os.mac.first-content: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
-    - name: One more frame on request, every time (os.mac.present, T843)
+    - &mac-present
+      name: One more frame on request, every time (os.mac.present, T843)
       # T843: the inspect request that pictures wait for, asked again and again of a window that
       # stands still, with the painter the renderer chooses and with its software one. The bundle
       # is the first-content step's. No input is posted.
@@ -922,7 +962,8 @@ jobs:
         fi
         { echo; echo "os.mac.present: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED|REPORT) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: The scale a component reads is its display's, and follows it (os.mac, T762)
+    - &mac-display-scale
+      name: The scale a component reads is its display's, and follows it (os.mac, T762)
       # T762: the app of kit/packages/components/test/app/displayScale.tsx, with the native module
       # and the workspace above; the display is switched to a mode of another scale under it, put
       # back as the check ends. UNJUDGED (2): the display is at 1, or offers one scale only.
@@ -946,7 +987,8 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.display-scale: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: The smallest size a window gives itself (window.min-prop, T439)
+    - &mac-min-prop
+      name: The smallest size a window gives itself (window.min-prop, T439)
       # The Linux part's own script and app; a drag of the window's corner is posted through the
       # system. UNJUDGED (2): the session took no drag. Uses the native module and the workspace above.
       if: ${{ !cancelled() }}
@@ -969,7 +1011,8 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "window.min-prop: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: A window opens at the size the person left it (kept-size, T565)
+    - &mac-kept-size
+      name: A window opens at the size the person left it (kept-size, T565)
       # The Linux part's own script and app; a drag of the window's corner is posted through the
       # system. UNJUDGED (2): the session took no drag. Uses the native module and the workspace above.
       if: ${{ !cancelled() }}
@@ -992,7 +1035,8 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "kept-size: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: The size of an element a component reads, and when it renders again (view-size, T865)
+    - &mac-view-size
+      name: The size of an element a component reads, and when it renders again (view-size, T865)
       # The Linux part's own script and app, driven through the inspect interface (no posted input,
       # so nothing here is UNJUDGED); the change of the display's scale is Linux's. Uses the native
       # module and the workspace above.
@@ -1014,7 +1058,8 @@ jobs:
         printf '%s\n' "$out"
         { echo; echo "view-size: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: A window that stays, its close and minimize buttons off (os.mac, T858)
+    - &mac-window-stays
+      name: A window that stays, its close and minimize buttons off (os.mac, T858)
       # T858: the app of kit/packages/components/test/app/lifetime.tsx, with the native module and
       # the workspace above, says that its window may not be closed or minimized; input is posted
       # through the system. UNJUDGED (2): the session took no press on the window's buttons.
@@ -1038,7 +1083,8 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.window-stays: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
-    - name: An app hears Control-Tab (os.mac.control-tab, T991)
+    - &mac-control-tab
+      name: An app hears Control-Tab (os.mac.control-tab, T991)
       # T991: the app of kit/packages/components/test/app/controlTab.tsx, with the native module and
       # the workspace above; its keys are posted through the system. UNJUDGED (2): no press or key
       # reached the window.
@@ -1062,7 +1108,8 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.control-tab: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
-    - name: The mouse's back and forward buttons run Back and Forward (back-forward.mac, T548)
+    - &mac-back-forward
+      name: The mouse's back and forward buttons run Back and Forward (back-forward.mac, T548)
       # The Linux part's own script and app, with the native module and the workspace above; input is
       # posted through the system. UNJUDGED (2): the session took no press.
       if: ${{ !cancelled() }}
@@ -1085,9 +1132,11 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "back-forward.mac: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: The first frame of a window that makes its picture at the size it is shown (first-size, T865)
+    - &mac-first-size
+      name: The first frame of a window that makes its picture at the size it is shown (first-size, T865)
       # The Linux part's own script and app, with what the drawn frames held read from the scroll
-      # recorder; nothing here is UNJUDGED. Uses the native module and the workspace above.
+      # recorder. UNJUDGED: the runner was too slow for the window's wait, in three starts (T1111).
+      # Uses the native module and the workspace above.
       if: ${{ !cancelled() }}
       run: |
         t=$(date +%s); code=0; log="$KIT_CI_LOGS/first-size-mac.log"
@@ -1104,9 +1153,11 @@ jobs:
           fi
         fi
         printf '%s\n' "$out"
-        { echo; echo "first-size: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=first-size UNJUDGED::${l:0:900}"; done
+        { echo; echo "first-size: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: An element brought into view, and the focus given to the first thing in one (scroll-into-view, T779)
+    - &mac-scroll-into-view
+      name: An element brought into view, and the focus given to the first thing in one (scroll-into-view, T779)
       # The Linux part's own script and app, driven through the inspect interface (no posted input,
       # so nothing here is UNJUDGED); the focus ring's check needs real keys and is Linux's. Uses
       # the workspace's npm ci from the step above.
@@ -1130,7 +1181,8 @@ jobs:
         fi
         { echo; echo "scroll-into-view: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: An element's accessible description, as assistive technology reads it (description, T544)
+    - &mac-description
+      name: An element's accessible description, as assistive technology reads it (description, T544)
       # The Linux part's own script and app; here it reads through the system's accessibility
       # interface (macax.swift). UNJUDGED (2): the system does not let the check read other apps.
       # Uses the workspace's npm ci from the step above.
@@ -1154,9 +1206,11 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "description: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: The rename that never replaces and the open of a regular file only, on a Mac's file system (macos.fs, T641, T690)
+    - &mac-fs
+      name: The rename that never replaces and the open of a regular file only, on a Mac's file system (macos.fs, T641, T690)
       # The tests of @rouge-kit/fs with the native module above and the workspace os.mac installed.
       # The names that are not UTF-8 are skipped: the Mac's file systems take none.
+      if: ${{ !cancelled() }}
       run: |
         t=$(date +%s); code=0
         tests=("$PWD"/kit/packages/fs/test/*.test.mjs)
@@ -1189,5 +1243,86 @@ jobs:
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: kit-logs-macos-${{ runner.arch }}
+        path: build/ci-logs
+        retention-days: 14
+
+  # The same checks on macOS 27 (T1034), which has shown faults that macOS 15 does not. It builds
+  # nothing of ours: it takes the module that the job above built, so one module is judged on both. On
+  # main and with `ci macos`, not on every branch run: the organization has five macOS runners at a time.
+  # It decides no run yet; `ci status` prints its red lines. The label follows Xcode and not the
+  # system (under this name it was macOS 26 until September 2026), so the job says what it ran on, and
+  # fails when that is not macOS 27.
+  macos-27:
+    name: macos-27 (arm64)
+    needs: macos
+    if: ${{ !cancelled() && needs.macos.outputs.module == 'success' && (github.ref == 'refs/heads/main' || inputs.macos) }}
+    runs-on: xcode-27
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Which system this is
+      run: |
+        mkdir -p "$KIT_CI_LOGS"
+        sw_vers; xcodebuild -version | sed -n 1p; sysctl -n hw.ncpu hw.memsize
+        line="macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion))"
+        case "$line" in "macOS 27."*) line="PASS macos-27.system: $line" ;; *) line="FAIL macos-27.system: the label xcode-27 gave $line" ;; esac
+        echo "$line"; { echo "### macos-27 (arm64)"; echo; echo "$line"; } >> "$GITHUB_STEP_SUMMARY"
+        [[ $line = PASS* ]]
+    - name: Take the module and the flick's window from the job macos (arm64)
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: kit-mac-checks
+        path: kit/target/mac-checks
+    - name: Put the module where the checks look for it
+      run: |
+        mkdir -p kit/target/addon; cp kit/target/mac-checks/kit_node_host.node kit/target/addon/
+        file kit/target/addon/kit_node_host.node; shasum -a 256 kit/target/mac-checks/*
+    - *mac-flick
+    - *mac-menus
+    - *mac-first-content
+    - *mac-present
+    - *mac-display-scale
+    - *mac-min-prop
+    - *mac-kept-size
+    - *mac-view-size
+    - *mac-window-stays
+    - *mac-control-tab
+    - *mac-back-forward
+    - *mac-first-size
+    - *mac-scroll-into-view
+    - *mac-description
+    - *mac-fs
+    - name: A font registered from its file is in memory once (os.mac.font-memory, T653, T1080)
+      # In this job alone: a font copied into a second buffer costs twice its size on macOS 27, and
+      # on macOS 15 it does not. Uses the native module and the workspace above. UNJUDGED (2): the
+      # system has no such font.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/font-memory-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry tableOpen.tsx --css app.css --out dist/tableOpen.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.font-memory: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Three minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 180 python3 kit/packages/components/test/font_memory_mac.py 2>>"$log") || code=$?
+          if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL|UNJUDGED) '; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.font-memory: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.font-memory UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.font-memory: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: Upload logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-logs-macos-27-${{ runner.arch }}
         path: build/ci-logs
         retention-days: 14

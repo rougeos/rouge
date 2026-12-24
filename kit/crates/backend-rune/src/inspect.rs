@@ -10,11 +10,15 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
+use kit_core::NodeId;
 use kit_core::inspect::{Action, Drawn, InspectNode, Inspector};
 use kit_core::review::{CoreEdit, CoreView, DrawnFont, EditFn, Layout, Placed, ReadFn};
 use kit_core::role::Role;
 use kit_core::style::Env;
 use serde_json::{Value, json};
+
+use crate::host::{Host, OWN_WINDOW, Slot};
+use crate::{drawers, windows};
 
 /// Where Rune's own socket goes, for our socket at `path`.
 pub fn renderer_socket(path: &str) -> String {
@@ -59,13 +63,24 @@ impl RuneInspector {
         Ok(v.get("result").cloned().unwrap_or(Value::Null))
     }
 
-    /// The renderer's parameters that address what a request takes: `{}` (its window) in an
-    /// app with a window, `{"window": <the overlay's name>}` in an app of shell surfaces.
-    fn target(&self, surface: Option<&str>) -> Result<Value, String> {
-        Ok(match overlay_for(surface)? {
-            Some(o) => json!({"window": o}),
-            None => json!({}),
-        })
+    /// Waits, until `end`, for the window named to be idle as the renderer has it, or without a name for
+    /// every window that shows something.
+    fn wait_windows_idle(&self, surface: Option<&str>, end: Instant) -> Result<(), String> {
+        let slots = match surface.map(|_| target(surface)).transpose()? {
+            Some(Target::Window(slot)) => vec![slot],
+            _ => windows::on_screen(),
+        };
+        // With none open the app's own answers, as it does for an app of one window.
+        for slot in if slots.is_empty() { vec![OWN_WINDOW] } else { slots } {
+            let left = end.saturating_duration_since(Instant::now()).as_secs_f64().max(0.5);
+            let of = Target::Window(slot);
+            let waited = self.call("wait", of.address(json!({"idle": true, "timeout": left})), Duration::from_secs_f64(left + 5.0));
+            // Closed meanwhile: nothing to wait for.
+            if slot == OWN_WINDOW || windows::is_open(slot) {
+                waited?;
+            }
+        }
+        Ok(())
     }
 
     /// A shell surface's idle. The renderer's own `wait` takes windows only; for a window it
@@ -113,19 +128,60 @@ impl RuneInspector {
     }
 }
 
-/// The overlay a request addresses (T543): in an app with a window, none (the window; naming a
-/// surface is an error). In an app of shell surfaces, the surface named, or without a name the
-/// one surface asked to be shown, and an error when none or several are.
-fn overlay_for(surface: Option<&str>) -> Result<Option<&'static str>, String> {
-    if !crate::shell::active() {
-        return match surface {
-            Some(n) => Err(format!("surface {n:?}: this app has a window, not shell surfaces")),
-            None => Ok(None),
+/// What a request takes.
+enum Target {
+    Window(Slot),
+    /// A shell surface, by the renderer's name for its overlay.
+    Surface(&'static str),
+}
+
+impl Target {
+    /// `params` for the renderer, with what they address: nothing for the app's own window, which it
+    /// takes by itself.
+    fn address(&self, mut params: Value) -> Value {
+        let name = match self {
+            Target::Window(slot) => windows::key(*slot),
+            Target::Surface(overlay) => Some(overlay.to_string()),
         };
+        if let Some(name) = name {
+            params["window"] = json!(name);
+        }
+        params
     }
-    let all = crate::shell::addressed();
-    let declared: Vec<(&str, bool)> = all.iter().map(|a| (a.name.as_str(), a.overlay.is_some())).collect();
-    Ok(kit_core::inspect::surface_for(surface, &declared)?.and_then(|i| all[i].overlay))
+}
+
+/// What a request for `surface` takes. Of an app's windows, the one with that `id`, or without one
+/// that the person used last (T820; the app's own when none is open). Of its shell surfaces, the one
+/// of that name, or without one the only one asked to be shown, and an error when none or several
+/// are (T543).
+fn target(surface: Option<&str>) -> Result<Target, String> {
+    if crate::shell::active() {
+        let all = crate::shell::addressed();
+        let declared: Vec<(&str, bool)> = all.iter().map(|a| (a.name.as_str(), a.overlay.is_some())).collect();
+        let overlay = kit_core::inspect::surface_for(surface, &declared)?.and_then(|i| all[i].overlay);
+        return overlay.map(Target::Surface).ok_or_else(|| "no shell surface is shown".into());
+    }
+    let Some(id) = surface else { return Ok(Target::Window(windows::used_last().map_or(OWN_WINDOW, |(slot, _)| slot))) };
+    let open = windows::named();
+    let named = open.iter().find(|(_, name)| name.as_deref() == Some(id));
+    named.map(|(slot, _)| Target::Window(*slot)).ok_or_else(|| {
+        let names: Vec<&str> = open.iter().filter_map(|(_, name)| name.as_deref()).collect();
+        format!("no window with the id {id:?} is open (open: {}, with these ids: {})", open.len(), names.join(", "))
+    })
+}
+
+/// What `f` answers in the state that draws the window `slot`.
+fn in_window<T: Send + 'static>(slot: Slot, f: impl FnOnce(&Host) -> T + Send + 'static) -> Result<T, String> {
+    let (send, recv) = std::sync::mpsc::channel();
+    let read = move |h: &mut Host, _tx: &mut rune::Tx| {
+        let _ = send.send(f(h));
+        false
+    };
+    match drawers::of_slot(slot) {
+        Some(d) => d.update_if(read),
+        None => crate::HANDLE.get().ok_or("not running")?.app.update_if(read),
+    }
+    recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s".into())
 }
 
 /// The content of a tree the renderer dumped: the children of its accessibility root.
@@ -135,14 +191,15 @@ fn content_of(r: &Value) -> Result<Vec<InspectNode>, String> {
 }
 
 /// `tree` with what the open popups hold (popups.rs): each one's elements under the element it opened
-/// from, or at the end when that one is in no tree (a point's stand-in), in window points. In an app
-/// of shell surfaces, in the one it hangs from: another may hold an element of the same id.
+/// from, or at the end when that one is in no tree (a point's stand-in), in window points. Those of
+/// the window `of`; in an app of shell surfaces every one, each in the surface it hangs from: another
+/// may hold an element of the same id.
 #[cfg(feature = "overlay-surfaces")]
-fn with_popups(mut tree: InspectNode) -> Result<InspectNode, String> {
+fn with_popups(mut tree: InspectNode, of: Option<Slot>) -> Result<InspectNode, String> {
     if !crate::popups::enabled() {
         return Ok(tree);
     }
-    for held in on_tree(|_| crate::popups::held())? {
+    for held in on_tree(|_| crate::popups::held())?.into_iter().filter(|held| of.is_none_or(|slot| slot == held.at)) {
         let v: Value = serde_json::from_str(&held.tree).map_err(|e| format!("a popup's tree: {e}"))?;
         let mut nodes = convert(&v).children;
         nodes.iter_mut().for_each(|n| shift(n, held.origin));
@@ -160,7 +217,7 @@ fn with_popups(mut tree: InspectNode) -> Result<InspectNode, String> {
 }
 
 #[cfg(not(feature = "overlay-surfaces"))]
-fn with_popups(tree: InspectNode) -> Result<InspectNode, String> {
+fn with_popups(tree: InspectNode, _of: Option<Slot>) -> Result<InspectNode, String> {
     Ok(tree)
 }
 
@@ -205,14 +262,8 @@ fn each_unnamed_field<F: FnMut(&mut InspectNode)>(n: &mut InspectNode, f: &mut F
 }
 
 /// What `f` answers on the thread that holds the tree.
-fn on_tree<T: Send + 'static>(f: impl FnOnce(&crate::view::Host) -> T + Send + 'static) -> Result<T, String> {
-    let h = crate::HANDLE.get().ok_or("not running")?;
-    let (send, recv) = std::sync::mpsc::channel();
-    h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-        let _ = send.send(f(s));
-        false
-    });
-    recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s".into())
+fn on_tree<T: Send + 'static>(f: impl FnOnce(&Host) -> T + Send + 'static) -> Result<T, String> {
+    in_window(OWN_WINDOW, f)
 }
 
 /// Rune's role names are AccessKit's in kebab case; ours are ARIA's.
@@ -265,8 +316,8 @@ fn convert(v: &Value) -> InspectNode {
     let raw = s("role").unwrap_or_default();
     let mut states: Vec<String> = v.get("states").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
     // The window's default button: a button, with a state that says so.
-    if raw.eq_ignore_ascii_case("default-button") || raw.eq_ignore_ascii_case("defaultbutton") {
-        if !states.iter().any(|x| x == "default") { states.push("default".into()) }
+    if (raw.eq_ignore_ascii_case("default-button") || raw.eq_ignore_ascii_case("defaultbutton")) && !states.iter().any(|x| x == "default") {
+        states.push("default".into())
     }
     // A column header's sort order, as a state: `ascending` or `descending`.
     if let Some(sd) = s("sort") {
@@ -295,7 +346,7 @@ fn convert(v: &Value) -> InspectNode {
 }
 
 impl Inspector for RuneInspector {
-    fn tree(&self) -> Result<InspectNode, String> {
+    fn tree(&self, surface: Option<&str>) -> Result<InspectNode, String> {
         // An app of shell surfaces has no window for the renderer to describe (shell.rs).
         // Each surface's content is the renderer's tree of its overlay, asked by the overlay's
         // name; a surface still opening may not be known to the renderer yet, and holds nothing.
@@ -305,15 +356,20 @@ impl Inspector for RuneInspector {
                 Err(_) if !shown => Ok(vec![]),
                 Err(e) => Err(format!("shell surface {overlay}: {e}")),
             })?;
-            return with_password_names(with_popups(tree)?);
+            return with_password_names(with_popups(tree, None)?);
         }
-        let r = self.call("tree", json!({}), Duration::from_secs(20))?;
+        let of = target(surface)?;
+        let r = self.call("tree", of.address(json!({})), Duration::from_secs(20))?;
         let acc = r.get("tree").and_then(|t| t.get("accessibility")).ok_or("no accessibility tree")?;
-        with_password_names(with_popups(convert(acc))?)
+        let slot = match of {
+            Target::Window(slot) => Some(slot),
+            Target::Surface(_) => None,
+        };
+        with_password_names(with_popups(convert(acc), slot)?)
     }
 
     fn act(&self, id: &str, action: Action, surface: Option<&str>) -> Result<(), String> {
-        let overlay = overlay_for(surface)?;
+        let of = target(surface)?;
         let a = match action {
             Action::Press => "click",
             Action::Focus => "focus",
@@ -338,7 +394,11 @@ impl Inspector for RuneInspector {
         // In a popup: its own runtime, not the window's the renderer's `action` acts on.
         #[cfg(feature = "overlay-surfaces")]
         if crate::popups::enabled() {
-            let (key, at) = (id.to_string(), overlay.and_then(crate::shell::slot_of).unwrap_or(crate::host::OWN_WINDOW));
+            let at = match of {
+                Target::Window(slot) => slot,
+                Target::Surface(overlay) => crate::shell::slot_of(overlay).unwrap_or(OWN_WINDOW),
+            };
+            let key = id.to_string();
             match on_tree(move |_| crate::popups::act(at, &key, action))? {
                 Some(true) => return Ok(()),
                 Some(false) => return Err(format!("{id:?}, in a popup, declined {action:?}")),
@@ -348,13 +408,13 @@ impl Inspector for RuneInspector {
         // A shell surface: the renderer's `action` takes windows only, so a press is a pointer
         // press at the node, through the renderer's own input path (its hit test, as a person's
         // press goes); nothing else is sent that way, and no other action is pretended.
-        if let Some(overlay) = overlay {
+        if let Target::Surface(_) = of {
             if action != Action::Press {
                 return Err(format!(
                     "act {a:?} on a shell surface: the renderer takes actions on windows only, and on a surface only a press is sent, as a pointer press"
                 ));
             }
-            self.call("input", json!({"window": overlay, "events": [{"type": "click", "key": id}]}), Duration::from_secs(20))?;
+            self.call("input", of.address(json!({"events": [{"type": "click", "key": id}]})), Duration::from_secs(20))?;
             return Ok(());
         }
         let mut answered_at = (o == (0, 0)).then(Instant::now);
@@ -364,8 +424,8 @@ impl Inspector for RuneInspector {
         // try again with the new one, a few ms later, for at least 20 tries and `ANSWER_WAIT`.
         let mut stale = 0;
         loop {
-            let rev = self.call("tree", json!({}), Duration::from_secs(20))?.get("revision").cloned().unwrap_or(json!(0));
-            let e = match self.call("action", json!({"revision": rev, "key": id, "action": a}), Duration::from_secs(20)) {
+            let rev = self.call("tree", of.address(json!({})), Duration::from_secs(20))?.get("revision").cloned().unwrap_or(json!(0));
+            let e = match self.call("action", of.address(json!({"revision": rev, "key": id, "action": a})), Duration::from_secs(20)) {
                 Ok(_) => return Ok(()),
                 Err(e) => e,
             };
@@ -484,7 +544,8 @@ impl Inspector for RuneInspector {
     fn snapshot(&self, path: &str, area: Option<[f32; 4]>, surface: Option<&str>) -> Result<(), String> {
         // The renderer draws no overlay to a picture of its own: a shell surface's picture is
         // what the display shows there (kitapp.surface_picture, docs/backend.md; T543).
-        if let Some(o) = overlay_for(surface)? {
+        let of = target(surface)?;
+        if let Target::Surface(o) = of {
             return Err(format!(
                 "snapshot of shell surface {o}: the app draws no picture of a shell surface; take what the display shows there (kitapp.surface_picture)"
             ));
@@ -499,15 +560,16 @@ impl Inspector for RuneInspector {
         if let Some(a) = area {
             params["rect"] = json!(a);
         }
-        self.call("snap", params, Duration::from_secs(20))?;
+        self.call("snap", of.address(params), Duration::from_secs(20))?;
         let r = std::fs::copy(&tmp, path).map(|_| ()).map_err(|e| format!("snapshot to {path}: {e}"));
         let _ = std::fs::remove_file(&tmp);
         r
     }
 
     fn wait_idle(&self, timeout_s: f64, surface: Option<&str>) -> Result<(), String> {
-        if let Some(o) = overlay_for(surface)? {
-            return self.wait_overlay_idle(o, timeout_s);
+        if crate::shell::active() {
+            let Target::Surface(overlay) = target(surface)? else { return Err("no shell surface is shown".into()) };
+            return self.wait_overlay_idle(overlay, timeout_s);
         }
         // Idle includes pictures: none still loading (decoded off the frame's path, so the
         // renderer's own idle does not see them), then the frames their arrival asked for. And
@@ -518,8 +580,7 @@ impl Inspector for RuneInspector {
         // A held input let go sends the app its event: then the app is waited for again.
         for _ in 0..3 {
             answers(end);
-            let left = end.saturating_duration_since(std::time::Instant::now()).as_secs_f64().max(0.5);
-            self.call("wait", json!({"idle": true, "timeout": left}), Duration::from_secs_f64(left + 5.0))?;
+            self.wait_windows_idle(surface, end)?;
             if (crate::busy::input_outstanding() == (0, 0) && !crate::busy::input_waiting()) || std::time::Instant::now() >= end {
                 break;
             }
@@ -530,16 +591,14 @@ impl Inspector for RuneInspector {
         while crate::image::loading() && std::time::Instant::now() < end {
             std::thread::sleep(Duration::from_millis(20));
         }
-        let left = end.saturating_duration_since(std::time::Instant::now()).as_secs_f64().max(0.5);
-        self.call("wait", json!({"idle": true, "timeout": left}), Duration::from_secs_f64(left + 5.0))?;
-        Ok(())
+        self.wait_windows_idle(surface, end)
     }
 
     fn drawn(&self, ids: &[String], surface: Option<&str>) -> Result<Vec<Option<Drawn>>, String> {
         // Rune's tree dump lists every drawn element with its presented rectangle, the target
         // when it differs, and its opacity, scale and fill as drawn this frame. One dump answers
         // every id, so they come from the same frame.
-        let r = self.call("tree", self.target(surface)?, Duration::from_secs(20))?;
+        let r = self.call("tree", target(surface)?.address(json!({})), Duration::from_secs(20))?;
         let els = r.get("tree").and_then(|t| t.get("elements")).and_then(Value::as_array).ok_or("no element list")?;
         Ok(ids
             .iter()
@@ -554,13 +613,13 @@ impl Inspector for RuneInspector {
             .collect())
     }
 
-    fn unsettled(&self) -> Result<Value, String> {
+    fn unsettled(&self, surface: Option<&str>) -> Result<Value, String> {
         // From Rune's element dump: an element whose entrance, exit or any change is playing is
         // marked moving (or exiting). Where it is drawn against its target is not a sign: the
         // content of a scrolled area is drawn at its scroll offset, and a hidden scroll bar keeps
         // a target of nothing. One that draws nothing (invisible, or of no size) is left out; an
         // entrance that starts invisible is seen in the frames after.
-        let r = self.call("tree", self.target(None)?, Duration::from_secs(20))?;
+        let r = self.call("tree", target(surface)?.address(json!({})), Duration::from_secs(20))?;
         let els = r.get("tree").and_then(|t| t.get("elements")).and_then(Value::as_array).ok_or("no element list")?;
         Ok(Value::Array(
             els.iter()
@@ -589,28 +648,41 @@ impl Inspector for RuneInspector {
         crate::present::request(timeout_s)
     }
 
-    fn window(&self) -> Result<Value, String> {
+    fn window(&self, surface: Option<&str>) -> Result<Value, String> {
         // Read on the drawing thread (macOS's main thread, where AppKit is).
-        let h = crate::HANDLE.get().ok_or("not running")?;
-        let (tx_r, rx) = std::sync::mpsc::channel();
-        h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let mut r = crate::window::report();
+        let slot = if crate::shell::active() {
+            OWN_WINDOW
+        } else {
+            match target(surface)? {
+                Target::Window(slot) => slot,
+                Target::Surface(_) => OWN_WINDOW,
+            }
+        };
+        in_window(slot, move |h| {
+            let mut r = crate::window::report(slot);
             // The look the window was last drawn with: inactive (its `inactive:` styles), or not.
             if let Some(o) = r.as_object_mut() {
-                o.insert("inactive".into(), serde_json::json!(s.env.get().is_some_and(|e| e.inactive)));
+                o.insert("inactive".into(), json!(h.env.get().is_some_and(|e| e.inactive)));
                 // What the app calls it (null: nothing, and it has the app's name).
-                let tree = s.tree();
-                let name = tree.window_name(s.root);
-                o.insert("id".into(), serde_json::json!(name.and_then(|n| n.id.as_ref())));
-                o.insert("title".into(), serde_json::json!(name.and_then(|n| n.title.as_ref())));
+                let tree = h.tree();
+                let said = tree.window_props(h.root);
+                o.insert("id".into(), json!(said.and_then(|w| w.id.as_ref())));
+                o.insert("title".into(), json!(said.and_then(|w| w.title.as_ref())));
+                o.insert("windows".into(), json!(windows::named().into_iter().map(|(_, id)| id).collect::<Vec<_>>()));
             }
-            let _ = tx_r.send(r);
-            false
-        });
-        rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "the drawing thread did not answer".to_string())
+            r
+        })
     }
 
-    fn frames(&self) -> Result<u64, String> {
+    fn frames(&self, surface: Option<&str>) -> Result<u64, String> {
+        if !crate::shell::active()
+            && let Target::Window(slot) = target(surface)?
+            && let Some(key) = windows::key(slot)
+        {
+            let r = self.call("windows", Value::Null, Duration::from_secs(5))?;
+            let of = r.get("windows").and_then(Value::as_array).and_then(|all| all.iter().find(|w| w.get("key").and_then(Value::as_str) == Some(&key)));
+            return of.and_then(|w| w.get("frame")).and_then(Value::as_u64).ok_or_else(|| format!("no frame counter for {key}"));
+        }
         let r = self.call("hello", Value::Null, Duration::from_secs(3))?;
         r.get("frame").and_then(Value::as_u64).ok_or_else(|| "no frame counter".into())
     }
@@ -618,24 +690,34 @@ impl Inspector for RuneInspector {
     // The review requests (kit_core::review): Rune's element dump for the layout, and the
     // core's state reached on the drawing thread through the app handle.
 
-    fn layout(&self) -> Result<Layout, String> {
-        let r = self.call("tree", self.target(None)?, Duration::from_secs(20))?;
+    fn layout(&self, surface: Option<&str>) -> Result<Layout, String> {
+        let r = self.call("tree", target(surface)?.address(json!({})), Duration::from_secs(20))?;
         let t = r.get("tree").ok_or("no tree")?;
         Ok(convert_layout(t))
     }
 
-    fn resize(&self, width: f32, height: f32) -> Result<(f32, f32), String> {
+    fn resize(&self, width: f32, height: f32, surface: Option<&str>) -> Result<(f32, f32), String> {
+        let of = target(surface)?;
+        let Target::Window(slot) = of else { return Err("resize: a shell surface has the size its element says".into()) };
         // Held to the window's minimum here, as the renderer does on Linux only.
-        let held = crate::min_size::at_least((width, height));
-        let r = self.call("window.resize", json!({"width": held.0, "height": held.1}), Duration::from_secs(10))?;
+        let held = crate::min_size::at_least(slot, (width, height));
+        let r = self.call("window.resize", of.address(json!({"width": held.0, "height": held.1})), Duration::from_secs(10))?;
         let side = |k: &str, asked: f32| r.get(k).and_then(Value::as_f64).map_or(asked, |v| v as f32);
         let given = (side("width", held.0), side("height", held.1));
         // Said once in the app's log, so that a caller waiting for the size it asked sees why.
         if (given.0 - width).abs() >= 0.5 || (given.1 - height).abs() >= 0.5 {
-            let min = crate::min_size::current();
+            let min = crate::min_size::current(slot);
             eprintln!("kit: the window was asked to be {width}x{height} points and was given {}x{}, its minimum size {}x{} (kit/docs/shell-surfaces.md, minSize)", given.0, given.1, min.0, min.1);
         }
         Ok(given)
+    }
+
+    fn root(&self, surface: Option<&str>) -> Result<NodeId, String> {
+        let slot = match target(surface)? {
+            Target::Window(slot) => slot,
+            Target::Surface(overlay) => crate::shell::slot_of(overlay).ok_or("no shell surface is shown")?,
+        };
+        in_window(slot, |h| h.root)
     }
 
     fn read_core(&self, f: ReadFn) -> Result<Value, String> {

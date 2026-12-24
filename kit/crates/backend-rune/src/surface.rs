@@ -123,15 +123,20 @@ pub fn revision() -> u64 {
     REVISION.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Re-runs the view: the popup, the cursor or the caret changed, which are element properties.
-fn rebuild() {
-    REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    if let Some(h) = HANDLE.get() {
-        h.update_if(|_h: &mut Host, _tx: &mut Tx| true);
-    }
-}
-
 impl RuneSurface {
+    /// Re-runs the view it is in: its popup, cursor or caret changed, which are element properties.
+    fn rebuild(&self) {
+        REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.update(|_h: &mut Host, _tx: &mut Tx| true);
+    }
+
+    /// `f` runs in the state that draws the element that shows it.
+    fn update(&self, f: impl FnOnce(&mut Host, &mut Tx) -> bool + Send + 'static) {
+        let Some(h) = HANDLE.get() else { return };
+        let name = self.name.clone();
+        h.update_where(move |t| t.nodes.iter().find(|(_, n)| n.props.source.as_deref() == Some(name.as_str())).map(|(id, _)| *id), f);
+    }
+
     fn client(&self) -> Option<Arc<dyn SurfaceClient>> {
         self.state.lock().unwrap().client.clone()
     }
@@ -222,32 +227,28 @@ impl SurfaceHost for RuneSurface {
             self.popup.clear();
         }
         if changed {
-            rebuild()
+            self.rebuild()
         }
     }
 
     fn cursor(&self, cursor: ks::Cursor) {
         let changed = std::mem::replace(&mut self.state.lock().unwrap().cursor, cursor) != cursor;
         if changed {
-            rebuild()
+            self.rebuild()
         }
     }
 
     fn focus_next(&self, forward: bool) {
-        if let Some(h) = HANDLE.get() {
-            let name = self.name.clone();
-            let shows = move |t: &kit_core::tree::Tree| t.nodes.iter().find(|(_, n)| n.props.source.as_deref() == Some(name.as_str())).map(|(id, _)| *id);
-            h.update_where(shows, move |_h: &mut Host, tx: &mut Tx| {
-                if forward { tx.focus_next_in("kit-root", true) } else { tx.focus_previous_in("kit-root", true) }
-                false
-            });
-        }
+        self.update(move |_h: &mut Host, tx: &mut Tx| {
+            if forward { tx.focus_next_in("kit-root", true) } else { tx.focus_previous_in("kit-root", true) }
+            false
+        });
     }
 
     fn caret(&self, rect: Option<[f32; 4]>) {
         let changed = std::mem::replace(&mut self.state.lock().unwrap().caret, rect) != rect;
         if changed {
-            rebuild()
+            self.rebuild()
         }
     }
 

@@ -5,8 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T14:51Z
-waiting: the owner
+updated: 2026-12-24T00:32Z
 preview: canvas kit/t131-emoji-render: Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: at the text's opacity, or fully opaque; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
 ---
 
@@ -70,6 +69,8 @@ Lean: 1
   - The switch above the other entries has "3D, old size", to compare. Color bitmap and Color vector are still at their published size.
   - The first entry's second line at each size is the sharper shrinking you asked to try, now drawn by the change proposed for our renderer.
   - I would like to know: is the size right?
+- 2026-12-24T00:32Z owner: The 3D old size toggle doesn't do anything. Instead, can you show emojis next to standard text in inputs, with old size and new size side by side?
+- 2026-12-24T00:32Z agent, state: working on it: the switch first, then old and new size side by side in input fields
 
 ## Done when
 
@@ -264,3 +265,5 @@ Lean: 1
   - The coordinator opens the base system's task for the font.
   - The branch stays unmerged until the owner has answered, so that Open Preview keeps its ready module.
 - 2026-12-23T14:51Z On it again after the stop; it waits for the owner's word on the size. Meanwhile the same agent works on T861.
+- 2026-12-24T00:32Z The owner answered in the thread (2026-12-24T00:32Z): "The 3D old size toggle doesn't do anything. Instead, can you show emojis next to standard text in inputs, with old size and new size side by side?"
+  - Under way: why the switch does nothing, and an entry with both sizes in input fields. The size is not settled yet.

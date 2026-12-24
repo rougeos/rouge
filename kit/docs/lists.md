@@ -137,7 +137,10 @@ field read gives a placeholder. What the function returns is walked, components 
 - `onPress`, `onLongPress` and `accessibleActions` handlers stay in JavaScript, numbered. A press on a template row, or
   on a part of it, sends `row` with the record's key and the handler's number; the handler then
   runs with `f` reading the pressed record's real fields (`f.id` is that row's id), as long as it
-  reads them before it returns.
+  reads them before it returns. Everything else a handler uses, it keeps from the first render,
+  since the row function runs only then: a prop, a state or a function that changes later is still
+  the old one in it. A handler reads what may change through a ref set at each render, as the
+  library's lists do (`live.current = press`, and in the row `onPress={() => live.current(f.id)}`).
 
 The template and the records cross to the core once (`tlist`, op `rd`); afterwards only splices
 of what changed, found by identity (a live query keeps a row's identity while it is unchanged,
@@ -438,6 +441,37 @@ What the pointer costs, the boxed map against the other:
 - The same at 4 processors: **not decided**. +4.1 %, error 4.1 %, about 0.05 ms a frame, where the rule
   set before the run allowed an error of 4 %. The machine did the same work in 0.7 ms in one run and
   1.6 in another, with either map.
+
+**What an element weighs (T566).** An element of the core's tree was 3,640 bytes, whatever it used, and
+a template list keeps the elements of up to 1,200 rows. It is at most 272 bytes now, with its class list
+beside it:
+
+- **The styles are shared.** Class lists and inline styles took 2,448 of those bytes. Few differ: in
+  Files, 4,277 elements of rows had 17 class lists. The rows of a list now point to the template's. A row
+  that differs by its record (selected, or a value that chooses a style) has a copy of its own, for as
+  long as it differs.
+- **The rare props are apart** (`Rare` in `crates/core/src/props.rs`): shell, overlay, drag, bindings, keys
+  and so on, each on fewer than 1 element in 100 over our apps and the canvas. An element with none of
+  them has one empty pointer. A row's named actions are there too.
+- **A patch reads again only the styles it names.** Most change a text or a flag. A change to 1,000 texts
+  is applied in 2.1 ms, 2.4 (x86_64) and 2.8 (arm64) before.
+
+A list's first frame, a scroll through 1,200 rows and a change to every row take what they did, or a
+little less.
+
+Private memory on hosted runners on 2026-12-23, before and after, medians of three runs of each app and
+six of the others:
+
+| | arm64 | x86_64 |
+| --- | --- | --- |
+| Files over 3,000 files, a few screens scrolled and back | 82.5 to 67.8 MB | 80.7 to 67.6 MB |
+| Tasks, the same | 147.8 to 144.4 MB | 115.4 to 111.8 MB |
+| A list of 1,200 rows, scrolled to its end | 137.7 to 113.1 MB | 105.2 to 79.8 MB |
+| A window of 3,000 plain elements | 136.4 to 130.4 MB | 104.0 to 97.4 MB |
+
+A new prop goes in `Rare`, unless most elements have it or it is a flag: the core's test
+`an_element_stays_small` fails when an element grows. What is left beside it is the props as they were
+sent, kept for the next patch, about 2.5 KB for an element of the window's own tree.
 
 ## Open
 

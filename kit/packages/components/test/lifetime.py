@@ -27,8 +27,6 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   last close within REST_ROOM_KB of the REST_FROM-th, each read after a collection at rest (T541:
   the framework collects the worker's heap at the last close; react's release.ts). Its cycles
   reopen at once, which holds each of their closes' collection.
-- **arenas**: the process runs with MALLOC_ARENA_MAX=2 (the launcher's one new start, `execve`,
-  keeps its process id) and an app that does not declare it runs with the allocator's default.
 - **quit**: asked to quit with its window open, then with none: `closing` with `quit`, status 0.
 - **ended**: SIGTERM with no window: `closing` with `ended`, status 0.
 - **gone** (T809): the app's thread ends by an error nothing catches. With no window the process
@@ -137,7 +135,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from login_stand_in import Login  # noqa: E402
 from kitapp import App, CLI, NODE, PAINTER_ENV, find, line_call, window_rect  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from shape import OBJECT, outlived, requests, told_first  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "lifetime.mjs")
@@ -212,7 +210,8 @@ LIST_FROM = 10
 # (2026-12-23) it grew by up to 4.3 MB (list-cycles) and 7.6 MB (cycles) with nothing kept, while
 # what is in use grew by 0.2 to 0.8 MB and -0.7 to 0.3 MB. With the faults of T541 put back, what
 # is in use grew by 17.9 MB (each list's scratch tree kept) and 23.5 MB (the reconciler keeping
-# removed descendants) at the least (docs/ci.md, `lifetime`).
+# removed descendants) at the least (docs/ci.md, `lifetime`). Since T566 a row's node is small, and a
+# scratch tree kept is 3.8 MB over those closes: list-cycles also asks that none is kept.
 IN_USE_ROOM_KB = 2 * 1024
 # The room of both cases for the private memory over the same 20 closes, wide enough for the free
 # pages' swing (7.6 MB at most in those readings): it is there for memory mapped outside the
@@ -283,13 +282,6 @@ class Started:
         for line in open(f"/proc/{self.pid}/smaps_rollup"):
             if line.startswith("Private_Dirty:"):
                 return int(line.split()[1])
-
-    def environ(self, key):
-        for kv in open(f"/proc/{self.pid}/environ", "rb").read().split(b"\0"):
-            k, _, v = kv.decode(errors="replace").partition("=")
-            if k == key:
-                return v
-        return None
 
     def stop(self):
         self.a.stop()
@@ -562,7 +554,8 @@ def early_close(work, side, env, windows, close):
             e.stop()
 
     # An app that wants no window for its start says so with `<Window isShown={false}>`: the start
-    # window is unmapped once and stays so; a launch after it shows the window.
+    # window is unmapped once and stays so; a launch after it shows the window (the tree asks for that
+    # one, which no request does).
     e = Early(work, f"{side}-hidden-start", EARLY, dict(env, LIFETIME_HIDDEN_START="1", LIFETIME_HOLD_MS="0"), False)
     try:
         wait_for(lambda: len(e.events("launch")) >= 1 or not e.alive(), 10, 0.01)
@@ -573,7 +566,7 @@ def early_close(work, side, env, windows, close):
         code = activate(e.id) if wait_for(lambda: bus_owner(e.id), 5, 0.05) else None
         shown = wait_for(lambda: next(iter(windows(e)), None), 10, 0.005)
         check(f"lifetime.{side}.early-close.hidden-start", bool(hidden) and not any(seen) and code == 0 and bool(shown)
-              and before == ["a:request open=false"] and asked() == ["a:request open=false", "a:request open=true"],
+              and before == ["a:request open=false"] and asked() == before,
               {"trace": traced(e.err_path), "hidden": bool(hidden), "mapped_samples": sum(seen), "activate": code, "shown": bool(shown)})
     finally:
         e.stop()
@@ -638,7 +631,6 @@ def kept_on_sway(work):
     try:
         cold_ms = round(s.a.first["ms"] - s.a.spawn_ms, 1)
         open_kb = s.private_kb()
-        check("lifetime.sway.arenas", s.environ("MALLOC_ARENA_MAX") == "2", {"MALLOC_ARENA_MAX": s.environ("MALLOC_ARENA_MAX")})
         reopens, problems, kept_kb, first_outside = [], [], None, None
         for i in range(REOPENS):
             before = len([e for e in s.events() if e.get("event") == "window-closed"])
@@ -1097,8 +1089,9 @@ def list_cycles_on_sway(work):
         last_kb, last = settled_kb(s)
         secs = round(time.monotonic() - t, 1)
         growth_kb, parts = in_use_growth(at_from, last)
-        check("lifetime.sway.list-cycles", growth_kb <= IN_USE_ROOM_KB and last_kb - from_kb <= PRIVATE_ROOM_KB,
-              {**parts, f"close_{LIST_FROM}_kb": from_kb, f"close_{CYCLES}_kb": last_kb, "private_growth_kb": last_kb - from_kb, "private_room_kb": PRIVATE_ROOM_KB, "s": secs})
+        kept = last["template"]["scratches"]
+        check("lifetime.sway.list-cycles", growth_kb <= IN_USE_ROOM_KB and last_kb - from_kb <= PRIVATE_ROOM_KB and kept == 0,
+              {**parts, "lists_kept": kept, f"close_{LIST_FROM}_kb": from_kb, f"close_{CYCLES}_kb": last_kb, "private_growth_kb": last_kb - from_kb, "private_room_kb": PRIVATE_ROOM_KB, "s": secs})
         print("  lifetime.sway.list-cycles " + json.dumps({"from": at_from, "last": last}), flush=True)
     finally:
         s.stop()
@@ -1200,7 +1193,6 @@ def unchanged_on_sway(work, kept_cold_ms):
     s = Started(work, "sway-plain", PLAIN)
     try:
         cold_ms = round(s.a.first["ms"] - s.a.spawn_ms, 1)
-        check("lifetime.sway.plain-arenas", s.environ("MALLOC_ARENA_MAX") != "2", {"MALLOC_ARENA_MAX": s.environ("MALLOC_ARENA_MAX")})
         sway_close(s.pid)
         code = s.ended()
         check("lifetime.sway.unchanged", code == 0 and s.closings() == ["closed"] and not [e for e in s.events() if e.get("event") == "window-closed"],

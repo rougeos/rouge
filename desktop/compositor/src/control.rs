@@ -94,7 +94,9 @@
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
 //! window's corner radius, until the shape protocol), `test_focus` (the
 //! keyboard on a window, mapped or not: the feed's check), `test_keys_held`
-//! (the keyboard held by something that is no menu, T890) and `bench`
+//! (the keyboard held by something that is no menu, T890), `test_lookup`
+//! (what is under the pointer found the quick way and the long one, over the
+//! whole output, T1039) and `bench`
 //! (frames of the whole scene drawn in full, timed).
 //!
 //! What a client of it cannot do to the desktop:
@@ -247,6 +249,11 @@ enum Request {
     /// request, with no frame between (a grab let go and taken again within
     /// a frame). `time_us` as for `test_scroll`.
     TestButton { x: f64, y: f64, state: String, button: Option<u32>, still: Option<bool>, time_us: Option<u64> },
+    /// What is under each point of a grid, `step` points apart, found as a
+    /// motion finds it and by asking every window in full (decorations.rs,
+    /// `lookup_check`), and where the two differ; and the windows whose kept
+    /// place is not the list's (placed.rs).
+    TestLookup { step: usize },
     /// The quiet time after a take-out ended now (mode.rs), so that a
     /// check need not wait ten seconds before each part.
     TestQuietOver,
@@ -291,7 +298,8 @@ enum Request {
     /// What keeps count of an unused machine (idle.rs): `wakes`, how often
     /// its timer woke us; `asked`, the requests there are; `awake`, whether
     /// something keeps the screen on; `keepers`, the surfaces that ask and are
-    /// counted; `stops`, the apps the person stopped (awake.rs).
+    /// counted; `asks`, the objects that ask for an app through the portal;
+    /// `stops`, the apps the person stopped (awake.rs).
     TestIdle,
     /// Where apps are looked up from now on (awake.rs, `Places`), and the
     /// control group each program that connects is taken to be in.
@@ -1039,6 +1047,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
             | Request::TestShadow { .. }
+            | Request::TestLookup { .. }
             | Request::TestQuietOver
             | Request::TestStall { .. }
             | Request::TestRadius { .. }
@@ -1092,12 +1101,16 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestIdle => {
             let (wakes, asked, awake) = state.idle.report();
-            let (keepers, stops) = state.awake.report();
-            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "stops": stops})
+            let (keepers, asks, stops) = state.awake.report();
+            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "asks": asks, "stops": stops})
         }
         Request::TestUnits { entries, group } => {
             state.awake.places = crate::awake::Places { entries, group };
             json!({"ok": true})
+        }
+        Request::TestLookup { step } => {
+            let c = state.lookup_check(step.max(1));
+            json!({"ok": true, "points": c.points, "hits": c.hits, "passed": c.passed, "misplaced": c.misplaced, "differ": c.wrong.len(), "wrong": c.wrong.iter().take(5).collect::<Vec<_>>()})
         }
         Request::TestQuietOver => {
             state.mode_quiet_over();
@@ -1489,6 +1502,8 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
                 "focused": focus.as_ref() == Some(tl.wl_surface()),
+                // Drawn as the active one: also while a layer surface has the keyboard.
+                "active": tl.with_pending_state(|s| s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Activated)),
                 "attention": w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().attention),
                 "answering": state.answering(w),
                 "framed": state.frame_draws.contains_key(&win_id(w)),

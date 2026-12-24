@@ -3,13 +3,13 @@
   "batches": [
     {"animate":true,"answers":4,"content_size":{"height":480.0,"is_proportional":true,"width":640.0},"controls":{"closable":true,"minimizable":false},"first_size":{"height":600.0,"width":800.0},"input":{"committing":3.0,"handled":2.0,"n":3,"received":1.0,"sent":4.0},"loading":true,"min_size":{"height":240.0,"width":320.0},"notify":true,"ops":[["b"]],"seq":12,"tells_late_size":true,"trace":{"render":1.5}},
     {"content_size":null,"first_size":null,"min_size":null,"ops":[]},
-    {"ops":[["st",1,{"gap":8.0}],["gl",2,{"o":"M4 12h16","v":24}],["c",1,"view",{"id":"a","tws":1}],["c",2,"icon",{"gls":2}],["c",3,"raw",{"text":"hi"}],["c",4,"text",{}],["c",5,"input",{}],["c",6,"scroll",{}],["c",7,"vlist",{}],["c",8,"tlist",{}],["c",9,"surface",{}],["c",10,"scene",{}],["c",11,"shell_surface",{}],["c",12,"window",{}],["c",13,"image",{}]]},
-    {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["it",5,"pasted"],["rv",4],["ff",1,7],["fp",1,8],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}]]}
+    {"ops":[["st",1,{"gap":8.0}],["gl",2,{"o":"M4 12h16","v":24}],["c",1,"view",{"id":"a","tws":1}],["c",2,"icon",{"gls":2}],["c",3,"raw",{"text":"hi"}],["c",4,"text",{}],["c",5,"input",{}],["c",6,"scroll",{}],["c",7,"vlist",{}],["c",8,"tlist",{}],["c",9,"surface",{}],["c",10,"scene",{}],["c",11,"shell_surface",{}],["c",12,"window",{"window":{"content_size":{"height":480.0,"width":640.0},"first_size":[800.0,600.0],"id":"main"}}],["c",13,"image",{}]]},
+    {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["it",5,"pasted"],["rv",4],["ff",1,7],["fp",1,8],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}],["cm",{"menus":[]},1]]}
   ],
   "counts": {
     "events": 42,
     "examples": 110,
-    "fields": 282,
+    "fields": 294,
     "kinds": 13,
     "listen": 20,
     "operations": 19,
@@ -112,7 +112,7 @@
       {"id":7,"t":"longpress"}
     ],
     "navigate": [
-      {"t":"navigate","to":"back"},
+      {"root":7,"t":"navigate","to":"back"},
       {"t":"navigate","to":"forward"}
     ],
     "ping": [
@@ -164,11 +164,13 @@
     ],
     "windowclosed": [
       {"t":"windowclosed"},
+      {"root":7,"t":"windowclosed"},
       {"hold":"asked","t":"windowclosed"},
       {"hold":"over","t":"windowclosed"}
     ],
     "windowresized": [
-      {"height":480.5,"t":"windowresized","width":640.5}
+      {"height":480.5,"t":"windowresized","width":640.5},
+      {"height":480.5,"root":7,"t":"windowresized","width":640.5}
     ],
     "zoom": [
       {"id":7,"phase":"begin","scale":1.5,"t":"zoom","wheel":true,"x":1.5,"y":2.5},
@@ -217,6 +219,11 @@
     "style::values::Truncate": [true,false,"ellipsis","fade","middle"]
   },
   "fields": {
+    "backend::ContentSize": {
+      "height": "number, needed",
+      "is_proportional": "bool",
+      "width": "number, needed"
+    },
     "drag::Draggable": {
       "constraints": "list of as drag::Constraint",
       "drives": "drag::Drives or null",
@@ -341,7 +348,7 @@
       "tw": "style::Style or null",
       "value": "text or null",
       "vertical": "bool",
-      "window": "props::WindowName or null",
+      "window": "props::WindowProps or null",
       "window_controls": "props::WindowControls or null",
       "window_radius": "number or null"
     },
@@ -359,8 +366,17 @@
       "center": "number, needed",
       "start": "number, needed"
     },
-    "props::WindowName": {
+    "props::WindowProps": {
+      "closable": "bool",
+      "content_size": "backend::ContentSize or null",
+      "first_size": "[number, number] or null",
       "id": "text or null",
+      "loading": "bool",
+      "min_size": "[number, number] or null",
+      "minimizable": "bool",
+      "modal": "bool",
+      "parent": "text or null",
+      "tells_late_size": "bool",
       "title": "text or null"
     },
     "shell::ShellSurface": {
@@ -579,7 +595,7 @@
     {"op":"activationToken","req":3},
     {"op":"unfinished","summary":"Copying"},
     {"asks":true,"op":"quit"},
-    {"op":"closeWindow"},
+    {"op":"closeWindow","root":7},
     {"launch":"chosen","op":"launch"},
     {"launch":"native","op":"launch"}
   ],

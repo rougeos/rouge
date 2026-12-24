@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="rouge_awake_v1">
+  <copyright>SPDX-License-Identifier: MIT</copyright>
+
+  <interface name="rouge_awake_manager_v1" version="1">
+    <description summary="an app asks, through a service, to keep the screen on">
+      For the desktop's portal service (desktop/portal): it says which apps ask
+      to keep the screen on through the portal. An app with a window of its own
+      asks for itself, with zwp_idle_inhibit_manager_v1.
+
+      What is said here is one more way into the compositor's own list, and the
+      rule is that list's: an app counts while the last frame showed a window of
+      its, and while the person can be told of it and stop it.
+
+      No answer comes back. The service is not told whether the screen is kept
+      on, whether a window is seen, or whether the person stopped the app.
+
+      It is offered to every client but an app in a sandbox. Such a client can
+      name any app, and is then no more than what it can be already: a program
+      in a unit named after that app.
+    </description>
+    <request name="destroy" type="destructor">
+      <description summary="the manager goes; what was asked stays asked"/>
+    </request>
+    <request name="ask">
+      <description summary="this app asks to keep the screen on">
+        It asks until the new object is destroyed, or its client has gone.
+
+        An id that is no app's, and one object more than the compositor counts
+        (1024 of all clients), ask for nothing. Neither is an error: the id comes
+        from an app, and no app may end the service's connection.
+      </description>
+      <arg name="id" type="new_id" interface="rouge_awake_ask_v1"/>
+      <arg name="app" type="string" summary="the app's id, as its sandbox or its unit names it"/>
+    </request>
+  </interface>
+
+  <interface name="rouge_awake_ask_v1" version="1">
+    <description summary="one app that asks"/>
+    <request name="destroy" type="destructor">
+      <description summary="it asks no longer"/>
+    </request>
+  </interface>
+</protocol>

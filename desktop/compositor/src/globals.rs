@@ -63,6 +63,8 @@ const TABLE: &[(&str, Rule)] = &[
     // The owner, T764, D241: while the app is seen, with its name in the menu
     // bar and a way to stop it there (awake.rs, and its cap for one app).
     ("zwp_idle_inhibit_manager_v1", All),
+    // The same, asked through the portal: what its service says (T1119).
+    ("rouge_awake_manager_v1", NotApps),
     // A surface above or below every window, and what the shell draws.
     ("zwlr_layer_shell_v1", Shell),
     ("rouge_painter_manager_v1", Shell),

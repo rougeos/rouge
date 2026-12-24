@@ -81,10 +81,11 @@ pub fn find<T: de::DeserializeOwned>(found: Found, examples: &Rc<Examples>) -> F
             st.borrow_mut().has_moved = false;
             st.borrow_mut().inside.clear();
             let ask = Ask::new(&st, examples, std::any::type_name::<T>(), "");
-            if let Err(e) = T::deserialize(ask) {
-                if e.missing.is_none() && !e.is_placed {
-                    panic!("{}: {e}", std::any::type_name::<T>());
-                }
+            if let Err(e) = T::deserialize(ask)
+                && e.missing.is_none()
+                && !e.is_placed
+            {
+                panic!("{}: {e}", std::any::type_name::<T>());
             }
             if !st.borrow().has_moved {
                 break;

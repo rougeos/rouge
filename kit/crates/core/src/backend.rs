@@ -169,12 +169,13 @@ pub fn window_min_size(declared: Option<(f32, f32)>, opens_at: (f32, f32)) -> (f
 /// The size a window's content asks to be first shown at (`<Window initialContentSize>`;
 /// docs/proposals/window-content-size.md), in points: the content alone, without the title bar and
 /// whatever else the window draws around it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct ContentSize {
     pub width: f32,
     pub height: f32,
     /// Too big for its screen, it is made smaller in proportion, as a picture is; else each side is
     /// cut on its own.
+    #[serde(default)]
     pub is_proportional: bool,
 }
 
@@ -312,18 +313,24 @@ impl PlatformBehavior {
 /// is a list of font files (TrueType, OpenType or collections; variable fonts included),
 /// registered in order; the first family they declare takes the role. Empty: the backend's
 /// default for that role. Monospace text is drawn with ligatures off.
+///
+/// `scripts` are the interface font's files for one script each, `(ISO 15924 tag, file)`: what
+/// the interface font lacks of that script is drawn in it, before the system's fonts. A backend
+/// opens one only when a text to draw holds the script.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fonts {
     pub interface: Vec<String>,
     pub code: Vec<String>,
+    pub scripts: Vec<(String, String)>,
 }
 
 impl Fonts {
     /// From the environment: `KIT_FONT_INTERFACE` and `KIT_FONT_CODE`, each a list of font
-    /// file paths separated by `:`.
+    /// file paths separated by `:`, and `KIT_FONT_SCRIPTS`, a list of `TAG=PATH`.
     pub fn from_env() -> Fonts {
         let list = |k: &str| std::env::var(k).ok().map(|v| v.split(':').filter(|s| !s.is_empty()).map(str::to_string).collect()).unwrap_or_default();
-        Fonts { interface: list("KIT_FONT_INTERFACE"), code: list("KIT_FONT_CODE") }
+        let script = |s: &String| s.split_once('=').map(|(tag, file)| (tag.to_string(), file.to_string()));
+        Fonts { interface: list("KIT_FONT_INTERFACE"), code: list("KIT_FONT_CODE"), scripts: list("KIT_FONT_SCRIPTS").iter().filter_map(script).collect() }
     }
 }
 
@@ -364,6 +371,11 @@ pub trait Backend: Sync {
     /// The app has finished what it does on [`crate::protocol::Event::Closing`]: the process may
     /// end now, before [`CLOSING_BOUND`].
     fn closing_done(&self) {}
+
+    /// The app's code was handed something to answer that is no event of the drawing side: another
+    /// app's file dialog, or the question whether it is there. It counts as unanswered until that
+    /// code has come to it. On any thread.
+    fn expect_answer(&self) {}
 
     /// How another app is given a file ([`crate::apps::open`]). Without a way of the backend's
     /// own, none can be. Asked for on the JavaScript thread, and used on others.

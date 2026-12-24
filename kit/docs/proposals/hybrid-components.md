@@ -1,6 +1,9 @@
 # Hybrid apps: components written in Rust, used typed from TypeScript (T395)
 
-**Status: deferred, 2026-12-22 ([D224](../../../decisions/D224-hybrid-apps-later.md)).** The owner,
+**State: deferred** by the owner on 2026-12-22 (T395,
+[D224](../../../decisions/D224-hybrid-apps-later.md)).
+
+The owner,
 answering the question this study put: "Let's not do this for now. We'll tackle hybrid apps later.
 We can support full Rust or full TSX for the time being, and find the correct shape for hybrid once
 we have more miles on the framework." So none of the options below is chosen, and the text is kept

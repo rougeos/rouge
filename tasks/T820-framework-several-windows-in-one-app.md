@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:41Z
+updated: 2026-12-24T00:40Z
 ---
 
 ## Goal
@@ -23,8 +23,8 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
 - [ ] An app renders any number of <Window>, each with its key, title, size and close; closing one leaves the others, and the last one ends the app as today
 - [ ] Every event, overlay, focus, spell check and drag belongs to its own window; a change in one does not redraw another (measured)
 - [ ] A command acts on the focused window; a window of the same app can be asked for by its key instead of being opened twice
-- [ ] What moving a view into a window of its own keeps and loses is written for app authors, with an example whose state lives above both windows
-- [ ] The memory and the time of a second and a third window are measured on Linux
+- [x] What moving a view into a window of its own keeps and loses is written for app authors, with an example whose state lives above both windows
+- [x] The memory and the time of a second and a third window are measured on Linux
 - [ ] Green on arm64, x86_64 and macOS; the apps coordinator has the interface before the design round closes
 
 ## Log
@@ -122,3 +122,19 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
   - 2a has main now (5b0a95ede; merge 683adecbc). Against main it changes the same 71 files as before, and the local checks pass (165 and 41 tests, types, the interface's list).
   - Going: gh-51464962198, 2a at that head: the backend's tests, and the parts several-windows, overlay-surfaces, shell-menus, launches and closing, with our compositor. When it is green, 2a is ready for the coordinator's full run.
 - 2026-12-23T23:41Z 2a's run gh-51464962198 did not compile: one line of my repair of the overlay trace. Fixed (kit/t820-several, pushed); the same parts go again in gh-51465698745.
+- 2026-12-23T23:53Z 2a is green on arm64 with our compositor, on main 5b0a95ede: gh-51465698745, kit/t820-several at 53ffd6b78.
+  - The backend's tests 53 of 53; 354 checks pass, none fails, 4 of launches are unjudged on that runner (it allows no namespace or chroot). 53 of the checks are the new part's, on sway and under our compositor; it takes 21 s.
+  - Given to the coordinator for the full run, which it has not had: x86_64, macOS and debug-check are open. The agents of T1070 and T741 have the head to merge.
+  - Going: gh-51467639013, 2b, 2c, 2d and the compositor's rule (kit/t820-macos at 1d96b06b8).
+- 2026-12-23T23:53Z checked: What moving a view into a window of its own keeps and loses is written for app authors, with an example whose state lives above both windows
+- 2026-12-23T23:53Z checked: The memory and the time of a second and a third window are measured on Linux
+- 2026-12-24T00:15Z 2b to 2d on arm64 under both compositors: 512 checks pass, 3 fail, 4 the runner cannot judge; the crate's tests 57 of 57.
+  - The handover between windows and the work that names its window pass on both sides.
+  - The three were faults of the checks, repaired: a parameter's name, and two apps on one inspect socket, so 2d's launch checks have not run yet.
+  - The compositor's rule for an app's own windows: five of its eight checks pass and are seen to fail without it, two had a wrong set-up (repaired), and one failure was T455's, which its newer commits (now taken in) are about. A second run is started.
+- 2026-12-24T00:40Z 2b, 2c and 2d pass on arm64 but for one check's own set-up (gh-51471194954): 533 checks pass, 1 fails, 4 the runner cannot judge; the crate's tests 57 of 57.
+  - A launch goes to the window the app names, also one that opens later; with no answer in time the window used last comes after 507 ms. An app brings one of its own forward while it has the keyboard, and only then.
+  - The compositor's rule for that: 320 checks pass, 0 fail; each of its ten lines was seen to fail with one part of the rule taken out.
+  - The one failure: a press meant for the first window landed in the second, which stood over it. Repaired.
+  - All of it is taken onto the tree with T1070 (kit/t820-later), with two things found there: a launch passes over a dialog of another app's window in all three places, and such a dialog closes at once.
+  - Found by reading: two windows that show the same screen have elements of the same id, and four places looked such an id up in the whole app (a menu of the system on macOS, where the focus is, a dialog's field, a password field's name). Each looks in its own window now. The run on that tree is going.

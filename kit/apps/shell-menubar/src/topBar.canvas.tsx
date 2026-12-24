@@ -6,7 +6,7 @@
 //
 // The design was settled with the owner in T430's thread on 2026-12-22 ("Ok that's good. Ship it.
 // Icon size 16."): the status icons at 16 pt, the asterisk as the system menu's placeholder, the
-// battery drawn to its level (batteryStatus.tsx). Wi-Fi and sound can be put beside the battery,
+// battery drawn to its level (the icon set's batteryLevel). Wi-Fi and sound can be put beside the battery,
 // as the owner judged the icons' scale with them: those two are the canvas's only, as the bar has
 // no network or sound item yet. Sound is the set's filled twin; Wi-Fi is our own drawing, shaped
 // by the owner over several rounds here and now the set's (T676).
@@ -18,6 +18,7 @@ import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { BarCenter } from "./barCenter.tsx";
 import { BatteryStatus } from "./batteryStatus.tsx";
+import { Clock } from "./clock.tsx";
 import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, type SystemChange } from "./overlay.ts";
 import { TopBar } from "./topBar.tsx";
 import { useAppName } from "./useAppName.ts";
@@ -194,6 +195,20 @@ const Cell = tiwi.view`
   gap-1
   w-[64px]
   h-[48px]
+  bg-black
+  text-white/90
+`;
+
+// The clock where the bar has it: 12 pt after the battery, 16 pt from the screen's end.
+const ClockCell = tiwi.view`
+  flex
+  flex-row
+  items-center
+  justify-end
+  gap-3
+  w-[220px]
+  h-7
+  pe-4
   bg-black
   text-white/90
 `;
@@ -376,3 +391,20 @@ export const BatteryLevels = entry("Menu bar: battery levels", () => (
     </Levels>
   </Page>
 ), { group: GROUP, size: [10 * 64 + 9 * 8 + 48, 48 + 48], padding: 24, background: "sunken" });
+
+/** The clock's states: text, as the bar has it today, then the control, closed and open, and the Do
+ *  Not Disturb glyph before it. The bar uses none but the first until T203 says what opens. */
+export const ClockStates = entry("Menu bar: the clock's states", () => (
+  <Page>
+    <Fakes fakes={[fake(useClock, () => ({ now: NOW, offset: 0 })), fake(useBattery, () => ({ battery: CASES.tasks.battery }))]}>
+      <Label>Text</Label>
+      <ClockCell testID="clock-text"><BatteryStatus /><Clock /></ClockCell>
+      <Label>Control</Label>
+      <ClockCell testID="clock-control"><BatteryStatus /><Clock onPress={() => {}} /></ClockCell>
+      <Label>Open</Label>
+      <ClockCell testID="clock-open"><BatteryStatus /><Clock isOpen onPress={() => {}} /></ClockCell>
+      <Label>Do Not Disturb</Label>
+      <ClockCell testID="clock-dnd"><BatteryStatus /><Clock isDoNotDisturb onPress={() => {}} /></ClockCell>
+    </Fakes>
+  </Page>
+), { group: GROUP, size: [220 + 48, 4 * (18 + 28) + 7 * 12 + 48], padding: 24, background: "sunken" });

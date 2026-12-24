@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
 
-use crate::props::{Props, WindowName};
+use crate::props::{Props, WindowProps};
 use crate::protocol::{Kind, Op};
 use crate::role::Role;
 use crate::template::{ListData, TNode};
@@ -121,7 +121,7 @@ enum About {
 #[derive(Default)]
 pub struct Tree {
     /// Each node boxed: the map's slots, with their slack and the room a removal leaves, are 16
-    /// bytes each and not the node's own size, about 3.4 KB (T581).
+    /// bytes each and not the node's own size (T581).
     pub nodes: HashMap<NodeId, Box<Node>>,
     /// The root's children.
     pub root: Vec<NodeId>,
@@ -134,6 +134,7 @@ pub struct Tree {
     /// the top in no root.
     touched: Vec<NodeId>,
     /// Per virtual list: (its version, row index -> child id).
+    #[allow(clippy::type_complexity, reason = "one map, named by its comment")]
     rows: RefCell<HashMap<NodeId, (u64, HashMap<usize, NodeId>)>>,
     /// Problems found while applying ops (bad props), for the backend to report.
     warnings: Vec<String>,
@@ -147,8 +148,9 @@ pub struct Tree {
     /// Paragraphs whose content the core gives in place of the interface's words
     /// ([`crate::paragraph`], for localization).
     pub arrangements: HashMap<NodeId, crate::paragraph::Arrangement>,
-    /// The app's commands as last published (`Op::Commands`; `docs/commands.md`), or `Null`.
-    pub commands: Value,
+    /// The commands of each window as last published, by its node ([`ROOT`]: the app's one window,
+    /// with no node; `Op::Commands`, `docs/commands.md`).
+    commands: HashMap<NodeId, Value>,
 }
 
 fn key_for(id: NodeId, p: &Props) -> String {
@@ -159,10 +161,12 @@ impl Tree {
     /// The props of an element of `kind`. What cannot be read is taken out of `raw`, so that the
     /// element's next patch finds it readable.
     fn decode(&mut self, kind: Kind, raw: &mut Map<String, Value>) -> Props {
-        let props = match Props::decode(raw) {
-            Ok(props) => props,
-            Err(_) => self.decode_the_rest(kind, raw),
-        };
+        let read = Props::decode(raw);
+        self.or_the_rest(kind, raw, read)
+    }
+
+    fn or_the_rest(&mut self, kind: Kind, raw: &mut Map<String, Value>, read: Result<Props, String>) -> Props {
+        let props = read.unwrap_or_else(|_| self.decode_the_rest(kind, raw));
         self.window_relative |= props.uses_window();
         props
     }
@@ -257,6 +261,7 @@ impl Tree {
             self.rows.borrow_mut().remove(&id);
             self.lists.remove(&id);
             self.arrangements.remove(&id);
+            self.commands.remove(&id);
             for c in n.children {
                 self.delete(c, root, gone)
             }
@@ -323,7 +328,8 @@ impl Tree {
             }
             Op::Patch { id, changes } => {
                 let n = self.nodes.get_mut(&id).ok_or_else(|| format!("patch: unknown node {id}"))?;
-                let (kind, mut raw) = (n.kind, std::mem::take(&mut n.raw));
+                let (kind, mut raw, was) = (n.kind, std::mem::take(&mut n.raw), std::mem::take(&mut n.props));
+                let is_changed = Props::SHARED.map(|key| changes.contains_key(key));
                 let template_changed = changes.contains_key("template") || changes.contains_key("key");
                 for (k, v) in changes {
                     if v.is_null() {
@@ -332,7 +338,8 @@ impl Tree {
                         raw.insert(k, v);
                     }
                 }
-                let props = self.decode(kind, &mut raw);
+                let read = Props::decode_again(&raw, &was, is_changed);
+                let props = self.or_the_rest(kind, &mut raw, read);
                 let n = self.nodes.get_mut(&id).expect("checked above");
                 if n.kind == Kind::ShellSurface
                     && let Some(p) = props.shell.as_ref().and_then(crate::shell::ShellSurface::problem)
@@ -349,7 +356,7 @@ impl Tree {
                     i.multiline = props.multiline;
                     self.effects.push((About::Node(id), Effect::InputConfigured(id)));
                 }
-                if n.props.draggable != props.draggable {
+                if was.draggable != props.draggable {
                     self.effects.push((About::Program, Effect::Draggable(id)));
                 }
                 n.props = props;
@@ -485,8 +492,10 @@ impl Tree {
                 self.effects.push((About::Program, Effect::Value(name, value)));
                 Ok(false)
             }
-            Op::Commands { doc } => {
-                self.commands = doc;
+            Op::Commands { root, doc } => {
+                if root == ROOT || self.nodes.contains_key(&root) {
+                    self.commands.insert(root, doc);
+                }
                 Ok(false)
             }
         }
@@ -595,20 +604,31 @@ impl Tree {
 
     /// What is drawn for `root`, in order: its own node, and with the first root's what is at the
     /// top in no root. For [`ROOT`], the one window of an app that has no node for it: all of the
-    /// top.
+    /// top. For [`crate::NOWHERE`]: nothing.
     pub fn drawn_in(&self, root: NodeId) -> impl Iterator<Item = NodeId> {
         let holds_loose = root == self.root_of_loose();
         self.root.iter().copied().filter(move |id| root == ROOT || *id == root || (holds_loose && self.nodes.get(id).is_some_and(|n| !n.kind.is_root())))
     }
 
-    /// What the window that `root` is of is called: nothing said in an app whose window has no node.
-    pub fn window_name(&self, root: NodeId) -> Option<&WindowName> {
-        self.nodes.get(&root).and_then(|n| n.props.window.as_ref())
+    /// What the app says of the window that `root` is of: nothing in an app whose window has no node.
+    pub fn window_props(&self, root: NodeId) -> Option<&WindowProps> {
+        self.nodes.get(&root).and_then(|n| n.props.window.as_deref())
     }
 
-    /// Whether there is something to draw: the node of a window, or of a surface, is nothing alone.
-    pub fn has_content(&self) -> bool {
-        self.root.iter().filter_map(|id| self.nodes.get(id)).any(|n| !n.kind.is_root() || !n.children.is_empty())
+    /// The windows at the top of the tree, in order, each with its `id`.
+    pub fn windows(&self) -> impl Iterator<Item = (NodeId, Option<&str>)> {
+        self.roots().filter(|(_, n)| n.kind == Kind::Window).map(|(at, n)| (at, n.props.window.as_ref().and_then(|w| w.id.as_deref())))
+    }
+
+    /// The commands that the window of `root` has published, or else those published in no window;
+    /// `Null` before there are any.
+    pub fn commands_in(&self, root: NodeId) -> &Value {
+        self.commands.get(&root).or_else(|| self.commands.get(&ROOT)).unwrap_or(&Value::Null)
+    }
+
+    /// Whether `root` has something to draw: the node of a window, or of a surface, is nothing alone.
+    pub fn has_content(&self, root: NodeId) -> bool {
+        self.drawn_in(root).filter_map(|id| self.nodes.get(&id)).any(|n| !n.kind.is_root() || !n.children.is_empty())
     }
 
     /// The shell surfaces at the top of the tree, in order, with their place on the display

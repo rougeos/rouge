@@ -267,7 +267,7 @@ pub fn paint(e: El, st: &Style, dark: bool) -> El {
     let edge = Style {
         bw: st.bw,
         bws: st.bws,
-        bc: st.bc.clone(),
+        bc: st.bc,
         bstyle: st.bstyle,
         radius: st.radius,
         corners: st.corners,

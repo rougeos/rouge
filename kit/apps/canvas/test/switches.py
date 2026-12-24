@@ -11,6 +11,7 @@ import json, os, shutil, subprocess, sys, tempfile, time
 KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import Inspect, InspectError  # noqa: E402
+from waits import at_rest  # noqa: E402
 
 NODE = os.environ.get("KIT_NODE", "node")
 CLI = os.path.join(KIT, "packages", "canvas", "node", "cli.mjs")
@@ -81,10 +82,7 @@ def stop(p, sock):
 
 
 def idle(ins):
-    try:
-        ins.call("idle", wait=10, timeout=3)
-    except InspectError:
-        pass
+    at_rest("switches.idle", lambda: ins.idle(3))
 
 
 def press(ins, id):
