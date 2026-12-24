@@ -1,5 +1,7 @@
 //! The retained tree: ops, versions, keys, text inputs and their fence, virtual-list rows.
 
+use std::sync::Arc;
+
 use kit_core::props::Spelling;
 use kit_core::protocol::{Kind, Op, decode_batch};
 use kit_core::tree::{Effect, Place, Tree};
@@ -501,4 +503,50 @@ fn a_tree_left_with_no_node_gives_its_map_back() {
     apply(&mut t, r#"[["d",0,1]]"#);
     assert!(t.nodes.is_empty());
     assert_eq!(t.nodes.capacity(), 0);
+}
+
+/// Every open app holds one of these for each element, and for each element of the rows its lists keep
+/// (T566: 3,640 bytes before the rare props and the styles were put apart, 14 MB in a file list).
+#[test]
+fn an_element_stays_small() {
+    let (node, props) = (size_of::<kit_core::tree::Node>(), size_of::<kit_core::props::Props>());
+    assert!(node <= 272, "an element is {node} bytes, its props {props}: a prop few elements have goes in props::Rare");
+}
+
+#[test]
+fn an_element_with_common_props_alone_keeps_no_rare_ones() {
+    let read = |v| kit_core::props::Props::decode(&props(v)).unwrap();
+    let common = read(json!({"tw": {"w": 40}, "id": "a", "label": "Save", "role": "button", "ev": 1, "disabled": true, "keys": null}));
+    assert!(common.rare.is_none() && common.keys.is_none() && common.actions.is_empty());
+    let rare = read(json!({"id": "a", "keys": ["Enter"]}));
+    assert_eq!(rare.keys.as_deref(), Some(&["Enter".to_string()][..]));
+    assert_eq!(rare.count, None);
+}
+
+#[test]
+fn a_patch_reads_again_only_the_styles_it_names() {
+    let mut t = Tree::default();
+    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(json!({"tw": {"w": 40}, "style": {"h": 20}, "glyph": {"o": "M3 7h18"}, "label": "Save", "keys": ["Enter"]})) }).unwrap();
+    let shared = |t: &Tree| {
+        let p = &t.nodes[&1].props;
+        (p.tw.clone(), p.style.clone(), p.glyph.clone())
+    };
+    let before = shared(&t);
+    t.apply(Op::Patch { id: 1, changes: props(json!({"label": "Open", "keys": null})) }).unwrap();
+    let p = &t.nodes[&1].props;
+    assert_eq!((p.label.as_deref(), &p.keys), (Some("Open"), &None));
+    let after = shared(&t);
+    assert!(Arc::ptr_eq(before.0.as_ref().unwrap(), after.0.as_ref().unwrap()));
+    assert!(Arc::ptr_eq(before.1.as_ref().unwrap(), after.1.as_ref().unwrap()));
+    assert!(Arc::ptr_eq(before.2.as_ref().unwrap(), after.2.as_ref().unwrap()));
+    // Named, each is read, or taken away; the others stay.
+    t.apply(Op::Patch { id: 1, changes: props(json!({"tw": {"w": 60}, "style": null})) }).unwrap();
+    let last = shared(&t);
+    assert_eq!(format!("{:?}", last.0), format!("{:?}", kit_core::props::Props::decode(&props(json!({"tw": {"w": 60}}))).unwrap().tw));
+    assert!(last.1.is_none() && last.2 == before.2);
+    // A value that cannot be read costs only itself, here too.
+    t.apply(Op::Patch { id: 1, changes: props(json!({"disabled": "yes", "label": "Close"})) }).unwrap();
+    assert_eq!(shared(&t), last);
+    assert_eq!(t.nodes[&1].props.label.as_deref(), Some("Close"));
+    assert_eq!(named(&mut t, "view"), ["disabled"]);
 }

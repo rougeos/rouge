@@ -452,9 +452,9 @@ impl TNode {
         if let Some(e) = &self.bind_disabled {
             p.disabled = truthy(&e.eval(rec, now_ms));
         }
-        for (action, e) in p.actions.iter_mut().zip(&self.bind_actions_disabled) {
+        for (n, e) in self.bind_actions_disabled.iter().enumerate().take(p.actions.len()) {
             if e.as_ref().is_some_and(|e| truthy(&e.eval(rec, now_ms))) {
-                *action = None;
+                p.rare_mut().actions[n] = None;
             }
         }
         if let Some(e) = &self.bind_expanded {
@@ -470,22 +470,25 @@ impl TNode {
         }
         for c in &self.styles {
             if let Some(s) = c.cases.get(&text_of(&c.by.eval(rec, now_ms))) {
-                let mut base = p.tw.take().unwrap_or_default();
-                base.merge(s);
-                p.tw = Some(base);
+                Arc::make_mut(p.tw.get_or_insert_default()).merge(s);
             }
         }
         if let Some(e) = &self.bind_pixels {
-            match (crate::image::named_by(&e.eval(rec, now_ms)), &mut p.image) {
+            let named = crate::image::named_by(&e.eval(rec, now_ms));
+            let fitted = match (named, &mut p.rare_mut().image) {
                 (Some(id), Some(i)) => {
                     // Held by the list, whose record names them: a row built once and kept for
                     // later would hold a picture the record has since replaced.
                     i.source = Source::Pixels(Named { id, pixels: None });
-                    if i.fit == Fit::Contain {
-                        fit_box(&mut p.tw, id);
-                    }
+                    (i.fit == Fit::Contain).then_some(id)
                 }
-                _ => p.image = None,
+                (_, image) => {
+                    *image = None;
+                    None
+                }
+            };
+            if let Some(id) = fitted {
+                fit_box(&mut p.tw, id);
             }
         }
         if self.on_press.is_some() {
@@ -502,12 +505,13 @@ impl TNode {
 /// corners and a border are the picture's own. A row's style is one for every record, so its box
 /// cannot be written to each picture's shape; decoded pixels' size is known before the row is laid
 /// out, so nothing moves.
-fn fit_box(style: &mut Option<Style>, id: u64) {
+fn fit_box(style: &mut Option<Arc<Style>>, id: u64) {
     if let Some(s) = style
         && let (Some(Length::Points(w)), Some(Length::Points(h))) = (s.w, s.h)
         && let Some(pixels) = crate::image::pixels(id)
     {
         let [w, h] = crate::image::fitted(pixels.size, [w, h]);
+        let s = Arc::make_mut(s);
         s.w = Some(Length::Points(w));
         s.h = Some(Length::Points(h));
     }
