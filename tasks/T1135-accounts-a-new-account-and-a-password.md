@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T01:05Z
+updated: 2026-12-24T01:17Z
 parent: T1117
 ---
 
@@ -56,3 +56,7 @@ The way: the numbers are written down once, in place of being measured at every 
 - 2026-12-24T01:05Z Decided by the coordinator: 12 passes, 512 MiB, 4 threads, one number for every computer
   - At rest cryptsetup chooses 11 on the lab PC, so 12 is no less work than today there; one derivation takes 1.03 s
   - No overlap at a creation, the locks as they are. Now: the constant, the refusal and the tests
+- 2026-12-24T01:17Z Written, not pushed: 12 passes, 512 MiB and 4 threads in one constant (os/accounts/src/luks.rs), handed to cryptsetup with nothing left to measure
+  - A password's slot whose header has any other number is destroyed at once and the change fails, before its commit point
+  - Four new unit tests against the real library, and the machine test reads the numbers after a creation and after a password change (O2, O4)
+  - The tests wait for a build slot

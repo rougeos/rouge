@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T01:13Z
+updated: 2026-12-24T01:16Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ Measured in T835 on bare-metal M1 (7.4.0-rouge-apple rev2): rouge-apple-fwextrac
   - Holding push until main's rev3 variant run 51463244035 saves its caches (~62 min), then pinning fwextract.bst and machine-secret.bst and pushing once.
 - 2026-12-24T00:51Z Rebased onto main (6dfea7fe5c), pinned fwextract.bst at 51c66582b on mac/t841-t842-boot-latency, and dispatched warm variant=apple CI run 51476832598.
 - 2026-12-24T01:13Z Warm variant=apple CI run 51476832598 passed GREEN in 18m 45s on mac/t841-t842-boot-latency (51c66582b); handed to os-coordinator for merge onto main.
+- 2026-12-24T01:16Z Merged on main at b6aaa19fd (51c66582b); branch, worktree, and branch caches cleaned up. Next bare-metal M1 boot will record before/after overall boot critical-chain timing.

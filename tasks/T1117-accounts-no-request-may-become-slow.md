@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T01:14Z
+updated: 2026-12-24T01:17Z
 parent: T1107
 ---
 
@@ -66,3 +66,5 @@ T1107 keeps its own two tests of the cause. This task is the net under all the o
   - The first hard condition fails on main's form of the commit: a creation is held 30 s and refused. The five others pass there
 - 2026-12-24T01:14Z Run 51475495138, read: all five accounts jobs green on the image with T1107's repair, every part's times collected and within their limits
   - In a repeat a sign-in took 5.7 s in the first hard condition: the test asked for commits without any pause, and the service's lock was hardly ever free. The test now leaves 50 ms between them; three repeats run, one on main's unrepaired image
+- 2026-12-24T01:17Z From T1135: the limits for two accounts at once become 15 s, not 10 (the coordinator's decision: a hosted runner is slower than a real computer)
+  - Proposed: the T1135 agent changes the two rows of request_times.py in its own branch, once this task's file is on main. Say so here if you would rather do it

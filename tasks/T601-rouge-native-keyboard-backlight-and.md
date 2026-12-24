@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T00:49Z
+updated: 2026-12-24T01:16Z
 ---
 
 ## Goal
@@ -119,3 +119,7 @@ Lean: 1
   - The one that weighs most: on a computer with no light sensor it kept one processor core busy all the time (measured on a build machine). It has never been in an image.
   - Others: a brightness key must not wait for the disk; the screen has a lowest level that is not black; a settings file that cannot be read must not leave the keys dead.
   - It gets a test that starts the real program and judges its processor time at rest.
+- 2026-12-24T01:16Z Repaired all 11 findings from os-coordinator (#8879) and deleted 705-line src/toml.rs on mac/t601-rouge-power (58986831d3db, unpushed):
+  - Replaced custom TOML parser with strict whole-number JSON profiles (*.json, millilux / basis points) via existing serde_json.
+  - Fixed closed-channel busy-spin (real binary 0 ms CPU in 5 s vs 2020 ms/2 s before), D-Bus GetNameOwner/NameOwnerChanged sender verification (rejects broadcast + unicast spoofs), 1 s debounced non-blocking brightness saves (20 steps < 500 ms with 3 s save), display minimum floor (never black screen), subscriber EOF cleanup + cap at 8, unreadable state.json rename recovery, SensorProxy restart reclaim, narrow AccessDenied check, Wayland idle timeout Resumed emission, startup auto-brightness sysfs hold, and backlight type priority (firmware > platform > raw).
+  - Verified in rouge-base: 24/24 tests PASS, 0 clippy warnings, 1.9 MB release binary linking only libc/libm/libgcc_s; handed 58986831d3db with red-before-fix proof to os-coordinator for re-read and both outside readings.
