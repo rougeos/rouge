@@ -257,7 +257,9 @@ workflow's own token, not the agents' shared budget). Its lists:
   `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`; and of
   its `scroll-into-view` (T779): `packages/components/test/scroll_into_view.py`, `app/scrollIntoView.tsx`;
   of its `blur-layers` (T1123): `packages/components/test/blur_layers.py`, `app/blurLayers.tsx`, `tests/lib/png.py`;
-  and of its `back-forward` (T548): `packages/components/test/back_forward.py`, `app/backForward.tsx`.
+  and of its `back-forward` (T548): `packages/components/test/back_forward.py`, `app/backForward.tsx`;
+  and of its `os.mac.script-fonts` (T1364): `packages/components/test/script_fonts_mac.py`, `app/scriptFonts.tsx`,
+  `kit/fonts/files/RougeSystem*`.
 
 - **autocorrect** (T343; the job `autocorrect floors (arm64)`, which needs no other job: it starts
   the container, fetches LibreOffice's `en_US` and `de_DE_frami` at a pinned commit and hash, and
@@ -903,6 +905,13 @@ any window: the step turns it off first, and the check asks that its panel is bl
 name and description, and a window's name (T376), read from outside the app, there through the system's
 accessibility interface (`macax.swift`, compiled by the check). It posts no input. UNJUDGED where the
 system does not let the check read other apps.
+
+`os.mac.script-fonts` (T1364; `packages/components/test/script_fonts_mac.py`) holds that Thai and Korean are
+drawn from our own files (D232) and not from the Mac's: the app of
+`packages/components/test/app/scriptFonts.tsx` renders a line of each off screen at 400 and 600, scale 2,
+and each is the same pixels as with our file given alone and unlike the line without it. The Linux check
+is `image-fonts`, whose probe asks fontconfig and so does not run on a Mac. It posts no input and is never
+UNJUDGED. About 3 s, the app's build included (run 51556933327).
 
 Its last check, `macos.fs` (T641, T690, T726), runs the tests of `@rouge-kit/fs` with the module just
 built: the rename and the move that never replace another item and the open that takes only a regular
