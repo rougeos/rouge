@@ -9,7 +9,8 @@ T1453 checked both image recipes and the current source. Files opens the read-on
 1. **Make Open and Save work across apps.** Files already browses Home. Connect its chooser (T659) to the system route (T935) after design review. Check links (T943), confirmation while a window is appearing (T948) and Quick Look for the selection (T650). Test with a second installed app. T929 asks how to handle a file changed before access arrives. T1082 covers documents at risk when an app saves to a temporary Home through its own dialog.
    - Keep the draft if another window moves its folder. Follow a newly created folder only if its identity still matches (T1412, T1414).
    - T1431 and T1432 check the whole selection against the current folder. T1434 covers a save after dispatch.
-   - T1458 follows a group of two documents through the installed viewer choice and checks delivery in order.
+   - In T1458 the chosen viewer received both documents in order, in one launch. Check sandboxed access separately.
+   - T1460 checks an alternating selection of documents that go to two different viewers.
    - T1440 checks overlapping Open and Save requests on a private test bus before any window is shown.
    - In T1423 the installed browser on x86_64 refused a mixed request without changing folders. The first frame took 201 ms at the median. The log did not record its contents.
    - T1438 separates the renderer label from the first correct folder listing. Measure when the intended entries actually appear.
@@ -23,6 +24,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - T1409 checks whether a completed move arrived at its original destination before reporting success. Keep an uncertain result visible without trying the move again.
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
    - In T1447 the short arm64 copies completed before a rate could be measured. Use T914’s slow-volume samples for comparison.
+   - T1461 checks the first reported speed on return after a gap in window updates.
    - T1451 found no private Trash on the current account layout. Retry Put Back and the name conflict after OS T783 switches new accounts.
 4. **Finish viewing and delivery.** Quick Look comes before the separate Preview window. Open an image and a PDF from Files and prove read-only access on the installed system. Check the same launch after closing every window.
    - T1413 traces the current Preview package after the last window closes. Open one picture at a time and check the second launch.
@@ -44,7 +46,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1398 covers one folder. The nested Large Files trial (T1407) is on hold. Check exact identities before Show in Files and wait for the actual result (Kit T1041).
 - **Task Manager (T506).** Compare live CPU and memory with session counters on the image (T961, OS T853). Decide what Quit affects for multiple launches (T1148).
   - T1449 verified the CPU and memory readings on arm64. Check x86_64 and the installed window. A silent poll can separate two visible updates.
-  - T1459 checks whether Task Manager can still identify an open app after Files removes its installed entry.
+  - In T1459 the running app stayed visible under its ID after Files removed it. Check search when its displayed name changes.
 - **Notes (T496).** Reopen the local library and preserve an edit through selection changes and rejected writes (T970, T978). The recovery-copy policy is open (T977).
 - **Onboarding (T497).** Derive progress from saved answers and explicit skips. Check a restart while an answer is being edited.
 
@@ -82,7 +84,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - T1429 measures what completed Apps trials have left on disk and which temporary copies can go.
   - T1455 recovered 875 MiB. Keep the sealed disk and the evidence. Retire a test copy only after verification.
 - For each build read both Linux results and compare the app sources on main. Recheck [existing work](apps-review-2026-12-23.md) against [Kit changes](../kit/docs/changes.md). Repeat performance and organization reviews weekly (T717, T718). T1328 covers the 24 December report.
-  - T1457 checks the branch and entries behind each current Open Preview link after the latest design replies.
+  - T1457 traced 52 examples in 18 current previews. Keep the local source edits with each preview, especially T524 and T659.
 
 ## Later work
 

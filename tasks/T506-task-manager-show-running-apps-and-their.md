@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T12:46Z
+updated: 2026-12-24T13:08Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t506-actions: Running apps
@@ -108,3 +108,4 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-24T08:26Z I checked the image request T853 against main. Only the live reader, package and tests are present. Told OS to wait for the reviewed window and an executable entry with its icon. Sample actions stay in the preview.
 - 2026-12-24T09:45Z T1369 confirmed that the same two-app count and unchanged memory use can hide a replacement launch. Keep a choice tied to the original launches and recheck those at confirmation. T1151 and T1371 cover the Kit interfaces. The live reader remains read-only.
 - 2026-12-24T12:46Z T1449 measured the running app on a private arm64 system. The first CPU value stayed unknown until the second measurement. All subsequent rates and memory readings agreed. The installed window itself, the second account and x86_64 remain separate.
+- 2026-12-24T13:08Z T1459 measured the live row after Files removed the installed app. The same session unit stayed in the controller under its app ID when the installed name disappeared. It left the list 738 ms after normal exit. Still check the visible list and its filter after design review.
