@@ -473,6 +473,32 @@ A new prop goes in `Rare`, unless most elements have it or it is a flag: the cor
 `an_element_stays_small` fails when an element grows. What is left beside it is the props as they were
 sent, kept for the next patch, about 2.5 KB for an element of the window's own tree.
 
+**What a record weighs (T1145).** The records of a list were kept as JSON objects, each with its fields'
+names written out: 3.4 KB for a file whose record is 235 bytes of text. They are kept in a closer form
+now (`crates/core/src/record.rs`): an object is its values in a row and a pointer to its names, which
+all objects with the same names share.
+
+- **Nothing changes for an app**, nor in what the reconciler sends.
+- **A batch's records are read straight into that form.** Read as JSON first and then rewritten, they took
+  longer than before.
+- **A row looks at its record and copies nothing** but the text it draws. A field is found by its name, in
+  the sorted names of the record.
+- **A record whose fields differ has names of its own.** So give the records of a list the same fields, with
+  `null` where one has nothing.
+
+On hosted runners on 2026-12-23, before and after, by turns:
+
+| | arm64 | x86_64 |
+| --- | --- | --- |
+| The 3,002 records of Files, held | 10.4 to 2.3 MB | 10.4 to 2.3 MB |
+| Their batches, read | 8.0 to 4.8 ms | 4.9 to 3.0 ms |
+| One row of Files, its props made | 2.7 to 2.2 us | 1.8 to 1.65 us |
+| All of a list's 1,200 rows changed, the batch applied | 2.3 to 0.8 ms | 2.3 to 0.6 ms |
+| Private memory of Files, just opened | 61.8 to 54.9 MB | 60.8 to 53.3 MB |
+
+A list's first frame and its scroll take what they did, or a little less. So does a window of 3,000 plain
+elements, but only as a batch is kept whole until all of it is read: freed op by op, it left the new
+elements scattered in memory, and on arm64 they took about 5 percent longer to draw.
 ## Open
 
 - **The busy limit.** 1 s, a proposal (docs/threads.md). The owner decided the busy state

@@ -115,6 +115,11 @@ Each entry says what changed, and one of:
   fast Escape is pressed.
 - **Note. The type `WindowParent` is `@rouge-kit/react`'s** (T1070): `@rouge-kit/apps` still exports it.
 
+- **Note. A list's records take a quarter of the memory** (T1145; [lists.md](lists.md), "What a record
+  weighs"): 7 to 8 MB less in Files over 3,000 files, and a folder's rows are read faster. Nothing to change in
+  an app. Records with the same fields share their names, so write `null` for a field one has not, and do
+  not leave it out. Build the native module again.
+
 - **Note. An app holds less memory for what it shows** (T566; [lists.md](lists.md), "What an element
   weighs"): 13 to 15 MB less in Files after some scrolling, 3 to 4 in Tasks, 25 for a list of 1,200 rows scrolled
   to its end. Nothing to change in an app. Build the native module again.

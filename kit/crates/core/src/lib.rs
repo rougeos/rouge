@@ -41,6 +41,7 @@ pub mod paragraph;
 pub mod picture;
 pub mod props;
 pub mod protocol;
+pub mod record;
 pub mod review;
 pub mod role;
 pub mod scroll_fade;

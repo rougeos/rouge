@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use kit_core::NodeId;
 use kit_core::protocol::Event;
 use kit_core::style::{Env, Inherited};
+use kit_core::record::Record;
 use kit_core::template::{ListData, TNode};
 use kit_core::tree::Node;
 use rune::{El, ScrollSpec, col, el};
@@ -243,7 +244,7 @@ fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El
 /// Puts the nodes of `t` for one record into the scratch tree; returns the root's id, or `None`
 /// when the template hides it for this record.
 #[allow(clippy::too_many_arguments)]
-fn instantiate(sc: &mut Scratch, data: &ListData, list: NodeId, key: &str, t: &TNode, rec: &serde_json::Value, ver: u64, now: f64, place: &mut usize) -> Option<NodeId> {
+fn instantiate(sc: &mut Scratch, data: &ListData, list: NodeId, key: &str, t: &TNode, rec: &Record, ver: u64, now: f64, place: &mut usize) -> Option<NodeId> {
     let here = *place;
     *place += 1;
     let props = data.props_for(t, rec, now);

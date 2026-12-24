@@ -31,6 +31,7 @@
 //! (`pixels`); fitted whole (`contain`) in a box of both sides in points, it takes the picture's
 //! own shape inside that box.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -40,6 +41,7 @@ use serde_json::{Map, Value};
 use crate::image::{Fit, Named, Pixels, Source, fields_named};
 use crate::props::Props;
 use crate::protocol::Kind;
+use crate::record::Record;
 use crate::style::{Length, Style};
 use crate::styles::{Drawing, drawing_named};
 use crate::unread::{Unread, without_unread};
@@ -47,7 +49,7 @@ use crate::unread::{Unread, without_unread};
 /// A value computed from a record.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Expr {
-    Lit(Value),
+    Lit(Record),
     Field(Vec<String>),
     Cat(Vec<Expr>),
     Fmt(Format, Box<Expr>),
@@ -80,7 +82,7 @@ impl Expr {
                 if let Some(f) = m.get("f").and_then(Value::as_str) {
                     Expr::Field(f.split('.').map(str::to_string).collect())
                 } else if let Some(l) = m.get("lit") {
-                    Expr::Lit(l.clone())
+                    Expr::Lit(l.clone().into())
                 } else if let Some(Value::Array(a)) = m.get("cat") {
                     Expr::Cat(a.iter().map(Expr::decode).collect::<Result<_, _>>()?)
                 } else if let Some(f) = m.get("fmt").and_then(Value::as_str) {
@@ -114,66 +116,64 @@ impl Expr {
                     return Err(format!("not an expression: {v}"));
                 }
             }
-            v => Expr::Lit(v.clone()),
+            v => Expr::Lit(v.clone().into()),
         })
     }
 
-    pub fn eval(&self, rec: &Value, now_ms: f64) -> Value {
+    /// Its value for a record: the record's own field or the template's own value where it is one, so
+    /// that a row copies nothing it only looks at.
+    pub fn eval<'a>(&'a self, rec: &'a Record, now_ms: f64) -> Cow<'a, Record> {
+        let text = |s: String| Cow::Owned(s.into());
         match self {
-            Expr::Lit(v) => v.clone(),
+            Expr::Lit(v) => Cow::Borrowed(v),
             Expr::Field(path) => {
-                let mut v = rec;
-                for p in path {
-                    v = match v.get(p.as_str()) {
-                        Some(x) => x,
-                        None => return Value::Null,
-                    };
-                }
-                v.clone()
+                let field = path.iter().try_fold(rec, |v, name| v.get(name));
+                field.map_or(Cow::Owned(Record::Null), Cow::Borrowed)
             }
-            Expr::Cat(parts) => Value::String(parts.iter().map(|p| text_of(&p.eval(rec, now_ms))).collect()),
-            Expr::Fmt(f, of) => Value::String(format(*f, &of.eval(rec, now_ms), now_ms)),
+            Expr::Cat(parts) => {
+                let mut out = String::new();
+                parts.iter().for_each(|p| out.push_str(&text_of(&p.eval(rec, now_ms))));
+                text(out)
+            }
+            Expr::Fmt(f, of) => text(format(*f, &of.eval(rec, now_ms), now_ms)),
             Expr::Plural { n, one, other } => {
                 let n = n.eval(rec, now_ms).as_f64().unwrap_or(0.0);
                 let form = if n == 1.0 { one } else { other };
-                Value::String(form.replace('#', &format(Format::Number, &Value::from(n), now_ms)))
+                text(form.replace('#', &format_number(Format::Number, n, now_ms)))
             }
-            Expr::Not(e) => Value::Bool(!truthy(&e.eval(rec, now_ms))),
-            Expr::Eq(a, b) => Value::Bool(a.eval(rec, now_ms) == b.eval(rec, now_ms)),
-            Expr::Case { of, cases, other } => {
-                let k = text_of(&of.eval(rec, now_ms));
-                match cases.get(&k) {
-                    Some(e) => e.eval(rec, now_ms),
-                    None => other.as_ref().map(|e| e.eval(rec, now_ms)).unwrap_or(Value::Null),
-                }
-            }
+            Expr::Not(e) => Cow::Owned(Record::Bool(!truthy(&e.eval(rec, now_ms)))),
+            Expr::Eq(a, b) => Cow::Owned(Record::Bool(a.eval(rec, now_ms) == b.eval(rec, now_ms))),
+            Expr::Case { of, cases, other } => match cases.get(&*text_of(&of.eval(rec, now_ms))).or(other.as_deref()) {
+                Some(e) => e.eval(rec, now_ms),
+                None => Cow::Owned(Record::Null),
+            },
         }
     }
 }
 
 /// JavaScript's truthiness, which is what a developer writing `{r.unread && …}` means.
-pub fn truthy(v: &Value) -> bool {
+pub fn truthy(v: &Record) -> bool {
     match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
-        Value::String(s) => !s.is_empty(),
+        Record::Null => false,
+        Record::Bool(b) => *b,
+        Record::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Record::Text(s) => !s.is_empty(),
         _ => true,
     }
 }
 
 /// A value as text: strings as they are, whole numbers without a decimal point, null as nothing.
-pub fn text_of(v: &Value) -> String {
-    match v {
-        Value::Null => String::new(),
-        Value::String(s) => s.clone(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => match n.as_f64() {
-            Some(f) if f.fract() == 0.0 && f.abs() < 1e15 => format!("{}", f as i64),
+pub fn text_of(v: &Record) -> Cow<'_, str> {
+    Cow::Owned(match v {
+        Record::Null => return Cow::Borrowed(""),
+        Record::Text(s) => return Cow::Borrowed(s),
+        Record::Bool(b) => return Cow::Borrowed(if *b { "true" } else { "false" }),
+        Record::Number(n) => match n.as_f64() {
+            Some(f) if f.fract() == 0.0 && f.abs() < 1e15 => (f as i64).to_string(),
             _ => n.to_string(),
         },
-        o => o.to_string(),
-    }
+        o => o.to_value().to_string(),
+    })
 }
 
 fn group(n: i64) -> String {
@@ -201,8 +201,14 @@ fn civil(days: i64) -> (i64, u32, u32) {
     (yoe + era * 400 + (m <= 2) as i64, m, d)
 }
 
-pub fn format(f: Format, v: &Value, now_ms: f64) -> String {
-    let Some(x) = v.as_f64() else { return text_of(v) };
+pub fn format(f: Format, v: &Record, now_ms: f64) -> String {
+    match v.as_f64() {
+        Some(x) => format_number(f, x, now_ms),
+        None => text_of(v).into_owned(),
+    }
+}
+
+fn format_number(f: Format, x: f64, now_ms: f64) -> String {
     let date = |ms: f64| {
         let (y, m, d) = civil((ms / 86_400_000.0).floor() as i64);
         format!("{y:04}-{m:02}-{d:02}")
@@ -366,7 +372,7 @@ impl TNode {
         let (bind_checked, bind_selected, bind_expanded) = (b("checked"), b("selected"), b("expanded"));
         let (bind_glyph, bind_filled, bind_pixels) = (b("glyph"), b("filled"), b("pixels"));
         let bind_disabled = b("disabled");
-        let bind_shown = b("shown").or_else(|| w.bind.contains_key("shown").then_some(Expr::Lit(Value::Bool(false))));
+        let bind_shown = b("shown").or_else(|| w.bind.contains_key("shown").then_some(Expr::Lit(Record::Bool(false))));
         let bind_actions_disabled = w.bind.get("actionsDisabled").and_then(Value::as_array).into_iter().flatten().enumerate()
             .map(|(i, e)| {
                 if e.is_null() { return None; }
@@ -427,7 +433,7 @@ impl TNode {
 
     /// The props of this node for a record: the static ones with the bound ones set. `None`
     /// when the node is not shown for this record.
-    pub fn props_for(&self, rec: &Value, now_ms: f64) -> Option<Props> {
+    pub fn props_for(&self, rec: &Record, now_ms: f64) -> Option<Props> {
         if let Some(e) = &self.bind_shown
             && !truthy(&e.eval(rec, now_ms))
         {
@@ -435,13 +441,13 @@ impl TNode {
         }
         let mut p = self.props.clone();
         if let Some(e) = &self.bind_id {
-            p.id = Some(text_of(&e.eval(rec, now_ms)));
+            p.id = Some(text_of(&e.eval(rec, now_ms)).into_owned());
         }
         if let Some(e) = &self.bind_label {
-            p.label = Some(text_of(&e.eval(rec, now_ms)));
+            p.label = Some(text_of(&e.eval(rec, now_ms)).into_owned());
         }
         if let Some(e) = &self.bind_text {
-            p.text = Some(text_of(&e.eval(rec, now_ms)));
+            p.text = Some(text_of(&e.eval(rec, now_ms)).into_owned());
         }
         if let Some(e) = &self.bind_checked {
             p.checked = Some(truthy(&e.eval(rec, now_ms)));
@@ -460,21 +466,23 @@ impl TNode {
         if let Some(e) = &self.bind_expanded {
             // A field that is null or missing: the row does not expand (a leaf).
             let v = e.eval(rec, now_ms);
-            p.expanded = if v.is_null() { None } else { Some(truthy(&v)) };
+            p.expanded = if matches!(*v, Record::Null) { None } else { Some(truthy(&v)) };
         }
         if let Some(e) = &self.bind_glyph {
-            p.glyph = serde_json::from_value(e.eval(rec, now_ms)).ok();
+            let v = e.eval(rec, now_ms);
+            // A drawing the record names is the list's to give ([`ListData::props_for`]).
+            p.glyph = if drawing_named(&v).is_some() { None } else { serde_json::from_value(v.to_value()).ok() };
         }
         if let Some(e) = &self.bind_filled {
             p.filled = truthy(&e.eval(rec, now_ms));
         }
         for c in &self.styles {
-            if let Some(s) = c.cases.get(&text_of(&c.by.eval(rec, now_ms))) {
+            if let Some(s) = c.cases.get(&*text_of(&c.by.eval(rec, now_ms))) {
                 Arc::make_mut(p.tw.get_or_insert_default()).merge(s);
             }
         }
         if let Some(e) = &self.bind_pixels {
-            let named = crate::image::named_by(&e.eval(rec, now_ms));
+            let named = e.eval(rec, now_ms).number_named("pixels");
             let fitted = match (named, &mut p.rare_mut().image) {
                 (Some(id), Some(i)) => {
                     // Held by the list, whose record names them: a row built once and kept for
@@ -524,7 +532,7 @@ pub struct ListData {
     /// The record field that identifies a record (its key), for events and for keeping a row's
     /// identity while records move.
     pub key_field: Option<String>,
-    pub records: Vec<Value>,
+    pub records: Vec<Record>,
     /// Moves on every change to the records or the template.
     pub version: u64,
     /// Per record, the version at which it last changed (for reusing what was built).
@@ -558,22 +566,22 @@ fn let_go<T>(held: &mut Held<T>, number: u64) {
 }
 
 /// The numbers of the drawings that a record names in its fields.
-fn drawings_named(record: &Value) -> impl Iterator<Item = u64> + '_ {
-    record.as_object().into_iter().flat_map(|r| r.values().filter_map(drawing_named))
+fn drawings_named(record: &Record) -> impl Iterator<Item = u64> + '_ {
+    record.values().iter().filter_map(drawing_named)
 }
 
 impl ListData {
     /// The key of record `i`, as text: its key field, or its index.
     pub fn key(&self, i: usize) -> String {
         match (&self.key_field, self.records.get(i)) {
-            (Some(k), Some(r)) => text_of(r.get(k.as_str()).unwrap_or(&Value::Null)),
+            (Some(k), Some(r)) => r.get(k).map(|v| text_of(v).into_owned()).unwrap_or_default(),
             _ => i.to_string(),
         }
     }
 
     /// The props of the template's node `t` for a record of this list ([`TNode::props_for`]), an
     /// icon with the drawing its record names.
-    pub fn props_for(&self, t: &TNode, rec: &Value, now_ms: f64) -> Option<Props> {
+    pub fn props_for(&self, t: &TNode, rec: &Record, now_ms: f64) -> Option<Props> {
         let mut p = t.props_for(rec, now_ms)?;
         let named = t.bind_glyph.as_ref().and_then(|e| drawing_named(&e.eval(rec, now_ms)));
         if let Some((d, _)) = named.and_then(|n| self.drawings.get(&n)) {
@@ -584,7 +592,7 @@ impl ListData {
 
     /// Replaces `delete` records from `start` with `insert` (a splice), whose icons are among
     /// `drawings`.
-    pub fn splice(&mut self, start: usize, delete: usize, insert: Vec<Value>, drawings: &[Arc<Drawing>]) {
+    pub fn splice(&mut self, start: usize, delete: usize, insert: Vec<Record>, drawings: &[Arc<Drawing>]) {
         self.version += 1;
         let start = start.min(self.records.len());
         let end = (start + delete).min(self.records.len());
