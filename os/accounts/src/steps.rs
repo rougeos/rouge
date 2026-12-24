@@ -99,12 +99,18 @@ fn binds(rec: &Record, keys: &dyn Keys, slot: u32, vk: &VolumeKey) -> Res<bool> 
 }
 
 /// The full check of a secret (spec 26 section 18.1), for every sign-in and
-/// every password check: tried on the record's password slot, then its
-/// recovery slot, never on a slot the record does not name; the image must
+/// every password check: tried on the record's recovery slot, then its
+/// password slot, never on a slot the record does not name; the image must
 /// be this account's. Returns the slot and the volume key.
+///
+/// The recovery slot first (T1135): it costs milliseconds, so the recovery key
+/// does not wait for a password's derivation, nor need its 512 MiB. A slot that
+/// cannot be tried does not keep the other from signing in; its error is
+/// returned when no slot opens.
 pub fn authenticate(rec: &Record, keys: &dyn Keys, secret: &[u8]) -> Res<(u32, VolumeKey)> {
     let active = keys.active_slots()?;
-    for kind in [KIND_PASSWORD, KIND_RECOVERY] {
+    let mut failed = None;
+    for kind in [KIND_RECOVERY, KIND_PASSWORD] {
         for k in rec.keys.iter().filter(|k| k.kind == kind && active.contains(&k.slot)) {
             match keys.volume_key(k.slot, secret) {
                 Ok(vk) => {
@@ -114,11 +120,11 @@ pub fn authenticate(rec: &Record, keys: &dyn Keys, secret: &[u8]) -> Res<(u32, V
                     return Err(IMAGE_MISMATCH.to_string());
                 }
                 Err(e) if e.starts_with(BAD_PASSWORD) => continue,
-                Err(e) => return Err(e),
+                Err(e) => failed = failed.or(Some(e)),
             }
         }
     }
-    Err(format!("{BAD_PASSWORD}: no key slot of {} accepts it", rec.user_name))
+    Err(failed.unwrap_or_else(|| format!("{BAD_PASSWORD}: no key slot of {} accepts it", rec.user_name)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1007,6 +1013,9 @@ pub mod tests {
         lookup_fails: Cell<bool>,
         /// The next this many image opens fail (a passing I/O error).
         open_fails: Cell<u32>,
+        /// The slots tried so far, and one whose derivation fails.
+        tried: RefCell<Vec<u32>>,
+        slot_fails: Cell<Option<u32>>,
         /// Every image's header is damaged: libcryptsetup finds no LUKS2.
         not_luks: Cell<bool>,
         /// Names in the images folder changed since its last `fsync`: their
@@ -1059,6 +1068,10 @@ pub mod tests {
             Ok(self.disk.with(&self.user, |i| i.slots.keys().copied().collect()))
         }
         fn volume_key(&self, slot: u32, secret: &[u8]) -> Res<VolumeKey> {
+            self.disk.tried.borrow_mut().push(slot);
+            if self.disk.slot_fails.get() == Some(slot) {
+                return Err(format!("slot {slot}: injected: cannot allocate memory"));
+            }
             self.disk.with(&self.user, |i| {
                 if i.slots.get(&slot).map(|s| s.as_slice()) == Some(secret) {
                     Ok(VolumeKey::new(i.vk.clone()))
@@ -1734,6 +1747,23 @@ pub mod tests {
                           &NewAccount { user: "u1", uid: 1001, real_name: "One", admin: false, size: 1 << 30, password: b"pw" }).unwrap();
         assert!(b.disk.opens("u1", made.recovery_key.as_bytes()));
         assert_eq!(b.area.read_record("u1").unwrap().unwrap().slot(KIND_RECOVERY), Some(1));
+    }
+
+    // T1135: the recovery key signs in without the password slot's derivation,
+    // and one slot that cannot be tried does not keep the other out.
+    #[test]
+    fn a_slot_that_fails_keeps_no_other_from_signing_in() {
+        let b = Bed::new("slot-fails");
+        let rk = b.account("u1", "pw");
+        let rec = b.area.read_record("u1").unwrap().unwrap();
+        let (password, recovery) = (rec.password_slot().unwrap(), rec.slot(KIND_RECOVERY).unwrap());
+        b.disk.slot_fails.set(Some(password));
+        b.disk.tried.borrow_mut().clear();
+        assert_eq!(full(&b, "u1", &rk).unwrap(), recovery);
+        assert_eq!(*b.disk.tried.borrow(), [recovery], "the password slot was tried for the recovery key");
+        assert!(full(&b, "u1", "pw").unwrap_err().contains("cannot allocate memory"), "not reported as a wrong password");
+        b.disk.slot_fails.set(Some(recovery));
+        assert_eq!(full(&b, "u1", "pw").unwrap(), password);
     }
 
     // Coordinator's condition 2 for the binding: at every interruption point
