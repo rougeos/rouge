@@ -1,0 +1,50 @@
+# The first half of an install or an update, for rouge-apps: it downloads what
+# comes and checks it, and puts nothing in place. One task on its standard
+# input; what it says goes back the same way.
+#
+# It is apart for the reason that rouge-apps-rules@.service gives: Flatpak
+# reads files that have to be root's at every install, and in a person's unit
+# with ProtectSystem=, PrivateTmp= or any other of the mounts no file is. So
+# none of those is here. In their place the program closes the person's files
+# to itself before it reads anything of its task (Landlock, src/halves.rs): it
+# can write in Flatpak's repository and in its own folder, and nowhere else.
+[Unit]
+Description=Apps are downloaded
+Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/libexec/rouge-apps/rouge-apps --pull
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+# One of its own for each: the one before may still be on its way out.
+RuntimeDirectory=rouge-apps-pull/%i
+RuntimeDirectoryMode=0700
+Environment=TMPDIR=%t/rouge-apps-pull/%i
+UMask=0077
+NoNewPrivileges=yes
+# The sources, and no service of the session or of the machine: those are all
+# reached over AF_UNIX. A name is looked up without it too.
+RestrictAddressFamilies=AF_INET AF_INET6
+# It runs gpg, and nothing of an app's.
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+# With io_uring a program opens and connects sockets without the calls that
+# RestrictAddressFamilies= looks at.
+SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# Flatpak runs small programs after an install, for the menu and its icons.
+# There is nothing for them before the second half: a folder without any.
+Environment=FLATPAK_TRIGGERSDIR=/usr/share/rouge/flatpak
+Environment=GIO_USE_VFS=local GSETTINGS_BACKEND=memory MALLOC_ARENA_MAX=1
+MemoryMax=768M
+TasksMax=64
+# rouge-apps ends it after 12 hours, and it ends when rouge-apps does.
+RuntimeMaxSec=13h

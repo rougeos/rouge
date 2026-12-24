@@ -31,6 +31,9 @@ MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
+# With io_uring a program opens files and sockets without the calls that this
+# filter and RestrictAddressFamilies= look at.
+SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register
 # Landlock looks at a file that is opened, made or taken away, and not at a
 # change of its mode, its times or its attributes. Every such call of
 # @file-system is here; F14 compares the two lists on the image.

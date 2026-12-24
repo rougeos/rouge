@@ -4,9 +4,13 @@
 
 use crate::apps::Apps;
 use crate::flatpak::arch;
+use crate::flatpak::Half;
+use crate::framework::TooOld;
+use crate::halves::{self, Halves, Part, Task, Word};
+use crate::jobs::Jobs;
 use crate::refresh::Refreshes;
 use crate::sources::Folders;
-use crate::wire::{Can, LookAnswer, Place, Reason, Step};
+use crate::wire::{Ask, By, Can, Job, JobKind, JobStep, LookAnswer, Place, Reason, Setting, Step, Updates};
 use crate::worker::{Limits, Worker};
 use crate::Service;
 use serde_json::{json, Value};
@@ -15,8 +19,9 @@ use std::net::{TcpListener, TcpStream};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const SOURCE: &str = "shop";
@@ -114,11 +119,24 @@ flatpak build-update-repo --gpg-sign="$(gpg --list-keys --with-colons good | sed
     })
 }
 
-/// Publishes in `repo` whatever `script` exports there.
+/// A folder with a copy of the source, to publish more in.
+fn copied() -> PathBuf {
+    let dir = fresh("source");
+    sh(&dir, &format!("cp -a {} .", base().join("repo").display()));
+    dir
+}
+
+/// Publishes in `repo` whatever `script` exports there, signed as the first
+/// builds are.
 fn publish(repo: &Path, script: &str) {
     let key = r#"$(gpg --list-keys --with-colons good | sed -n 's/^fpr:*\([^:]*\):$/\1/p')"#;
     let dir = repo.parent().unwrap();
-    sh(dir, &format!("source \"$BASE/app.sh\"\n{script}\nflatpak build-update-repo --gpg-sign=\"{key}\" repo"));
+    sh(dir, &format!(r#"source "$BASE/app.sh"
+{script}
+for r in $(ostree --repo=repo refs); do c=$(ostree --repo=repo rev-parse "$r")
+  [ -e "repo/objects/${{c:0:2}}/${{c:2}}.commitmeta" ] || ostree --repo=repo gpg-sign --gpg-homedir="$GNUPGHOME" "$c" "{key}" > /dev/null
+done
+flatpak build-update-repo --gpg-sign="{key}" repo"#));
 }
 
 /// Serves a repository. The first part of the address says how: `ok`; `hang`
@@ -180,7 +198,7 @@ fn account(address: &str) -> Apps {
     std::fs::create_dir(&folders.others).unwrap();
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
     let rules = rules(&dir);
-    Apps { account: dir, image: root().join("none"), folders, rules, helper: built("rouge-apps-names") }
+    Apps { reserved: dir.join("reserved-ids"), account: dir, image: root().join("none"), folders, rules, helper: built("rouge-apps-names") }
 }
 
 /// Gives an account another source, by the same key.
@@ -521,8 +539,11 @@ fn call(service: &Arc<Service>, message: &str) -> Vec<(Value, Duration)> {
 /// Its limits in milliseconds: a call's, and a refresh's without a word.
 fn service(apps: Apps, one: u64, silence: u64) -> Arc<Service> {
     let limits = |silence, total| Limits { silence: Duration::from_millis(silence), total: Duration::from_millis(total) };
-    let worker = Worker { program: built("rouge-apps"), apps, one: limits(one, one), refresh: limits(silence, 60_000) };
-    Arc::new(Service { worker: Arc::new(worker), refreshes: Arc::new(Refreshes::default()), uid: 0, repeat: Duration::from_millis(200) })
+    let worker = Arc::new(Worker { program: built("rouge-apps"), apps, one: limits(one, one), refresh: limits(silence, 60_000) });
+    let none = root().join("none");
+    let halves = Halves { pull: none.join("pull"), place: none.join("place"), limits: limits(silence, 60_000), place_time: Duration::from_secs(60) };
+    let jobs = Arc::new(Jobs::new(worker.clone(), halves, none.join("bus"), fresh("state")));
+    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), jobs, watches: AtomicUsize::new(0), uid: 0, repeat: Duration::from_millis(200) })
 }
 
 const REFRESH: &str = r#"{"method":"com.rougeos.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;
@@ -613,7 +634,7 @@ fn calls_over_a_socket() {
     assert_eq!(one(r#"{"method":"com.rougeos.Apps.Access","parameters":{"id":"org.example.Editor"}}"#)["error"], "com.rougeos.Apps.UnknownApp");
     assert_eq!(one(&REFRESH.replace("shop", "none"))["error"], "com.rougeos.Apps.UnknownSource");
     assert_eq!(one("hello")["error"], "com.rougeos.Apps.BadRequest");
-    assert_eq!(one(r#"{"method":"com.rougeos.Apps.Install"}"#)["error"], "org.varlink.service.MethodNotFound");
+    assert_eq!(one(r#"{"method":"com.rougeos.Apps.Erase"}"#)["error"], "org.varlink.service.MethodNotFound");
     assert_eq!(one(r#"{"method":"org.example.Other.List"}"#), json!({"error": "org.varlink.service.InterfaceNotFound", "parameters": {"interface": "org.example.Other"}}));
     // By its first name, a call and a refresh: the errors come under it.
     assert_eq!(one(r#"{"method":"io.rouge.Apps.Access","parameters":{"id":"org.example.Editor"}}"#)["error"], "io.rouge.Apps.UnknownApp");
@@ -644,4 +665,583 @@ fn a_refresh_outlives_its_caller() {
     }
     let job = service.refreshes.join(SOURCE, |_| panic!("a second refresh")).unwrap();
     assert!(matches!(job.wait(None, Duration::ZERO), Ok(Step::Asking)));
+}
+
+// ---- what changes an app
+
+const PLATFORM: &str = "org.example.Platform";
+/// For `publish`: another build of the extension that several apps share.
+const EXTRA_AGAIN: &str = r#"cp -a "$BASE/org.example.Platform.Extra" .; echo x > org.example.Platform.Extra/files/share/data; flatpak build-export --runtime --files=files repo org.example.Platform.Extra 1"#;
+
+/// The build that an install takes now, by Look.
+fn build(apps: &Apps, id: &str) -> String {
+    apps.look(id, SOURCE).unwrap().commit
+}
+
+fn asked(apps: &Apps, id: &str) -> Ask {
+    Ask::Install { id: id.into(), source: SOURCE.into(), commit: build(apps, id) }
+}
+
+fn pull(apps: &Apps, ask: &Ask) -> Result<Vec<Part>, (Reason, Option<TooOld>)> {
+    halves::pull(apps, ask, &|_| {})
+}
+
+/// Both halves.
+fn change(apps: &Apps, ask: &Ask) {
+    let parts = pull(apps, ask).unwrap();
+    assert_eq!(halves::place(apps, &parts), Ok(false));
+}
+
+/// The ids of what is installed, runtimes too.
+fn installed(apps: &Apps) -> BTreeSet<String> {
+    apps.in_account().unwrap().into_iter().map(|i| i.piece.id).collect()
+}
+
+fn ids(all: &[&str]) -> BTreeSet<String> {
+    all.iter().map(|i| i.to_string()).collect()
+}
+
+/// An app's set of installations, as a caller puts it together from List.
+fn read(apps: &Apps, id: &str) -> BTreeSet<String> {
+    let list = apps.list().unwrap();
+    let app = list.apps.iter().find(|a| a.id == id).unwrap();
+    app.others.iter().map(|o| &o.installation).chain([&app.installation]).map(|i| i.clone().unwrap()).collect()
+}
+
+#[test]
+fn an_app_comes_in_two_halves_and_goes_whole() {
+    let source = copied();
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    let home = fresh("home");
+    let install = asked(&apps, EDITOR);
+    assert_eq!(apps.may(&install), Ok(SOURCE.into()));
+
+    // The first half gets all of it, and nothing is in place.
+    let seen = Mutex::new(Vec::new());
+    let parts = halves::pull(&apps, &install, &|percent| seen.lock().unwrap().push(percent)).unwrap();
+    let of = |id: &str| parts.iter().find(|p| p.piece.contains(&format!("/{id}/")));
+    assert_eq!(parts.len(), 4, "{parts:?}");
+    assert_eq!((of(EDITOR).unwrap().is_vital, of(PLATFORM).unwrap().is_vital, of("org.example.Platform.Extra").unwrap().is_vital), (true, true, false));
+    assert_eq!(of("org.example.Platform.Locale").unwrap().paths, ["/en"]);
+    assert_eq!(installed(&apps), ids(&[]));
+    assert!(seen.lock().unwrap().iter().is_sorted() && seen.lock().unwrap().last() <= Some(&100));
+
+    // A second half told another build than the one that came.
+    let mut other = parts.clone();
+    other[0].commit = "0f".repeat(32);
+    assert_eq!(halves::place(&apps, &other), Err((Reason::Changed, None)));
+    assert_eq!(installed(&apps), ids(&[]));
+
+    assert_eq!(halves::place(&apps, &parts), Ok(false));
+    let all = ids(&[EDITOR, PLATFORM, "org.example.Platform.Extra", "org.example.Platform.Locale"]);
+    assert_eq!(installed(&apps), all);
+    assert_eq!(apps.may(&install), Err(Reason::AlreadyInstalled));
+    assert_eq!(pull(&apps, &install), Err((Reason::AlreadyInstalled, None)));
+    // The same second half again, after a cut say: there already.
+    assert_eq!(halves::place(&apps, &parts), Ok(false));
+
+    let list = apps.list().unwrap();
+    let app = &list.apps[0];
+    let Ask::Install { commit, .. } = &install else { unreachable!() };
+    assert_eq!((&app.commit, app.running, &app.restart, app.others.len()), (commit, false, &Ok(false), 0));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    assert!(now - app.installed.unwrap() < 100 && now - app.date.unwrap() < 1000, "{app:?}");
+    let first = read(&apps, EDITOR);
+
+    // Nothing newer, then something: only the app.
+    let update = Ask::Update { id: EDITOR.into(), installations: Some(first.clone()) };
+    assert_eq!(apps.may(&update), Ok(SOURCE.into()));
+    assert_eq!(apps.ask_all(&|| {}), Ok((vec![], false)));
+    assert_eq!(pull(&apps, &update), Ok(vec![]));
+    publish(&source.join("repo"), "app org.example.Editor org.example.Platform 2");
+    assert_eq!(apps.ask_all(&|| {}), Ok((vec![(EDITOR.into(), SOURCE.into())], false)));
+    assert_eq!(pull(&apps, &install), Err((Reason::Changed, None)), "the source has another build than the one that was shown");
+    change(&apps, &update);
+    let app = &apps.list().unwrap().apps[0];
+    assert_eq!((app.commit == build(&apps, EDITOR), app.commit == *commit, &app.version), (true, false, &Ok("2".into())));
+    assert_eq!(read(&apps, EDITOR), first, "an update is no new install");
+    assert_eq!(app.update, Ok(false), "right after the update");
+    halves::clean(&apps, false).unwrap();
+    assert_eq!(apps.list().unwrap().apps[0].update, Ok(false), "and after the cleaning");
+    // What several apps share.
+    publish(&source.join("repo"), EXTRA_AGAIN);
+    assert_eq!(apps.ask_all(&|| {}), Ok((vec![], true)));
+    change(&apps, &Ask::Shared);
+    assert_eq!(apps.ask_all(&|| {}), Ok((vec![], false)));
+
+    // The removal takes what was shown, and leaves the data.
+    let remove = |set: &BTreeSet<String>| halves::remove(&apps, &home, EDITOR, set);
+    sh(&home, &format!("mkdir -p apps/{EDITOR}/{{data,config,cache/x,tmp}} config/xdg; echo '[Default Applications]' > config/xdg/mimeapps.list"));
+    sh(&apps.account, &format!("mkdir -p overrides; echo > overrides/{EDITOR}; echo > overrides/org.example.Other"));
+    assert_eq!(remove(&ids(&["1-1"])), Err((Reason::Changed, None)));
+    assert_eq!(apps.may(&Ask::Remove { id: EDITOR.into(), installations: ids(&["1-1"]) }), Err(Reason::Changed));
+    assert_eq!(apps.may(&Ask::Update { id: EDITOR.into(), installations: Some(ids(&["1-1"])) }), Err(Reason::Changed));
+    assert_eq!(installed(&apps), all);
+    assert_eq!(remove(&first), Ok(()));
+    assert_eq!(installed(&apps), ids(&[]), "the runtime that nothing needs goes too");
+    let there = |path: &str| home.join("apps").join(EDITOR).join(path).exists();
+    assert_eq!(["data", "config", "cache", "tmp"].map(there), [true, true, false, false]);
+    let overrides = |id: &str| apps.account.join("overrides").join(id).exists();
+    assert_eq!((overrides(EDITOR), overrides("org.example.Other")), (false, true));
+    assert_eq!(remove(&first), Err((Reason::NotInstalled, None)));
+    assert_eq!(apps.may(&update), Err(Reason::NotInstalled));
+
+    // Installed again: another install.
+    change(&apps, &asked(&apps, EDITOR));
+    assert!(read(&apps, EDITOR).is_disjoint(&first));
+}
+
+#[test]
+fn an_app_goes_with_all_its_branches_or_not_at_all() {
+    let source = copied();
+    publish(&source.join("repo"), "app org.example.Editor org.example.Platform 3 beta");
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    let home = fresh("home");
+    change(&apps, &asked(&apps, EDITOR));
+    let one = read(&apps, EDITOR);
+    sh(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} {EDITOR}//beta"));
+    let both = read(&apps, EDITOR);
+    assert_eq!((one.len(), both.len()), (1, 2));
+    let remove = |set: &BTreeSet<String>| halves::remove(&apps, &home, EDITOR, set);
+    assert_eq!(remove(&one), Err((Reason::Changed, None)));
+    assert_eq!(apps.list().unwrap().apps[0].others.len(), 1);
+    assert_eq!(remove(&both), Ok(()));
+    assert_eq!(installed(&apps), ids(&[]));
+}
+
+#[test]
+fn a_runtime_stays_while_an_app_needs_it() {
+    let source = copied();
+    publish(&source.join("repo"), "app org.example.Two org.example.Platform 1");
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    let home = fresh("home");
+    let shared = [PLATFORM, "org.example.Platform.Extra", "org.example.Platform.Locale"];
+    let with = |more: &[&str]| ids(&[&shared[..], more].concat());
+    change(&apps, &asked(&apps, EDITOR));
+    change(&apps, &asked(&apps, "org.example.Two"));
+    halves::remove(&apps, &home, EDITOR, &read(&apps, EDITOR)).unwrap();
+    halves::clean(&apps, false).unwrap();
+    assert_eq!(installed(&apps), with(&["org.example.Two"]));
+    // One that the person installed by its name in a terminal stays without
+    // an app too.
+    sh(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} org.example.Platform.Later"));
+    halves::remove(&apps, &home, "org.example.Two", &read(&apps, "org.example.Two")).unwrap();
+    halves::clean(&apps, false).unwrap();
+    assert_eq!(installed(&apps), ids(&["org.example.Platform.Later"]));
+}
+
+#[test]
+fn an_id_of_the_systems_is_taken_from_no_source() {
+    let apps = account(&format!("{}/ok", serve(base().join("repo"))));
+    let ask = |id: &str| Ask::Install { id: id.into(), source: SOURCE.into(), commit: "0f".repeat(32) };
+    assert_eq!(apps.may(&ask("com.rougeos.Fake")), Err(Reason::Reserved), "an image without the list");
+    std::fs::write(&apps.reserved, "rouge-reserved-ids 1\norg.example\n").unwrap();
+    assert_eq!((apps.may(&ask(EDITOR)), apps.look(EDITOR, SOURCE).unwrap().can), (Err(Reason::Reserved), Ok(Can::Reserved)));
+    std::fs::write(&apps.reserved, "nonsense").unwrap();
+    assert_eq!((apps.may(&ask(EDITOR)), apps.look(EDITOR, SOURCE).unwrap().can), (Err(Reason::Failed), Err("not-known")));
+    assert_eq!(apps.may(&Ask::Install { id: EDITOR.into(), source: "other".into(), commit: "0f".repeat(32) }), Err(Reason::UnknownSource));
+    assert_eq!(pull(&apps, &ask("org.example.Nobody")), Err((Reason::UnknownApp, None)));
+    std::fs::remove_file(&apps.reserved).unwrap();
+    assert_eq!(pull(&apps, &asked(&apps, "org.example.Lost")), Err((Reason::NoRuntime, None)));
+}
+
+// The framework's step (T427): held before anything is downloaded.
+#[test]
+fn an_app_and_its_framework_have_to_fit() {
+    let source = copied();
+    sh(&source, "mkdir -p org.example.Fw/files");
+    let fw = |serves: &str| format!("printf '[Runtime]\\nname=org.example.Fw\\n\\n[ExtensionOf]\\nref=app/org.example.Kit/%s/stable\\n{serves}' \"$ARCH\" > org.example.Fw/metadata; head -c 5000 /dev/urandom > org.example.Fw/files/fw; flatpak build-export --runtime --files=files repo org.example.Fw 1\n");
+    let kit = |id: &str, needs: &str| {
+        let more = format!("\\n[Extension org.example.Fw]\\ndirectory=fw\\nversion=1\\nno-autodownload=false\\nautodelete=false\\n\\n[Rouge Framework]\\nneeds={needs}\\n");
+        format!("app {id} org.example.Platform 1; mkdir -p {id}/files/fw; printf '{more}' >> {id}/metadata; flatpak build-export repo {id} stable\n")
+    };
+    let serves = |s: &str| fw(&format!("\\n[Rouge Framework]\\nserves={s}\\n"));
+    let (one, two) = ("org.example.Kit", "org.example.KitTwo");
+    let repo = source.join("repo");
+    publish(&repo, &(fw("") + &kit(one, "1.4") + &kit(two, "1.2")));
+    let apps = account(&format!("{}/ok", serve(repo.clone())));
+
+    // One that does not say what it serves is not held to it yet.
+    assert!(pull(&apps, &asked(&apps, one)).is_ok());
+    halves::clean(&apps, false).unwrap();
+
+    publish(&repo, &serves("1.0-1.3"));
+    assert_eq!(pull(&apps, &asked(&apps, one)), Err((Reason::NoFramework, Some(TooOld::Framework))));
+    // It fits the other, and both are part of what must not fail.
+    let parts = pull(&apps, &asked(&apps, two)).unwrap();
+    assert!(parts.iter().any(|p| p.piece.contains("/org.example.Fw/") && p.is_vital), "{parts:?}");
+    halves::place(&apps, &parts).unwrap();
+    // The one that is installed counts when the plan has none.
+    assert_eq!(pull(&apps, &asked(&apps, one)), Err((Reason::NoFramework, Some(TooOld::Framework))));
+
+    // A framework that would leave an installed app behind.
+    publish(&repo, &serves("1.3-1.9"));
+    apps.ask_all(&|| {}).unwrap();
+    assert_eq!(pull(&apps, &Ask::Shared), Err((Reason::NoFramework, Some(TooOld::App))));
+    publish(&repo, &serves("1.0-1.9"));
+    apps.ask_all(&|| {}).unwrap();
+    change(&apps, &Ask::Shared);
+    change(&apps, &asked(&apps, one));
+    assert!(installed(&apps).is_superset(&ids(&[one, two, "org.example.Fw"])));
+}
+
+#[test]
+fn what_a_cut_left_goes() {
+    let source = copied();
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    change(&apps, &asked(&apps, EDITOR));
+    let commit = "0f".repeat(32);
+    let branch = apps.account.join("app").join(EDITOR).join(arch()).join("stable");
+    let left = [branch.join(format!(".{commit}-AbCdEf")), apps.account.join("repo/tmp/staging-1-x")];
+    let make = || left.iter().for_each(|l| std::fs::create_dir_all(l.join("files")).unwrap());
+    let there = || left.each_ref().map(|l| l.exists());
+
+    // Between the halves only what was being put in place goes.
+    publish(&source.join("repo"), "app org.example.Editor org.example.Platform 2");
+    let update = Ask::Update { id: EDITOR.into(), installations: None };
+    let parts = pull(&apps, &update).unwrap();
+    make();
+    halves::clean(&apps, true).unwrap();
+    assert_eq!(there(), [false, true]);
+    halves::place(&apps, &parts).unwrap();
+    halves::clean(&apps, false).unwrap();
+    assert_eq!(there(), [false, false]);
+    assert_eq!(apps.list().unwrap().apps[0].version, Ok("2".into()));
+
+    // Got and not put in place: it goes, of a new app and of one that is here,
+    // and the second half finds nothing of it. The build that is in place
+    // stays in the repository, so that the next update is a small one.
+    publish(&source.join("repo"), "app org.example.Editor org.example.Platform 3; app org.example.Two org.example.Platform 1");
+    let new = pull(&apps, &asked(&apps, "org.example.Two")).unwrap();
+    let newer = pull(&apps, &update).unwrap();
+    halves::clean(&apps, false).unwrap();
+    assert!(halves::place(&apps, &new).is_err());
+    assert_eq!((apps.list().unwrap().apps.len(), &apps.list().unwrap().apps[0].version), (1, &Ok("2".into())));
+    assert!(halves::place(&apps, &newer).is_err());
+    assert_eq!(apps.list().unwrap().apps[0].version, Ok("2".into()));
+    let kept = |commit: &str| apps.account.join("repo/objects").join(&commit[..2]).join(format!("{}.commit", &commit[2..])).exists();
+    assert_eq!((kept(&apps.list().unwrap().apps[0].commit), kept(&newer[0].commit), kept(&new[0].commit)), (true, false, false));
+    change(&apps, &update);
+    assert_eq!(apps.list().unwrap().apps[0].version, Ok("3".into()));
+
+    // An update that needs another runtime: the one from before goes.
+    publish(&source.join("repo"), r#"cp -a "$BASE/org.example.Platform" org.example.Next; sed -i s/org.example.Platform/org.example.Next/ org.example.Next/metadata
+flatpak build-export --runtime --files=files repo org.example.Next 1; app org.example.Editor org.example.Next 4"#);
+    change(&apps, &update);
+    assert!(installed(&apps).contains(PLATFORM));
+    halves::clean(&apps, false).unwrap();
+    assert_eq!(installed(&apps), ids(&[EDITOR, "org.example.Next"]));
+
+    // Held by a flatpak in a terminal, say: nothing of it is touched.
+    make();
+    let held = ["lock", "repo-lock"].map(|l| crate::lock::take(&apps.account.join(l), false, Duration::ZERO).unwrap());
+    halves::clean(&apps, false).unwrap();
+    assert_eq!(there(), [true, true]);
+    drop(held);
+}
+
+/// Both halves as their sockets give them, by `answer`, which gets each
+/// connection and the task that came over it. One at a time, as the units are.
+fn halves_by(answer: impl Fn(UnixStream, Half) + Send + Clone + 'static) -> Halves {
+    let dir = fresh("halves");
+    let listen = |half: Half, name: &str| {
+        let (path, answer) = (dir.join(name), answer.clone());
+        let listener = UnixListener::bind(&path).unwrap();
+        std::thread::spawn(move || listener.incoming().flatten().for_each(|s| answer(s, half)));
+        path
+    };
+    let s = Duration::from_secs;
+    Halves { pull: listen(Half::Pull, "pull"), place: listen(Half::Place, "place"), limits: Limits { silence: s(20), total: s(60) }, place_time: s(60) }
+}
+
+/// Waits until a job is as `is` says, and gives its row.
+fn until(jobs: &Jobs, job: &str, is: impl Fn(&JobStep) -> bool) -> Job {
+    let end = Instant::now() + Duration::from_secs(20);
+    loop {
+        let list = jobs.list().jobs;
+        let row = list.iter().find(|j| j.job == job).unwrap_or_else(|| panic!("{job} is not in {list:?}"));
+        if is(&row.step) {
+            return row.clone();
+        }
+        assert!(Instant::now() < end, "{list:?}");
+        jobs.wait(Duration::from_millis(50));
+    }
+}
+
+fn is_end(step: &JobStep) -> bool {
+    matches!(step, JobStep::Done { .. } | JobStep::Failed { .. } | JobStep::Cancelled)
+}
+
+const DONE: JobStep = JobStep::Done { changed: true, restart: false };
+
+// Real halves, asked by the service: install, update of all, remove.
+#[test]
+fn jobs_change_apps() {
+    let source = copied();
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    let (theirs, home, state) = (apps.clone(), fresh("home"), fresh("state"));
+    let halves = halves_by(move |mut s, half| halves::answer(&mut s, &theirs, &home, half).unwrap());
+    let limit = Limits { silence: Duration::from_secs(20), total: Duration::from_secs(60) };
+    let worker = Arc::new(Worker { program: built("rouge-apps"), apps: apps.clone(), one: limit, refresh: limit });
+    let jobs = Arc::new(Jobs::new(worker, halves, root().join("none/bus"), state));
+    jobs.begin().unwrap();
+    let run = |ask: &Ask| until(&jobs, &jobs.ask(ask.clone(), By::Person).unwrap(), is_end);
+
+    let install = asked(&apps, EDITOR);
+    let row = run(&install);
+    assert_eq!((row.step, row.source.as_deref(), &row.id), (DONE, Some(SOURCE), &Ok(EDITOR.into())));
+    assert_eq!(jobs.ask(install, By::Person), Err(Reason::AlreadyInstalled));
+    assert_eq!(run(&Ask::All).step, JobStep::Done { changed: false, restart: false });
+
+    publish(&source.join("repo"), &format!("app org.example.Editor org.example.Platform 2; {EXTRA_AGAIN}"));
+    let all = run(&Ask::All);
+    assert_eq!((all.step, &all.id), (DONE, &Err("many")));
+    let list = jobs.list().jobs;
+    // The newest first: the two parts, then the whole. The app's update came
+    // first, and brought what it shares.
+    let rows: Vec<_> = list[..3].iter().map(|j| (j.id.clone(), j.step)).collect();
+    assert_eq!(rows, [(Err("shared"), JobStep::Done { changed: false, restart: false }), (Ok(EDITOR.into()), DONE), (Err("many"), DONE)]);
+    assert_eq!(apps.list().unwrap().apps[0].version, Ok("2".into()));
+
+    let remove = Ask::Remove { id: EDITOR.into(), installations: read(&apps, EDITOR) };
+    assert_eq!(run(&remove).step, DONE);
+    assert_eq!(installed(&apps), ids(&[]));
+    // Its answer was lost: the same call is safe. Another one is told.
+    assert_eq!(run(&remove).step, JobStep::Done { changed: false, restart: false });
+    assert_eq!(jobs.ask(Ask::Update { id: EDITOR.into(), installations: None }, By::Person), Err(Reason::NotInstalled));
+}
+
+/// A service whose worker takes every install, and whose first halves do as
+/// the test says: the words to say, one at a time.
+struct Played {
+    jobs: Arc<Jobs>,
+    say: mpsc::Sender<Word>,
+    /// What the halves were asked.
+    tasks: Arc<Mutex<Vec<String>>>,
+}
+
+fn played(state: PathBuf) -> Played {
+    let program = fresh("worker").join("worker");
+    std::fs::write(&program, r#"#!/bin/bash
+if grep -q Newer; then sleep 1; echo '{"Newer":{"apps":[["org.example.A","shop"]],"is_shared":false}}'; else echo '{"May":"shop"}'; fi
+"#).unwrap();
+    std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let (say, words) = mpsc::channel::<Word>();
+    let (words, tasks) = (Arc::new(Mutex::new(words)), Arc::new(Mutex::new(Vec::new())));
+    let noted = tasks.clone();
+    let halves = halves_by(move |mut s, half| {
+        let line = |s: &mut UnixStream, w: &Word| s.write_all(&[serde_json::to_vec(w).unwrap(), b"\n".to_vec()].concat());
+        line(&mut s, &Word::Begun).unwrap();
+        let task: Task = serde_json::from_slice(&rouge_peer::read_message(&mut s, 1 << 20, Duration::from_secs(5)).unwrap()).unwrap();
+        let name = match &task {
+            Task::Pull(ask) => format!("pull {}", ask.id().unwrap_or("-")),
+            Task::Place(parts) => format!("place {}", parts.len()),
+            Task::Remove { id, .. } => format!("remove {id}"),
+            Task::Clean { keeps_pulls } => format!("clean {keeps_pulls}"),
+        };
+        noted.lock().unwrap().push(name);
+        if let Task::Clean { .. } = task {
+            return line(&mut s, &Word::Cleaned).unwrap();
+        }
+        s.set_read_timeout(Some(Duration::from_millis(20))).unwrap();
+        loop {
+            // As a real one: it ends when the service closes its side.
+            if half == Half::Pull && matches!(s.read(&mut [0; 1]), Ok(0)) {
+                return;
+            }
+            if let Ok(word) = words.lock().unwrap().recv_timeout(Duration::from_millis(20)) {
+                let is_last = !matches!(word, Word::Came(_));
+                let _ = line(&mut s, &word);
+                if is_last {
+                    return;
+                }
+            }
+        }
+    });
+    let limit = Limits { silence: Duration::from_secs(20), total: Duration::from_secs(60) };
+    let apps = Apps::of_account(root().join("none"), root().join("none"));
+    let worker = Arc::new(Worker { program, apps, one: limit, refresh: limit });
+    Played { jobs: Arc::new(Jobs::new(worker, halves, root().join("none/bus"), state)), say, tasks }
+}
+
+/// Waits until the halves were asked for these, and nothing else.
+fn has_asked(tasks: &Mutex<Vec<String>>, these: &[&str]) {
+    let end = Instant::now() + Duration::from_secs(10);
+    while tasks.lock().unwrap().len() < these.len() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(*tasks.lock().unwrap(), these);
+}
+
+fn install_of(id: &str) -> Ask {
+    Ask::Install { id: format!("org.example.{id}"), source: SOURCE.into(), commit: "0f".repeat(32) }
+}
+
+fn part() -> Vec<Part> {
+    vec![Part { source: SOURCE.into(), piece: "app/org.example.A/x/stable".into(), commit: "0f".repeat(32), paths: vec![], is_vital: true }]
+}
+
+#[test]
+fn jobs_run_one_by_one_and_can_be_cancelled() {
+    let Played { jobs, say, tasks, .. } = played(fresh("state"));
+    jobs.begin().unwrap();
+    let ask = |id: &str| jobs.ask(install_of(id), By::Person);
+    let a = ask("A").unwrap();
+    until(&jobs, &a, |s| *s == JobStep::Preparing);
+    assert_eq!(ask("A"), Ok(a.clone()), "the same call gives the same job");
+    let b = ask("B").unwrap();
+    assert_eq!(jobs.ask(Ask::Update { id: "org.example.B".into(), installations: None }, By::Person), Err(Reason::Busy));
+    // The percent never goes down.
+    for (sent, is) in [(30, 30), (10, 30), (60, 60)] {
+        say.send(Word::Came(sent)).unwrap();
+        until(&jobs, &a, |s| *s == JobStep::Downloading { percent: is });
+    }
+    assert_eq!(until(&jobs, &b, |_| true).step, JobStep::Waiting);
+
+    // Cancelled while it downloads: its process ends, and what it got goes.
+    assert_eq!(jobs.cancel(&a), Ok(()));
+    until(&jobs, &a, |s| *s == JobStep::Cancelled);
+    has_asked(&tasks, &["pull org.example.A", "clean false", "pull org.example.B"]);
+    assert_eq!((jobs.cancel(&a), jobs.cancel("1-1")), (Err(Reason::TooLate), Err(Reason::UnknownJob)));
+
+    // In place: too late.
+    say.send(Word::Pulled(part())).unwrap();
+    until(&jobs, &b, |s| *s == JobStep::Installing);
+    assert_eq!(jobs.cancel(&b), Err(Reason::TooLate));
+    // One that waits is cancelled at once, and never runs.
+    let c = ask("C").unwrap();
+    assert_eq!(jobs.cancel(&c), Ok(()));
+    assert_eq!(until(&jobs, &c, |_| true).step, JobStep::Cancelled);
+    say.send(Word::Placed { restart: true }).unwrap();
+    assert_eq!(until(&jobs, &b, is_end).step, JobStep::Done { changed: true, restart: true });
+
+    // All of them, while the sources are asked: at once, and nothing follows.
+    let all = jobs.ask(Ask::All, By::Person).unwrap();
+    until(&jobs, &all, |s| *s == JobStep::Preparing);
+    assert_eq!(jobs.cancel(&all), Ok(()));
+    assert_eq!(until(&jobs, &all, |_| true).step, JobStep::Cancelled);
+    // And once more, to its part: that one is cancelled with it.
+    let all = jobs.ask(Ask::All, By::Person).unwrap();
+    until(&jobs, &all, |s| *s == JobStep::Downloading { percent: 0 });
+    assert_eq!(jobs.cancel(&all), Ok(()));
+    assert_eq!(until(&jobs, &all, is_end).step, JobStep::Cancelled);
+    let parts: Vec<_> = jobs.list().jobs.into_iter().filter(|j| j.kind == JobKind::Update).map(|j| (j.id, j.step)).collect();
+    assert_eq!(parts, [(Ok("org.example.A".into()), JobStep::Cancelled)]);
+
+    // Twenty wait, and no more.
+    let first = ask("D0").unwrap();
+    until(&jobs, &first, |s| *s == JobStep::Preparing);
+    for i in 1..=20 {
+        ask(&format!("D{i}")).unwrap();
+    }
+    assert_eq!(ask("D21"), Err(Reason::Busy));
+    assert!(!tasks.lock().unwrap().iter().any(|t| t.contains("org.example.C")));
+}
+
+#[test]
+fn the_person_does_not_wait_for_the_services_own() {
+    let Played { jobs, say, tasks, .. } = played(fresh("state"));
+    let own = jobs.ask(install_of("A"), By::Itself).unwrap();
+    let theirs = ["B", "C"].map(|id| jobs.ask(install_of(id), By::Person).unwrap());
+    jobs.begin().unwrap();
+    for job in theirs.iter().chain([&own]) {
+        say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+        until(&jobs, job, is_end);
+    }
+    has_asked(&tasks, &["pull org.example.B", "clean false", "pull org.example.C", "clean false", "pull org.example.A", "clean false"]);
+}
+
+#[test]
+fn a_cut_job_is_said_and_its_second_half_goes_on() {
+    let state = fresh("state");
+    let before = played(state.clone());
+    before.jobs.begin().unwrap();
+    let ask = install_of("A");
+    let job = before.jobs.ask(ask.clone(), By::Person).unwrap();
+    before.say.send(Word::Pulled(part())).unwrap();
+    until(&before.jobs, &job, |s| *s == JobStep::Installing);
+    let waits = before.jobs.ask(install_of("B"), By::Person).unwrap();
+
+    // Another start of the service, with what the first wrote down.
+    let after = played(state.clone());
+    let list = after.jobs.list().jobs;
+    let interrupted = JobStep::Failed { error: Reason::Interrupted, too_old: None };
+    assert_eq!(list.iter().map(|j| (j.job.clone(), j.step)).collect::<Vec<_>>(), [(waits, interrupted), (job.clone(), interrupted)]);
+    after.jobs.begin().unwrap();
+    let again = after.jobs.ask(ask, By::Person).unwrap();
+    assert_ne!(again, job);
+    until(&after.jobs, &again, |s| *s == JobStep::Installing);
+    after.say.send(Word::Placed { restart: false }).unwrap();
+    assert_eq!(until(&after.jobs, &again, is_end).step, DONE);
+    // Nothing is downloaded again.
+    has_asked(&after.tasks, &["clean true", "place 1", "clean false"]);
+    // Nothing is left to go on with.
+    assert_eq!(std::fs::read_to_string(state.join("jobs")).unwrap(), r#"{"jobs":[],"pulled":null,"is_unclean":false}"#);
+}
+
+#[test]
+fn a_download_that_nobody_wants_is_let_go() {
+    let start = |when: u64| {
+        let state = fresh("state");
+        let pulled = json!({"ask": install_of("A"), "parts": part(), "when": when});
+        std::fs::write(state.join("jobs"), json!({"jobs": [], "pulled": pulled, "is_unclean": true}).to_string()).unwrap();
+        let played = played(state);
+        played.jobs.begin().unwrap();
+        played
+    };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    has_asked(&start(now - 25 * 3600).tasks, &["clean false"]);
+    let young = start(now - 3600);
+    has_asked(&young.tasks, &["clean true"]);
+    // Another job ends its wait too.
+    let other = young.jobs.ask(install_of("B"), By::Person).unwrap();
+    young.say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    until(&young.jobs, &other, is_end);
+    has_asked(&young.tasks, &["clean true", "pull org.example.B", "clean false"]);
+}
+
+#[test]
+fn the_setting_is_what_was_saved() {
+    let state = fresh("state");
+    let jobs = |state: &Path| played(state.to_path_buf()).jobs;
+    let first = jobs(&state);
+    assert_eq!(first.setting(), Setting(Ok(Updates::On)), "never set");
+    assert_eq!(first.set_updates(Updates::Off, &|| false), Err(Reason::Failed), "its caller has left");
+    assert_eq!(jobs(&state).setting(), Setting(Ok(Updates::On)));
+    assert_eq!(first.set_updates(Updates::Off, &|| true), Ok(Setting(Ok(Updates::Off))));
+    assert_eq!((first.list().updates, jobs(&state).setting()), (Setting(Ok(Updates::Off)), Setting(Ok(Updates::Off))));
+    std::fs::write(state.join("updates"), "?").unwrap();
+    let broken = jobs(&state);
+    assert_eq!(broken.setting(), Setting(Err("not-readable")));
+    assert_eq!(broken.set_updates(Updates::On, &|| true), Ok(Setting(Ok(Updates::On))));
+}
+
+// Over the socket: the first answer is the state, and a change comes.
+#[test]
+fn a_watch_hears_of_a_change() {
+    let apps = account(&format!("{}/ok", serve(base().join("repo"))));
+    let service = service(apps, 5000, 5000);
+    let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+    let its = service.clone();
+    let ended = std::thread::spawn(move || its.answer(&mut theirs));
+    ours.write_all(b"{\"method\":\"com.rougeos.Apps.Watch\",\"more\":true}\0").unwrap();
+    let mut reader = BufReader::new(ours.try_clone().unwrap());
+    let mut next = || {
+        let mut piece = Vec::new();
+        reader.read_until(0, &mut piece).unwrap();
+        serde_json::from_slice::<Value>(&piece[..piece.len() - 1]).unwrap()
+    };
+    let state = |updates: &str| json!({"parameters": {"jobs": [], "updates": updates}, "continues": true});
+    assert_eq!(next(), state("on"));
+    let off = call(&service, r#"{"method":"com.rougeos.Apps.SetUpdates","parameters":{"on":false}}"#);
+    assert_eq!(off[0].0, json!({"parameters": {"updates": "off"}}));
+    let end = Instant::now() + Duration::from_secs(5);
+    while next() != state("off") {
+        assert!(Instant::now() < end);
+    }
+    drop((ours, reader));
+    ended.join().unwrap();
+    assert_eq!(service.watches.load(Ordering::SeqCst), 0);
+    assert_eq!(call(&service, r#"{"method":"com.rougeos.Apps.Watch"}"#)[0].0, json!({"parameters": {"jobs": [], "updates": "off"}}));
+    assert_eq!(call(&service, r#"{"method":"com.rougeos.Apps.Cancel","parameters":{"job":"1-1"}}"#)[0].0, json!({"error": "com.rougeos.Apps.UnknownJob", "parameters": {}}));
 }

@@ -2,7 +2,8 @@
 """F14: the App Store's service, rouge-apps (task T807, os/docs/apps-service.md),
 inside the booted TEST image, as root, after the Flatpak tests of the same
 part, whose signed repository and helpers it uses (/run/fg/repo-dir;
-flatpak-guest.py as fg.py beside this file).
+flatpak-guest.py as fg.py beside this file). What changes an app is in
+apps-jobs-guest.py, beside it as jobs.py.
 
     apps-service-guest.py USER
 
@@ -27,6 +28,7 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fg  # noqa: E402
+import jobs  # noqa: E402
 
 WORK = "/run/as"
 REPO = "/run/fg/repo-dir"
@@ -228,6 +230,7 @@ class Service:
         self.user, self.uid = user, fg.uid_of(user)
         self.folder = f"/run/user/{self.uid}/rouge-apps"
         self.socket, self.rules = f"{self.folder}/apps", f"{self.folder}/rules"
+        self.sockets = [f"{self.folder}/{name}" for name in ("apps", "rules", "pull", "place", "bus")]
         self.kept = {}
 
     def client(self, method, parameters=None, more=False, socket=None):
@@ -513,11 +516,14 @@ def run(user):
     at_the_seat(user)
 
     # Its socket is the person's alone, and starts it.
-    modes = fg.sh(f"stat -c '%U %a %F' {s.folder} {s.socket} {s.rules}")
-    note("the sockets are the person's alone", modes[1].splitlines() == [f"{user} 700 directory"] + [f"{user} 600 socket"] * 2, modes)
+    modes = fg.sh(f"stat -c '%U %a %F' {s.folder} {' '.join(s.sockets)}")
+    note("the sockets are the person's alone", modes[1].splitlines() == [f"{user} 700 directory"] + [f"{user} 600 socket"] * 5, modes)
+    wants, there = fg.as_user(user, "systemctl --user show -P Wants default.target")[1].split(), s.show("ActiveState")
+    note("the service is there in every session", UNIT in wants and there == "active", (there, wants))
+    s.restart()
     before = s.show("ActiveState")
     first = s.one("List")
-    note("the first call starts it", before == "inactive" and s.show("ActiveState") == "active" and first[1] is None and os.listdir(MACHINE) == ["overrides"],
+    note("a call starts it when it is not there", before == "inactive" and s.show("ActiveState") == "active" and first[1] is None and os.listdir(MACHINE) == ["overrides"],
          (before, first, os.listdir(MACHINE)))
     sources = {x["name"]: x for x in first[0].get("sources", [])}
     note("List names the image's sources", sources.get("flathub", {}).get("state") == "on"
@@ -535,15 +541,16 @@ def run(user):
         while path not in mounts:
             path = os.path.dirname(path)
         return "rw" in mounts[path]
-    can = {p: writable(p) for p in (f"{home}/config/flatpak", home, f"/run/user/{s.uid}/.flatpak", "/etc", "/usr")}
-    sees = {p: os.listdir(f"/proc/{pid}/root{p}") for p in ("/home", home, f"{home}/config", f"/run/user/{s.uid}")}
-    note("it runs hardened, and can write in Flatpak's folder only",
-         status.get("NoNewPrivs") == "1" and status.get("Seccomp") == "2" and can.pop(f"{home}/config/flatpak") and not any(can.values()),
+    own = [f"{home}/config/flatpak", f"{home}/config/xdg/state/rouge-apps"]
+    can = {p: writable(p) for p in (*own, home, f"/run/user/{s.uid}/.flatpak", f"/run/user/{s.uid}/rouge-apps", "/etc", "/usr")}
+    sees = {p: os.listdir(f"/proc/{pid}/root{p}") for p in ("/home", home, f"{home}/config", f"{home}/config/xdg", f"{home}/config/xdg/state", f"/run/user/{s.uid}")}
+    note("it runs hardened, and can write in Flatpak's folder and its own only",
+         status.get("NoNewPrivs") == "1" and status.get("Seccomp") == "2" and [p for p in can if can[p]] == own,
          (status.get("NoNewPrivs"), status.get("Seccomp"), can))
     with open(f"/proc/{pid}/environ") as f:
         env = dict(x.split("=", 1) for x in f.read().split("\0") if "=" in x)
     note("it has the image's language", env.get("LANG", "").startswith("en_US"), env.get("LANG"))
-    note("it sees nothing else of the person's", [sorted(x) for x in sees.values()] == [[user], ["config"], ["flatpak"], [".flatpak", "rouge-apps"]], sees)
+    note("it sees nothing else of the person's", [sorted(x) for x in sees.values()] == [[user], ["config"], ["flatpak", "xdg"], ["state"], ["rouge-apps"], [".flatpak", "rouge-apps"]], sees)
 
     # Root's own manager has no person's folder: the socket is left out, and
     # that is no failure.
@@ -618,6 +625,8 @@ def run(user):
          and len(looks) == 6 and all((a[0].get("parameters") or {}).get("name_missing") == "not-listed" for a in looks)
          and s.show("MainPID") == main and s.show("OOMPolicy") == "continue", (hostile, main, s.show("MainPID"), s.show("Result")))
 
+    jobs.changes(s, note, evidence, SOURCE, REPO, WORK, PORT)
+
     installed = fg.as_user(user, f"flatpak install --user -y --noninteractive {SOURCE} {APP}", timeout=900)
     listed = s.one("List", keep="list")[0]
     app = {a["id"]: a for a in listed.get("apps", [])}.get(APP, {})
@@ -666,10 +675,11 @@ def run(user):
     # person's is "nobody": root is refused as no account at all.
     log = s.logged("caller refused: the peer has no user ID")
     note("root is refused", refused(r) and log[0], (r, log))
-    r = s.read(fg.sh(s.client("List", socket=s.rules)))
-    # It has no namespace of its own, and knows root for what it is.
-    log = s.logged("rules: uid 0 (root) refused", RULES_LOG)
-    note("its rules' unit refuses root", refused(r) and log[0], (r, log))
+    # The rules' unit and the halves' have no namespace of their own, and know
+    # root for what it is.
+    seen = [(s.read(fg.sh(s.client("List", socket=x))), s.logged(words, RULES_LOG)) for x, words in zip(s.sockets[1:], (
+        "rules: uid 0 (root) refused", "first half: uid 0 (root) refused", "second half: uid 0 (root) refused", "errand: caller refused: the peer has no user ID"))]
+    note("the units beside it refuse root", all(refused(r) and log[0] for r, log in seen), seen)
 
     s.restart()
     r = s.read(fg.as_user(user, f"systemd-run --user --scope --quiet --unit=app-flatpak-org.rouge.Fake-4242.scope {s.client('List')}"))
@@ -688,20 +698,20 @@ def run(user):
     # each of them, so no path here is wrong. Given the sockets' folder by
     # root's grant, it is refused as itself.
     entries = f"{home}/config/flatpak/exports/share/applications"
-    hidden = [s.socket, s.rules, f"{entries}/{APP}.desktop", entries, f"{home}/config/flatpak/app/{APP}", "/usr/share/applications/rouge-not-opened.desktop"]
+    hidden = [*s.sockets, f"{entries}/{APP}.desktop", entries, f"{home}/config/flatpak/app/{APP}", "/usr/share/applications/rouge-not-opened.desktop"]
     probe = "for p in " + " ".join(hidden) + "; do [ -e $p ] && echo $p; done; echo end"
     outside = fg.as_user(user, f"bash -c '{probe}'")
     within = fg.as_user(user, f"flatpak run --command=bash {APP} -c '{probe}'")
     note("an app sees neither the sockets nor the installed apps", outside[1].splitlines() == [*hidden, "end"] and within[1].splitlines() == ["end"],
          (outside, within))
-    inside = "; ".join(f"[ -S {x} ] && echo seen; busctl --address=unix:path={x} status >/dev/null 2>&1; echo rc=$?" for x in (s.socket, s.rules))
+    inside = "; ".join(f"[ -S {x} ] && echo seen; busctl --address=unix:path={x} status >/dev/null 2>&1; echo rc=$?" for x in s.sockets)
     ungrant = grant(APP, "filesystem xdg-run/rouge-apps")
     s.restart()
     given = fg.as_user(user, f"flatpak run --filesystem=xdg-run/rouge-apps --command=bash {APP} -c '{inside}'")
     log = s.logged(f"uid {s.uid} (sandbox) refused")
-    rules_log = s.logged(f"rules: uid {s.uid} (sandbox) refused", RULES_LOG)
+    logs = [s.logged(f"{unit}: uid {s.uid} (sandbox) refused", RULES_LOG) for unit in ("rules", "first half", "second half", "errand")]
     ungrant()
-    note("an app that was given it is refused", given[1].splitlines() == ["seen", "rc=1"] * 2 and log[0] and rules_log[0], (given, log, rules_log))
+    note("an app that was given it is refused", given[1].splitlines() == ["seen", "rc=1"] * 5 and log[0] and all(x[0] for x in logs), (given, log, logs))
     note("the person is still answered", s.one("List")[1] is None, "")
 
     evidence.append(f"--- what it took (recorded, not judged)\nmemory now {s.show('MemoryCurrent')}, peak {s.show('MemoryPeak')}, tasks {s.show('TasksCurrent')}\n"
