@@ -39,6 +39,7 @@ mod record;
 mod render;
 mod sandbox;
 mod scale;
+mod pace;
 mod schedule;
 mod scroll;
 mod session;

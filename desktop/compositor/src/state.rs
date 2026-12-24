@@ -297,6 +297,9 @@ pub struct Comp {
     /// Frame callbacks of surfaces shown nowhere (covered), sent when
     /// overdue even if nothing is drawn meanwhile (render.rs).
     pub overdue_timer: Option<(RegistrationToken, std::time::Duration)>,
+    /// When, within a refresh, a pass draws (pace.rs), and whether a wake-up for one is set.
+    pub pace: crate::pace::Pace,
+    pub pace_timer: bool,
     /// The person's last take-out of fullscreen (mode.rs: the quiet time).
     pub last_take_out: Option<Instant>,
     /// What is under a still pointer may have changed since the loop's last
@@ -588,6 +591,8 @@ impl Comp {
             last_empty_pass: None,
             pass_began,
             overdue_timer: None,
+            pace: crate::pace::Pace::new(),
+            pace_timer: false,
             last_take_out: None,
             pointer_recheck: false,
             pointer_moved: false,
