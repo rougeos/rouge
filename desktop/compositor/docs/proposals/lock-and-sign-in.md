@@ -241,8 +241,8 @@ number of dots.
   password after that is fair.
 - **The first start of a session may open, once.** The permission is an open file that systemd gives to that start
   alone, under a name of its own. The compositor reads it and closes it at once. A later start does not get it. [OS]
-- **It lapses** at a sleep, at an order to lock, and at the time that is written in it (15 s after the sign-in, E). So a
-  lid closed in the middle of a sign-in wakes to a locked screen.
+- **It lapses** at a sleep, at an order to lock, and at the time that the helper writes in it, 15 s after the folder is
+  open [OS]. So a lid closed in the middle of a sign-in wakes to a locked screen.
 - **After two quick crashes** the next start leaves out the saved settings of the screens, which may be the reason.
 - After the third in a minute the session ends and the greeter comes to the front. [OS]
 
@@ -282,7 +282,8 @@ that, but not the case where the program is dead.
 - **Editing is small:** add at the end, Backspace, Escape to empty it. There is no caret to move and no selection, and
   nothing can be pasted or copied. The drawn field shows a caret after the last dot.
 - **Dead keys and compose** must work in it. Smithay's keyboard code has nothing for them (R, at our pin), so the
-  compositor uses xkbcommon's compose tables. Whether the image has the tables is not known.
+  compositor uses xkbcommon's compose tables. The image has them, and its own library loads them (M, on
+  the test PC) [OS].
 - **The same text as at the account's creation:** a letter with an accent can be written in two ways. The compositor
   sends what was typed, and the service brings it into one form wherever it takes a password (new). [OS]
 - **No input method and no on-screen keyboard** types into it in the first version. The second would be drawn by the
@@ -306,7 +307,8 @@ question 5.
 
 - **Only the session's compositor is answered.** It opens the connection itself, at every start. The service takes it
   from nobody but the leader of a login session that our own sign-in opened, and for that session's account. So no other
-  program can guess, or use up the person's tries.
+  program can guess, or use up the person's tries. A sign-in has the same rule through the helper: the two screens are
+  the only places that can count a wrong one.
 - **One request, with the password and nothing else.** Nobody can ask about somebody else.
 - **It opens, mounts and repairs nothing,** and writes only its count of wrong ones.
 - **Turns are fair:** at most one check of an account waits, and they are taken in the order they came. Another account
@@ -477,7 +479,7 @@ Until step 8 the test image signs in as it does today.
    - (c) Only on a laptop that runs on its battery.
    - **My pick:** (a). An app that keeps the screen on, for a film say, also keeps it from locking. The menu bar shows
      which app does, and you can stop it there.
-2. **How long should one wait after wrong passwords?** Today there is no wait at all.
+2. **How long should one wait after wrong passwords?**
    - (a) Five tries without a wait, then 30 seconds, 1, 5 and 15 minutes, and never more than 15 minutes.
    - (b) As on a Mac: from the fourth try 1 minute, up to 8 hours.
    - (c) 30 seconds after every fifth try, always the same.
