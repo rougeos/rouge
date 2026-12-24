@@ -712,7 +712,7 @@ impl UdevOpen {
             })
             .map_err(|e| format!("DRM events: {e}"))?;
 
-        let is_shift_down = Rc::new(Cell::new(false));
+        let is_shift_down = std::rc::Rc::new(std::cell::Cell::new(false));
         let mut libinput = Libinput::new_with_udev(Devices { session: session.clone().into(), is_shift_down: is_shift_down.clone() });
         if active {
             libinput.udev_assign_seat(&session.seat()).map_err(|_| "libinput: cannot assign the seat".to_string())?;

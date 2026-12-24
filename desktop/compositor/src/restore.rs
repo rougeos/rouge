@@ -39,9 +39,12 @@ use std::time::{Duration, SystemTime};
 
 use smithay::{
     desktop::Window,
-    reexports::calloop::{
-        RegistrationToken,
-        timer::{TimeoutAction, Timer},
+    reexports::{
+        calloop::{
+            RegistrationToken,
+            timer::{TimeoutAction, Timer},
+        },
+        wayland_server::Resource,
     },
     utils::Rectangle,
 };

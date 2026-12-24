@@ -91,7 +91,6 @@ pub struct Opened {
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 struct Written<'a> {
     version: u32,
     is_on: bool,
@@ -100,7 +99,7 @@ struct Written<'a> {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
 struct Read2 {
     #[serde(rename = "version")]
     _version: u32,
@@ -270,7 +269,7 @@ fn put_aside(dir: &Path) -> io::Result<String> {
 
 /// What is not on the disk, and what is there instead.
 #[derive(Debug)]
-pub struct Failed(pub io::Error, &'static str);
+pub struct Failed(pub io::Error, pub &'static str);
 
 /// Whole, or not at all: aside, synced, under its name, and the folder synced.
 pub fn write(dir: &Path, name: &str, what: &impl Serialize) -> Result<(), Failed> {
@@ -548,7 +547,7 @@ pub mod tests {
             "[]".into(),
             whole[..whole.len() - 1].into(),
             whole.replace("\"version\":2", "\"version\":3"),
-            whole.replace("\"isOn\"", "\"more\":1,\"isOn\""),
+            whole.replace("\"is_on\"", "\"more\":1,\"is_on\""),
             whole.replace("\"used\":1", "\"used\":-1"),
             format!("{whole}{}", " ".repeat(MAX as usize)),
             "one more".into(),

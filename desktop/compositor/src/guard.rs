@@ -34,7 +34,7 @@ const FAULTS: usize = 3;
 const WITHIN: u64 = 600;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
 pub struct Guard {
     version: u32,
     is_restoring: bool,
@@ -159,7 +159,7 @@ mod tests {
     #[test]
     fn a_guard_that_cannot_be_read_or_written_lets_nothing_come_back() {
         let dir = Folder::new("unread");
-        for text in ["", "{}", "[1]", r#"{"version":2,"isRestoring":false,"isRunning":false,"faults":[]}"#] {
+        for text in ["", "{}", "[1]", r#"{"version":2,"is_restoring":false,"is_running":false,"faults":[]}"#] {
             fs::write(dir.0.join(NAME), text).unwrap();
             let (guard, verdict) = starts(&dir, DATE);
             assert_eq!((guard.is_some(), verdict), (true, Verdict::SetAside), "{text}");
