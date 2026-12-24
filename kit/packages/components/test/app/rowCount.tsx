@@ -69,7 +69,7 @@ const App: FC = () => {
           <Button key={id} testID={id} onPress={() => { setName(first); setTimeout(() => setName(then), 30); }}>{id}</Button>
         ))}
       </Buttons>
-      <Table testID="table" label={shown.label} rows={shown.rows} rowKey={(r) => r.id} columns={COLUMNS} className="grow" />
+      <Table testID="table" label={shown.label} rows={shown.rows} rowKey={(r) => r.id} columns={COLUMNS} onOpen={() => setName("grown")} className="grow" />
     </Layout>
   );
 };
