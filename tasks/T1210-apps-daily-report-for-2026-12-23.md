@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:09Z
+updated: 2026-12-24T05:30Z
 blocked: Waiting for the end of 23 December on the local calendar. Refresh the draft before publishing.
 ---
 
@@ -30,3 +30,4 @@ Use the report format in reports/README.md and refresh the evidence at the end o
 - 2026-12-24T04:05Z blocked: Waiting for the end of 23 December on the local calendar. Refresh the draft before publishing.
 - 2026-12-24T04:40Z Updated the draft with both first-frame comparisons, the stale row count in T1224, and the incomplete retry in T1225. No installed reader claim.
 - 2026-12-24T05:09Z Refreshed the draft after checking the merged Files, Store and Preview files against 02425fd8d8 and replaying T1236. The generated trial in T1238 passed on arm64 from main. A real installed trial is still outstanding.
+- 2026-12-24T05:30Z Updated the draft with the folder Retry result, shared-file measurement, Settings provider and Notes close trial. Distinguished the unshipped trials from the merged changes.

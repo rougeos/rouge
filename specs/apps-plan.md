@@ -267,6 +267,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - T974 found a rejected edit can be lost if Close arrives before React renders. Register unfinished work at the failed write in T978. Keep the editor open through the decision and reveal only the draft count to the session.
   - T1202 checks that Notes can retry the latest edit after the library runs out of space. T617 can make space available again while the editor is still open.
   - In T1248 close just one Notes window after a failed edit. Check whether the draft survives if Close arrives before the next render while another window remains open.
+  - T1251 checks whether Quit can be accepted while a note is being saved. Compare protecting the edit before a blocked write with registering a draft after the write fails.
   - A forced end can still lose the rejected text. T977 asks whether Notes should try a separate private recovery file after a failed write (Q526).
 - Settings storage (T802) shows what uses space by app, file and user, with OS accounting in T803. T813 calculates the account breakdown and ranks apps and files. T831 checks which categories have complete readings and distinguishes an account installation from the copy in the system image. Keep shared runtimes and unmatched usage separate. Coordinate the Storage pane with Kit T372.
   - In T805 the owner chose one Other People total for ordinary accounts and individual totals for administrators ([D526](../decisions/D526-storage-by-account.md)). Check both replies with OS T803.
