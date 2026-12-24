@@ -306,7 +306,7 @@ fn number(path: &mut String, v: f64) {
     }
     let v = thousandths.unsigned_abs();
     let _ = write!(path, "{}", v / 1000);
-    if v % 1000 != 0 {
+    if !v.is_multiple_of(1000) {
         let _ = write!(path, ".{:03}", v % 1000);
         path.truncate(path.trim_end_matches('0').len());
     }
