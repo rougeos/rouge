@@ -13,6 +13,7 @@ import { addonPath } from "@rouge-kit/react/addon";
 import { build } from "esbuild";
 import { createElement, useLayoutEffect } from "react";
 import { act, create } from "react-test-renderer";
+import { provisionData } from "./appData.mjs";
 
 // Replace only the launch boundary and the view. Use the real Files startup,
 // controller subscriptions, directory reads and SQLite writes.
@@ -63,18 +64,19 @@ await build({
           export const onClosing = fn => { host.finish = fn; return () => {}; };
           export const isWindowlessStart = () => host.windowless ?? false;
           export const render = element => host.render(element);
-          export const log = () => {};
+          export const log = message => host.log?.(message);
           export const Window = ({ children, initialSize, onResizeEnd, onClose }) => {
             host.initialSize = initialSize;
             host.resize = onResizeEnd;
             host.close = onClose;
             return children;
           };
-          export function Files() {
+          export function Files({ onVisit }) {
             const view = useWindowState();
-            const navigation = useNavigation(view);
+            const navigation = useNavigation(view, onVisit);
             const window = useContext(FilesWindowContext);
             useFolder(view.state.path);
+            useLayoutEffect(() => { host.onNavigation?.(navigation, onVisit); });
             useLayoutEffect(() => { host.onMount?.(window, navigation); }, []);
             return null;
           }
@@ -101,7 +103,8 @@ for (const [name, launches, expected] of [
     const home = await mkdtemp(join(dir, "home-"));
     const user = join(home, "user");
     await mkdir(join(user, "Work"), { recursive: true });
-    const db = await openFilesDb(home);
+    await provisionData(home);
+    const db = await openFilesDb();
     const windows = new FilesWindows(db);
     const key = name.startsWith("restore") ? windows.create("Work") : undefined;
     let renderer;
@@ -130,7 +133,7 @@ for (const [name, launches, expected] of [
     }
     await act(() => renderer.unmount());
     if (!ended) host.finish("ended");
-    const reopened = await openFilesDb(home);
+    const reopened = await openFilesDb();
     try {
       const saved = new FilesWindows(reopened);
       assert.deepEqual(saved.keys().map(id => saved.get(id).path), expected === undefined ? [] : [expected]);
@@ -145,7 +148,8 @@ async function sizeSession(t, { restore = false, windowless = false } = {}) {
   const home = await mkdtemp(join(dir, "size-"));
   const user = join(home, "user");
   await mkdir(join(user, "Work"), { recursive: true });
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   const windows = new FilesWindows(db);
   const key = windows.create();
   const saved = { width: 2700.5, height: 1520.25 };
@@ -249,7 +253,8 @@ test("session ends after opening a folder but before React subscribes", async ()
   const user = join(home, "user");
   const work = join(user, "Work");
   await mkdir(work, { recursive: true });
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   let renderer;
   let key;
   await act(async () => {
@@ -264,7 +269,7 @@ test("session ends after opening a folder but before React subscribes", async ()
   });
   delete host.onMount;
   await act(() => renderer.unmount());
-  const reopened = await openFilesDb(home);
+  const reopened = await openFilesDb();
   try {
     const saved = new FilesWindows(reopened);
     assert.deepEqual(saved.keys(), [key]);
@@ -281,7 +286,8 @@ for (const search of ["", "one"]) {
     await mkdir(user);
     await writeFile(join(user, "one"), "edited");
     await writeFile(join(user, "two"), "replacement");
-    const db = await openFilesDb(home);
+    await provisionData(home);
+    const db = await openFilesDb();
     const parent = Uint8Array.of(1);
     const same = Uint8Array.of(0, 255, 2);
     const first = new FilesWindows(db).open(undefined, async () => ({ parent, items: [same, same, same] }));
@@ -338,7 +344,8 @@ for (const choose of [false, true]) {
     const user = join(home, "user");
     await mkdir(user);
     for (const name of ["saved", "new"]) await writeFile(join(user, name), "");
-    const db = await openFilesDb(home);
+    await provisionData(home);
+    const db = await openFilesDb();
     const parent = Uint8Array.of(1);
     const first = new FilesWindows(db).open(undefined, async () => ({ parent, items: [Uint8Array.of(2)] }));
     first.update({ selected: ["saved"] });
@@ -407,7 +414,8 @@ for (const choose of [false, true]) {
 // Start a fresh session and drive Kit's launch callback. main.tsx supplies
 // no key. A test can supply one at the existing startFiles boundary.
 async function visit(home, { main, key, identify, paths }, run) {
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   let renderer;
   let window;
   host.home = home;
@@ -472,7 +480,8 @@ test("Linux main saves native proof but only a supplied key can restore it", { s
   const user = join(home, "user");
   const names = ["same", "replaced", "gone"];
   for (const name of names) await writeFile(join(user, name), name);
-  const seed = await openFilesDb(home);
+  await provisionData(home);
+  const seed = await openFilesDb();
   const older = new FilesWindows(seed).create();
   seed.raw.close();
   let key;
@@ -668,7 +677,8 @@ async function windowlessSession(t, identify) {
   const user = join(home, "user");
   await mkdir(join(user, "Work"), { recursive: true });
   await writeFile(join(user, "note"), "original");
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   const windows = new FilesWindows(db);
   let renderer;
   let session;
@@ -735,7 +745,8 @@ async function transferSession(t, windowless = true) {
   const user = join(home, "user");
   await mkdir(join(user, "Work"), { recursive: true });
   await writeFile(join(user, "note"), "original");
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   const windows = new FilesWindows(db);
   const key = windows.create();
   let tree;
@@ -780,8 +791,171 @@ async function transferSession(t, windowless = true) {
     assert.equal(clock.mock.callCount(), 0);
   });
   const show = (...ids) => act(() => { separate = new Set(ids); host.render(root); });
-  return { session, queue, windows, key, calls, commits, start, show };
+  const flush = render => tree.unstable_flushSync(render);
+  return { session, queue, windows, key, calls, commits, start, show, user, flush };
 }
+
+for (const pending of [false, true]) {
+  test("a busy database cannot keep a closed window alive during " + (pending ? "restore" : "browsing"),
+    { timeout: 5000 }, async t => {
+      const { session, windows, key, calls, start, show } = await transferSession(t, false);
+      await show();
+      if (!pending) await act(() => session.open(key));
+      const close = host.close;
+      const save = session.requestDialog({ kind: "save", name: "Draft.txt" }, new AbortController().signal);
+      await listed(save);
+      await act(() => { start("note"); });
+
+      const peer = await openFilesDb();
+      const logs = [];
+      host.log = message => logs.push(message);
+      t.after(() => { delete host.log; peer.raw.close(); });
+      const retire = t.mock.method(FilesWindows.prototype, "retire");
+      const render = t.mock.method(host, "render");
+      peer.raw.exec("BEGIN IMMEDIATE");
+      try {
+        await act(() => {
+          if (pending) host.launch(activate);
+          close();
+        });
+      } finally {
+        peer.raw.exec("ROLLBACK");
+      }
+      assert.equal(retire.mock.calls[0].error.errcode, 5); // SQLITE_BUSY
+      assert.deepEqual(logs, ["[Files] Unable to remove the saved window"]);
+      assert.deepEqual(render.mock.calls.map(call => call.arguments[0]), [null]);
+      assert.deepEqual(windows.keys(), [key]);
+      assert.equal(calls[0].signal.aborted, false);
+      assert.equal(save.get().name, "Draft.txt");
+
+      const next = Promise.withResolvers();
+      const draw = host.render;
+      host.render = element => { draw(element); next.resolve(); };
+      await act(async () => { host.launch(activate); await next.promise; });
+      const fresh = windows.keys().find(id => id !== key);
+      assert.ok(fresh);
+      await act(() => close());
+      assert.deepEqual(new Set(windows.keys()), new Set([key, fresh]));
+      await act(() => host.close());
+      assert.deepEqual(windows.keys(), [key]);
+      assert.deepEqual(retire.mock.calls.map(call => call.arguments[0]), [key, fresh]);
+      await act(async () => calls[0].finish({ kind: "copied", isShared: false, completedBytes: 8 }));
+      await save.confirm(save.get());
+      assert.deepEqual(await save.result, { kind: "confirmed", target: "Draft.txt" });
+
+      await act(() => session.open());
+      const live = windows.keys();
+      assert.equal(live.length, 2);
+      await act(() => host.finish("ended"));
+      assert.equal(retire.mock.callCount(), 2);
+      assert.deepEqual(new FilesWindows(peer).keys(), live);
+    });
+}
+
+for (const sync of [false, true]) {
+  test("a failed external visit keeps the browser and queued work alive, synchronous render " + sync,
+    { timeout: 5000 }, async t => {
+      const { session, windows, key, calls, start, show, user, flush } = await transferSession(t);
+      const peer = await openFilesDb();
+      const logs = [];
+      let nav;
+      let visit;
+      host.onNavigation = (current, callback) => { nav = current; visit = callback; };
+      host.log = message => logs.push(message);
+      t.after(() => { delete host.log; delete host.onNavigation; peer.raw.close(); });
+      await mkdir(join(user, "Later"));
+      await show();
+      await act(() => session.open(key));
+      await act(() => nav.setSearch("not"));
+      await act(() => nav.select(["note"]));
+      await act(() => nav.go("Work"));
+      await act(() => nav.step(-1));
+      const before = windows.get(key);
+      assert.deepEqual(before.selected, ["note"]);
+      const save = session.requestDialog({ kind: "save", name: "Draft.txt" }, new AbortController().signal);
+      await listed(save);
+      await act(() => { start("note"); });
+
+      let shown = Promise.withResolvers();
+      const render = host.render;
+      host.render = element => {
+        if (sync) flush(() => render(element));
+        else render(element);
+        shown.resolve();
+      };
+      const later = Promise.withResolvers();
+      const ready = Promise.withResolvers();
+      const prepare = session.cache.prepareRequest.bind(session.cache);
+      const reads = t.mock.method(session.cache, "prepareRequest", async (paths, signal) => {
+        if (paths[0] === join(user, "Later")) {
+          ready.resolve();
+          await later.promise;
+        }
+        return prepare(paths, signal);
+      });
+      const saved = () => peer.raw.all("SELECT * FROM open_windows");
+      peer.raw.exec("BEGIN IMMEDIATE");
+      const row = saved();
+      try {
+        await act(async () => {
+          host.launch({ kind: "open", paths: [join(user, "Work")] });
+          host.launch({ kind: "open", paths: [join(user, "Later")] });
+          await shown.promise;
+        });
+        assert.deepEqual(logs, ["[Files] Unable to save a folder visit"]);
+        assert.deepEqual(saved(), row);
+        assert.deepEqual(windows.get(key), before);
+        assert.equal(nav.search, "not");
+        assert.equal(nav.canGoBack, false);
+        assert.equal(nav.canGoForward, true);
+        assert.equal(save.get().name, "Draft.txt");
+        assert.equal(calls[0].signal.aborted, false);
+      } finally {
+        peer.raw.exec("ROLLBACK");
+      }
+      await ready.promise;
+      assert.equal(reads.mock.calls[0].arguments[1].aborted, true);
+      const stale = visit;
+      const unexpected = () => assert.fail("stale visit");
+      stale(unexpected);
+      assert.equal(reads.mock.calls[1].arguments[1].aborted, false);
+      shown = Promise.withResolvers();
+      await act(async () => { later.resolve(); await shown.promise; });
+      assert.equal(windows.get(key).path, "Later");
+      assert.equal(reads.mock.callCount(), 2);
+      assert.equal(reads.mock.calls[1].arguments[1].aborted, true);
+      await act(() => nav.step(-1));
+      assert.deepEqual(windows.get(key), before);
+      assert.equal(nav.search, "not");
+      await act(() => host.close());
+      stale(unexpected);
+      assert.deepEqual(windows.keys(), []);
+      await act(async () => calls[0].finish({ kind: "copied", isShared: false, completedBytes: 8 }));
+      await save.confirm(save.get());
+      assert.deepEqual(await save.result, { kind: "confirmed", target: "Draft.txt" });
+      await act(() => host.finish("ended"));
+      stale(unexpected);
+    });
+}
+
+test("a busy database during window cleanup preserves the original Open error", async t => {
+  const { session, windows } = await sizeSession(t);
+  const peer = await openFilesDb();
+  t.after(() => peer.raw.close());
+  const failure = new Error("first render failed");
+  t.mock.method(host, "render", () => {
+    peer.raw.exec("BEGIN IMMEDIATE");
+    throw failure;
+  }, { times: 1 });
+  await act(async () => { await assert.rejects(session.open(), error => error === failure); });
+  peer.raw.exec("ROLLBACK");
+  const retained = windows.keys();
+  assert.equal(retained.length, 2);
+  await act(() => session.open());
+  assert.equal(windows.keys().length, 3);
+  await act(() => host.close());
+  assert.deepEqual(windows.keys(), retained);
+});
 
 for (const choice of ["finish", "stop"]) {
   test("session transfers keep Quit answerable after browser close and Cancel, then " + choice, async t => {

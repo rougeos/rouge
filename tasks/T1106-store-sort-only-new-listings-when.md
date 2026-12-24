@@ -1,12 +1,11 @@
 ---
 id: T1106
 title: Store — Sort only new listings when another catalog becomes available
-status: in-progress
+status: done
 owner: Apps delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T02:29Z
-blocked: Awaiting combined Kit checks on both Linux targets and landing. The gain is measured in generated catalog preparation.
+updated: 2026-12-24T05:06Z
 parent: T508
 ---
 
@@ -20,7 +19,7 @@ Keep the prior order private to this read. Avoid storing extra snapshots, keepin
 
 - [x] Compare each published display order and text query with a complete preparation. Include out-of-order completion, ties, failed and empty sources, replacements and late responses. Verify that an earlier search result keeps its original order.
 - [x] Repeat the multi-source measurement, check the one-source path and review memory. Run Store tests, scoped types and structure checks, then review the patch.
-- [ ] Verify with Kit on arm64 and x86_64 and land the signed change on main. Keep the live catalog reader and page in their existing tasks.
+- [x] Verify with Kit on arm64 and x86_64 and land the signed change on main. Keep the live catalog reader and page in their existing tasks.
 
 ## Log
 
@@ -65,3 +64,15 @@ Keep the prior order private to this read. Avoid storing extra snapshots, keepin
 - 2026-12-24T02:29Z checked: Repeat the multi-source measurement, check the one-source path and review memory. Run Store tests, scoped types and structure checks, then review the patch.
 - 2026-12-24T02:29Z blocked: Awaiting combined Kit checks on both Linux targets and landing. The gain is measured in generated catalog preparation.
 - 2026-12-24T02:29Z Unit correction to my review. The two retained heap medians were 18.43 and 18.45 MiB (18,875 and 18,891 KiB).
+- 2026-12-24T02:50Z Verified that c2f428451 in kit/joint-g0 carries the reviewed bdb5b9bc0 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as df02ca4e9 on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: Verify with Kit on arm64 and x86_64 and land the signed change on main. Keep the live catalog reader and page in their existing tasks.
+- 2026-12-24T05:06Z done
+
+## Result
+
+Store keeps the same results and display order as catalogs arrive. It sorts each new catalog once. With eight generated catalogs the median saving was 114 ms of JavaScript time for ordinary input and 30 ms for sorted input.
+
+This measured preparation. The live catalog reader remains separate.

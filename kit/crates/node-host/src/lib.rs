@@ -14,7 +14,8 @@
 //! thread-safe function.
 //!
 //! Environment: `KIT_INSPECT=PATH` serves the inspect interface (kit_core::inspect) on PATH;
-//! `KIT_FONT_INTERFACE` and `KIT_FONT_CODE` name the font files (kit_core::backend::Fonts);
+//! `KIT_FONT_INTERFACE`, `KIT_FONT_CODE` and `KIT_FONT_SCRIPTS` name the font files
+//! (kit_core::backend::Fonts);
 //! `KIT_TITLE_BAR=hidden` opens the window without its title bar (kit_core::backend::TitleBar);
 //! `KIT_MIN_SIZE=WxH` is the smallest the window may be made (kit_core::backend::min_size_from_env);
 //! `KIT_RUNS_WITHOUT_WINDOW=1` keeps the process when its window closes, and with it

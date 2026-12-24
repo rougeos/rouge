@@ -6,7 +6,7 @@
 // half-written file must never show as broken for a frame. No JSX: runs under plain Node.
 import { readdirSync, readFileSync, statSync, watch, type FSWatcher } from "node:fs";
 import { execFile, execFileSync } from "node:child_process";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { AREAS_FILE, isTaskFileName, parseTask } from "./parse.ts";
 import { reportPlace } from "./report.ts";
@@ -32,11 +32,18 @@ export interface WatchOptions {
   gatherMs?: number;
   /** How long after a file fails to parse it is read again, in ms. */
   retryMs?: number;
-  /** How often the folder is listed again, in ms (the safety net). */
+  /** How often the folder is listed again while its events come, in ms (the safety net). */
   rescanMs?: number;
   /** Called after each batch is applied (tests and the log). */
   onApplied?: (changes: readonly FileChange[]) => void;
 }
+
+/** The safety net looks at every file, some 800 on our board: once a minute, so that an app nobody
+ *  uses has nothing to do between two (T1086). */
+const RESCAN_MS = 60_000;
+/** While the folder cannot be watched, the re-scan is all there is. A watch that has just begun gets one
+ *  this soon too: macOS can miss a change made in its first moments. */
+const SOON_MS = 2000;
 
 /** The folder to show: `TASKS_DIR`, else the `tasks/` folder of the main checkout of the
  *  repository the app runs from (the first entry of `git worktree list`, as tools/task finds it). */
@@ -148,8 +155,9 @@ export class FolderWatch {
   private pending = new Set<string>();
   private retried = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private rescanTimer: ReturnType<typeof setInterval> | null = null;
+  private rescanTimer: ReturnType<typeof setTimeout> | null = null;
   private watcher: FSWatcher | null = null;
+  private hasNewWatch = false;
   private stopped = false;
   readonly opts: Required<Omit<WatchOptions, "onApplied">> & Pick<WatchOptions, "onApplied">;
 
@@ -159,7 +167,7 @@ export class FolderWatch {
   constructor(db: LiveDb, dir: string, opts: WatchOptions = {}) {
     this.db = db;
     this.dir = dir;
-    this.opts = { gatherMs: 25, retryMs: 150, rescanMs: 2000, ...opts };
+    this.opts = { gatherMs: 25, retryMs: 150, rescanMs: RESCAN_MS, ...opts };
   }
 
   /** Reads every file now, in the caller's pass (before the first frame). */
@@ -175,16 +183,15 @@ export class FolderWatch {
 
   start() {
     this.attach();
-    this.rescanTimer = setInterval(() => this.rescan(), this.opts.rescanMs);
+    this.rescanLater();
     return this;
   }
 
   stop() {
     this.stopped = true;
-    this.watcher?.close();
-    this.watcher = null;
+    this.detach();
     if (this.timer) clearTimeout(this.timer);
-    if (this.rescanTimer) clearInterval(this.rescanTimer);
+    if (this.rescanTimer) clearTimeout(this.rescanTimer);
   }
 
   private attach() {
@@ -192,20 +199,39 @@ export class FolderWatch {
     try {
       this.watcher = watch(this.dir, (_ev, name) => {
         const f = name == null ? "" : String(name);
-        if (!f) this.rescan();
-        else if (isRead(f)) this.note(f);
+        if (isRead(f)) this.note(f);
+        else if (f === basename(this.dir)) {
+          // The folder itself, removed or another in its place: watched anew.
+          this.detach();
+          this.rescan();
+        } else if (!f) this.rescan();
       });
       // The folder removed or unreadable: the re-scan attaches again when it is back.
-      this.watcher.on("error", () => { this.watcher?.close(); this.watcher = null; });
+      this.watcher.on("error", () => { this.detach(); this.rescanLater(); });
+      this.hasNewWatch = true;
     } catch {
       this.watcher = null;
     }
+  }
+
+  private detach() {
+    this.watcher?.close();
+    this.watcher = null;
   }
 
   private note(file: string) {
     if (this.stopped) return;
     this.pending.add(file);
     if (!this.timer) this.timer = setTimeout(() => this.flush(), this.opts.gatherMs);
+  }
+
+  /** The next re-scan: soon while nothing tells of a change, or may not have yet. */
+  private rescanLater() {
+    if (this.stopped) return;
+    if (this.rescanTimer) clearTimeout(this.rescanTimer);
+    const ms = this.watcher && !this.hasNewWatch ? this.opts.rescanMs : Math.min(this.opts.rescanMs, SOON_MS);
+    this.hasNewWatch = false;
+    this.rescanTimer = setTimeout(() => this.rescan(), ms);
   }
 
   /** Lists the folder and notes every file that appeared, went or changed since it was read. */
@@ -215,6 +241,7 @@ export class FolderWatch {
     const now = new Set(list(this.dir));
     for (const f of now) if (this.known.get(f) !== signature(this.dir, f) || !this.known.has(f)) this.note(f);
     for (const f of this.known.keys()) if (!now.has(f)) this.note(f);
+    this.rescanLater();
   }
 
   private flush() {
@@ -278,8 +305,9 @@ export class ReportsWatch {
   private known = new Map<string, string | null>();
   private pending = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private rescanTimer: ReturnType<typeof setInterval> | null = null;
+  private rescanTimer: ReturnType<typeof setTimeout> | null = null;
   private watchers = new Map<string, FSWatcher>();
+  private hasNewWatch = false;
   private stopped = false;
   readonly opts: Required<Omit<WatchOptions, "onApplied" | "retryMs">> & Pick<WatchOptions, "onApplied">;
 
@@ -292,7 +320,7 @@ export class ReportsWatch {
     this.db = db;
     this.folder = folder;
     this.dir = dir;
-    this.opts = { gatherMs: opts.gatherMs ?? 25, rescanMs: opts.rescanMs ?? 2000, onApplied: opts.onApplied };
+    this.opts = { gatherMs: opts.gatherMs ?? 25, rescanMs: opts.rescanMs ?? RESCAN_MS, onApplied: opts.onApplied };
   }
 
   /** Reads every report now, in the caller's pass (before the first frame). */
@@ -308,7 +336,7 @@ export class ReportsWatch {
 
   start() {
     this.attach();
-    this.rescanTimer = setInterval(() => this.rescan(), this.opts.rescanMs);
+    this.rescanLater();
     return this;
   }
 
@@ -317,7 +345,7 @@ export class ReportsWatch {
     for (const w of this.watchers.values()) w.close();
     this.watchers.clear();
     if (this.timer) clearTimeout(this.timer);
-    if (this.rescanTimer) clearInterval(this.rescanTimer);
+    if (this.rescanTimer) clearTimeout(this.rescanTimer);
   }
 
   /** Watches the folder (a day's folder made or removed) and each day's folder in it. */
@@ -339,8 +367,9 @@ export class ReportsWatch {
           else if (reportPlace(`${d}/${f}`)) this.note(`${d}/${f}`);
         });
         // Removed or unreadable: the re-scan attaches again when it is back.
-        w.on("error", () => { w.close(); if (this.watchers.get(d) === w) this.watchers.delete(d); });
+        w.on("error", () => { w.close(); if (this.watchers.get(d) === w) this.watchers.delete(d); this.rescanLater(); });
         this.watchers.set(d, w);
+        this.hasNewWatch = true;
       } catch {}
     }
   }
@@ -351,6 +380,15 @@ export class ReportsWatch {
     if (!this.timer) this.timer = setTimeout(() => this.flush(), this.opts.gatherMs);
   }
 
+  /** The next re-scan: soon while nothing tells of a change, or may not have yet. */
+  private rescanLater() {
+    if (this.stopped) return;
+    if (this.rescanTimer) clearTimeout(this.rescanTimer);
+    const ms = this.watchers.has("") && !this.hasNewWatch ? this.opts.rescanMs : Math.min(this.opts.rescanMs, SOON_MS);
+    this.hasNewWatch = false;
+    this.rescanTimer = setTimeout(() => this.rescan(), ms);
+  }
+
   /** Lists the folder and notes every report that appeared, went or changed since it was read. */
   rescan() {
     if (this.stopped) return;
@@ -358,6 +396,7 @@ export class ReportsWatch {
     const now = new Set(listReports(this.dir));
     for (const f of now) if (!this.known.has(f) || this.known.get(f) !== signature(this.dir, f)) this.note(f);
     for (const f of this.known.keys()) if (!now.has(f)) this.note(f);
+    this.rescanLater();
   }
 
   private flush() {

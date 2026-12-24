@@ -29,6 +29,8 @@ Some drawings are only filled: their `o` is empty, and `f` is drawn whether a fi
 | Our filled twins | `kit/design/icons/lucide-filled/svg/`, built from `twins.mjs` | Filled forms of Lucide's shapes, constructed from Lucide's own geometry (93 today: the 36 of the first trial, then every shape among the icons the reference app uses, then skip-back for the now-playing panel, T313; copy, share and calendar are the redraws of 2026-12-16 for small sizes, see the folder's README; the twin of Lucide's share is no longer shipped, our `share` override replaces it). Improve a twin by changing its construction in `twins.mjs`, not its output. |
 | Lucide | `lucide-static`, at the version pinned in `scripts/generate.mjs` | Every other outline. |
 
+One drawing is made to a value and is a function: `batteryLevel(level, isCharging)`, the battery filled to its level, with a bolt when charging (`src/batteryLevel.ts`, written by hand; T619). It is only filled, as our solid drawings are, and it is not in the manifest. Its third argument is the stroke of the icons beside it, 1.75 when left out.
+
 The SVG files and the manifest are the source of truth; `src/index.ts` is derived from them and is not edited by hand. Other generators (the Rust interface's, later) read the same files.
 
 ## Names

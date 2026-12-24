@@ -1,11 +1,11 @@
 ---
 id: T1136
 title: Start, sign-in, sign-out, restart and shut-down: none may become slow without a test failing
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1136-start-times
 area: os
 created: 2026-12-24
-updated: 2026-12-24T00:34Z
+updated: 2026-12-24T05:22Z
 parent: T1117
 ---
 
@@ -27,3 +27,25 @@ What T1117 found in the image's tests:
 - [ ] A shut-down that hangs fails the test it happens in
 - [ ] A delay put in on purpose makes each of them fail once
 - [ ] The same five are measured on the lab PC once, beside the test machine's figures
+
+## Log
+
+- 2026-12-24T02:49Z assigned: t1136-start-times
+- 2026-12-24T02:49Z started
+- 2026-12-24T02:55Z Times of today read from 4 green runs, no VM started: shut-down 1.4 to 6.6 s (96), power on to login 14.3 to 18.5 s, sign-out of a desktop 0.4 to 0.5 s; sign-in to desktop and an ordinary restart are not timed anywhere
+- 2026-12-24T02:55Z Found: two shut-downs of 6.5 s in the accounts part CT are systemd-timesyncd taking 5 s to stop
+- 2026-12-24T02:55Z Design page written (build/t1136/design.md) and sent to the OS coordinator; waiting for its word before code
+- 2026-12-24T02:57Z Coordinator accepted the design with five remarks; writing the code on base/start-times
+- 2026-12-24T03:04Z Code written on base/start-times (local commit on today's main, not pushed): os/tests/person_times.py with its tests, wired into the three programs; 100 machine-less checks pass; lab/person-times.sh rehearsed with stand-ins only. Sent to the coordinator to read; the trial run comes after
+- 2026-12-24T03:10Z Coordinator's three points done (timing errors keep the console, PT-<part> ids in updates, person-times.json is in each job's out/). Pushed base/start-times with a trial commit: delays in the guest, [integrity] only; to be reverted.
+- 2026-12-24T03:59Z Trial run 51497914023: start, restart, shut-down, sign-in, never-ending shut-down and unordered stop each failed by name. Sign-out failed for the wrong reason (screen area inside the black menu bar, never changed). Fixed; second trial on graphics only is pushed.
+- 2026-12-24T04:02Z OS coordinator: the first trial shows that the limits catch what they are for: a slow start, sign-in, restart and shut-down, each delayed on purpose, turned their own test red. The measurement of the sign-out was wrong and is tried again.
+  - A real figure is over its limit: a first start without a security chip, 18.3 s against 15, of which 7 s are the making of the test account. The branch takes in today's faster creation before its full run; the limit stays.
+- 2026-12-24T04:02Z Coordinator: after the graphics trial, revert the trial commit, merge main (has T1135, 0a80d8021) and push once with no job words. If D3b is still over 15 s, report its parts (kernel's first line, folder made, session up) beside the other two starts; limit stays. Merge checked clean; waiting on run 51505090179.
+- 2026-12-24T04:46Z Second trial 51505090179: sign-out is now seen (0.55 s in G3 and G7, G7 green); G3 red on sign-in only. Its sign-out delay never ran (a sign-out kills the compositor), so a third trial on G3 delays the session unit's return to the console.
+- 2026-12-24T05:20Z Third trial 51511952955: G3 red on sign-out, but as 'the screen did not change in 180 s' (the account record says ok, vt=tty1), not as a ~8 s figure. Trial changes reverted, main merged (T1135), 106 machine-less tests pass, full run pushed.
+- 2026-12-24T05:20Z The third trial is read by the coordinator: a sign-out held up on purpose is red, and a sign-in held up by 12 s is red at 14.9 s, so about 3 s of it are the system's own.
+  - With that, each of the five limits has been seen to fail. The delays are taken out; the full run without them is next.
+- 2026-12-24T05:21Z Correction of the entry before: the sign-out was red because the screen never changed, not because it was slow. A slow sign-out with its real time is not shown yet.
+  - After the full run, one short trial more shows that, and keeps a picture of the screen whenever a wait goes over its limit.
+- 2026-12-24T05:22Z Coordinator: keep the screen's pictures on an over-limit wait (stays), then one more G3 trial. Both committed locally, 109 machine-less tests pass; not pushed until full run 51516745282 ends.

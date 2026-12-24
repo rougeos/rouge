@@ -21,13 +21,17 @@
 //   key is consumed only if it did.
 // - The mouse's back and forward buttons run Back and Forward as a key does, from outside.
 // - A handler that is there but disabled still claims its command: a role does not stand in.
+// - The text field with the focus does its own edits (Undo, Redo, Cut, Copy, Paste, Select All).
+//   From outside it goes before every handler, as it does for their keys. From a menu inside the
+//   interface it goes before the window's own handlers, and after those of the part the menu is in.
+//   A button is not a menu: a press on it takes the focus, so the field has it no more.
 // - Quit and Close Window have the platform's own action where the app has no handler at all: from a
 //   control, and from outside where the window's menu bar has the role.
-import type { KeyPress, NavigateTo, WindowActions } from "@rouge-kit/react";
+import type { FieldEdit, FocusedField, KeyPress, NavigateTo, WindowActions } from "@rouge-kit/react";
 import { titleOf, type Command, type InputOf } from "./command.ts";
 import { itemAt, ROLE_COMMANDS, valueOf, type MenuBarMenu, type MenuItem, type ResolvedMenuItem } from "./menu.ts";
 import type { Keymap } from "./shortcuts.ts";
-import { Back, CloseWindow, Forward, Quit } from "./standard.ts";
+import { Back, CloseWindow, Copy, Cut, Forward, Paste, Quit, Redo, SelectAll, Undo } from "./standard.ts";
 import { currentPlatform, strokeText, type Platform } from "./notation.ts";
 import { matches } from "./stroke.ts";
 
@@ -102,6 +106,11 @@ interface Resolution {
 /** How many recent errors the registry keeps for the inspect interface. */
 const KEPT_ERRORS = 20;
 
+/** What a text field does itself, by the command. */
+const FIELD_EDITS: ReadonlyMap<string, FieldEdit> = new Map([
+  [Undo.id, "undo"], [Redo.id, "redo"], [Cut.id, "cut"], [Copy.id, "copy"], [Paste.id, "paste"], [SelectAll.id, "selectAll"],
+]);
+
 /** Whether this is a development build: the one switch the framework has, which a release build
  *  sets (`kit-react build` defines `process.env.NODE_ENV` as "production"; the style package and
  *  the reconciler read the same). Read at each call, so that a test can run both. */
@@ -168,6 +177,7 @@ export class CommandRegistry {
   private readonly errors: CommandErrorRecord[] = [];
   private modalCount = 0;
   private actions: WindowActions | undefined;
+  private field: FocusedField | undefined;
   /** Bumped on every change, for subscribers that compare snapshots (useSyncExternalStore). */
   version = 0;
 
@@ -211,6 +221,27 @@ export class CommandRegistry {
     }
     this.actions = actions;
     this.changed();
+  }
+
+  /** The text field of the window that has the focus, and what it can do now (CommandWindow). */
+  setField(field: FocusedField | undefined) {
+    if (this.field === field) {
+      return;
+    }
+    this.field = field;
+    this.changed();
+  }
+
+  /** What an edit command is while a text field has the focus: the field's, whether it can do it now
+   *  or not. */
+  private inField(id: string): Resolution | undefined {
+    const { field } = this;
+    const edit = FIELD_EDITS.get(id);
+    if (!field || !edit) {
+      return undefined;
+    }
+    const handler = { serial: 0, scope: this.root, command: id, run: () => field.edit(edit), state: { isEnabled: true } };
+    return { handler: field.can.includes(edit) ? handler : undefined, conflict: undefined, isClaimed: true };
   }
 
   /** The platform's own action for a command nothing in the app handles. */
@@ -386,9 +417,14 @@ export class CommandRegistry {
 
   // ------------------------------------------------------------------ resolution
 
-  /** From outside any scope (a key, the menu bar): the enabled handler in the deepest scope in
-   *  play; two at that depth are a conflict. */
+  /** From outside any scope (a key, the menu bar): the text field with the focus for its own edits,
+   *  and else what the handlers come to. */
   private resolveOutside(id: string): Resolution {
+    return this.inField(id) ?? this.resolveHandlers(id);
+  }
+
+  /** The enabled handler in the deepest scope in play; two at that depth are a conflict. */
+  private resolveHandlers(id: string): Resolution {
     const top = this.topModal();
     const reachable = [...(this.handlers.get(id) ?? [])].filter((h) => this.isInPlay(h.scope, top));
     const enabled = reachable.filter((h) => h.state.isEnabled);
@@ -402,14 +438,19 @@ export class CommandRegistry {
   }
 
   /** From a control in `from`: up from its scope to the first scope with an enabled handler;
-   *  two in that scope are a conflict. */
-  private resolveFrom(from: CommandScopeNode, id: string): Resolution {
+   *  two in that scope are a conflict. A menu comes to the text field with the focus before it comes
+   *  to the window's own scope. */
+  private resolveFrom(from: CommandScopeNode, id: string, isMenu: boolean): Resolution {
     const all = [...(this.handlers.get(id) ?? [])];
     if (!this.isReachable(from)) {
       return { handler: undefined, conflict: undefined, isClaimed: all.some((h) => from.isWithin(h.scope)) };
     }
     let isClaimed = false;
     for (let s: CommandScopeNode | undefined = from; s; s = s.parent) {
+      const field = isMenu && s === this.root ? this.inField(id) : undefined;
+      if (field) {
+        return field;
+      }
       const here = all.filter((h) => h.scope === s);
       isClaimed ||= here.length > 0;
       const enabled = here.filter((h) => h.state.isEnabled);
@@ -423,8 +464,8 @@ export class CommandRegistry {
     return { handler: this.standIn(id), conflict: undefined, isClaimed };
   }
 
-  private resolve(id: string, from: CommandScopeNode | undefined): Resolution {
-    return from ? this.resolveFrom(from, id) : this.resolveOutside(id);
+  private resolve(id: string, from: CommandScopeNode | undefined, isMenu: boolean): Resolution {
+    return from ? this.resolveFrom(from, id, isMenu) : this.resolveOutside(id);
   }
 
   private conflictMessage(id: string, hs: readonly Handler[], from: CommandScopeNode | undefined): string {
@@ -434,9 +475,9 @@ export class CommandRegistry {
 
   // ------------------------------------------------------------------ queries
 
-  /** A command's state from a control in `from`, or from outside any scope. */
-  stateOf(c: Command, from?: CommandScopeNode): CommandState {
-    const r = this.resolve(c.id, from);
+  /** A command's state from a control in `from`, a menu if `isMenu`, or from outside any scope. */
+  stateOf(c: Command, from?: CommandScopeNode, isMenu = false): CommandState {
+    const r = this.resolve(c.id, from, isMenu);
     const checkedBy = r.handler ?? r.conflict?.[0] ?? this.claimingHandler(c.id, from);
     return { isEnabled: !!r.handler, isClaimed: r.isClaimed, isChecked: checkedBy?.state.isChecked };
   }
@@ -462,7 +503,7 @@ export class CommandRegistry {
       if (set.size < 2) {
         continue;
       }
-      const outside = this.resolveOutside(id).conflict;
+      const outside = this.resolveHandlers(id).conflict;
       if (outside) {
         out.push({ id, hs: outside, from: undefined, key: keyOf(id, outside) });
       }
@@ -511,16 +552,16 @@ export class CommandRegistry {
 
   // ------------------------------------------------------------------ dispatch
 
-  /** Runs a command: from a control in `from`, or from outside any scope. Returns whether a
-   *  handler ran. A conflict is reported and runs nothing. */
-  invoke<C extends Command>(c: C, input?: InputOf<C>, from?: CommandScopeNode): boolean {
+  /** Runs a command: from a control in `from`, a menu if `isMenu`, or from outside any scope. Returns
+   *  whether a handler ran. A conflict is reported and runs nothing. */
+  invoke<C extends Command>(c: C, input?: InputOf<C>, from?: CommandScopeNode, isMenu = false): boolean {
     this.known(c);
     if (c.hasInput && input === undefined) {
       // The types make this impossible from TSX; a caller that gets around them is told.
       this.report("missing-input", c.id, `${c.id} takes an input and was run without one: nothing ran`);
       return false;
     }
-    const r = this.resolve(c.id, from);
+    const r = this.resolve(c.id, from, isMenu);
     if (r.conflict) {
       this.report("conflict", c.id, this.conflictMessage(c.id, r.conflict, from));
       return false;
@@ -581,7 +622,7 @@ export class CommandRegistry {
         return { kind: "submenu", value, title: it.title, items: this.resolveMenu(it.items, from) };
       }
       const c = it.kind === "role" ? ROLE_COMMANDS[it.role] : it.command;
-      const st = this.stateOf(c, from);
+      const st = this.stateOf(c, from, true);
       return {
         kind: "command",
         value,
@@ -595,15 +636,14 @@ export class CommandRegistry {
     });
   }
 
-  /** Runs the item at `value` (from `resolveMenu`). A role's item that nothing claims runs the
-   *  platform's own action for Quit and Close Window, and nothing for the others: theirs is not
-   *  reachable from here yet (docs/commands.md). */
+  /** Runs the item at `value` (from `resolveMenu`). An edit is done in the text field with the focus.
+   *  Quit and Close Window that nothing in the app handles run the platform's own action. */
   invokeMenuItem(items: readonly MenuItem[], value: string, from?: CommandScopeNode): boolean {
     const it = itemAt(items, value);
     if (!it || it.kind === "separator" || it.kind === "submenu") {
       return false;
     }
-    return it.kind === "role" ? this.invoke(ROLE_COMMANDS[it.role], undefined, from) : this.invoke(it.command, it.input as never, from);
+    return it.kind === "role" ? this.invoke(ROLE_COMMANDS[it.role], undefined, from, true) : this.invoke(it.command, it.input as never, from, true);
   }
 
   // ------------------------------------------------------------------ publication

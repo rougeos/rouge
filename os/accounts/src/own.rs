@@ -361,6 +361,8 @@ fn op_signin(req: &Value) -> R {
         // allocation only (spec 26 section 10, "The locks"). Neither is held
         // while a failed sign-in closes the folder.
         let fl = space::folder_lock(name);
+        // From before it is given its space until it is watched.
+        let moving = space::Moving::begin(name, false);
         let r = (|| -> Res<(Option<String>, space::Plan, u64, std::sync::MutexGuard<'_, ()>)> {
             let held = space::try_lock_for(&fl, space::FOLDER_WAIT)
                 .ok_or_else(|| format!("Busy: the folder of {name} is still being resized; try again"))?;
@@ -396,6 +398,7 @@ fn op_signin(req: &Value) -> R {
                 return Err(e);
             }
         };
+        drop(moving);
         drop(held);
         let space_v = space::report()["open"][name].clone();
         let session = crate::session::at_signin(&home, rec.uid, rec.gid);
@@ -438,6 +441,8 @@ fn signout_locked(name: &str) -> R {
     if !folder::is_open(name)? {
         return Ok(json!({"already": true}));
     }
+    // Shown as "closing" from here until it is closed, or watched again.
+    let leaving = space::Moving::begin(name, true);
     // A record that cannot be read does not keep the folder open (review 5,
     // F7): the owner of the folder's top is the user's ID.
     let uid = match record(name) {
@@ -451,8 +456,8 @@ fn signout_locked(name: &str) -> R {
     let signalled = procs::end_programs(procs::Ids { uid, sub: subid::range(uid) })?;
     let ended = t0.elapsed().as_secs_f64();
     // Space and close, in the order of `space::sign_out` (spec 26 sections
-    // 6.6 and 10): forgotten; the folder's lock; the flush; the shrink and
-    // only if all that was clean; the service's descriptor dropped;
+    // 6.6 and 10): forgotten; the folder's lock; the flush; what the folder
+    // gives back, only if all that was clean; the service's descriptor dropped;
     // then the unmount. If that fails with the folder still mounted here
     // and no close begun, it is registered again as it was before the
     // error is returned (review 6, item 4).
@@ -468,6 +473,7 @@ fn signout_locked(name: &str) -> R {
         Ok(c) => c,
         Err(e) => return Err(readopt_after(name, e)),
     };
+    drop(leaving);
     let image_allocated = svc().disk.image(name).map(|f| space::allocated_bytes(&f)).ok();
     // What it gave back goes to the folders still open: now if the space
     // lock is free within 15 s, otherwise at the space manager's next tick
@@ -529,13 +535,26 @@ fn readopt_after(name: &str, e: String) -> String {
 
 /// The space manager's retry of `rewatch` (no wait: it holds no lock, and
 /// takes the user's lock only if it is free).
-fn rewatch_again(name: &str) -> Res<bool> {
+fn rewatch_again(name: &str, adopting: bool) -> Res<bool> {
     let ul = user_lock(name);
     let Ok(_u) = ul.try_lock() else { return Ok(false) };
     if !mounts::is_mounted(&folder::home_of(name)) || space::is_registered(name) || folder::is_closing(name).unwrap_or(true) {
         return Ok(true);
     }
-    space::rewatch(name, svc().disk.image(name)?, std::time::Duration::ZERO)?;
+    if !adopting {
+        space::rewatch(name, svc().disk.image(name)?, std::time::Duration::ZERO)?;
+        return Ok(true);
+    }
+    // As at the start-up. Here a program of the service's own, for another
+    // request, can be in the group too: then at the next tick.
+    if !others_in_cgroup()?.is_empty() {
+        return Ok(false);
+    }
+    match adopt(name) {
+        Err(e) if space::passes(&e) => return Ok(false),
+        Err(e) => eprintln!("{name}: open, not watched for space: {e}"),
+        Ok(n) => eprintln!("{name}: open, watched for space ({} MiB allocated)", n >> 20),
+    }
     Ok(true)
 }
 
@@ -711,9 +730,19 @@ fn op_wipe(req: &Value) -> R {
     })
 }
 
-fn state(name: &str) -> &'static str {
+/// The account's folder, in one word, for `status` and `list`: "inactive"
+/// (closed, its key gone), "opening", "active", "closing" (on its way out: a
+/// sign-out from its first step to its last, or a close that was cut short) or
+/// "unknown". The sign-out is asked for first: one that ends between two of
+/// these questions then reads as "closing" or as closed.
+pub fn state(name: &str) -> &'static str {
+    if space::leaving(name) {
+        return "closing";
+    }
     let (Ok(closing), Ok(open)) = (folder::is_closing(name), folder::is_open(name)) else { return "unknown" };
-    if mounts::is_mounted(&folder::home_of(name)) && !closing {
+    if closing {
+        "closing"
+    } else if mounts::is_mounted(&folder::home_of(name)) {
         "active"
     } else if open {
         "opening"
@@ -815,15 +844,27 @@ fn reconcile() -> R {
             // A program of an earlier run of the service still alive in
             // its cgroup (it should have been ended with it) could resize
             // the folder under the rule's back: not watched until it is
-            // gone (review 6, A3).
+            // gone (review 6, A3). That is the only way one could act later:
+            // systemd ends the whole group before it starts the service again
+            // (`KillMode=control-group`), a killed program makes no further
+            // call, and one whose call has not ended in the kernel stays in
+            // the group, and is seen here.
             match others_in_cgroup() {
                 Ok(v) if v.is_empty() => {}
-                Ok(v) => return done.push(format!("{name}: open, not watched for space: the service's cgroup holds other processes {v:?}")),
+                Ok(v) => {
+                    space::adopt_later(name);
+                    return done.push(format!("{name}: open, not watched for space yet: the service's cgroup holds other processes {v:?}"));
+                }
                 Err(e) => return done.push(format!("{name}: open, not watched for space: {e}")),
             }
             match adopt(name) {
                 Ok(n) => done.push(format!("{name}: open, watched for space ({} MiB allocated)", n >> 20)),
-                Err(e) => done.push(format!("{name}: open, not watched for space: {e}")),
+                Err(e) => {
+                    if space::passes(&e) {
+                        space::adopt_later(name);
+                    }
+                    done.push(format!("{name}: open, not watched for space: {e}"));
+                }
             }
         }
     };

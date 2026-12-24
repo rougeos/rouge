@@ -5,7 +5,8 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:15Z
+updated: 2026-12-24T05:22Z
+blocked: On main. What is left is OS's image: the packaged path on x86_64, and the times to the first picture.
 parent: T681
 ---
 
@@ -69,3 +70,10 @@ Use the confined route from T675 with the shared framework extension and one ope
   - The head to land is f102cc71b of kit/t1016-landing. It is repeated under load on both architectures (gh-51466677316, gh-51466707872).
 - 2026-12-24T00:15Z Ready to land: e52dad37b of kit/t1016-landing. A second test had a fault of the same sort (its stand-in could end by itself before the signal it waits for), mended in the test file alone.
   - The plain tests passed 9 times of 9 on each architecture, 6 of them with 6 or 20 busy programs a processor beside them (gh-51467028626, gh-51467061184).
+- 2026-12-24T01:55Z No work left here but one pick: the change is in the seventh joint tree and waits for its run and landing.
+  - The tree has the second of the two test repairs and not the first (f102cc71b, more time for a helper to start on a busy machine); told to the coordinator. Test file only.
+- 2026-12-24T01:56Z The missing test repair is ready on the joint tree's head: 997a1b2cb of kit/t1016-repair, one test file. Plain tests on the Mac: 90 pass, 1 skipped, which runs on Linux alone.
+- 2026-12-24T02:26Z On main in 287e717e8, read by both outside readers; kit run 51486420154 and desktop run 51480052883, read job by job (Linux arm64 and macOS). Its tests' last repair, for a loaded machine, comes with the next tree. Left: the packaged path on x86_64 and the times.
+- 2026-12-24T03:53Z blocked: finished; waits for the seventh joint tree's full run and landing
+- 2026-12-24T05:05Z Its tests' last repairs are on main in 9f5b0c1e8. Left: the packaged path on x86_64 and the times.
+- 2026-12-24T05:22Z blocked: On main. What is left is OS's image: the packaged path on x86_64, and the times to the first picture.

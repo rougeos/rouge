@@ -245,18 +245,22 @@ def title_bar_checks(folder):
         a.stop()
     moved = {k: (shown.get(k), hidden.get(k)) for k in set(shown) | set(hidden) if shown.get(k) != hidden.get(k)}
     check("tasks.title-bar-request-changes-nothing-here", not moved and len(shown) > 50, {"moved": dict(list(moved.items())[:6]), "ids": len(shown)})
-    # The session's compositor has no window shape protocol: not shaped either (T258); nor the
-    # material's: nothing asked (T530). The person may close and minimize it (T858); the buttons are
-    # a Mac's. The app calls its one window nothing (T820).
-    unchanged = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None, "material": None,
-                 "closable": True, "minimizable": True, "buttons": None, "id": None, "title": None}
-    # What draws the window (`drawnOn`) is the drawn-on part's to judge, not the title bar's; the
-    # look it was last drawn with (`inactive`, T535) is the focus checks'
-    # (packages/components/test/overlay_surfaces.py).
-    shown_window = {k: v for k, v in shown_window.items() if k not in ("drawnOn", "inactive")}
-    hidden_window = {k: v for k, v in hidden_window.items() if k not in ("drawnOn", "inactive")}
-    check("tasks.title-bar-window-reported", shown_window == {"titleBar": "shown", **unchanged}
-          and hidden_window == {"titleBar": "hidden", **unchanged}, [shown_window, hidden_window])
+    # In what the window reports, the request changes what was asked and nothing else: the two
+    # windows' reports are held to each other, so that a field another change adds is not this
+    # check's to know (packages/inspect/test/windowReport.test.mjs tells it, without a run: T1140).
+    # What draws a window (`drawnOn`) and the look it was last drawn with (`inactive`) are not the
+    # request's, and may differ between two starts.
+    unasked = ("drawnOn", "inactive")
+    both = lambda k: [w.get(k, "no field") for w in (shown_window, hidden_window)]
+    changed = {k: both(k) for k in {**shown_window, **hidden_window} if k not in unasked and both(k)[0] != both(k)[1]}
+    # And these say what they do in this session. Its compositor has no window shape protocol: not
+    # shaped either (T258); nor the material's: nothing asked (T530). The person may close and
+    # minimize it (T858); the buttons are a Mac's. The app calls its one window nothing (T820).
+    here = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None, "material": None,
+            "closable": True, "minimizable": True, "buttons": None, "id": None, "title": None, "windows": [None]}
+    wrong = {k: both(k) for k, v in here.items() if both(k) != [v, v]}
+    check("tasks.title-bar-window-reported", changed == {"titleBar": ["shown", "hidden"]} and not wrong,
+          {"changed by the request": changed, "not as here": wrong, "window": hidden_window})
     bar = hidden.get("tasks-toolbar")
     check("tasks.title-bar-toolbar-start", bar is not None and abs(bar[0] - 12) < 0.5 and "tasks-controls" not in hidden, {"toolbar": bar})
 

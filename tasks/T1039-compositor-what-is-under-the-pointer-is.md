@@ -1,11 +1,11 @@
 ---
 id: T1039
 title: Compositor: what is under the pointer is found once a motion, whatever the number of windows
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:57Z
+updated: 2026-12-24T02:25Z
 ---
 
 ## Goal
@@ -72,3 +72,8 @@ The search is `surface_under` and what it calls in `src/decorations.rs`, and the
   - The new step took 9.9 s there.
   - Not measured: x86_64, and a real mouse on a real screen.
   - What is left of a frame's cost with 1,000 windows (7 ms) is not part of this task.
+- 2026-12-24T02:25Z done
+
+## Result
+
+On main in 1d30d759b: what is under the pointer is found in one walk, 14 to 5 µs with 10 windows, 4,290 to 480 with 1,000; kit run 51486420154 and desktop run 51480052883, read job by job (Linux arm64 and macOS).

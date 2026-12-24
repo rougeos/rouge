@@ -1,12 +1,11 @@
 ---
 id: T1134
 title: Files — Let a window rest while it waits for a missing folder
-status: in-progress
+status: done
 owner: Files browser agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T00:40Z
-blocked: Waiting for integration in the shared Kit checks, both targets and an idle running window.
+updated: 2026-12-24T05:06Z
 parent: T866
 ---
 
@@ -18,7 +17,7 @@ In Kit T1086 a Files window showing a missing Home sent another redraw every two
 
 - [x] Reproduce repeated notifications using a generated folder with a listener. Check the initial error, repeated failure, a changed error and recovery.
 - [x] Keep retries and completion of pending reads working for all listeners. Preserve the behaviour of successful refreshes and watcher cleanup.
-- [ ] Read focused results and the shared Kit run on both Linux targets. Check an idle window and recovery before closing.
+- [x] Read focused results and the shared Kit run on both Linux targets. Check an idle window and recovery before closing.
 
 ## Log
 
@@ -38,3 +37,13 @@ In Kit T1086 a Files window showing a missing Home sent another redraw every two
 - 2026-12-24T00:34Z blocked: Waiting for integration in the shared Kit checks, both targets and an idle running window.
 - 2026-12-24T00:35Z Kit is trying the signed patch with T1086 in a separate hosted run. Leave a missing folder on screen for 22 seconds, record the idle collection and redraws, then create the folder and verify the file appears.
 - 2026-12-24T00:40Z Kit reported the running arm64 result from trial 51474303687 at 482a9729f. The missing folder message stayed still for 22 seconds with one memory collection after 15 seconds. On the next two-second retry the file appeared in one update, followed by 25 seconds with no redraw. Joint Linux checks and landing remain open.
+- 2026-12-24T02:50Z Verified that 9afc139f0 in kit/joint-g0 carries the reviewed 7c9a15420 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as 1fc31ffee on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: Read focused results and the shared Kit run on both Linux targets. Check an idle window and recovery before closing.
+- 2026-12-24T05:06Z done
+
+## Result
+
+An unreadable folder can recover without a redraw on every identical failure. In the running arm64 check the message stayed still for 22 seconds, memory collection ran at 15 seconds and the recovered file appeared on the next retry.

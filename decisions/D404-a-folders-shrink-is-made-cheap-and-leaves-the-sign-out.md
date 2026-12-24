@@ -17,7 +17,7 @@ specs:
 
 A person's folder stays sized to the disk space set aside for it ([D155](D155-folders-sized-to-set-aside-space.md)), and the resizing is made cheap by three changes. Giving space back at sign-out runs in the background, after the person already sees that they are signed out. The other design, a limit by quota in place of a limit by size, is not adopted and keeps being tested in the background.
 
-**Status:** decided on 2026-12-23 by the owner, answering task T050 (the second of four options). Not built: tasks T617 (the changes) and T618 (the tests of the quota design).
+**Status:** decided on 2026-12-23 by the owner, answering task T050 (the second of four options). The changes are built (T617). The tests of the quota design go on in the background (T618).
 
 ## Context
 
@@ -86,9 +86,9 @@ So the coordinator ruled, on those folders, that the full shrink is dropped and 
 
 **One case then showed that this is not enough (the same day).** A folder of 20 GiB that was filled and then mostly emptied, its files deleted here and there: the files left used 2.3 GiB, and after the cut the folder still held 20.6 GiB, because a few files kept a block at its end. The full shrink brought it to 3.5 GiB in 7 s, writing 3.2 GiB. Someone who deletes a large part of their files would leave the other people of the machine without that space until they sign in again.
 
-So the cut alone is the sign-out's part, and something has to move the last blocks down while the person is still signed in, in the background, only when it would give back much. A folder is still closed when the screen says so. A used folder still keeps the free space inside its partly filled blocks (10 to 17 GiB on the two of 100 GiB) until its person signs in again.
+So the last blocks have to be moved down as well where someone needs the room. A used folder still keeps the free space inside its partly filled blocks (10 to 17 GiB on the two of 100 GiB) until its person signs in again.
 
-**How the last blocks are moved, chosen from a measurement (the coordinator, the same day).** The kernel's own shrink, asked for one block at a time: the new end is where the folder's last block begins, so a step moves that block and no other. When the steps are done the folder takes its former size again.
+**How the last blocks are moved, chosen from a measurement (the coordinator, the same day).** The kernel's own shrink, asked for one block at a time: the new end is where the folder's last block begins, so a step moves that block and no other.
 
 Measured on a folder of 6.5 GiB that was filled and then emptied at random, on the lab PC with the test's disk in memory, so the amounts count and the times do not:
 
@@ -102,7 +102,11 @@ Measured on a folder of 6.5 GiB that was filled and then emptied at random, on t
 
 It writes what the full shrink writes, and it can stop between any two blocks, or in the middle of one with nothing lost. Moving blocks one by one with the file system's balance command was tried too and gave back less (2,155 MiB held).
 
-It runs only where someone can use the space: the machine has another account, and much would be given back. A machine with one account does nothing. It is not built yet, and what it costs on a real disk with a large folder is measured when it is.
+**The step in the background was built, measured and dropped (the coordinator, 2026-12-23).** It moved the folder's last blocks down while the person was signed in, one at a time. While the file system is being shrunk it really is smaller, so a person who copies files at that moment can be told that the disk is full with gigabytes free. Stopping the shrink took 1.4 to 1.6 s on a disk of 200 MB/s and 7.25 s once on a CI machine, where a copy was refused. No fixed amount of room kept free is safe on a slow enough disk.
+
+**So both parts are in the sign-out.** The empty end is always cut (well under a second on the folders measured). The last blocks are moved down only where another account has a folder on the machine or an update was refused for room, one at a time, within 10 s. On a machine with one account a folder that was filled and then emptied keeps its space until an update asks for it.
+
+**How the owner's addition is met (the coordinator, 2026-12-24).** The addition asks that giving space back does not delay "the UI state of signing out", and that signing back in is handled. The service's answer comes when the folder is closed and its key is gone: under a second on the folders measured where there is one account, up to about 10 s where the last blocks are moved. The desktop does not wait for that answer. The person's session has ended before it, so the sign-in screen is shown at once, with that person as "Signing out" until the folder is closed; the service gives such a folder a state of its own, "closing". Everybody else can sign in meanwhile, and the same person can too: that sign-in waits until the folder is closed, then opens it as usual. Answering before the folder is closed was not taken: it would say "signed out" while the folder is open with its key.
 
 ## Not measured
 

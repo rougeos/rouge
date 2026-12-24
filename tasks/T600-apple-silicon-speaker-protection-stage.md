@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T02:24Z
+updated: 2026-12-24T06:13Z
 ---
 
 ## Goal
@@ -259,3 +259,10 @@ Nothing stays on the laptop.
 - 2026-12-24T02:23Z Rebased onto main (06c1e2028), gated udev snd-aloop/service start strictly to AppleJ313 (-30.00 dB, 0 bytes changed in src/ vs 20e1ac25e9d1), documented untested headphones and jack path, and dispatched full base.yml run 51490883944 with variant=apple on mac/t600-t603-audio-avd (d967175e8).
 - 2026-12-24T02:24Z The branch for the image (d967175e8) is read by the coordinator and accepted. The program is the one that ran on the laptop, and the speakers come on only for that model.
   - It lands when its run is green, together with T603's first stage.
+- 2026-12-24T03:23Z Full base.yml + variant=apple CI run 51490883944 on mac/t600-t603-audio-avd (d967175e8) passed 100% GREEN (32/32 jobs passed, 0 failed; variant-check, service-check users, kernel-check, bootc container lint all pass). Handed to os-coordinator for merge onto main.
+- 2026-12-24T03:24Z OS coordinator: on main (ebc2a0dcc), run 51490883944 green. Speakers on for the one model that was tried, 30 dB under full level; every other Mac stays silent.
+- 2026-12-24T03:25Z Merged on main at ebc2a0dcc (run 51490883944: 163 pass, 6 recorded, 0 fail). Cleaned up mac/t600-t603-audio-avd, worktrees, and branch caches. Next bare-metal M1 boot will verify rouge-audio-dsp auto-start on J313 from main's image; ceiling stays at -30 dB and headphones stay untested until owner approves.
+- 2026-12-24T05:05Z Waiting for main's combined post-T601 Apple variant image build to boot-verify rouge-audio-dsp auto-start on bare-metal M1 (Stage 1 already merged at ebc2a0dcc).
+- 2026-12-24T06:13Z Verified cold-boot on bare-metal M1 from main 1291708fd (run 51519473138):
+  - 72-audio-rouge-apple.rules automatically loaded snd-aloop (RougeSpkLoop) and started rouge-audio-dsp.service cleanly: 'active profile=j313 guard=alsa_signal_path_lease hw=AppleJ313 dev=1 loopback=RougeSpkLoop rate=48000Hz ch=2 period=256 buf=2048 ceiling_cdb=-3000'.
+  - /dev/snd/pcmC1D1p ACL verified: group rouge-audio-dsp rw-, zero uaccess for seat user.

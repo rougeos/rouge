@@ -3,7 +3,8 @@
 and with its software painter, with 40 apps and with 500, each with an icon of its own:
 
 - from the program's start until the panel could be shown;
-- from the key to the refresh that shows it, by the compositor's own clock;
+- from the key to the refresh that shows it, by the compositor's own clock, with the blur behind the
+  panel and with the compositor's blur off, by turns; and how many blurs those openings took;
 - from a letter to the last picture it changed, so with its results in it. Read from the compositor's
   count of frames every 2 ms, so an upper bound by about that;
 - the program's memory at rest, after that.
@@ -14,7 +15,7 @@ Prints one line a figure; it judges nothing (launcher.py does). Linux:
 import argparse, os, random, statistics, struct, sys, time, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from launcher import BUNDLE, CODES, Desktop, ask, wait_for  # noqa: E402
+from launcher import BUNDLE, CODES, Desktop, ask, blurred, wait_for  # noqa: E402
 
 WORDS = ["Disk", "Photo", "Music", "Mail", "Text", "Video", "Color", "Font", "Map", "Task", "Sound", "Web", "Code", "Clock", "Game", "Paint"]
 KINDS = ["Viewer", "Editor", "Manager", "Player", "Tools", "Studio", "Browser", "Monitor", "Center", "Recorder"]
@@ -32,7 +33,7 @@ def icon(path, seed):
 
 def spread(ms):
     s = sorted(ms)
-    return f"{statistics.median(s):.0f} ms at the median, {s[int(len(s) * 0.95)]:.0f} at the 95th percentile, {s[-1]:.0f} at the most, of {len(s)}" if s else "none"
+    return f"{statistics.median(s):.1f} ms at the median, {s[int(len(s) * 0.95)]:.1f} at the 95th percentile, {s[-1]:.1f} at the most, of {len(s)}" if s else "none"
 
 
 def installed(n):
@@ -62,6 +63,18 @@ def changes(d, code, quiet=0.15, most=2.0):
     return None if last is None else (last - t0) * 1000
 
 
+def openings(d, n):
+    """From the key to the screen, `n` times, in ms."""
+    for i in range(n):
+        d.is_ready()
+        time.sleep(0.1 + 0.003 * (i % 6))  # the frame without it is over: a key in one waits for the next
+        d.chord()
+        time.sleep(0.2)
+        d.chord()
+    d.is_ready()
+    return [us / 1000 for us in d.now()["shown_us"][-n:]]
+
+
 def memory(pid):
     with open(f"/proc/{pid}/smaps_rollup") as f:
         return next(int(l.split()[1]) for l in f if l.startswith("Pss:")) / 1024
@@ -83,15 +96,20 @@ def main():
             wait_for(lambda: len(d.listed()[0]) == 20, 20, 0.02)
             say(f"its first page is listed at {(time.monotonic() - d.started) * 1000:.0f} ms")
             time.sleep(2)
-            for i in range(30):
-                d.is_ready()
-                time.sleep(0.1 + 0.003 * (i % 6))  # the frame without it is over: a key in one waits for the next
-                d.chord()
-                time.sleep(0.2)
-                d.chord()
-            say("from the key to the screen " + spread([us / 1000 for us in d.now()["shown_us"][-30:]]))
-            # What of that is the compositor's own drawing: each frame's time, the last 64.
-            say("the compositor draws a frame in " + spread([us / 1000 for _, us in ask(d.ctl, {"cmd": "frames"})["frames"]["recent"]]))
+            took, drew, blurs = {True: [], False: []}, {True: [], False: []}, {True: 0, False: 0}
+            count = lambda: ask(d.ctl, {"cmd": "material"})["stats"]["blurs"]
+            for turn in range(6):
+                on = turn % 2 == 0
+                blurred(d, on)
+                before = count()
+                took[on] += openings(d, 10)
+                blurs[on] += count() - before
+                # What of that is the compositor's own drawing: the times of the last frames, two an opening.
+                drew[on] += [us / 1000 for _, us in ask(d.ctl, {"cmd": "frames"})["frames"]["recent"]][-20:]
+            for on, how in ((True, "with the blur"), (False, "with the blur off")):
+                say(f"from the key to the screen, {how}, " + spread(took[on]) + f"; {blurs[on]} blurs made")
+                say(f"the compositor draws a frame, {how}, in " + spread(drew[on]))
+            blurred(d, True)
             first, more = [], []
             for word in ("photo", "disk", "map", "studio", "game", "clock", "text", "web"):
                 d.is_ready()

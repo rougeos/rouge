@@ -1,12 +1,11 @@
 ---
 id: T455
 title: Compositor: keys typed while a window is opening go to that window (type-ahead across a launch)
-status: in-progress
+status: done
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T01:24Z
-blocked: the launcher (T143): it is built with it and not before
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -21,9 +20,9 @@ Design first. It touches who gets keystrokes, so it is read by both outside read
 
 ## Done when
 
-- [ ] A proposal: what starts the hold (which token, from which key), its bound, what happens to held keys when no window comes, when another window takes the focus first, and for the compositor's own shortcuts; how macOS and other desktops behave, from public documentation and from outside.
-- [ ] The coordinator's choice, or the owner's where it is theirs (the bound, and whether it is on by default).
-- [ ] Built with headless checks, read by both outside readers, checked by the coordinator and on main.
+- [x] A proposal: what starts the hold (which token, from which key), its bound, what happens to held keys when no window comes, when another window takes the focus first, and for the compositor's own shortcuts; how macOS and other desktops behave, from public documentation and from outside.
+- [x] The coordinator's choice, or the owner's where it is theirs (the bound, and whether it is on by default).
+- [x] Built with headless checks, read by both outside readers, checked by the coordinator and on main.
 
 ## Log
 
@@ -87,3 +86,12 @@ Design first. It touches who gets keystrokes, so it is read by both outside read
 - 2026-12-24T01:24Z The coordinator's repair in the sixth joint tree is read, and right: a letter typed after Return, before the launcher asked for the app's token, counts as typed. So the launcher does not come back over it.
   - One sentence of the design page no longer fits; its new text is with the coordinator.
   - This work and T972 are in that tree already, and its runs are under way.
+- 2026-12-24T02:26Z checked: A proposal: what starts the hold (which token, from which key), its bound, what happens to held keys when no window comes, when another window takes the focus first, and for the compositor's own shortcuts; how macOS and other desktops behave, from public documentation and from outside.
+- 2026-12-24T02:26Z checked: The coordinator's choice, or the owner's where it is theirs (the bound, and whether it is on by default).
+- 2026-12-24T02:26Z checked: Built with headless checks, read by both outside readers, checked by the coordinator and on main.
+- 2026-12-24T02:26Z done
+- 2026-12-24T05:05Z A letter typed between Return and an app's token is on the page now: 0e3c16185.
+
+## Result
+
+On main in f05e85419): while an app the person started is opening, no window has the keyboard, so what is typed never lands in the wrong one. Page and code read by both outside readers; kit run 51486420154 and desktop run 51480052883, read job by job (Linux arm64 and macOS).

@@ -26,6 +26,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::props::Glyph;
+use crate::record::{Reader, Record};
 
 /// A glyph as records name it: one, however many rows show it. Its number is the process's own and
 /// is never given twice, unlike the interface's id for it: an interface that starts again counts
@@ -33,7 +34,7 @@ use crate::props::Glyph;
 #[derive(Debug)]
 pub struct Drawing {
     pub number: u64,
-    pub glyph: Glyph,
+    pub glyph: Arc<Glyph>,
 }
 
 impl PartialEq for Drawing {
@@ -42,14 +43,9 @@ impl PartialEq for Drawing {
     }
 }
 
-/// The glyph a record's field names, `{"gls": N}`.
-fn glyph_named(field: &Value) -> Option<&Value> {
-    field.as_object().filter(|o| o.len() == 1)?.get("gls")
-}
-
-/// The number of the [`Drawing`] a decoded record's field names.
-pub fn drawing_named(field: &Value) -> Option<u64> {
-    glyph_named(field)?.as_u64()
+/// The number of the [`Drawing`] that a decoded record's field names.
+pub fn drawing_named(field: &Record) -> Option<u64> {
+    field.number_named("gls")
 }
 
 /// The styles and glyphs an interface has defined, by id (one id space for each).
@@ -59,6 +55,8 @@ pub struct StyleTable {
     glyphs: HashMap<u64, Value>,
     /// The glyphs that a record has named, by the same ids.
     drawings: HashMap<u64, Arc<Drawing>>,
+    /// What reads the records, and has the names of their fields.
+    pub records: Reader,
     /// What records named that is not defined, each said once.
     undefined: HashSet<String>,
 }
@@ -101,19 +99,19 @@ impl StyleTable {
     /// [`Drawing`], and gives the drawings named, each once. A field whose id was never defined
     /// becomes null, and its row draws no icon: one icon must not cost the app its list, as
     /// refusing the batch would.
-    pub fn expand_records(&mut self, records: &mut [Value]) -> Vec<Arc<Drawing>> {
+    pub fn expand_records(&mut self, records: &mut [Record]) -> Vec<Arc<Drawing>> {
         let mut named = HashMap::new();
-        for field in records.iter_mut().filter_map(Value::as_object_mut).flat_map(|r| r.values_mut()) {
-            let Some(id) = glyph_named(field) else { continue };
-            if let Some(d) = id.as_u64().and_then(|id| self.drawing(id)) {
-                field["gls"] = d.number.into();
+        for field in records.iter_mut().flat_map(Record::values_mut) {
+            let Some(id) = field.only("gls") else { continue };
+            if let Some(d) = drawing_named(field).and_then(|id| self.drawing(id)) {
+                field.values_mut()[0] = Record::Number(d.number.into());
                 named.entry(d.number).or_insert(d);
                 continue;
             }
-            if self.undefined.insert(id.to_string()) {
-                eprintln!("kit: a list's record names the icon {id}, which is not defined: its row shows none");
+            if self.undefined.insert(id.to_value().to_string()) {
+                eprintln!("kit: a list's record names the icon {id}, which is not defined: its row shows none", id = id.to_value());
             }
-            *field = Value::Null;
+            *field = Record::Null;
         }
         named.into_values().collect()
     }
@@ -123,7 +121,7 @@ impl StyleTable {
         if let Some(d) = self.drawings.get(&id) {
             return Some(d.clone());
         }
-        let glyph = Glyph::deserialize(self.glyphs.get(&id)?).ok()?;
+        let glyph = Arc::new(Glyph::deserialize(self.glyphs.get(&id)?).ok()?);
         let d = Arc::new(Drawing { number: NEXT.fetch_add(1, Ordering::Relaxed), glyph });
         self.drawings.insert(id, d.clone());
         Some(d)

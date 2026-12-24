@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T01:50Z
+updated: 2026-12-24T05:03Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -45,7 +45,7 @@ A firmware update being written always holds a restart, whatever you choose here
 
 ## Done when
 
-- [ ] One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
+- [x] One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
 - [ ] The owner has said what a restart does while another person is signed in
 - [ ] Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
 
@@ -140,3 +140,19 @@ A firmware update being written always holds a restart, whatever you choose here
   - A full run is going: 51485791812.
   - The coordinator has read the service's round (47b88ec9b) and accepts it. Its second run is still going (51485400818). After the limits have landed, base/leave merges main and holds the service alone.
 - 2026-12-24T01:50Z The three stop limits, LV1 and the guard on a user manager's stop go first, on a branch of their own (base/stop-limits), since only the service waits for the owner's answer. The difference is read by the coordinator and accepted; it lands when its full run is green.
+- 2026-12-24T02:42Z Both runs are green.
+  - The service (51485400818, base/leave at 47b88ec9b): LV2 passes, every line as wanted.
+  - The sandboxed app is refused on the image too, and the restart closes both people's folders with nothing lost: rouge-leave stops after 0.5 s, both folders are closed after 0.9 s.
+  - An account service that stands still: "failed" after 25.1 s, and nothing happens later. A sign-out that takes 50 s: "not yet" after 45.1 s, and it happens.
+  - base/leave rests now until the owner's answer; no further run before that.
+  - The limits (51485791812, base/stop-limits at 1b536485a, the full run): everything passes.
+  - LV1: the folder is closed 5.9 s after a restart is asked for. The slowest stop of a user manager in the guard's part was 3.2 s, its mark is 4.5 s.
+  - On aarch64 the image is built and linted; the timing tests run on x86_64 only.
+  - It merges into today's main without a conflict. Waiting for the coordinator to land it.
+- 2026-12-24T02:44Z checked: One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
+- 2026-12-24T02:48Z The three limits, LV1 and the guard are on main (0dec41368).
+  - base/leave has merged main (ec2e7d056, not pushed) and holds the service alone: the service, its rights, its user number and LV2.
+  - Checked after the merge: the service builds, its 21 tests pass, and LV2's script gives every line as wanted in a container with a stand-in for the account service.
+  - Not run on an image since the merge: that is the full run, after the owner's answer.
+  - At the service's landing, base.yml's branch line goes back to main alone.
+- 2026-12-24T05:03Z For the merge: its units need the line SystemCallFilter=~@aio (T1228), or the checker refuses them.

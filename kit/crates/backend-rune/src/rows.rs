@@ -30,7 +30,7 @@ use kit_core::style::{Env, Inherited};
 use rune::{El, Tx, el};
 use serde_json::{Value, json};
 
-use crate::host::{OWN_WINDOW, Slot};
+use crate::host::Slot;
 use crate::view::{Host, build};
 use crate::{emit, now_ms};
 
@@ -385,6 +385,9 @@ struct Probe {
     watched: Value,
     /// Fields edited since recording began: node id -> the text the edit left, and when.
     edited: serde_json::Map<String, Value>,
+    /// The frames drawn so far that show a watched element leaving (`stand_still`).
+    #[cfg(feature = "test-hooks")]
+    leaving_frames: u32,
     /// For each root of the tree, what its view ran since its last recorded frame, so each frame
     /// says what its own update spent building the view and how many elements it built (the rest
     /// of `update` is the renderer's: events, layout, text and paint).
@@ -442,7 +445,7 @@ pub fn watch(h: &Host, seq: u64) {
     }
     let mut m = serde_json::Map::new();
     for n in h.tree().nodes.values() {
-        if WATCH.iter().any(|k| *k == n.key) {
+        if WATCH.contains(&n.key) {
             let mut raw = n.raw.clone();
             raw.remove("children");
             m.insert(n.key.clone(), Value::Object(raw));
@@ -496,18 +499,18 @@ fn lists_json() -> Vec<Value> {
         .collect()
 }
 
-/// Called after each frame the window drew, once it is encoded: what the lists hold now is what
+/// Called after each frame the window `slot` drew, once it is encoded: what the lists hold now is what
 /// that frame shows. Records the frame while recording: when it started, how long the update
 /// (input, the view, layout with any wait for rows, paint) and the encoding took, and the empty
 /// slots of each list's visible rows. The renderer's hook changes nothing about when frames run.
-pub fn frame_encoded(f: &rune::FrameEncoded) {
+pub fn frame_encoded(slot: Slot, f: &rune::FrameEncoded) {
     if f.outcome() != rune::FrameOutcome::Drawn || !PROBE.lock().unwrap().recording {
         return;
     }
     let wall = |at: Instant| now_ms() - Instant::now().saturating_duration_since(at).as_secs_f64() * 1000.0;
     let lists = lists_json();
-    // A shell surface's frame has its overlay's name, the app's own window's none.
-    let slot = f.window().and_then(crate::shell::slot_of).unwrap_or(OWN_WINDOW);
+    // The surfaces' frames come to the app's own state, each with its overlay's name.
+    let slot = f.window().and_then(crate::shell::slot_of).unwrap_or(slot);
     let mut p = PROBE.lock().unwrap();
     if p.recording {
         let v = p.views.remove(&slot).unwrap_or_default();
@@ -580,7 +583,32 @@ pub fn frame_drawn(rt: &rune::Runtime<Host>) {
     }
     let mut p = PROBE.lock().unwrap();
     if p.recording {
+        #[cfg(feature = "test-hooks")]
+        if m.values().any(|n| n["exiting"] == true) {
+            p.leaving_frames += 1;
+            stand_still(p.leaving_frames);
+        }
         p.drawn.push(json!({"at": now_ms(), "nodes": m, "focusVisible": visible}));
+    }
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_STAND_STILL=N,MS the drawing thread is held for
+/// MS milliseconds, once a recording, after the N-th frame that shows a watched element leaving, as
+/// on a machine too busy to draw (T442).
+#[cfg(feature = "test-hooks")]
+fn stand_still(leaving_frames: u32) {
+    static ASKED: std::sync::LazyLock<Option<(u32, u64)>> = std::sync::LazyLock::new(|| {
+        let v = std::env::var("KIT_TEST_STAND_STILL").ok()?;
+        let (after, ms) = v.split_once(',')?;
+        Some((after.parse().ok()?, ms.parse().ok()?))
+    });
+    if let Some((_, ms)) = ASKED.filter(|(after, _)| *after == leaving_frames)
+        && let Some(h) = crate::HANDLE.get()
+    {
+        h.update_if(move |_, _| {
+            std::thread::sleep(Duration::from_millis(ms));
+            false
+        });
     }
 }
 

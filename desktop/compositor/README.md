@@ -296,6 +296,29 @@ shares no build with the renderer.
     A window the person moved stays where they put it, even behind the strip (whether it should
     move too is the owner's question), and a window still inside gets nothing. Nothing moves back
     when a zone shrinks or goes.
+- **An app drawn smaller, a trial** (T761, decision D235; `src/app_scale.rs`; what it showed is in
+  [the report](../docs/proposals/gtk-three-quarters.md)). Off: nothing is scaled
+  unless `--trial-app-scale APPID=F` names an app (F from 0.5 to 1; the decision's is 0.75).
+  - The app keeps its own points: it opens at the size it wants and is told a scale of F times the
+    screen's. Its window is that many times smaller in ours. A buffer drawn at the scale told covers
+    its pixels one for one, so an app that draws at any scale (GTK 4) is as sharp as by itself. One
+    that knows whole scales only (GTK 3) is shrunk, smoothed.
+  - F is moved to the nearest the protocol can say, in 120ths of a scale: at 1.25, 0.75 is told and
+    drawn as 113/150.
+  - All of it is converted at the window's edge: sizes asked and answered, the least and largest
+    size, bounds, the geometry, popups' places and the area they are kept in, the pointer, scroll
+    distances (a wheel's steps are left as they are) and gestures. Inside the compositor a window is
+    in our points as any other. Smithay's client scale (`set_client_scale`) is not used: it leaves
+    out xdg-shell and the fractional scale, and rounds a surface to whole points of ours.
+  - The factor belongs to the client: every window and popup of a named app's connection has it. It is
+    taken when the app id is set, before the first configure.
+  - Filling windows (maximized, fullscreen) are asked for a size rounded up; what is over, less
+    than a point, is cut at the area's edge.
+  - `windows` on the control socket gives `factor`, and `own`: the size in the app's points.
+  - Not done: a touch screen and text input (the compositor has neither yet; each needs its places
+    converted with the factor, at the same edge), pointer constraints (not offered), the corners of
+    a scaled window with a server frame on the software renderer (not looked at since they are cut
+    another way there, T563), and which apps are to be scaled (a rule shared with T755).
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
@@ -701,7 +724,9 @@ shares no build with the renderer.
   client sees no press), the place of the compositor's own close, minimize and zoom buttons,
   drawn above the content and hit before it, and whether it is drawn light or dark (version 2,
   T812): the painter is asked for the window's shadow, line, buttons and bar in that appearance,
-  and what is made in code in their place follows it. All apply at the toplevel's commit, relative to
+  and what is made in code in their place follows it. It also says which buttons are drawn disabled
+  (version 3, T858), and that the window shows by itself that its app does not answer (version 4,
+  T662): both in [docs/window-frames.md](docs/window-frames.md). All apply at the toplevel's commit, relative to
   the window geometry's origin, and are taken against the geometry as it is when used (the drag
   region intersected with it, the controls' block, 54 by 14 points, clamped inside it, and none
   for a window smaller than the block). Coordinates beyond ±65536 are brought into that range where
@@ -710,9 +735,9 @@ shares no build with the renderer.
   is bounded by half the window's smaller side; an explicit 0 is square. A shaped window also gets
   the resize band around its outline, at its own radius (below, "Where a window resizes").
   Maximized: no radius or shadow, the buttons and the drag region still work; fullscreen: none of them. A window with a server frame ignores its shape,
-  but for the appearance, which its bar and shadow follow. The
+  but for the appearance, which its bar and shadow follow, the disabled buttons and its own mark. The
   shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
-  than 64 rectangles, an appearance that is neither, a second shape object, a request after the
+  than 64 rectangles, an appearance, a control or a mark that is none of its own, a second shape object, a request after the
   toplevel is gone) are protocol
   errors, logged in one line.
 - **The material: a blur behind a surface** (task T530, D226's look; `rouge_material_v1` in
@@ -1108,7 +1133,7 @@ shares no build with the renderer.
   | Request | Answer |
   | --- | --- |
   | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered, `grabs` (whether the pointer and the keyboard are grabbed) |
-  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again), `attention` (it asked to come forward with a token that opens nothing), `toolkit` (which one its client uses, or `unknown`), `dialog` (`parent`, the window it is a dialog of; `modal`; `held_by`, the dialog that holds it: ids or null) |
+  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `factor` and `own` (an app drawn smaller, above: its factor, 1 for any other, and its size in its own points), `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again), `attention` (it asked to come forward with a token that opens nothing), `toolkit` (which one its client uses, or `unknown`), `dialog` (`parent`, the window it is a dialog of; `modal`; `held_by`, the dialog that holds it: ids or null) |
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
   | `{"cmd":"display_properties"}` | Read only (T537; `src/display_props.rs`): `connectors`, each with its `name` (as `Interface-N`), `id`, `state`, `size_mm`, `properties` (each `name`, `kind`: boolean, range, signed range, enum, bitmask, blob or an object's kind; its `value`; the `range` of a range, the `choices` of an enum; a blob by its `size` only; `mutable` and `atomic`), `edid` (decoded below; null without one) and `crtc` (the CRTC driving it, null when none: `id`, `ours` when the compositor drives it, its `properties`, and its `primary_plane` with `id`, `ours` and `properties`); and `active` (whether the session holds the screen now). No probe is forced and nothing is set. `edid`: `size`, `version`, `checksum_ok`, `input` (`digital`; from EDID 1.4 `bits_per_color` and `interface`), `srgb_default`, `chromaticity` (`red`, `green`, `blue`, `white` as CIE 1931 x and y, to 1/1024), and `extensions`: a CTA-861 one with its `blocks` (`colorimetry`: the wide colour spaces it takes, among BT2020RGB, BT2020YCC, DCI-P3, opRGB and the YCC ones; `hdr static metadata`: its `eotf` list, SDR, PQ or HLG, and `max_luminance_cd_m2`, `max_frame_average_cd_m2`, `min_luminance_cd_m2` when stated; `hdmi vendor`: `deep_color_bits_per_pixel`), any other by its `tag` only (DisplayID is not decoded); `error` for what a short or broken blob does not hold. Headless: `connectors` empty and `why` |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
@@ -1792,6 +1817,7 @@ session: `rouge-compositor`. Options:
 --no-shell-folders                read no folder of shell pieces
 --shell-folders DIR[:DIR...]      read these folders of shell pieces instead, lowest first
 --drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
+--trial-app-scale APPID=F         a trial (T761): the app with this id drawn at F of its size (0.5 to 1; repeatable)
 --wallpaper gradient|none         what is behind everything (default gradient; none: a plain color, for checks)
 ```
 
@@ -2224,7 +2250,11 @@ takes it out; fullscreen: nothing moves. With no painter, a still ring drawn in 
 copy of the spinner's cell a frame, and the frame time. Then the second pass's: the first press
 after the timeout is the frame's (a popup grab, a drag and drop), the keyboard back on the popup's
 toplevel, a popup made while stuck dismissed, a move asked while stuck refused, a ping whose bind
-is destroyed, a client gone before its timeout, a stuck shaped window's close under its popup. Then a new window's first place (T299,
+is destroyed, a client gone before its timeout, a stuck shaped window's close under its popup. Then a
+window that shows by itself that its app does not answer (T662): one that says it always and answers
+is as any other; once it does not answer, no layer and no spinner of ours, its close sent, and the
+rest as before; with the word taken back, from that commit on, our layer and a close that is not sent;
+one that stops altogether after it said so; and the same in our frame. Then a new window's first place (T299,
 `first_place`), under a bottom strip with an exclusive zone: windows that fit are not resized, and
 each one's whole frame, bar included, is inside the usable area as the cascade goes on; one too
 tall or too wide is shown at once at the area's top left, 8 points in, asked for the fitted size
@@ -2570,9 +2600,9 @@ itself and running one part of the check (`--shard K/N`, the job's place in the 
 same four on x86_64; the unit
 tests, clippy and the cursor theme's check run in the first. A green run gives its verdict in 10 to
 12 minutes when runners are free (run 51417908541 on 2026-12-23; about 7 when the four parts were
-made, T365). Both architectures pass the same 4,107 checks, in 677 to 683 s a job on x86_64 and 608
-to 699 s on arm64. A new step's time is printed by the check: add it to `STEP_SECONDS` so that the parts stay
-even. Before a part's first step on a renderer, the check starts the compositor once on it, draws
+made, T365). Both architectures pass the same 4,880 checks, in 691 to 756 s a job on x86_64 and 710
+to 783 s on arm64 (`main`'s first run with both, 51491335189, on 2026-12-24). A new step's time is
+printed by the check: add it to `STEP_SECONDS` so that the parts stay even. Before a part's first step on a renderer, the check starts the compositor once on it, draws
 a window and then a background over the whole output, and takes a picture of each (it checks
 nothing): llvmpipe's first start takes seconds, and the first frame of a buffer that covers the
 whole output compiles a variant of its own (about 68 ms on a runner, against the 50 ms that

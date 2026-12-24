@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur (the compositor's half); the wide content by a kit agent later
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:30Z
+updated: 2026-12-24T02:26Z
 parent: T659
 ---
 
@@ -20,7 +20,7 @@ Please advise how Kit can present wide content attached to the requesting window
 ## Done when
 
 - [x] Agree with Apps and OS how a chooser stays above the requesting window and cancels on caller loss. Keep the choice of process layout open for the owner's review.
-- [ ] Show a wide folder list and a Quick Look panel in the same dialog. Escape should dismiss a visible Quick Look panel first, and only the next Escape should cancel the dialog.
+- [x] Show a wide folder list and a Quick Look panel in the same dialog. Escape should dismiss a visible Quick Look panel first, and only the next Escape should cancel the dialog.
 - [x] Check two concurrent requests, keyboard focus returning to each caller and an existing Files window staying unchanged.
 
 ## Log
@@ -94,3 +94,5 @@ Please advise how Kit can present wide content attached to the requesting window
   - The menu's fault stays on main until T455 lands.
 - 2026-12-23T23:30Z Read the commit that makes Escape no typing (30a52dbbc), on the head that joins T455, T664 and T972 (ee09c6e93). It is right for the dialogs, and the three commits of T664 are in it unchanged. By reading only.
   - One effect beyond the dialogs, told to the coordinator: the same count decides whether a program was started for the last press. Letters and then a quick Escape count there now too, as Return does. No change asked for in the code; a sentence in activation.md would say it.
+- 2026-12-24T02:26Z checked: Show a wide folder list and a Quick Look panel in the same dialog. Escape should dismiss a visible Quick Look panel first, and only the next Escape should cancel the dialog.
+- 2026-12-24T02:26Z Giving the keyboard back to a dialog ends no press: 8285d4150.

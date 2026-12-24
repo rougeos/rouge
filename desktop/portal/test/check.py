@@ -30,7 +30,7 @@ YELLOW = (0xF0 / 255, 0xB1 / 255, 0.0)
 DEFAULTS = {
     APPEARANCE: {"color-scheme": 0, "accent-color": YELLOW, "contrast": 0, "reduced-motion": 0},
     INTERFACE: {"enable-animations": True, "font-name": "Inter Variable 9.75", "document-font-name": "Inter Variable 9.75", "monospace-font-name": "Fira Code 9",
-                "text-scaling-factor": 1.0, "font-antialiasing": "grayscale", "font-hinting": "slight", "icon-theme": "Adwaita", "cursor-theme": "rouge"},
+                "text-scaling-factor": 1.0, "font-antialiasing": "grayscale", "font-rendering": "manual", "font-hinting": "none", "icon-theme": "Adwaita", "cursor-theme": "rouge"},
     WINDOWS: {"button-layout": "close,minimize,maximize:"},
 }
 CHOSEN = 5  # what the person's file sets; the rest is fixed

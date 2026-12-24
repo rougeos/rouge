@@ -18,6 +18,7 @@ one command at a time:
     ag.py crashscan SINCE             service crashes in this boot's journal
     ag.py homed-ran                   whether systemd-homed or its helpers ran this boot
     ag.py empty-records               Part F: empty the machine area's account records
+    ag.py requests FROM               the service's own times of the requests since byte FROM of its log
 
 The test state (passwords, recovery keys, the files written and their
 hashes, recent requests per user) lives in /run/ag/state.json; the
@@ -28,6 +29,7 @@ last line.
 Every request goes through the account service's client (rouge-accounts).
 The checks read the kernel's view (mounts, device-mapper).
 """
+import contextlib
 import errno
 import hashlib
 import json
@@ -212,6 +214,71 @@ def inflight(text, op, user, t_start):
         elif e.get("event") == "end":
             ended.add(e.get("started"))
     return any(t not in ended for t in started)
+
+
+# What a test did to requests, for os/tests/request_times.py, which judges the
+# time of each one (T1117). A line a time: {"t0", "t1": ns; "op", "user": the
+# request it held or killed, "what"} or {"t0", "t1", "condition"}.
+NOTES = f"{AG}/request-notes"
+
+
+def note(t0, **kw):
+    """From `t0` (time.time_ns()) until now, this test did `kw`."""
+    with LOCK, open(NOTES, "a") as f:
+        f.write(json.dumps({"t0": t0, "t1": time.time_ns(), **kw}) + "\n")
+
+
+@contextlib.contextmanager
+def condition(name):
+    """The requests made meanwhile have the limits of this condition."""
+    t0 = time.time_ns()
+    try:
+        yield
+    finally:
+        note(t0, condition=name)
+
+
+def log_entries(text):
+    """The entries of the service's log; what cannot be read, as text. The
+    service writes an entry and its line's end one after the other, so two
+    written at once can share a line, with an empty one after it."""
+    for line in text.splitlines():
+        while line:
+            try:
+                e, end = json.JSONDecoder().raw_decode(line)
+            except ValueError:
+                e, end = line, len(line)
+            yield e
+            line = line[end:]
+
+
+def cmd_requests(start):
+    """The service's log of requests from byte `start` on: the ends, as
+    [started, op, user, ok, seconds, error], and the starts with no end yet,
+    as [started, op, user]. The host judges the times: the log is in memory
+    and goes with the machine."""
+    try:
+        with open(OPS_LOG, "rb") as f:
+            f.seek(start)
+            text = f.read()
+    except FileNotFoundError:
+        text = b""
+    text = text[:text.rfind(b"\n") + 1]  # a line still being written is for the next time
+    ends, begun = [], {}
+    for e in log_entries(text.decode("utf-8", "replace")):
+        if isinstance(e, str):
+            ends.append([0, "a line that cannot be read", "", False, 0, e[:100]])
+        elif e.get("event") == "start":
+            begun[e["t"]] = [int(e["t"]), e["op"], e["user"]]
+        elif e.get("event") == "end":
+            begun.pop(e["started"], None)
+            ends.append([int(e["started"]), e["op"], e["user"], e["ok"], round(e["seconds"], 3), (e.get("error") or "")[:80]])
+    try:
+        with open(NOTES) as f:
+            notes = [json.loads(line) for line in f]
+    except FileNotFoundError:
+        notes = []
+    return {"next": start + len(text), "ends": ends, "begun": list(begun.values()), "notes": notes}
 
 
 def frozen(cgroup, timeout=2.0):
@@ -770,6 +837,8 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
             if fe("ping", timeout=30)[0]:
                 break
             time.sleep(0.2)
+    if step or interrupt in ("kill", "frontend"):
+        note(t_start, op=kind, user=user, what=f"held at step {step}" if step else "killed")
     if kind == "signout" and ok:
         check_closed(user, f"op-{opid}")
     save()
@@ -1152,7 +1221,8 @@ def cmd_rereview():
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         prop["fd_ready"] = fdr.stdout.readline().strip()
         prop["keys_signed_in"] = _crypt_keys()
-        ok, reply, _ = fe("signout", "u12")
+        with condition("programs that do not end when asked"):  # u13's, which hold the folder's mounts
+            ok, reply, _ = fe("signout", "u12")
         prop["signout1"] = [ok, reply.get("error")]
         prop["signout1_reply"] = {k: reply.get(k) for k in KEYS}
         look("after_signout")
@@ -1213,7 +1283,8 @@ def cmd_rereview():
             stuck_size = str(e)
         prop["stuck_writing"] = prop["stuck_ready"] == "writing" and stuck.poll() is None and stuck_size == 0
         t1 = time.time()
-        ok, reply, _ = fe("signout", "u12", timeout=300)
+        with condition("a write that never ends"):
+            ok, reply, _ = fe("signout", "u12", timeout=300)
         prop["signout2"] = [ok, reply.get("error")]
         prop["signout2_seconds"] = round(time.time() - t1, 1)
         prop["signout2_reply"] = {k: reply.get(k) for k in KEYS}
@@ -1486,6 +1557,7 @@ def cmd_needsrepair():
     with open(PAUSE, "w") as f:
         f.write(f"passwd {u} 2\n")
     out = {}
+    t0 = time.time_ns()
     th = threading.Thread(target=lambda: out.update(r=fe("passwd", u, env={"PASSWORD": pw, "NEWPASSWORD": new})))
     th.start()
     for _ in range(3000):
@@ -1503,6 +1575,7 @@ def cmd_needsrepair():
     res["killslot"] = [k.returncode, k.stderr[-300:]]
     subprocess.run(["systemctl", "kill", "-s", "KILL", "rouge-accounts.service"], check=False)
     th.join()
+    note(t0, op="passwd", user=u, what="held at step 2, then killed")
     for p in (PAUSE, PAUSED):
         if os.path.exists(p):
             os.unlink(p)
@@ -1920,6 +1993,176 @@ def cmd_signoutfail(user):
     return res
 
 
+# T617: what a sign-out gives back, on a users' partition of 20 GiB.
+
+GB_FILES, GB_KEEP, GB_EACH = 64, 8, 64 << 20
+GIVES_BACK = "an emptied folder given back"
+
+
+def _emptied(user):
+    """The open folder of USER filled with 4 GiB that do not compress, then
+    emptied but for the 512 MiB written last: what is left lies in the last
+    chunks of its file system, with little below. What is left is recorded
+    (`verify_files`)."""
+    files = S["users"][user]["files"]
+    d = f"/home/{user}/user/ag-gb"
+    shutil.rmtree(d, ignore_errors=True)
+    for rel in [r for r in files if r.startswith("user/ag-gb/")]:
+        del files[rel]
+    os.sync()
+    os.makedirs(d)
+    for i in range(GB_FILES):
+        data = os.urandom(GB_EACH)
+        with open(f"{d}/f{i}", "wb") as f:
+            f.write(data)
+        if i >= GB_FILES - GB_KEEP:
+            files[f"user/ag-gb/f{i}"] = hashlib.sha256(data).hexdigest()
+    os.sync()
+    for i in range(GB_FILES - GB_KEEP):
+        os.unlink(f"{d}/f{i}")
+    os.sync()
+    save()
+
+
+def _shrinking():
+    """Whether a `btrfs` program is resizing a folder now."""
+    for p in os.listdir("/proc"):
+        if p.isdigit():
+            try:
+                with open(f"/proc/{p}/cmdline", "rb") as f:
+                    if b"\0filesystem\0resize\x001:" in f.read():
+                        return True
+            except OSError:
+                continue
+    return False
+
+
+def _in(user, ctx):
+    """Sign USER in; every recorded file whole, the rule kept."""
+    ok, _, reply = signin(user, passwords_of(user))
+    if not ok:
+        event("fail1-cannot-sign-in", user=user, ctx=ctx, reply=reply)
+        return {"ok": False, "error": reply.get("error")}
+    return {"ok": True, "files_whole": verify_files(user, ctx), "rule": rule_holds(ctx),
+            **{k: reply.get(k) for k in ("seconds", "space_seconds", "fs_found", "fs_size", "already")}}
+
+
+def _gb_signout(user):
+    ok, reply, secs = signout(user)
+    return {"ok": ok, "client_seconds": round(secs, 2), **{k: reply.get(k) for k in ("error", "outcome", "shrink", "image_allocated")}}
+
+
+def cmd_gb_ready(user):
+    """USER's folder open and emptied. A command of its own before a power
+    cut: the host keeps the record of the files, and takes it from the guest
+    only when a command ends."""
+    if not is_open(user):
+        _in(user, "GB-ready")
+    _emptied(user)
+    return True
+
+
+def _while_leaving(user, what, stops=False):
+    """USER, whose folder is emptied, signed out; WHAT is called at a random
+    moment while a resize of the sign-out runs, and STOPS the service or not.
+    Returns both results."""
+    out, t_start = {}, time.time_ns()
+    t = threading.Thread(target=lambda: out.update(_gb_signout(user)))
+    t.start()
+    end = time.time() + 30
+    while time.time() < end and t.is_alive() and not _shrinking():
+        time.sleep(0.002)
+    time.sleep(random.uniform(0.1, 0.6))
+    r = {"running": _shrinking()}
+    t0 = time.time()
+    r["result"] = what()
+    r["seconds"] = round(time.time() - t0, 2)
+    t.join(120)
+    r["signout"] = out
+    if stops:
+        note(t_start, op="signout", user=user, what="killed")
+    note(t_start, condition=GIVES_BACK)
+    return r
+
+
+def cmd_gb_alone(user):
+    """One account on the machine: its sign-out only cuts the empty end."""
+    res = {"grow": _grow_root_partition(), "created": new_space_user(user), "signin": _in(user, "GB-alone")}
+    _emptied(user)
+    res["accounts"] = sorted(n for n in os.listdir(IMAGES) if n.endswith(".home"))
+    res["signout"] = _gb_signout(user)
+    check_closed(user, "GB-alone")
+    res["again"] = _in(user, "GB-alone-again")
+    return res
+
+
+def _words_of_signout(user):
+    """USER signed out; meanwhile the word that `list` gives for the account,
+    each change of it once, and the one that `status` gives at the first
+    "closing"."""
+    res = {"words": []}
+    t = threading.Thread(target=lambda: res.update(_gb_signout(user)))
+    while True:
+        ended = t.ident is not None and not t.is_alive()
+        word = next((u["state"] for u in fe("list")[1].get("users", []) if u["user"] == user), None)
+        if res["words"][-1:] != [word]:
+            res["words"].append(word)
+            if word == "closing":
+                res["status"] = fe("status", user)[1].get("state")
+        if ended:
+            return res
+        if t.ident is None:
+            t.start()
+
+
+def cmd_gb_back(user, other):
+    """A second account exists, signed out: the same folder, as it was left,
+    is given back at its person's sign-out; the person signs in right after."""
+    res = {"created": new_space_user(other)}
+    with condition(GIVES_BACK):
+        res["signout"] = _words_of_signout(user)
+    check_closed(user, "GB-back")
+    res["again"] = _in(user, "GB-back-again")
+    return res
+
+
+def cmd_gb_during(user, other):
+    """While a sign-out gives back: another person signs in; the service is
+    restarted; its process is killed. The first person signs in after each."""
+    kill = ["systemctl", "kill", "--kill-whom=main", "-s", "KILL", "rouge-accounts.service"]
+    res = {}
+    for name, stops, what in (("signin", False, lambda: _in(other, "GB-other")),
+                              ("restart", True, _restart_service),
+                              ("killed", True, lambda: subprocess.run(kill, check=False).returncode == 0
+                               and any(time.sleep(0.2) or fe("ping", timeout=30)[0] for _ in range(150)))):
+        cmd_gb_ready(user)
+        r = _while_leaving(user, what, stops)
+        r["again"] = _in(user, f"GB-{name}")
+        res[name] = r
+    return res
+
+
+def cmd_gb_cut(user):
+    """Tell the host to cut the power while a sign-out gives back (after
+    gb-ready)."""
+    def cut():
+        mark(f"GB CUT running={int(_shrinking())} end")
+        time.sleep(60)
+    return _while_leaving(user, cut)
+
+
+def cmd_gb_after(user):
+    """After the power cut: the folder opens, every file is whole, the rule
+    holds, and the kernel says nothing against either file system."""
+    res = {"signin": _in(user, "GB-power")}
+    res["folder"] = (svc_space().get("open") or {}).get(user)
+    r = subprocess.run(["btrfs", "scrub", "start", "-B", "-r", f"/home/{user}/user"], capture_output=True, text=True)
+    res["scrub"] = {"code": r.returncode, "out": (r.stdout + r.stderr)[-600:]}
+    j = subprocess.run(["journalctl", "-k", "-b", "-o", "cat", "--no-pager"], capture_output=True, text=True).stdout
+    res["kernel"] = [l for l in j.splitlines() if re.search(r"BTRFS (error|critical)|I/O error|forced readonly|Transaction aborted", l)][:10]
+    return res
+
+
 def cmd_imagesize():
     """What one OS image takes on the partition (to size the system reserve,
     spec 26 section 10): the users' partition's use, and the stores that
@@ -2313,10 +2556,11 @@ def part_a(rounds):
 
     t0 = time.time()
     ts = [threading.Thread(target=worker) for _ in range(2)]
-    for t in ts:
-        t.start()
-    for t in ts:
-        t.join()
+    with condition("two accounts at once"):
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
     # Every user's files, once more at the end.
     for user in users:
         ok, which, reply = signin(user, passwords_of(user))
@@ -2933,10 +3177,11 @@ def part_d(pairs):
 
         ta = threading.Thread(target=go, args=("a", a))
         tb = threading.Thread(target=go, args=("b", b))
-        ta.start()
-        tb.start()
-        ta.join()
-        tb.join()
+        with condition("beside another request of the same account"):
+            ta.start()
+            tb.start()
+            ta.join()
+            tb.join()
         st = stats[kind]
         st["pairs"] += 1
         oks = [results["a"][0], results["b"][0]]
@@ -3062,7 +3307,8 @@ def part_e(n):
                 stats["running_at_signout"][k] += 1
         if i < 3:
             stats.setdefault("first_starts", []).append({"started": started, "seen": seen})
-        ok, reply, secs = signout(user)
+        with condition("programs that do not end when asked"):
+            ok, reply, secs = signout(user)
         stats["signouts"] += 1
         if not ok:
             stats["failed"] += 1
@@ -3181,6 +3427,8 @@ def main():
         res = cmd_diskuse(args[0])
     elif cmd == "largedisk":
         res = cmd_largedisk(args[0])
+    elif cmd.startswith("gb-"):
+        res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-ready": cmd_gb_ready, "gb-cut": cmd_gb_cut, "gb-after": cmd_gb_after}[cmd](*args)
     elif cmd == "homed-ran":
         res = cmd_homed_ran()
     elif cmd == "crossuser":
@@ -3207,6 +3455,8 @@ def main():
         res = cmd_crashscan(args[0])
     elif cmd == "empty-records":
         res = cmd_empty_records()
+    elif cmd == "requests":
+        res = cmd_requests(int(args[0]))
     elif cmd == "space":
         res = space()
     elif cmd == "probe-report":

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files listing agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T00:42Z
+updated: 2026-12-24T06:06Z
 waiting: the owner
 parent: T775
 preview: canvas kit/t1133-files-details: List by name; List by modified date; List by size at minimum width
@@ -46,3 +46,5 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
   - The 82 pt Kind column fits Markdown alongside Field recordings.zip and all three map names at 680 pt. Redrew all three entries offscreen at 1× and 2× in light and dark. Sorting, availability and selection are unchanged.
 - 2026-12-24T00:42Z Reviewed the regular and narrow layouts. In the revised sample the long survey name shortens and Kind still identifies it as a PDF. The three similar map names fit at the minimum width. Signed 9ad4ce2e3 on the separate design branch. The original folder views remain in T775.
 - 2026-12-24T00:42Z preview: canvas kit/t1133-files-details: List by name; List by modified date; List by size at minimum width
+- 2026-12-24T06:06Z T1269 checked the current source. Use border-e for the separator after each folder pane in filesColumns.tsx when adopting Kit T154. The registered compiler still rejects it. No visual change made.
+  - After design approval check dividers and folder arrows in right-to-left reading order, and the spoken column count after resizing the icon grid.

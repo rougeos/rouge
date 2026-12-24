@@ -41,6 +41,40 @@ function controlled(host) {
 
 const copied = completedBytes => ({ kind: "copied", completedBytes, isShared: false });
 
+test("a private group follows earlier admissions once, with independent proofs, or never after shutdown", async () => {
+  const { queue, calls, start, row } = controlled();
+  const request = name => ({ operation: "copy", source: "From", destination: "To", name });
+  const group = queue.beginGroup();
+  const proof = binding();
+  group.add(request("a"), proof);
+  assert.deepEqual(queue.snapshot().transfers, []);
+  const earlier = start("earlier");
+  group.add(request("b"), proof);
+  proof.sourceParent.fill(0);
+  assert.deepEqual(calls.map(call => call.request.id), [earlier]);
+
+  const [a, b] = group.admit();
+  assert.equal(group.admit(), undefined);
+  group.add(request("late"), proof);
+  assert.deepEqual(queue.snapshot().transfers.map(job => job.id), [earlier, a, b]);
+  assert.deepEqual(calls[1].binding, binding());
+  calls[1].binding.item.fill(0);
+  calls[1].binding.destinationParent.fill(0);
+  await calls[0].finish(copied(1));
+  assert.equal(calls[2].request.id, b);
+  assert.deepEqual(calls[2].binding, binding());
+
+  const late = queue.beginGroup();
+  late.add(request("late"), binding());
+  queue.end();
+  assert.equal(late.admit(), undefined);
+  await calls[1].finish(copied(2));
+  await calls[2].finish({ kind: "exists" });
+  assert.deepEqual(queue.snapshot().transfers.map(job => job.name), ["earlier", "a", "b"]);
+  assert.deepEqual([row(earlier).completedBytes, row(a).completedBytes, row(b).phase], [1, 2, "canceled"]);
+  assert.equal(calls.length, 3);
+});
+
 test("views share one operation, and closing all of them leaves two workers running and one waiting", async () => {
   const { queue, calls, advance, start, row } = controlled();
   const a = start("a");

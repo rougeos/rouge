@@ -126,8 +126,49 @@ export function prepareSearch(
   catalogs: readonly ReturnType<typeof prepareListings>[],
   locale?: string,
 ) {
-  const inventory = store.inventory;
   const rows = catalogs.flatMap(catalog => catalog.rowsFor(store));
+  return searchRows(store, rows, [...rows].sort(displayOrder(locale)), locale);
+}
+
+function displayOrder(locale?: string) {
+  const names = new Intl.Collator(locale, { numeric: true });
+  return (a: Listing, b: Listing) => names.compare(a.name || a.id, b.name || b.id);
+}
+
+/** One read, one completed catalog per source. Keep text matches in List
+ *  order, even when a later source finishes first. */
+export function catalogSearch(store: StoreInventoryController, locale?: string) {
+  const sources = store.inventory?.sources ?? [];
+  const batches = sources.map<readonly Listing[]>(() => []);
+  let previous: readonly Listing[] = [];
+
+  return (catalog: ReturnType<typeof prepareListings>) => {
+    const rows = catalog.rowsFor(store);
+    const index = rows.length ? sources.indexOf(rows[0].origin) : -1;
+    if (index >= 0 && batches[index].length) throw new Error("Catalog already loaded");
+    const compare = displayOrder(locale);
+    const incoming = [...rows].sort(compare);
+    const ordered = previous.length ? new Array<Listing>(previous.length + incoming.length) : incoming;
+    if (previous.length) {
+      // Never change an order already published. On ties use List order,
+      // just like a stable sort over the full catalog.
+      let i = 0, j = 0;
+      for (let k = 0; k < ordered.length; k++) {
+        const a = previous[i], b = incoming[j];
+        const first = !b || (a && (compare(a, b) || sources.indexOf(a.origin) - index) < 0);
+        ordered[k] = first ? previous[i++] : incoming[j++];
+      }
+    }
+    const all = batches.flatMap((batch, i) => i === index ? rows : batch);
+    const search = searchRows(store, all, ordered, locale);
+    if (index >= 0) batches[index] = rows;
+    previous = ordered;
+    return search;
+  };
+}
+
+function searchRows(store: StoreInventoryController, rows: readonly Listing[], alphabetical: readonly Listing[], locale?: string) {
+  const inventory = store.inventory;
   // Normalize only the comparison keys. Keep spelling and bundle identity
   // intact, and keep accents significant.
   const fold = (text: string) => text.normalize("NFC").toLocaleLowerCase(locale).normalize("NFC");
@@ -136,8 +177,6 @@ export function prepareSearch(
     name: fold(row.name || row.id),
     words: fold([row.name, row.id, row.summary, row.publisher, row.description, row.categoryLabel].join(" ")),
   }));
-  const names = new Intl.Collator(locale, { numeric: true });
-  const alphabetical = [...rows].sort((a, b) => names.compare(a.name || a.id, b.name || b.id));
   const isCurrent = (current: StoreInventoryController) => !current.isStale && current.inventory === inventory;
 
   return {

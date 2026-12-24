@@ -19,6 +19,8 @@
 //! - **Its place** is the middle of the output, whatever edges it asks for and
 //!   whatever space the bar keeps: who shows it places it. Its size is what it
 //!   asks for, or the output's where it asks for 0.
+//!   Each size it asks for is answered, also one it may not have: it draws
+//!   nothing until it is.
 //! - **Ready** is: it has a buffer, asks for the keyboard exclusively and is on
 //!   the top or the overlay layer, where that is given. The shell asks for no
 //!   keyboard to have the panel taken away, and for it again once the panel is
@@ -348,7 +350,8 @@ impl Comp {
         let is_unmapped = had && !has;
         let first = !is_unmapped && !is_configured(surface);
         if !is_unmapped {
-            self.launcher_tell_size(&l);
+            let answers = self.take_size_asked(l.layer_surface());
+            self.launcher_tell_size(&l, answers);
         }
         if let Some(i) = self.launcher_piece() {
             // No zone: a panel reserves nothing.
@@ -415,11 +418,16 @@ impl Comp {
         fitted(self.launcher.asked, self.output_rect().size)
     }
 
-    /// The kept panel is told its size, if that is another or it has none yet.
-    fn launcher_tell_size(&self, l: &LayerSurface) {
+    /// The kept panel is told its size, if that is another or it has none yet,
+    /// and in any case where it `answers` a size it asked for.
+    fn launcher_tell_size(&self, l: &LayerSurface, answers: bool) {
         let size = self.launcher_size();
         l.layer_surface().with_pending_state(|s| s.size = Some(size));
-        l.layer_surface().send_pending_configure();
+        if answers {
+            l.layer_surface().send_configure();
+        } else {
+            l.layer_surface().send_pending_configure();
+        }
     }
 
     /// The output changed: the kept panel is told its size on it, once it has
@@ -430,7 +438,7 @@ impl Comp {
         if self.launcher.is_open {
             in_the_middle(l.wl_surface(), self.launcher_size());
         } else if is_configured(l.wl_surface()) {
-            self.launcher_tell_size(&l);
+            self.launcher_tell_size(&l, false);
         }
     }
 

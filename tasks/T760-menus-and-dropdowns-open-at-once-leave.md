@@ -1,11 +1,11 @@
 ---
 id: T760
 title: Menus and dropdowns: open at once, leave with the standard exit
-status: in-progress
+status: done
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:32Z
+updated: 2026-12-24T05:05Z
 preview: canvas kit/t760-round: Menus: how they leave (compare)
 ---
 
@@ -45,11 +45,11 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
 
 ## Done when
 
-- [ ] Menus, submenus, dropdowns and selects open at once and leave with the standard exit, drawn inside the window and as their own surface (T535)
-- [ ] A press, a key or a second right-click during the exit acts as if the menu were gone; assistive tools no longer see it
-- [ ] A menu replaced by another one (menu bar, submenu) goes at once
-- [ ] Reduce Motion: the standard's short fade in place, with no change of size
-- [ ] Checks that fail without it, a run read, changes.md, landed
+- [x] Menus, submenus, dropdowns and selects open at once and leave with the standard exit, drawn inside the window and as their own surface (T535)
+- [x] A press, a key or a second right-click during the exit acts as if the menu were gone; assistive tools no longer see it
+- [x] A menu replaced by another one (menu bar, submenu) goes at once
+- [x] Reduce Motion: the standard's short fade in place, with no change of size
+- [x] Checks that fail without it, a run read, changes.md, landed
 
 ## Log
 
@@ -156,3 +156,16 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
 - 2026-12-24T00:15Z Both heads are in the seventh tree. The coordinator asks for one more check once that tree is on main, not as a condition: two surfaces, a menu closing in one while another opens in the other.
 - 2026-12-24T00:18Z The check with two surfaces is written on kit/t760-two-surfaces (390ce75b4), on the head that is in the seventh tree: a menu closed in the dock as another opens in the panel still fades, and one closed as another opens in the dock itself goes at once. A hosted job runs it whole three times and with two faults (gh-51471672835).
 - 2026-12-24T00:32Z The two-surface check passes three times of three (gh-51471672835, arm64), and each of the two faults put in on purpose fails its own case: one rule for all surfaces, and nothing going at once. kit/t760-two-surfaces 390ce75b4 is ready for when the seventh tree is on main.
+- 2026-12-24T02:12Z Nothing is being worked on here; the work waits to land. kit/t760-layer (603d0ec6f) is in the seventh joint tree, which goes to main after the sixth, whose full run is going.
+  - The check with two surfaces (kit/t760-two-surfaces, 390ce75b4) is written and green, and is taken once the seventh tree is on main.
+- 2026-12-24T03:52Z blocked: Finished; waits for the coordinator to land the seventh joint tree, which has it. Then the check with two surfaces (390ce75b4) is taken.
+- 2026-12-24T05:05Z checked: Menus, submenus, dropdowns and selects open at once and leave with the standard exit, drawn inside the window and as their own surface (T535)
+- 2026-12-24T05:05Z checked: A press, a key or a second right-click during the exit acts as if the menu were gone; assistive tools no longer see it
+- 2026-12-24T05:05Z checked: A menu replaced by another one (menu bar, submenu) goes at once
+- 2026-12-24T05:05Z checked: Reduce Motion: the standard's short fade in place, with no change of size
+- 2026-12-24T05:05Z checked: Checks that fail without it, a run read, changes.md, landed
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 7bc111e50 and 09bddc149: menus, submenus, dropdowns and selects open at once and leave with the standard exit, in the window and in popups of their own; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:51Z
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -20,12 +20,12 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
 
 ## Done when
 
-- [ ] An app renders any number of <Window>, each with its key, title, size and close; closing one leaves the others, and the last one ends the app as today
-- [ ] Every event, overlay, focus, spell check and drag belongs to its own window; a change in one does not redraw another (measured)
-- [ ] A command acts on the focused window; a window of the same app can be asked for by its key instead of being opened twice
+- [x] An app renders any number of <Window>, each with its key, title, size and close; closing one leaves the others, and the last one ends the app as today
+- [x] Every event, overlay, focus, spell check and drag belongs to its own window; a change in one does not redraw another (measured)
+- [x] A command acts on the focused window; a window of the same app can be asked for by its key instead of being opened twice
 - [x] What moving a view into a window of its own keeps and loses is written for app authors, with an example whose state lives above both windows
 - [x] The memory and the time of a second and a third window are measured on Linux
-- [ ] Green on arm64, x86_64 and macOS; the apps coordinator has the interface before the design round closes
+- [x] Green on arm64, x86_64 and macOS; the apps coordinator has the interface before the design round closes
 
 ## Log
 
@@ -150,3 +150,60 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
   - The parts: 601 checks pass and none fails (gh-51480080273), and 123 of 123 again on this head with the backend's tests, 61 of 61, the core's, and the compositor's rule, 321 of 321 (gh-51483608352).
   - The first reading of the bench, on a machine without a graphics card: a second and a third window take nothing from the first one's frames, 62 a second with 16.2 ms at worst.
   - The macOS run is started.
+- 2026-12-24T02:08Z The first macOS run (51486110958, ce6900ee6): the macOS code compiles, and its new checks find one fault of the framework's and one of the check's own.
+  - The framework's: on a display that gives no times of its frames, as the runner's, a window at rest drew a frame every second or two, because step 2b asked for its first frame again and again. Found by os.mac.present.shipped.still. Repaired on kit/t820-after, not run on a Mac yet.
+  - The check's: it started its app with a size on the command line, which goes over the size the app gives its first window. Repaired there too. The checks of a press on the close button were not judged because of it.
+  - What windows leave behind was measured as well (gh-51487179841): 300 windows that came and went leave 1 kB each in the allocator, no thread and no open file. It is no leak.
+  - The bench, on a machine without a graphics card: the first window keeps 62 frames a second with a second and a third one moving beside it, 16.1 ms at worst; the program's processor use goes from 5 to 10 and 15 percent.
+- 2026-12-24T02:31Z The second macOS run (51489070698, 0f7928d33): a window at rest stays at rest, and os.mac.several.open, .buttons, .front and .own-first pass. os.mac.several.again fails, and .last is not judged because of it.
+  - The cause: in an app that ends with its last window, a Mac keeps the app's own closed window hidden and shows the same one when the app opens a window again. It has the default smallest size, 420x400, in place of its first size, and is not held for its content. Linux destroys the window, so it does not happen there.
+  - The repair is one line, committed and not compiled yet: such an app lets go of that window as it closes.
+  - The bench again, started as an installed app is, with two memory pools (gh-51489597998, no graphics card): the first window keeps 62 frames a second, 16.3 ms at worst; memory 116 MB with one window, 121 with a second at rest, 127 with a third.
+  - What windows leave behind is settled: 1 kB each, no leak.
+- 2026-12-24T02:55Z The third macOS run (51493123670, 11418348d): it compiles, 129 PASS, 1 FAIL, 2 UNJUDGED (display-scale, as the runner's display has one scale).
+  - Both repairs hold: a window at rest draws no frame, and the app's own window opened again has its own size.
+  - The FAIL is the check's own: os.mac.several.last wanted onClose for the last window, and app-structure.md and protocol.md say that only onClosing comes. The app did as they say. Corrected in c933e5e13; that version has not run yet.
+  - The first run (51486110958, ce6900ee6): all arm64 suites are green; of x86_64 conformance, behaviour-1 and behaviour-4 are, and the rest is still going.
+- 2026-12-24T03:14Z The first run (51486110958, ce6900ee6) has ended: every arm64 and x86_64 suite is green, several-windows with 114 PASS and no FAIL on each. Its two macOS jobs are red, for faults repaired since.
+  - The third run (51493123670, 11418348d) has a FAIL on arm64: several.sway.come-and-go, rewritten on this branch and run there for the first time, reads 84 kB left by each window, and its limit is 25.
+  - So 'no leak' is open again. The 1 kB logged before was read after a forced collection of JavaScript's garbage, and the check forces none. Whether that is the whole difference is being measured.
+  - On macOS 27 the check of several windows ended with an exception: the app's answer waits for the display to confirm a frame, and this runner's may never do that (T843; fits, not proven). The check now looks at the window's text and frames, not run yet.
+- 2026-12-24T03:31Z Settled: windows that come and go leave about 1 kB each, and it is no leak.
+  - The FAIL of several.sway.come-and-go (84 to 118 kB a window) came from the check's first reading, at window 10. Some 3 to 5 MB fill once, nearly all between window 10 and 50, and that was counted as what windows leave.
+  - The check now reads at window 70 and 190, with a limit of 10 kB in place of 25 (3ff37e0bc). On x86_64 (gh-51499891744) twelve runs read 1.0 to 1.3 kB. With an app that keeps 16 kB of each window on purpose, four runs read 16.2 to 16.5 kB and fail.
+  - A first form, windows 70 to 110, was too tight: it failed once in six runs with nothing wrong (gh-51498891324).
+  - What fills is not known. It is not JavaScript's garbage, as was guessed here before: collected at each reading, it fills just the same.
+- 2026-12-24T03:36Z checked: An app renders any number of <Window>, each with its key, title, size and close; closing one leaves the others, and the last one ends the app as today
+- 2026-12-24T03:36Z checked: A command acts on the focused window; a window of the same app can be asked for by its key instead of being opened twice
+- 2026-12-24T03:36Z The macOS check's new helpers were tried on Linux with the same app (gh-51501162713, 3a7e0b203): a window opened without waiting for the display's word, and a change of text that is drawn, are seen; with nothing asked it says so. The check itself has not run on a Mac in this form: the joint tree's run does that.
+  - Done when, as it stands:
+  - 1 and 3 are ticked: checked on sway and on our compositor, green on arm64 and x86_64 (run 51486110958).
+  - 2 stays open. Events, menus, focus and frames of each window are checked. That spell check and a drag inside an app stay with their own window has no check with two windows yet.
+  - 6 stays open: macOS has had no green run yet.
+  - Still to come besides: the reading on the test PC.
+- 2026-12-24T03:42Z The check of what windows leave behind was tried on arm64 too (gh-51501876462): twelve runs of the app as it is read -6.0 to 3.0 kB a window, and four with 16 kB of each window kept on purpose read 15.5 to 20.2. The limit of 10 kB stays, on both architectures.
+  - It does not see a leak of less than about 10 kB a window.
+  - That a window leaves 1 kB is shown on x86_64 only; on arm64 one reading is not that exact.
+  - Next: a check with two windows that spell check and a drag inside an app stay with their own window, which 'Done when' 2 asks for. Agreed with the coordinator.
+  - The test PC is read once the seventh tree is in an image.
+- 2026-12-24T03:57Z Two checks with two windows are written, on kit/t820-own (ce4261f2d), and run for the first time now.
+  - Spelling: a word is marked, and one is corrected, in the window it was typed in, and the other draws nothing for it; both go on when one window closes.
+  - A drag: it moves the knob of its own window and tells that one alone; it goes on when the other window closes; when its own goes in the middle of it, the other's knob is dragged as before.
+  - Each is tried with a fault of its kind as well.
+  - Found on the way, in the inspect interface only: asked how a dragged element stands, it looked by the element's name in all windows, and could answer for the wrong one. Repaired on the same branch.
+- 2026-12-24T04:06Z A window that belongs to another (`<Window parent>`) is no longer what a launch is answered with when the handler names none (kit/t820-own).
+  - The handler's own windows are looked through without those; one named by its `id` still comes forward.
+  - A plain test holds it, seen to fail before the repair; the package's 171 tests pass.
+- 2026-12-24T04:15Z The first run of the two new checks, spelling and a drag that stay with their own window (gh-51504861601, arm64): it compiles, and all but one line pass.
+  - On our compositor the first slip is not corrected, in every run. I take it for the check typing eight letters before the lists of corrections are loaded, which the framework says it leaves alone; not proven yet, so the next run measures the loading.
+  - Of the three faults put in, two are seen. The third showed that a window closed by the person kept a few bytes for each text field; repaired (59b505fa9), and the next run puts the fault in again.
+- 2026-12-24T04:32Z The two new checks pass on arm64 (gh-51507521081): each of their lines seven or eight times under sway and seven or eight times under our compositor.
+  - The slip that was not corrected was the check's doing. The lists load within 30 ms of the first click; typed at once after that, it is corrected in every run. The check now types as a person does.
+  - Every one of the seven lines has failed with a fault put in. The one that was not seen before is seen now that a closed window forgets its text fields.
+  - The backend crate's 61 tests pass. The same two checks run on x86_64 next.
+- 2026-12-24T04:43Z The two new checks pass on x86_64 too (gh-51509884044): each line seven times under sway and seven times under our compositor, and the whole part several-windows is green there.
+  - With that, every event, menu, focus, marked word, correction and drag is seen to stay with its own window on Linux. macOS is left to the joint tree's run.
+- 2026-12-24T04:43Z checked: Every event, overlay, focus, spell check and drag belongs to its own window; a change in one does not redraw another (measured)
+- 2026-12-24T04:43Z The last own checks (spelling and a drag stay with their own window, on both processors), the repair of what a closed window left, and a launch never answered unasked with a window that belongs to another: read by the coordinator and in the next tree. Left: that tree's macOS run and the test PC's reading.
+- 2026-12-24T05:05Z checked: Green on arm64, x86_64 and macOS; the apps coordinator has the interface before the design round closes
+- 2026-12-24T05:05Z On main in 2c4119415, b17703059, 2608f5a04 and db58d87fb; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS). Left: the two checks of a window's own parts, on macOS as well, come with the next tree; the bench on the test PC.
