@@ -1,16 +1,20 @@
 #!/usr/bin/python3 -I
-"""A trial, run by hand and never in CI (T1276, step 0 of docs/proposals/lock-and-sign-in.md).
+"""A trial, run by hand and never in CI (T1276, step 0 of docs/proposals/lock-and-sign-in.md; the
+check of T1324).
 
 Can our compositor get ready while another session is in front, and what is on the screen while
 the two change places?
 
     python3 handover-trial.py --look     only says what this machine can show; touches nothing
     python3 handover-trial.py            the trial, as root, over the network; about a minute
+    --unplug FILE                        on a virtual card: its connector's `status` in configfs; the
+                                         screen is taken away while the second waits behind
 
 WHAT IT DOES. It starts a second compositor of ours on a free virtual terminal, in a login session
 of its own, behind the one in front. If it does not get ready there, that is said, and it is started
 in front instead. It switches there and back, ten times more in a row, and kills the second one
-(never the first) at the moment of a switch. If no compositor of ours is running, it starts a first
+(never the first) at the moment of a switch. It ends the second one as a session's end does, with
+SIGTERM and SIGHUP together. If no compositor of ours is running, it starts a first
 one too. A keyboard made in software presses Ctrl+Alt+F-keys and nothing else.
 
 IF THE NETWORK DROPS. The trial goes on without it: it runs in a unit of its own. Until it ends the
@@ -28,9 +32,10 @@ WHAT IT READS. The kernel's own words, on one clock: who takes and gives up the 
 trace), when a frame was shown (drm_vblank_event_delivered), and what the card is set to show, about
 every 2 ms (debugfs, dri/N/state). "Neither" in the report is time in which that is the picture of
 neither compositor. "Sets the mode" means that a real screen may go black though the state shows a
-picture: only a capture of the screen tells how long.
+picture: only a capture of the screen tells how long. Where the card's pictures can be read (a
+virtual one's can), a wholly black one counts as "neither" too.
 """
-import argparse, fcntl, glob, os, re, shutil, signal, struct, subprocess, sys, threading, time
+import argparse, fcntl, glob, mmap, os, re, shutil, signal, struct, subprocess, sys, threading, time
 
 RUN = "/run/rouge-handover"
 REPORT, BACK, LOOP = f"{RUN}/report.txt", f"{RUN}/back.sh", f"{RUN}/handover-trial.py"
@@ -127,12 +132,46 @@ def picture(state, crtc=None):
     return crtc, c.get("active") == "1", sets, best.get("fb", "0"), best.get("allocated by", "nobody"), int(mode[1]) if mode else 0
 
 
+class Pictures:
+    """Reads what a framebuffer holds, as root may."""
+
+    def __init__(self, card):
+        # While a compositor has the card: whoever opens one that nobody has would get it.
+        self.fd = os.open(card, os.O_RDWR | os.O_CLOEXEC)
+
+    def black(self, fb):
+        """Whether 256 points of it are all black; None if they cannot be read."""
+        about = bytearray(struct.pack("26I", fb, *[0] * 25))
+        try:
+            fcntl.ioctl(self.fd, 0xC06864CE, about)  # GETFB2
+            _, w, h, _, _, handle, _, _, _, pitch, *_ = struct.unpack("26I", about)
+            tiled = any(struct.unpack_from("Q", about, 72))
+            got = bytearray(struct.pack("IIi", handle, os.O_CLOEXEC, -1))
+            fcntl.ioctl(self.fd, 0xC00C642D, got)  # PRIME_HANDLE_TO_FD
+            fcntl.ioctl(self.fd, 0x40086409, struct.pack("II", handle, 0))  # GEM_CLOSE
+            shared = struct.unpack("IIi", got)[2]
+            try:
+                if tiled:
+                    return None
+                with mmap.mmap(shared, pitch * h, mmap.MAP_SHARED, mmap.PROT_READ) as m:
+                    return not any(max(m[at:at + 3]) for y in range(16) for x in range(16)
+                                   for at in [(y * h // 16 + h // 32) * pitch + (x * w // 16 + w // 32) * 4])
+            finally:
+                os.close(shared)
+        except (OSError, ValueError):
+            return None
+
+
 class Watch(threading.Thread):
     """Reads the card's state about every 2 ms and keeps each change of it, and the longest gap."""
 
-    def __init__(self, path):
+    def __init__(self, path, card):
         super().__init__(daemon=True)
         self.path, self.crtc, self.seen, self.gaps, self.last = path, None, [], [], ("",)
+        try:
+            self.pictures = Pictures(card)
+        except OSError:
+            self.pictures = None
         first = picture(text(path))
         self.crtc, self.refresh = (first[0], first[5]) if first else (None, 0)
 
@@ -145,10 +184,16 @@ class Watch(threading.Thread):
             before = now
             if state != same:
                 same, shown = state, picture(state, self.crtc)
+                if shown:
+                    old = len(self.last) == 7 and self.last[3] == shown[3]
+                    shown += (self.last[6] if old else self.black(shown),)
                 if shown and shown != self.last:
                     self.last = shown
                     self.seen.append((now, shown))
             time.sleep(0.002)
+
+    def black(self, shown):
+        return self.pictures and shown[3] != "0" and self.pictures.black(int(shown[3]))
 
     def by(self, name):
         s = self.last
@@ -171,7 +216,8 @@ class Compositor:
         args = f"--no-shell-folders --wallpaper {wallpaper} --socket {self.unit}" + (f" --drm-device {card}" if card else "")
         props = ["Type=notify", "TimeoutStartSec=20", f"RuntimeMaxSec={UNIT_LIMIT}", "User=root", "PAMName=login", f"TTYPath=/dev/tty{self.vt}",
                  "StandardInput=tty-force", f"StandardOutput=append:{self.log}", f"StandardError=append:{self.log}", "TTYReset=yes",
-                 "TTYVHangup=yes", "TTYVTDisallocate=yes", "CapabilityBoundingSet=", "TimeoutStopSec=5"]
+                 "TTYVHangup=yes", "TTYVTDisallocate=yes", "CapabilityBoundingSet=", "TimeoutStopSec=5", "SendSIGHUP=yes"]
+        put(f"{RUN}/systemctl.txt", "")
         env = ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_CLASS=user", "LIBSEAT_BACKEND=logind", "NO_COLOR=1", "ROUGE_COMPOSITOR_LOG=info"]
         code, said = out("systemd-run", "--quiet", "--no-block", f"--unit={self.unit}", *(f"-p{p}" for p in props), *(f"--setenv={e}" for e in env),
                          "/bin/sh", "-c", f"PATH={RUN}/bin:$PATH; export PATH; exec {RUN}/bin/{self.name} {args}")
@@ -191,6 +237,11 @@ class Compositor:
     def show(self, what):
         return out("systemctl", "show", "--value", "-p", what, self.unit)[1]
 
+    def session(self):
+        """The id of its login session, as the kernel has it from PAM."""
+        found = re.search(r"/session-([^/]+)\.scope", text(f"/proc/{self.pid}/cgroup"))
+        return found[1] if found else "in no scope"
+
     def alive(self):
         return bool(self.pid) and os.path.exists(f"/proc/{self.pid}/exe")
 
@@ -208,7 +259,7 @@ class Compositor:
 
     def lines(self):
         keep, drop = re.compile(r"session|screen|flip|DRM|seat|WARN|ERROR|ready on"), re.compile(r"add_keyboard|surface\{|syncobj")
-        return [x[:200] for x in text(self.log).splitlines() if keep.search(x) and not drop.search(x)]
+        return [x[:330] for x in text(self.log).splitlines() if keep.search(x) and not drop.search(x)]
 
 
 def terminal_of(pid):
@@ -294,6 +345,8 @@ class Trial:
     def owner(self, shown):
         if not shown[1]:
             return "off"
+        if len(shown) == 7 and shown[6]:
+            return f"black, by {shown[4]}"
         return {self.first.name: "first", self.second.name: "second"}.get(shown[4], f"neither ({shown[4]})")
 
     def switch(self, to, act=None, limit=3.0, settle=0.3):
@@ -361,6 +414,7 @@ def inside(opts):
     first, back = running(), opts.back
     card = opts.card or card_of(first)
     n = re.sub(r"\D", "", card)
+    path = f"/sys/kernel/debug/dri/{n}/state"
     os.nice(-5)
     trace_on()
     driver = os.path.basename(os.path.realpath(f"/sys/class/drm/card{n}/device/driver"))
@@ -375,12 +429,17 @@ def inside(opts):
         first = Compositor("trial-first", FIRST, free_vt())
         order_vt(first.vt)
         until(lambda: active_vt() == first.vt, 3)
-        say(f"the first, started in front: {first.start(card, 'gradient')}")
+        put(f"{OURS}/trace", "")
+        said = first.start(card, "gradient")
         time.sleep(1)
+        events, born = trace_read(), int(first.show("ExecMainStartTimestampMonotonic") or 0) / 1e6
+        commit = next((e[0] for e in events if e[3] == "commits" and e[1] == first.name), None)
+        shown = next((e[0] for e in events if commit and e[3] == "shown" and e[0] >= commit), None)
+        say(f"the first, started in front: {said}; its first frame shown {f'{(shown - born) * 1000:.0f} ms after its start' if shown else 'NEVER'}")
     if active_vt() != first.vt:
         order_vt(first.vt)
     front_pid = first.pid
-    watch = Watch(f"/sys/kernel/debug/dri/{n}/state")
+    watch = Watch(path, card)
     watch.start()
     if not until(lambda: watch.by(first.name), 3):
         say(f"the first's picture is not on the card: {watch.last}. Stopped here.")
@@ -389,7 +448,8 @@ def inside(opts):
         return
     second = Compositor("trial-second", SECOND, free_vt((first.vt,)))
     trial = Trial(first, second, watch)
-    say(f"refresh {watch.refresh} Hz; the first on terminal {first.vt}, the second on {second.vt}")
+    seen = watch.last[6] if len(watch.last) == 7 else None
+    say(f"refresh {watch.refresh} Hz; {'the pictures cannot be read: a black one is not told from others' if seen is None else 'the pictures can be read'}; the first on terminal {first.vt}, the second on {second.vt}")
 
     say("\n1. The second starts while the first is in front")
     said = second.start(card if opts.card else None, "none")
@@ -400,6 +460,7 @@ def inside(opts):
     say("   who has the card open (m: may set it):")
     for line in text(f"/sys/kernel/debug/dri/{n}/clients").splitlines():
         say(f"      {line}")
+    say(f"   it told the person's manager: {text(f'{RUN}/systemctl.txt').strip()}; its session is {second.session()}")
     ready = second.alive() and second.show("ActiveState") == "active"
     say("   what the second says:")
     # What it got done before it failed (its renderer on the card, above all), then its last words.
@@ -488,6 +549,33 @@ def inside(opts):
     say("\n5. After it")
     same = first.alive() and first.pid == front_pid
     say(f"   the first is {'the same process as before' if same else 'NOT THE SAME PROCESS ANY MORE'}, and its picture is {'on the card' if watch.by(first.name) else 'NOT ON THE CARD'}")
+    if not second.alive():
+        if front:
+            order_vt(second.vt)
+            until(lambda: active_vt() == second.vt, 3)
+        second.start(card if opts.card else None, "none")
+    if second.alive():
+        out("systemctl", "stop", second.unit)
+        # A unit that ended well is forgotten by then, and answers as one that never ran.
+        ended, status, hangup = second.show("Result"), second.show("ExecMainStatus"), "hangup" in text(second.log)
+        say(f"   the second, ended by SIGTERM and SIGHUP together: {'exit 0' if (ended, status) == ('success', '0') else 'NOT AN EXIT 0'} ({ended}, {status}); "
+            f"its log {'names' if hangup else 'does not name'} the hangup")
+    if active_vt() != first.vt:
+        order_vt(first.vt)
+        until(lambda: watch.by(first.name), 3)
+    if opts.unplug and ready:
+        say("\n6. The screen goes while the second waits behind")
+        said = second.start(card if opts.card else None, "none")
+        put(opts.unplug, "2")
+        order_vt(second.vt)
+        t0 = time.monotonic()
+        ended = until(lambda: second.show("ActiveState") in ("failed", "inactive"), 6, 0.02)
+        say(f"   {said}; {f'it ended {time.monotonic() - t0:.1f} s after it came to the front' if ended else 'IT DID NOT END in 6 s'} ({second.show('Result')}, {second.show('ExecMainStatus')})")
+        for line in text(second.log).splitlines()[-6:]:
+            say(f"      {line[:400]}")
+        put(opts.unplug, "1")
+        order_vt(first.vt)
+        until(lambda: watch.by(first.name), 3)
     say("\nThe first switch, event by event")
     for line in there["raw"]:
         say(line)
@@ -500,7 +588,7 @@ def inside(opts):
     say("\nWhat the first said, its last lines")
     said = first.lines() if first.unit else out("journalctl", "-q", "--no-pager", "-o", "cat", f"_PID={first.pid}", "--since=-5min")[1].splitlines()
     for line in [x for x in said if re.search(r"session|page flip|first frame", x)][-30:]:
-        say(f"   {line[:230]}")
+        say(f"   {line[:330]}")
 
 
 def begin(opts):
@@ -529,9 +617,10 @@ systemctl reset-failed {FIRST}.service {SECOND}.service 2>/dev/null
     shutil.copy(os.path.realpath(__file__), LOOP)
     for name in ("trial-first", "trial-second"):
         os.symlink(opts.compositor, f"{RUN}/bin/{name}")
-    os.symlink(shutil.which("true"), f"{RUN}/bin/systemctl")
+    put(f"{RUN}/bin/systemctl", f'#!/bin/sh\necho "$*" >> {RUN}/systemctl.txt\n')
+    os.chmod(f"{RUN}/bin/systemctl", 0o700)
     code, said = out("systemd-run", "--quiet", "--collect", f"--unit={TRIAL}", f"-pRuntimeMaxSec={UNIT_LIMIT}", f"-pExecStopPost=/bin/sh {BACK} trial",
-                     f"-pStandardOutput=append:{REPORT}", f"-pStandardError=append:{REPORT}", sys.executable, "-I", LOOP, "--inside", "--back", str(back), *(["--card", opts.card] if opts.card else []))
+                     f"-pStandardOutput=append:{REPORT}", f"-pStandardError=append:{REPORT}", sys.executable, "-I", LOOP, "--inside", "--back", str(back), *(["--card", opts.card] if opts.card else []), *(["--unplug", opts.unplug] if opts.unplug else []))
     if code:
         out("/bin/sh", BACK, "trial")
         sys.exit(f"the trial did not start: {said}")
@@ -552,6 +641,7 @@ def main():
     p.add_argument("--look", action="store_true", help="only say what this machine lacks for the trial")
     p.add_argument("--card", help="the card, where the compositor's own choice is not the one meant")
     p.add_argument("--compositor", default=COMPOSITOR)
+    p.add_argument("--unplug", metavar="FILE", help="a virtual card's connector's status file (see the head)")
     p.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--back", type=int, help=argparse.SUPPRESS)
     opts = p.parse_args()
