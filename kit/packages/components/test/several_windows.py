@@ -31,10 +31,40 @@ The app's own window, the first, closed while `b` stays (nothing may lean on it)
 - `.own-first.sign-out`: with only `b` open, SIGTERM ends the app, told `ended`, with 0. It starts with
   both, on sway `b` wholly over `a`: its first frame is told all the same.
 
+What a window tells of itself (`windowshown`, `windowfocus`):
+
+- `.signals.shown`: each its own first frame, once, at a time between the command and now.
+  `.signals.focus`: the keyboard's going from one to the other, and nothing for a menu of its own.
+- `.signals.late`: one without content tells nothing while another draws, and its frame is told after it
+  was given some. `.signals.taken-over`: another `<Window>` of the same `id` hears both for itself.
+
+A window that makes way for another, in one commit, with a third beside them (`a` for `b`, beside `c`):
+
+- `.handover.waits`: `a` stays on the screen while `b` has nothing to show, whatever `c` draws, and goes
+  once `b` is there. `.handover.bound`: it goes after half a second when `b` never is.
+- `.handover.replaced`: `b` makes way for another before it was shown: `a` stays for that one, and so for
+  another `<Window>` of `b`'s `id`. `.handover.taken-away`: `b` goes with nothing in its place: so does `a`.
+- `.handover.held`: the person's close of `a`, with work under way, answered with `b`: one of the two is on
+  the screen at every look. `.handover.closed`: the person closes `a` while it stays: it goes at once.
+- `.handover.keys`: a key pressed in `a` while it stays is nobody's.
+- `.work.of-another`: with work said to be `b`'s, the close of `c` is not held, and `b`'s is.
+
 A window that is another's (a file dialog, in an app that is asked for one):
 
 - `.dialog.no-window`: in an app started with none, it is the first; one opened after it stays as it
   closes. `.dialog.alone`: it closes with nothing else open, and the app goes on.
+
+Which window comes forward (ours; `a` and `b`, with another app's window in front, where the person is):
+
+- `.launch.nothing`: a launch with their press, and no answer: the window used last, with the keyboard.
+  `.launch.named`: the one it is answered with. `.launch.opened`: the one its handler opens, though it does
+  not say so. `.launch.refused`: none, and none asks for attention.
+- `.launch.slow`: answered after a while with one that opens then: nothing moves before that.
+  `.launch.too-slow`: after half a second the window used last comes forward, and what the handler opens
+  after that comes in front too.
+- `.bring.pressed`: after a press in `b`, `bringForward` brings `a`. `.bring.again`: and then `b`, with no
+  press since. `.bring.elsewhere`: while the person is in the other app it takes nothing from it: `b` asks
+  for attention.
 
 An app that ends with its last window (`plain`):
 
@@ -66,8 +96,9 @@ from lifetime import activate, folder  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "severalWindows.mjs")
-KEPT = {"id": "com.rougeos.test.Several", "runsWithoutWindow": True, "titleBar": "hidden", "size": [380, 280], "minSize": [280, 180]}
+KEPT = {"id": "com.rougeos.test.Several", "runsWithoutWindow": True, "opens": ["inode/directory"], "titleBar": "hidden", "size": [380, 280], "minSize": [280, 180]}
 PLAIN = {"id": "com.rougeos.test.SeveralPlain", "titleBar": "hidden", "size": [380, 280], "minSize": [280, 180]}
+ASKER = {**KEPT, "id": "com.rougeos.test.SeveralAsker"}
 # As the app has them (severalWindows.tsx).
 SIZES = {"a": [420, 300], "b": [520, 360], "c": [460, 330]}
 MINIMUMS = {"a": [300, 200], "b": [340, 240]}
@@ -178,13 +209,13 @@ class Ours:
 class Several:
     """The app, started on one side."""
 
-    def __init__(self, work, side, label, kit=KEPT, ids="a", args=(), env=None):
+    def __init__(self, work, side, label, kit=KEPT, ids="a", args=(), env=None, n=0):
         self.side = side
         where = folder(work, f"{side.name}-{label}", kit)
         self.out, self.sock = os.path.join(where, "events.jsonl"), os.path.join(where, "app.sock")
         extra = {"SEVERAL_OUT": self.out, "SEVERAL_SOCK": self.sock, "SEVERAL_IDS": ids, "WAYLAND_DEBUG": "client", **TRACED, **side.env, **(env or {})}
         # It owns its name on the bus, for a launch that reaches it.
-        self.a = App(bundle=BUNDLE, size=None, n=0, painter="cpu", cwd=where, args=args, env={"KIT_NEW_INSTANCE": None, **extra})
+        self.a = App(bundle=BUNDLE, size=None, n=n, painter="cpu", cwd=where, args=args, env={"KIT_NEW_INSTANCE": None, **extra})
         if ids and not args:
             self.a.wait_first_frame(30)
         if not wait_for(lambda: os.path.exists(self.sock) or self.a.p.poll() is not None, 30, 0.01) or self.a.p.poll() is not None:
@@ -209,12 +240,12 @@ class Several:
     def window(self, id):
         return self.windows().get(f"Window {id}")
 
-    def events(self, kind, **want):
+    def events(self, event, /, **want):
         try:
             all_ = [json.loads(l) for l in open(self.out).read().splitlines() if l.endswith("}")]
         except OSError:
             return []
-        return [e for e in all_ if e["event"] == kind and all(e.get(k) == v for k, v in want.items())]
+        return [e for e in all_ if e["event"] == event and all(e.get(k) == v for k, v in want.items())]
 
     def closed(self):
         return [e["id"] for e in self.events("window-closed")]
@@ -306,17 +337,20 @@ def input_goes_to_its_window(s, at):
         heard[id] = [[e["id"], e["key"]] for e in s.events("key")[before:]]
     judge(f"{at}.keys", heard == {i: [[i, "z"]] for i in "ab"}, {"heard": heard}, s)
 
-    values = {}
+    values, places = {}, {}
     for id in "ab":
         s.focus(id)
-        s.click(id, f"field-{id}")
-        wait_for(lambda: "focused" in (find(s.tree(id), f"field-{id}") or {}).get("states", []), 3, 0.02)
+        s.click(id, "field")
+        wait_for(lambda: "focused" in (find(s.tree(id), "field") or {}).get("states", []), 3, 0.02)
         for _ in range(1 if id == "a" else 2):
             s.side.key("k")
-        wait_for(lambda: s.said(id, f"field-{id}") in ("k", "kk"), 3, 0.05)
+        wait_for(lambda: s.said(id, "field") in ("k", "kk"), 3, 0.05)
         time.sleep(QUIET_S)
-        values[id] = [s.said(i, f"field-{i}") for i in "ab"]
+        values[id] = [s.said(i, "field") for i in "ab"]
+        places[id] = s.cmd("place", id=id).get("place")
     judge(f"{at}.field", values["a"][0] == "k" and values["b"] == ["k", "kk"] and len(s.events("key")) == 2, {"after": values}, s)
+    # Both fields have the same id: each window looks its own up.
+    judge(f"{at}.focus-place", all((places[i] or {}).get("rect") for i in "ab"), {"places": places}, s)
 
     s.focus("b")
     s.click("b", "press-b")
@@ -331,8 +365,8 @@ def input_goes_to_its_window(s, at):
 
 def menu(s, at):
     s.focus("b")
-    s.click("b", "menu-b")
-    is_open = lambda id: find(s.tree(id), "menu-b-menu") is not None
+    s.click("b", "menu")
+    is_open = lambda id: find(s.tree(id), "menu-menu") is not None
     opened = wait_for(lambda: is_open("b"), 3, 0.05)
     in_a = is_open("a")
     # The popup's parent, to the display server, is the surface of the toplevel called "Window b".
@@ -410,7 +444,7 @@ def closes(s, at):
     s.set("a", "b")
     s.rest("a", "b")
     b = s.window("b")
-    judge(f"{at}.again", b and b["id"] != was and b["size"] == SIZES["b"] and s.said("b", "line-b") == "b at 0" and s.said("b", "field-b") != "kk",
+    judge(f"{at}.again", b and b["id"] != was and b["size"] == SIZES["b"] and s.said("b", "line-b") == "b at 0" and s.said("b", "field") != "kk",
           {"window": b, "line": s.said("b", "line-b")}, s)
 
 
@@ -510,6 +544,277 @@ def sign_out(work, side):
         s.stop()
 
 
+def signals(work, side):
+    """What a window tells of itself (`windowshown`, `windowfocus`): each its own, and in time."""
+    at = f"several.{side.name}.signals"
+    s = Several(work, side, "signals")
+    told = lambda n=0: [[e["id"], e["kind"]] for e in s.events("signal")[n:]]
+    try:
+        s.rest("a")
+        asked = time.time() * 1000
+        s.set("a", "b")
+        s.rest("a", "b")
+        wait_for(lambda: ["b", "focus"] in told(), 3, 0.02)
+        shown = {e["id"]: e for e in s.events("signal", kind="shown")}
+        now = time.time() * 1000
+        judge(f"{at}.shown", [k for k in told() if k[1] == "shown"] == [["a", "shown"], ["b", "shown"]]
+              and shown["a"]["ms"] < asked < shown["b"]["ms"] < now and all(abs(e["at"] - e["ms"]) < 1000 for e in shown.values()), {"told": s.events("signal"), "asked": asked}, s)
+
+        if side.name == "ours":
+            # The press on its menu is to reach `a`, which `b` opened over.
+            side.apart(s)
+            s.focus("b")
+            time.sleep(QUIET_S)
+        n = len(told())
+        s.focus("a")
+        wait_for(lambda: ["a", "focus"] in told(n), 3, 0.02)
+        time.sleep(QUIET_S)
+        moved = told(n)
+        n = len(told())
+        s.click("a", "menu")
+        opened = wait_for(lambda: find(s.tree("a"), "menu-menu"), 3, 0.05)
+        time.sleep(QUIET_S)
+        s.side.key("Escape")
+        wait_for(lambda: not find(s.tree("a"), "menu-menu"), 3, 0.05)
+        time.sleep(QUIET_S)
+        judge(f"{at}.focus", sorted(moved) == [["a", "focus"], ["b", "blur"]] and opened and told(n) == [], {"moved": moved, "menu_opened": bool(opened), "with_a_menu": told(n)}, s)
+
+        # One whose content comes late, while the others draw.
+        s.side.close(s.window("b"))
+        s.opened("a")
+        n = len(told())
+        s.cmd("blank", id="c")
+        for _ in range(3):
+            s.cmd("tick", id="a")
+            time.sleep(QUIET_S / 2)
+        early, filled = told(n), time.time() * 1000
+        s.cmd("fill", id="c")
+        s.opened("a", "c")
+        wait_for(lambda: ["c", "focus"] in told(n), 3, 0.02)
+        late = [e for e in s.events("signal")[n:] if e["kind"] == "shown"]
+        judge(f"{at}.late", not [k for k in early if k[0] == "c"] and [e["id"] for e in late] == ["c"] and late[0]["ms"] > filled, {"before": early, "filled": filled, "after": s.events("signal")[n:]}, s)
+
+        # Another `<Window>` in its place: nothing changes on the screen, and it hears both for itself.
+        n, was, before = len(told()), s.window("c")["id"], time.time() * 1000
+        s.cmd("swap", id="c")
+        wait_for(lambda: len(told(n)) >= 2, 3, 0.02)
+        time.sleep(QUIET_S)
+        again = s.events("signal")[n:]
+        judge(f"{at}.taken-over", sorted(told(n)) == [["c", "focus"], ["c", "shown"]] and all(e["ms"] > before for e in again) and s.window("c")["id"] == was,
+              {"told": again, "before": before}, s)
+    except (InspectError, TypeError, KeyError) as e:
+        judge(f"{at}.ran", False, {"error": f"{type(e).__name__}: {e}"[:600]}, s)
+    finally:
+        s.stop()
+
+
+def handover(work, side):
+    """One window goes and another comes in the same commit, while a third is open."""
+    at = f"several.{side.name}.handover"
+    s = Several(work, side, "handover", ids="a,c")
+    names = lambda: "".join(sorted(t.removeprefix("Window ") for t in s.windows()))
+    stay = lambda ids, blank: s.cmd("set", ids=list(ids), blank=list(blank))
+
+    def seen_for(seconds):
+        """The names on the screen, each time they changed, for so long."""
+        out, end = [], time.monotonic() + seconds
+        while time.monotonic() < end:
+            now = names()
+            if not out or out[-1] != now:
+                out.append(now)
+        return out
+
+    def back():
+        s.set("a", "c")
+        s.rest("a", "c")
+
+    try:
+        s.opened("a", "c")
+        s.rest("a", "c")
+        stay("bc", "b")
+        s.cmd("tick", id="c")
+        waiting = seen_for(0.25)
+        s.cmd("fill", id="b")
+        filled = time.monotonic()
+        went = s.opened("b", "c")
+        took = time.monotonic() - filled
+        judge(f"{at}.waits", waiting == ["ac"] and went and took < 0.25 and not s.closed(), {"while_empty": waiting, "gone_after_s": round(took, 3), "told": s.closed()}, s)
+
+        back()
+        asked = time.monotonic()
+        stay("bc", "b")
+        gone = wait_for(lambda: names() == "c", 3, 0.01)
+        took = time.monotonic() - asked
+        judge(f"{at}.bound", gone and 0.45 < took < 1, {"gone_after_s": round(took, 3)}, s)
+
+        back()
+        stay("bc", "b")
+        time.sleep(0.1)
+        stay("dc", "d")
+        first = seen_for(0.05)
+        s.cmd("swap", id="d", blank=["d"])
+        again = seen_for(0.05)
+        s.cmd("fill", id="d")
+        went = s.opened("d", "c")
+        judge(f"{at}.replaced", first == again == ["ac"] and went, {"before": [first, again], "after": names()}, s)
+
+        back()
+        stay("bc", "b")
+        time.sleep(0.1)
+        asked = time.monotonic()
+        s.cmd("set", ids=["c"])
+        gone = wait_for(lambda: names() == "c", 3, 0.01)
+        took = time.monotonic() - asked
+        judge(f"{at}.taken-away", gone and took < 0.3, {"gone_after_s": round(took, 3)}, s)
+
+        back()
+        s.focus("a")
+        stay("bc", "b")
+        keys = len(s.events("key"))
+        s.side.key("z")
+        time.sleep(0.1)
+        told = len(s.closed())
+        here = names()
+        s.side.close(s.window("a"))
+        asked = time.monotonic()
+        gone = wait_for(lambda: names() == "c", 3, 0.01)
+        took = time.monotonic() - asked
+        judge(f"{at}.keys", here == "ac" and len(s.events("key")) == keys, {"windows": here, "heard": s.events("key")[keys:]}, s)
+        judge(f"{at}.closed", gone and took < 0.25 and len(s.closed()) == told and s.alive(), {"gone_after_s": round(took, 3), "told": s.closed()[told:]}, s)
+
+        s.cmd("fill", id="b")
+        back()
+        s.cmd("work")
+        s.cmd("heir", id="b")
+        told = len(s.closed())
+        s.side.close(s.window("a"))
+        looks = seen_for(0.7)
+        s.cmd("done")
+        judge(f"{at}.held", looks and looks[0] == "ac" and looks[-1] == "bc" and all("a" in l or "b" in l for l in looks) and s.closed()[told:] == ["a"], {"looks": looks}, s)
+
+        held = lambda: sum('"close-held"' in l for l in open(s.a.err_path, errors="replace"))
+        s.cmd("work", id="b")
+        before = held()
+        s.side.close(s.window("c"))
+        s.opened("b")
+        of_c = held() - before
+        s.set("b", "c")
+        s.side.close(s.window("b"))
+        s.opened("c")
+        of_b = held() - before - of_c
+        s.cmd("done")
+        judge(f"several.{side.name}.work.of-another", (of_c, of_b) == (0, 1), {"held": {"c": of_c, "b": of_b}}, s)
+    except (InspectError, TypeError, KeyError) as e:
+        judge(f"{at}.ran", False, {"error": f"{type(e).__name__}: {e}"[:600]}, s)
+    finally:
+        s.stop()
+
+
+def comes_forward(work, side):
+    """On ours: the other has no word for who the person asked for."""
+    if side.name != "ours":
+        return
+    at = "several.ours"
+    other = Several(work, side, "asker", kit=ASKER, ids="other", n=1)
+    # At the bottom left, where no window of the app's covers its corner.
+    w = other.window("other")
+    side.drag(w["x"] + 100, w["y"] + 12, (10 - w["x"], 410 - w["y"]))
+    folders, s = os.path.join(work, "folders"), None
+    os.makedirs(folders)
+    try:
+        s = Several(work, side, "launched", ids="a,b")
+        s.rest("a", "b")
+        other.rest("other")
+
+        def state():
+            """The window in front, those with the keyboard, and those that ask for attention."""
+            ws = [w for w in ask(side.ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
+            name = lambda w: w["title"].removeprefix("Window ")
+            return {"front": name(ws[-1]) if ws else None, "keyboard": [name(w) for w in ws if w["focused"]], "attention": sorted(name(w) for w in ws if w["attention"])}
+
+        def is_at(id):
+            now = state()
+            return now["front"] == id and now["keyboard"] == [id]
+
+        def away():
+            """The person goes to the other app's window, by a press in its corner."""
+            side.focus(other.window("other"))
+            w = other.window("other")
+            side.click(w["x"] + 12, w["y"] + w["size"][1] - 12)
+            return wait_for(lambda: is_at("other"), 3, 0.02)
+
+        def launch(name, **plan):
+            """The person's press there opens the folder `name` with the app: when, by our clock."""
+            path = os.path.join(folders, name)
+            os.makedirs(path, exist_ok=True)
+            s.cmd("plan", of=name, **plan)
+            before = len(s.events("launch"))
+            token = ask(side.ctl, {"cmd": "test_token"})["token"]
+            subprocess.run(["gdbus", "call", "--session", "--dest", KEPT["id"], "--object-path", "/" + KEPT["id"].replace(".", "/"), "--method",
+                            "org.freedesktop.Application.Open", f"['file://{path}']", f"{{'activation-token': <'{token}'>}}"], capture_output=True, timeout=15)
+            at = time.monotonic()
+            return bool(wait_for(lambda: len(s.events("launch")) > before, 5, 0.005)), at
+
+        def judge_front(name, id, ready, arrived, attention=()):
+            came = wait_for(lambda: is_at(id), 3, 0.01)
+            time.sleep(QUIET_S)
+            now = state()
+            judge(f"{at}.{name}", ready and arrived and came and now == {"front": id, "keyboard": [id], "attention": list(attention)}, {"ready": bool(ready), "arrived": arrived, "state": now, "wanted": id}, s)
+
+        s.focus("a")
+        s.focus("b")
+        judge_front("launch.nothing", "b", away(), launch("nothing")[0])
+        judge_front("launch.named", "a", away(), launch("named", to="a")[0])
+        judge_front("launch.opened", "c", away(), launch("opened", ids=["a", "b", "c"])[0])
+        judge_front("launch.refused", "other", away(), launch("refused", to=False)[0])
+
+        ready = away()
+        arrived, since = launch("slow", ids=["a", "b", "c", "d"], to="d", after=300)
+        stayed = True
+        while time.monotonic() - since < 0.2:
+            stayed = stayed and is_at("other")
+            time.sleep(0.02)
+        judge_front("launch.slow", "d", ready and stayed, arrived)
+
+        ready = away()
+        arrived, since = launch("too-slow", ids=["a", "b", "c", "d", "e"], to="e", after=1500)
+        came = wait_for(lambda: is_at("d"), 1.4, 0.01)
+        took = round((time.monotonic() - since) * 1000)
+        judge_front("launch.too-slow", "e", ready and came and 350 <= took <= 1200, arrived)
+        print(f"INFO {at}.launch.too-slow: the one used last after {took} ms", flush=True)
+
+        # Two at once, and one refused between them: each answer is its own launch's, the first's comes last.
+        for n in range(3):
+            time.sleep(0.6 if n else 0)  # A machine too slow for it: once more, after the last answer.
+            ready = away()
+            arrived, since = launch(f"first-{n}", to="a", after=450)
+            refused, _ = launch(f"between-{n}", to=False)
+            second, at_ = launch(f"second-{n}", to="b")
+            if at_ - since < 0.35:
+                break
+        came = wait_for(lambda: is_at("b"), 0.45 - (at_ - since), 0.01)
+        judge_front("launch.two-at-once", "a", ready and came and refused and second, arrived)
+
+        s.cmd("set", ids=["a", "b"])
+        wait_for(lambda: not s.window("e"), 3, 0.02)
+        s.focus("b")
+        s.rest("b")
+        # In its corner: `a` lies over the rest of it.
+        w = s.window("b")
+        side.click(w["x"] + w["size"][0] - 12, w["y"] + w["size"][1] - 12)
+        wait_for(lambda: is_at("b"), 3, 0.02)
+        judge_front("bring.pressed", "a", s.cmd("bring", id="a").get("isOpen"), True)
+        judge_front("bring.again", "b", s.cmd("bring", id="b").get("isOpen"), True)
+        s.cmd("bring", id="a")
+        wait_for(lambda: is_at("a"), 3, 0.02)
+        ready = away()
+        judge_front("bring.elsewhere", "other", ready and s.cmd("bring", id="b").get("isOpen") and not s.cmd("bring", id="gone").get("isOpen"), True, attention=["b"])
+    finally:
+        other.stop()
+        if s:
+            s.stop()
+
+
 def dialog(work, side):
     at = f"several.{side.name}.dialog"
     s = Several(work, side, "dialog", ids="", args=("--windowless",))
@@ -565,6 +870,17 @@ def plain(work, side):
         s.stop()
 
 
+def come_and_go(s, mb):
+    """Forty windows, each in the place of the one before: nothing is kept of them."""
+    after = []
+    for n in range(50):
+        s.set("b", f"x{n}")
+        if n in (9, 49):
+            time.sleep(QUIET_S)
+            after.append(mb())
+    judge("several.sway.come-and-go", after[1] - after[0] < 10, {"after_10_mb": after[0], "after_50_mb": after[1]}, s)
+
+
 def cost(work, side):
     """What a second and a third take, and what the first leaves, in an app of each kind."""
     seen = {}
@@ -584,6 +900,8 @@ def cost(work, side):
             s.opened("b", "c")
             time.sleep(1)
             seen[name] = {"mb": memory, "ms": ms, "first_closed_mb": mb()}
+            if name == "kept":
+                come_and_go(s, mb)
         finally:
             s.stop()
     # Room for a loaded runner: 25 ms and 1 to 11 MB a window were read there (docs/ci.md).
@@ -594,6 +912,9 @@ def cost(work, side):
 def run(work, side):
     series(work, side)
     sign_out(work, side)
+    signals(work, side)
+    handover(work, side)
+    comes_forward(work, side)
     dialog(work, side)
     plain(work, side)
 

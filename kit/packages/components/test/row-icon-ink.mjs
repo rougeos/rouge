@@ -12,11 +12,10 @@
 //   - on the tint it takes the primary ink: the same as the row's text;
 //   - on a gray fill (the fill look, the accent without the focus, and in the list's entry the accent
 //     in an inactive window) it keeps its own tone: the same as the icon of a row at rest of that
-//     tone (Projects, Untitled).
-// And in the list, where a row says for itself what its icon is:
-//   - an icon that asks for no tone has the text's ink, at rest and on every selection, also beside
-//     rows that have one;
-//   - a disabled row's icon is as dim as its text, whatever its tone.
+//     tone (Projects, Untitled);
+//   - a disabled row's icon (Locked Archive, a folder) is as dim as its text, with a tone and without.
+// And in the list, where a row says for itself what its icon is, an icon that asks for no tone has the
+// text's ink, at rest and on every selection, also beside rows that have one.
 // An icon's ink is its strongest pixel against the row's own fill: in a table in the 17 pt from its
 // first ink, 6 pt clear of the row's ends, in a list in its 16 pt box; and 3 pt clear of the row's top
 // and bottom (a keyboard focus ring is drawn on the row's edge). The text's ink is the strongest pixel
@@ -80,9 +79,9 @@ const reader = (name, entry, mode, rowOf) => {
   };
 };
 
-for (const [name, title, prefix, rowOf, looks] of [
-  ["table-icon-ink", "table-filled-icons", "tfi-filled-tones", tableRow, [["fill", "own"], ["accent", "text"], ["tint", "text"], ["accent-rest", "own"]]],
-  ["list-icon-ink", "list-filled-icons", "lfi-tones", listRow, [["fill", "own"], ["accent", "text"], ["tint", "text"], ["accent-rest", "own"], ["accent-inactive", "own"]]],
+for (const [name, title, prefix, plain, rowOf, looks] of [
+  ["table-icon-ink", "table-filled-icons", "tfi-filled-tones", "tfi-outline", tableRow, [["fill", "own"], ["accent", "text"], ["tint", "text"], ["accent-rest", "own"]]],
+  ["list-icon-ink", "list-filled-icons", "lfi-tones", "lfi-default", listRow, [["fill", "own"], ["accent", "text"], ["tint", "text"], ["accent-rest", "own"], ["accent-inactive", "own"]]],
 ]) {
   const entry = open(name, title);
   if (!entry) continue;
@@ -108,13 +107,13 @@ for (const [name, title, prefix, rowOf, looks] of [
         }
       }
     }
-    if (name !== "list-icon-ink") continue;
-    // As its text: a disabled folder, and the rows that ask for no tone, in a list of their own and
-    // beside folders that have one.
+    // As its text: a disabled folder, and in a list the rows that ask for no tone, in a list of their
+    // own and beside folders that have one.
     for (const [what, id] of [
-      ["disabled", "lfi-tones-fill-locked"],
-      ...looks.flatMap(([look]) => [["default.projects", `lfi-default-${look}-projects`], ["default.receipts", `lfi-default-${look}-receipts`], ["beside.notes", `lfi-folders-${look}-notes`]]
-        .map(([key, rowId]) => [`${key}.${look}`, rowId])),
+      ["disabled", `${prefix}-fill-locked`],
+      ["disabled.default", `${plain}-fill-locked`],
+      ...(name === "table-icon-ink" ? [] : looks.flatMap(([look]) => [["default.projects", `lfi-default-${look}-projects`], ["default.receipts", `lfi-default-${look}-receipts`], ["beside.notes", `lfi-folders-${look}-notes`]]
+        .map(([key, rowId]) => [`${key}.${look}`, rowId]))),
     ]) {
       const r = read(id);
       if (r) check(`${name}.${what}.${mode}`, dist(r.icon, r.text) <= SAME, `the icon ${rgb(r.icon)} over ${rgb(r.fill)}, the row's text ${rgb(r.text)}: wanted the text's ink`);

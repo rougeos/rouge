@@ -184,6 +184,10 @@ test("each thing a row shows is sent when it changes, alone", async () => {
   assert.deepEqual(keys(await sent({ ...anew({ d: { isFolder: true } }, plain), selected: ["b"] })), ["d"]);
   assert.deepEqual((await sent({ ...anew({ d: { isFolder: true } }, plain), selected: ["b"], isDisabled: (r) => r.id === "a" })).map((r) => [r.key, r.sel]), [["a", "off"]]);
   assert.deepEqual((await sent({ ...anew({ d: { isFolder: true } }, plain), selected: ["c"], isDisabled: (r) => r.id === "a" })).map((r) => [r.key, r.isSelected]), [["b", false], ["c", true]]);
+  // A disabled row's icon has the row's ink, whatever its tone, and its tone again after.
+  await sent({ ...anew({ d: { isFolder: true } }), selected: ["c"] });
+  assert.deepEqual((await sent({ ...anew({ d: { isFolder: true } }), selected: ["c"], isDisabled: (r) => r.id === "d" })).map((r) => [r.key, r.gi]), [["d", "row"]]);
+  assert.deepEqual((await sent({ ...anew({ d: { isFolder: true } }), selected: ["c"] })).map((r) => [r.key, r.gi]), [["d", "accent"]]);
 });
 
 test("another width for a column makes no record again", async () => {

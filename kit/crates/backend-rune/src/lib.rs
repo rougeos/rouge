@@ -74,6 +74,7 @@ mod scene;
 mod script_fonts;
 mod shape;
 mod shell;
+mod signals;
 #[cfg(target_os = "linux")]
 mod start;
 mod template;
@@ -608,7 +609,7 @@ impl Backend for RuneBackend {
         if let Some(h) = HANDLE.get().filter(|_| !shell::active()) {
             h.app.update_if(windows::connected);
         }
-        unfinished::set(None);
+        unfinished::set(None, None);
         busy::connected();
     }
 
@@ -647,7 +648,7 @@ impl Backend for RuneBackend {
         if claim == kit_core::backend::Claim::First
             && let Some(own) = own
         {
-            launches::deliver(own);
+            launches::deliver(own, None);
         }
         claim
     }
@@ -780,10 +781,24 @@ impl Backend for RuneBackend {
                 cut_text::ask(req, id, at);
                 json!(true)
             }
-            Request::Unfinished { summary } => json!(unfinished::set(summary)),
+            Request::Unfinished { summary, window } => json!(unfinished::set(summary, window)),
             Request::Quit { asks } => {
                 let h = HANDLE.get().ok_or("not running")?;
                 if asks { h.app.request_quit() } else { h.quit() }
+                json!(true)
+            }
+            Request::Launched { ask, answer } => {
+                HANDLE.get().ok_or("not running")?.app.update_if(move |_, _| {
+                    launches::answered(ask, answer);
+                    false
+                });
+                json!(true)
+            }
+            Request::BringForward { root } => {
+                HANDLE.get().ok_or("not running")?.app.update_if(move |_, _| {
+                    launches::bring(root);
+                    false
+                });
                 json!(true)
             }
             Request::CloseWindow { root } => {

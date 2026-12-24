@@ -241,6 +241,11 @@ pub(crate) fn is_shown(slot: Slot) -> bool {
     windows::is_open(slot) && states().get(&slot).is_none_or(|s| s.released && s.sized)
 }
 
+/// Whether the window was let onto the screen since it was opened, whatever has become of it.
+pub(crate) fn is_released(slot: Slot) -> bool {
+    states().get(&slot).is_none_or(|s| s.released)
+}
+
 /// Whether the window waits for its first content: nothing says when it is shown.
 pub(crate) fn is_empty(slot: Slot) -> bool {
     states().get(&slot).is_some_and(|s| !s.released && !s.waiting)
