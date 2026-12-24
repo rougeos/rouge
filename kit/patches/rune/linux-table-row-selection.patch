@@ -1,28 +1,3 @@
-Subject: [PATCH] Linux: a table tells its reader when another row is selected
-
-A screen reader on Linux follows the selection by `SelectionChanged`, sent by the container, and then
-asks the container's `Selection` interface what is selected. The bridge sent it for items only
-(`ListBoxOption`, `TreeItem`, ...), and a table's `Row` is not one: moving through a `grid` with the
-arrow keys said nothing, and `NSelectedChildren` was 0 with a row selected.
-
-A row that says whether it is selected now counts as an item there: the table sends
-`SelectionChanged`, and `Selection` lists its rows. A row that does not say (a header, a table that
-only shows) stays out. macOS and Windows already tell a row's selection as an item's.
-
-Not covered: a grid whose cells are selected one by one. Its cells are told through `Table`, as before.
-
-Applies after "VoiceOver says a row with nothing inside by its name alone", but needs nothing of it.
-
-To check: a `grid` with three `row`s that carry `selected`, and Orca. Press a row, then Down: Orca says
-the next row. Before, it said the table's name and then nothing.
----
- .../2026-12-24-linux-table-row-selection.md        |    1 
- crates/rune-a11y/src/linux/adapter_tests.rs        |   50 ++++++++++++++++++++
- crates/rune-a11y/src/linux/handler.rs              |    4 +-
- crates/rune-a11y/src/linux/node.rs                 |   10 ++--
- crates/rune-a11y/src/linux/wrapper.rs              |   18 +++++++
- 5 files changed, 76 insertions(+), 7 deletions(-)
-
 diff --git a/changelog/unreleased/2026-12-24-linux-table-row-selection.md b/changelog/unreleased/2026-12-24-linux-table-row-selection.md
 new file mode 100644
 index 000000000..4619bc358
