@@ -15,6 +15,7 @@ import fcntl
 import importlib.util
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -231,10 +232,14 @@ def two():
 
 # --- right after a start of the machine, and of the service --------------------------
 
+def of_service(name):
+    r = subprocess.run(["systemctl", "show", "-P", name, "rouge-accounts.service"], capture_output=True, text=True)
+    return int(r.stdout)
+
+
 def since_start():
     """Seconds since the service was started."""
-    r = subprocess.run(["systemctl", "show", "-P", "ExecMainStartTimestampMonotonic", "rouge-accounts.service"], capture_output=True, text=True)
-    return time.clock_gettime(time.CLOCK_MONOTONIC) - int(r.stdout) / 1e6
+    return time.clock_gettime(time.CLOCK_MONOTONIC) - of_service("ExecMainStartTimestampMonotonic") / 1e6
 
 
 def start():
@@ -245,8 +250,13 @@ def restart():
     def before(op):
         # A stop signs everybody out: for the sign-out the service is killed
         # instead, and systemd starts it again, with the folder still open.
-        how = ["kill", "-s", "KILL"] if op == "signout" else ["restart"]
-        subprocess.run(["systemctl", *how, "rouge-accounts.service"], check=True)
+        if op == "signout":
+            pid = of_service("MainPID")
+            os.kill(pid, signal.SIGKILL)
+            while os.path.exists(f"/proc/{pid}"):  # it would still take the request, and never answer
+                time.sleep(0.001)
+        else:
+            subprocess.run(["systemctl", "restart", "rouge-accounts.service"], check=True)
         return time.clock_gettime(time.CLOCK_MONOTONIC)
 
     def after(asked):
