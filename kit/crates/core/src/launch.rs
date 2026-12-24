@@ -51,6 +51,11 @@
 //! file than `/a/x`). One that is not UTF-8 is passed on as its bytes, which the app cannot take
 //! for text ([`Launch::Open`], T663). Nothing on disk is read here.
 //!
+//! So an installed app's desktop entry does not say `DBusActivatable` (T1315): a launcher that
+//! calls the bus and ends at once cannot be identified, and rule 1 stays strict. Such a launcher
+//! runs the entry's `Exec`, our own start, which waits for its answer. An app with
+//! `kit.opensWithin` says it all the same, so that its caller hears a refusal (D504).
+//!
 //! Identity only ever restricts here: it grants no permission. A launch does act on the running
 //! app (its window, its live state), which a start of a process of its own would not reach: what
 //! it may ask is what these rules and the app's exported actions bound. What these rules need of

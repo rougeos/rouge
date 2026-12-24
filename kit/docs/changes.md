@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **Act, for the base system and for whoever reads an app's entry; nothing to change in an app** (T1315). An
+  installed app now opens when the program that asked has already ended (`gio launch`, a script).
+  `kit-react service-files` writes `DBusActivatable=true` only for an app with `kit.opensWithin`, so a standard
+  launcher runs the other apps' `Exec`. Our own launcher calls the bus by the new line `X-Rouge-OnBus=true`, in
+  every entry, which the image's check of entries must know. An app with `kit.links` gets `--uris %U` in `Exec`
+  (`kit-react start --uris`), and is given a link that way too. From the call to the window, such a launcher
+  takes about 27 ms more when the app runs and 40 ms more when it does not; `startApp`, `openFile` and the dock
+  are as before. **Known limit:** Files keeps `DBusActivatable=true`, so that a caller that waits still hears
+  that a folder was not opened (D504); `gio launch` of its entry from a program that ends at once is still
+  refused. Packaged (Flatpak) apps: nothing changes.
+
 - **New. Apps' icons that are there the first time they are shown** (T972;
   [proposals/app-icons.md](proposals/app-icons.md), section 7). `readAppIconsAhead(icons, side)` in
   `@rouge-kit/components` has the icons of many apps read while no icon that is shown is waited for, up to the
