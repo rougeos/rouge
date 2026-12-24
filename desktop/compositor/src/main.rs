@@ -307,7 +307,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             state.loop_signal.stop();
         })
         .map_err(|e| Failure { code: EXIT_NO_SEAT, msg: format!("logind session {id}: {e}") })?;
-        let open = udev::open(args.renderer, args.device.as_deref())?;
+        let Some(open) = udev::open(args.renderer, args.device.as_deref())? else {
+            tracing::info!("ordered to end while waiting for a graphics card: leaving");
+            return Ok(());
+        };
         let (mode, name, screen) = (open.mode, open.connector_name.clone(), open.screen());
         let mut panel = open.panel;
         if args.physical.is_some() {

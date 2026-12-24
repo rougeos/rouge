@@ -12,8 +12,10 @@ the two change places?
     --gone DIR --card CARD               another trial (T1511): a virtual card's configfs folder and its
                                          /dev/dri/cardN. The card itself is taken away under one compositor,
                                          in front, behind another session, and started behind; each must end,
-                                         and one started on the card that is back must show a picture. The
-                                         last line counts the failures.
+                                         and one started on the card that is back must show a picture. Then
+                                         three starts with no card at all: one is brought 3 s later, none
+                                         comes, and the compositor is ordered to end as it waits. The last
+                                         line counts the failures.
 
 WHAT IT DOES. It starts a second compositor of ours on a free virtual terminal, in a login session
 of its own, behind the one in front. If it does not get ready there, that is said, and it is started
@@ -457,7 +459,68 @@ def gone(opts):
         if not (seen and ended and took < 1 and (result, status) == ("exit-code", "1") and said_why and again):
             failed += 1
             say("   FAILED")
-    say(f"\nthe card gone: {failed} of 3 rounds failed")
+    failed += absent(opts)
+    say(f"\nthe card gone: {failed} of 6 rounds failed")
+
+
+def absent(opts):
+    """Starts with no card there, the compositor choosing for itself; the failures."""
+    failed, enabled = 0, f"{opts.gone}/enabled"
+    for then in ("comes 3 s later", "never comes", "never comes, and the compositor is ordered to end"):
+        say(f"\nA start with no card, which {then}")
+        put(enabled, "0")
+        out("udevadm", "settle")
+        if glob.glob("/dev/dri/card*"):
+            say("   NOT TRIED: there is another card")
+            put(enabled, "1")
+            failed += 1
+            continue
+        c = Compositor("trial-first", FIRST, free_vt())
+        order_vt(c.vt)
+        until(lambda: active_vt() == c.vt, 3)
+        stopping = []
+
+        def stop():
+            t = time.monotonic()
+            out("systemctl", "stop", c.unit)
+            stopping.append(time.monotonic() - t)
+
+        later = None
+        if then.startswith("comes"):
+            later = threading.Timer(3, put, (enabled, "1"))
+        elif then.endswith("end"):
+            later = threading.Timer(3, stop)
+        if later:
+            later.start()
+        t0 = time.monotonic()
+        said = c.start(None, "gradient")
+        took = time.monotonic() - t0
+        if later:
+            later.join()
+        log = text(c.log)
+        waited = "no graphics card yet: waiting" in log
+        if then.startswith("comes"):
+            cards = glob.glob("/dev/dri/card*")
+            seen = said.startswith("READY") and bool(cards) and shows(c, cards[0])
+            good = waited and seen
+            say(f"   {said}; {'it waited' if waited else 'IT DID NOT WAIT'}; {'its picture is on the card' if seen else 'NO PICTURE'}")
+        elif then == "never comes":
+            status = c.show("ExecMainStatus")
+            good = waited and said == "NOT READY: exit-code" and status == "1" and "no DRM card found by udev" in log and 9 < took < 13
+            say(f"   {said}, exit {status}, after {took:.1f} s; {'it waited' if waited else 'IT DID NOT WAIT'}")
+        else:
+            good = waited and stopping[0] < 1 and "ordered to end while waiting" in log
+            say(f"   the order to end was done in {stopping[0]:.2f} s; {'it waited' if waited else 'IT DID NOT WAIT'}; "
+                f"{'it says it left' if 'ordered to end while waiting' in log else 'IT DOES NOT SAY THAT IT LEFT'}")
+        for line in [x for x in log.splitlines() if re.search(r"card|ERROR|ready on|leaving", x)][-5:]:
+            say(f"      {line[:300]}")
+        out("systemctl", "stop", c.unit)
+        put(enabled, "1")
+        out("udevadm", "settle")
+        if not good:
+            failed += 1
+            say("   FAILED")
+    return failed
 
 
 def look(card):
