@@ -11,7 +11,7 @@
 # With it, rouge-gtk-style (T761, desktop/portal/docs/gtk-style.md): once at
 # the session's start it raises the text of GTK apps in the account's two
 # style files, and leaves the compositor the switch by which it scales them.
-# Off: the word in its unit's ExecStart=.
+# On as shipped; `off` in its unit's ExecStart= turns it off.
 #
 # TEST/dev image only (oci/test/stack.bst); os/files/product-absent keeps it
 # out of every product image.
@@ -44,7 +44,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 076c9059fbde2aa08b652790ca69de3180f17a98
+  ref: 443b9a1d72a2f51fa610b85937b495c16e61bd89
 - kind: cargo-vendor
   manifest: desktop/portal/Cargo.toml
   ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f

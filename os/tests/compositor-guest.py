@@ -157,8 +157,17 @@ def main(user, app):
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         said = seen["the named window"] = client.stdout.readline().strip()
         record = os.path.join(folder, "windows.json")
+        # Windows opened before this one have made the file already, and it is
+        # written at most every 2 s: it is read until this window is in it.
         end = time.monotonic() + 20
-        while not os.path.exists(record) and time.monotonic() < end:
+        while True:
+            try:
+                with open(record, "rb") as f:
+                    named = NAME in [p.get("name") for p in json.load(f)["places"]]
+            except FileNotFoundError:
+                named = False
+            if named or time.monotonic() >= end:
+                break
             time.sleep(0.5)
         with open(record, "rb") as f:
             raw = f.read()

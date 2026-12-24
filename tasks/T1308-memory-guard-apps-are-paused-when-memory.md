@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-24T21:06Z
+updated: 2026-12-24T21:59Z
 parent: T114
 ---
 
@@ -75,3 +75,5 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
   - After that: the second outside reading (T1487), then Kit's dialog (T1485).
 - 2026-12-24T21:05Z Run 51646749465: MG1 is red. The guard as shipped passes its half; the files that switch pausing on are missing in the image, so the second half did not run. With its agent, together with the repairs from the first reading.
 - 2026-12-24T21:06Z Pausing files were not in the image (the element used find): fixed, fails the build when one is missing, MG1 checks the folders. Pushed 0e9323a8b with the repairs, main merged; waiting for run 51666874218.
+- 2026-12-24T21:49Z Run 51666874218: MG1 red on pausing-starts only, the test's: it read systemd's executor before the exec (hand run: the guard's own program always had its two capabilities). Fix committed, pushed once that run has ended.
+- 2026-12-24T21:59Z Run 51666874218 ended: red in the memory group (MG1 pausing-starts) only. Pushed 79fa33b69 [integrity:memory]: run 51674179913.

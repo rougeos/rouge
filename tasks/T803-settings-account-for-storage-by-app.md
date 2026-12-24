@@ -5,8 +5,7 @@ status: in-progress
 owner: t803-space
 area: os
 created: 2026-12-23
-updated: 2026-12-24T10:53Z
-blocked: It waits for T1305, which changes the same part of the account service.
+updated: 2026-12-24T22:00Z
 parent: T498
 ---
 
@@ -87,3 +86,16 @@ Start with what the current platform can measure. Never expose another accountâ€
 - 2026-12-24T10:02Z blocked: It waits for T1305, which changes the same part of the account service.
 - 2026-12-24T10:05Z Apps accepted the proposal with the distinctions in section 9. Kit T1379 covers reopening, watching and expiring the report. T1380 checks generated examples for Settings.
 - 2026-12-24T10:53Z T1404 replayed a 25-byte named row after keeping an appâ€™s data and after erasing it and recreating a folder. Missing programs alone cannot tell the cases apart. Name data only on positive association from this reading. Known unrelated bytes can go to unmatched. Withhold an incomplete split if the association read failed. A native app on the image also needs separate evidence of current membership.
+- 2026-12-24T21:34Z Build begun by t1305-check: worktree and branch base/space-answer from main.
+- 2026-12-24T21:44Z First piece built on base/space-answer, committed locally, not pushed.
+  - Unit tests 187 passed; planted faults caught; SPC2 to SPC6, SPC8 and SPC9 passed by hand on the build machine.
+  - SPC7 (Flatpak, container) is written and has not run: it needs the VM.
+  - Waits for the coordinator's reading.
+- 2026-12-24T21:46Z Accepted by the coordinator; base/space-answer pushed (fcc10f1ad), one full run under way.
+- 2026-12-24T21:57Z unblocked
+- 2026-12-24T22:00Z Gemini's findings built and committed locally; the push waits for the running full run to be read.
+  - Unit 194 passed, 31 planted faults all caught; SPC2,3,4,5,6,8,9 pass by hand.
+  - Not to be done: the serial running ahead of the clock (needs a thousand changes a second); two accounts with one number (the service never makes them).
+  - Not to be done: files of already signed-out people during signout-all (seconds, only at the service's stop, readable by nobody who runs).
+  - Not to be done: a wipe and a create of one number at once (only root can ask; the file is gone before a sign-in could end).
+  - Not to be done: that a partial shows there is more than one other account (every account can list the accounts).
