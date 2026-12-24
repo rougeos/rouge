@@ -16,7 +16,8 @@ interface Refresh {
 }
 
 export interface StoreInventoryController {
-  /** The last list can still be shown while stale, but only a fresh one supplies reports. */
+  /** Only a fresh list supplies reports. Even a fresh list can lack system apps:
+   *  absence is conclusive only when imageApps is "known". */
   readonly inventory: InstalledApps | undefined;
   readonly isLoading: boolean;
   readonly isStale: boolean;

@@ -15,6 +15,7 @@ use std::os::fd::AsRawFd;
 use std::sync::OnceLock;
 
 /// The scripts a file may be given for: the ISO 15924 tag, and the characters that ask for it.
+#[allow(clippy::single_range_in_vec_init, reason = "a script's ranges, of which it may have one: not the characters in it")]
 static SCRIPTS: [(&[u8; 4], &[RangeInclusive<char>]); 2] = [
     (b"Thai", &['\u{0E00}'..='\u{0E7F}']),
     // Jamo, compatibility jamo, the two extensions of jamo, and the syllables.

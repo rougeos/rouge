@@ -85,6 +85,7 @@ impl std::error::Error for SyntaxError {}
 /// The functions we read, each with its options and what an option may be: any other is an error,
 /// so that none is read and ignored. Those under `kit:` are ours, as MF2 asks of custom ones; the
 /// others and their options are the standard's.
+#[allow(clippy::type_complexity, reason = "a table read where it stands: a function, its options, their values")]
 const FUNCTIONS: [(&str, &[(&str, &[&str])]); 12] = [
     ("integer", &[("select", &SELECTS)]),
     ("number", &[("select", &SELECTS)]),

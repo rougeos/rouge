@@ -86,3 +86,24 @@ export async function startFakeService(service: ServiceAddress, onCall: (call: F
     },
   };
 }
+
+/** What the apps service answers while the apps that come with the system cannot be read (T1159), by
+ *  method, for `call.answer(unreadableImage.List)`: one app in the account, whose source has another
+ *  build, and an app of that source that is not in the account. `appsService` reads the first as an
+ *  app of which it is not known whether the system has a copy or whether there is an update, and the
+ *  second as one that may not be offered for an install. */
+export const unreadableImage = {
+  List: {
+    apps: [{
+      id: "org.gnome.Maps", name: "Maps", version: "49.2", source: "flathub", commit: "5c1f", disk: 12582912,
+      place: "account", in_image: false, running: false, update_missing: "not-known",
+    }],
+    image_apps: "not-known",
+    shared_disk: 2469606195,
+    sources: [{ name: "flathub", title: "Flathub", ours: false, state: "on", branch: "stable", catalogue_missing: "never-fetched" }],
+  },
+  Look: {
+    id: "org.gnome.Calculator", source: "flathub", branch: "stable", name: "Calculator", developer: "The GNOME Project", version: "49.1",
+    commit: "9e02", download: 3145728, disk: 12582912, brings: [], can_missing: "not-known", permissions_missing: "not-given",
+  },
+} as const;

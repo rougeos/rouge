@@ -171,8 +171,8 @@ fn let_answer_in(_wait: &AtomicU64, _since: u64) {
 // being delivered in order, means it has handled all of them. Events that have waited past the
 // limit draw the window busy until the app answers. An app that is idle gets no pings.
 
-/// Events sent to the app (not counting pings, `presented`, `error`, `closed`, `closing` and
-/// `displayscale`, which nobody waits on).
+/// Events sent to the app (not counting pings, `presented`, `error`, `closed`, `closing`,
+/// `displayscale`, `windowshown` and `windowfocus`, which nobody waits on).
 static SENT: AtomicU64 = AtomicU64::new(0);
 /// The count of the last event an input made (`input_made`), and the batches the app had
 /// submitted when it answered it: what a held input waits for.
@@ -192,7 +192,17 @@ static CLOSING: AtomicBool = AtomicBool::new(false);
 /// An event was handed to the app's sink.
 pub fn sent(e: &kit_core::protocol::Event) -> bool {
     use kit_core::protocol::Event;
-    if matches!(e, Event::Ping { .. } | Event::Presented { .. } | Event::Error { .. } | Event::Closed | Event::Closing { .. } | Event::DisplayScale { .. }) {
+    if matches!(
+        e,
+        Event::Ping { .. }
+            | Event::Presented { .. }
+            | Event::Error { .. }
+            | Event::Closed
+            | Event::Closing { .. }
+            | Event::DisplayScale { .. }
+            | Event::WindowShown { .. }
+            | Event::WindowFocus { .. }
+    ) {
         return false;
     }
     let n = expect_answer();
@@ -527,7 +537,7 @@ pub fn app_gone(why: &str) {
     if CLOSING.load(Ordering::Acquire) || GONE.swap(true, Ordering::AcqRel) {
         return;
     }
-    crate::unfinished::set(None);
+    crate::unfinished::set(None, None);
     let gone = json!({"event": "app-gone", "why": why, "at": now_ms()});
     if crate::first_content::is_unseen() {
         eprintln!("{gone}");
@@ -591,7 +601,7 @@ pub(crate) fn window_gone() {
 /// again. The work the app said it had under way goes with it, and the line says so.
 fn end_failed(error: &str) -> ! {
     let cut = if crate::unfinished::is_under_way() { ", and the work it had under way was cut short" } else { "" };
-    crate::unfinished::set(None);
+    crate::unfinished::set(None, None);
     // The launches still waiting for the app's code (T714).
     #[cfg(target_os = "linux")]
     crate::bus::app_loaded(false);

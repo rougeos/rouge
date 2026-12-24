@@ -201,6 +201,7 @@ const timingInputs = () => tracing || inputRecorder !== null;
 type Trace = { ranges: number[][]; rows: number[][]; event?: { t: string; at: number; handlerEnd: number }; commitStart?: number };
 let trace: Trace | undefined;
 const wall = () => performance.timeOrigin + performance.now();
+const nextTurn = (f: () => void) => void (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(f);
 // The backend's clock, for a drag's input stages, which the backend compares with its own times.
 const clock = () => host?.now?.() ?? wall();
 const tracer = () => (trace ??= { ranges: [], rows: [] });
@@ -513,6 +514,35 @@ export function showWindow(claim: WindowClaim, isShown: boolean) {
  *  element yet when it was sent: the first `<Window>` has it by now, if any has. */
 function claimOf(root: number | undefined): WindowClaim | undefined {
   return [...thread.windows].find((c) => c.isOpen && (root === undefined || c.element.current?.id === root));
+}
+
+/** What the app answers the launch `ask` with (launch.ts) is sent as the window that comes forward for it:
+ *  the one it names, or else the last one it has opened since. It is looked for once what the handlers
+ *  changed is drawn: React's own task is due before the second turn from here. */
+function launchAnswerer(ask: number) {
+  const before = new Set(thread.windows);
+  return (said: string | false | undefined) => nextTurn(() => nextTurn(() => {
+    const open = [...thread.windows].filter((c) => c.isOpen);
+    const named = said === undefined ? open.filter((c) => !before.has(c)).at(-1) : open.find((c) => c.id === said);
+    const window = named ? { root: named.element.current?.id } : typeof said === "string" ? { window: said } : {};
+    host.request(JSON.stringify({ op: "launched", ask, ...(said === false ? { refused: true } : window) }));
+  }));
+}
+
+/** Brings the open window with this `id` to the front, with the keyboard; one that is minimized is shown
+ *  again. False when none has that `id`: the app then renders it, which opens it in front.
+ *
+ *  Call it for what the person just did. When they are at another app by then, the window asks for
+ *  attention instead. */
+export function bringForward(id: string): boolean {
+  const claim = [...thread.windows].find((c) => c.isOpen && c.id === id);
+  if (!claim) return false;
+  // After the batch that may only now open it.
+  queueMicrotask(() => {
+    const root = claim.element.current?.id;
+    if (claim.isOpen && root !== undefined) host.request(JSON.stringify({ op: "bringForward", root }));
+  });
+  return true;
 }
 
 /** The person has let go of the edge of the window they resized: its size now. */
@@ -922,6 +952,47 @@ export function addNavigateListener(hear: (to: NavigateTo) => void, surface?: Su
   };
 }
 
+/** What a window tells of itself. */
+export interface WindowSignal {
+  /** Its first frame with content is on the screen, or it has the keyboard, or has it no more. */
+  readonly kind: "shown" | "focus" | "blur";
+  /** Since when, in milliseconds on the wall clock (`Date.now()`). */
+  readonly ms: number;
+  /** The display said so. Without it `ms` is when the event was made, a little after the frame. */
+  readonly isConfirmed: boolean;
+}
+interface WindowSignalListener {
+  readonly hear: (signal: WindowSignal) => void;
+  readonly surface: Surface;
+}
+const windowSignalListeners = new Set<WindowSignalListener>();
+/** What each open window told last, by its element, for a listener that comes later. */
+const windowSignals = new Map<number, { shown?: WindowSignal; focus?: WindowSignal }>();
+
+/** Listen to what the window of `surface` (`SurfaceContext`) tells of itself; returns the function that
+ *  stops listening. One that comes late hears at once how things are. T949 gives apps a form of it. */
+export function addWindowSignalListener(hear: (signal: WindowSignal) => void, surface: Surface): () => void {
+  const listener = { hear, surface };
+  windowSignalListeners.add(listener);
+  for (const [root, { shown, focus }] of windowSignals) {
+    if (surfaceOf(root) !== surface) continue;
+    if (shown) hear(shown);
+    if (focus?.kind === "focus") hear(focus);
+  }
+  return () => {
+    windowSignalListeners.delete(listener);
+  };
+}
+
+function hearWindowSignal(root: number, signal: WindowSignal) {
+  const surface = surfaceOf(root);
+  if (!surface) return;
+  for (const gone of [...windowSignals.keys()].filter((id) => !surfaceOf(id))) windowSignals.delete(gone);
+  const said = windowSignals.get(root) ?? {};
+  windowSignals.set(root, signal.kind === "shown" ? { ...said, shown: signal } : { ...said, focus: signal });
+  for (const l of [...windowSignalListeners]) if (l.surface === surface) l.hear(signal);
+}
+
 // Events where only the latest value counts, merged while the app is behind (T119; docs/
 // protocol.md, "Merged events"): a drag's moves (`track` with phase `move`; the press, the
 // release and a cancel are never merged), the pointer over a node (`pointer`) and a scroll
@@ -960,7 +1031,7 @@ function dispatch(json: string) {
     held.set(k, m);
     if (!heldTurn) {
       heldTurn = true;
-      (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { heldTurn = false; deliverHeld(); });
+      nextTurn(() => { heldTurn = false; deliverHeld(); });
     }
     return;
   }
@@ -979,7 +1050,7 @@ function dispatch(json: string) {
 function answerInput(m: any) {
   if (m.input === undefined) return;
   const a = (answeredInput = { n: m.input, received: m.received ?? clock(), handled: clock() });
-  (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { if (answeredInput === a) flush(); });
+  nextTurn(() => { if (answeredInput === a) flush(); });
 }
 
 function handle(m: any, traced = false) {
@@ -1012,6 +1083,8 @@ function handle(m: any, traced = false) {
     const node = nodes.get(m.id);
     return setFocusedField(node && { can: m.can ?? [], edit: (edit) => native.edit(node, edit) }, m.root);
   }
+  if (m.t === "windowshown") return hearWindowSignal(m.root, { kind: "shown", ms: m.ms, isConfirmed: m.shown === "display" });
+  if (m.t === "windowfocus") return hearWindowSignal(m.root, { kind: m.on ? "focus" : "blur", ms: m.ms, isConfirmed: true });
   if (m.t === "launch") {
     // A launch after such a close waits until the `<Window>` has been told (claimWindow). Once
     // the app has committed with no `<Window>`, one that shows the app asks for a window again:
@@ -1021,9 +1094,11 @@ function handle(m: any, traced = false) {
     // collection at rest is not asked from its arrival on. An action asks no window: once it is
     // handled, the collection held is due again, unless the action claimed a window.
     const wasDue = holdRelease();
-    const { t: _, ...sent } = m;
+    const { t: _, ask, ...sent } = m;
     const launch = readLaunch(sent as SentLaunch);
-    runLaunch(launch);
+    const answer = ask === undefined ? undefined : launchAnswerer(ask);
+    // An app that takes no launches, or not yet: its window need not wait for it.
+    if (!runLaunch(launch, answer) && thread.hasCommitted) answer?.(undefined);
     if (wasDue && launch.kind === "action") {
       releaseDue = true;
       armRelease();
@@ -1047,6 +1122,9 @@ function handle(m: any, traced = false) {
   // A field's edit carries its text's length, so a measurement can tell which key it was (T293).
   if (tracing && traced) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall(), ...(m.t === "input" ? { n: String(m.v ?? "").length } : {}) }));
   if (m.t === "key" || m.t === "navigate") {
+    // Of a window that the app has taken away, and that is still on the screen for the next one's first
+    // frame: no one's.
+    if (m.root !== undefined && !surfaceOf(m.root)) return;
     const prev = currentPriority;
     currentPriority = DiscreteEventPriority;
     const at = wall();
@@ -1875,11 +1953,11 @@ export const native = {
   hasSystemMenus: () => thread.connected && (hasSystemMenus ??= !!request<boolean>({ op: "system-menus" })),
   /** Opens a menu the system shows. `onClose` is called once, when it is gone, with the chosen
    *  item's value or undefined; never after the function returned is called, which does not close
-   *  the menu (nothing can but the person). */
-  openSystemMenu: (menu: SystemMenu, onClose: (value: string | undefined) => void) => {
+   *  the menu (nothing can but the person). `surface` (`SurfaceContext`) is the window it opens in. */
+  openSystemMenu: (menu: SystemMenu, onClose: (value: string | undefined) => void, surface?: Surface) => {
     const id = thread.nextSystemMenu++;
     thread.systemMenus.set(id, onClose);
-    request({ op: "system-menu", id, ...menu });
+    request({ op: "system-menu", id, root: surface && elementOf(surface), ...menu });
     return () => { thread.systemMenus.delete(id); };
   },
 };
