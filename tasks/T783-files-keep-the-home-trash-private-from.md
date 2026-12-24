@@ -5,7 +5,7 @@ status: in-progress
 owner: t783-home-trash
 area: os
 created: 2026-12-23
-updated: 2026-12-24T04:59Z
+updated: 2026-12-24T06:09Z
 parent: T723
 ---
 
@@ -51,3 +51,12 @@ Keep payloads and their original locations inaccessible through an app’s gener
   - In a VM a service that may not see /home sees nothing of it, whether started before or after the sign-in, and does not hold the folder at the sign-out.
   - Open: one of the root tests was refused a mount several times at the sign-in after a forced close. Its cause is looked for before anything lands.
   - The full run comes after T617, which changes the same places.
+- 2026-12-24T05:44Z accounts-root on the branch is green (run 51517682534): 54 passed; 2 held-folder tests left out, the runner's 7.0 kernel has no btrfs shutdown ioctl. Both pass here on 7.2.
+- 2026-12-24T05:47Z The refused mount (EPERM) at the sign-in after a held close did not come back in about 40 repeats with kernel probes. main's code fails at the same call too, once (with ENOENT). Cause not found; the error now names the call, file system, device and flags (47c1867dc).
+- 2026-12-24T05:48Z The coordinator has read 47c1867dc and accepts it: the root tests now cover the whole account service, where main runs those of the space part only. Two of them need a kernel that can shut a file system down under its holder; the hosted machine's cannot, so they are left out there with a warning and run in a VM.
+  - The mount that was refused once did not come back in about 40 tries with probes on the kernel, and its cause is not known. The error now names the call, the device and the flags, so the next one can be traced. The search ends here.
+  - Next: the full run 51513597772, then main's sign-out change (T617), then one last full run.
+- 2026-12-24T06:09Z base run 51513597772 on the branch (x86_64) is green: 77 account checks passed, none failed, TR1 TR2 TR3 F21 among them. Waiting for base/signout-cut to land before merging main.
+- 2026-12-24T06:09Z Run 51513597772 is read by the coordinator: 77 account checks pass, none fails, TR1 to TR3 and F21 among them.
+  - Seen in the evidence: an app with every grant for the person's folder finds nothing of the Trash, also not from a folder that it held open while it was deleted; an account that a newer version changed is refused in plain words, and nothing of it stays open.
+  - It waits for the cheaper sign-out (T617) on main, then one merge and one last full run.

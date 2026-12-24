@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T04:47Z
+updated: 2026-12-24T06:02Z
 blocked: Waits for the desktop's pin (T1110) on main, then one full run
 ---
 
@@ -83,3 +83,5 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
   - Before the push: the harness's unit tests, the service check with its own tests, the element lists, the group plan, and the count of crates against the framework's table (58) all pass on the merged tree.
 - 2026-12-24T04:46Z The full run is 51511654341, on the branch's head 54865321b1. Waiting for it with an end: 75 minutes, the usual length plus ten. Then its reports are read, G14's first.
 - 2026-12-24T04:47Z Main is merged (the desktop's pin with it) and the full run is under way: 51511654341. The two units and the page are as both outside readers read them on 2026-12-23, so no new reading is needed.
+- 2026-12-24T06:02Z The run had not ended after 75 minutes, and nothing in it is red. The x86_64 image took 66 minutes: it built every element of the new desktop pin itself, since main's own run for that pin had started 2 minutes earlier and had saved nothing yet.
+  - The image is built on both architectures, and both lint jobs pass. The tests started at 05:50 UTC. Waiting on, 45 minutes at most.

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T05:20Z
+updated: 2026-12-24T06:10Z
 parent: T498
 ---
 
@@ -64,3 +64,6 @@ Start with what the current platform can measure. Never expose another accountâ€
   - The total of files is a figure of its own, each file counted once, marked partial where it was not read whole; it is not the sum of the rows.
   - What the files hold and what they take on the disk are two figures.
   - Each row has an id of its own. Whether two rows are one file is said beside it, so that a file with two names is shown twice and counted once.
+- 2026-12-24T06:10Z From Apps' trial on made data (T1270, #9519), for the design: a file counted once and a disk that several kinds share are two different figures. The files' total passed Settings' own checks at 24 MiB and 8 KiB where the disk held 16 MiB and 8 KiB.
+  - So the answer says of each figure whether it is known to be apart from the account's other kinds, or may overlap them. Only the first sort goes into the account's bar.
+  - A new reading replaces all earlier details when the account or its rights change, also when the totals are the same.

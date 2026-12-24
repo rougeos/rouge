@@ -1653,6 +1653,88 @@ CT_TITLES = {
 }
 
 
+GB_DISK = "20G"
+
+
+def gb_in(a):
+    return a.get("ok") is True and a.get("files_whole") is True and a.get("rule") is True
+
+
+def gb_out(o):
+    return o.get("ok") is True and o.get("outcome") == "closed" and not (o.get("shrink") or {}).get("error")
+
+
+def gb_alone_ok(r):
+    s = r["signout"].get("shrink") or {}
+    return (r.get("created") is True and len(r.get("accounts") or []) == 1 and gb_in(r["signin"]) and gb_out(r["signout"]) and gb_in(r["again"])
+            and "moved" not in s and s.get("to", 0) == s.get("cut") and s.get("to", 0) > 3 << 30 and s.get("seconds", 1e9) < 3)
+
+
+def gb_back_ok(r):
+    s = r["signout"].get("shrink") or {}
+    return (r.get("created") is True and gb_out(r["signout"]) and gb_in(r["again"]) and s.get("moved", 0) > 0 and s.get("to", 1 << 62) + (1 << 30) <= s.get("cut", 0)
+            and r["signout"].get("image_allocated", 1 << 62) <= s["to"] + (256 << 20) and s.get("seconds", 1e9) < 15
+            and r["signout"].get("words") == ["active", "closing", "inactive"] and r["signout"].get("status") == "closing")
+
+
+def gb_during_ok(r):
+    return (sum(1 for x in r.values() if x.get("running")) >= 2 and all(gb_in(x["again"]) for x in r.values())
+            and gb_in(r["signin"]["result"] or {}) and gb_out(r["signin"]["signout"]) and r["restart"]["result"] is True and r["killed"]["result"] is True)
+
+
+def gb_after_ok(r):
+    return gb_in(r.get("signin") or {}) and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
+
+
+def part_gb():
+    """GB1 to GB5: what a sign-out gives back of an emptied folder (T617,
+    D404; spec 31 section 5b). A machine of its own, its disk made 20 GiB so
+    that a folder of 4 GiB can be emptied beside the reserve."""
+    b = Box("GB")
+    sh("qemu-img", "resize", "-q", b.disk, GB_DISK)
+    b.state["seed"] = A.seed
+    b.boot()
+    r = b.ag("gb-alone", "g1", timeout=900)["result"]
+    record("GB1", "With one account, a sign-out only cuts the folder's empty end",
+           "a folder filled with 4 GiB and emptied to 512 MiB at its end: signed out with no chunk moved, under 3 s for the cut; the same person signs in right after, every file whole",
+           gb_alone_ok(r), json.dumps(r, indent=1))
+    r = b.ag("gb-back", "g1", "g2", timeout=900)["result"]
+    record("GB2", "With another account, a sign-out gives back what an emptied folder holds",
+           "the same folder once a second account exists: at least 1 GiB more is given back than by the cut, in under 15 s; the account reads active, closing, inactive meanwhile, "
+           "and nothing else; the same person signs in right after, every file whole",
+           gb_back_ok(r), json.dumps(r, indent=1))
+    r = b.ag("gb-during", "g1", "g2", timeout=1800)["result"]
+    record("GB3", "Another person signs in, or the service is restarted or killed, while a sign-out gives back",
+           "one of each, two at least while a resize runs: the other person's sign-in works and the sign-out ends well; after each, the first person signs in, every file whole",
+           gb_during_ok(r), json.dumps(r, indent=1))
+    cuts, landed = [], 0
+    while landed < 3 and len(cuts) < 6:
+        c = {}
+        b.ag("gb-ready", "g1", timeout=900)
+        offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
+        b.read_times()
+        b.ag("gb-cut", "g1", background=True)
+        c["seen"] = watch_console(b, offset, "GB CUT running=", 300)
+        b.power_cut(under=("signout", "g1"))
+        with open(b.journal, "rb") as f:
+            f.seek(offset)
+            c["running"] = b"GB CUT running=1" in f.read()
+        landed += c["running"]
+        b.boot()
+        c["after"] = b.ag("gb-after", "g1", timeout=900)["result"]
+        cuts.append(c)
+    record("GB4", "The power is cut while a sign-out gives back: the folder opens and every file is whole",
+           "three cuts while a resize runs: at the next start the sign-in works, every file has its checksum, the folder's space is set aside, a scrub of its file system "
+           "finds nothing, and the kernel reports no error",
+           landed >= 3 and all(gb_after_ok(c["after"]) for c in cuts), json.dumps(cuts, indent=1))
+    b.crashscan("0")
+    crashes = b.crash_hits + b.console_crashes()
+    evs = [e for e in b.events() if e["kind"] not in INFO_EVENTS]
+    b.poweroff()
+    record("GB5", "No crash and no failed check during part GB", "no crash line, no event",
+           not crashes and not evs, "\n".join(crashes[:20]) + "\n" + json.dumps(evs)[:4000])
+
+
 def part_ct():
     """CT1 to CT8: rootless Podman as signed-in accounts, with their
     subordinate IDs (task T215). The guest has no outside network (QEMU's
@@ -2616,8 +2698,8 @@ def kv_lines(text):
     return out
 
 
-UNSTRESSED = ("O", "FP", "F4", "SV", "CT", "AD", "HC")  # parts with no stress line
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+UNSTRESSED = ("O", "FP", "F4", "SV", "CT", "AD", "HC", "GB")  # parts with no stress line
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "GB": part_gb, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):

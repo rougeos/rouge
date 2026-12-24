@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-24
-updated: 2026-12-24T05:27Z
+updated: 2026-12-24T06:04Z
 ---
 
 ## Goal
@@ -53,3 +53,11 @@ What stays out: the look of GTK apps (T761). Its service comes with the eighth t
   - Checked beside the reading: the program that draws the font test is in the development image, and the desktop's reader asks for the service by its present name first.
   - Next: one push and one full run. The trial's test (DL5) runs there for the first time.
 - 2026-12-24T05:27Z The coordinator read and accepted the five commits. Pushed once, with the trigger line in a commit of its own: full base run 51517767048 on 0d7203130.
+- 2026-12-24T06:01Z The full run 51517767048 is red in the aarch64 image job: delivery/framework.bst stopped at my check of the word it serves, which uses grep, and that element's sandbox has none. The word itself was right (1.0-1.0). The x86_64 image job will stop at the same place; no test has run.
+  - The check is now the shell's own, tried with only the core tools on the path. Committed locally, not pushed: the coordinator is asked first.
+- 2026-12-24T06:02Z Full run 51517767048 stopped at the framework's extension: a check of ours used grep, which that element's sandbox does not have. No test has run. The correction is read by the coordinator (6a5cc2c16); a second full run follows, from what the first one compiled and saved.
+- 2026-12-24T06:03Z Three corrections are pushed, and the full run is now 51523003288 on 4f9997b20, with no job words. The two runs before it were cancelled by the pushes; no test ran in either.
+  - The framework's word is checked without grep. The repository's checks stop the build when grep is missing, so they cannot pass by themselves.
+  - DL5's waiting helper asked again after it had succeeded, which the reader refuses, so the test could only be red: found by Apps, corrected. Windows that cannot be read no longer count as closed.
+  - All seven steps of DL5 now pass here through the test's own code, with the machine, the apps and the pictures stood in for.
+- 2026-12-24T06:04Z Second full run 51523003288 on 4f9997b20 is under way. In it beside the build's correction: the trial's test (DL5) asked twice after it had held and could only be red, found by the Apps coordinator; and an unreadable list of windows no longer counts as no window.

@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T05:29Z
+updated: 2026-12-24T05:40Z
 parent: T516
 ---
 
@@ -22,3 +22,7 @@ Found by T516's agent in a virtual machine on 2026-12-24, with Maps from Flathub
 - [ ] UpdateAll and the service's own round bring a language that was added, for an app and for its runtime, with no new build
 - [ ] List says that there is something to fetch for such an app
 - [ ] Test F14 shows both, and that a second round then does nothing
+
+## Log
+
+- 2026-12-24T05:40Z Two small things to put in with this, from Apps' reading of the interface: the row of a removal that was asked for again carries the source of the first one, and the interface's comment on when a job has a source says exactly when.
