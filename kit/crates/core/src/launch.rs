@@ -347,6 +347,29 @@ impl Caller {
     }
 }
 
+/// Whether a process runs none of its code any more, though it is still there and holds its connections
+/// and its names on the bus (T693). `threads`: the text of each of its `/proc/PID/task/*/status`, the
+/// first thread's first. With none it is not known, and it is not said to be dying.
+///
+/// - A program that crashed is kept until its memory is written out, a second or more for an app
+///   (`CoreDumping: 1`). The kernel stops all its threads before that begins.
+/// - Then its memory is let go, or at once for one that was killed: no thread has the lines of its memory
+///   any more. One thread without them says nothing: it can have ended alone while the others run.
+///
+/// What is sent to it now is never read: the bus answers for it once it is gone.
+pub fn is_dying(threads: impl IntoIterator<Item = String>) -> bool {
+    let mut is_there = false;
+    for status in threads {
+        is_there = true;
+        let line = |name: &str| status.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix(':')).map(str::trim);
+        // The memory is one for all of them, and so is what is being done with it.
+        if line("VmSize").is_some() {
+            return line("CoreDumping") == Some("1");
+        }
+    }
+    is_there
+}
+
 /// What reading a caller's process came to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Read {
@@ -1806,6 +1829,23 @@ mod tests {
         assert_eq!(route(None, 1000, Some(&unit)), Route::Unknown);
         assert_eq!(route(Some(TERMINAL), 1000, None), Route::Claim);
         assert_eq!(route(None, 1000, None), Route::Claim);
+    }
+
+    #[test]
+    fn a_process_that_crashed_or_was_killed_is_dying_until_it_is_gone() {
+        let thread = |state: &str, dumping: Option<u32>| {
+            let memory = dumping.map(|n| format!("VmPeak:\t  900 kB\nVmSize:\t  800 kB\nCoreDumping:\t{n}\n")).unwrap_or_default();
+            format!("Name:\tVmSize: 1\nState:\t{state}\nPid:\t7\n{memory}Threads:\t2\n")
+        };
+        let (runs, sleeps) = (thread("R (running)", Some(0)), thread("S (sleeping)", Some(0)));
+        let (dumped, freed, ended) = (thread("D (disk sleep)", Some(1)), thread("R (running)", None), thread("Z (zombie)", None));
+        assert!(!is_dying([runs.clone(), sleeps.clone()]));
+        assert!(is_dying([dumped.clone(), dumped.clone()]), "its memory is being written out");
+        assert!(is_dying([freed.clone()]), "its memory is being let go");
+        assert!(is_dying([ended.clone(), freed]), "the same, its first thread gone before");
+        assert!(!is_dying([ended.clone(), sleeps]), "its first thread ended alone");
+        assert!(is_dying([ended, dumped]));
+        assert!(!is_dying([]), "nothing was read");
     }
 
     #[test]

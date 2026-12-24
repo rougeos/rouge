@@ -747,6 +747,27 @@ test("an app that was ending is not started again for a request given up meanwhi
   assert.ok(existsSync(at("ending.started")));
 });
 
+// A crash as a person meets it: the program holds its name until the system has written its memory out, half a
+// second here. Only a system that hands it to a program waits (core(5)).
+const noCores = () => !readFileSync("/proc/sys/kernel/core_pattern", "utf8").startsWith("|") && "this system writes no crashed program's memory out";
+test("a press while a crashed app is still there goes to its next process, once", { ...options, skip: skip || (!process.env.CI && noCores()) }, async () => {
+  const id = "org.example.Crashed";
+  entry(id, "DBusActivatable=true");
+  rmSync(at("taken.json"), { force: true });
+  service(id, `echo $$ >${at("crashed.pid")}; exec python3 ${fileURLToPath(new URL("standIn.py", import.meta.url))} taking ${id} ${at("taken.json")}`);
+  const app = await running(id, KIND, { KIT_TEST_MEMORY_MB: "400" });
+  const isWrittenOut = () => /^CoreDumping:\s*1$/m.test(readFileSync(`/proc/${app.pid}/status`, "utf8"));
+  app.kill("SIGSEGV");
+  await until(isWrittenOut, "crash");
+  const path = file("crashed.kit");
+  const asked = openFile(path);
+  assert.ok(isWrittenOut(), "asked while the crashed one is there");
+  assert.deepEqual(await asked, { kind: "delivered", app: { id, name: id } });
+  children.push(Number(readFileSync(at("crashed.pid"), "utf8")));
+  assert.deepEqual(taken(), [{ files: [pathToFileURL(String(path)).href], token: null }]);
+  process.kill(children.at(-1), "SIGKILL");
+});
+
 test("an app of the system's with no unit of the system's is not used, running or not", options, async () => {
   const id = "org.example.Image";
   const own = put(at("image/applications", `${id}.desktop`), `[Desktop Entry]\nType=Application\nName=${id}\nDBusActivatable=true\nMimeType=${KIND};\n`);

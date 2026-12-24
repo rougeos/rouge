@@ -542,7 +542,8 @@ sandbox (Q170, T276) is what narrows it.
     `closing` begins may outlast its 50 ms wait: the caller then gets no answer and is told the
     launch may have reached the app (it did not), and nothing is sent again; the person starts it
     once more. A process killed, or crashing, after a launch was given and before its answer went,
-    loses it the same way.
+    loses it the same way. One that had crashed before is sent nothing by our launcher: the launch
+    goes to the next process ([opens.md](opens.md), "Its limits"; T693).
 11. Starts that meet an ending app: a windowless start (the session's, at sign-in) beside an owner
     that is ending asks it nothing and exits, and no process runs until the next launch starts the
     unit again; a call to a starting app's own unique name, during its ask for the name, gets
@@ -815,7 +816,8 @@ with `"closed"`, no bus name, no `onLaunch` events, a second launch starts a sec
 
 - **A crash while windowless.** The unit restarts it, windowless, after a second. If it crashes
   again it waits longer each time, 30 s at most, and is never given up (T693: with a limit on its
-  starts, a launch past it had no answer for two minutes). A launch starts it at once. The
+  starts, a launch past it had no answer for two minutes). A launch starts it at once, or, sent by our
+  launcher while its memory is still written out, as soon as that is done. The
   person sees nothing; the next window may be cold. A crash while a window is open: the window
   goes, and the person sees it go, as today; the unit restarts the app windowless, and the window
   comes back only if the person launches it again or the session restores it (T426).

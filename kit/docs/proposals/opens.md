@@ -372,6 +372,18 @@ at once:
   have reached the app, and does not send it again: it may have been taken. A call that comes
   after the release is held by the bus for the next process (`Type=dbus`; 20 of 20 in the same
   trials).
+- An app that crashed holds its name until the system has written its memory out: about a second for
+  Files on the lab machine, where each of 7 calls in that time was lost with it (T693). Our launcher
+  looks before it sends. The kernel says of a process that its memory is being written out, or let go
+  (`kit_core::launch::is_dying`), and from then on none of its code runs. It sends nothing to one like
+  that, waits until it is gone (10 s at most) and has the app started.
+  - So a press then is sent once, to the next process. How the app's unit ended is not asked: it cannot
+    say whether the crashed app had taken the press, which may be what crashed it.
+  - A crash in the moment between the look and the call is answered `NoReply`: not known, as above.
+  - Measured on two hosted runners, the state covers the whole time from the crash until the name is
+    free: 0.4 to 0.5 s for a program of 300 MB, 1.9 to 3.4 s for one of 1.5 GB; 10 to 110 ms after a kill.
+  - A launcher that is not ours, and one in a sandbox, does not look: there the press is lost, and
+    answered `NoReply`.
 - A caller that is not our launcher sees the window between the end's decision and the release as
   an error: its call, routed to the ending start, is answered `com.rougeos.Launch.Ending` ("the
   app is ending: the launch did not reach it; start it again"). The open was not given to the app.
