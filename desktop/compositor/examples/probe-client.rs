@@ -290,7 +290,8 @@
 //!   pace MS WORK                                 for MS, a frame at each callback, WORK ms in the drawing:
 //!                                                {"seen": the button events come before each was begun,
 //!                                                "shown": when each was presented (monotonic, ms), "held":
-//!                                                the buffers not yet released at each one's start}
+//!                                                the buffers not yet released at each one's start,
+//!                                                "told": when each was begun, at its callback (monotonic, ms)}
 //!   damages N SIDE STEP [FRAMES]                 its picture again, with N separate damages of SIDE pixels, one
 //!                                                every STEP; FRAMES times, each at the last one's callback: "ok ms T"
 //!   regions opaque N SIDE STEP FRAMES            its picture again FRAMES times, each with such a region of N
@@ -3008,12 +3009,13 @@ fn main() {
                 let (d0, b0, r0) = (cx.state.done, cx.state.buttons, cx.state.released);
                 cx.state.shown.clear();
                 let end = Instant::now() + Duration::from_millis(ms);
-                let (mut seen, mut held) = (Vec::new(), Vec::new());
+                let (mut seen, mut held, mut told) = (Vec::new(), Vec::new(), Vec::new());
                 while Instant::now() < end {
                     let n = seen.len() as u32;
                     if cx.state.done - d0 == n {
                         // What came before it began to draw is in the frame.
                         seen.push(cx.state.buttons - b0);
+                        told.push(monotonic_ms());
                         held.push(i64::from(n) - i64::from(cx.state.released - r0));
                         std::thread::sleep(Duration::from_millis(work));
                         let wn = win.as_mut().unwrap();
@@ -3025,7 +3027,7 @@ fn main() {
                     cx.dispatch_until(end, |st| st.done - d0 > n);
                 }
                 cx.dispatch_for(Duration::from_millis(200));
-                serde_json::json!({"seen": seen, "shown": cx.state.shown, "held": held}).to_string()
+                serde_json::json!({"seen": seen, "shown": cx.state.shown, "held": held, "told": told}).to_string()
             }
             ["still", n] => {
                 let wn = win.as_ref().unwrap();

@@ -3183,6 +3183,36 @@ def callback_times(renderer, target, work):
         listener.close()
 
 
+def late_pass(renderer, target, work):
+    """T1390: an app that draws in answer to a refresh is on the screen at the
+    next one, also beside a window that moves. With the screen's refreshes of
+    its own (ROUGE_COMPOSITOR_TEST_FLIPS): a frame is shown at the refresh
+    after its pass, and said to be shown then."""
+    rt = os.path.join(work, renderer + "-late-pass")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-late-pass", {"ROUGE_COMPOSITOR_TEST_FLIPS": "1"})
+    moving, a = None, None
+    try:
+        moving = subprocess.Popen([os.path.join(target, "examples", "test-client"), "64", "64", "336699", "moving", "animate"],
+                                  env=cenv, stdout=subprocess.DEVNULL)
+        wait_for(lambda: any(w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]))
+        a = Probe(target, cenv)
+        a("toplevel 200 150 3355aa")
+        got = json.loads(a("pace 3000 4", 15))
+        after = sorted(shown - told for told, shown in zip(got["told"][1:], got["shown"][1:]))
+        half, late = after[len(after) // 2], sum(d > 25 for d in after)
+        check(len(after) >= 60 and half < 25,
+              f"{renderer}: beside a window that moves, an app that answers in 4 ms is on the screen at the next refresh: "
+              f"{half:.1f} ms after its callback, the middle of {len(after)} frames, {late} later than a refresh and a half (T1390)")
+    finally:
+        if moving:
+            moving.terminate()
+            moving.wait(5)
+        if a:
+            a.close()
+        stop(comp, log)
+
+
 def cascade(renderer, target, work):
     """New windows cascade from the centre by the first step no open
     window holds: a closed window frees its step."""
@@ -22578,6 +22608,7 @@ STEP_SECONDS = {
     "buffers_held": (8, 8),
     "sandboxed": (3, 3), "copied_types": (2, 2),
     "callback_times": (4, 4),
+    "late_pass": (5, 5),
     # T764: 15.8 s with each renderer on the remote build machine (7 s of it
     # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
     "nobody_there": (17, 17),
@@ -22713,7 +22744,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
