@@ -467,6 +467,9 @@ impl Comp {
     /// shell asked for it. The launch's number, for that token alone.
     pub fn launch_begins(&mut self, id: String, is_shells: bool) -> Option<u64> {
         let launch = if self.seen().windows_of(&id) == 0 { self.launch_opens(&id, is_shells) } else { None };
+        if launch.is_some() {
+            tracing::debug!("{id}: opening, a token names it");
+        }
         self.apps_ask(Some(id));
         launch
     }
@@ -704,9 +707,9 @@ mod tests {
     #[test]
     fn who_is_not_asked_does_not_count() {
         let none = Member { answers: Some(false), ..of(1, 7, Some(FILM), &[]) };
-        assert!(!row(&[none.clone()]).answers);
         assert!(row(&[Member { is_new: true, ..none.clone() }]).answers);
         assert!(row(&[Member { is_opening: true, ..none.clone() }]).answers);
+        assert!(!row(&[none]).answers);
     }
 
     #[test]

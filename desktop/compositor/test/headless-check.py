@@ -2111,8 +2111,8 @@ def app_states(renderer, target, work):
         p.close()
         probes.remove(p)
 
-    def win(id, boxed=False):
-        return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == id and bool(w["sandbox"]) == boxed)
+    def win(id, boxed=False, title=None):
+        return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == id and bool(w["sandbox"]) == boxed and title in (None, w["title"]))
 
     def press_on(w):
         """A press where no window covers it."""
@@ -2177,7 +2177,9 @@ def app_states(renderer, target, work):
         talk(f"toplevel 220 160 aa3355 app={TERM}")
         ok, r = comes(lambda: app(TALK), (1, True, None))
         expect(ok and app(TERM) == (1, True, None), f"an app in a sandbox is that app, whatever its window says: {r}, the terminal {app(TERM)}")
-        ask(ctl, {"cmd": "test_focus", "id": win(FILM)["id"]})
+        for w in (win(TERM, True), win(FILM)):  # (it opened by itself, so it asks for attention until it has had the focus)
+            ask(ctl, {"cmd": "test_focus", "id": w["id"]})
+        comes(lambda: (now()["focus"] or {}).get("title"), "Sunday")
         time.sleep(0.1)
         built = lambda: ask(ctl, {"cmd": "feed"})["feed"]["built"]  # noqa: E731
         n = built()
@@ -2201,14 +2203,14 @@ def app_states(renderer, target, work):
         t0 = time.monotonic() * 1000
         launch(FILM)
         ok, r = comes(lambda: app(FILM), (0, True, "opening"), 1)
-        since = next((a["opening"]["since"] for a in now()["apps"] if "opening" in a), None)
+        began = since(FILM)
         t1 = time.monotonic() * 1000
         film = service(FILM)
         ok2, r2 = stays(lambda: app(FILM), (0, True, "opening"), 0.2)
         film(f"toplevel 240 170 aa5533 app={FILM}")
         ok3, r3 = comes(lambda: app(FILM), (1, True, None))
-        expect(ok and since is not None and t0 - 1 <= since <= t1 and ok2 and ok3,
-               f"an app that a token names is opening from then ({(since or 0) - t0:.0f} ms after the press): {r}, still as it connects: {r2}, until its window shows: {r3}")
+        expect(ok and began is not None and t0 - 1 <= began <= t1 and ok2 and ok3,
+               f"an app that a token names is opening from then ({(began or 0) - t0:.0f} ms after the press): {r}, still as it connects: {r2}, until its window shows: {r3}")
         launch(FILM)
         ok, r = stays(lambda: app(FILM), (1, True, None), 0.3)
         expect(ok, f"one with a window is not opening: {r}")
@@ -2336,8 +2338,8 @@ def app_states(renderer, target, work):
         ok, r = stays(lambda: app(SLIDES), None, 0.3)
         expect(ok, f"a token for no press names nobody: {r}")
         told = {}
-        for who, pr, id in (("a sandboxed app", talk, TERM), ("another app", film, FILM)):
-            press_on(win(id, pr is talk))
+        for who, pr, w in (("a sandboxed app", talk, win(TERM, True)), ("another app", film, win(FILM, title="probe"))):  # (the copy says that it is FILM too)
+            press_on(w)
             pressed = int(pr("pointer").split()[3]) > 0
             pr(f"token last {SLIDES}")
             time.sleep(0.1)
@@ -21054,8 +21056,8 @@ STEP_SECONDS = {
     "nobody_there": (17, 17),
     # T868: 12.3 s with each renderer on a hosted arm64 runner.
     "kept_awake": (13, 13),
-    # T662: 24.0 s with each renderer on a hosted arm64 runner (gh-51485313355).
-    "app_states": (24, 24),
+    # T662: 43.8 s with each renderer on a hosted arm64 runner (gh-51494600475); 20 s of it fixed waits.
+    "app_states": (44, 44),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
