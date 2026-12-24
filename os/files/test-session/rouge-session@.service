@@ -83,5 +83,5 @@ TimeoutStartSec=15
 TimeoutStartFailureMode=kill
 # For the compositor at a stop, and for each command of session-down, which
 # waits for the desktop's helpers to stop (5 s each at most). A sign-out
-# does not wait this long for a compositor that hangs (rouge-accounts).
+# does not wait for this unit: rouge-accounts kills after 5 s, as before.
 TimeoutStopSec=10

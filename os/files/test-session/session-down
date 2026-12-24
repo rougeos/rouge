@@ -10,8 +10,8 @@ as_user() {
   setpriv --reuid="$uid" --regid="$gid" --init-groups -- \
     env -i PATH=/usr/bin XDG_RUNTIME_DIR="/run/user/$uid" timeout 8 "$@"
 }
-# The manager may be gone (a shutdown): nothing to do then.
-[ -S "/run/user/$uid/systemd/private" ] || exit 0
+# The manager may be gone or going (a sign-out, a shutdown): nothing to do then.
+as_user systemctl --user show -P Version >/dev/null 2>&1 || exit 0
 # Down, and waited for, before a restart: what hangs off it (PartOf=) stops.
 as_user systemctl --user stop graphical-session.target
 # The socket a killed compositor left, and WAYLAND_DISPLAY.

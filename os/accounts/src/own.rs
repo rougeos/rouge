@@ -435,30 +435,25 @@ fn folder_copy(top: &Path, rec: &Record) -> Option<String> {
     None
 }
 
-/// All a sign-out waits for the session's unit before it kills its main
-/// process (task T1317): less than the five seconds' grace programs have
-/// (`procs::end_programs`) would add to it.
+/// How long a sign-out waits for the service manager to take the order below.
 const SESSION_STOP_WAIT: Duration = Duration::from_secs(5);
 
-/// Stop the unit that runs the person's compositor before the first program
-/// is ended: a compositor that the ending has to kill would be started again
-/// by the unit, in a new login session. `systemctl stop` returns when the
-/// unit has stopped, its stop commands included. A compositor that does not
-/// end is killed, so that the sign-out takes no longer than it did when every
-/// program was killed after the grace. A unit that is not there is not an
-/// error, and the sign-out goes on whatever comes.
+/// Order the stop of the unit that runs the person's compositor, before the
+/// first program is ended: a compositor that the ending kills would otherwise
+/// be started again by its unit, in a new login session (task T1317). Not
+/// waited for: a unit that is stopping is not restarted, and
+/// `procs::end_programs` then ends the compositor with everything else, all
+/// at once and after the same grace as before. Waited for, a sign-out took
+/// as long as the compositor takes to end by itself, with its own wait for
+/// the desktop's parts. A unit that is not there is not an error, and the
+/// sign-out goes on whatever comes.
 fn stop_session(name: &str) {
     let unit = format!("rouge-session@{name}.service");
-    let stop = || util::run("systemctl", &["stop", &unit], &[], SESSION_STOP_WAIT);
-    match stop() {
+    match util::run("systemctl", &["stop", "--no-block", &unit], &[], SESSION_STOP_WAIT) {
         // 5: there is no such unit (an image without a session).
-        Ok(o) if o.code == 0 || o.code == 5 => return,
-        Ok(o) => eprintln!("{name}: the session's unit did not stop: {}", o.text()),
-        Err(e) => eprintln!("{name}: the session's unit did not stop: {e}"),
-    }
-    let _ = util::run("systemctl", &["kill", "--signal=SIGKILL", "--kill-whom=main", &unit], &[], SESSION_STOP_WAIT);
-    if let Err(e) = stop() {
-        eprintln!("{name}: the session's unit did not stop: {e}");
+        Ok(o) if o.code == 0 || o.code == 5 => {}
+        Ok(o) => eprintln!("{name}: the session's unit was not stopped: {}", o.text()),
+        Err(e) => eprintln!("{name}: the session's unit was not stopped: {e}"),
     }
 }
 
