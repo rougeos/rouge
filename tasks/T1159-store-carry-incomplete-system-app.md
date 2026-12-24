@@ -1,11 +1,11 @@
 ---
 id: T1159
 title: Store — Carry incomplete system app readings through the Kit apps reader
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T02:58Z
+updated: 2026-12-24T05:05Z
 parent: T1156
 ---
 
@@ -43,3 +43,9 @@ Agree with OS on the answer for List and Look. Carry the difference between a co
   - New: every answer recorded from the service (os/tests/apps-service-answers) is read, and nothing in it is lost as not known.
   - 13 tests pass on the Mac, none skipped; three faults put in the reader are each seen by both tests.
   - Only a test changed, so no hosted run was made.
+- 2026-12-24T04:20Z blocked: waits for the seventh tree's landing
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 381dab0ba and 2b7ac522e; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

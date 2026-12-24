@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T03:13Z
+updated: 2026-12-24T06:11Z
 parent: T1107
 ---
 
@@ -28,7 +28,7 @@ T1107 keeps its own two tests of the cause. This task is the net under all the o
 - [x] Every request in every accounts test is judged against a written limit for its kind, by the slowest one and not by the middle one; none of the limits is above 10 s without a reason beside it
 - [x] An account is made, signed in to, signed out of and wiped, and its password changed, under each hard condition: right after another commit, beside heavy writing, on a nearly full partition, two accounts at once, and right after a start
 - [x] A delay put in on purpose makes the tests fail, once for each kind of request
-- [ ] Each run's report shows the slowest and the middle time of each kind beside those of main's last run
+- [x] Each run's report shows the slowest and the middle time of each kind beside those of main's last run
 - [ ] The service itself writes a line to the journal when a request passes its limit, with the step that took the time
 - [x] Where the 5 s of an ordinary creation go is measured, with what would shorten it
 - [x] The other waits of a person that the image's tests already time (start, sign-in to desktop, sign-out, shut-down) are listed with the limit each has or lacks
@@ -89,3 +89,7 @@ T1107 keeps its own two tests of the cause. This task is the net under all the o
   - Two more runs of part HC start on this branch once the image of run 51496277159 is built.
 - 2026-12-24T03:13Z Stage 1 is on main (fb60f9160). The worktree, the merged local branch and the scratch files are removed; the page for stage 2 and its figures are kept
   - Waiting for T1135 to land: the service's own slow line changes the same files
+- 2026-12-24T04:43Z Stage 2 (the service says in its journal which step was slow) starts after T617's landing: both change the same code of the sign-out, and T783 and T1223 touch it too.
+- 2026-12-24T06:11Z checked: Each run's report shows the slowest and the middle time of each kind beside those of main's last run
+- 2026-12-24T06:11Z Read in main's run 51511315071: each kind of request stands beside main's run before it. A new account: middle 3.42 s and slowest 4.50 s of 66, against 5.92 and 8.05 before. Two accounts at once: 6.42 s against 10.32.
+  - Every kind is under its limit. The service's own line in the journal is the item left (stage 2, after T617).

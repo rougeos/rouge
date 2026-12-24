@@ -12,7 +12,7 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13 and F15, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19 and F20, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
@@ -388,7 +388,7 @@ def std_counts(evs, crashes):
 # 9.0 s; after: 0.39, 1.5 and 0.2 to 0.45 s (spec 26 section 10, "Pieces").
 # The bounds are about eight times the fixed code's, for a loaded runner.
 LARGE_DISK = 1 << 40
-LARGE_BOUNDS = {"space": 3.0, "signin": 10.0, "signout": 10.0, "rebalance": 3.0, "leak_mib": 64, "closed_mib": 2048}
+LARGE_BOUNDS = {"space": 3.0, "signin": 10.0, "signout": 10.0, "rebalance": 3.0, "leak_mib": 64, "closed_mib": 2048, "short_mib": 16}
 
 
 def large_ok(ld):
@@ -405,7 +405,15 @@ def large_ok(ld):
             return False
         if not (num(si, "space_seconds") < LARGE_BOUNDS["space"] and num(si, "seconds") < LARGE_BOUNDS["signin"]):
             return False
-        if (r.get("space_after_signin") or {}).get("machine_level") != "ok" or r.get("rebalances"):
+        # The folder is given all that is above the reserve, so what is left
+        # right after is close to it: 0.3 to 1.2 MiB more in eight runs,
+        # and 0.1 MiB less once (2026-12-24). The service itself corrects
+        # nothing that is smaller than its band, 1 GiB on this partition.
+        after = r.get("space_after_signin") or {}
+        free, reserve = after.get("partition_free"), after.get("reserve")
+        if not (isinstance(free, int) and isinstance(reserve, int) and free >= reserve - (LARGE_BOUNDS["short_mib"] << 20)):
+            return False
+        if r.get("rebalances"):
             return False
         if not (num(so, "seconds") < LARGE_BOUNDS["signout"] and num(so, "rebalance_seconds") < LARGE_BOUNDS["rebalance"]):
             return False
@@ -803,7 +811,7 @@ def part_o():
     record("O29", "Sign-in and sign-out stay quick on a 1 TB partition (T188)",
            f"the users' partition grown to about 1 TB and an account made on it (its image the whole partition); two rounds of sign-in, 12 s signed in, an 8 MiB write, sign-out: "
            f"the sign-in's space step under {LARGE_BOUNDS['space']} s and the whole sign-in under {LARGE_BOUNDS['signin']} s; "
-           f"the machine not below its reserve right after it; no rebalance in the next 12 s (nothing changed); "
+           f"the machine at most {LARGE_BOUNDS['short_mib']} MiB below its reserve right after it; no rebalance in the next 12 s (nothing changed); "
            f"the sign-out under {LARGE_BOUNDS['signout']} s, the rebalance after it under {LARGE_BOUNDS['rebalance']} s; "
            f"the closed image at most what the folder used before the sign-out plus {LARGE_BOUNDS['closed_mib']} MiB; "
            f"what the partition holds beyond the image grows by less than {LARGE_BOUNDS['leak_mib']} MiB from the first "
@@ -1645,6 +1653,115 @@ CT_TITLES = {
 }
 
 
+GB_DISK = "20G"
+
+
+def gb_in(a):
+    return a.get("ok") is True and a.get("files_whole") is True and a.get("rule") is True
+
+
+def gb_out(o):
+    return o.get("ok") is True and o.get("outcome") == "closed" and not (o.get("shrink") or {}).get("error")
+
+
+def gb_alone_ok(r):
+    s = r["signout"].get("shrink") or {}
+    return (r.get("created") is True and len(r.get("accounts") or []) == 1 and gb_in(r["signin"]) and gb_out(r["signout"]) and gb_in(r["again"])
+            and "moved" not in s and s.get("to", 0) == s.get("cut") and s.get("to", 0) > 3 << 30 and s.get("seconds", 1e9) < 3)
+
+
+def gb_back_ok(r):
+    s = r["signout"].get("shrink") or {}
+    return (r.get("created") is True and gb_out(r["signout"]) and gb_in(r["again"]) and s.get("moved", 0) > 0 and s.get("to", 1 << 62) + (1 << 30) <= s.get("cut", 0)
+            and r["signout"].get("image_allocated", 1 << 62) <= s["to"] + (256 << 20) and s.get("seconds", 1e9) < 15
+            and r["signout"].get("words") == ["active", "closing", "inactive"] and r["signout"].get("status") == "closing")
+
+
+def gb_during_ok(r):
+    return (sum(1 for x in r.values() if x.get("running")) >= 2 and all(gb_in(x["again"]) for x in r.values())
+            and gb_in(r["signin"]["result"] or {}) and gb_out(r["signin"]["signout"]) and r["restart"]["result"] is True and r["killed"]["result"] is True)
+
+
+def gb_after_ok(r):
+    return gb_in(r.get("signin") or {}) and r.get("trash") is True and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
+
+
+def part_gb():
+    """GB1 to GB5: what a sign-out gives back of an emptied folder (T617,
+    D404; spec 31 section 5b). A machine of its own, its disk made 20 GiB so
+    that a folder of 4 GiB can be emptied beside the reserve."""
+    b = Box("GB")
+    sh("qemu-img", "resize", "-q", b.disk, GB_DISK)
+    b.state["seed"] = A.seed
+    b.boot()
+    r = b.ag("gb-alone", "g1", timeout=900)["result"]
+    record("GB1", "With one account, a sign-out only cuts the folder's empty end",
+           "a folder filled with 4 GiB and emptied to 512 MiB at its end: signed out with no chunk moved, under 3 s for the cut; the same person signs in right after, every file whole",
+           gb_alone_ok(r), json.dumps(r, indent=1))
+    # g1 keeps the first layout; g2 is made one of the second (task T783), so
+    # that one boot has both. From GB3 on, g2 is the one signed out.
+    r = b.ag("gb-back", "g1", "g2", timeout=1800)["result"]
+    record("GB2", "With another account, a sign-out gives back what an emptied folder holds",
+           "the same folder once a second account exists: at least 1 GiB more is given back than by the cut, in under 15 s; the account reads active, closing, inactive meanwhile, "
+           "and nothing else; the same person signs in right after, every file whole; once for a folder of each layout, "
+           "the second with its file in the Trash whole",
+           gb_back_ok(r) and gb_back_ok(r["second"]) and r["second"]["trash"] is True, json.dumps(r, indent=1))
+    r = b.ag("gb-during", "g2", "g1", timeout=1800)["result"]
+    record("GB3", "Another person signs in, or the service is restarted or killed, while a sign-out gives back",
+           "one of each, two at least while a resize runs: the other person's sign-in works and the sign-out ends well; after each, the first person signs in, every file whole",
+           gb_during_ok(r), json.dumps(r, indent=1))
+    cuts, landed = [], 0
+    while landed < 3 and len(cuts) < 6:
+        c = {}
+        b.ag("gb-ready", "g2", timeout=900)
+        offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
+        b.read_times()
+        b.ag("gb-cut", "g2", background=True)
+        c["seen"] = watch_console(b, offset, "GB CUT running=", 300)
+        b.power_cut(under=("signout", "g2"))
+        with open(b.journal, "rb") as f:
+            f.seek(offset)
+            c["running"] = b"GB CUT running=1" in f.read()
+        landed += c["running"]
+        b.boot()
+        c["after"] = b.ag("gb-after", "g2", timeout=900)["result"]
+        cuts.append(c)
+    record("GB4", "The power is cut while a sign-out gives back: the folder opens and every file is whole",
+           "three cuts while a resize runs: at the next start the sign-in works, every file has its checksum, the folder's space is set aside, a scrub of its file system "
+           "finds nothing, and the kernel reports no error",
+           landed >= 3 and all(gb_after_ok(c["after"]) for c in cuts), json.dumps(cuts, indent=1))
+    offs = []
+    while not (offs and offs[-1]["running"]) and len(offs) < 3:
+        o = {}
+        b.ag("gb-ready", "g2", timeout=900)
+        offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
+        b.read_times()
+        b.ag("gb-off", "g2", background=True)
+        o["seen"] = watch_console(b, offset, "GB OFF running=", 300)
+        t0 = time.time()
+        while b.v.alive() and time.time() - t0 < 180:
+            time.sleep(0.5)
+        o["off"], o["seconds"] = not b.v.alive(), round(time.time() - t0, 1)
+        # A machine that did not switch itself off is cut, and fails below.
+        b.power_cut(under=("signout", "g2"))
+        with open(b.journal, "rb") as f:
+            f.seek(offset)
+            o["running"] = b"GB OFF running=1" in f.read()
+        b.boot()
+        o["after"] = b.ag("gb-after", "g2", timeout=900)["result"]
+        offs.append(o)
+    record("GB6", "The machine is switched off while a sign-out gives back: the folder opens and every file is whole",
+           "`systemctl poweroff` while a resize runs: the machine is off within 180 s; at the next start the sign-in works, every file has its checksum, "
+           "the file in the Trash is whole, a scrub of the file system finds nothing, and the kernel reports no error",
+           offs[-1]["running"] and all(o["off"] and gb_after_ok(o["after"]) for o in offs), json.dumps(offs, indent=1))
+    b.crashscan("0")
+    crashes = b.crash_hits + b.console_crashes()
+    evs = [e for e in b.events() if e["kind"] not in INFO_EVENTS]
+    b.poweroff()
+    record("GB5", "No crash and no failed check during part GB", "no crash line, no event",
+           not crashes and not evs, "\n".join(crashes[:20]) + "\n" + json.dumps(evs)[:4000])
+
+
 def part_ct():
     """CT1 to CT8: rootless Podman as signed-in accounts, with their
     subordinate IDs (task T215). The guest has no outside network (QEMU's
@@ -1776,6 +1893,60 @@ def judge_would_get(lo):
             re.match(r"rc=[1-9]\d*\n@\n", errors[k]["out"]) and w in errors[k]["out"] for k, w in names.items()),
         "an installed app is answered too": (lo.get("installed") or [1])[0] == 0,
         "nothing written outside the cache": lo.get("wrote") is False,
+    }
+
+
+STYLE_FILES = ["xdg-config/gtk-3.0/gtk.css:ro", "xdg-config/gtk-4.0/gtk.css:ro"]
+
+
+def judge_styles(st):
+    """F19's verdicts, by name, from what flatpak-guest.py styles() saw."""
+    def said(run):
+        rc, out = st.get(run) or [1, ""]
+        lines = out.splitlines()
+        return kv_lines(out) if rc == 0 and "ran=yes" in lines else {}
+
+    def read(seen, four="four"):
+        return ([seen.get(k) for k in ("own3", "own4", "theirs3", "theirs4")] == [["three"], [four], ["three"], ["four"]]
+                and seen.get("listed") == ["gtk.css"] and not {"wrote", "removed", "seen"} & set(seen))
+
+    def warned(run):
+        return "is not in org.rouge.Test.Ask.None's own config folder" in (st.get(run) or [1, ""])[1]
+    none = said("none")
+    bus = st.get("bus", "")
+    res = {
+        "the two files are granted, and no folder": all(e in (st.get("permissions") or "") for e in STYLE_FILES)
+            and not re.search(r"xdg-config/gtk-[34]\.0[;:]", st.get("permissions") or ""),
+        "no file is no error": [none.get(k) for k in ("own3", "own4", "theirs3", "theirs4")] == [["absent"]] * 4
+            and not warned("none") and "gtk-" not in st.get("none_config", "gtk-"),
+        "a new app reads both": read(said("first")),
+        "the person's files are as they were": st.get("theirs_after") == "three\nfour",
+        "a start by the bus reads both": read(kv_lines(bus)) and "ran=yes" in bus.splitlines(),
+        "a copy from the portal reads both": "spawned=three four" in (st.get("portal") or [1, ""])[1],
+    }
+    # In the app's place: a link or a file for the folder, a link for the file.
+    for name in ("folder_link", "folder_file", "file_link"):
+        res[f"{name}: left out, said, nothing made at the link"] = (
+            read(said(name), four="absent") and warned(name) and st.get(f"{name}_target") == "")
+    # In the person's settings: a link for the file, or for its folder.
+    line = 'Not sharing "xdg-config/gtk-4.0/gtk.css" with sandbox: a link is not followed'
+    for name in ("own_file_link", "own_folder_link"):
+        seen = said(name)
+        res[f"{name}: at neither path, said once, the other file is read"] = (
+            [seen.get(k) for k in ("own3", "own4", "theirs3", "theirs4")] == [["three"], ["absent"], ["three"], ["absent"]]
+            and seen.get("listed") == ["gtk.css"] and not {"wrote", "removed", "seen"} & set(seen)
+            and (st.get(name) or [1, ""])[1].count(line) == 1)
+    return res
+
+
+def judge_font_list(fl):
+    """F20's verdicts, by name, from what flatpak-guest.py font_list() saw."""
+    rc, out = fl.get("inside") or [1, ""]
+    seen = kv_lines(out) if rc == 0 and "ran=yes" in out.splitlines() else {}
+    return {
+        "the person's cache is not shown": seen.get("cache") == [""],
+        "an empty folder in its place, not writable": seen.get("dir") == ["yes"] and "wrote" not in seen,
+        "the person's fonts are shown": "fg-font" in (seen.get("fonts") or [""])[0].split(),
     }
 
 
@@ -2078,7 +2249,7 @@ def part_fp():
                 and seen <= {f"{h}/user", f"{h}/apps/org.rouge.Test/data", f"{h}/config"}
                 and {f"{h}/config/xdg", f"{ap}/app.toml", f"{ap}/.ld.so", f"{h}/apps/fg-other-app", f"{h}/.var"} <= hidden
                 and not inside.get("config_file") and inside.get("apps_entry") == [f"{h}/apps/org.rouge.Test"]
-                and granted_filesystems(perms) == ["~/user"])
+                and granted_filesystems(perms) == STYLE_FILES + ["~/user"])
     root_ok = ru.get("root_after") == ["apps", "config", "user"]
     # The second patch: the host's GnuPG home and history files are not
     # passed in (the session sets all four), and an app may still set one.
@@ -2101,12 +2272,12 @@ def part_fp():
                   "./notes/data/n", "./my notes/data", "./org.rouge.Linked/data"} <= after
              and "notes" not in dd_all and "Linked" not in dd_all and dd.get("linked_target", "").strip() == "l"
              and "./org.rouge.Gone" not in after and not any("Greedy" in a for a in after))
-    record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/user",
+    record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/user and the two style files",
            "with our patched Flatpak (D108): the app runs; its data, cache, config, state and temporary files are in "
            "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those and sandbox there and nothing else, and "
            "what it writes lands in the folder, owned by the user; the system's global override, in the "
            "system installation, applies to the user's installation: the app asked for the whole home folder and "
-           "gets only ~/user (writable), its own data folder, and none of config/xdg, its app.toml, another app's "
+           "gets only ~/user (writable), the two GTK style files (F19), its own data folder, and none else of config/xdg, its app.toml, another app's "
            "folder or ~/.var (config/ appears only as the empty path to Flatpak's own hidden installation, with no "
            "file in it); the folder's root is still apps, config, user; removing the app (spec 03 section 9) "
            "leaves no file that names it (empty directories of the OSTree repository are listed); every malformed "
@@ -2132,19 +2303,19 @@ def part_fp():
     gd = f"{h}/apps/org.rouge.Test.Greedy"
     policy_ok = (g.get("run", [1])[0] == 0 and not reached and len(gin.get("hidden", [])) == 10
                  and set(gin.get("visible", [])) == {f"{h}/user", f"{gd}/data"} and gin.get("wrote_user") == ["yes"]
-                 and granted_filesystems(gperms) == ["~/user"])
+                 and granted_filesystems(gperms) == STYLE_FILES + ["~/user"])
     spawned = g.get("spawned", "")
     spawn_ok = (gin.get("gdbus") != ["absent"]
                 and re.search(rf"fg-spawn-plain: XDG_DATA_HOME={re.escape(gd)}/data TMPDIR=\S+ sandbox=no$", spawned, re.M) is not None
                 and re.search(r"fg-spawn-clear: XDG_DATA_HOME=\S+ TMPDIR=\S+ sandbox=no$", spawned, re.M) is not None
                 and re.search(rf"fg-spawn-sandbox: XDG_DATA_HOME=(?!{re.escape(h)}/apps/)\S+ TMPDIR=unset sandbox=yes$", spawned, re.M) is not None)
     gap = {k: gin.get(k) for k in ("bus_address", "flatpak_session_helper", "dev_entries", "dev", "slash_home_entry")}
-    record("F5", "An app that asks for every kind of file access gets only ~/user and its own data; sub-sandboxes keep the layout",
+    record("F5", "An app that asks for every kind of file access gets only ~/user, the two style files and its own data; sub-sandboxes keep the layout",
            "an app whose manifest asks for home, host, xdg-cache, xdg-config, xdg-data, xdg-documents, ~/config, "
            "~/apps, /home, /var and xdg-run/systemd reaches none of ten marker files (config, config/cache, config/flatpak, "
            "config/xdg/config, data and state, another app's data folder, this folder's other app's data folder, "
            "/var/lib, /etc), sees ~/user (and writes there) and its own data folder, and flatpak info shows ~/user "
-           "as its only granted filesystem; three sub-sandboxes started through the Flatpak portal (plain, "
+           "and the two GTK style files as its only granted filesystems; three sub-sandboxes started through the Flatpak portal (plain, "
            "clear-env, and --sandbox with a folder exposed, which is given neither the app's data folder nor a TMPDIR) "
            "start and write where the layout says, and the third alone is a --sandbox one by Flatpak's own record in "
            "it (/.flatpak-info) (each start "
@@ -2231,6 +2402,28 @@ def part_fp():
            f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
            f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
            + json.dumps(ce, indent=1)[:9000])
+
+    # F19: the two GTK style files (patch 0008, T1188).
+    st = r.get("styles", {})
+    f19 = judge_styles(st)
+    record("F19", "A sandboxed app reads the account's two GTK style files, and cannot change them",
+           "with gtk-4.0/gtk.css and gtk-3.0/gtk.css in the person's config, an app started for the first time reads both "
+           "at its own XDG_CONFIG_HOME and at the person's path, started as a unit of the user's manager, by the bus and "
+           "as a copy asked of the Flatpak portal; it can neither write nor remove them, and sees nothing else of gtk-3.0, "
+           "bookmarks included; with no file there is no error and nothing is made. A link or a file that the app puts "
+           "in the place of its gtk-4.0 folder, or a link in the place of gtk.css there, is not followed: that entry is "
+           "left out with a line that says so, and nothing is made where the link leads. The person's own gtk.css as a "
+           "link, or its folder as a link, is given at neither path, said once, and the other file is read",
+           all(f19.values()), ", ".join(f"{k} {v}" for k, v in f19.items()) + "\n" + json.dumps(st, indent=1)[:9000])
+
+    # F20: an app makes its own list of the person's fonts (patch 0009, T1176).
+    fl = r.get("font_list", {})
+    f20 = judge_font_list(fl)
+    record("F20", "A sandboxed app is shown the person's fonts and not the person's cache of them",
+           "with a font and a font cache in the person's folders, /run/host/user-fonts holds the font and "
+           "/run/host/user-fonts-cache is an empty folder that cannot be written: a cache written by a newer "
+           "fontconfig is not read by an older one in an app's runtime",
+           all(f20.values()), ", ".join(f"{k} {v}" for k, v in f20.items()) + "\n" + json.dumps(fl, indent=1)[:3000])
 
     # F12: each app's folders (patch 0005).
     fo = r.get("folders", {})
@@ -2574,8 +2767,8 @@ def part_tr():
     b.poweroff()
 
 
-UNSTRESSED = ("O", "FP", "F4", "SV", "CT", "AD", "HC", "TR")  # parts with no stress line
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "TR": part_tr, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+UNSTRESSED = ("O", "FP", "F4", "SV", "CT", "AD", "HC", "GB", "TR")  # parts with no stress line
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "GB": part_gb, "TR": part_tr, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):

@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T03:55Z
+updated: 2026-12-24T05:29Z
 ---
 
 ## Goal
@@ -119,3 +119,47 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-24T03:55Z The first install through the service works in the VM (arm64, main's image of run 51481821788 with this branch's service laid over it).
   - Installed in two halves by a job, seen step by step, and the app starts. One with a script of its maker's too.
   - The rest of the guest test is not green yet: five checks are being looked at.
+- 2026-12-24T04:17Z Stage B is written; the guest test holds in the VM (59 of 60, the last one wanted the example answers that it recorded), 63 unit tests hold.
+  - A real app of Flathub (Maps, 1.1 GB with its runtime) was installed in 103 s through the service, started and removed.
+  - The disk was free again after the removal, but for the source's catalogue.
+  - Now: what the largest downloads cost in memory, then the whole difference to the coordinator before the first push.
+- 2026-12-24T04:29Z The guest test holds in the VM on arm64: 60 of 60, 17 of them about the jobs.
+  - Found and repaired there: the cleaning took away what List knows of newer builds; and the first half was killed at its memory limit when an app needs a large file from its maker's own site (a graphics driver, 400 MB). Its limit is 2 GB now.
+  - Not checked yet: x86_64, the element's build, and the list of reserved names (T527 is not on main; a stand-in was used).
+  - The whole difference goes to the coordinator now. Nothing is pushed.
+- 2026-12-24T04:43Z The second half (install, update, remove, cancel, updates by itself) is read whole by the coordinator and accepted for its first push, with three small points: no swap beside the memory limits, turning updates off also ends the service's own waiting jobs, and a round that cannot be written down is not begun again every ten minutes.
+  - It lands in one piece, after a full run and both outside readings.
+- 2026-12-24T04:46Z The coordinator read stage B and accepted it for its first push, with three points. They are in, each with a test that fails without it.
+  - Turning updates off now cancels the service's own jobs; a round that cannot be written down is not made again every ten minutes; no unit goes on into swap.
+  - Pushed once to base/apps-install (233bd69e4): the full run is 51511562864.
+  - The last VM run ended after the push, not before: 58 of 60. The two are comparisons with example answers that main changed today (T1188); the VM's image is older than that. The run has the new image.
+- 2026-12-24T04:52Z The three repairs before the first push are read and accepted (swap, turning updates off, one round a day also on a full disk). The full run is under way: 51511562864.
+  - One more narrowing goes in after it: the half that downloads may write only the parts of the repository that hold what it brings, no longer the sources' settings and keys. So a server that takes it over cannot turn the check of signatures off for later.
+  - Not taken: a second check of each build's signature by the half that installs. Wrong contents under a right name would pass it.
+  - Both outside readings are started, on the text with the narrowing.
+- 2026-12-24T04:56Z The first half can no longer change the sources' keys and settings: it writes only where a download goes. A local commit, not pushed.
+  - The first way of writing it would have refused the first install in a new account; found in the VM and repaired before the commit.
+  - Seen in the VM: a new account's first download is an install through the service, then an update, both from Flathub.
+- 2026-12-24T04:59Z The first outside reading is in: 19 points on correctness; it declined the part on security. The coordinator checked each against the code.
+  - Taken: ten or so small ones, and one that a person would notice: a person's install could wait behind the service's own large download.
+  - Not taken: refusing a job that cannot be written down, since a removal must work on a full disk; and four that need two rare faults at once.
+  - The second reading is under way. The agent gets one list after it.
+- 2026-12-24T05:10Z Both outside readings are in, each point checked by the coordinator against the code. One list of sixteen went to the agent: seven on the order and the end of jobs, eight on the two halves, one on the first half's unit.
+  - The largest for a person: an install that they ask for waited behind the service's own download. It goes first now.
+  - After the repairs: one push, one full run.
+- 2026-12-24T05:20Z The full run of the branch failed in the image build, on one unit test: it expects a sample app made a moment ago, and the build machine dates everything 2011. A fault of the test. The repair goes with the sixteen points.
+- 2026-12-24T05:21Z Full run 51511562864 is red on both architectures: the image was not built, so no test on a running system has run yet.
+  - The element's own build stopped on one unit test. It compared a build's date with the clock, and the build system gives everything a fixed date in 2011. The test now compares with the commit's own time; the service was not at fault.
+  - The whole suite now also passes with the build system's variables: 78 and 2 tests, clippy clean.
+  - The review list: points 1 to 15 are written and committed on the branch, not pushed. Each of 1 to 9 and 11 has a test that was seen failing without its repair.
+  - Next: a trial in the VM of the first half's filter (point 16).
+- 2026-12-24T05:22Z The repairs from both outside readings are read by the coordinator and accepted: fifteen points, twelve of them with a test that fails without its repair. New for a caller: a job of the service's own can go back to waiting when the person asks for something, and a round of updates of which nothing was done ends as failed.
+  - Next: the first half's narrower unit is tried in a VM, then one push and one full run.
+- 2026-12-24T05:26Z From T1183, for this branch or the next of the service: an app that declares our framework and does not say which step it needs is not refused before every app of our source says it. Test DL1 watches for that from the next desktop pin on (T1240).
+- 2026-12-24T05:28Z The review list is done, main is merged in, and the branch is pushed for its second full run, 51517920405 (9b99af1b5).
+  - Point 16, the first half's filter, was tried in the VM with an install, updates, a translation and an app with a maker's own file: nothing that a download needs is closed.
+  - A translation for a language added in Settings now comes with an Update of the app, for the app and for its runtime. An update of everything does not look for one yet: it compares builds only.
+  - In the VM 58 of 60 checks pass. The two others compare with example answers, and that VM's image has an older list of permissions. The run has a new image and decides.
+- 2026-12-24T05:29Z Pushed with main merged in (9b99af1b5); full run 51517920405. The first half's narrower unit held in a virtual machine: installs, updates, a translation and an app from Flathub, with none of the closed calls tried.
+  - A language added in Settings comes with an app's own update, not with UpdateAll: a task of its own, not part of this landing.
+- 2026-12-24T05:29Z To the entry from T1183: the service already refuses nothing for an app that does not say which step it needs. A test now holds that too, seen failing when the rule is broken. It is committed on the branch and not pushed, because a push would end the run.

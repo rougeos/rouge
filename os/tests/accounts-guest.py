@@ -1993,6 +1993,239 @@ def cmd_signoutfail(user):
     return res
 
 
+# T617: what a sign-out gives back, on a users' partition of 20 GiB.
+
+GB_FILES, GB_KEEP, GB_EACH = 64, 8, 64 << 20
+GIVES_BACK = "an emptied folder given back"
+
+
+def _emptied(user):
+    """The open folder of USER filled with 4 GiB that do not compress, then
+    emptied but for the 512 MiB written last: what is left lies in the last
+    chunks of its file system, with little below. What is left is recorded
+    (`verify_files`)."""
+    files = S["users"][user]["files"]
+    d = f"/home/{user}/user/ag-gb"
+    shutil.rmtree(d, ignore_errors=True)
+    for rel in [r for r in files if r.startswith("user/ag-gb/")]:
+        del files[rel]
+    os.sync()
+    os.makedirs(d)
+    for i in range(GB_FILES):
+        data = os.urandom(GB_EACH)
+        with open(f"{d}/f{i}", "wb") as f:
+            f.write(data)
+        if i >= GB_FILES - GB_KEEP:
+            files[f"user/ag-gb/f{i}"] = hashlib.sha256(data).hexdigest()
+    os.sync()
+    for i in range(GB_FILES - GB_KEEP):
+        os.unlink(f"{d}/f{i}")
+    os.sync()
+    save()
+
+
+def _shrinking():
+    """Whether a `btrfs` program is resizing a folder now."""
+    for p in os.listdir("/proc"):
+        if p.isdigit():
+            try:
+                with open(f"/proc/{p}/cmdline", "rb") as f:
+                    if b"\0filesystem\0resize\x001:" in f.read():
+                        return True
+            except OSError:
+                continue
+    return False
+
+
+def _in(user, ctx):
+    """Sign USER in; every recorded file whole, the rule kept."""
+    ok, _, reply = signin(user, passwords_of(user))
+    if not ok:
+        event("fail1-cannot-sign-in", user=user, ctx=ctx, reply=reply)
+        return {"ok": False, "error": reply.get("error")}
+    return {"ok": True, "files_whole": verify_files(user, ctx), "rule": rule_holds(ctx),
+            **{k: reply.get(k) for k in ("seconds", "space_seconds", "fs_found", "fs_size", "already")}}
+
+
+def _gb_signout(user):
+    ok, reply, secs = signout(user)
+    return {"ok": ok, "client_seconds": round(secs, 2), **{k: reply.get(k) for k in ("error", "outcome", "shrink", "image_allocated")}}
+
+
+def cmd_gb_ready(user):
+    """USER's folder open and emptied. A command of its own before a power
+    cut: the host keeps the record of the files, and takes it from the guest
+    only when a command ends."""
+    if not is_open(user):
+        _in(user, "GB-ready")
+    _emptied(user)
+    return True
+
+
+def _while_leaving(user, what, stops=False):
+    """USER, whose folder is emptied, signed out; WHAT is called at a random
+    moment while a resize of the sign-out runs, and STOPS the service or not.
+    Returns both results."""
+    out, t_start = {}, time.time_ns()
+    t = threading.Thread(target=lambda: out.update(_gb_signout(user)))
+    t.start()
+    end = time.time() + 30
+    while time.time() < end and t.is_alive() and not _shrinking():
+        time.sleep(0.002)
+    time.sleep(random.uniform(0.1, 0.6))
+    r = {"running": _shrinking()}
+    t0 = time.time()
+    r["result"] = what()
+    r["seconds"] = round(time.time() - t0, 2)
+    t.join(120)
+    r["signout"] = out
+    if stops:
+        note(t_start, op="signout", user=user, what="killed")
+    note(t_start, condition=GIVES_BACK)
+    return r
+
+
+def _second_layout(user):
+    """USER's folder, open, made one of the second layout by hand (task T783;
+    os/tests/trash-guest.py says what it is), with a file in its Trash; then
+    signed out and in, so that the service opens it as such."""
+    uid, top = S["users"][user]["uid"], "/run/ag/top"
+    os.makedirs(top, mode=0o700, exist_ok=True)
+    subprocess.run(["mount", "-o", "nosuid,nodev", f"/dev/mapper/{mapped(user)[0]}", top], check=True)
+    try:
+        v = f"{top}/home/user"
+        names = os.listdir(v)
+        os.mkdir(f"{v}/.new")
+        for n in names:
+            os.rename(f"{v}/{n}", f"{v}/.new/{n}")
+        os.rename(f"{v}/.new", f"{v}/files")
+        for d in ("trash", "trash/files", "trash/info"):
+            os.mkdir(f"{v}/{d}")
+        data = os.urandom(1 << 20)
+        with open(f"{v}/trash/files/kept", "wb") as f:
+            f.write(data)
+        S["users"][user]["trash"] = hashlib.sha256(data).hexdigest()
+        for d in ("files", "trash", "trash/files", "trash/info", "trash/files/kept"):
+            os.chown(f"{v}/{d}", uid, uid)
+        os.chown(v, 0, uid)
+        os.chmod(v, 0o750)
+        os.setxattr(v, "trusted.rouge.layout", b"2")
+    finally:
+        subprocess.run(["umount", top], check=True)
+    _gb_signout(user)
+    save()
+    return _in(user, "GB-second")
+
+
+def _trash_whole(user):
+    """Whether the file in USER's Trash, if the folder has one, is as written;
+    the folder signed in."""
+    want = S["users"][user].get("trash")
+    try:
+        with open(f"/home/.volume/{S['users'][user]['uid']}/trash/files/kept", "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest() == want
+    except OSError:
+        return False
+
+
+def cmd_gb_alone(user):
+    """One account on the machine: its sign-out only cuts the empty end."""
+    res = {"grow": _grow_root_partition(), "created": new_space_user(user), "signin": _in(user, "GB-alone")}
+    _emptied(user)
+    res["accounts"] = sorted(n for n in os.listdir(IMAGES) if n.endswith(".home"))
+    res["signout"] = _gb_signout(user)
+    check_closed(user, "GB-alone")
+    res["again"] = _in(user, "GB-alone-again")
+    return res
+
+
+def _words_of_signout(user):
+    """USER signed out; meanwhile the word that `list` gives for the account,
+    each change of it once, and the one that `status` gives at the first
+    "closing"."""
+    res = {"words": []}
+    t = threading.Thread(target=lambda: res.update(_gb_signout(user)))
+    while True:
+        ended = t.ident is not None and not t.is_alive()
+        word = next((u["state"] for u in fe("list")[1].get("users", []) if u["user"] == user), None)
+        if res["words"][-1:] != [word]:
+            res["words"].append(word)
+            if word == "closing":
+                res["status"] = fe("status", user)[1].get("state")
+        if ended:
+            return res
+        if t.ident is None:
+            t.start()
+
+
+def cmd_gb_back(user, other):
+    """A second account exists, signed out: the same folder, as it was left,
+    is given back at its person's sign-out; the person signs in right after."""
+    res = {"created": new_space_user(other)}
+    with condition(GIVES_BACK):
+        res["signout"] = _words_of_signout(user)
+    check_closed(user, "GB-back")
+    res["again"] = _in(user, "GB-back-again")
+    _gb_signout(user)
+    s = res["second"] = {"created": res["created"], "signin": _in(other, "GB-second-first"), "layout": None}
+    s["layout"] = _second_layout(other)
+    _emptied(other)
+    with condition(GIVES_BACK):
+        s["signout"] = _words_of_signout(other)
+    check_closed(other, "GB-second")
+    s["again"] = _in(other, "GB-second-again")
+    s["trash"] = _trash_whole(other)
+    return res
+
+
+def cmd_gb_during(user, other):
+    """While a sign-out gives back: another person signs in; the service is
+    restarted; its process is killed. The first person signs in after each."""
+    kill = ["systemctl", "kill", "--kill-whom=main", "-s", "KILL", "rouge-accounts.service"]
+    res = {}
+    for name, stops, what in (("signin", False, lambda: _in(other, "GB-other")),
+                              ("restart", True, _restart_service),
+                              ("killed", True, lambda: subprocess.run(kill, check=False).returncode == 0
+                               and any(time.sleep(0.2) or fe("ping", timeout=30)[0] for _ in range(150)))):
+        cmd_gb_ready(user)
+        r = _while_leaving(user, what, stops)
+        r["again"] = _in(user, f"GB-{name}")
+        res[name] = r
+    return res
+
+
+def cmd_gb_cut(user):
+    """Tell the host to cut the power while a sign-out gives back (after
+    gb-ready)."""
+    def cut():
+        mark(f"GB CUT running={int(_shrinking())} end")
+        time.sleep(60)
+    return _while_leaving(user, cut)
+
+
+def cmd_gb_off(user):
+    """Switch the machine off, the ordinary way, while a sign-out gives back
+    (after gb-ready)."""
+    def off():
+        mark(f"GB OFF running={int(_shrinking())} end")
+        subprocess.run(["systemctl", "poweroff"], check=False)
+        time.sleep(120)
+    return _while_leaving(user, off)
+
+
+def cmd_gb_after(user):
+    """After the power cut: the folder opens, every file is whole, the rule
+    holds, and the kernel says nothing against either file system."""
+    res = {"signin": _in(user, "GB-power")}
+    res["trash"] = _trash_whole(user)
+    res["folder"] = (svc_space().get("open") or {}).get(user)
+    r = subprocess.run(["btrfs", "scrub", "start", "-B", "-r", f"/home/{user}/user"], capture_output=True, text=True)
+    res["scrub"] = {"code": r.returncode, "out": (r.stdout + r.stderr)[-600:]}
+    j = subprocess.run(["journalctl", "-k", "-b", "-o", "cat", "--no-pager"], capture_output=True, text=True).stdout
+    res["kernel"] = [l for l in j.splitlines() if re.search(r"BTRFS (error|critical)|I/O error|forced readonly|Transaction aborted", l)][:10]
+    return res
+
+
 def cmd_imagesize():
     """What one OS image takes on the partition (to size the system reserve,
     spec 26 section 10): the users' partition's use, and the stores that
@@ -3257,6 +3490,8 @@ def main():
         res = cmd_diskuse(args[0])
     elif cmd == "largedisk":
         res = cmd_largedisk(args[0])
+    elif cmd.startswith("gb-"):
+        res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-ready": cmd_gb_ready, "gb-cut": cmd_gb_cut, "gb-off": cmd_gb_off, "gb-after": cmd_gb_after}[cmd](*args)
     elif cmd == "homed-ran":
         res = cmd_homed_ran()
     elif cmd == "crossuser":

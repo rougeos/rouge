@@ -1,11 +1,11 @@
 ---
 id: T1145
 title: Core: a list's records take a quarter of the memory
-status: in-progress
+status: done
 owner: t102-quick-look
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T03:27Z
+updated: 2026-12-24T05:05Z
 parent: T1100
 ---
 
@@ -24,7 +24,7 @@ It starts when T650's round does not need its owner. The renderer's fork is not 
 - [x] A list's records are held in the closer form: values in a row, the names once for all records with the same ones; a record whose fields differ has a shape of its own
 - [x] Files with 3,000 files holds at least 6 MB less, counted, and its private memory is measured before and after on both architectures
 - [x] By turns against main: the first frame of a list, a scroll through 1,200 rows and a change to every row are no slower, and the records of 3,000 files are read in no more than today's 7 ms
-- [ ] A check that fails when a binding reads a field from the wrong place, seen to fail; conformance, lists and tables green on both architectures
+- [x] A check that fails when a binding reads a field from the wrong place, seen to fail; conformance, lists and tables green on both architectures
 
 ## Log
 
@@ -72,3 +72,10 @@ It starts when T650's round does not need its owner. The renderer's fork is not 
 - 2026-12-24T03:04Z Ready for the coordinator's reading: 11b7e8393 of kit/t1145-landing. Clippy names nothing in the changed files (gh-51496667229).
   - Left for the full run: conformance, the other parts, and the two checks that need the compositor. The lists' and tables' parts ran on the code before the last mend.
 - 2026-12-24T03:27Z Read and accepted by the coordinator: it is in the seventh joint tree (kit/joint-g1) and waits for that tree's full run and landing.
+- 2026-12-24T03:53Z blocked: finished; waits for the seventh joint tree's full run and landing
+- 2026-12-24T05:05Z checked: A check that fails when a binding reads a field from the wrong place, seen to fail; conformance, lists and tables green on both architectures
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 8cf15e7dc: 3,002 files take 2.3 MB of records instead of 10.4; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

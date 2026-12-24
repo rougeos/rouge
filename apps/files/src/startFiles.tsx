@@ -150,6 +150,16 @@ export async function startFiles(
       lifetime++;
       render(null);
     };
+    // A refused delete leaves the saved row in place. The controller has
+    // already stopped, so never let that row keep this window alive.
+    const retire = (browser: typeof active | string) => {
+      try {
+        if (typeof browser === "string") windows.retire(browser);
+        else browser?.finish("closed");
+      } catch {
+        log("[Files] Unable to remove the saved window");
+      }
+    };
     const close = (instance: number) => {
       if (finished || instance !== lifetime) {
         return;
@@ -157,12 +167,8 @@ export async function startFiles(
       const restoring = pending?.restoreKey ?? key;
       cancel();
       key = undefined;
-      if (active) {
-        active.finish("closed");
-        active = undefined;
-      } else if (restoring !== undefined) {
-        windows.retire(restoring);
-      }
+      retire(active ?? restoring);
+      active = undefined;
       dismiss();
     };
     const show = (visit?: (go: (path: string) => void) => void) => {
@@ -199,6 +205,7 @@ export async function startFiles(
       pending = { pin, restoreKey };
       const current = active;
       let created: string | undefined;
+      let shown = false;
       try {
         const before = current?.get();
         let path: string | undefined;
@@ -215,15 +222,26 @@ export async function startFiles(
         if (pin.signal.aborted || path === undefined || before?.path === path || active?.get() !== before) {
           return;
         }
+        // A synchronous render can commit the visit and release this pin.
+        pending.path = path;
         if (active) {
           // The screen owns its history and search. Check again at commit
           // in case a newer request or local navigation won the race.
           const target = path;
           show(go => {
-            if (!pin.signal.aborted && active?.get() === before) {
-              go(target);
-            } else if (pending?.pin === pin) {
+            if (pending?.pin !== pin || pin.signal.aborted) return;
+            if (active?.get() !== before) {
               cancel();
+              return;
+            }
+            try {
+              go(target);
+            } catch (error) {
+              // Navigation writes before changing search or history. Only a
+              // failed visit still on its original state can be refused here.
+              if (pending?.pin !== pin || active?.get() !== before) throw error;
+              release();
+              log("[Files] Unable to save a folder visit");
             }
           });
         } else {
@@ -248,17 +266,18 @@ export async function startFiles(
           });
           show();
         }
-        pending.path = path;
+        shown = true;
       } catch (error) {
         if (pending?.pin === pin && !current && active) {
-          active.finish(created ? "closed" : "ended");
+          if (created) retire(active);
+          else active.finish("ended");
           active = undefined;
         } else if (created) {
-          windows.retire(created);
+          retire(created);
         }
         throw error;
       } finally {
-        if (pending?.pin === pin && pending.path === undefined) {
+        if (pending?.pin === pin && !shown) {
           if (!active && !windowless && !requests.length) {
             await claimed;
           }

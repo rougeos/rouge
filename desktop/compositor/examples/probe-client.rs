@@ -14,7 +14,8 @@
 //!   decoration                                   set_mode(client_side); answers "configures N decorations M"
 //!   decoration server                            the same, set_mode(server_side)
 //!   shape radius R | drag X Y W H [X Y W H ...] | drag-many N | drag-none | controls X Y | appearance N |
-//!     disable N                                  (its raw bits: 1 close, 2 minimize)
+//!     disable N | mark N                         (its raw bits: 1 close, 2 minimize; the window's own
+//!                                                mark: 0 none, 1 not answering)
 //!                                                rouge_window_shape_v1 (the object made on first use;
 //!                                                nothing is committed); answers "ok", or "dead ..." when
 //!                                                the compositor closed the connection
@@ -166,6 +167,8 @@
 //!                                                from the last layer commit to the last of each, or -1)
 //!   layer-zone NAME N                            its exclusive zone set to N, committed
 //!   layer-keyboard NAME none|ondemand|exclusive  which keyboard it asks for, committed
+//!   layer-ask NAME [W H]                         that size asked for, or nothing new, committed with no buffer:
+//!                                                "configured W H", or "none" in 300 ms
 //!   layer-draw NAME W H RRGGBB                   a new picture, and that size asked for with it; a frame callback
 //!   layer-level NAME LAYER                       moved to another layer, committed
 //!   layer-unmap NAME                             its picture taken away: "configured" if that is answered with one, "none"
@@ -1885,7 +1888,7 @@ fn main() {
             }
             ["shape", rest @ ..] => {
                 let wn = win.as_mut().unwrap();
-                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=3, ()).expect("shape manager");
+                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=4, ()).expect("shape manager");
                 if wn.shape.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["destroy-toplevel"]) {
                     wn.shape = Some(mgr.get_window_shape(&wn.toplevel, &cx.qh, ()));
                 }
@@ -1938,6 +1941,18 @@ fn main() {
                         let _ = sh.send_request(request);
                     }
                     ["disable", n] => sh.unwrap().set_disabled_controls(n.parse().unwrap()),
+                    // Its raw number, as the appearance: 0 none, 1 not answering, the rest neither.
+                    ["mark", n] => {
+                        let sh = sh.unwrap();
+                        let request = shape_proto::rouge_window_shape_v1::Request::SetOwnMark {
+                            mark: match n.parse::<u32>().unwrap() {
+                                0 => WEnum::Value(shape_proto::rouge_window_shape_v1::OwnMark::None),
+                                1 => WEnum::Value(shape_proto::rouge_window_shape_v1::OwnMark::NotAnswering),
+                                other => WEnum::Unknown(other),
+                            },
+                        };
+                        let _ = sh.send_request(request);
+                    }
                     ["commit"] => wn.surface.commit(),
                     ["second"] => {
                         mgr.get_window_shape(&wn.toplevel, &cx.qh, ());
@@ -3033,6 +3048,22 @@ fn main() {
                 s.commit();
                 cx.roundtrip();
                 "ok".into()
+            }
+            // A size asked for by itself, as a client that holds its picture
+            // until it is answered does.
+            ["layer-ask", name, size @ ..] => {
+                let (s, l) = &layers[*name];
+                if let [w, h] = size {
+                    l.set_size(w.parse().unwrap(), h.parse().unwrap());
+                }
+                cx.roundtrip();
+                cx.state.layer_size = None;
+                s.commit();
+                let end = Instant::now() + Duration::from_millis(300);
+                while cx.state.layer_size.is_none() && Instant::now() < end {
+                    cx.dispatch_for(Duration::from_millis(5));
+                }
+                cx.state.layer_size.map_or_else(|| "none".into(), |(w, h)| format!("configured {w} {h}"))
             }
             // Moved to another layer.
             ["layer-level", name, level] => {

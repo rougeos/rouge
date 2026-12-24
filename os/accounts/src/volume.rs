@@ -117,6 +117,26 @@ fn mount_second(volume: &OwnedFd, home: &str, uid: u32, gid: u32) -> Res<()> {
     })
 }
 
+/// The second mount at `at` taken away for a while, and a copy of it that
+/// `put_back` attaches again. None: it could not be, and stays where it is.
+pub fn set_aside(at: &str) -> Option<OwnedFd> {
+    let copy = sys::open_dir(at).and_then(|fd| sys::clone_tree(fd.as_raw_fd()));
+    let copy = copy.inspect_err(|e| eprintln!("{at}: left mounted: {e}")).ok()?;
+    let path = std::ffi::CString::new(at).ok()?;
+    // SAFETY: a valid path; a link as its last part is not followed.
+    if unsafe { libc::umount2(path.as_ptr(), libc::UMOUNT_NOFOLLOW) } != 0 {
+        eprintln!("{at}: left mounted: {}", std::io::Error::last_os_error());
+        return None;
+    }
+    Some(copy)
+}
+
+pub fn put_back(at: &str, copy: &OwnedFd) {
+    if let Err(e) = attach_at(copy, at) {
+        eprintln!("{at}: the Trash is not mounted again until the next sign-in after a sign-out: {e}");
+    }
+}
+
 /// `tree` attached at `at`, its directory made first.
 fn attach_at(tree: &OwnedFd, at: &str) -> Res<()> {
     let dir = |path: &str, mode: u32| {

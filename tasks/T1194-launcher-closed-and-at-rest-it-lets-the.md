@@ -1,11 +1,11 @@
 ---
 id: T1194
 title: Launcher: closed and at rest, it lets the screen draw one frame
-status: in-progress
+status: done
 owner: t1185-launcher-scale
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T03:44Z
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -20,10 +20,10 @@ The second figure of the check, the app's own frames, stays 0 whatever happens: 
 
 ## Done when
 
-- [ ] The cause of the one frame is shown by a trace of what asked for it, on the code of main, and not by guessing.
-- [ ] It is repaired where it comes from; or, if the frame is right, the check says what it allows and why.
-- [ ] The app's half of the check counts frames that a program with desktop surfaces really draws, and is seen to fail when the launcher draws at rest.
-- [ ] Twenty runs of the part in a row are green, pinned to 2 and to 4 processors.
+- [x] The cause of the one frame is shown by a trace of what asked for it, on the code of main, and not by guessing.
+- [x] It is repaired where it comes from; or, if the frame is right, the check says what it allows and why.
+- [x] The app's half of the check counts frames that a program with desktop surfaces really draws, and is seen to fail when the launcher draws at rest.
+- [x] Twenty runs of the part in a row are green, pinned to 2 and to 4 processors.
 
 ## Log
 
@@ -35,3 +35,18 @@ The second figure of the check, the app's own frames, stays 0 whatever happens: 
   - With a panel drawing at rest it failed, on the program's figure alone (gh-51499231217).
   - The first 2x20 runs (gh-51499189596, gh-51499210964) passed the rest check 40 times but stopped later on a name I had reused in the script. Repaired.
   - 2x20 runs again: gh-51502995044 (2 processors), gh-51503013673 (4).
+- 2026-12-24T04:18Z checked: The cause of the one frame is shown by a trace of what asked for it, on the code of main, and not by guessing.
+- 2026-12-24T04:18Z checked: It is repaired where it comes from; or, if the frame is right, the check says what it allows and why.
+- 2026-12-24T04:18Z checked: The app's half of the check counts frames that a program with desktop surfaces really draws, and is seen to fail when the launcher draws at rest.
+- 2026-12-24T04:18Z checked: Twenty runs of the part in a row are green, pinned to 2 and to 4 processors.
+- 2026-12-24T04:18Z Done at a442c63d7: 20 of 20 runs green on 2 processors (gh-51502995044) and on 4 (gh-51503013673), 22 checks each.
+  - None of these 40 began a minute during the rest check. That case was forced in gh-51499231217, and came by chance in three of the earlier 40 runs, all passing.
+  - Not run: the whole kit workflow, x86_64, macOS.
+  - For the coordinator: the seventh tree already has the repair.
+- 2026-12-24T04:19Z Accepted by the coordinator: 20 of 20 on 2 and on 4 processors, both read. The check is in the seventh tree, with the name repaired there; the task closes when the tree lands.
+- 2026-12-24T04:19Z blocked: waits for the seventh tree's landing
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 9a8bb4826: the one frame was the menu bar's clock at a new minute. The check allows it and counts the program's own surfaces; twenty runs of twenty on 2 and on 4 processors; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

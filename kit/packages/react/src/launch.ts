@@ -17,15 +17,29 @@ export type Launch =
   | { readonly kind: "link"; readonly uri: string }
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 
-/** What an app does with a launch. */
-export type LaunchHandler = (launch: Launch) => void;
+/** Which window comes forward for a launch, with the keyboard: the one with this `id`, at once when it
+ *  is open, else as the app opens it; `false`: none, as the app refused what was asked; nothing: the
+ *  one that the handler's own changes opened, or else the one the person used last. */
+export type LaunchAnswer = string | false | void;
+
+/** What an app does with a launch, and its answer. A handler that has to look first (is that folder
+ *  still there?) returns a promise of it. After half a second the window used last comes forward. */
+export type LaunchHandler = (launch: Launch) => LaunchAnswer | Promise<LaunchAnswer>;
+
+/** Tells the backend what the handlers answered. */
+type Answerer = (said: string | false | undefined) => void;
+
+interface Waiting {
+  readonly launch: Launch;
+  readonly answer?: Answerer;
+}
 
 // One list and one queue for the process's JavaScript thread, whichever copy of this module
 // registers in it (as closing.ts has them).
 interface Launches {
   handlers: Set<LaunchHandler>;
   /** Launches that came before any handler was registered, or while they are held, in order. */
-  waiting: Launch[];
+  waiting: Waiting[];
   /** Held (holdLaunches): they wait, handlers or not, until releaseLaunches. */
   isHeld: boolean;
   /** The callers of launchEnvironment that wait for their answer, by request number. */
@@ -40,9 +54,9 @@ const launches = (): Launches => ((globalThis as any).__kitLaunches ??= { handle
  * to it at once, in order. Returns a function that removes it, for a controller that registers it
  * in an effect.
  *
- * An app that runs without a window opens it here (its `<Window>`); for an app whose window is
- * open, the window has been brought forward already. After a close the person made before the
- * app's first render, the launches that came after it wait until the `<Window>` has been told
+ * An app that runs without a window opens it here (its `<Window>`). In an app whose window is open,
+ * an `activate` has brought it forward already, and for any other launch it comes forward by what the
+ * handler answers. After a close the person made before the app's first render, the launches that came after it wait until the `<Window>` has been told
  * (holdLaunches), whenever the handler was registered. A handler that throws is named in one
  * line of the app's log and does not stop the others.
  */
@@ -50,7 +64,7 @@ export function onLaunch(handler: LaunchHandler): () => void {
   const l = launches();
   l.handlers.add(handler);
   if (l.isHeld) return () => void l.handlers.delete(handler);
-  for (const launch of l.waiting.splice(0)) call(handler, launch);
+  for (const waiting of l.waiting.splice(0)) give([handler], waiting);
   return () => {
     l.handlers.delete(handler);
   };
@@ -72,15 +86,17 @@ export function readLaunch(sent: SentLaunch): Launch {
   return { kind: "open", paths: sent.paths.map(path => (typeof path === "string" ? path : Buffer.from(path.bytes, "hex"))) };
 }
 
-/** The backend's `launch`: every handler is called, or it waits for the first. */
-export function runLaunch(launch: Launch): void {
+/** The backend's `launch`: every handler is called, or it waits for the first. `answer` is told what they
+ *  answer, once. Whether a handler was there. */
+export function runLaunch(launch: Launch, answer?: Answerer): boolean {
   const l = launches();
   if (l.handlers.size === 0 || l.isHeld) {
-    l.waiting.push(launch);
+    l.waiting.push({ launch, answer });
     if (l.waiting.length > MAX_WAITING) l.waiting.shift();
-    return;
+    return l.handlers.size > 0;
   }
-  for (const h of l.handlers) call(h, launch);
+  give([...l.handlers], { launch, answer });
+  return true;
 }
 
 /**
@@ -92,13 +108,13 @@ export function runLaunch(launch: Launch): void {
 export function dropWaitingShows(): number {
   const l = launches();
   const before = l.waiting.length;
-  l.waiting = l.waiting.filter((launch) => launch.kind === "action");
+  l.waiting = l.waiting.filter(({ launch }) => launch.kind === "action");
   return before - l.waiting.length;
 }
 
 /** How many waiting launches ask to show the app (all but actions). */
 export function waitingShows(): number {
-  return launches().waiting.filter((launch) => launch.kind !== "action").length;
+  return launches().waiting.filter(({ launch }) => launch.kind !== "action").length;
 }
 
 /**
@@ -116,7 +132,7 @@ export function releaseLaunches(): void {
   const l = launches();
   l.isHeld = false;
   if (l.handlers.size === 0) return;
-  for (const launch of l.waiting.splice(0)) for (const h of l.handlers) call(h, launch);
+  for (const waiting of l.waiting.splice(0)) give([...l.handlers], waiting);
 }
 
 /**
@@ -152,10 +168,17 @@ export function answerLaunchEnvironment(req: number, token: string | undefined):
   answer?.(token);
 }
 
-function call(handler: LaunchHandler, launch: Launch): void {
-  try {
-    handler(launch);
-  } catch (e) {
-    log(`[react] an onLaunch handler failed: ${String((e as Error)?.stack ?? e)}`);
-  }
+/** Calls the handlers, and answers with the first that has something to say. One that fails says nothing,
+ *  and does not stop the others. */
+function give(handlers: readonly LaunchHandler[], { launch, answer }: Waiting): void {
+  const failed = (e: unknown) => log(`[react] an onLaunch handler failed: ${String((e as Error)?.stack ?? e)}`);
+  const said = handlers.map(handler => {
+    try {
+      const answered = handler(launch);
+      return answered instanceof Promise ? answered.catch(failed) : answered;
+    } catch (e) {
+      return failed(e);
+    }
+  });
+  void Promise.all(said).then(all => answer?.(all.find(one => typeof one === "string" || one === false) as string | false | undefined));
 }

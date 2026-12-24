@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T03:21Z
+updated: 2026-12-24T04:56Z
 blocked: Awaiting live Files window checks on both Linux targets with Kit T949, T935 and T664, plus the Save destination review in T659.
 parent: T659
 ---
@@ -60,3 +60,4 @@ Follow Kit T935. Only the first presented frame of this dialog starts its 500 ms
 - 2026-12-24T03:20Z checked: Report each request from preparation through first presentation, handoff, retry and close. Keep concurrent dialogs independent and ignore late events after caller loss or shutdown.
 - 2026-12-24T03:20Z blocked: Awaiting live Files window checks on both Linux targets with Kit T949, T935 and T664, plus the Save destination review in T659.
 - 2026-12-24T03:21Z Repeated the JS trial with both Kit and Files from b7f21d86e. The 20 checks matched. Using the caller’s ID alone reproduced the false waiting report after the first frame of an earlier dialog. The key tied to the current dialog kept the replacement waiting for its own frame.
+- 2026-12-24T04:56Z Kit T949 is included on the next shared branch at 3becc92a1. T1235 will use the per-request first frame and synchronous gesture check. The guard applies to the window and does not start another delay for an inline Replace question. Save destination review in T659 remains open.

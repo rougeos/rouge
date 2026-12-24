@@ -440,12 +440,23 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
             }
         }
     }
+    // The second mounts leave before what `between` does to the file system
+    // (a sign-out's resizes), and come back if the close stops there: a
+    // close that failed there has unmounted nothing (T617). Never under a
+    // flush, which `flushed` says has ended.
+    let aside: Vec<_> =
+        seconds.iter().filter(|_| flushed).filter_map(|p| volume::set_aside(p).map(|copy| (p, copy))).collect();
     if let Err(e) = between(flushed, deadline) {
+        for (at, copy) in &aside {
+            volume::put_back(at, copy);
+        }
         if !out.data_may_be_lost {
             let _ = std::fs::remove_file(closing_mark(user));
         }
         return Err(e);
     }
+    // A copy holds the file system as a mount would.
+    drop(aside);
     if out.data_may_be_lost {
         mark_lost(user)?;
     }
@@ -1698,6 +1709,12 @@ mod tests {
         ensure_locked(&home, Some((uid, uid))).unwrap();
         assert!(Path::new(&format!("{home}/user/x")).exists() && !Path::new(&format!("{home}/user/trash")).exists());
         assert!(Path::new(&format!("{at}/files/x")).exists(), "files is mounted over in the second mount");
+        assert_eq!(crate::volume::mounted_of(&home), [at.clone()]);
+        // Set aside for a sign-out's resizes, and put back as it was.
+        let copy = crate::volume::set_aside(&at).unwrap();
+        assert!(!mounts::is_mounted(&at) && crate::volume::mounted_of(&home).is_empty());
+        crate::volume::put_back(&at, &copy);
+        drop(copy);
         assert_eq!(crate::volume::mounted_of(&home), [at.clone()]);
         std::fs::rename(format!("{at}/files/x"), format!("{at}/trash/files/x")).unwrap();
         assert!(!Path::new(&format!("{home}/user/x")).exists());

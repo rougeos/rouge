@@ -83,22 +83,6 @@ class Canvas:
             pass
 
 
-def popover(c, check, es):
-    """The popover of the "Components/Popover" entry closes and opens again with no frame on the
-    way (the components' test app has none; its other popups are checked there,
-    packages/components/test/settled.py)."""
-    e = next((e for e in es if e["group"] == "Components/Popover"), None)
-    if not e:
-        return
-    c.call("act", id=f"entry:{e['id']}", action="press")
-    c.call("idle", timeout=5)
-    time.sleep(0.5)
-    escape = lambda: subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "key", "Escape"], check=True, timeout=10)
-    closed = watch(c.win, escape, "popover-closes")
-    opened = watch(c.win, lambda: c.call("act", id="pop-trigger", action="press"), "popover-opens")
-    check("first-frame.popover", closed["ok"] and opened["ok"], {"closes": closed, "opens": opened})
-
-
 def window():
     """The canvas window's place on the output (the session shows one window)."""
     tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout)
@@ -206,7 +190,6 @@ def run(check,folders=FOLDERS, only=None, name="first-frame.entries"):
         check(name, not failed and passed > 0,
               {"passed": passed, "failed": len(failed), "skipped_moving": skipped, "failures": failed})
         if not only:
-            popover(c, check, es)
             under_pointer(c, check, es)
         return {"passed": passed, "failed": failed, "skipped": skipped}
     finally:

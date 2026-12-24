@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T02:37Z
+updated: 2026-12-24T04:44Z
 ---
 
 ## Goal
@@ -50,3 +50,16 @@ Coordinate with os-coordinator on container/Flatpak execution boundaries (D400, 
   - No second guest kernel: reuse Rouge's own generic 4 KiB arm64 kernel (already built and signed by us) to boot any 4 KiB guest.
   - Stage 1 trial (ordered after T600/T603/T601): prove FEX first with no VM on a generic 4 KiB arm64 image running a linux/amd64 Podman container, then measure the six owner-decision figures on bare-metal M1 (cold/warm first x86 command & VM RAM at rest/under 1 container; one real build workload vs arm64; project-folder small-file cost & D409 single container engine; FEX with vs without Apple TSO inside KVM; image size delta; and a one-line comparison against plain qemu-user on 16 KiB with no VM).
   - /dev/kvm access policy (currently 0666) stays untouched for os-coordinator to handle separately.
+- 2026-12-24T04:06Z Completed Stage 1 standalone FEX-2612.1 BuildStream element and 4 KiB aarch64 x86_64 smoke test on local branch mac/t604-fex-stage1 (commit 20121b679, unpushed; outside all image stacks per #9193):
+  - os/elements/rouge/fex.bst: pins FEX-2612.1 (MIT) and 6 minimal permissive submodules (jemalloc_glibc, rpmalloc, unordered_dense, range-v3, drm-headers, cpp-optparse; zero GPL/LGPL; uses freedesktop-sdk fmtlib, xxhash, Clang 22 + LLD); strips binfmt.d drop-ins and ships zero x86 RootFS blobs.
+  - Built offline in 3m 46s warm (11.51 MiB runtime: FEX 4.4M, FEXOfflineCompiler 3.4M, libFEXCore.so 3.0M, helpers; 11 license texts under /usr/share/licenses/fex-emu/).
+  - Verified live on 4 KiB aarch64 Linux inside bwrap over the freedesktop-sdk runtime root (FEX_ROOTFS=''): executed a static x86_64 ELF invoking uname/write/exit_group -> 'FEX-x86_64-smoke-OK: Linux x86_64', exit 42.
+  - Next (after T601 lands): run the 4 KiB Podman linux/amd64 container trial, then collect the six bare-metal M1 KVM 4 KiB guest + plain qemu-user comparison measurements requested in #9193.
+- 2026-12-24T04:44Z Measured FEX-2612.1 vs qemu-x86_64-static on real dynamic x86_64 Alpine 3.21 rootfs (4 KiB arm64 VM and 16 KiB bare-metal M1):
+  - 4 KiB arm64 (rouge-base, real x86_64 Alpine 3.21 dynamic busybox, FEX_ROOTFS=/amd64-root):
+  - FEX-2612.1 cold uname -a: 79 ms (Linux ... #FEX-2612.1 ... x86_64 Linux).
+  - 64 MiB sha256sum in x86_64 Alpine busybox: FEX-2612.1 779 ms vs qemu-x86_64-static 2,119 ms (FEX is 2.72x faster on sustained scalar CPU).
+  - 16 KiB bare-metal M1 (7.4.0-rouge-apple, PAGESIZE=16384, plain qemu-x86_64-static with zero VM, temp files cleaned up immediately):
+  - Cold uname -a: 24 ms (x86_64 Linux).
+  - 64 MiB sha256sum in x86_64 Alpine busybox: 906 ms (vs 255 ms native arm64 sha256sum; zero VM overhead, zero guest kernel, zero /dev/kvm).
+  - Tradeoff vs FEX-in-4K-microVM: ~2.7x slower CPU JIT and lacks 4 KiB sub-page mmap/mprotect fidelity for strict x86/32-bit binaries, but needs no VM at all.

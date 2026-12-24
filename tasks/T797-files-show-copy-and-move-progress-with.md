@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T03:37Z
+updated: 2026-12-24T05:20Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t1153-files-progress: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact
@@ -89,3 +89,11 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-24T01:43Z Reviewed and registered iteration 3 at 6c1aa5d18. The separate archive reads 41 MB/s, the group reads 123.5 MB/s and the full strip reads 164.5 MB/s. The empty file has no rate. Corrected a clipped unit in the group.
   - The comparison shows the last window after closing the browser, plus a compact sample. At 680 × 360 the popped-out window can cover the group title. Its own speed, Rejoin and the bottom strip remain visible. Offscreen drawings used controlled states. Native window behavior and physical input are still open.
 - 2026-12-24T03:37Z A short copy can run out of space before the first speed sample. T1203 measured 1 MiB written and then discarded. Keep the destination error visible without showing a completed byte count or a speed for that failed operation. Only Retry starts a new attempt.
+- 2026-12-24T04:37Z T1225 verified that retrying one failed file can leave the next file untouched. Keep the folder unfinished until traversal ends and every child succeeds.
+  - Preserve the queue’s attempt check and reset failed samples before reducing the count. Keep an unknown rate blank and show zero only for a measured stall.
+- 2026-12-24T05:03Z Replayed nine T1236 cases with the actual queue, Linux file operations and a trial folder walk. A full destination and one Retry produced exactly the same four files and 4,227,089 bytes as a clean copy. Releasing space alone did nothing.
+  - The child queue cleared its work signal before every file had arrived. T1237 keeps the folder active through final checks. Naming and stopping remain T1163 and T1170.
+- 2026-12-24T05:16Z T1242 replay held one job through the last directory check. After a full disk it retained 32,780 bytes and only copied the remaining files on explicit Retry. The paced copy reached 3.73 MB/s.
+  - A conflict reported the sizes of the nested file under its parent folder’s name. T1244 checks that Keep Both would apply to the exact child before enabling folder transfers.
+- 2026-12-24T05:20Z T1244 reproduced the wrong target on the second request. For a nested conflict, carry its folder and exact attempted name with the question. Pass the proposal only to the pending file. Leave the folder target unchanged.
+  - Two subscriptions saw the same question. The trial preserved competing files, ignored stale choices and counted all 37 bytes. This is a private comparison for the future folder producer.

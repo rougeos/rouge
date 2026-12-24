@@ -1,15 +1,14 @@
 // Moving an entry of one open directory to another only if its name is free there (README.md). The
 // operation is the framework's core's (crates/core/src/fs/moving.rs), run by the native module on
 // Node's thread pool.
-import type { FileHandle } from "node:fs/promises";
 import { getSystemErrorName } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
-import { directoryDescriptor, itemBytes, nameBytes, type EntryName, type ItemOptions } from "./entry.ts";
+import { directoryDescriptor, itemBytes, nameBytes, type EntryName, type ItemOptions, type OpenDirectory } from "./entry.ts";
 
 /** One entry of an open directory. */
 export interface Entry {
   /** A directory the app opened, or its descriptor. */
-  readonly directory: FileHandle | number;
+  readonly directory: OpenDirectory;
   readonly name: EntryName;
 }
 

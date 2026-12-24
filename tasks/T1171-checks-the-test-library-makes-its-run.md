@@ -1,11 +1,11 @@
 ---
 id: T1171
 title: Checks: the test library makes its run folder when it is first used, not when it is imported
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T02:39Z
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -31,3 +31,9 @@ So a plain test that only imports the library leaves an empty folder behind on w
 - 2026-12-24T02:19Z checked: Importing the library makes no folder and no file; starting an app makes the run folder, short enough for a socket's path as today.
 - 2026-12-24T02:19Z checked: A plain test holds it, and it is seen to fail with today's code. The parts that use the folder without starting an app still find it.
 - 2026-12-24T02:39Z In the joint tree (d2bd2d65c), unchanged; its four checks pass there.
+- 2026-12-24T04:19Z blocked: Work finished and accepted. Waits for the joint tree's run and its landing by the coordinator; the run is also the first to have the new test in the workflow's unit job.
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in 3fcf3f59b.

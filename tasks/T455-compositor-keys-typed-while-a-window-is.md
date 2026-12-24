@@ -5,7 +5,7 @@ status: done
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T02:26Z
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -90,6 +90,7 @@ Design first. It touches who gets keystrokes, so it is read by both outside read
 - 2026-12-24T02:26Z checked: The coordinator's choice, or the owner's where it is theirs (the bound, and whether it is on by default).
 - 2026-12-24T02:26Z checked: Built with headless checks, read by both outside readers, checked by the coordinator and on main.
 - 2026-12-24T02:26Z done
+- 2026-12-24T05:05Z A letter typed between Return and an app's token is on the page now: 0e3c16185.
 
 ## Result
 

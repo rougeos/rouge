@@ -5,7 +5,7 @@ status: in-progress
 owner: t783-home-trash
 area: os
 created: 2026-12-23
-updated: 2026-12-24T03:24Z
+updated: 2026-12-24T06:09Z
 parent: T723
 ---
 
@@ -38,3 +38,25 @@ Keep payloads and their original locations inaccessible through an app’s gener
   - An older account is moved in a later landing: a complete copy is prepared (without copying data) and swapped in at once, so the account is always wholly in the old form or wholly in the new one.
   - Kit and Apps have the paths. Now: the code of the first landing.
 - 2026-12-24T03:24Z Step 1's code is written in the worktree; unit and root tests of the account service pass in rouge-base. Now: the guest tests (TR1 to TR3, F21) on a TEST image in a VM.
+- 2026-12-24T04:09Z Step 1 committed on base/home-trash, not pushed: diff with the coordinator. In a VM (aarch64 TEST image of a green main run, the branch's service bound over it) TR1, TR2, TR3 and F21 pass; an old account's mounts and modes are the same as under main's service. Unit tests and the root tests of folder.rs and session.rs pass in rouge-base. Not run yet: the workflow (needs the push), x86_64, the request-time rows.
+- 2026-12-24T04:11Z OS coordinator: the first half is read whole and accepted with two small points: a mount left over from another folder is never taken for this person's Trash, and the service's other tests that need root run in the workflow too.
+  - Both outside reviews run now. Then one push for the account tests, and a full run before it lands. No folder changes its layout with this half.
+- 2026-12-24T04:20Z OS coordinator: both outside reviews of the first half are read. Folders as they are today were found sound by both.
+  - A change of place, before anything uses it: the person's volume is mounted a second time at /home/.volume/<uid>, not at /run/rouge/volume/<uid>. A service that is told to keep out of /home would have reached the files through the old place.
+  - Six small repairs go with it. Then one run of the account tests, and the full run.
+- 2026-12-24T04:38Z After the readings: second mount moved to /home/.volume/<uid>, the top's owner and mode checked, a foreign mount there left alone, flush through the second mount, test checks tightened; the workflow of root tests now takes every ignored test. Unit and root tests pass in rouge-base. Now: TR and F21 again in a VM, then one push.
+- 2026-12-24T04:49Z The decision record (D415) and the spec text for the first landing are written, ready to go in with it: two layouts, the second mount, what happens when it cannot be made.
+- 2026-12-24T04:59Z Pushed base/home-trash. Runs: base 51513597772 ([accounts]), accounts-root 51513403057 (started by hand on the branch). The branch adds its own name to base.yml; that commit is not for main.
+- 2026-12-24T04:59Z The repairs after both outside readings are read and accepted. The second mount is at /home/.volume/<uid>; a mount that is not this folder's own is never taken for its Trash; a volume whose top others could enter gets none.
+  - In a VM a service that may not see /home sees nothing of it, whether started before or after the sign-in, and does not hold the folder at the sign-out.
+  - Open: one of the root tests was refused a mount several times at the sign-in after a forced close. Its cause is looked for before anything lands.
+  - The full run comes after T617, which changes the same places.
+- 2026-12-24T05:44Z accounts-root on the branch is green (run 51517682534): 54 passed; 2 held-folder tests left out, the runner's 7.0 kernel has no btrfs shutdown ioctl. Both pass here on 7.2.
+- 2026-12-24T05:47Z The refused mount (EPERM) at the sign-in after a held close did not come back in about 40 repeats with kernel probes. main's code fails at the same call too, once (with ENOENT). Cause not found; the error now names the call, file system, device and flags (47c1867dc).
+- 2026-12-24T05:48Z The coordinator has read 47c1867dc and accepts it: the root tests now cover the whole account service, where main runs those of the space part only. Two of them need a kernel that can shut a file system down under its holder; the hosted machine's cannot, so they are left out there with a warning and run in a VM.
+  - The mount that was refused once did not come back in about 40 tries with probes on the kernel, and its cause is not known. The error now names the call, the device and the flags, so the next one can be traced. The search ends here.
+  - Next: the full run 51513597772, then main's sign-out change (T617), then one last full run.
+- 2026-12-24T06:09Z base run 51513597772 on the branch (x86_64) is green: 77 account checks passed, none failed, TR1 TR2 TR3 F21 among them. Waiting for base/signout-cut to land before merging main.
+- 2026-12-24T06:09Z Run 51513597772 is read by the coordinator: 77 account checks pass, none fails, TR1 to TR3 and F21 among them.
+  - Seen in the evidence: an app with every grant for the person's folder finds nothing of the Trash, also not from a folder that it held open while it was deleted; an account that a newer version changed is refused in plain words, and nothing of it stays open.
+  - It waits for the cheaper sign-out (T617) on main, then one merge and one last full run.

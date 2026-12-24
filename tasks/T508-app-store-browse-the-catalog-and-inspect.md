@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T03:14Z
+updated: 2026-12-24T04:18Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -183,3 +183,5 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-24T02:32Z D413 applies to the Store as well. If someone tries to start a downloaded AppImage or plain executable, explain that a sandboxed package is needed. There is no Run Anyway choice. The existing catalog design is unchanged.
 - 2026-12-24T03:14Z T1197 checked the two GTK appearance files on OS 41c40bf85. Keep every right in the report. Only group unconditional image reads with asked false and the exact names xdg-config/gtk-3.0/gtk.css and xdg-config/gtk-4.0/gtk.css.
   - A grant for a whole folder, a different origin or a request for the same file stays separate. Show missing information distinctly from zero requests. This affects the future Settings report as well.
+- 2026-12-24T04:18Z OS T1188 is on main at 19d5c1992. The Store on 02425fd8d reproduced the T1197 results across 34 permission reports and 32 local service checks.
+  - Keep both style files out of the app-specific list only for the exact default grants. The current catalog preview shows package declarations and does not read these service rows.

@@ -11,6 +11,8 @@
 //   overlay     the display's size, over everything, that no press stops at: a 200 by 200 square
 //               at its center (#2040c0)
 //   second      another surface named as the bar is
+// `menus` opens a menu in the dock, in the panel or in both: a black square drawn in the surface
+// itself, which fades for a second once it is closed. Each number is another menu (dock-menu-1).
 // Each says on standard error the keys it hears and the scale it is told: "several: NAME key K".
 import { readFileSync } from "node:fs";
 import { useContext, useEffect, useState, type FC } from "react";
@@ -36,6 +38,7 @@ interface State {
   readonly dockDisplay?: string;
   readonly boxes?: number;
   readonly round?: number;
+  readonly menus?: { readonly dock?: number; readonly panel?: number };
 }
 
 //
@@ -98,6 +101,14 @@ const Field = tiwi.input`
   border
 `;
 
+const Menu = tiwi.view`
+  size-5
+  bg-black
+  exit-fade
+  duration-1000
+  ease-linear
+`;
+
 const Centered = tiwi.view`
   w-full
   h-full
@@ -158,7 +169,7 @@ const App: FC = () => {
     const timer = setInterval(() => setState(readState), 50);
     return () => clearInterval(timer);
   }, []);
-  const { mounted, barKey = 0, isSpinning = false, dockName = "dock", dockKeyboard = "onPress", dockDisplay, boxes = 0, round = 0 } = state;
+  const { mounted, barKey = 0, isSpinning = false, dockName = "dock", dockKeyboard = "onPress", dockDisplay, boxes = 0, round = 0, menus = {} } = state;
   const has = (piece: Piece) => mounted.includes(piece);
 
   return (
@@ -175,6 +186,7 @@ const App: FC = () => {
           <Told of="dock" />
           <Dock>
             <Field testID="dock-field" />
+            {menus.dock !== undefined && <Menu key={menus.dock} testID={`dock-menu-${menus.dock}`} role="menu" aria-label="Dock" overlay={{}} />}
           </Dock>
         </ShellSurface>
       )}
@@ -183,6 +195,7 @@ const App: FC = () => {
           <Told of="panel" />
           <Panel>
             <Field testID="panel-field" autoFocus />
+            {menus.panel !== undefined && <Menu key={menus.panel} testID={`panel-menu-${menus.panel}`} role="menu" aria-label="Panel" overlay={{}} />}
             <Boxes>
               {Array.from({ length: boxes }, (_, i) => (
                 <Box key={i} style={{ fill: COLORS[(i + round) % COLORS.length] }} />

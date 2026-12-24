@@ -143,6 +143,8 @@ pub struct Held {
     window: u64,
     part: u32,
     pub button: u32,
+    /// Its window showed by itself at the press that its app does not answer.
+    was_marked: bool,
 }
 
 /// The last press on a bar, for the double press.
@@ -380,7 +382,11 @@ impl Comp {
             }
             // (A fullscreen window's smaller buffer is centered: mode.rs.)
             let off = self.mode_offset(w);
-            let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64 + off.x as f64, loc.y as f64 - g.y as f64 + off.y as f64));
+            // Its surfaces are looked through in its app's points
+            // (app_scale.rs): a point of ours from there, over its factor.
+            let k = crate::app_scale::of_window(w);
+            let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64 * k + off.x as f64, loc.y as f64 - g.y as f64 * k + off.y as f64));
+            let local = (pos - render_loc).downscale(k);
             // A window whose app is not answering: its content and popups
             // are no client's (D202), and its frame (bar, buttons, edges) is
             // hit before any of them (S6: a popup it left over the bar does
@@ -388,10 +394,10 @@ impl Comp {
             let kept = || if !self.answering(w) { Some(Part::Stuck) } else { self.holder(w).map(|_| Part::Held) };
             let part = self.frame_part(w, pos);
             // A popup of the window is above everything of it.
-            if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::POPUP) {
+            if let Some((s, p)) = w.surface_under(local, WindowSurfaceType::POPUP) {
                 return match kept() {
                     Some(content) => WinHit::Frame(w.clone(), part.unwrap_or(content)),
-                    None => WinHit::Surface(s, p.to_f64() + render_loc),
+                    None => WinHit::Surface(s, p.to_f64().upscale(k) + render_loc),
                 };
             }
             // The compositor's buttons are hit before the client's surface
@@ -408,12 +414,12 @@ impl Comp {
             // them (mode.rs: a too-large buffer is cropped).
             let clip = self.mode_clip(w);
             if clip.is_none_or(|c| inside(c, pos))
-                && let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::ALL)
+                && let Some((s, p)) = w.surface_under(local, WindowSurfaceType::ALL)
             {
                 return match kept() {
                     Some(Part::Held) if self.in_drag_region(w, pos) => WinHit::Frame(w.clone(), Part::Bar),
                     Some(content) => WinHit::Frame(w.clone(), part.unwrap_or(content)),
-                    None => WinHit::Surface(s, p.to_f64() + render_loc),
+                    None => WinHit::Surface(s, p.to_f64().upscale(k) + render_loc),
                 };
             }
             if let Some(part) = part {
@@ -442,7 +448,9 @@ impl Comp {
             x >= -around && y >= -around && x <= size.w as f64 + around && y <= size.h as f64 + around
         };
         // Its surfaces, where they are drawn.
-        let surfaces = w.bbox();
+        let scaled = crate::app_scale::of_window(w) != 1.0;
+        // (An app's drawn smaller, in our points: app_scale.rs.)
+        let (surfaces, geometry) = if scaled { (crate::shape::bbox(w), crate::shape::own(w).loc) } else { (w.bbox(), geometry) };
         let from = |surface: i32, geometry: i32| surface as i64 - geometry as i64;
         if has(from(surfaces.loc.x, geometry.x), from(surfaces.loc.y, geometry.y), surfaces.size, 0.0) {
             return true;
@@ -530,7 +538,7 @@ impl Comp {
                 tracing::info!("close: window {} is held by a dialog: not closed", win_id(w));
             }
             Part::Button(i) => {
-                self.bar_held = Some(Held { window: win_id(w), part: i, button });
+                self.bar_held = Some(Held { window: win_id(w), part: i, button, was_marked: self.shows_not_answering(w) });
                 self.schedule_redraw();
             }
         }
@@ -548,7 +556,9 @@ impl Comp {
         }
         let Some(tl) = w.toplevel().cloned() else { return true };
         match held.part {
-            CLOSE if !self.answering(&w) => {
+            // What draws a window that shows it by itself can still close it (T662), also if it takes the
+            // word back while the button is held.
+            CLOSE if !self.answering(&w) && !self.shows_not_answering(&w) && !held.was_marked => {
                 tracing::info!("close: window {} is not answering: not closed (Force Quit is to come)", held.window);
             }
             // Held since the press.

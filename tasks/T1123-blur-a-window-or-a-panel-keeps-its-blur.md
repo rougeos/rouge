@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T03:12Z
+updated: 2026-12-24T05:05Z
 parent: T146
 ---
 
@@ -116,3 +116,9 @@ The software painter never had it. On our desktop the blur behind a window is th
   - For the reading on a card: the two programs, with the renderer as on main and with the patch, are built for x86_64 with a script that runs them (gh-51494999330).
   - They ran on the hosted runner over the software driver. There the script's own limit of two minutes a run cut the last scene, the tilt; the tilt ran in the same program on the other two systems.
   - They need glibc 2.43 and the image has 2.44. Not tried on our image or on a card.
+- 2026-12-24T03:54Z The coordinator (#9329, an agent's): the patch file and its notes are in the seventh tree. The patch itself and blur-layers go into pin j.
+  - The reading for the test PC now ends by itself after 8 minutes at most, as the owner allows ten for one test there.
+  - What decides comes first and is printed as a result: the fade and the tilt on main and with the patch, on a card that is named. It stops at once when no card did the drawing.
+  - Sent to the OS coordinator and to Kit's. The script was tried on stand-in programs only, and nothing was measured again.
+- 2026-12-24T03:55Z The reading on the test PC is on the OS coordinator's list for about 06:30Z tonight, after a memory reading (#9334). The whole output comes to me. Until then nothing here waits for my work.
+- 2026-12-24T05:05Z The notes and the proposed patch are on main in 77fd4899d; it joins the renderer's next pin.

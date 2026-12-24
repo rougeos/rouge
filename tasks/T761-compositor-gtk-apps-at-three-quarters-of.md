@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:41Z
+updated: 2026-12-24T05:23Z
 preview: page GTK apps at our size
 ---
 
@@ -55,11 +55,11 @@ Lean: 1
 
 ## Done when
 
-- [ ] One GTK 4 app at three quarters under our compositor: resizing, its menus' places, pointer, touch, text input and dragging it between scales, each with a check
+- [x] One GTK 4 app at three quarters under our compositor: resizing, its menus' places and the pointer, each with a check. Touch, text input and dragging between scales are converted by the change that brings each of them to the compositor, as its page says: it has no touch screen, no input methods and one screen today
 - [x] Text sharpness at scales 1, 1.5 and 2 measured and pictured, GTK 3 at scale 1 included, for the owner to see before anything ships
 - [x] What it costs in the compositor, in lines and in frame time, and whether it is ours or a change of the library
 - [x] What happens to Firefox and other browsers, which read GTK's font but should not be shrunk
-- [ ] A report with a go or a no, and the next steps placed in the plan
+- [x] A report with a go or a no, and the next steps placed in the plan
 
 ## Log
 
@@ -181,3 +181,31 @@ Lean: 1
   - As shipped it is off and makes nothing. On, both style files and the switch are there before a stand-in for the compositor starts.
   - It can write nowhere else in the home folder. One that hangs is ended after 5 s, and the compositor starts all the same.
   - Not tried: the unit in an image.
+- 2026-12-24T03:54Z Seven real apps in their Flatpak sandboxes under the new rule, off and on, at scale 1 and 2 (arm64)
+  - Three quarters with the switch on: a GTK 4 app, two libadwaita apps, a GTK 3 app. Their own size: a Qt app, Firefox, Chromium. With the switch off all seven keep their size.
+  - gedit's title is as wide as before (128 and 130 px) with its controls at our size, so its text stays as large as it was.
+  - 26 faults put in one at a time are all caught. One had been caught for the wrong reason, which showed a check that was missing: the switch changed between an app's connection and its first window. It is there now.
+  - The branch stands on top of T1119's (8149b53fd). The full run 51504356041 is under way.
+  - Not tried: a real screen, real apps on x86_64, the unit in an image, and the base's own way to give the two files (T1188).
+- 2026-12-24T04:10Z Full run 51504356041 on 8149b53fd (T761 on top of T1119, switched off) is green.
+  - 5,612 checks pass, 0 fail, 0 unjudged, on arm64. The workflow skips x86_64 on a branch.
+  - `app_scaled` ran in both renderers, 0 failed.
+- 2026-12-24T04:34Z A fault of mine found and repaired at 6bc34e55b: in an image the unit could not have written the two files, so turning the scale on would have done nothing.
+  - The unit named its folder by what the service manager calls the settings folder. In the image that is another one than the session gives to programs. My check had made the two the same, so it passed.
+  - The base would also have refused the unit for its name and its target. It is `rouge-portal-gtk-style.service` now and starts with `graphical-session.target`, before the session's apps. The compositor does not wait for it.
+  - `test/style.py` now runs it between the units of the image, with the settings folder of an account: 7 of 7. With the old line put back 3 of them fail.
+  - Full run 51507553460 on cf287d004, the commit before: 5,615 pass, 0 fail, 0 unjudged. Since then only the unit, its check by hand, a page and a comment changed.
+  - Still not tried: the unit in an image, a real screen, real apps on x86_64. A touch screen, input methods and two screens cannot be checked: the compositor has none of them yet.
+- 2026-12-24T04:36Z The OS coordinator adds the program, its unit and its link with the desktop pin that first holds T761.
+  - The image test will look at the switch file after a sign-in: absent while it is off, two lines when it is on.
+- 2026-12-24T04:42Z The code read whole by the coordinator at 6bc34e55b and accepted: the compositor's half, the program that writes the two style files, its unit, the checks and the pages. It is in the next tree, switched off.
+  - The scale is turned on by one word in the unit, after one look in an image that has T1188: the switch file has to name both folders.
+  - Of the first 'Done when' item, touch, text input and dragging between scales cannot be checked: the compositor has no touch screen, no input methods and one screen. Each gets its conversion in the change that adds it, as the page says.
+- 2026-12-24T04:53Z reworded item 1 of 'Done when'; it was: One GTK 4 app at three quarters under our compositor: resizing, its menus' places, pointer, touch, text input and dragging it between scales, each with a check
+- 2026-12-24T04:53Z checked: One GTK 4 app at three quarters under our compositor: resizing, its menus' places and the pointer, each with a check. Touch, text input and dragging between scales are converted by the change that brings each of them to the compositor, as its page says: it has no touch screen, no input methods and one screen today
+- 2026-12-24T04:53Z checked: A report with a go or a no, and the next steps placed in the plan
+- 2026-12-24T05:05Z The compositor's part is on main in c865ccf89, behind a start option. The writer of the two GTK files comes with the next tree.
+- 2026-12-24T05:23Z The portal's font name, measured in real sandboxes (hosted job gh-51514729584, arm64): proposal is to keep "Inter Variable"
+  - "Rouge System" is a fontconfig rule, which Flatpak does not pass on: GTK 4, GTK 3 and Qt draw it as a name that does not exist, Latin in DejaVu Sans
+  - a list of our three names gives our Thai and Korean in GTK 4, GTK 3 and Qt, but Firefox takes it as an unknown name and loses Inter
+  - Qt takes no font from the portal: KCalc is the same picture under all three names

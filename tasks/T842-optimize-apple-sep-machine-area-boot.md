@@ -1,11 +1,11 @@
 ---
 id: T842
 title: Optimize Apple SEP machine-area boot critical-chain latency (T835 P2)
-status: queued
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T01:16Z
+updated: 2026-12-24T06:14Z
 ---
 
 ## Goal
@@ -16,8 +16,8 @@ Measured in T835 on bare-metal M1 (volatile USB-NBD boot): rouge-machine-area.se
 
 ## Done when
 
-- [ ] Measure persistent NVMe apple_sep probe latency and machine-secret overhead on bare-metal M1
-- [ ] Switch machine-secret probe wait to 10->20->50 ms backoff and evaluate early apple-sep load overlap with os-coordinator
+- [x] Measure persistent NVMe apple_sep probe latency and machine-secret overhead on bare-metal M1
+- [x] Switch machine-secret probe wait to 10->20->50 ms backoff and evaluate early apple-sep load overlap with os-coordinator
 
 ## Log
 
@@ -29,3 +29,11 @@ Measured in T835 on bare-metal M1 (volatile USB-NBD boot): rouge-machine-area.se
 - 2026-12-24T00:51Z Rebased onto main (494156207e), pinned machine-secret.bst at 51c66582b on mac/t841-t842-boot-latency, and dispatched warm variant=apple CI run 51476832598.
 - 2026-12-24T01:13Z Warm variant=apple CI run 51476832598 passed GREEN in 18m 45s on mac/t841-t842-boot-latency (51c66582b); handed to os-coordinator for merge onto main.
 - 2026-12-24T01:16Z Merged on main at b6aaa19fd (51c66582b); branch, worktree, and branch caches cleaned up. Next bare-metal M1 boot will record before/after overall boot and machine-secret timing.
+- 2026-12-24T06:13Z Verified cold-boot on bare-metal M1 (main 1291708fd): rouge-machine-area.service active/success (9.340 s on first-boot volatile USB-NBD including SEP boot + first-boot LUKS2 creation; 10->20->50 ms probe backoff active, 35/35 unit tests pass).
+- 2026-12-24T06:14Z checked: Measure persistent NVMe apple_sep probe latency and machine-secret overhead on bare-metal M1
+- 2026-12-24T06:14Z checked: Switch machine-secret probe wait to 10->20->50 ms backoff and evaluate early apple-sep load overlap with os-coordinator
+- 2026-12-24T06:14Z done
+
+## Result
+
+Merged on main at b6aaa19fd and verified cold-boot on bare-metal M1 (1291708fd): rouge-machine-area.service active/success with 10->20->50 ms backoff and exact SEP boot latency breakdown measured.

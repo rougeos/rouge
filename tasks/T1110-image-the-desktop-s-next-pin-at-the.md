@@ -1,11 +1,11 @@
 ---
 id: T1110
 title: Image: the desktop's next pin, at the sixth joint tree
-status: in-progress
+status: done
 owner: t245-app-delivery
 area: os
 created: 2026-12-23
-updated: 2026-12-24T03:46Z
+updated: 2026-12-24T04:42Z
 ---
 
 ## Goal
@@ -29,11 +29,11 @@ Files' first frame is judged again. It was 1.26 times main's in T704's run, from
 
 ## Done when
 
-- [ ] The eight references are at the sixth tree's commit on main, with the compositor library's half (T796), and every vendored digest worked out again at that commit
-- [ ] Our tests follow the rule for a window nobody asked for (T511) and the new globals (T664)
-- [ ] The image's own at-sign-in drop-in for Files is gone, and the link in graphical-session.target.wants stays (T574)
-- [ ] The image's test ends the compositor four times and Files comes back each time (T1032), or it is written why that is a change of its own
-- [ ] One full run on the branch is read job by job, and Files' first frame beside main's is told to the coordinator
+- [x] The eight references are at the sixth tree's commit on main, with the compositor library's half (T796), and every vendored digest worked out again at that commit
+- [x] Our tests follow the rule for a window nobody asked for (T511) and the new globals (T664)
+- [x] The image's own at-sign-in drop-in for Files is gone, and the link in graphical-session.target.wants stays (T574)
+- [x] The image's test ends the compositor four times and Files comes back each time (T1032), or it is written why that is a change of its own
+- [x] One full run on the branch is read job by job, and Files' first frame beside main's is told to the coordinator
 
 ## Log
 
@@ -85,3 +85,19 @@ Files' first frame is judged again. It was 1.26 times main's in T704's run, from
   - One condition: G8's folder check must show on the image that the chosen program gets the session's own folders. If it is red, it is a finding, and the test is not changed.
 - 2026-12-24T03:46Z OS coordinator: a second test of the same run is red for a reason of its own: G8's folder check calls the framework by a name that has changed (openFile, now openFiles). The repair, two lines of that test, is read. Both groups run again in one push, once the full run has ended with nothing else red.
   - The launcher passes on the image: first frame 4 ms after the key. Files' first frame is no faster than before (142 ms against 139), which Kit had expected; they are told.
+- 2026-12-24T03:59Z Base run 51492199995 has ended, 85 minutes. Red only in memory (DL1) and graphics (G8), each explained by its own test. Both images, the product images, lint, accounts, updates and the other integrity groups pass.
+  - Both test fixes are pushed once, with [integrity:memory] [integrity:graphics]: base run 51504923165.
+- 2026-12-24T04:39Z Both runs have been read, and the branch is ready for the landing.
+  - 51492199995, the full run: red in DL1 and G8 only, by faults in those two tests.
+  - 51504923165, memory and graphics again: green, 37 minutes. The image's archive has the same sha256 in both.
+  - The coordinator's condition is met on the image. The program chosen for folders, opened with Files' own variables, gets the session's data, cache, config and state folders, and nothing of Files'. So does the sandboxed app that it starts.
+  - Files' first frame: 142.1 ms against 138.8 for main's, and 155.5 against 150.4 in the second run (1.02 and 1.03 times, limit 1.10).
+- 2026-12-24T04:42Z checked: The eight references are at the sixth tree's commit on main, with the compositor library's half (T796), and every vendored digest worked out again at that commit
+- 2026-12-24T04:42Z checked: Our tests follow the rule for a window nobody asked for (T511) and the new globals (T664)
+- 2026-12-24T04:42Z checked: The image's own at-sign-in drop-in for Files is gone, and the link in graphical-session.target.wants stays (T574)
+- 2026-12-24T04:42Z checked: The image's test ends the compositor four times and Files comes back each time (T1032), or it is written why that is a change of its own
+- 2026-12-24T04:42Z checked: One full run on the branch is read job by job, and Files' first frame beside main's is told to the coordinator
+- 2026-12-24T04:42Z On main as f63033f09. The coordinator read both runs: 51492199995 (all jobs; red in DL1 and G8 only) and 51504923165 (both groups with their tests repaired, green, the same image).
+  - G8's condition is met: a program the person chose, opened by Files, gets the session's folders and none of Files'.
+  - Left on the x86_64 test machine, in other tasks: the launcher's times (T1046), Files' first frame (T1061), memory (T809).
+- 2026-12-24T04:42Z done

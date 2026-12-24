@@ -2,10 +2,10 @@
 id: T1147
 title: Updates: a new font is not found, an old cache hides it
 status: in-progress
-owner: t576-default-apps
+owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T03:01Z
+updated: 2026-12-24T04:43Z
 parent: T373
 ---
 
@@ -82,3 +82,5 @@ With an empty cache folder both fonts are found at once. A fresh account never s
 - 2026-12-24T03:01Z Landed on main as e9cd1cf26, with T1169. Cleaned up: worktree, local branch, images and scratch in the build machine, and the scratch folders of both tasks. No log file was kept, as neither task names one; the figures are in the logs.
   - os/docs/fonts.md did not yet say what an update downloads. That is one commit on base/font-dates, c818ee147, documentation only and without a run, for the coordinator to take before the branch is deleted.
   - Left in place: T1138's VM disk and its guest scripts, for T1176.
+- 2026-12-24T04:43Z assigned: os-coordinator
+- 2026-12-24T04:43Z Left: a GTK window and a real Flatpak app on the x86_64 test machine with main's next image, after 06:30Z. The coordinator does it.

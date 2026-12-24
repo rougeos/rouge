@@ -1,12 +1,11 @@
 ---
 id: T1212
 title: Files — Make the replacement folder check reliable during a move
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:05Z
-blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The targeted hosted trial and combined local run passed.
+updated: 2026-12-24T05:06Z
 parent: T1173
 ---
 
@@ -20,7 +19,7 @@ Find out whether a watcher read in the gap between rename and mkdir can leave an
 
 - [x] Reproduce the failing order or capture evidence narrowing it. Compare both copy and move with the folder missing, replaced and available again. Determine if the user can reach a stale destination.
 - [x] Make the smallest appropriate correction. Exercise real directory handles and controlled ordering on Linux without fixed sleeps, hiding failures or allowing the wrong target.
-- [ ] Coordinator reviews the evidence, runs the relevant suite and checks both hosted Linux targets before landing.
+- [x] Coordinator reviews the evidence, runs the relevant suite and checks both hosted Linux targets before landing.
 
 ## Log
 
@@ -48,3 +47,24 @@ Find out whether a watcher read in the gap between rename and mkdir can leave an
 - 2026-12-24T04:04Z Checked the signed files together on Linux arm64. Types, structure and 524 Files checks passed. One test requires a missing helper and the helper was installed. The run took 25 seconds after a 226 second wait.
   - Verified that 8ce5103b6 in the shared branch carries this correction. The whole Apps tree at 9b1e0d475 matches the two reviewed patches.
 - 2026-12-24T04:05Z blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The targeted hosted trial and combined local run passed.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T04:11Z Check this run once by 05:06 UTC if still outstanding. The stages run in order and the prior x86_64 unit jobs took about 22 minutes each. Kit is monitoring the shared run.
+- 2026-12-24T04:30Z At 04:29 UTC the shared arm64 unit job passed in 13 minutes 46 seconds. Conformance, pictures and macOS 15 passed too. Four behavior jobs and macOS 27 were running. The desktop passed all four parts on each architecture. Kit still needs the x86_64 suites before landing.
+- 2026-12-24T04:34Z Run 51506102329 passed all five Linux arm64 behavior groups. The x86_64 build and macOS 27 are running. Both desktop jobs passed separately.
+- 2026-12-24T04:39Z The macOS 27 check also passed, in 9 minutes 45 seconds. At 04:38 UTC the x86_64 build was underway.
+- 2026-12-24T04:43Z At 04:42 UTC the x86_64 build passed in 10 minutes 52 seconds. Its unit, conformance, behavior and picture checks were running.
+- 2026-12-24T04:53Z At 04:51 UTC the shared arm64 checks, macOS checks, both desktop targets, and x86_64 build and pictures passed. Files home and reopen run in the first behavior shard. The x86_64 unit, conformance and behavior jobs were still running.
+- 2026-12-24T04:59Z Read the arm64 job logs for 51506102329. Store passed 44 checks, Files 524, Preview 26, Settings 35 and Task Manager one. Two cases for an absent decoder skipped with the helper available. All 29 Files Home and 36 lifetime checks passed.
+  - The first listing showed 20 rows. All three concurrent opens showed the right folder with no previous or empty frame. Reopen medians were 34.82 ms warm and 36.73 ms with a concurrent change.
+- 2026-12-24T05:00Z Read the complete 51506102329 and desktop 51506106486 on 02425fd8d. All 630 applicable Apps unit checks and the same 65 Files browser checks passed on each Linux target. Two absent-helper tests skipped on each target. Both desktop targets passed all four parts.
+  - The x86_64 logs report the correct first listing in each concurrent case. The warm reopen median was 34.54 ms, and 37.50 ms with a concurrent change. All job verdicts read. Waiting for Kit to land the tree.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as 116c60f6e on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: Coordinator reviews the evidence, runs the relevant suite and checks both hosted Linux targets before landing.
+- 2026-12-24T05:06Z done
+
+## Result
+
+Files checks the path once more after joining a failed read of a directory being replaced. It still refuses a replacement for the original copy or move destination. The hosted arm64 replay went from 43 failures in 50 paired trials to none.
+
+In both Linux runs each of three concurrent opens showed the right folder in the first frame. These were headless checks.

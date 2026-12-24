@@ -11,7 +11,10 @@ import { SurfaceContext, surfaceOf, type Surface, type Told } from "./surfaces.t
 const lastScale = (): Told<number> => ((globalThis as any).__kitDisplayScale ??= { value: 1, listeners: new Set<() => void>() });
 
 /** A surface that is not mounted yet: its display's scale is taken to be the last one told. */
-export const newSurface = (): Surface => ({ scale: { value: lastScale().value, listeners: new Set() } });
+export const newSurface = (): Surface => ({
+  scale: { value: lastScale().value, listeners: new Set() },
+  field: { value: undefined, listeners: new Set() },
+});
 
 /** The scale of the off-screen picture a tree is rendered for (reconciler.ts, batchOf). */
 export const PictureScale = createContext<number | undefined>(undefined);
@@ -22,8 +25,8 @@ function tell(scale: Told<number>, value: number) {
   for (const listener of [...scale.listeners]) listener();
 }
 
-/** The backend's `displayscale`, of the surface whose element is `root`, or of the window: the
- *  components that read it render again. */
+/** The backend's `displayscale`, of the window or the surface whose element is `root`, or of a window
+ *  with no element: the components that read it render again. */
 export function setDisplayScale(value: number, root: number | undefined): void {
   const surface = surfaceOf(root);
   if (surface) tell(surface.scale, value);
@@ -35,9 +38,9 @@ export function setDisplayScale(value: number, root: number | undefined): void {
  * between such as 1.5. A picture shown 200 points wide is sharp at `200 * useDisplayScale()`
  * pixels, rounded up.
  *
- * It is the window's, or that of the `<ShellSurface>` the component is in; in an off-screen
- * picture, the picture's own. Outside of any surface, in a program that shows several, it is the
- * last one told.
+ * It is that of the `<Window>` or the `<ShellSurface>` the component is in; in an off-screen
+ * picture, the picture's own. Outside of any, in a program that shows several, it is the last one
+ * told.
  * The component renders again when it changes: the window was moved to another display, or its
  * display's scale was changed.
  *
