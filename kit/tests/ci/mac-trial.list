@@ -1,0 +1,8 @@
+# What this branch tries: see mac-trial beside this file. T1118: the zoom view's commands, and pans by
+# strokes posted as a trackpad sends them. The renderer is the pin's own.
+patches=()
+keep=()
+parts() {
+  bundle zoomTrial.tsx zoomTrial.mjs
+  part zoom.mac 240 python3 kit/packages/components/test/zoom_mac.py
+}
