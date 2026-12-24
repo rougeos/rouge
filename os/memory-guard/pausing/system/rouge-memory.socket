@@ -1,0 +1,11 @@
+# The desktop's way to the memory guard, there only when pausing is on. Open
+# to every local process: the service answers the leader of a session of our
+# sign-in and the account service, and nobody else.
+[Unit]
+Description=Memory guard (socket)
+
+[Socket]
+ListenStream=/run/rouge/memory
+SocketMode=0666
+DirectoryMode=0755
+Accept=no

@@ -1,0 +1,214 @@
+//! The socket the desktop uses: Varlink, com.rougeos.MemoryGuard, read and
+//! written by the service's one loop without ever waiting.
+//!
+//! - `Watch` (with `more`): what is paused, at once and at each change. A
+//!   connection that watches takes no other call.
+//! - `End(id)`: end one of the caller's own paused units.
+//! - `Resume()`: go on.
+//! - `Release(uid)`: the account service's: that person is signing out.
+
+use crate::cgroups::Unit;
+use crate::names;
+use crate::session::{self, Who};
+use serde_json::{json, Value};
+use std::io::{self, Read, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::time::Duration;
+
+const PREFIX: &str = "com.rougeos.MemoryGuard.";
+/// Connections a session holds at once (one to watch, one for orders), and
+/// in all.
+const PER_SESSION: usize = 2;
+const MOST: usize = 32;
+/// The longest a call is; a real one is under 100 bytes.
+const CALL_MAX: usize = 1024;
+/// What a connection that does not read is left with before it is closed.
+const UNREAD_MAX: usize = 1 << 20;
+/// The longest a call takes to arrive, from its first byte.
+const ARRIVE: Duration = Duration::from_secs(10);
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Call {
+    Watch { more: bool },
+    End(u64),
+    Resume,
+    Release(u32),
+}
+
+pub fn parse(message: &[u8]) -> Option<Call> {
+    let v: Value = serde_json::from_slice(message).ok()?;
+    let number = |name: &str| v.get("parameters")?.get(name)?.as_u64();
+    match v.get("method")?.as_str()?.strip_prefix(PREFIX)? {
+        "Watch" => Some(Call::Watch { more: v.get("more").and_then(Value::as_bool).unwrap_or(false) }),
+        "End" => number("id").map(Call::End),
+        "Resume" => Some(Call::Resume),
+        "Release" => number("uid").and_then(|u| u32::try_from(u).ok()).map(Call::Release),
+        _ => None,
+    }
+}
+
+/// What `uid` is told: its own paused units, largest first, and everybody
+/// else's as one line with a size.
+pub fn state(paused: bool, units: &[Unit], uid: u32) -> Value {
+    let mut list: Vec<Value> = units
+        .iter()
+        .filter(|u| u.uid == uid)
+        .map(|u| {
+            let name = u.name();
+            json!({"id": u.id, "app": names::app_id(name), "name": name, "kind": names::kind(name).word(), "bytes": u.bytes, "yours": true})
+        })
+        .collect();
+    let others: u64 = units.iter().filter(|u| u.uid != uid).map(|u| u.bytes).sum();
+    if units.iter().any(|u| u.uid != uid) {
+        list.push(json!({"id": 0, "app": null, "name": null, "kind": "others", "bytes": others, "yours": false}));
+    }
+    json!({"paused": paused, "units": list})
+}
+
+pub fn error(name: &str) -> Value {
+    json!({"error": format!("{PREFIX}{name}"), "parameters": {}})
+}
+
+pub struct Connection {
+    stream: UnixStream,
+    pub who: Who,
+    watching: bool,
+    sent: Option<Value>,
+    input: Vec<u8>,
+    since: Duration,
+    output: Vec<u8>,
+    dead: bool,
+}
+
+impl Connection {
+    pub fn send(&mut self, message: &Value) {
+        self.output.extend_from_slice(message.to_string().as_bytes());
+        self.output.push(0);
+        self.flush();
+    }
+
+    fn flush(&mut self) {
+        while !self.output.is_empty() {
+            match self.stream.write(&self.output) {
+                Ok(n) if n > 0 => {
+                    self.output.drain(..n);
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                _ => self.dead = true,
+            }
+            if self.dead {
+                return;
+            }
+        }
+        self.dead |= self.output.len() > UNREAD_MAX;
+    }
+
+    /// The next whole call that has arrived.
+    fn next(&mut self, at: Duration) -> Option<Vec<u8>> {
+        let end = self.input.iter().position(|b| *b == 0)?;
+        let message = self.input.drain(..=end).take(end).collect();
+        self.since = at;
+        Some(message)
+    }
+
+    fn read(&mut self, at: Duration) {
+        let mut buf = [0; CALL_MAX];
+        match self.stream.read(&mut buf) {
+            Ok(0) => self.dead = true,
+            Ok(n) => {
+                if self.input.is_empty() {
+                    self.since = at;
+                }
+                self.input.extend_from_slice(&buf[..n]);
+                self.dead |= self.input.len() > 2 * CALL_MAX;
+            }
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted) => {}
+            Err(_) => self.dead = true,
+        }
+    }
+}
+
+pub struct Server {
+    listener: UnixListener,
+    pub connections: Vec<Connection>,
+    refused: u64,
+}
+
+impl Server {
+    pub fn new(listener: UnixListener) -> io::Result<Server> {
+        listener.set_nonblocking(true)?;
+        Ok(Server { listener, connections: Vec::new(), refused: 0 })
+    }
+
+    pub fn poll_fds(&self, fds: &mut Vec<libc::pollfd>) {
+        fds.push(crate::sys::pollfd(&self.listener, libc::POLLIN));
+        for c in &self.connections {
+            let out = if c.output.is_empty() { 0 } else { libc::POLLOUT };
+            fds.push(libc::pollfd { fd: c.stream.as_raw_fd(), events: libc::POLLIN | out, revents: 0 });
+        }
+    }
+
+    /// Take what has come and send what waits; the calls, each with the
+    /// index of its connection.
+    pub fn serve(&mut self, at: Duration, who: impl Fn(&UnixStream) -> Option<Who>) -> Vec<(usize, Option<Call>)> {
+        self.connections.retain(|c| !c.dead);
+        // A few at a time: the loop has other things to do.
+        for _ in 0..8 {
+            let Ok((stream, _)) = self.listener.accept() else { break };
+            self.add(stream, &who);
+        }
+        let mut calls = Vec::new();
+        for (i, c) in self.connections.iter_mut().enumerate() {
+            c.flush();
+            c.read(at);
+            while let Some(message) = c.next(at) {
+                if c.watching {
+                    c.dead = true;
+                    break;
+                }
+                let call = parse(&message);
+                c.watching = matches!(call, Some(Call::Watch { more: true }));
+                calls.push((i, call));
+            }
+            c.dead |= !c.input.is_empty() && at.saturating_sub(c.since) > ARRIVE;
+        }
+        calls
+    }
+
+    fn add(&mut self, stream: UnixStream, who: &impl Fn(&UnixStream) -> Option<Who>) {
+        let Some(who) = who(&stream) else {
+            // Said for the first and one in a hundred: nobody fills the journal.
+            if self.refused % 100 == 0 {
+                eprintln!("a caller was refused ({} so far)", self.refused + 1);
+            }
+            self.refused += 1;
+            return;
+        };
+        let same = self.connections.iter().filter(|c| c.who == who).count();
+        if same >= PER_SESSION || self.connections.len() >= MOST || stream.set_nonblocking(true).is_err() {
+            return;
+        }
+        self.connections.push(Connection { stream, who, watching: false, sent: None, input: Vec::new(), since: Duration::ZERO, output: Vec::new(), dead: false });
+    }
+
+    /// Tell each watcher what changed for them.
+    pub fn publish(&mut self, paused: bool, units: &[Unit]) {
+        for c in self.connections.iter_mut().filter(|c| c.watching) {
+            let Who::Person { uid, .. } = c.who else { continue };
+            let now = state(paused, units, uid);
+            if c.sent.as_ref() != Some(&now) {
+                c.send(&json!({"parameters": now, "continues": true}));
+                c.sent = Some(now);
+            }
+        }
+    }
+}
+
+pub fn who(stream: &UnixStream) -> Option<Who> {
+    session::caller(&session::Real::of(stream))
+}
+
+#[cfg(test)]
+mod tests;

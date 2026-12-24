@@ -1,0 +1,227 @@
+//! What is paused: freezing apps' units, going on, ending one, and the list
+//! in /run that says what to thaw after a crash.
+
+use crate::cgroups::{Tree, Unit};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// The longest a person who is signing out is left alone. The mark ends
+/// sooner, when the person's slice is gone; after this a sign-out that
+/// failed does not leave them outside the guard for good.
+const LEAVING: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verb {
+    Freeze,
+    Thaw,
+}
+
+/// A person's service manager, told what was done to its units' control
+/// groups. It then refuses to start, stop or reload a frozen one; a manager
+/// that does not know hangs on such a job.
+pub trait Manager {
+    fn tell(&mut self, uid: u32, verb: Verb, units: Vec<String>);
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// Nothing that is paused has that ID.
+    Unknown,
+    /// Another person's.
+    NotYours,
+    Failed,
+}
+
+pub struct Guard<M> {
+    pub tree: Tree,
+    pub manager: M,
+    list: PathBuf,
+    frozen: BTreeMap<(u32, String), Unit>,
+    paused: bool,
+    leaving: BTreeMap<u32, Duration>,
+}
+
+impl<M: Manager> Guard<M> {
+    pub fn new(tree: Tree, manager: M, list: PathBuf) -> Self {
+        Guard { tree, manager, list, frozen: BTreeMap::new(), paused: false, leaving: BTreeMap::new() }
+    }
+
+    pub fn paused(&self) -> bool {
+        self.paused
+    }
+
+    /// What is paused, largest first.
+    pub fn units(&self) -> Vec<Unit> {
+        let mut all: Vec<Unit> = self.frozen.values().cloned().collect();
+        all.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.path.cmp(&b.path)));
+        all
+    }
+
+    /// Pause every app. False if there was none to pause.
+    pub fn pause(&mut self, at: Duration) -> bool {
+        self.paused = true;
+        self.sweep(at);
+        self.paused
+    }
+
+    /// Forget who is signing out once their slice is gone, or too long ago.
+    /// Run at every look, paused or not.
+    pub fn tick(&mut self, at: Duration) {
+        let tree = &self.tree;
+        self.leaving.retain(|uid, until| *until > at && tree.has_slice(*uid));
+    }
+
+    /// While paused: freeze what appeared since, forget what is gone, and
+    /// freeze again what something else thawed. Nothing paused any more
+    /// ends the pause.
+    pub fn sweep(&mut self, at: Duration) {
+        self.tick(at);
+        if !self.paused {
+            return;
+        }
+        // D225, point 3 (stage two): a system app that the compositor says
+        // has no window is ended here, before anything is asked.
+        let tree = &self.tree;
+        self.frozen.retain(|_, u| match tree.is_frozen(u.uid, &u.path, u.id) {
+            Err(_) => false,
+            Ok(frozen) => {
+                if !frozen {
+                    let _ = tree.freeze(u.uid, &u.path, u.id, true);
+                }
+                u.bytes = tree.bytes(u.uid, &u.path, u.id).unwrap_or(u.bytes);
+                true
+            }
+        });
+        let mut new: Vec<Unit> = Vec::new();
+        for uid in self.tree.people() {
+            if self.leaving.contains_key(&uid) {
+                continue;
+            }
+            for u in self.tree.units(uid) {
+                // One that is frozen already is someone else's to thaw.
+                if !self.frozen.contains_key(&(uid, u.path.clone())) && self.tree.is_frozen(uid, &u.path, u.id).is_ok_and(|f| !f) {
+                    new.push(u);
+                }
+            }
+        }
+        if !new.is_empty() {
+            new.sort_by_key(|u| std::cmp::Reverse(u.bytes));
+            for u in &new {
+                self.frozen.insert((u.uid, u.path.clone()), u.clone());
+            }
+            // Written before anything is frozen, so that a crash at any
+            // point leaves nothing frozen that the list does not hold.
+            if let Err(e) = self.save() {
+                eprintln!("the list of paused units cannot be written, so nothing more is paused: {e}");
+                for u in &new {
+                    self.frozen.remove(&(u.uid, u.path.clone()));
+                }
+            } else {
+                let mut tell: BTreeMap<u32, Vec<String>> = BTreeMap::new();
+                for u in &new {
+                    if self.tree.freeze(u.uid, &u.path, u.id, true).is_ok() {
+                        tell.entry(u.uid).or_default().push(u.name().to_string());
+                    }
+                }
+                for (uid, names) in tell {
+                    self.manager.tell(uid, Verb::Freeze, names);
+                }
+            }
+        }
+        if self.frozen.is_empty() {
+            self.paused = false;
+            let _ = self.save();
+        }
+    }
+
+    fn thaw_where(&mut self, which: impl Fn(&Unit) -> bool) {
+        let keys: Vec<(u32, String)> = self.frozen.iter().filter(|(_, u)| which(u)).map(|(k, _)| k.clone()).collect();
+        let thawed: Vec<Unit> = keys.iter().filter_map(|k| self.frozen.remove(k)).collect();
+        thaw(&self.tree, &mut self.manager, &thawed);
+        if let Err(e) = self.save() {
+            eprintln!("the list of paused units cannot be written: {e}");
+        }
+    }
+
+    /// Go on: thaw everything.
+    pub fn resume(&mut self) {
+        self.thaw_where(|_| true);
+        self.paused = false;
+    }
+
+    /// End one of the caller's own paused units.
+    pub fn end(&mut self, caller: u32, id: u64) -> Result<(), Refusal> {
+        let u = self.frozen.values().find(|u| u.id == id).ok_or(Refusal::Unknown)?.clone();
+        if u.uid != caller {
+            return Err(Refusal::NotYours);
+        }
+        self.tree.kill(u.uid, &u.path, u.id).map_err(|_| Refusal::Failed)?;
+        // Thawed too: the manager refuses to stop a unit it holds frozen.
+        self.thaw_where(|x| x.id == id);
+        if self.frozen.is_empty() {
+            self.paused = false;
+        }
+        Ok(())
+    }
+
+    /// A person is signing out: thaw theirs and leave them alone.
+    pub fn release(&mut self, uid: u32, at: Duration) {
+        self.leaving.insert(uid, at + LEAVING);
+        self.thaw_where(|u| u.uid == uid);
+        if self.frozen.is_empty() {
+            self.paused = false;
+        }
+    }
+
+    fn save(&self) -> io::Result<()> {
+        let mut text = String::new();
+        for u in self.frozen.values() {
+            text.push_str(&format!("{}\t{}\t{}\n", u.uid, u.id, u.path));
+        }
+        let tmp = self.list.with_extension("new");
+        fs::write(&tmp, text)?;
+        fs::rename(tmp, &self.list)
+    }
+}
+
+fn thaw(tree: &Tree, manager: &mut impl Manager, units: &[Unit]) {
+    let mut tell: BTreeMap<u32, Vec<String>> = BTreeMap::new();
+    for u in units {
+        // The file first: it works with a manager that does not answer.
+        if let Err(e) = tree.freeze(u.uid, &u.path, u.id, false) {
+            if e.kind() != io::ErrorKind::NotFound {
+                eprintln!("uid {}: a unit could not be thawed: {e}", u.uid);
+            }
+        }
+        tell.entry(u.uid).or_default().push(u.name().to_string());
+    }
+    for (uid, names) in tell {
+        manager.tell(uid, Verb::Thaw, names);
+    }
+}
+
+/// Thaw what a list left behind holds: after a crash, and when the service
+/// has stopped.
+pub fn recover(tree: &Tree, manager: &mut impl Manager, list: &Path) {
+    let Ok(text) = fs::read_to_string(list) else { return };
+    let units: Vec<Unit> = text
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.splitn(3, '\t');
+            let uid = f.next()?.parse().ok()?;
+            let id = f.next()?.parse().ok()?;
+            Some(Unit { uid, id, path: f.next()?.to_string(), bytes: 0 })
+        })
+        .collect();
+    if !units.is_empty() {
+        eprintln!("thawing {} units that were left paused", units.len());
+    }
+    thaw(tree, manager, &units);
+    let _ = fs::remove_file(list);
+}
+
+#[cfg(test)]
+mod tests;

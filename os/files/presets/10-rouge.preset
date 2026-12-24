@@ -77,6 +77,8 @@ enable dev-zram0.swap
 # never the session (rouge/memory.bst, spec 32 section 2).
 enable systemd-oomd.service
 enable systemd-oomd.socket
+# The memory guard (rouge/memory-guard.bst, task T1308): watches only.
+enable rouge-memory.service
 
 # --- Security, TPM, audit -----------------------------------------------------
 # polkit's authentication helper.

@@ -1,0 +1,133 @@
+use super::*;
+
+/// A recorded trial: its readings, and the swap the machine had.
+fn replay(text: &str, halved: bool) -> Option<(f64, Why)> {
+    let total: u64 = text.lines().filter_map(|l| l.split("SwapTotal ").nth(1)).next().unwrap().trim().parse().unwrap();
+    text.lines().filter(|l| !l.starts_with('#')).find_map(|l| {
+        let f: Vec<f64> = l.split_whitespace().map(|w| w.parse().unwrap()).collect();
+        let (avail, free, ratio, stall) = (f[1] as u64, f[2] as u64, f[3], f[4] / 100.0);
+        let orig = 1000 * MIB;
+        let r = Reading {
+            available: avail * MIB,
+            swap_total: total * MIB,
+            swap_free: free * MIB,
+            zram: Some((orig, (orig as f64 / ratio) as u64)),
+            full_us: 0,
+        };
+        judge(room(&r), stall, halved).map(|w| (f[0], w))
+    })
+}
+
+#[test]
+fn recorded_healthy_loads_are_left_alone() {
+    for t in [include_str!("healthy-4g.txt"), include_str!("healthy-8g.txt"), include_str!("healthy-8g-stalled.txt")] {
+        assert_eq!(replay(t, false), None, "{}", t.lines().next().unwrap());
+    }
+}
+
+#[test]
+fn recorded_runaways_are_caught_in_time() {
+    // With the second by which the guard acted in the trial: none of these
+    // had lost a program by then.
+    for (t, by) in [
+        (include_str!("runaway-4g.txt"), 23.0),
+        (include_str!("runaway-8g.txt"), 56.0),
+        (include_str!("four-4g.txt"), 13.0),
+        (include_str!("thrash-4g.txt"), 17.0),
+    ] {
+        let (at, _) = replay(t, false).unwrap_or_else(|| panic!("never: {}", t.lines().next().unwrap()));
+        assert!(at <= by && at > 5.0, "{at} s: {}", t.lines().next().unwrap());
+    }
+}
+
+/// A machine of `gib` GiB as zram is set up on it (its size the memory's,
+/// at most 16 GiB), with `available` MiB and `used` MiB of swap taken.
+fn machine(gib: u64, available: u64, used: u64) -> Reading {
+    let total = gib.min(16) * 1024 * MIB;
+    let used = (used * MIB).min(total);
+    Reading {
+        available: available * MIB,
+        swap_total: total,
+        swap_free: total - used,
+        zram: Some((used, (used as f64 / 2.5) as u64)),
+        full_us: 0,
+    }
+}
+
+#[test]
+fn larger_machines_act_later_in_proportion() {
+    for (gib, last_fine) in [(8, 5000), (16, 13000), (32, 13000)] {
+        assert_eq!(judge(room(&machine(gib, 100, last_fine)), 0.0, false), None, "{gib} GiB");
+    }
+    // Swap but for the tenth oomd keeps: only what is available is left.
+    assert_eq!(judge(room(&machine(8, 100, 7500)), 0.0, false), Some(Why::Room));
+    assert_eq!(judge(room(&machine(16, 100, 14800)), 0.0, false), Some(Why::Room));
+    assert_eq!(judge(room(&machine(32, 100, 14800)), 0.0, false), Some(Why::Room));
+}
+
+#[test]
+fn room_without_zram_is_what_is_available() {
+    let mut r = machine(8, 900, 0);
+    r.zram = None;
+    assert_eq!(room(&r), 900 * MIB);
+}
+
+#[test]
+fn zram_ratio_is_held_and_unknown_while_it_holds_little() {
+    let mut r = machine(8, 0, 0);
+    r.swap_total = 1000 * MIB;
+    r.swap_free = 600 * MIB;
+    let at = |orig: u64, used: u64| room(&Reading { zram: Some((orig * MIB, used * MIB)), ..r }) / MIB;
+    assert_eq!(at(63, 1), 250, "too little stored: 2");
+    assert_eq!(at(400, 100), 333, "4 is held to 3");
+    assert_eq!(at(100, 200), 0, "under 1 is held to 1");
+    assert_eq!(at(400, 200), 250);
+    r.swap_free = 50 * MIB;
+    assert_eq!(room(&r) / MIB, 0, "under the tenth oomd keeps");
+}
+
+#[test]
+fn the_limits() {
+    assert_eq!(judge(PAUSE_ROOM - 1, 0.0, false), Some(Why::Room));
+    assert_eq!(judge(PAUSE_ROOM, 0.0, false), None);
+    assert_eq!(judge(STALL_ROOM - 1, 0.26, false), Some(Why::Stall));
+    assert_eq!(judge(STALL_ROOM - 1, 0.25, false), None);
+    assert_eq!(judge(STALL_ROOM, 0.9, false), None);
+    assert_eq!(judge(PAUSE_ROOM / 2, 0.0, true), None);
+    assert_eq!(judge(PAUSE_ROOM / 2 - 1, 0.0, true), Some(Why::Room));
+    assert_eq!(judge(PAUSE_ROOM - 1, 0.9, true), Some(Why::Stall));
+}
+
+#[test]
+fn stall_is_the_share_of_the_last_20_seconds() {
+    let s = Duration::from_secs;
+    let mut m = Stall::default();
+    assert_eq!(m.share(s(0), 0), 0.0);
+    // 4 s of stall in the first 4 s: of the window, a fifth.
+    assert!((m.share(s(4), 4_000_000) - 0.2).abs() < 1e-9);
+    for t in 5..=20 {
+        m.share(s(t), 4_000_000);
+    }
+    for t in 21..24 {
+        m.share(s(t), 4_000_000);
+    }
+    assert_eq!(m.share(s(24), 4_000_000), 0.0, "old stall leaves the window");
+    assert_eq!(m.share(s(60), 4_000_000), 0.0);
+}
+
+#[test]
+fn says_once_and_goes_on_only_when_calm() {
+    let s = Duration::from_secs;
+    let mut w = Watch::default();
+    assert_eq!(w.step(s(0), GO_ROOM, 0.0), None);
+    assert_eq!(w.step(s(1), PAUSE_ROOM - 1, 0.0), Some(Event::Short(Why::Room)));
+    assert_eq!(w.step(s(2), 0, 0.0), None);
+    // Just over the pause is not calm.
+    assert_eq!(w.step(s(3), PAUSE_ROOM, 0.0), None);
+    assert_eq!(w.step(s(4), GO_ROOM, 0.0), None);
+    assert_eq!(w.step(s(8), GO_ROOM, 0.2), None, "stalled again");
+    assert_eq!(w.step(s(9), GO_ROOM, 0.0), None);
+    assert_eq!(w.step(s(13), GO_ROOM, 0.0), None);
+    assert_eq!(w.step(s(14), GO_ROOM, 0.0), Some(Event::Over));
+    assert_eq!(w.step(s(15), GO_ROOM, 0.0), None);
+}

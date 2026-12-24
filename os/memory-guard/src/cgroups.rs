@@ -1,0 +1,300 @@
+//! People's units, as control groups. Everything under a person's manager is
+//! that person's to write, so a path there is opened from the person's own
+//! folder downwards, following no link and crossing no mount.
+
+use crate::names;
+use std::ffi::CString;
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::fs::MetadataExt;
+use std::path::PathBuf;
+
+/// The slices of a person's manager whose units are apps, agents and
+/// containers. `session.slice` is the desktop's own, `init.scope` the
+/// manager.
+pub const SLICES: [&str; 3] = ["app.slice", "user.slice", "background.slice"];
+/// Bounds on a person's tree, which they can grow as they like.
+const DEEPEST: usize = 8;
+const MOST_DIRS: usize = 4096;
+/// People's IDs (login.defs); root's manager and system users' are not looked at.
+const PEOPLE: std::ops::RangeInclusive<u32> = 1000..=60000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unit {
+    pub uid: u32,
+    /// From the person's manager's folder: `app.slice/x.scope`.
+    pub path: String,
+    /// The control group's ID (its inode).
+    pub id: u64,
+    pub bytes: u64,
+}
+
+impl Unit {
+    pub fn name(&self) -> &str {
+        self.path.rsplit('/').next().unwrap_or(&self.path)
+    }
+}
+
+/// `openat2` below `dir`: no link, no mount, never upwards.
+fn open_at(dir: &impl AsRawFd, path: &str, flags: i32) -> io::Result<OwnedFd> {
+    #[repr(C)]
+    struct How {
+        flags: u64,
+        mode: u64,
+        resolve: u64,
+    }
+    const NO_XDEV: u64 = 0x01;
+    const NO_MAGICLINKS: u64 = 0x02;
+    const NO_SYMLINKS: u64 = 0x04;
+    const BENEATH: u64 = 0x08;
+    let how = How { flags: (flags | libc::O_CLOEXEC | libc::O_NOFOLLOW) as u64, mode: 0, resolve: NO_XDEV | NO_MAGICLINKS | NO_SYMLINKS | BENEATH };
+    let c = CString::new(path).map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))?;
+    // SAFETY: a path and a struct of the size given.
+    let fd = unsafe { libc::syscall(libc::SYS_openat2, dir.as_raw_fd(), c.as_ptr(), &how as *const How, std::mem::size_of::<How>()) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: a new descriptor that we own.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd as i32) })
+}
+
+/// The cgroup file system, or a folder a test made like it.
+pub struct Tree {
+    pub root: PathBuf,
+}
+
+impl Default for Tree {
+    fn default() -> Self {
+        Tree { root: "/sys/fs/cgroup".into() }
+    }
+}
+
+impl Tree {
+    fn top(&self) -> io::Result<File> {
+        File::open(&self.root)
+    }
+
+    /// The folder of a person's manager.
+    fn person(&self, uid: u32) -> io::Result<OwnedFd> {
+        let path = format!("user.slice/user-{uid}.slice/user@{uid}.service");
+        open_at(&self.top()?, &path, libc::O_RDONLY | libc::O_DIRECTORY)
+    }
+
+    /// Whether a person has a slice: from sign-in to the end of sign-out.
+    pub fn has_slice(&self, uid: u32) -> bool {
+        self.root.join(format!("user.slice/user-{uid}.slice")).is_dir()
+    }
+
+    /// The people whose manager runs.
+    pub fn people(&self) -> Vec<u32> {
+        let Ok(entries) = fs::read_dir(self.root.join("user.slice")) else { return Vec::new() };
+        let mut all: Vec<u32> = entries
+            .filter_map(|e| e.ok()?.file_name().to_str()?.strip_prefix("user-")?.strip_suffix(".slice")?.parse().ok())
+            .filter(|u| PEOPLE.contains(u) && self.person(*u).is_ok())
+            .collect();
+        all.sort_unstable();
+        all
+    }
+
+    /// Every unit of a person with processes, in the slices for apps.
+    pub fn units(&self, uid: u32) -> Vec<Unit> {
+        let mut out = Vec::new();
+        let Ok(base) = self.person(uid) else { return out };
+        let mut todo: Vec<(String, usize)> = SLICES.iter().map(|s| (s.to_string(), 1)).collect();
+        let mut seen = 0;
+        while let Some((path, depth)) = todo.pop() {
+            let Ok(dir) = open_at(&base, &path, libc::O_RDONLY | libc::O_DIRECTORY) else { continue };
+            let Ok(entries) = fs::read_dir(format!("/proc/self/fd/{}", dir.as_raw_fd())) else { continue };
+            for e in entries.filter_map(Result::ok) {
+                if !e.file_type().is_ok_and(|t| t.is_dir()) {
+                    continue;
+                }
+                let Ok(name) = e.file_name().into_string() else { continue };
+                seen += 1;
+                if seen > MOST_DIRS {
+                    eprintln!("uid {uid}: more than {MOST_DIRS} control groups; the rest are not looked at");
+                    return out;
+                }
+                let below = format!("{path}/{name}");
+                if name.ends_with(".slice") {
+                    if depth < DEEPEST {
+                        todo.push((below, depth + 1));
+                    }
+                } else if names::is_unit(&name) {
+                    out.extend(self.unit_at(&base, uid, below));
+                }
+            }
+        }
+        out
+    }
+
+    fn unit_at(&self, base: &OwnedFd, uid: u32, path: String) -> Option<Unit> {
+        let dir = open_at(base, &path, libc::O_RDONLY | libc::O_DIRECTORY).ok()?;
+        if !read_in(&dir, "cgroup.events")?.lines().any(|l| l == "populated 1") {
+            return None;
+        }
+        let bytes = memory(&dir);
+        let id = File::from(dir).metadata().ok()?.ino();
+        Some(Unit { uid, path, id, bytes })
+    }
+
+    /// The unit's memory now, resident and swapped out.
+    pub fn bytes(&self, uid: u32, path: &str, id: u64) -> io::Result<u64> {
+        Ok(memory(&self.folder(uid, path, id)?))
+    }
+
+    /// The unit's folder, only if it is still the group that was seen.
+    fn folder(&self, uid: u32, path: &str, id: u64) -> io::Result<OwnedFd> {
+        let dir = open_at(&self.person(uid)?, path, libc::O_RDONLY | libc::O_DIRECTORY)?;
+        if File::from(dir.try_clone()?).metadata()?.ino() != id {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "the unit is another one now"));
+        }
+        Ok(dir)
+    }
+
+    fn write(&self, uid: u32, path: &str, id: u64, file: &str, value: &str) -> io::Result<()> {
+        let dir = self.folder(uid, path, id)?;
+        File::from(open_at(&dir, file, libc::O_WRONLY)?).write_all(value.as_bytes())
+    }
+
+    /// Whether the unit's own `cgroup.freeze` says frozen.
+    pub fn is_frozen(&self, uid: u32, path: &str, id: u64) -> io::Result<bool> {
+        let dir = self.folder(uid, path, id)?;
+        read_in(&dir, "cgroup.freeze").map(|s| s.trim() == "1").ok_or_else(|| io::ErrorKind::NotFound.into())
+    }
+
+    pub fn freeze(&self, uid: u32, path: &str, id: u64, frozen: bool) -> io::Result<()> {
+        self.write(uid, path, id, "cgroup.freeze", if frozen { "1" } else { "0" })
+    }
+
+    pub fn kill(&self, uid: u32, path: &str, id: u64) -> io::Result<()> {
+        self.write(uid, path, id, "cgroup.kill", "1")
+    }
+
+    /// Push `bytes` of the unit's memory out. The kernel answers EAGAIN
+    /// when it moved less.
+    pub fn reclaim(&self, uid: u32, path: &str, id: u64, bytes: u64) -> io::Result<()> {
+        self.write(uid, path, id, "memory.reclaim", &bytes.to_string())
+    }
+}
+
+fn memory(dir: &OwnedFd) -> u64 {
+    let number = |f: &str| read_in(dir, f).and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0);
+    number("memory.current").saturating_add(number("memory.swap.current"))
+}
+
+fn read_in(dir: &OwnedFd, file: &str) -> Option<String> {
+    let mut s = String::new();
+    File::from(open_at(dir, file, libc::O_RDONLY).ok()?).take(4096).read_to_string(&mut s).ok()?;
+    Some(s)
+}
+
+/// A new empty folder for a test.
+#[cfg(test)]
+pub fn test_dir(name: &str) -> PathBuf {
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let d = std::env::temp_dir().join(format!("rouge-memory-{name}-{}-{n}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    fs::create_dir_all(&d).unwrap();
+    d
+}
+
+#[cfg(test)]
+pub mod fake {
+    use super::*;
+
+    /// A tree with units as the kernel shows them.
+    pub fn tree(name: &str) -> Tree {
+        Tree { root: test_dir(name) }
+    }
+
+    pub fn dir(t: &Tree, uid: u32, path: &str) -> PathBuf {
+        t.root.join(format!("user.slice/user-{uid}.slice/user@{uid}.service/{path}"))
+    }
+
+    pub fn unit(t: &Tree, uid: u32, path: &str, mib: u64) -> PathBuf {
+        let d = dir(t, uid, path);
+        fs::create_dir_all(&d).unwrap();
+        for (f, v) in [
+            ("cgroup.events", "populated 1\nfrozen 0\n".to_string()),
+            ("cgroup.freeze", "0\n".to_string()),
+            ("cgroup.kill", "\n".to_string()),
+            ("memory.reclaim", String::new()),
+            ("memory.current", (mib << 20).to_string()),
+            ("memory.swap.current", "0\n".to_string()),
+        ] {
+            fs::write(d.join(f), v).unwrap();
+        }
+        d
+    }
+
+    pub fn file(t: &Tree, uid: u32, path: &str, name: &str) -> String {
+        fs::read_to_string(dir(t, uid, path).join(name)).unwrap().trim().to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fake::*;
+    use super::*;
+
+    #[test]
+    fn units_of_the_app_slices_of_people() {
+        let t = tree("units");
+        unit(&t, 1000, "app.slice/app-rouge-com.a.b-1.scope", 10);
+        unit(&t, 1000, "app.slice/app-x.slice/x.service", 20);
+        unit(&t, 1000, "user.slice/libpod-1.scope", 30);
+        unit(&t, 1000, "background.slice/y.service", 1);
+        unit(&t, 1000, "session.slice/rouge-shell.service", 5);
+        unit(&t, 1000, "init.scope", 5);
+        unit(&t, 1000, "app.slice/not-a-unit", 5);
+        // A unit's own sub-groups are part of it.
+        unit(&t, 1000, "app.slice/x.service/inner.scope", 5);
+        unit(&t, 1000, "app.slice/x.service", 7);
+        let empty = unit(&t, 1000, "app.slice/empty.scope", 5);
+        fs::write(empty.join("cgroup.events"), "populated 0\n").unwrap();
+        unit(&t, 0, "app.slice/root.scope", 5);
+        unit(&t, 990, "app.slice/system.scope", 5);
+        assert_eq!(t.people(), [1000]);
+        let mut got: Vec<(String, u64)> = t.units(1000).into_iter().map(|u| (u.path, u.bytes >> 20)).collect();
+        got.sort();
+        let want = [
+            ("app.slice/app-rouge-com.a.b-1.scope", 10),
+            ("app.slice/app-x.slice/x.service", 20),
+            ("app.slice/x.service", 7),
+            ("background.slice/y.service", 1),
+            ("user.slice/libpod-1.scope", 30),
+        ];
+        assert_eq!(got, want.map(|(a, b)| (a.to_string(), b)));
+    }
+
+    #[test]
+    fn no_link_is_followed() {
+        let t = tree("links");
+        let victim = unit(&t, 1001, "app.slice/v.scope", 1);
+        unit(&t, 1000, "app.slice/a.scope", 1);
+        std::os::unix::fs::symlink(&victim, dir(&t, 1000, "app.slice/l.scope")).unwrap();
+        let units = t.units(1000);
+        assert_eq!(units.len(), 1);
+        // A file of the unit swapped for a link to another's.
+        let u = &units[0];
+        let own = dir(&t, 1000, "app.slice/a.scope").join("cgroup.freeze");
+        fs::remove_file(&own).unwrap();
+        std::os::unix::fs::symlink(victim.join("cgroup.freeze"), &own).unwrap();
+        assert!(t.freeze(1000, &u.path, u.id, true).is_err());
+        assert_eq!(file(&t, 1001, "app.slice/v.scope", "cgroup.freeze"), "0");
+    }
+
+    #[test]
+    fn another_group_at_the_same_path_is_left_alone() {
+        let t = tree("swap");
+        unit(&t, 1000, "app.slice/a.scope", 1);
+        let u = t.units(1000).remove(0);
+        fs::rename(dir(&t, 1000, "app.slice/a.scope"), dir(&t, 1000, "app.slice/old.scope")).unwrap();
+        unit(&t, 1000, "app.slice/a.scope", 1);
+        assert!(t.kill(1000, &u.path, u.id).is_err());
+        assert_eq!(file(&t, 1000, "app.slice/a.scope", "cgroup.kill"), "");
+    }
+}

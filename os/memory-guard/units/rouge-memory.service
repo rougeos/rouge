@@ -1,0 +1,69 @@
+# The memory guard (spec 32 section 2.2; task T1308). As shipped it only
+# watches, and writes to the journal when it would pause apps: it has no
+# capability, writes nowhere but its list's folder and listens on nothing.
+# Pausing is off by the one word after the program's name below; what turns
+# it on, and the rights it then needs, is in
+# /usr/share/rouge/memory-pausing/ (os/memory-guard/README.md).
+#
+# It runs as root, not as a user of its own: pausing means writing files of
+# people's control groups and speaking to their service managers.
+[Unit]
+Description=Memory guard
+After=dev-zram0.swap
+# It has to stay up: without this, five quick failures leave it down.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/rouge-memory/rouge-memory watch
+# Thaws whatever a run left paused, however it ended: stopped by hand,
+# killed or crashed.
+ExecStopPost=/usr/libexec/rouge-memory/rouge-memory thaw
+Restart=on-failure
+RestartSec=1
+# The list of what is paused: in memory, kept while the service restarts.
+RuntimeDirectory=rouge-memory
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+# It has to run when there is no memory: the kernel's last resort takes it
+# late, and the pages it uses stay in memory.
+OOMScoreAdjust=-900
+LimitMEMLOCK=infinity
+MemoryMax=64M
+MemorySwapMax=0
+# The service is three threads at most.
+TasksMax=8
+UMask=0077
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# Not ProcSubset=pid: it reads the kernel's memory figures in /proc.
+# Not RestrictSUIDSGID= or DynamicUser=: both break openat2 (os/docs/service.md).
+
+[Install]
+WantedBy=multi-user.target

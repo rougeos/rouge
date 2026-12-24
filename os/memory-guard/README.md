@@ -1,0 +1,66 @@
+# rouge-memory, the memory guard
+
+When memory runs out, apps are paused and the person chooses what to end (spec 32 section 2.2; D173, D197). The guard watches, pauses and goes on. It chooses no victim and ends nothing by itself.
+
+**As shipped, pausing is off.** The service only writes to the journal when it would pause apps and when it would go on. It has no capability and no socket: nothing listens at `/run/rouge/memory`. It is switched on when the desktop has the dialog.
+
+## The rule
+
+`src/rule.rs` holds the rule, as pure functions, and every number with its reason.
+
+- Room is MemAvailable, plus what zram can still take: `(SwapFree - 10 % of SwapTotal) x (1 - 1/ratio)`. Without swap, or with a swap that is not zram, MemAvailable alone.
+- Memory is short when room is under 1 GiB, or when all work has waited for memory more than 25 % of the last 20 s and room is under 2 GiB.
+
+The traces in `src/rule/` are readings recorded in trials; the unit tests replay them.
+
+## Pausing
+
+Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and `background.slice` of every signed-in person is frozen, largest first: by its `cgroup.freeze`, then through the person's service manager (`FreezeUnit`). Never a slice. Units that appear while paused are frozen the same way. Their memory is then pushed into zram until 1 GiB is available.
+
+The list of what is paused is written to `/run/rouge-memory/frozen` before anything is frozen. It is thawed on "go on", when the service stops (`ExecStopPost=`, after a crash too), at its next start, and for one person before their sign-out.
+
+## Switching it on
+
+The files are in `pausing/`, installed under `/usr/share/rouge/memory-pausing/` where nothing reads them. Copy `system`, `user` and `oomd.conf.d` into `/run/systemd/`, reload the system's and each person's manager, restart `systemd-oomd` and `rouge-memory`. They give:
+
+- the word `pause` in the unit's start line, the socket and the rights below;
+- `MemoryMin=700M` for `session.slice` and the groups above it;
+- later limits for `systemd-oomd`, which stays behind the guard.
+
+## The socket
+
+Varlink, interface `com.rougeos.MemoryGuard`, at `/run/rouge/memory`. A connection is answered only to the leader of a session that our sign-in opened, which hands it to the compositor, and to the account service. A session holds two connections: one to watch, one for orders.
+
+- `Watch` with `more`: `{"paused": bool, "units": [{"id", "app", "name", "kind", "bytes", "yours"}]}`, at once and at each change. `kind` is `app`, `container`, `service` or `scope`. The caller's own units are listed; everybody else's are one entry of kind `others` with a size. A watching connection takes no other call.
+- `End(id)`: ends one of the caller's own paused units (`cgroup.kill`).
+- `Resume()`: goes on. The limits are then halved for a minute.
+- `Release(uid)`: the account service's alone: that person is signing out.
+
+Errors: `NotAllowed`, `NotFound`, `Failed`, `InvalidCall`.
+
+## Threats
+
+The service runs as root. With pausing off it has no capability, writes nothing but its empty list's folder and reads only the kernel's figures and the control group file system. With pausing on:
+
+| It keeps | Why |
+| --- | --- |
+| `CAP_DAC_OVERRIDE` | `cgroup.freeze`, `cgroup.kill` and `memory.reclaim` of a person's units are that person's files |
+| `CAP_SETUID` | A person's bus takes the person alone: one thread takes their effective user ID while it connects |
+
+Who can reach the socket: every local process may connect; a sandboxed app does not see `/run/rouge`. Everyone but a session's leader and the account service is closed before anything is read. Refusals are logged once in a hundred.
+
+| From | To it | Through it |
+| --- | --- | --- |
+| A hostile app (sandboxed) | Nothing: no socket. It can use memory until the guard pauses, as any app can | Nothing |
+| A hostile program of the person | It can fill its own control groups with units and links. Paths are opened from the person's manager's folder downwards with `openat2`, following no link and crossing no mount; a unit is acted on only while its control group is the one that was listed; the walk is bounded in depth and in number. A unit's name is data: an argument of a D-Bus call, never part of a command line, and only an app's id from it goes to the journal. A bus that does not answer delays the telling of others, not the freezing | By D183 it is the person: it can thaw its own units, and it can act as the session's leader only by being it |
+| Another person's program | Their connections are their own session's | It sees one line with a size for other people, never a name. `End` refuses a unit that is not the caller's. `Resume` thaws everybody's: that is the one thing it can do to another person, and it pauses again if memory stays short |
+
+When it cannot tell, it refuses the caller and pauses nothing: a reading that fails is not a shortage, and a list that cannot be written freezes nothing.
+
+## Not here
+
+Choosing a victim, ending anything by itself, settings, history, disk swap, and D225's rule for a system app without a window (marked in `src/guard.rs`).
+
+## Checking it
+
+`cargo test` here (Linux). On a booted image, test MG1 (`os/tests/memory-guard-guest.py`).
