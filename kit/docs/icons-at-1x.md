@@ -69,6 +69,8 @@ The owner's choice, of the seven rows (T041, 2026-12-24): "Yes for centered line
 
 ## Fitting: today's icons and the candidates (T041)
 
+The model, the scripts that measured it and the canvas entries that compared the rows were taken out of the tree when the rule was built. They are on the branch `kit/t041-center`, under the names given here.
+
 ### What is measured
 
 - **crisp**, as above: of the pixels the ink touches (above 10 %), the share at least 90 % opaque.
@@ -223,10 +225,13 @@ The figures come from `packages/components/test/icons-at-1x-center.ts` (symmetry
 
 Fitted when it is drawn, not made ahead. Fitted drawings in the icon package would have been about 1 MB more, for three sizes only, and a component would have had to know the display's scale.
 
-- **The rule** is `crates/core/src/icon_fit.rs`: a glyph, a size in device pixels and a stroke give the paths to draw, or nothing where the icon is left as it is. It is the comparison's "Centered lines kept, soft", number for number over the whole set. It knows no renderer.
+- **The rule** is `crates/core/src/icon_fit.rs`: a glyph, a size in device pixels and a stroke give the paths to draw, or nothing where the icon is left as it is. It is the comparison's "Centered lines kept, soft": it was compared with the model over the whole set at 13 sizes and strokes, 34,294 drawings. A fault of the model was mended first (a curve's turning point written twice was not fitted, in about 100 drawings a size; of the icons compared, only the tip of the house's roof changes). After it, 17 drawings differ, 4 of them at a size the controls use: `folder-search` and `guitar` at 14 px, `receipt-cent` and `receipt-euro` at 12 px. The two disagree by one sample there on whether the icon mirrors itself. It knows no renderer.
 - **Where it is asked**: `crates/backend-rune/src/icons.rs` gives it to the renderer with each icon. The renderer asks when it first draws an icon into its atlas at the size of its element, on a display at scale 1, and keeps the result as it keeps any icon: once for an icon, a size and a stroke, and nothing on a frame after it.
+- **A stroke of one pixel is drawn as a stroke.** The renderer draws one up to a pixel wide as a hairline, soft along a curve and without its round ends, so a circle was grey and a dot (a server's lights) was gone; the rows "as drawn" of the comparison were made so. A fitted pixel is written a hair wider, which gives the model's pixels. A line on the center that is thinner than a pixel, at 12 px, keeps the drawing it had.
 - **What asks**: the `icon` element, wherever it is, and what draws one (a list's rows, an icon in a line of text). Text, app icons and pictures do not, nor do the icons of macOS's own menus.
 - **Left as they are**: an outline with no straight stem; a drawing that is only filled (the Wi-Fi icon and its levels, whose parts have two strengths); an icon whose size is not a whole number of pixels, or past 256 of them; one in a rotation loop, or that a transform draws at another size. An icon that moves or turns keeps its fitted drawing, so that its shape does not change as it starts.
+- **What it costs**: about 0.09 ms the first time an icon is drawn at a size, half of it the rule. A first frame of 200 different icons took 27 ms against 10 ms without the fit, on a hosted arm64 runner without a graphics card; the frame after it takes the same 4.6 ms either way.
+- **The switch**: `KIT_ICON_FIT=0` draws icons as before, for a comparison on a real display (`environment.md`).
 - **The check**: `packages/components/test/icon-fit.mjs`, on the pixels of the entry "Icons at whole pixels".
 
 ### The comparison
