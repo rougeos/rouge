@@ -20222,7 +20222,7 @@ def lock_cover(renderer, target, work):
         red("toplevel 500 400 ff0000")
         sh("layer over overlay 0 40 ff0000 anchor=blr")
         # Over the window's middle, with a blur of what is under it.
-        sh("layer glass overlay 120 80 888888")
+        sh("layer glass overlay 120 80 40202020")
         sh("material layer:glass rects 0 0 120 80 0")
         sh("material layer:glass commit")
         blurs = lambda: ask(ctl, {"cmd": "material"})["stats"]["blurs"]
