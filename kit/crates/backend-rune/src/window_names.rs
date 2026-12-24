@@ -11,8 +11,12 @@
 //! - **Every window is restored,** a new one too: a name that the desktop does not know is added by the
 //!   same request. The other one, for new names alone, would end the app over one that it knows.
 //! - **A name is a window's `id`,** with a word before it ([`name_of`]), so that no `id` can be the one name
-//!   that the windows without an `id` have between them. One name is one window's at a time: a second
-//!   window that asks for it while the first is there has none, and is placed as new.
+//!   that the windows without an `id` have between them. One name is one window's at a time: another
+//!   that asks for it while the first is open has none, and is placed as new.
+//! - **A window that was left** ([`left`]) gives its name up to the next that asks for it, though it is
+//!   still there: it stays on the screen for the one in its place, or the renderer has not closed it yet.
+//!   The desktop keeps where it was at that moment. If something else is shown in it instead (the app's own
+//!   window, opened again before it had gone), it gives the name up too, as it can have no other.
 //! - **Whose the windows are** is the session's id, which the desktop gives the app once. It is kept in the
 //!   app's `data` folder ([`FILE`]). An app without that folder has no session, and one whose file cannot be
 //!   read a new one: its windows are placed as new.
@@ -64,8 +68,10 @@ fn name_of(id: Option<&str>) -> Name {
 struct Of {
     /// None: the app has not said which window it is.
     said: RefCell<Option<Name>>,
-    /// Its first commit is asked for: nothing said later is heard.
+    /// Its first commit is asked for: nothing said later is heard, but for a window that was left.
     is_settled: Cell<bool>,
+    /// It was closed, or what was in it went, since it got its name.
+    is_left: Cell<bool>,
     /// It has drawn its first frame, so the desktop has answered.
     is_answered: Cell<bool>,
     #[cfg(target_os = "linux")]
@@ -100,8 +106,17 @@ pub(crate) fn made(slot: Slot) {
     if holds() {
         let ours = of(slot);
         ours.is_settled.set(false);
+        ours.is_left.set(false);
         ours.is_answered.set(false);
         settle(slot, &ours);
+    }
+}
+
+/// A window was closed, or the app took away what was in it. It may be there for a while, and something
+/// else come into it.
+pub(crate) fn left(slot: Slot) {
+    if holds() {
+        of(slot).is_left.set(true);
     }
 }
 
@@ -110,13 +125,19 @@ fn settle(slot: Slot, ours: &Of) {
     #[cfg(target_os = "linux")]
     {
         if ours.is_settled.get() {
+            // Something is in it again. Is it still the window that the desktop knows by that name?
+            let said = ours.said.borrow();
+            let Some(now) = &*said else { return };
+            if ours.is_left.take() {
+                ours.named.borrow_mut().take_if(|named| now.as_ref() != Some(&named.name));
+            }
             return;
         }
         let Some((window, handle)) = crate::windows::native(slot).zip(crate::windows::of_slot(slot)) else { return };
         if wl::has_session(&window) {
             let said = ours.said.borrow();
             let Some(name) = &*said else { return };
-            let name = name.as_deref().filter(|name| !is_taken(slot, name));
+            let name = name.as_deref().filter(|name| is_free(slot, name));
             *ours.named.borrow_mut() = name.and_then(|name| wl::name(&window, name));
         }
         ours.is_settled.set(true);
@@ -127,10 +148,12 @@ fn settle(slot: Slot, ours: &Of) {
     let _ = (slot, ours);
 }
 
-/// Whether another window has the name: one that stays on the screen for the one in its place, say.
+/// Whether the window may have the name. Another that has it and was left gives it up here.
 #[cfg(target_os = "linux")]
-fn is_taken(slot: Slot, name: &str) -> bool {
-    WINDOWS.with(|all| all.all()).iter().any(|(other, of)| *other != slot && of.named.borrow().as_ref().is_some_and(|n| n.name == name))
+fn is_free(slot: Slot, name: &str) -> bool {
+    let all = WINDOWS.with(|all| all.all());
+    let Some((_, has)) = all.iter().find(|(other, of)| *other != slot && of.named.borrow().as_ref().is_some_and(|n| n.name == name)) else { return true };
+    has.named.borrow_mut().take_if(|_| has.is_left.get()).is_some()
 }
 
 /// Whether the desktop had a place for the window, and so gave it its first size. Known once that size

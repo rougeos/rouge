@@ -220,6 +220,7 @@ pub(crate) fn closed_by_person(slot: Slot) -> Option<NodeId> {
     let mut t = table();
     let w = t.get(slot)?;
     w.is_open = false;
+    crate::window_names::left(slot);
     w.held = None;
     let node = w.node.take();
     t.closed.extend(node);
@@ -389,6 +390,7 @@ pub(crate) fn place_all(program: &Rc<Program>) -> Moves {
         // One left open with nothing in it takes the next node, whatever its `id`.
         if w.node.is_some_and(|node| !placed.to.iter().any(|(n, _)| *n == node)) {
             (w.node, w.id, w.is_others_dialog) = (None, None, false);
+            crate::window_names::left(w.slot);
         }
     }
     for (node, to) in &placed.to {
@@ -684,6 +686,7 @@ pub(crate) fn ask_open(h: &mut Host, is_open: bool, tx: &mut Tx) -> bool {
         opens(h, OWN_WINDOW);
         return heed(h, tx);
     }
+    crate::window_names::left(OWN_WINDOW);
     close(OWN_WINDOW);
     if !is_any_open() {
         crate::busy::window_gone();

@@ -8,8 +8,10 @@ which moves and resizes windows as a person does by their frames (its control so
   app's own window and for a further one.
 - `.closed`: moved, resized, closed and opened again, a window is where it was, from its first picture.
 - `.two`: each by its own `id`, whichever opens first.
-- `.at-once`: several times in a row, too, and nothing ends the app. `.let-go`: it lets go of a window's name
-  before it asks for it again, whatever has become of the old window by then.
+- `.at-once`: several times in a row, too, also before the desktop has heard anything. `.let-go`: it lets go of
+  a window's name before it asks for it again, whatever has become of the old window by then.
+- `.while-it-goes`: while the old window is still on the screen for another, too.
+- `.another-in-it`: what is shown next in a window that was left open is not kept by the name it had.
 - `.next-start`, `.next-session`: so are both after the app's next start, and after the compositor's.
 - `.over-first-size`: the size it had goes over the app's `initialSize`.
 - `.not-restorable`: `isRestorable={false}` opens as a new one each time.
@@ -92,11 +94,11 @@ class Desk:
 class Names:
     """The app, with these windows at its start."""
 
-    def __init__(self, work, desk, label, *windows, folder=True, size=None):
+    def __init__(self, work, desk, label, *windows, folder=True, size=None, ends=False):
         where = os.path.join(work, label)
         os.mkdir(where)
         with open(os.path.join(where, "package.json"), "w") as f:
-            json.dump({"name": "window-names", "private": True, "kit": SECTION}, f)
+            json.dump({"name": "window-names", "private": True, "kit": {**SECTION, "runsWithoutWindow": not ends}}, f)
         self.desk, self.sock = desk, os.path.join(where, "app.sock")
         env = {"NAMES_SOCK": self.sock, "NAMES_START": json.dumps(windows), "WAYLAND_DEBUG": "client",
                "XDG_DATA_HOME": folder_of(work) if folder else None, **desk.env}
@@ -105,7 +107,11 @@ class Names:
         self.a.wait_sockets()
 
     def set(self, *windows):
-        line_call(self.sock, windows, 10)
+        self.steps(windows)
+
+    def steps(self, *each):
+        """The windows of each step, committed before anything can have come of the step before it."""
+        line_call(self.sock, each, 10)
 
     def again(self, *windows):
         """All closed, and then these opened."""
@@ -147,6 +153,18 @@ class Names:
             elif what == "destroy":
                 there.pop((kind, id_), None)
         return twice
+
+    def handed_on(self):
+        """How many windows got the name of one that was still there."""
+        had, count = {}, 0
+        for kind, id_, what, args in self.requests():
+            if what == "restore_toplevel":
+                name = args.split('"')[1]
+                count += name in had.values()
+                had[shape.OBJECT.findall(args)[1][1]] = name
+            elif kind == "xdg_toplevel" and what == "destroy":
+                had.pop(id_, None)
+        return count
 
     def said(self):
         """The end of its log without the requests, for a check that fails."""
@@ -204,11 +222,21 @@ def windows_of_one_start(work, desk):
         got = desk.comes("a", was), desk.comes("b", other)
         judge("two", got == (was, other) and other == (second[0] + 120, second[1] + 60, second[2] - 50, second[3] + 20), {"opened": second, "was": [was, other], "is": got}, s)
 
+        s.again(A, B)
         for n in range(5):
             s.set()
             s.set(A, B)
+        s.steps(*[(), (A, B)] * 5)
         got = desk.comes("a", was), desk.comes("b", other)
-        judge("at-once", got == (was, other), {"was": [was, other], "is": got}, s)
+        judge("at-once", got == (was, other), {"was": [was, other], "is": got, "handed on": s.handed_on(), "last": s.named()[-4:]}, s)
+
+        # Taken away, it stays until the one in its place is shown: that one waits for its content.
+        s.again(A)
+        desk.comes("a", was)
+        before, late = s.handed_on(), {"key": "l", "id": "late", "isLoading": True}
+        s.steps([late], [late, A])
+        got = desk.comes("a", was)
+        judge("while-it-goes", got == was and s.handed_on() == before + 1, {"was": was, "is": got, "handed on": s.handed_on() - before}, s)
 
         judge("at-once.let-go", s.doubled() == [] and len(s.named()) > 10, {"twice": s.doubled(), "windows": len(s.named())}, s)
 
@@ -258,6 +286,21 @@ def dialog(work, desk):
         asker.close()
 
 
+def left_open(work, desk, was):
+    """An app that ends with its last window: that one stays open with nothing in it, for the next."""
+    s = Names(work, desk, "ends", A, ends=True)
+    try:
+        desk.comes("a", was)
+        s.steps([], [B])
+        there = desk.comes("b", was)
+        moved = desk.put("b", (40, 30))
+        s.set(B, A)
+        got = desk.comes("a", was)
+        judge("another-in-it", there == got == was and moved == by(was, 40, 30), {"was": was, "the next in it": there, "moved": moved, "is": got}, s)
+    finally:
+        s.stop()
+
+
 def starts(work, desk, name, want):
     """Both windows, in another start of the app."""
     s = Names(work, desk, name.replace(".", "-"), A, B)
@@ -292,6 +335,7 @@ def run(work):
             s.stop()
         starts(work, desk, "asked-size.after", places)
         dialog(work, desk)
+        left_open(work, desk, places[0])
     finally:
         desk.end()
 
