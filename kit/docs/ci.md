@@ -416,6 +416,11 @@ and 51538600126. Eight moves: `prototypes`, `caret`, `canvas-zoom`, `held-typing
 shard 6, `windows` to 5, `painter` to 3, `menu-exit` to 4. The parts' seconds go from 910, 933, 921,
 980 and 953 to 765 to 802 in each of the six.
 
+The first run with both (51544244243, arm64): the shards took 13.9 to 14.5 minutes a job and the unit
+job 11.9 (its stage `system` 218 s, 223 on x86_64). The behaviour check ended 885 s after the build,
+against 1054 and 1078 s in the two runs before, and 18m08s after the run started, with a build of
+3 minutes.
+
 The numbers of shards in what follows are those of the day it was written; a part's shard is the
 one its file names.
 
