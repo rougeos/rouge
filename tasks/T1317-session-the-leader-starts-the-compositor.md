@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-24T21:55Z
+updated: 2026-12-24T22:12Z
 parent: T1306
 ---
 
@@ -92,3 +92,4 @@ What the desktop sees stays the same but for one thing: after a crash the login 
   - The second O12 is now O31.
   - A target that will not end is waited for once: stopping the unit takes 8.65 s, was 15.7 s.
   - Left for the full run: the lock checks and the GTK size checks of G3, and G7 to G19 on the new pin.
+- 2026-12-24T22:12Z The coordinator read what changed since its last reading (61b0e657e to bc86d599c): accepted. A desktop that will not end is waited for once, not twice; the start option and the lock's check stand on the unit. Left: the full run 51676028811.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-24T21:25Z
+updated: 2026-12-24T22:10Z
 ---
 
 ## Goal
@@ -183,3 +183,4 @@ Lean: 1
 - 2026-12-24T21:07Z Rule of the deleted-under-us bundle built as approved: local commit 568154a33, for the second outside reading (T1487) too; 61 unit tests pass, the new ones seen red without the change.
 - 2026-12-24T21:09Z 568154a33 (the note about a bundle a start deleted under itself) is read by the OS coordinator and accepted. It goes into the second outside reading with the rest. Next: the agent's own trial, one push, a full run.
 - 2026-12-24T21:25Z Tried in VMs on the Mac (aarch64 under HVF): E1 to E10 all pass with 568154a33. Pushed; full run started.
+- 2026-12-24T22:10Z Run 51669691622 on dbbc26c33: part E green; one red test, LV3 (sign-out took 3.4 s where nothing listens on the compositor's socket). Image contents unchanged since 37dd54795, where it passed; looks like a slow moment on the runner. Not rerun; asked the coordinator. build/t261/vm (about 12 GB) kept until green.

@@ -5,7 +5,7 @@ status: queued
 owner: t1335-pin
 area: os
 created: 2026-12-24
-updated: 2026-12-24T21:21Z
+updated: 2026-12-24T22:11Z
 parent: T1335
 ---
 
@@ -28,3 +28,4 @@ What it brings: the first window of an app started from the launcher has the key
 - 2026-12-24T21:17Z Free to go on: Kit's comparison shows that the slow passes are not this build's. It starts once the twelfth (T1483) is on main.
 - 2026-12-24T21:18Z assigned: t1335-pin
 - 2026-12-24T21:21Z Prepared on base/desktop-pin13 (on pin12's head), nothing pushed: pins at 981737e67, node-host's crate digest. own-elements check and os/tests test_*.py pass; no image built. To do before the push: merge main once pin12 is on it, add the branch to base.yml's trigger. G7's no-token reading stays right with T1396: its entry's name is not the app's id.
+- 2026-12-24T22:11Z Main (a5749c683) merged in and pushed; local checks pass (own-elements, os/tests test_*.py). One full run.
