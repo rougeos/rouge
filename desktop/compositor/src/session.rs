@@ -26,13 +26,16 @@ pub fn take_notify_socket() -> Option<String> {
 }
 
 /// `systemctl --user set-environment WAYLAND_DISPLAY=...`: the contract's
-/// first way, so that every unit and app the manager starts finds us.
+/// first way, so that every unit and app the manager starts finds us. And
+/// `XDG_SESSION_ID`, on a screen: the manager outlives a session, and the
+/// next one has another id.
 /// It is given `SET_ENV_TIMEOUT`: our SIGTERM waits in the signalfd while
 /// it runs, so a user manager that does not answer must not hold us.
-pub fn export_wayland_display(socket: &str) -> Result<(), String> {
+pub fn export_environment(socket: &str, session: Option<&str>) -> Result<(), String> {
     const SET_ENV_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
     let mut cmd = Command::new("systemctl");
     cmd.args(["--user", "set-environment", &format!("WAYLAND_DISPLAY={socket}")]);
+    cmd.args(session.map(|id| format!("XDG_SESSION_ID={id}")));
     unblock_signals_in_child(&mut cmd);
     crate::clients::limit_in_child(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| format!("systemctl: {e}"))?;
@@ -62,14 +65,19 @@ pub fn notify(socket: &str, msg: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// SIGTERM and SIGINT, blocked and read from a signalfd in the loop.
-pub fn quit_on_signals<D: 'static>(handle: &LoopHandle<'static, D>, on_signal: fn(&mut D, i32)) -> io::Result<()> {
+/// SIGTERM and SIGINT, blocked and read from a signalfd in the loop; and
+/// SIGHUP if `hangup`. Blocked and not ignored, so that what we start has it
+/// as usual.
+pub fn on_signals<D: 'static>(handle: &LoopHandle<'static, D>, hangup: bool, on_signal: fn(&mut D, i32)) -> io::Result<()> {
     // SAFETY: plain libc calls on a local signal set, at start-up.
     let fd = unsafe {
         let mut set: libc::sigset_t = std::mem::zeroed();
         libc::sigemptyset(&mut set);
         libc::sigaddset(&mut set, libc::SIGTERM);
         libc::sigaddset(&mut set, libc::SIGINT);
+        if hangup {
+            libc::sigaddset(&mut set, libc::SIGHUP);
+        }
         // pthread_sigmask returns the error number; it does not set errno.
         let r = libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
         if r != 0 {
@@ -135,6 +143,25 @@ fn session_alive(id: &str) -> bool {
     }
 }
 
+/// Whether a session's record says that it is in front.
+fn in_front(record: &str) -> Option<bool> {
+    record.lines().find_map(|l| l.strip_prefix("ACTIVE=")).map(|v| v == "1")
+}
+
+/// Whether logind's record says that our session is behind another. Asked
+/// when the card refused us while the seat's last word was that we are in
+/// front: looked at for 100 ms, since the card is taken from us before the
+/// record is written.
+pub fn went_behind() -> bool {
+    let Some(id) = logind_session_id() else { return false };
+    (0..5).any(|i| {
+        if i > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        std::fs::read_to_string(format!("/run/systemd/sessions/{id}")).is_ok_and(|r| in_front(&r) == Some(false))
+    })
+}
+
 /// Call `on_gone` once when logind removes the session or starts closing it
 /// (spec 34 section 3: the compositor leaves when its session goes). Watches
 /// /run/systemd/sessions with inotify, as sd_login_monitor does.
@@ -169,4 +196,17 @@ pub fn on_session_gone<D: 'static>(handle: &LoopHandle<'static, D>, id: String, 
         })
         .map_err(|e| io::Error::other(e.to_string()))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only a record that says so makes the session one that is behind.
+    #[test]
+    fn a_session_is_behind_only_if_its_record_says_so() {
+        assert_eq!(in_front("UID=1000\nACTIVE=1\nSTATE=active\n"), Some(true));
+        assert_eq!(in_front("UID=1000\nACTIVE=0\nSTATE=online\n"), Some(false));
+        assert_eq!(in_front("UID=1000\nWAS_ACTIVE=0\n"), None);
+    }
 }
