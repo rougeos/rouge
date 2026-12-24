@@ -132,6 +132,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q528 | Should Files check that an item is the same before highlighting it on Back and Forward? | owner | [Restoring a selection](16-files-app.md#restoring-a-selection) (T1052) | D517 covers reopening a window. In T1049 a replacement could inherit the highlight during navigation and keep it after restart. |
 | Q529 | What should happen to documents saved in an app’s private home outside the system dialog? | owner | [Files and native dialogs](16-files-app.md#quick-look-and-native-file-dialogs) (T1082) | gedit lost files on clean exit both in the hosted trial (T935) and on the arm64 test image (T1071). OS is measuring storage and compatibility. Keep the person’s Home permissions unchanged. |
 | Q530 | Who can edit their own app data after an administrator enables writing, and for how long? | owner | [Apps in Files](16-files-app.md#apps-location-under-review) (T1115) | D525 sets the read-only default and warning. Apps and OS recommend limiting the exception to the administrator’s own account. |
+| Q531 | Should removing or reinstalling an app interrupt a copy already in progress from its saved data? | owner | [Apps in Files](16-files-app.md#apps-location-under-review) (T1155) | D525 allows recovery after confirmation. Stopping a copy before it appears would require coordination with the app service (T1154). |
 
 ## Resolved without a decision
 

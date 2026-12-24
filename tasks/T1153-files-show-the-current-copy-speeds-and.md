@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:31Z
+updated: 2026-12-24T01:33Z
 parent: T797
 ---
 
@@ -25,3 +25,4 @@ Keep every transfer simulated. Preserve the choices under review, including the 
 
 - 2026-12-24T01:31Z started
 - 2026-12-24T01:31Z Comparing the existing simulated transfer design with the current Files queue and Kit window controls. Keeping the registered trial unchanged.
+- 2026-12-24T01:33Z The design branch uses the current Files sources and the existing Kit window controls. Matched an available local host. Kit T804 needs only its progress bar source and one export in this worktree.

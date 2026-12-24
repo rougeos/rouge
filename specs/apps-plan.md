@@ -107,6 +107,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - Show the confirmation warning in T771 and keep app data read-only by default (T778, D525). Resolve the administrator setting’s scope in T1115 with Settings and OS. Keep the read-only view independent of that answer.
    - In T1152 check which app data Files can list after confirmation, including saved data kept after removing the program. Compare the current inventory with the folders the platform provides.
    - T1154 checks what happens if the app is reinstalled during a copy from its saved data. Find when a change can still stop a copy without touching a file that is already visible.
+   - T1155 asks whether removing or reinstalling an app should interrupt a recovery copy that has already started (Q531). Coordinate any change to the copy operation with Kit and OS.
    - In T1060 check which installation a removal would affect when two versions share saved data. Compare what the desktop shows with what the app service can verify before offering either choice.
    - T965 found that the shared desktop list (Kit T869) can show system apps before the others arrive. Use it for starting an app in T968 (Kit T773). Keep the selected app through name changes. Check the current installation separately before offering removal.
    - **Move between folders (T727, Kit T726).** Move one entry within Home without overwriting. Refresh the source and destination even if a watcher has yet to report the change.
