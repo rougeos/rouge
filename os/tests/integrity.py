@@ -5864,6 +5864,7 @@ def t_machine_secret():
     with vm(d, "MS1") as v:
         v.login(300)
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "machine-secret-guest.sh"), "/run/ms1.sh")
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "area-holders.py"), "/run/area-holders.py")
         _, out = v.run("bash /run/ms1.sh 2>&1", timeout=600)
         v.poweroff()
     got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
@@ -5898,6 +5899,7 @@ def t_keeper_hook():
     with vm(d, "MS2") as v:
         v.login(300)
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "keeper-hook-guest.sh"), "/run/ms2.sh")
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "area-holders.py"), "/run/area-holders.py")
         _, out = v.run("bash /run/ms2.sh 2>&1", timeout=600)
         v.poweroff()
     got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))

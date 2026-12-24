@@ -25,9 +25,16 @@ must() { "$@" || { echo "== set-up step failed: $*"; result setup no; exit 1; };
 slots() { cryptsetup luksDump "$I" | sed -n '/^Keyslots:/,/^Tokens:/p' | grep -E '^  [0-9]+: ' | awk '{printf "%s", $1}'; echo; }
 is_slots() { [ "$(slots)" = "$1" ] || { echo "== slots are $(slots), not $1"; return 1; }; }
 area_open() { mountpoint -q /var/lib/rouge/area && echo open || echo closed; }
-# What keeps files in the area is stopped first: the accounts, and the network's
-# saved networks (T897).
-stop_area() { systemctl stop NetworkManager.service rouge-accounts.service rouge-machine-area.service && [ ! -e /dev/mapper/rouge-machine-area ]; }
+# The services that keep files in the area are stopped first: the accounts, and
+# the network's, for its saved networks (T897). Who holds the area is printed
+# before that and after, so that another holder is seen and not hidden.
+holders() { echo "== who holds the area, $1:"; python3 -I /run/area-holders.py 2>&1; }
+stop_area() {
+    [ -n "${seen:-}" ] || { seen=1; holders "with every service running"; }
+    systemctl stop NetworkManager.service rouge-accounts.service || return 1
+    holders "with the two services stopped"
+    systemctl stop rouge-machine-area.service && [ ! -e /dev/mapper/rouge-machine-area ]
+}
 start_area() { systemctl reset-failed rouge-machine-area.service 2>/dev/null; systemctl start rouge-machine-area.service; }
 journal() { journalctl -o cat --no-pager -u rouge-machine-area.service --since "@$1" | grep 'rouge-machine-area:'; }
 
