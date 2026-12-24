@@ -1085,6 +1085,10 @@ def behind(renderer, target, work):
         b("toplevel 800 200 00ff00 server app=behind.b")
         b("clipboard")
         b("accept")
+        # Neither answers a ping: its answer is a request, which would wake
+        # the loop, and these clients only read.
+        a("nopong on")
+        b("nopong on")
         wait_for(lambda: window(ctl, "behind.a") and window(ctl, "behind.b"))
         wa, wb = window(ctl, "behind.a"), window(ctl, "behind.b")
         inside = lambda w, x, y: (w["x"] + x, w["y"] + y)
