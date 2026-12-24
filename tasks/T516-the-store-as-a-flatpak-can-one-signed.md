@@ -5,7 +5,8 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T18:12Z
+updated: 2026-12-24T19:52Z
+blocked: Its next stage, the App Store as a sandboxed app, needs T527 on main.
 ---
 
 ## Goal
@@ -193,3 +194,4 @@ The part that only reads (what is installed, what an app would get) is being bui
   - Checked first: no source, script or container of others uses them. The notes and pages of this task stay.
   - Not removed: the worktree apps-own-source, though all of it is on main. tools/folders keeps every folder whose name begins with apps-, as the apps coordinator's.
   - Whoever runs the service's own tests on that machine again needs the three packages back. Stage C waits for T527.
+- 2026-12-24T19:52Z blocked: Its next stage, the App Store as a sandboxed app, needs T527 on main.

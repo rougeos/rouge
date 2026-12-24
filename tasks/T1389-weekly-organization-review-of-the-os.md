@@ -5,7 +5,7 @@ status: in-progress
 owner: os-organization
 area: os
 created: 2026-12-24
-updated: 2026-12-24T18:10Z
+updated: 2026-12-24T19:47Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ It covers os/, lab/ and the OS pages in specs/ and agents/. Apps, the desktop an
 - 2026-12-24T10:32Z checked: A ranked list of what is out of place, each with its evidence: code in the wrong folder, a thing done twice, files grown too large, names that disagree, a page that no longer matches the code
 - 2026-12-24T10:32Z checked: A plan in small stages, each of which changes no behaviour and says how that is proven
 - 2026-12-24T18:10Z base/os-tidy pushed at 0dfce38e8 (main merged first): S1, S2, S6 and S3 as separate commits, signed. Local checks passed: ci-plan self-test, test_harness (62), own-elements check, workflow YAML, links, and the integrity plan identical before and after S3. Waiting for the run the push starts.
+- 2026-12-24T19:47Z Proof so far: the push started base by itself (run 51641054134) on a branch named in no workflow; its plan job passed. accounts-root also started, because the branch changes its own workflow file, which is in its paths; cancelled. The lint job waits for a cold image build (main's run is building the same).
