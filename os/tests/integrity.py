@@ -6286,8 +6286,26 @@ def t_node():
 
 
 
+def press(qsock, x, y, size=(1280, 800)):
+    """A press and release of the machine's pointer at a place on its screen."""
+    import socket
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(30)
+    s.connect(qsock)
+    with contextlib.closing(s), s.makefile("rw") as f:
+        f.readline()
+        to = [{"type": "abs", "data": {"axis": a, "value": round(v * 32767 / (n - 1))}} for a, v, n in zip("xy", (x, y), size)]
+        button = [[{"type": "btn", "data": {"down": down, "button": "left"}}] for down in (True, False)]
+        for c in ({"execute": "qmp_capabilities"}, *({"execute": "input-send-event", "arguments": {"events": e}} for e in (to, *button))):
+            f.write(json.dumps(c) + "\n")
+            f.flush()
+            while not {"return", "error"} & json.loads(f.readline()).keys():
+                pass
+            time.sleep(0.1)
+
+
 def t_delivery():
-    """DL1 to DL4 (tasks T245 and T701; decisions D402 and D406; os/docs/app-delivery.md):
+    """DL1 to DL5 (tasks T245, T701 and T1240; decisions D402 and D406; os/docs/app-delivery.md):
     an app of ours, built with the framework as one shared Flatpak extension
     (os/elements/delivery/), from a signed repository whose key is in the
     image's folder of trusted keys only. The machine's side is
@@ -6298,7 +6316,8 @@ def t_delivery():
         "DL1": ("An app of ours on the shared framework installs and starts in a user's session, its key in the image only",
                 "The image's folder of trusted keys and its folder of sources are empty but for their README; both stood in "
                 "for in the machine, the user's sign-in adds our source with gpg-verify and gpg-verify-summary on, its "
-                "address, and no key file in the account, and Flathub as before; `flatpak install --user` of the TEST app "
+                "address, and no key file in the account, and Flathub as before; the source's list says which steps of its "
+                "interface the framework serves, and that each app on it needs one of them (T1183); `flatpak install --user` of the TEST app "
                 "takes the app, the framework's extension and a stand-in platform from it, at the published commit; the "
                 "exported desktop entry's command, run as a service of the user's manager, opens one window of the app on "
                 "the compositor. From inside the app, the framework's picture helper is at the path the framework starts it "
@@ -6325,14 +6344,23 @@ def t_delivery():
                 "with `gio launch` of its exported entry starts it with a path of the document portal; the app reads that "
                 "file, and its neighbour is not there beside the document nor by its own path. Recorded: whether it can write "
                 "to the document"),
+        "DL5": ("An app of the image and a trial of the same app in the account keep apart, and share the person's folder",
+                "Files packaged by the framework's own command under the id org.example.FilesTrial, from a repository that "
+                "only this test publishes, is installed beside the image's Files; from its sandbox it reads a marker in the "
+                "person's folder. Then a window of the image's is opened, one of the trial's, each closed by a press on its "
+                "close button, both apps ended, and one of each opened again: after each step only that app's saved windows "
+                "have changed, by that one, in a file of its own in ~/apps/<id>/data, with a key of its own "
+                "(os/tests/app-data-apart.py, which reads both and prints counts only). Each app's window shows the "
+                "person's folder: its picture changes when the marker there is renamed"),
     }
     user, pw = "dl", f"dl-{random.getrandbits(32):08x}"
     qsock = os.path.join(tempfile.mkdtemp(prefix="dl-"), "qmp.sock")
     # Written to by the test, for the room: QEMU throws the changes away.
     v = vm(overlay("DL1"), "DL1", extra_args=["-drive", f"file={A.app_repo_disk},format=raw,if=virtio,snapshot=on",
-                       "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"])
+                       "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-device", "qemu-xhci",
+                       "-device", "usb-tablet", "-qmp", f"unix:{qsock},server=on,wait=off"])
     guest = "python3 -I /run/apprepo/app-delivery-guest.py"
-    done = set()
+    done, place = set(), {}
 
     def phase(cmd, timeout):
         """One phase in the machine: its checks and what it printed."""
@@ -6344,6 +6372,7 @@ def t_delivery():
         except ValueError:
             _, out = v.run("tail -c 3000 /run/dl.out")
             r = {"checks": {f"{cmd.split()[0]} answered": False}, "evidence": out}
+        place["close"] = r.get("close")
         return r["checks"], f"{r['evidence']}\n({cmd.split()[0]}, from outside: {time.time() - t0:.0f} s)"
 
     def judge(tid, checks, ev):
@@ -6370,6 +6399,22 @@ def t_delivery():
         judge("DL2", *phase(f"update {user}", 900))
         judge("DL3", *phase(f"repair {user}", 900))
         judge("DL4", *phase(f"folder {user}", 600))
+        checks, ev, buttons = {}, "", {}
+        for step in ("baseline", "image", "trial", "close-image", "close-trial", "reopen-trial", "reopen-image"):
+            app = step.rsplit("-", 1)[-1]
+            if step.startswith("close"):
+                press(qsock, *buttons[app])
+            c, e = phase(f"beside {user} {step}", 300)
+            checks.update(c)
+            ev += f"\n=== {step}\n{e}"
+            # What a later step stands on.
+            if not all(c.values()):
+                break
+            if not step.startswith("close"):
+                buttons[app] = place["close"]
+        with contextlib.suppress(Exception):
+            screendump(qsock, "DL5-windows")
+        judge("DL5", checks, ev)
         v.poweroff()
     finally:
         with contextlib.suppress(Exception):
@@ -6409,6 +6454,11 @@ def f1_cases(families):
              # A bare hyphen starts a size in a pattern: `system-ui` asks for
              # the family "system", and any fallback answers (T341).
              ("system\\-ui", ui), ("emoji", "Noto Color Emoji")]
+    # The interface font, by both its names (D232): Inter, then our files for
+    # Thai and Korean, then Noto in the text's Han variant.
+    for name in ("system\\-ui", "Rouge System"):
+        cases += [(f"{name}:lang=th:charset=e01", "Rouge System Thai"), (f"{name}:lang=ko:charset=d55c", "Rouge System Korean"),
+                  (f"{name}:lang=ja:charset=76f4", "Noto Sans CJK JP"), (f"{name}:lang=zh-cn:charset=76f4", "Noto Sans CJK SC")]
     for lang, v in F1_HAN.items():
         for fam, name in F1_HAN_FAMILY.items():
             if lang.startswith("zh-H") and fam != "sans-serif":
@@ -6428,7 +6478,10 @@ def t_fonts():
     made under an older image, with other fonts, hides none of this image's
     and names none that is gone (T1147)."""
     crit = ("fc-match gives Noto Sans, Noto Serif, Noto Sans Mono and Noto Color Emoji for sans-serif, serif, "
-            "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; for a Han character with "
+            "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; a Thai letter, a Korean "
+            "one and a Han one in Japanese and in Chinese give Rouge System Thai, Rouge System Korean and the Noto CJK "
+            "variant by system-ui and by Rouge System, and a program that is not ours (pango-view) draws Latin, Thai "
+            "and Korean in system-ui with the desktop's own files, by their sha256; for a Han character with "
             "the language ja, ko, zh-cn, zh-tw, zh-hk, bare zh (and zh-Hant-HK, zh-Hans), with no family, sans-serif, "
             "serif or monospace, the Noto CJK variant of that language (Simplified for bare zh); for an Arabic, Hebrew, "
             "Thai or Devanagari letter with its language, Noto Sans <script> with no family or sans-serif and the "
@@ -6495,9 +6548,16 @@ def f1_verdict(out, cases, families):
             all(who in old and old[who][0] != "0" and old[who][1:] == ("0", "0") for who in ("person", "app", "app-own")),
         "no journal line names fontconfig": val.get("journal_lines") == "0",
     }
+    files = {r[1]: r[2] for r in rows if r[0] == "file" and len(r) == 3}
+    drawn = [r[1:] for r in rows if r[0] == "drawn"]
+    ours = [files.get(f"{f}.ttf") for f in ("InterVariable", "RougeSystemThai", "RougeSystemKorean")]
+    checks["a program that is not ours draws Latin, Thai and Korean in system-ui with our files"] = (
+        None not in ours and {r[1] for r in drawn if len(r) == 2 and r[0] != "picture"} == set(ours)
+        and any(r[0] == "picture" and len(r) > 1 and r[1].isdigit() and int(r[1]) > 0 for r in drawn))
     for name, good in checks.items():
         ok &= good
         ev.append(f"{'ok ' if good else 'BAD'} {name}")
+    ev.append(f"drawn by pango-view: {drawn}; the desktop's files: {files}")
     ev.append(f"cache files a first call wrote: {other.get('cache written')}; folders it rebuilt: "
               f"{other.get('cache rebuilt') or 'none'}")
     ev.append("with an old cache (found, hidden, gone): " + (", ".join(f"{w} {' '.join(n)}" for w, n in old.items()) or "not read")
@@ -7025,7 +7085,7 @@ TESTS["PC"] = t_product_credentials  # what reaches the product from outside its
 TESTS["PD"] = t_product_dev_door  # the product refuses it
 TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
-TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL4
+TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 

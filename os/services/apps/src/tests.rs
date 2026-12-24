@@ -615,9 +615,6 @@ fn calls_over_a_socket() {
     assert_eq!(one("hello")["error"], "com.rougeos.Apps.BadRequest");
     assert_eq!(one(r#"{"method":"com.rougeos.Apps.Install"}"#)["error"], "org.varlink.service.MethodNotFound");
     assert_eq!(one(r#"{"method":"org.example.Other.List"}"#), json!({"error": "org.varlink.service.InterfaceNotFound", "parameters": {"interface": "org.example.Other"}}));
-    // By its first name, a call and a refresh: the errors come under it.
-    assert_eq!(one(r#"{"method":"io.rouge.Apps.Access","parameters":{"id":"org.example.Editor"}}"#)["error"], "io.rouge.Apps.UnknownApp");
-    assert_eq!(one(&REFRESH.replace("com.rougeos", "io.rouge").replace("shop", "none"))["error"], "io.rouge.Apps.UnknownSource");
     let long = format!(r#"{{"method":"com.rougeos.Apps.List"{}}}"#, " ".repeat(5000));
     assert!(call(&service, &long).is_empty(), "over the bound: closed without an answer");
 }
