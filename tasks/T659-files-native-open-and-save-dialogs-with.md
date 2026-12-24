@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T11:13Z
+updated: 2026-12-24T11:23Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -197,3 +197,4 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-24T03:21Z For T949 use a fresh Window key for every dialog instance and pass onShown to its presented callback. T948 reproduced a stale frame marking a reused ID visible. Check mayConfirm synchronously in the original handler, including for Replace. Cancel and Escape remain immediate. The new Kit signal measures the window, not a second inline question.
 - 2026-12-24T04:01Z In T1209 a concurrent Save dialog could be inferred as the target for a refused folder visit. Each Open needs its own explicit browser or refusal. Check the desktop fallback at 500 ms separately because a later refusal cannot undo it.
 - 2026-12-24T11:13Z T1412 reproduced New Folder selecting a different Album after another window moved its parent and a new folder took the same name. T1414 will check the identity of the folder that was created before selecting it. The normal Open, Save and Replace trials did not submit the stale choice.
+- 2026-12-24T11:23Z T1414 at 00bf00a32 keeps the draft and avoids selecting an unrelated folder after New Folder. The Linux arm64 controller trial fixed all three replacements without changing any of the other 51 cases. Native chooser use remains unchecked.

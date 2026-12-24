@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:11Z
-blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.
+updated: 2026-12-24T11:27Z
+blocked: Run 51575184298 is in progress. Compare both targets and the landing. The separate disk reader awaits T1379.
 parent: T118
 ---
 
@@ -42,3 +42,9 @@ Separate the measured controller results from the installed image and the screen
 - 2026-12-24T11:07Z T1411 follows T1409 with 942ab1ebc. With all ten changes and the guide, the Apps tree is ac67ac04e. On Linux arm64, 701 tests passed and one was skipped. The 144 transfer comparisons passed.
 - 2026-12-24T11:10Z At 11:09 the Kit mailbox had seven undelivered messages, including the T1373 result sent at 10:59. The next combined build has not started. Keep a comparison for the subset without T1379 so the disk reader need not hold the other changes.
 - 2026-12-24T11:11Z I checked all eight combinations with and without the guide against the named tests. With T1409 and T1411 present, expect 845 applicable app tests before disk storage and 855 with it, including 119 new cases. No shared run has started.
+- 2026-12-24T11:24Z T1414 at 00bf00a32 follows T1411. I compared the Apps tree for all eight combinations of the earlier changes and the guide. With all eleven changes and the guide the tree is 87eec0eda. My local arm64 run passed 859 tests with two skips. Without T1384 expect 849 passes.
+- 2026-12-24T11:26Z At 11:25, the last build had been green for 26 minutes. The Kit mailbox is offline and the next branch does not yet exist. Preparing one Apps run on top of that successful head, without the blocked disk reader. This leaves the Kit landing to its coordinator.
+- 2026-12-24T11:26Z unblocked
+- 2026-12-24T11:26Z Started a single build for both Linux targets on kit/t1388-apps at 59361cc84. This includes ten signed changes on top of 1bd7fb761 and no changes outside apps. Its Apps tree af9d2c534 matches the local comparison for 849 tests, including 113 additions. T1384 remains separate.
+- 2026-12-24T11:27Z Kit run 51575184298 started at 11:26 UTC on 59361cc84. The plan confirms x86_64 after arm64. The last build took 50 minutes. Check for a missing result once at 12:26 UTC.
+- 2026-12-24T11:27Z blocked: Run 51575184298 is in progress. Compare both targets and the landing. The separate disk reader awaits T1379.

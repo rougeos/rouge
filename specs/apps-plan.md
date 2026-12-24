@@ -14,6 +14,7 @@ Start with the parts that other apps need to work. A risk of losing a document t
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
 4. **Finish viewing and delivery.** Quick Look comes before the separate Preview window. Open an image and a PDF from Files and prove read-only access on the installed system. Check the same launch after closing every window.
    - T1413 traces the current Preview package after the last window closes. Open one picture at a time and check the second launch.
+   - T1417 prepares a read-only Preview package for an image trial without generating its entry point or choosing how concurrent documents open.
 5. **Build the next shared facilities.** Try independent Settings rows (T398, Q208) and settle the [shared data design](19-adapters.md) before a second app needs the same library or account. Keep the [app list](17-first-party-apps.md) as the source of platform commitments.
 
 ## Starting points from T387
