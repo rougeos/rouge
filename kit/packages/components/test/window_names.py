@@ -142,6 +142,10 @@ class Names:
         self.a.stop()
 
 
+def by(at, x, y):
+    return (at[0] + x, at[1] + y, *at[2:])
+
+
 def folder_of(work):
     return os.path.join(work, "apps", APP, "data")
 
@@ -184,7 +188,7 @@ def windows_of_one_start(work, desk):
         other = desk.put("b", (120, 60), (-50, 20))
         s.again(B, A)
         got = desk.comes("a", was), desk.comes("b", other)
-        judge("two", got == (was, other) and second != other, {"was": [was, other], "is": got}, s)
+        judge("two", got == (was, other) and other == (second[0] + 120, second[1] + 60, second[2] - 50, second[3] + 20), {"opened": second, "was": [was, other], "is": got}, s)
 
         for n in range(5):
             s.set()
@@ -199,19 +203,19 @@ def windows_of_one_start(work, desk):
         chooser = {"key": "c", "id": "doc-a", "isRestorable": False, "size": [320, 240]}
         s.set(chooser)
         new = desk.comes("c")
-        desk.put("c", (90, 70))
+        moved = desk.put("c", (90, 70))
         s.again(chooser)
         got = desk.comes("c", new)
-        judge("not-restorable", got == new and got[2:] == (320, 240) and got[:2] != was[:2], {"first": new, "again": got}, s)
+        judge("not-restorable", got == new and got[2:] == (320, 240) and got[:2] != was[:2] and moved == by(new, 90, 70), {"first": new, "moved": moved, "again": got}, s)
         s.again(A)
         judge("not-restorable.of-others", desk.comes("a", was) == was, {"was": was, "is": desk.at("a")}, s)
 
         s.again({"key": "n"})
-        desk.comes("n")
+        opened = desk.comes("n")
         left = desk.put("n", (-80, 50))
         s.again({"key": "m"})
         next_ = desk.comes("m", left)
-        judge("without-id", next_ == left and left[:2] not in (was[:2], other[:2]), {"left": left, "next": next_}, s)
+        judge("without-id", next_ == left == by(opened, -80, 50) and left[:2] not in (was[:2], other[:2]), {"opened": opened, "left": left, "next": next_}, s)
         s.again(A, B)
         got = desk.comes("a", was), desk.comes("b", other)
         judge("without-id.of-others", got == (was, other), {"was": [was, other], "is": got}, s)
@@ -228,9 +232,10 @@ def dialog(work, desk):
         d = {"key": "d", "id": "dialog", "parent": parent["handle"], "size": [300, 200]}
         s = Names(work, desk, "dialog", d)
         first = desk.comes("d")
-        desk.put("d", (50, 40))
+        moved = desk.put("d", (50, 40))
         s.again(d)
-        judge("dialog", desk.comes("d", first) == first, {"first": first, "again": desk.at("d"), "over": desk.at("Asks")}, s)
+        again = desk.comes("d", first)
+        judge("dialog", again == first and moved == by(first, 50, 40), {"first": first, "moved": moved, "again": again, "over": desk.windows().get("Asks")}, s)
     finally:
         if s:
             s.stop()

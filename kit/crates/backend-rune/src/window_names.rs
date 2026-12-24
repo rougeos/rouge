@@ -265,9 +265,9 @@ mod wl {
 
     impl Dispatch<XdgToplevelSessionV1, Arc<AtomicBool>> for Heard {
         fn event(_: &mut Self, _: &XdgToplevelSessionV1, e: xdg_toplevel_session_v1::Event, is_back: &Arc<AtomicBool>, _: &Connection, _: &QueueHandle<Self>) {
-            if let xdg_toplevel_session_v1::Event::Restored = e {
-                is_back.store(true, Ordering::Relaxed);
-            }
+            // (The one event there is in its version 1, which is the one asked for.)
+            let xdg_toplevel_session_v1::Event::Restored = e;
+            is_back.store(true, Ordering::Relaxed);
         }
     }
 
