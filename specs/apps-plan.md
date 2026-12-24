@@ -37,6 +37,7 @@ T1354 checks the shared Store actions and Files commands together for the follow
 T1373 verifies the five Files and Preview changes with Kit window restoration. Check that the launcher repair and every app change from the preceding build carry through.
 T1388 checks the Store’s return and search, Files transfer interruptions and Settings disk usage together with the next Kit build.
 T1383 checks which completed Apps work folders can go under the shared T1275 rules. Keep live previews and unmerged work intact.
+T1401 checks the Files image guide against the generated launcher and saved window migrations. Distinguish the app’s window key from the desktop’s ability to return it.
 
 T1246 moves the Files and Settings checks to Kit’s shared test helpers (T1037). Check that neither app needs to load the component test suite.
 
