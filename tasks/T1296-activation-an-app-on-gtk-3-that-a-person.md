@@ -1,11 +1,11 @@
 ---
 id: T1296
 title: Activation: an app on GTK 3 that a person starts comes to the front
-status: in-progress
+status: done
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T08:17Z
+updated: 2026-12-24T08:49Z
 parent: T511
 ---
 
@@ -70,3 +70,8 @@ So every GTK 3 app started by a press has this fault, from the launcher too. T51
   - 4d4fe02bc came after that run: the toolkit check's fetch script and a page, nothing the full run builds
   - it merges with the tree at 39eec92f5 without a conflict
 - 2026-12-24T08:17Z Read whole and accepted at 4d4fe02bc, and merged into the ninth build. Run 51535123707: every Linux job green on both processors. Both macOS jobs stop at one check that main has repaired since, so the build's own run judges that step.
+- 2026-12-24T08:49Z done
+
+## Result
+
+On main in be5fac32e: the press's token goes out under both of its names, so an app of GTK 3 opens in front; kit run 51544126181 (arm64 and macOS) and desktop run 51544130785 (both processors), read job by job.

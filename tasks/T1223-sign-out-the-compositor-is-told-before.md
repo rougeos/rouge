@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:48Z
+updated: 2026-12-24T08:36Z
 parent: T426
 ---
 
@@ -40,3 +40,4 @@ At a restart or a shutdown the login service gives that word already. At a sign-
   - A compositor that does not answer is given up after 0.8 s, before the first program is told to end.
   - It waits for T617 and T882 on main, then one push and one full run.
 - 2026-12-24T07:48Z Merged main and pushed base/signout-word for one full run.
+- 2026-12-24T08:36Z Merged main (order unchanged: the compositor is told before the first program is ended); one push for a new full run.

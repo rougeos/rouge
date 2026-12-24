@@ -1,0 +1,28 @@
+---
+id: T1343
+title: Files — Carry a browser selection into Copy To and Move To
+status: in-progress
+owner: Files session agent
+area: apps
+created: 2026-12-24
+updated: 2026-12-24T08:53Z
+parent: T797
+---
+
+## Goal
+
+T1173 checks the folder chosen for a transfer. The caller still needs to supply the selected rows, cancel a choice that has gone stale and surrender the work to the queue once it accepts the group.
+
+Connect these in a browser controller. Keep the current window, controls, keyboard commands and desktop dialog protocol unchanged. Use generated data only.
+
+## Done when
+
+- [ ] Confirm an ordered visible selection once with the existing local chooser. Try two rapid presses, an old handler, a changed selection, folder or listing, a cancel and an explicit close before admission. Do not dispatch a partial group.
+- [ ] After admission check that closing a browser or changing its selection leaves the jobs and speeds with the shared queue. Keep other windows independent. Verify types, structure and targeted tests on both Linux targets.
+
+## Log
+
+- 2026-12-24T08:42Z started
+- 2026-12-24T08:44Z FolderCache already checks the caller signal, both listings and directory stamps immediately before group admission. The queue gives each admitted job its own signal. I will bind only the pending choice to its browser and test each side of that boundary.
+- 2026-12-24T08:48Z Mounted two SQLite-backed browser controllers with T1173’s real chooser. Three focused macOS checks passed. Rapid actions produced one choice, changing a selection and changing back retired it before render, and close during destination preparation submitted nothing. With controlled source evidence and producer, the queue kept the two rates after close. Linux admission coverage still to add.
+- 2026-12-24T08:53Z Five focused Mac checks now pass, including cancel, explicit close and loss of a selected source while the destination read is held. I rehearsed four further admission checks with ordinary generated filenames, Mac directory handles and controlled Kit replies. The first rehearsal caught inconsistent directory identities in the fixture. Comparing against the open handles fixed the fixture, after which all four checks passed. Linux byte names and native directory handling remain for the joint run.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:29Z
+updated: 2026-12-24T08:50Z
 parent: T114
 ---
 
@@ -33,3 +33,4 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - 2026-12-24T08:24Z started
 - 2026-12-24T08:25Z Reading done. Waiting for a VM turn: T1313 and T1317 are making theirs. Writing the trial scripts meanwhile.
 - 2026-12-24T08:29Z Trial scripts written (guard prototype, fast filler, compositor latency meter). Image: T1313's kept aarch64 one (main 4f9997b2), APFS clone. Still waiting for the VM turn.
+- 2026-12-24T08:50Z VM disk made (main 4f9997b2, kernel 7.4.0). Waiting for another agent's VM to end before starting mine.

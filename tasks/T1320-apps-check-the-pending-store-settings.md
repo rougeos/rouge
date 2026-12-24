@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:19Z
-blocked: Waiting for the pending service clients to be included in the combined Kit build on both Linux targets. OS T516 is on main.
+updated: 2026-12-24T08:49Z
+blocked: Waiting for the remaining x86_64 results on 51544126181 at 424c7cddf.
 parent: T118
 ---
 
@@ -43,3 +43,9 @@ Account for the changed spelling of grouped updates, the two independent additio
   - All 18 original mounted traces were identical. Among the next 23 just the delayed selection changed, preserving the new question as intended.
 - 2026-12-24T08:19Z Kit pushed kit/joint-i0 at 424c7cddf. Its Apps tree matches f652b55b3 exactly, including T1319 and T1329. Runs 51544126181 and 51544130785 started at about 08:19 UTC. Kit owns the checks.
   - Allow the preceding run’s 50 minutes plus ten minutes, to 09:19 UTC. T1330 will compare the exact bundle on this commit.
+- 2026-12-24T08:42Z From the run cache at 424c7cddf I read arm64 unit 159301789279 and behaviour 159301789347. The five app suites passed 736 checks, including every one of the 83 new cases. Two helper-absence cases were skipped because the Linux helper is present.
+  - All 65 Files window checks passed. The three early folder readings were correct, with no empty or previous folder shown. Awaiting x86_64.
+- 2026-12-24T08:46Z blocked: arm64 checks passed. Awaiting the x86_64 logs from 51544126181 and the combined landing by Kit.
+- 2026-12-24T08:49Z Kit landed all 16 Apps changes on main at 175e31b88. I compared apps, kit and package-lock.json with 424c7cddf. They are identical.
+  - The arm64 and macOS results are in. The x86_64 half was still running at landing.
+- 2026-12-24T08:49Z blocked: Waiting for the remaining x86_64 results on 51544126181 at 424c7cddf.

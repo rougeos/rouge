@@ -117,7 +117,7 @@ A refused signature is quiet: `flatpak update` says there is nothing to do and e
 
 ## The tests
 
-DL1 to DL5, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/app-delivery-guest.py`). The image is not changed for them: the two empty folders are stood in for with bind mounts, and the keys are made in the machine.
+DL1 to DL5, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/app-delivery-guest.py`). CI runs them on x86_64; on arm64 they run on a Mac, with `os/tools/mac-vm test-delivery` ([mac-vm.md](mac-vm.md)). The image is not changed for them: the two empty folders are stood in for with bind mounts, and the keys are made in the machine.
 
 | Test | What it shows |
 | --- | --- |

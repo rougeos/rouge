@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:17Z
+updated: 2026-12-24T08:36Z
 parent: T704
 ---
 
@@ -35,3 +35,6 @@ It brings the launcher's repair for installed apps (T1284), a player's picture f
   - Next: these tests in the arm64 machine on the Mac, after T1313's trial and Apps' run.
 - 2026-12-24T08:16Z To take along: the line for DESKTOP_STARTUP_ID in rouge-dev-app (T1296, GTK 3's older name). It does nothing until a pin has Kit's side, so it can go in with this one.
 - 2026-12-24T08:17Z For G8, from the apps coordinator (T1326): one Open over the bus with a folder in Home and /usr together, while a window is open. Expected: NotInHome, and the same window, folder and selection; then a valid single folder as the control.
+- 2026-12-24T08:35Z Waiting for the Mac's build lock, all three slots taken by others at 08:35 UTC, with Apps' run (T1312) ahead of mine.
+  - Main is merged in (T516 and T783 with it), the quick checks pass again. The tests of this pin run in the VM after Apps' run.
+- 2026-12-24T08:36Z service-check's exception for rouge-portal.service (os/tools/service-check, NOT_HELD) is this task's to take out, with the pin that carries the unit's new line.

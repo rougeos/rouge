@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:28Z
+updated: 2026-12-24T08:35Z
 parent: T1306
 ---
 
@@ -60,3 +60,5 @@ What the desktop sees stays the same but for one thing: after a crash the login 
 - 2026-12-24T08:28Z The change is committed on base/session-unit (not pushed): the unit and its two root commands, the marker, the sign-out's stop, the tests G3, G5, G6, G8 and F16, and spec 34 and 32 as a proposal.
   - main is merged, with the Trash; T1223 is not on main yet, and the sign-out's stop goes after its word when it lands.
   - Making a VM on the Mac from the last green image, to try it before the push.
+- 2026-12-24T08:35Z T1223 (base/signout-word) changes the sign-out here: in own.rs signout_locked, tell_compositor(uid) runs just before procs::end_programs.
+  - It starts rouge-accounts-ending@UID.service (1 s at most, only if the compositor's socket is there) and never stops the sign-out; the reply gains told_seconds and end_programs_seconds.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T08:17Z
+updated: 2026-12-24T08:49Z
 ---
 
 ## Goal
@@ -199,3 +199,12 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
   - Next: read the run, then hand the branch over.
 - 2026-12-24T08:17Z The icons read ahead are read by the coordinator at 750536f49 and accepted, and merged into the ninth build. The limit of 16 MB stays: more than 455 apps at scale 2 is rare, and only the first look at the last ones is late.
   - Lands when the branch's own run and the build's run are read.
+- 2026-12-24T08:35Z The icons read ahead are ready to be taken: kit/t972-icons at 750536f49.
+  - Kit run 51543074606 on that head: every arm64 job and macOS pass. The x86_64 build was still running and is not read.
+  - The launcher's part ran whole there, 73 s, the five checks of its icons included.
+  - Two things are the coordinator's to accept: the reading begins after a wait of one second and not at a signal, and at scale 2 the 16 MB hold 455 icons.
+  - Not measured yet: both real machines with this in the image, by one run each of the lab script.
+- 2026-12-24T08:35Z Accepted by the coordinator as well: the reading begins one second after the apps are known. It decides only when it starts, and what is shown goes first at any time.
+  - After it is on an image: launcher_lab.py once on the test PC and once on the laptop, by their coordinators.
+- 2026-12-24T08:49Z Every app's icon is there in the launcher's first pictures: on main in a48d6d30f; kit run 51544126181 (arm64 and macOS) and desktop run 51544130785 (both processors), read job by job.
+  - Left: launcher_lab.py once on the test PC and once on the laptop, when it is in an image.
