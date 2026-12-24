@@ -1219,6 +1219,14 @@ jobs:
         path: own-cache-vkernel
         key: ${{ env.VARIANT_KERNEL_KEY }}
         restore-keys: own-aarch64-vkernel-${{ inputs.variant }}-
+    - name: Restore the variant's build tools from GitHub's cache
+      if: env.OWN_CACHE == 'true' && env.VARIANT_TOOLS_KEY != ''
+      id: vtools-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-vtools
+        key: ${{ env.VARIANT_TOOLS_KEY }}
+        restore-keys: own-aarch64-vtools-${{ inputs.variant }}-
     - name: Restore our other elements from GitHub's cache
       if: env.OWN_CACHE == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1248,8 +1256,9 @@ jobs:
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
       run: |
-        for d in own-cache-kernel own-cache-node own-cache-kit own-cache-kitbuild own-cache-vkernel own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
+        for d in own-cache-kernel own-cache-node own-cache-kit own-cache-kitbuild own-cache-vkernel own-cache-vtools own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
         echo "vkernel_cache_hit=${{ steps.vkernel-cache.outputs.cache-matched-key || 'none' }}" | tee out/cache-variant.txt
+        echo "vtools_cache_hit=${{ steps.vtools-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-variant.txt
     # As in the image job (task T567): the build step gets what is left of
     # the job's time (300, its timeout-minutes above), less 25 minutes, so
     # that a build that runs too long fails with time left to save the
@@ -1309,6 +1318,29 @@ jobs:
       run: |
         if [ "${{ steps.save-vkernel.outcome }}" = success ]; then os/tools/gh-cache check "${{ steps.vkernel-export.outputs.vkernel_key }}" vkernel_cache | tee -a out/cache-variant.txt; fi
         os/tools/gh-cache prune "own-aarch64-vkernel-${VARIANT}-" 2
+    - name: Save the variant's build tools to GitHub's cache
+      id: vtools-export
+      if: steps.build.outcome != 'skipped' && !cancelled() && env.OWN_CACHE_SAVE == 'true' && env.VARIANT_TOOLS_KEY != '' && steps.vtools-cache.outputs.cache-hit != 'true'
+      run: |
+        mapfile -t vtools < <(os/tools/own-elements aarch64 ${KERNEL} ${ACCOUNTS_SERVICE} vtools "${VARIANT}")
+        sudo -E os/tools/own-cache export own-cache-vtools aarch64 "${vtools[@]}" -- --option kernel ${KERNEL} --option variant "${VARIANT}" | tail -3
+        sudo chown -R "$(id -u)" own-cache-vtools
+        os/tools/ci-has-artifacts SAVE_VTOOLS own-cache-vtools
+        du -sh own-cache-vtools | tee -a out/cache-variant.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-vtools
+      if: steps.vtools-export.outcome == 'success' && !cancelled() && env.SAVE_VTOOLS == 'true'
+      with:
+        path: own-cache-vtools
+        key: ${{ env.VARIANT_TOOLS_KEY }}
+    - name: Check the save and prune older entries of the variant's build tools
+      if: always() && env.OWN_CACHE_SAVE == 'true' && env.VARIANT_TOOLS_KEY != ''
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        if [ "${{ steps.save-vtools.outcome }}" = success ]; then os/tools/gh-cache check "${{ env.VARIANT_TOOLS_KEY }}" vtools_cache | tee -a out/cache-variant.txt; fi
+        os/tools/gh-cache prune "own-aarch64-vtools-${VARIANT}-" 2
     - name: Export the image, the sealing tools and the owners maps
       run: |
         sudo -E $BST --option variant generic artifact checkout --deps none --directory /src/.owners-generic oci/test/owners.bst

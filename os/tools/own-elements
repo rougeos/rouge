@@ -4,7 +4,7 @@
 # cannot drift apart (task T084: layerkeep was missing from base.yml's list
 # and rebuilt in every run).
 #
-#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|node|kit|kitbuild|repro] [VARIANT]
+#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|vtools|node|kit|kitbuild|repro] [VARIANT]
 #   os/tools/own-elements check
 #
 #   cache   our elements kept in GitHub's cache between runs, without the
@@ -61,6 +61,12 @@ kernel_elements() {
     printf '%s\n' "variants/${variant}/kernel.bst" "variants/${variant}/relink-kit.bst"
   elif [ "${kernel}" = rouge ]; then
     printf '%s\n' kernel/linux.bst kernel/relink-kit.bst
+  fi
+}
+
+vtools_elements() {
+  if [ "${variant}" != generic ] && [ -f "$(cd "$(dirname "$0")/.." && pwd)/elements/variants/${variant}/arm-none-eabi-gcc.bst" ]; then
+    printf '%s\n' "variants/${variant}/arm-none-eabi-gcc.bst"
   fi
 }
 # Nvidia's driver (spec 28): in rouge-nvidia and the TEST image, x86_64 with
@@ -122,6 +128,7 @@ cache_elements() {
 case "${what}" in
   cache) cache_elements ;;
   kernel) kernel_elements ;;
+  vtools) vtools_elements ;;
   node) echo rouge/nodejs.bst ;;
   kit) echo kit/node-host.bst ;;
   kitbuild) printf '%s\n' kit/tools/oxc-parser.bst kit/tools/esbuild.bst kit/tools/npm-packages.bst ;;

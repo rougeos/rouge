@@ -172,5 +172,37 @@ class AppleAudioGating(unittest.TestCase):
         self.assertIn('ATTRS{id}=="RougeSpkLoop"', wants_lines[0])
 
 
+class VariantFirmware(unittest.TestCase):
+    """From-source firmware built by a variant (EXACT): under
+    usr/lib/firmware/<name>/*.bin, each file named literally in allowed-paths,
+    never replacing a file the generic image already carries."""
+
+    def test_exact_literal_firmware_in_variant_folder_passes(self):
+        p = f"usr/lib/firmware/{NAME}/avd-fw-v2-t0.bin"
+        b = vc.check(NAME, GENERIC, variant({p: f("fw")}), OWN + [p])[0]
+        self.assertEqual(b, [])
+
+    def test_wildcard_in_variants_list_refused(self):
+        p = f"usr/lib/firmware/{NAME}/avd-fw-v2-t0.bin"
+        b = vc.check(NAME, GENERIC, variant({p: f("fw")}), OWN + [f"usr/lib/firmware/{NAME}/*.bin"])[0]
+        self.assertTrue(any("named literally" in x for x in b), b)
+
+    def test_bin_outside_variants_own_folder_refused(self):
+        for p in ("usr/lib/firmware/other/avd-fw-v2-t0.bin",
+                  "usr/lib/firmware/avd-fw-v2-t0.bin",
+                  f"usr/lib/firmware/{NAME}/sub/avd-fw-v2-t0.bin"):
+            b = vc.check(NAME, GENERIC, variant({p: f("fw")}), OWN + [p])[0]
+            self.assertTrue(any("outside the paths a variant may use" in x for x in b), (p, b))
+
+    def test_firmware_that_generic_image_already_has_refused(self):
+        p = f"usr/lib/firmware/{NAME}/shared.bin"
+        g = dict(GENERIC)
+        g[p] = ("rouge:rouge/firmware.bst", f("generic-fw"))
+        v = dict(g)
+        v[p] = (MINE, f("variant-fw"))
+        b = vc.check(NAME, g, v, OWN + [p])[0]
+        self.assertTrue(any(x.startswith("changed") and p in x for x in b), b)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

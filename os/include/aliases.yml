@@ -17,3 +17,5 @@ aliases:
   golang: https://go.googlesource.com/
   # npm's registry: JavaScript tarballs only, checked as text (D179).
   npm: https://registry.npmjs.org/
+  # Official GNU release tarballs (build-only arm-none-eabi cross-toolchain, T603).
+  gnu: https://ftp.gnu.org/gnu/

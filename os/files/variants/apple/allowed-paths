@@ -45,3 +45,14 @@ usr/lib/systemd/system/rouge-apple-biometrics.service
 usr/lib/systemd/system/rouge-apple-biometrics.socket
 usr/lib/systemd/system/sockets.target.wants/rouge-apple-biometrics.socket
 usr/share/licenses/rouge-biometrics-apple/**
+
+# Open-source Apple Video Decoder firmware built from MIT source (T603).
+usr/lib/firmware/apple/avd-fw-v2-t0.bin
+usr/lib/firmware/apple/avd-fw-v3-t0.bin
+usr/lib/firmware/apple/avd-fw-v3-t1.bin
+usr/lib/firmware/apple/avd-fw-v3-t2.bin
+usr/lib/firmware/apple/avd-fw-v4-t0.bin
+usr/lib/firmware/apple/avd-fw-v5-t0.bin
+usr/lib/firmware/apple/avd-fw-v5-t1.bin
+usr/lib/firmware/apple/avd-fw-v5-t2.bin
+usr/share/licenses/rouge-avd-fw-apple/LICENSE

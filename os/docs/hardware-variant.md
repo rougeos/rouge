@@ -89,6 +89,7 @@ Each needs its own element in your folder, installing under the paths below, nam
 | Kernel, modules, device trees | `/usr/lib/modules/<your release>/` (the kernel installs them there; device trees under `dtbs/`). Our signed kernel image (UKI) carries no device tree |
 | Relink kit (never in the image) | `/usr/src/rouge-kernel-relink/<your release>/` |
 | Firmware from linux-firmware | Nothing to do: `rouge/firmware.bst` keeps what your kernel's drivers ask for |
+| Firmware built from source by the variant | `/usr/lib/firmware/<name>/*.bin` (never a vendor's binary file): your `allowed-paths` lists each `.bin` file by its exact literal path, no wildcard, and may never replace a file the generic image carries |
 | Modprobe settings | `/usr/lib/modprobe.d/NN-rouge-<name>.conf` |
 | udev rules and hardware database | `/usr/lib/udev/rules.d/NN-rouge-<name>.rules`, `/usr/lib/udev/hwdb.d/NN-rouge-<name>.hwdb` |
 | Kernel command line, additions only | `/usr/lib/bootc/kargs.d/NN-rouge-<name>.toml` |
