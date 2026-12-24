@@ -5,7 +5,7 @@ status: in-progress
 owner: t891-files-app-data
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:37Z
+updated: 2026-12-24T00:47Z
 blocked: Development runs passed on arm64 and x86_64. The image launcher needs T756 and the account trial needs packaging and installed checks. Keep the development fixture out of production.
 parent: T117
 ---
@@ -64,3 +64,4 @@ Preserve generated fixture isolation. Verify what the image, packaging and devel
 - 2026-12-23T16:37Z Verified hosted x86_64 gh-51382017841 at 22da54855. All 56 launch and window tests passed with no skips. Two actual development starts with a generated Home under headless Wayland reused the same private SQLite file. Both shutdowns succeeded. The installed and trial sentinels were intact.
   - No matching binary was available. The native build took 316 seconds and the input tool another six. There were eight permission warnings from orphan checks during session cleanup, after both passes.
 - 2026-12-23T16:37Z blocked: Development runs passed on arm64 and x86_64. The image launcher needs T756 and the account trial needs packaging and installed checks. Keep the development fixture out of production.
+- 2026-12-24T00:47Z OS T756 landed its launcher in 87eb2f712. It sets per-app data, cache and temporary directories. A child launched outside the app gets the account directories back. Check the Files branch alongside this change before the installation trial.

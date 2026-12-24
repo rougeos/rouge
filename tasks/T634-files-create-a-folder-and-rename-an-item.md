@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:30Z
+updated: 2026-12-24T00:41Z
+waiting: the owner
 parent: T117
 preview: canvas kit/t634-files-cell: New folder and rename
 ---
@@ -54,6 +55,9 @@ The design preview must work with sample items only. The actual operations are a
   - Also, we should plan to have a dialog that asks for confirmation when changing an extension. And also, the same dialog should be shown when adding an extension to a file where the extension was hidden. For example:
   - Let's say I have file.jpg, we show just file. If I rename it to file.png, we should ask the user whether they want to change jpg to png.
 - 2026-12-24T00:30Z agent, state: I’ll keep the corrected keyboard behavior. The confirmation will compare the actual extensions, even when the old one was hidden. For file.jpg renamed to file.png, you’ll see both .jpg and .png before anything changes.
+- 2026-12-24T00:41Z agent, iteration 7: Select Lake at dusk, press Return and type Lake at dusk.png over the highlighted part. The list hid .jpg, so Files asks before changing it to .png. Use “.png” keeps just that extension. Keep both extensions keeps .png.jpg.
+  - For a visible extension, change Map.pdf to Map.png. Cancel returns to the draft. To try a conflict, type Map.pdf over the highlighted part of Lake at dusk.
+  - These are sample files. Does the choice between changing and keeping both extensions feel clear?
 
 ## Done when
 
@@ -132,3 +136,13 @@ The design preview must work with sample items only. The actual operations are a
   - “Yes, good.
   - Also, we should plan to have a dialog that asks for confirmation when changing an extension. And also, the same dialog should be shown when adding an extension to a file where the extension was hidden. For example:
   - Let's say I have file.jpg, we show just file. If I rename it to file.png, we should ask the user whether they want to change jpg to png.”
+- 2026-12-24T00:32Z D527 and the Files specification are on main in f35c79f19. Saved the iteration 6 sample, including the Kit selection changes, before starting the next design.
+- 2026-12-24T00:33Z The saved iteration 6 files and both Table selection overlays match the active branch. Keeping the full name in the editor and comparing its final extension only after the name clears validation. The modal will pause Table editing so that a blur cannot submit twice.
+- 2026-12-24T00:37Z Updated only the Files design sample. A valid rename from Lake at dusk.jpg to Lake at dusk.png now asks the same question as changing Map.pdf to Map.png. Each explains that the contents stay in their original format.
+  - The trial also asks before removing an existing extension. It leaves folders, first extensions and changes of letter case alone. An invalid or occupied name takes priority. Cancel or Escape returns to the draft for correction.
+  - Drew the three dialog states in both appearances at 1× and 2× using the existing module. The live modal hides the snapshot reader, so only the offscreen presets use Kit Preview. Actual focus, Return and Escape remain unverified. The two selection overlays are unchanged.
+- 2026-12-24T00:39Z Typing Lake at dusk.png over the original stem leaves .jpg at the end of the field. For shortened sample names with a recognized extra suffix, I’m adding a way to choose the single or double extension and showing unavailable names. Ordinary dotted stems stay intact.
+- 2026-12-24T00:40Z The design now offers Use “.png” when typing Lake at dusk.png over the selected stem would leave Lake at dusk.png.jpg. Keep both extensions preserves the literal draft. Cancel or Escape returns to correction. Lake.v2 stays an ordinary stem.
+  - Both choices use the whole folder for conflict feedback. An unavailable single name disables that confirmation. An unavailable double name disables the checkbox. If both are occupied, the warning stays in the field.
+  - Drew both choices and each conflict separately in light and dark at 1× and 2×. Only the offscreen presets supply those starting states. Live interaction is still unverified.
+- 2026-12-24T00:41Z Reviewed the change, removal, hidden suffix and conflict drawings. Signed the sample on kit/t634-files-cell in c68be5cce. Both local Table selection changes stay as before. The sample recognizes a small set of familiar endings when interpreting an extra suffix. Layout at extreme filename lengths, real keyboard and pointer behavior and writes remain unverified.

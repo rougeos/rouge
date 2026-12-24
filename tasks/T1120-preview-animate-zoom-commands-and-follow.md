@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:36Z
+updated: 2026-12-24T00:41Z
 blocked: Waiting for Kit’s focused canvas trial and matching T1118 module. The original T643 preview remains in place.
 parent: T643
 ---
@@ -60,3 +60,4 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-24T00:36Z started: Staging the isolated design on the current Kit trial while leaving T643 on the approved layout. Only the callback description changed in the TypeScript component since review.
 - 2026-12-24T00:36Z All four prepared source files match the reviewed draft in a separate kit/t1120-preview-motion worktree at d434b46a3. This draft uses the public shared control. No native build or registration change.
 - 2026-12-24T00:36Z blocked: Waiting for Kit’s focused canvas trial and matching T1118 module. The original T643 preview remains in place.
+- 2026-12-24T00:41Z Kit reports 56 of 56 hosted synthetic checks passed at d434b46a3 on arm64 in 51473902665, including gestures with the focused canvas itself zoomed. Awaiting the matching Mac build and an actual trackpad trial.

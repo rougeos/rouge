@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T00:12Z
-blocked: Awaiting the first reviewed drawings from Kit T1128 for the Files views.
+updated: 2026-12-24T00:49Z
 parent: T775
 ---
 
@@ -31,3 +30,9 @@ Draw original scalable artwork for the file types that Folder Views actually sho
 - 2026-12-24T00:12Z Measured the icon slots in the T775 branch. Both row views use 16 pt. The detail pane uses 64 pt and Large Icons uses 96 pt.
   - Kit T1128 will supply the original Astra drawings. Review PDF and text side by side at 16 pt, folder tint and selected ink, then the detail pane and grid alongside thumbnails in both appearances.
 - 2026-12-24T00:12Z blocked: Awaiting the first reviewed drawings from Kit T1128 for the Files views.
+- 2026-12-24T00:45Z unblocked: Kit shared the first six file kinds. Compare them in a separate copy of the T775 folder views before changing the registered design.
+- 2026-12-24T00:45Z Preparing the first Kit drawings in a private copy of the signed Folder Views sample at 3b11f37cb. The registered preview stays unchanged.
+- 2026-12-24T00:47Z The registered renderer predates T676. Kit T1141 tracks the missing List row tint and fill. A separate copy is checking the drawings with a newer renderer.
+- 2026-12-24T00:48Z The T775 renderer predates Kit’s T676 support for faint ink and filled-only drawings. Columns uses List, which also lacks per-row icon colors. Found a compatible newer module and will compare the same Files sample in both.
+- 2026-12-24T00:49Z Confirmed the older host draws no icons in Columns rows with the new glyphs. Compare the Columns PDF light and dark drawings in build/t1126/t775-1 and build/t1126/tone-1.
+  - Replayed the signed T775 Files sample and the same six overlays on f33e18517. Its existing stamped renderer restores both the glyphs and the 30% fill. All Columns row glyphs inherit the same ink until Kit T1141.
