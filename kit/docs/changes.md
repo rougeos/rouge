@@ -37,6 +37,16 @@ Each entry says what changed, and one of:
   - An icon larger than 16 pt, or whose size is not a whole number of points, is drawn as before.
   - `KIT_ICON_FIT=0` in the app's environment draws icons as before, to compare. To use it: build the
     native module again.
+- **Note. `onLoad` of a large picture comes when it is drawn, and the picture before it stays until then**
+  (T1146; [images.md](images.md), "Off the frame's path"). A picture with a side over 512 pixels goes to
+  the GPU after it is decoded. It was told as loaded before that, and could be missing from the next frames.
+  - `onLoad` is later for such a picture, by 15 to 75 ms at 24 megapixels. Smaller pictures are as before.
+  - An `<Image>` given another `source` shows the one before it until the new one can be drawn. It never shows
+    its empty box in between, so an app needs no second `<Image>` or cover for that. To show the empty box
+    at once, give the element another `key`.
+  - Each picture still ends in one `onLoad` or one `onError`, unless it is replaced or taken away first.
+  - A shot of the canvas, and a test that waits for the window to be idle, now has its large pictures. If one
+    is still loading when the wait ends, inspect's `idle` says so with an error; it answered as idle before.
 - **New. System values: automatic brightness, read and set** (T1137;
   [packages/system/README.md](../packages/system/README.md#brightnessautomatic)). `useSystemValue(brightness.automatic)`
   gives `{ isPresent, isOn }` for the display and the keys together, and `useSystemWrite` sets `{ isOn }`.
