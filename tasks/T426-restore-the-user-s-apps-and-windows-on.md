@@ -2,11 +2,11 @@
 id: T426
 title: Restore the user’s apps and windows on restart
 status: in-progress
-owner: kit coordinator
+owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T21:32Z
-blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
+updated: 2026-12-24T22:34Z
+blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
 ## Goal
@@ -249,3 +249,7 @@ Lean: 1
 - 2026-12-24T21:32Z Step 3 is accepted by the coordinator, with the choice made in the merge: a window that comes back, of an app that the person has just opened from the shell, comes forward. It is their own press.
   - 86 faults were put in one at a time, and 85 are caught. The last changes nothing that anybody could see.
   - It lands once the second outside reader has been heard (T1487). Step 4 goes to a new agent after that.
+- 2026-12-24T21:56Z assigned: kit-coordinator
+- 2026-12-24T21:56Z blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
+- 2026-12-24T22:34Z Step 3 is merged with the fourteenth build (kit/t426-on-n, 53550531c): desktop run 51676955732 on arm64 is read, 6,150 checks, the fourteenth's 6,070 and step 3's 80, no failure. It is ready to land as soon as the second outside reading is settled (T1487).
+  - Step 4, the framework's half, has its own task and an agent at work on this branch: T1509.

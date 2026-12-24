@@ -2,10 +2,10 @@
 id: T1505
 title: Session: a shell program that shows nothing holds every start for two seconds
 status: in-progress
-owner: t1505-quiet-piece
+owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T21:37Z
+updated: 2026-12-24T23:10Z
 ---
 
 ## Goal
@@ -37,3 +37,7 @@ The sign-in screen (T1306) will bring the session to the front when it says it i
 - 2026-12-24T21:37Z Accepted by the coordinator: the code and its cases read whole, desktop run 51668802744 read by job (6,004 checks on each processor type, none failed, nothing unjudged). Both commits are on the fourteenth build's tree.
   - OS adds the word to its power service's file with the first image that holds this build, not before.
 - 2026-12-24T21:37Z checked: A piece can say in its `.shell` file that it shows nothing, and the session does not wait for it
+- 2026-12-24T21:56Z assigned: kit-coordinator
+- 2026-12-24T23:09Z On main in f45ac84ba; kit run 51680779048 on arm64 and macOS, and desktop run 51676250249 on both processor types (6,070 checks each), read job by job.
+  - Open: the power service's file says it (item 2, the OS side's, with the first image that has this build), and no start on the test PC ends at the bound (item 3).
+- 2026-12-24T23:10Z The word is on main (f45ac84ba, in Kit's fourteenth build). The power service's file gets it in the same change as the pin of that build, T1515: an older compositor refuses a word it does not know.
