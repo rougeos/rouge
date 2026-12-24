@@ -197,7 +197,9 @@ class Person:
     def focus(self, id):
         """A press in a field or a row: the focus."""
         self.do("press", id)
-        self.until(lambda: focused(self.app) != [], True)
+        # A list's row, or the list itself.
+        if not self.until(lambda: any(id.startswith(f) for f in focused(self.app)), True):
+            raise Stuck(f"{id} did not get the focus")
         self.app.inspect.idle(5)
 
     def open(self, id, by="press"):
@@ -264,9 +266,10 @@ def steps(p, judge):
 
     p.focus("first")
     hand.type("one")
-    p.until(lambda: p.text("first"), "one")
+    got = [p.until(lambda: p.text("first"), "one")]
     menu = p.open("bar-edit")
-    judge("typed", p.can(menu, "undo paste selectAll"), "undo paste selectAll")
+    got.append(p.can(menu, "undo paste selectAll"))
+    judge("typed", got, ["one", "undo paste selectAll"])
 
     p.pick(menu, "undo")
     got = [p.until(lambda: p.text("first"), ""), focused(p.app)]
