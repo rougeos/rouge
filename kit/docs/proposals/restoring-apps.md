@@ -1,6 +1,6 @@
 # After a restart, the apps and their windows come back (T426, T423)
 
-**Status: a design. Nothing of it is built.** The owner accepted it on 2026-12-24, with the windows' pictures from
+**Status: being built** ("How it is built" says how far). The owner accepted it on 2026-12-24, with the windows' pictures from
 the start (their answers are at the end; D242). Two outside readers have read it since, and this version has what
 came of that, as the kit coordinator ruled.
 
@@ -146,10 +146,11 @@ Held, it leaves the apps closed this once, and they are set aside.
 
 - **It is read as the compositor opens the keyboards,** before the first picture. It has to be down then. Down as
   Return is pressed is not enough, since a password can end in a capital.
-- The library for input tells nothing of a key that went down before **(A)**. The kernel can be asked which keys are
-  down, on the keyboard that we have just been given **(A)**. That is tried before it is relied on.
-- **Only a sign-in reads it.** An unlock starts no app, and neither does a compositor that comes back after its own
-  end.
+- The library for input tells nothing of a key that went down before. The kernel can be asked which keys are down, on
+  the keyboard that we have just been given. Tried on the test PC on 2026-12-24: it says so. The machine lists two
+  keyboards and only one of them does, so all are asked and any counts.
+- **Only a sign-in reads it.** An unlock starts no app, and a compositor that comes back after its own end does not
+  look. The sign for a sign-in is the permit that the session's start is given (T1306), while it is still good.
 - A mistake costs nothing: the menu bar has the offer.
 
 ## Places and sizes
@@ -421,9 +422,9 @@ is opened, a picture unpacked or an app started. If it cannot be written, nothin
 
 - **The word before a sign-out** (above), and the image's tests of all the ends. Agreed with the base's coordinator
   on 2026-12-24.
-- **The line at the login service** is the compositor's to hold. It has no connection to a bus today **(R)**: this is
-  its first, on a thread of its own. That it may take the line from the user manager, outside the login session, is
-  not tried **(A)**.
+- **The line at the login service** is the compositor's to hold. It is its first connection to a bus, on a thread
+  of its own. That it is given the line from the user manager, outside the login session, was tried on the test PC on
+  2026-12-24. The 5 s are for all lines together.
 - **An app that comes back counts as started by the person,** as a proposal. It was open, and they left it open. It
   gets no permission it did not have, and it carries no press.
 
@@ -435,6 +436,9 @@ What T112 adds is the app's word that it can be stopped now, and when to do it.
 ## How it is built
 
 The code of steps 1 and 3 goes to both outside readers, since any app can reach it.
+
+Steps 1 to 3 are built. What the third is to the desktop's program and to an app is in the compositor's
+[README](../../../desktop/compositor/README.md), "The windows of the last session come back".
 
 1. **The compositor:** the protocol, the places, the record and its limits (T423).
 2. **The framework:** a window's name and the session's id, the change on our fork, `isRestorable`. From here a
