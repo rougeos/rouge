@@ -253,7 +253,7 @@ workflow's own token, not the agents' shared budget). Its lists:
 - **macOS** (what the native module for macOS is compiled from): every `.rs` file and every
   `Cargo.toml` under `kit/`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
   `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`;
-  and the files of its menus check (T535): `packages/components/test/overlay_surfaces*.py`,
+  `tests/ci/node-mac` (its Node, T465); and the files of its menus check (T535): `packages/components/test/overlay_surfaces*.py`,
   `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`; and of
   its `scroll-into-view` (T779): `packages/components/test/scroll_into_view.py`, `app/scrollIntoView.tsx`;
   and of its `back-forward` (T548): `packages/components/test/back_forward.py`, `app/backForward.tsx`.
@@ -756,6 +756,11 @@ a release build with the default features, against the pinned renderer, with the
 prints the compiler's `error` lines as FAIL lines (`ci status` shows them); otherwise it prints
 one PASS line with the time and the kind of file made (a Mach-O arm64 library).
 
+Its checks, here and on macOS 27, run on the Node we ship, 26.15.0 (T465): `tests/ci/node-mac` fetches
+it from nodejs.org right after the checkout, holds it to its sha256 and puts it first on PATH, in 5 s.
+The images' own are Node 22 on macOS 15 and 24 on macOS 27. The checks take as long as with those
+(runs 51484563128 and 51486172687, 2026-12-24).
+
 What it covers: everything of ours that is compiled for macOS into the native module (the
 `#[cfg(target_os = "macos")]` code of the backend and the node host, and the renderer's macOS
 code at the pin), and the link against the system frameworks. Then one check runs a window
@@ -778,8 +783,8 @@ A second check runs the menus of T535 there: `os.mac`
 with the module above: its menus in the window (`KIT_SYSTEM_MENUS=0`), then in child panels of
 their own (`KIT_OVERLAY_SURFACES=1` as well), then the system's own, as an app shows them with
 neither set (T624), input posted through the system (`apps/tasks/test/macpointer.swift`,
-compiled by the check with the runner's Xcode). The step runs the workspace's `npm ci` with the
-runner's own Node, installs nothing else, and builds the app's bundle. It presses no point of
+compiled by the check with the runner's Xcode). The step runs the workspace's `npm ci`, installs
+nothing else, and builds the app's bundle. It presses no point of
 the window's own buttons, which lie over the content's top left. Each group of lines runs in an
 app of its own, and one that is UNJUDGED does not stop the others; the press on the desktop comes
 last, since macOS may answer it by moving every window aside. Pictures of the three looks, of our
@@ -1045,7 +1050,8 @@ jobs now start from an image that already holds all of that.
   the image, and every later run with the same inputs starts from it.
 - **Changing the set-up:** edit `setup-fedora.sh` (what goes in the image is its `--install`
   part; what every job does, its `--user` part) and push: the branch's first run falls back and
-  publishes the new tag, and the next one uses it. Nothing else is needed. The image holds the
+  publishes the new tag, and the next one uses it. A new version of Node also needs its sha256 for
+  macOS, in `node-mac` beside it; nothing else is needed. The image holds the
   packages as they were on the day it was made: Fedora's updates come in when an input moves.
 - **Moving the base:** `box-base` holds the reference
   `registry.fedoraproject.org/fedora:44@sha256:<digest>`. To move it, replace the digest with the
