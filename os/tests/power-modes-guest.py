@@ -33,7 +33,7 @@ DROPIN = f"/run/systemd/system/{UNIT}.d/50-test.conf"
 MOCK = "/run/power-modes-test"
 CPU = f"{MOCK}/sys/devices/system/cpu"
 EPP = f"{CPU}/cpufreq/policy0/energy_performance_preference"
-APP = "com.rougeos.test.Wayland"
+APP = "org.rouge.Test.Wayland"
 AS_USER = ["setpriv", f"--reuid={USER.pw_uid}", f"--regid={USER.pw_gid}", "--init-groups", "--", "env", "-i",
            "PATH=/usr/bin:/bin", f"HOME={USER.pw_dir}", f"XDG_RUNTIME_DIR=/run/user/{USER.pw_uid}",
            f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{USER.pw_uid}/bus"]
