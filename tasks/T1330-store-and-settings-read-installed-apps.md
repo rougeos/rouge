@@ -5,8 +5,8 @@ status: in-progress
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:26Z
-blocked: Awaiting an image with T516 and a disposable test session. Both installed targets are open.
+updated: 2026-12-24T09:43Z
+blocked: Awaiting the aggregate reply from the T1321 arm64 test. The x86_64 trial passed.
 parent: T1274
 ---
 
@@ -37,3 +37,15 @@ The check is for the disposable test account only. Never start a job, change a s
 - 2026-12-24T08:15Z blocked: Awaiting an image with T516 and a disposable test session. Both installed targets are open.
 - 2026-12-24T08:21Z Repeated the complete check from 424c7cddf, the commit Kit pushed for both architectures. It produced the same bundle byte for byte and passed all the same controls. OS has the command and checksum.
 - 2026-12-24T08:26Z OS is taking the disposable x86_64 session under T1334 once the image from run 51541895231 is published. No installed result yet.
+- 2026-12-24T09:13Z During a T1352 rerun, two readers saw different values momentarily as a setting changed. The probe refused the result. T1352 is checking the difference between a brief lag and sustained disagreement. Keep the current quiet-account trial and treat a disagreement as inconclusive.
+- 2026-12-24T09:19Z The original comparison could reject briefly different values and count an additional reading during cleanup. The new version freezes the counts when it decides and starts the existing 120 ms interval over on a changed value. Identical heartbeats do not extend it.
+  - I rebuilt the corrected comparison at 246585f2b with both app manifests. It matched the tested 334,725 byte bundle. Same one List, two Watches, call guard and deadline. Sent OS the revised checksum and delivery instructions.
+- 2026-12-24T09:21Z OS accepted the revised probe for the first disposable session in T1334. No live test had started.
+- 2026-12-24T09:26Z OS confirmed publication of the image at 2efe2b965, including the installer service. The read-only check in T1334 awaits the lab on that image.
+- 2026-12-24T09:28Z OS T1334 ran the corrected bundle once on x86_64 image 1.20261224.4875 and removed it and its output. Exit zero. Four account apps, no image copies, no jobs or groups, zero failures and zero unknown readings.
+  - One List and two Watch calls gave two snapshots per reader. Store and Settings both reported automatic updates on. This covers the quiet disposable account, outside a sandbox, without launching a window or writing anything.
+- 2026-12-24T09:28Z blocked: The x86_64 image comparison passed. Arranging the corresponding isolated arm64 check.
+- 2026-12-24T09:29Z OS arranged the arm64 run in the T1321 session before its first installation. Sharing that disposable guest avoids a second VM on the same Mac.
+- 2026-12-24T09:29Z blocked: Awaiting the aggregate reply from the T1321 arm64 test. The x86_64 trial passed.
+- 2026-12-24T09:30Z The current arm64 guest is too old to exercise this service. OS will use the new T1321 image from 51550371743 at 035b7643b once available. It needs about 20 minutes for the download and disk, then a shared VM slot.
+- 2026-12-24T09:43Z OS T1347 now seals each image once. After that, another guest can be cloned in about a second. The first download and seal for T1321 are still needed. The generated T1366 comparison on Linux arm64 and Mac also confirmed that separate Watch subscriptions can briefly show different values.

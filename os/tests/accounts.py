@@ -14,7 +14,7 @@ machine area's key comes from it).
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19 and F20, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
+service skeleton rouge-example: SV1 to SV14, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC6,
 os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -468,9 +468,9 @@ def part_o():
                     "journalctl -b -o cat -u rouge-machine-area --no-pager | tail -5")
     ok = (out.count("active") >= 2 and "btrfs" in out and "accounts" in out and "shared" in out
           and "LUKS2" in out and "600 root" in out and "com.rougeos.Accounts" in out
-          and re.search(r"^area: accounts shared *$", out, re.M) is not None)
+          and re.search(r"^area: accounts crash services shared *$", out, re.M) is not None)
     size_ok = re.search(r"^134217728 ", out, re.M) is not None
-    record("O1", "The machine area: created at first boot, opened through the TPM, holds shared/ and accounts/",
+    record("O1", "The machine area: created at first boot, opened through the TPM, holds shared/, accounts/, crash/ and services/",
            "rouge-machine-area and rouge-accounts active; a 128 MiB LUKS2 image with btrfs inside, mounted; "
            "accounts/ with the root-only signing key; the service's userdb socket present; no cards/ (homed's)",
            ok and size_ok, out)
@@ -845,7 +845,8 @@ def record_times(part):
         json.dump(TIMES, f)
     record(f"RT-{part}", f"No request to the account service was slow in part {part}",
            "the slowest request of each kind is within its limit (os/tests/request_times.py, LIMITS), by the service's own "
-           "log; what the test held, killed or cut is left out and counted; every other request that began also ended",
+           "log; what the test held, killed or cut is left out and counted; every other request that began also ended; "
+           "the service's journal names each request over the service's own limit, and no other",
            not bad, "\n".join(bad + lines))
 
 
@@ -1449,7 +1450,7 @@ SG = os.path.join(HERE, "service-guest.py")
 
 
 SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12"]
-SV_AFTER = ["SV8", "SV11"]
+SV_AFTER = ["SV8", "SV13", "SV14", "SV11"]
 SV_TITLES = {
     "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
             "syscall filter; systemd-analyze security at most 1.0; its state folder in the machine area, 0700, its user's"),
@@ -1472,6 +1473,14 @@ SV_TITLES = {
             "user 850; the socket's folder holds exactly the socket, which stays active and starts it again"),
     "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
             "by the host across the reboot, is the same; owner and modes kept; the socket active"),
+    "SV13": ("The machine area's folders have their limits", "shared/ 4 MiB, crash/ 6 MiB, services/ 6 MiB, "
+             "shared/bluetooth/ 2 MiB and the skeleton's folder 1 MiB, each filled until a write fails with 'Disk quota "
+             "exceeded'; with all of them full an account is made, renamed and given a new password; a folder with room "
+             "again is written and the service answers"),
+    "SV14": ("An earlier image's area gets the limits with nothing lost", "the folders made plain and the quotas off, "
+             "as before T916; a start killed with a copy made and one killed just after an exchange each leave every "
+             "entry as it was; the next start gives every folder its limit, with owners, modes, times and contents the "
+             "same"),
     "SV9": ("A real Flatpak sandbox", "an app whose id holds a '-' (its scope's name has \\x2d): by default it sees no "
             "socket; given the socket's folder (the flag on the command line and, since the Flatpak ceiling of T277, "
             "a grant file of that app's that allows it: a flag alone no longer widens a sandbox), it makes a real "
@@ -1514,7 +1523,7 @@ def sv_take(out, want, phase):
 
 
 def part_sv():
-    """SV1 to SV12: the skeleton of a service (os/docs/service.md, task
+    """SV1 to SV14: the skeleton of a service (os/docs/service.md, task
     T213), as a service of another team's must be tested. Four people: two
     signed in with their service managers running, one signed in once and
     out again, one never; os/tests/service-guest.py does the checks (each
@@ -1555,7 +1564,7 @@ def part_sv():
         b.run("mkdir -p /run/sv && chmod 755 /run/sv", check=True)
         b.push(SG, "/run/sv/sg.py")
         b.run("chmod 644 /run/sv/sg.py", check=True)
-        rc, out = b.run(f"python3 -I /run/sv/sg.py after u1 {carry['secret']} {carry['next']} 2>/run/sv/sg.err", timeout=300)
+        rc, out = b.run(f"python3 -I /run/sv/sg.py after u1 {carry['secret']} {carry['next']} 2>/run/sv/sg.err", timeout=900)
         if rc != 0:
             raise RuntimeError(f"{phase}: the guest script ended with {rc}")
         res, _ = sv_take(out, SV_AFTER, phase)
@@ -1649,8 +1658,9 @@ CT_TITLES = {
             "user inside and ignores SIGTERM, one as root inside); the sign-out succeeds, no process of the account's "
             "ID or range is left, the folder is closed"),
     "CT7": ("An account with container storage is wiped, and its range given to no one this boot", "with an image "
-            "and a running container, the wipe succeeds and leaves no process of its ID or range; its lines leave "
-            "both files; after a restart of the service, an account created gets neither its ID nor its range"),
+            "and a running container, the wipe succeeds and leaves no process of its ID or range, and the journal "
+            "names it as slow (its programs have 5 s to end); its lines leave both files; after a restart of the "
+            "service, an account created gets neither its ID nor its range"),
     "CT8": ("The service's own operations on a folder holding subordinate IDs' files", "a sign-out (its shrink) and a "
             "sign-in (its space steps) succeed; the layer's file keeps its IDs; the image still runs"),
     "CT9": ("The service fails closed on its two files and its list of given IDs", "at a creation's first step "
@@ -1693,8 +1703,14 @@ def gb_after_ok(r):
     return gb_in(r.get("signin") or {}) and r.get("trash") is True and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
 
 
+def gb_wipe_ok(r):
+    s = r.get("shrink") or {}
+    return r.get("open") is True and len(r.get("accounts", [])) > 1 and r.get("ok") is True \
+        and bool(s.get("skipped")) and "cut" not in s and "moved" not in s and r.get("second mount") == [True, False]
+
+
 def part_gb():
-    """GB1 to GB5: what a sign-out gives back of an emptied folder (T617,
+    """GB1 to GB7: what a sign-out gives back of an emptied folder (T617,
     D404; spec 31 section 5b). A machine of its own, its disk made 20 GiB so
     that a folder of 4 GiB can be emptied beside the reserve."""
     b = Box("GB")
@@ -1761,6 +1777,11 @@ def part_gb():
            "`systemctl poweroff` while a resize runs: the machine is off within 180 s; at the next start the sign-in works, every file has its checksum, "
            "the file in the Trash is whole, a scrub of the file system finds nothing, and the kernel reports no error",
            offs[-1]["running"] and all(o["off"] and gb_after_ok(o["after"]) for o in offs), json.dumps(offs, indent=1))
+    r = b.ag("gb-wipe", "g2", timeout=300)["result"]
+    record("GB7", "A wipe of a signed-in person gives nothing back first",
+           "with another account on the machine: the wipe succeeds, and its sign-out cuts and moves nothing of the folder that is removed next; "
+           "the folder is one of the second layout, whose second mount is gone with it",
+           gb_wipe_ok(r), json.dumps(r, indent=1))
     b.crashscan("0")
     crashes = b.crash_hits + b.console_crashes()
     evs = [e for e in b.events() if e["kind"] not in INFO_EVENTS]
@@ -2493,7 +2514,7 @@ def part_fp():
     f16 = judge_session_places(se)
     record("F16", "A sandboxed app that asks for every file cannot change what the next session runs",
            "one script writes a file in each place that a person's session is built from: a unit and a drop-in of "
-           "rouge-compositor.service in the runtime folder, an autostart entry, a D-Bus service file in the person's data "
+           "pipewire.service in the runtime folder, an autostart entry, a D-Bus service file in the person's data "
            "folder and in Flatpak's exports, a PipeWire configuration, and a unit, a drop-in and an environment.d file "
            "in config/xdg/config; and one in ~/user. Run by the person, every write succeeds, and the service manager "
            "and the bus know the first five once they have looked again (which of the others they know is recorded). "

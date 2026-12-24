@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T07:26Z
+updated: 2026-12-24T09:13Z
 blocked: Waiting for the owner’s review of iteration 2.
 waiting: the owner
 parent: T498
@@ -115,3 +115,4 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - OS next integrates private Trash in T783, then the account figures in T803.
 - 2026-12-24T07:26Z T1303 found that three matches and four can return the same first three rows. Show All needs a separate indication of further rows. Missing measurements can still leave the reading partial even when there are no further ranked rows.
   - With generated entries a short initial answer kept the independent totals and cut 13.2 MB to 906 bytes. A new account, access change or replacement listing invalidates older pages. OS T803 has the measurements. Ranking and the design remain open.
+- 2026-12-24T09:13Z T1350 found that the current collection example expects a complete list. Keep unmatched usage separate while either source is incomplete. A missing app row alone does not prove the remaining data belongs to a removed app.

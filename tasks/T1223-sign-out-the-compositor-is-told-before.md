@@ -1,11 +1,11 @@
 ---
 id: T1223
 title: Sign-out: the compositor is told before the first program is ended
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:36Z
+updated: 2026-12-24T09:42Z
 parent: T426
 ---
 
@@ -17,9 +17,9 @@ At a restart or a shutdown the login service gives that word already. At a sign-
 
 ## Done when
 
-- [ ] Before its first signal the account service starts one unit of the base as that person, which calls the compositor's socket and has 1 second; the sign-out goes on whatever comes
-- [ ] A compositor that hangs, is missing or answers nonsense costs that second and no more; the sign-out's limit of 5 seconds holds
-- [ ] An image test shows the order at a sign-out, at systemctl reboot, and at the end of the session alone
+- [x] Before its first signal the account service starts one unit of the base as that person, which calls the compositor's socket and has 1 second; the sign-out goes on whatever comes
+- [x] A compositor that hangs, is missing or answers nonsense costs that second and no more; the sign-out's limit of 5 seconds holds
+- [x] An image test shows the order at a sign-out, at systemctl reboot, and at the end of the session alone
 
 ## Log
 
@@ -41,3 +41,16 @@ At a restart or a shutdown the login service gives that word already. At a sign-
   - It waits for T617 and T882 on main, then one push and one full run.
 - 2026-12-24T07:48Z Merged main and pushed base/signout-word for one full run.
 - 2026-12-24T08:36Z Merged main (order unchanged: the compositor is told before the first program is ended); one push for a new full run.
+- 2026-12-24T09:25Z Run 51547074792: x86_64 green. The arm64 image job failed on a chance test of the apps service; its failed jobs started again, once.
+- 2026-12-24T09:35Z Run 51547074792 at 050936f4d: every x86_64 job green, LV3 passes. The arm64 image job failed twice on two different tests of the apps service (second: lock::tests::it_holds_against_others_and_follows_the_file). Not rerun again; waiting for the coordinator.
+- 2026-12-24T09:42Z checked: Before its first signal the account service starts one unit of the base as that person, which calls the compositor's socket and has 1 second; the sign-out goes on whatever comes
+- 2026-12-24T09:42Z checked: A compositor that hangs, is missing or answers nonsense costs that second and no more; the sign-out's limit of 5 seconds holds
+- 2026-12-24T09:42Z checked: An image test shows the order at a sign-out, at systemctl reboot, and at the end of the session alone
+- 2026-12-24T09:42Z Run 51547074792 is read: 232 pass, 6 recorded, none fails on x86_64. Merged to main, together with T1228.
+  - The arm64 image was stopped twice by two chance failures of the App Store service's own unit tests, which this branch does not touch; both are being repaired in T1309. Main's run builds that image.
+- 2026-12-24T09:42Z done
+
+## Result
+
+On main since 2026-12-24. The compositor is told before a sign-out ends the first program, about 30 ms after the order, and has 0.8 s to answer.
+With a compositor that answers a sign-out took 0.29 s in the test, with a silent one 1.1 s.

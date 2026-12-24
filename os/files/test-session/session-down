@@ -1,7 +1,9 @@
 #!/bin/sh
 # TEST IMAGE ONLY (spec 34; tasks T237, T1317): ExecStopPost= of
 # rouge-session@USER.service, as root, after every end of the compositor,
-# restarts included, and after a start that failed.
+# restarts included, and after a start that failed. With "stop" as its second
+# argument it is ExecStop=, run first: the compositor may still be there, and
+# only the target is stopped.
 set -u
 # A permission to open does not outlive the start it was for.
 rm -f "/run/rouge-session/$1.permit"
@@ -21,6 +23,7 @@ as_user() {
 # Down, and waited for, before a restart: what hangs off it (PartOf=) stops.
 as_user 7 systemctl --user stop graphical-session.target ||
   echo "session-down: graphical-session.target was not stopped"
+[ "${2:-}" != stop ] || exit 0
 # The socket a killed compositor left, and the session's variables.
 as_user 1 /usr/libexec/rouge-test/session/compositor-stopped ||
   echo "session-down: the dead sockets and the variables were not all removed"

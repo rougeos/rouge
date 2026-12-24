@@ -1115,10 +1115,14 @@ def t_back(works, left, later, order_tags=()):
         V.note("B5", "back", ok and image_digest(v) == w and aside_of(update_status(v)) == x,
                f"rouge-update back: status {rc}\n{out}\nafter the restart: runs {image_digest(v)}")
         idx = publish_index(later, "follow")
-        rc, out = v.run("(rouge-update --auto 2>&1 | tail -4; exit ${PIPESTATUS[0]})", timeout=3600)
+        # Through the unit the timer starts, under the unit's own limits, and
+        # not from this shell (task T1228).
+        _, out = v.run("S=$(date +%s); systemctl start rouge-update.service; "
+                       "echo RESULT=$(systemctl show -P Result rouge-update.service) RC=$?; "
+                       "journalctl -u rouge-update.service --since @$S --no-pager -o cat | tail -8", timeout=3600)
         st = update_status(v)
-        V.note("B5", "later taken", rc == 0 and staged_image(v) == y, f"follow -> {later}, published as an index of two "
-               f"architectures ({idx}); rouge-update --auto: status {rc}, staged {staged_image(v) or 'nothing'} (the updater "
+        V.note("B5", "later taken", "RESULT=success" in out and staged_image(v) == y, f"follow -> {later}, published as an index of two "
+               f"architectures ({idx}); rouge-update.service: staged {staged_image(v) or 'nothing'} (the updater "
                f"reports the platform's manifest {y}, not the index)\n{out}")
         V.note("B5", "still set aside", aside_of(st) == x and kept_of(st) == x and st.get("can_go_back") is False,
                f"until {later} runs, {left} is still the version kept: set aside {aside_of(st)}, kept {kept_of(st)}, "
@@ -1175,7 +1179,7 @@ def t_back(works, left, later, order_tags=()):
                f"(installed again) and {works} kept"),
         "B5": ("Back again, then a later version published",
                f"`back` and a restart: {works} runs, {left} set aside; follow -> {later} (A's image, no longer on the disk): "
-               f"published as an index of two architectures, `rouge-update --auto` stages it (the updater reports the platform's "
+               f"published as an index of two architectures, `rouge-update.service` started stages it (the updater reports the platform's "
                f"manifest), {left} stays set aside and kept until the restart (`back` not offered); after the restart {later} runs, "
                f"the record is closed (a later version), {works} (the version that worked) is kept, and {left} is not among the "
                f"updater's deployments"),

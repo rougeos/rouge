@@ -113,7 +113,7 @@ pub fn end_programs(ids: Ids) -> Result<usize, String> {
         fn now(&self) -> Duration { self.1.elapsed() }
         fn pause(&mut self) { std::thread::sleep(Duration::from_millis(50)) }
     }
-    end_with(&mut Real(ids, Instant::now()), ids.uid)
+    crate::slow::timed("ending the programs", || end_with(&mut Real(ids, Instant::now()), ids.uid))
 }
 
 /// What the ending loop does to the system (a fake one in the tests).

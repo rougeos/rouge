@@ -68,11 +68,15 @@ SetCredential=permit:none
 # active one (root, before PAM; chvt from kbd).
 ExecStartPre=+/usr/bin/chvt 8
 ExecStart=/usr/libexec/rouge-compositor --control --cursor-theme /usr/share/icons/rouge
-# Root, both (+: without it each line opens a PAM session of its own). After
+# Root, all three (+: without it each line opens a PAM session of its own).
+# At a stop, before the compositor is signalled: the target down, so that the
+# apps and the desktop's helpers end while their compositor is still there.
+# After
 # every READY=1: the manager's variables, the scope's weight, the marker that
 # brings graphical-session.target up. After every end of the compositor: the
 # target down, the dead sockets removed.
 ExecStartPost=+/usr/libexec/rouge-test/session/session-up %i
+ExecStop=+-/usr/libexec/rouge-test/session/session-down %i stop
 ExecStopPost=+-/usr/libexec/rouge-test/session/session-down %i
 Restart=on-failure
 RestartSec=1
