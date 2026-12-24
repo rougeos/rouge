@@ -3754,7 +3754,9 @@ def callback_times(renderer, target, work):
     the compositor took to draw it (here 40 ms, as a slow blur would): the
     frame callback comes when the pass begins, and the presentation time is
     of then where no hardware says it. Also for a surface shown for the
-    first time; and one that is uncovered gets its callback soon after."""
+    first time; and one that is uncovered gets its callback soon after.
+    T1514: a window that only a material's blur shows is told of each frame,
+    one that nobody can see once a second."""
     rt = os.path.join(work, renderer + "-callback-times")
     os.mkdir(rt, 0o700)
     sock = os.path.join(rt, "probe.sock")
@@ -3762,7 +3764,8 @@ def callback_times(renderer, target, work):
     listener.bind(sock)
     listener.listen(4)
     probe = os.path.join(target, "examples", "probe-client")
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-callback-times", {"ROUGE_COMPOSITOR_TEST_DRAW_MS": "40"},
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-callback-times",
+                                 {"ROUGE_COMPOSITOR_TEST_DRAW_MS": "40", "ROUGE_COMPOSITOR_TEST_INPUT": "1"},
                                  ("--shell", f"{probe} --connect {sock}"))
     sh, probes = None, []
     try:
@@ -3799,12 +3802,119 @@ def callback_times(renderer, target, work):
         took = (time.monotonic() - t) * 1000
         check(not early and r == "done 1" and took < 400,
               f"{renderer}: a covered window's callback waits (came early: {early}), and comes {took:.0f} ms after it is uncovered: {r} (T609)")
+        seen_through(renderer, ctl, sh, a, lambda: probes.append(Probe(target, cenv)) or probes[-1])
     finally:
         for p in (sh, *probes):
             if p:
                 p.close()
         stop(comp, log)
         listener.close()
+
+
+def seen_through(renderer, ctl, sh, a, probe):
+    """T1514, part of `callback_times`: the window of `a` behind sheets over
+    the whole output (the shell's layers), as it draws at each callback for a
+    second. Seen through a material's blur it is told of each frame and each is
+    presented; where nobody can see it, once a second and none is."""
+    W, H = SIZE
+    LID = (0x20, 0x20, 0x20)
+
+    def said(reply):
+        assert reply.get("ok"), reply
+        return reply
+
+    def sheet(name, layer, color, width=W):
+        r = sh(f"layer {name} {layer} {width} {H} {color} anchor={'tblr' if width == W else 'tbl'}")
+        assert r == f"configured {width} {H}", r
+
+    def material(name, x=0):
+        sh(f"material layer:{name} rects {x} 0 {W - x} {H} 0")
+        sh(f"material layer:{name} commit")
+
+    def glass(name, layer="overlay", x=0):
+        sheet(name, layer, "80ffffff")
+        material(name, x)
+
+    def gone(*names):
+        for n in names:
+            sh(f"layer-destroy {n}")
+
+    def told(what, every):
+        time.sleep(0.3)
+        got = json.loads(a("pace 1000 0", 30))
+        n, shown = len(got["told"]), sum(s is not None for s in got["shown"])
+        ok = n >= 8 and shown >= n - 2 if every else n <= 3 and shown == 0
+        check(ok, f"{renderer}: a window {what}: {n} callbacks in a second, {shown} frames presented, "
+              f"want {'each frame' if every else 'once a second and none'} (T1514)")
+
+    def stats():
+        return said(ask(ctl, {"cmd": "material"}))["stats"]
+
+    def at(x, y):
+        return pixel(png_rgba(said(ask(ctl, {"cmd": "picture"}, timeout=30))["png"])[2], x, y)
+
+    said(ask(ctl, {"cmd": "test_draw_time", "ms": 0}))
+    windows = lambda: said(ask(ctl, {"cmd": "windows"}))["windows"]
+    assert wait_for(lambda: len(windows()) == 1, 5), windows()
+    w, = windows()
+    middle, right = (w["x"] + w["width"] // 2, w["y"] + w["height"] // 2), w["x"] + w["width"]
+
+    glass("glass")
+    told("behind a translucent sheet with a material", True)
+    s = stats()
+    check(s["admitted"] == 1 and s["kept"] == 1, f"{renderer}: and the material is drawn: {s['admitted']} admitted, {s['kept']} kept (T1514)")
+    sheet("lid", "overlay", "202020")
+    check(close(at(*middle), LID), f"{renderer}: an opaque sheet over that one: {at(*middle)} (T1514)")
+    told("behind a material that an opaque sheet covers", False)
+    gone("lid", "glass")
+    sheet("lid", "overlay", "202020")
+    told("behind an opaque sheet", False)
+    gone("lid")
+
+    # An opaque window between it and the material: nothing of it in the blur.
+    between = probe()
+    between("toplevel 300 200 aa3355 fullscreen")
+    glass("glass")
+    told("behind an opaque window that is behind a material", False)
+    between.close()
+    gone("glass")
+    assert wait_for(lambda: len(windows()) == 1, 5), windows()
+
+    # Two materials, one behind the other.
+    glass("under", "top")
+    glass("glass")
+    told("behind two materials, one over the other", True)
+    gone("glass", "under")
+
+    # Three sheets of the whole output: the caps take two pictures, so the one
+    # nearest the window is drawn without, and the next one's blur shows it.
+    for n in ("third", "second", "glass"):
+        glass(n)
+    told("behind a sheet turned away by the caps, which a material in front reads", True)
+    s = stats()
+    check(s["admitted"] == 2, f"{renderer}: and the caps turned one of the three away: {s['admitted']} admitted (T1514)")
+    gone("glass", "second", "third")
+
+    # The blur's reach (90 points). An opaque strip over the window, in front
+    # of the sheet; the material begins beside the strip, near or far.
+    strip = right + 10
+    check(strip + 100 < W - 50, f"{renderer}: room beside the window for the reach's two places: its right edge at {right} of {W} (T1514)")
+    glass("glass", x=strip + 100)
+    sheet("lid", "overlay", "202020", strip)
+    check(close(at(*middle), LID), f"{renderer}: the strip covers the window: {at(*middle)} (T1514)")
+    told("covered, further from a material than its blur reaches", False)
+    material("glass", strip)
+    told("covered, within the reach of a material's blur", True)
+    gone("lid", "glass")
+
+    # A blur that fails: the sheet is drawn without and the window shows
+    # through it on the screen itself.
+    said(ask(ctl, {"cmd": "set_material", "on": True, "fail": True}))
+    glass("glass")
+    told("behind a sheet whose blur fails", True)
+    s = stats()
+    check(s["failed"] >= 1 and s["kept"] == 0, f"{renderer}: and it did fail: {s['failed']} failed, {s['kept']} kept (T1514)")
+    gone("glass")
 
 
 def late_pass(renderer, target, work):
