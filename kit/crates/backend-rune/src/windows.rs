@@ -559,6 +559,7 @@ pub(crate) fn opens(h: &mut Host, slot: Slot) {
     let Some(handle) = of_slot(slot) else { return };
     if slot == OWN_WINDOW {
         crate::activation::opened(h);
+        crate::window::opened(h);
         crate::launches::show(&handle);
     } else {
         crate::launches::made(&handle);

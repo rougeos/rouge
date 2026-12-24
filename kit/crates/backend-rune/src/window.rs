@@ -116,6 +116,12 @@ pub(crate) fn belong_as_it_says(h: &mut Host) {
     h.belongs = (parent, is_modal);
 }
 
+/// The app's own window opens again, another one to the display server. It keeps the parent it closed
+/// with until its element names one, and how that goes is read again.
+pub(crate) fn opened(h: &Host) {
+    h.awaits_parent.set(h.belongs.0.is_some());
+}
+
 /// Whether the app answers has changed: the windows that hold another let go of it, or hold it again.
 pub(crate) fn holds_or_lets_go() {
     for window in crate::windows::open().into_iter().filter_map(crate::windows::of_slot) {
