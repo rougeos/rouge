@@ -5,7 +5,7 @@ status: in-progress
 owner: t1136-start-times
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:27Z
+updated: 2026-12-24T07:29Z
 parent: T1117
 ---
 
@@ -26,7 +26,7 @@ What T1117 found in the image's tests:
 - [x] Each of the five has its time written down in every run and a limit judged by the slowest, with the same rule as T1117: none above 10 s without its reason
 - [x] A shut-down that hangs fails the test it happens in
 - [x] A delay put in on purpose makes each of them fail once
-- [ ] The same five are measured on the lab PC once, beside the test machine's figures
+- [x] The same five are measured on the lab PC once, beside the test machine's figures
 
 ## Log
 
@@ -59,3 +59,10 @@ What T1117 found in the image's tests:
   - Each of the five has now failed once on purpose. The start that was to be held this time did not: its delay came from outside the machine, which the image refuses (T218). It had failed in the first trial already.
   - With the terminal alone held back, the screen still changed after 0.5 s: the desktop's last picture does not stay after a sign-out.
   - Left: the same five on the lab PC.
+- 2026-12-24T07:27Z Run 51529174508: slow sign-out red at 8.3 s; with chvt held 8 s the screen still changed in 0.5 s. N1's delay did not take (my escaping: literal backslash-n in the drop-in, not a refused credential). Updates all green. The unpushed commit f71653a34 (not mine) takes the trials out; its message gives the wrong cause.
+- 2026-12-24T07:28Z Correction by the coordinator of the entry before, and of the message of f71653a34: the start that was to be held did not fail because the trial's setting was written wrongly and systemd refused to read it. The image did not refuse it.
+  - Read on the lab PC (dev image with the desktop b6fe0bf4): sign-in 2.7 s to the session ready, sign-out 0.5 s, shut-down 0.3 s, restart 47.2 s until it answers again.
+  - Its start takes 15.9 s: 9.6 s firmware, 0.5 the boot menu, 0.9 the kernel, 1.0 the first system, 3.9 the rest.
+- 2026-12-24T07:28Z checked: The same five are measured on the lab PC once, beside the test machine's figures
+- 2026-12-24T07:29Z The limit of an ordinary start, from the kernel's first line, is 18 s and no longer 15. Of 280 starts three took 14.9 to 15.0 s, and a full run makes about ninety, so 15 would have failed by chance now and then.
+  - The middle is 10.6 s: a start twice as slow fails, and so does one held up by 8 s.

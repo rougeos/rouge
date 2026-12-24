@@ -160,7 +160,7 @@ class FirstStarts(Fresh):
                 self.drop()
                 self.started(*made)
                 self.assertEqual(self.times()[1], (P.OUR_START, 20))
-                self.assertIn("start, from the kernel's first line of X: 20.0 s, over its limit of 15 s", P.judge()[0][0])
+                self.assertIn("start, from the kernel's first line of X: 20.0 s, over its limit of 18 s", P.judge()[0][0])
 
     def test_the_next_boot_of_the_same_machine_is_not_a_first_start(self):
         m = self.started(AREA, ACCOUNT)

@@ -39,7 +39,7 @@ SIGNIN = "sign-in to the desktop"
 SIGNOUT = "sign-out of the desktop"
 LIMITS = {
     (START, ""): (30, "power on to the login, 18.5 s in 8 boots; 6 to 9 s of it is the test machine's firmware"),
-    (OUR_START, ""): (15, "about 9.7 s; above 10 s because a first start makes the machine area, on a slow runner"),
+    (OUR_START, ""): (18, "10.6 s in the middle of 280 and 15.0 s at the slowest; above 10 s because a first start makes the machine area, on a slow runner; twice the middle still fails"),
     (FIRST_START, ""): (28, "15.8 s in the middle and 18.4 s at the slowest of 9; one and a half times that, as the others"),
     (RESTART, ""): (35, "26 s with a program that ignores the order; above 10 s as a shut-down and a start"),
     (SHUTDOWN, ""): (10, "6.6 s in 96; 3 took more than 3 s"),

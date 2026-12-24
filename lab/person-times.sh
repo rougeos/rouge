@@ -18,7 +18,8 @@ port="${LAB_SSH_PORT:-22}"
 die() { echo "lab/person-times.sh: $*" >&2; exit 1; }
 
 ssh 'command -v rouge-session >/dev/null' || die "no SSH, or an image with no rouge-session"
-ssh '! lsblk -dnro TRAN | grep -qx usb' || die "a USB disk is attached: a restart may start it (lab/msd.sh detach)"
+# The KVM's virtual drive is always there; with nothing in it its size is 0.
+ssh '! lsblk -bdnro TRAN,SIZE | grep -q "^usb [1-9]"' || die "a USB disk is attached: a restart may start it (lab/msd.sh detach)"
 ssh 'bootc status --json' | python3 -c 'import json,sys; sys.exit(bool(json.load(sys.stdin)["status"]["staged"]))' \
   || die "an update is staged: a restart would start it"
 ssh '! systemctl list-units --no-legend "rouge-session@*" | grep -q " running "' || die "a session is running"

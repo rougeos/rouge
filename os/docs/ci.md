@@ -109,9 +109,9 @@ Every machine of the image tests times itself, so no test starts one for this (t
 
 | Wait | Limit | Seen on hosted runners, slowest |
 | --- | --- | --- |
-| Start, from power on to the login | 30 s | 21.5 s; 6 to 9 s of it is the test machine's firmware |
-| Start, from the kernel's first line | 15 s | 11.9 s |
-| A disk's first start, which makes the machine area and the test account | 28 s | 18.4 s |
+| Start, from power on to the login | 30 s | 23.1 s; 6 to 9 s of it is the test machine's firmware |
+| Start, from the kernel's first line | 18 s | 15.0 s of 280; 10.6 s in the middle |
+| A disk's first start, which makes the machine area and the test account | 28 s | 18.5 s |
 | Restart | 35 s | 26 s, with a program that ignores the order to end |
 | Shut-down | 10 s | 7.4 s |
 | Sign-in to the desktop | 10 s | 3.8 s |
@@ -119,7 +119,7 @@ Every machine of the image tests times itself, so no test starts one for this (t
 
 - A shut-down that hangs fails. So does a test that stops a machine without ordering a shut-down, unless it says why (`cut`).
 - A wait over its limit keeps the screen's pictures with the report.
-- The limits and their reasons are in `os/tests/person_times.py`. `lab/person-times.sh` reads the same waits on the test PC.
+- The limits and their reasons are in `os/tests/person_times.py`. `lab/person-times.sh` reads the same waits on the test PC: a sign-in took 2.7 s there on 2026-12-24, a sign-out 0.5 s, a shut-down 0.3 s and a start 15.9 s, 9.6 s of it firmware.
 
 ## The account service's root tests
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T07:14Z
+updated: 2026-12-24T07:28Z
 ---
 
 ## Goal
@@ -281,3 +281,9 @@ Nothing stays on the laptop.
   - Verified on bare-metal M1 (offline, zero sound): worst-case single block time pinned to M1 little cores (taskset -c 0-3, 3 runs x 10,000 blocks x 256f stereo @ 48 kHz, all sections active) = median 51.50 us, p99 53.17-53.71 us, max 73.75-156.04 us (2.9% of 5,333 us block length), 0 ceiling violations; rouge-audio-dsp --check returned check ok (profile=j313, 0 differences).
 - 2026-12-24T07:14Z The speaker filters (phase 2, 2241eb3e6) are read in full by the OS coordinator. The ceiling and its check are unchanged and come last, and the shipped profile has no filter.
   - Asked for before the outside readings: one path through the protection for every profile, the filters in a file of their own, and one line on whether the ceiling holds for any signal.
+- 2026-12-24T07:28Z Pushed #9627 review cleanups on mac/t600-phase2-dsp (b79609535):
+  - Unified process_block into one single path (unconditional DC blocker -> single optional dsp.process_frame -> single Stage 1 scale, clamp, and CeilingViolation check); moved all Phase 2 filters, envelope shaper, validation, and tests into src/dsp.rs (src/limiter.rs back to 649 lines); added continuous worst-case ceiling basis to README.md; removed unused reset_state().
+  - Verified offline: services/audio-dsp/audio-dsp.bst builds offline in 32 s (48/48 debug + release tests, abi_check.c, ELF64 stripped & no-mock guards pass).
+  - Re-measured on bare-metal M1 little cores (taskset -c 0-3, 10,000 blocks, all sections on): median 55.79 us, p99 57.83 us, max 69.71 us vs 5,333 us block length (1.31%), 0 violations.
+  - Verified G1 dual-snd-aloop harness on updated release binary (60 s soak + 200 random SIGSTOP pauses): 9/9 PASS + contract checks A-D PASS, 0 underruns, 0 missing blocks, 0 stale blocks, max_abs=67909395 <= 67909395 across 10,643,968 samples.
+  - Handed b79609535 to os-coordinator for diff review and dual outside readings.
