@@ -1447,7 +1447,12 @@ def renamed(user):
     ref = f"app/{old}/{arch}/stable"
     res["end"] = sh(f"flatpak build-commit-from {gpg} --end-of-life-rebase={old}={new} --src-ref={ref} --force --update-appstream "
                     f"{repo} {ref} && flatpak build-update-repo {gpg} {repo} && chmod -R a+rX {repo}", timeout=300)
+    # Flathub is off for this step: the update asks every source that is on,
+    # and here nothing answers for Flathub. The update took 0.4 s and that wait
+    # 273 s in one run, and more than the 300 s there are in another.
+    res["flathub_off"] = as_user(user, "flatpak remote-modify --user --disable flathub")
     res["update"] = as_user(user, "flatpak update --user -y --noninteractive", timeout=300)
+    res["flathub_on"] = as_user(user, "flatpak remote-modify --user --enable flathub")
     res["new_run"] = as_user(user, f"flatpak run --command=bash {new} -c "
                                    f"'for f in $XDG_DATA_HOME/d $XDG_CACHE_HOME/c $HOME/apps/{old}/data/d; do echo $(<$f); done; "
                                    "echo data=$XDG_DATA_HOME'")
