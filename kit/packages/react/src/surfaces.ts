@@ -1,7 +1,7 @@
-// Which of the program's surfaces a component is in. A program of the desktop's draws several
-// (`<ShellSurface>`), each on a display of its own scale, and one of them at a time has the
-// keyboard: what the backend tells of one surface names it by its element (docs/protocol.md,
-// `root`), and only the components in that one hear of it.
+// Which of the program's surfaces a component is in: which `<Window>` of an app, or which
+// `<ShellSurface>` of a program of the desktop's. Each is on a display of its own scale, and one of
+// them at a time has the keyboard: what the backend tells of one names it by its element
+// (docs/protocol.md, `root`), and only the components in that one hear of it.
 import { createContext } from "react";
 import type { FocusedField } from "./focusedField.ts";
 
@@ -19,7 +19,7 @@ export interface Surface {
   readonly field: Told<FocusedField | undefined>;
 }
 
-/** The surface a component is in. None: in the app's window, or in no surface of its program. */
+/** The surface a component is in. None: it is above or beside them, or its app draws no `<Window>`. */
 export const SurfaceContext = createContext<Surface | undefined>(undefined);
 
 /** The mounted surfaces by their elements' numbers. One map for the process's JavaScript thread,
@@ -33,6 +33,12 @@ export function mountSurface(id: number, surface: Surface): () => void {
     surfaces.delete(id);
   };
 }
+
+/** The element of a mounted surface. */
+export const elementOf = (surface: Surface): number | undefined => {
+  for (const [id, mounted] of surfaces) if (mounted === surface) return id;
+  return undefined;
+};
 
 /** The surface whose element is `id`, while it is mounted. */
 export const surfaceOf = (id: number | undefined): Surface | undefined => (id === undefined ? undefined : surfaces.get(id));

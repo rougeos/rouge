@@ -11,7 +11,7 @@ use std::cell::Cell;
 use kit_core::props::Props;
 use kit_core::protocol::{Event, FieldEdit};
 use kit_core::role::Role;
-use kit_core::{NodeId, ROOT};
+use kit_core::NodeId;
 use rune::{Key, KeyEvent, Mods, Runtime, TextEdit, Tx};
 
 use crate::emit;
@@ -71,7 +71,7 @@ pub(crate) fn tell(h: &Host) {
     emit(Event::Edits {
         id: now.map(|(id, _)| id),
         can: EDITS.into_iter().zip(can).filter_map(|(edit, can)| can.then_some(edit)).collect(),
-        root: (h.root != ROOT).then_some(h.root),
+        root: h.node(),
     });
 }
 

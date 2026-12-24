@@ -71,8 +71,9 @@ drawn on its own: a shell surface, or a window. The Rune backend keeps the tree 
 (`Host`) that reads it: the root it draws, its text editors, whether it is active, its last
 environment. A batch is applied to the tree once; what it asks for (focus, scrolling, an input's
 text) is then done in the state of the root that holds the element. A program draws as many shell
-surfaces as its tree has, and one window for now (T820): the tree's first, or, when the tree says no
-window, all that is at the top.
+surfaces, or windows, as its tree has at the top; one whose tree says no window has one, which draws all
+that is at the top. The app's own window, made before its code runs, is drawn by the state that applies the
+batches, and each further one by a state made with it (`windows.rs`).
 
 ## What a backend must provide
 
@@ -84,7 +85,7 @@ What the proof's host asked of Rune, and so what a second backend would have to 
 | The window's title bar | Open a window without its title bar when asked (`TitleBar::Hidden`): the content fills it, the elements marked `moves_window` move it, and the window's own controls sit where `window_controls` asks, its element as wide as they are ([protocol.md](protocol.md), "The window's title bar"). | On macOS `App::titlebar` with `Titlebar::traffic_lights`, set again from the view (`Cx::set_titlebar`), `Cx::titlebar_inset`, `.window_drag()` (`window.rs`). Elsewhere nothing, for now. |
 | Frame scheduling | Take a batch from another thread and apply it before the next frame; rebuild only what changed; report when a given frame is on screen. | `AppHandle::update_if`; `memo_with_hash` keyed on node versions; `Tx::after_presented`. |
 | Layout | Flex rows and columns, gap, padding, margins, fixed, fractional, full and fit sizes, min and max, grow and shrink, alignment, absolute offsets, clipping. | Rune's builders on its Taffy layout. |
-| Paint | Fills, linear gradients, borders, corner radii (each corner), one shadow, a focus ring, opacity, scale, rotation, blur, translation. A border takes room in layout, as a CSS border does: padding and content lie inside it. | Rune's builders; `border_layout` for borders (Rune's border alone draws over the padding). |
+| Paint | Fills, linear gradients, borders, corner radii (each corner), one shadow, a focus ring, opacity, scale, rotation, blur, translation. A border takes room in layout, as a CSS border does: padding and content lie inside it. A clip is of the content: a box that clips keeps its own shadow. | Rune's builders; `border_layout` for borders (Rune's border alone draws over the padding); a box that clips and casts a shadow drawn as two (`clip_box.rs`; Rune's rounded clip cuts the box's own shadow as well). |
 | Text | Shaping with size, weight, line height, tracking, monospace, italic, alignment, colour, truncation, line clamp, wrapping; a default font stack. | Rune's text (Parley). |
 | Text editing | Editable single- and multi-line fields with a caret, selection, IME composition, secure entry and a placeholder; text changed from outside without disturbing an edit in progress. | Rune's `TextEdit`, created and replaced from the core's `Effect`s; `on_input_change`, `on_submit`. |
 | Scrolling and virtualisation | Scroll views on either axis with momentum; scroll to an offset; a list of N rows of estimated height that asks for the visible rows by index. | `.scroll()`, `.scroll_x()`, `Tx::scroll_to`, `on_scroll_offset`, `virtual_rows`. |
@@ -123,7 +124,9 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 **In an app of shell surfaces** ([shell-surfaces.md](shell-surfaces.md), T543), the requests
 that take a window take a surface: `act`, `snapshot`, `idle` and `drawn` take `"surface"`, the
 surface's name. Without one they take the one surface asked to be shown (opening or shown), and
-answer an error when none is or several are; in an app with a window, a `surface` is an error.
+answer an error when none is or several are. **In an app of several windows** (T820) the same requests,
+`tree`, `frames`, `resize`, `layout` and `window` take a window's `id` there; without one they take the
+window the person used last, and `window` lists the ids of all that are open.
 `tree` answers every surface, each with its content (below). What the renderer gives a surface
 is not all it gives a window, so:
 

@@ -163,8 +163,9 @@ pub const TEXTS: &[(&str, &[&str])] = &[
     ("props::ScrollPlace.row", &[]),
     ("props::ScrollPlace.top.key", &[]),
     ("props::ScrollPlace.visible", &[]),
-    ("props::WindowName.id", &[]),
-    ("props::WindowName.title", &[]),
+    ("props::WindowProps.id", &[]),
+    ("props::WindowProps.parent", &[]),
+    ("props::WindowProps.title", &[]),
     ("shell::ShellSurface.display", &[]),
     ("shell::ShellSurface.name", &[]),
     ("style::Style.edge_fade_band_from_b", &["s", "e"]),
@@ -201,7 +202,7 @@ pub fn batches() -> Vec<Value> {
             ["c", 9, "surface", {}],
             ["c", 10, "scene", {}],
             ["c", 11, "shell_surface", {}],
-            ["c", 12, "window", {}],
+            ["c", 12, "window", {"window": {"id": "main", "first_size": [800.0, 600.0], "content_size": {"width": 640.0, "height": 480.0}}}],
             ["c", 13, "image", {}],
         ]}),
         json!({"ops": [
@@ -228,6 +229,7 @@ pub fn batches() -> Vec<Value> {
             ["rd", 8, 0, 2, [{"id": "r1"}]],
             ["sv", "width", 120.5],
             ["cm", {"menus": []}],
+            ["cm", {"menus": []}, 1],
         ]}),
     ]
 }
@@ -259,7 +261,7 @@ pub fn requests() -> Vec<Value> {
         json!({"op": "activationToken", "req": 3}),
         json!({"op": "unfinished", "summary": "Copying"}),
         json!({"op": "quit", "asks": true}),
-        json!({"op": "closeWindow"}),
+        json!({"op": "closeWindow", "root": 7}),
         json!({"op": "launch", "launch": "chosen"}),
         json!({"op": "launch", "launch": "native"}),
     ]
@@ -327,11 +329,12 @@ pub fn events() -> Vec<Event> {
         Event::Ping { seq: 3 },
         Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: None },
         Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: Some(7) },
-        Event::Navigate { to: "back" },
-        Event::Navigate { to: "forward" },
+        Event::Navigate { to: "back", root: Some(7) },
+        Event::Navigate { to: "forward", root: None },
         Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true },
         Event::Closed,
-        Event::WindowClosed { hold: None },
+        Event::WindowClosed { root: None, hold: None },
+        Event::WindowClosed { root: Some(7), hold: None },
         Event::QuitRequest,
         Event::ActivationToken { req: 3, token: Some("t".into()) },
         Event::ActivationToken { req: 3, token: None },
@@ -339,7 +342,8 @@ pub fn events() -> Vec<Event> {
         Event::CutText { req: 5, text: None, rect: None },
         Event::DisplayScale { scale: 1.5, root: None },
         Event::DisplayScale { scale: 1.5, root: Some(7) },
-        Event::WindowResized { width: 640.5, height: 480.5 },
+        Event::WindowResized { width: 640.5, height: 480.5, root: None },
+        Event::WindowResized { width: 640.5, height: 480.5, root: Some(7) },
         Event::Size { id: 7, w: 30.5, h: 40.5 },
         Event::Dismiss { id: 7 },
         Event::Load { id: 7, width: 640, height: 480 },
@@ -358,7 +362,7 @@ pub fn events() -> Vec<Event> {
         Event::SystemMenuClosed { id: 3, value: Some("copy".into()) },
         Event::SystemMenuClosed { id: 3, value: None },
     ];
-    all.extend([Hold::Asked, Hold::Over].map(|h| Event::WindowClosed { hold: Some(h) }));
+    all.extend([Hold::Asked, Hold::Over].map(|h| Event::WindowClosed { root: None, hold: Some(h) }));
     all.extend([ClosingReason::Closed, ClosingReason::Quit, ClosingReason::Ended].map(|reason| Event::Closing { reason }));
     all.extend(
         [FailKind::NotFound, FailKind::Unreadable, FailKind::Unsupported, FailKind::Corrupt, FailKind::TooLarge]

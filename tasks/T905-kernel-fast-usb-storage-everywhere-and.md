@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:07Z
+updated: 2026-12-23T23:31Z
 parent: T325
 ---
 
@@ -22,3 +22,7 @@ A kernel option costs a full kernel build on each architecture, so this goes wit
 - [ ] USB_UAS is on in the generic kernel on both architectures, and tg3 and Aquantia on aarch64
 - [ ] The kernel check names them, so that they cannot go missing again
 - [ ] On the lab PC a USB drive is seen using the uas driver, or it is said that no such drive is there to try
+
+## Log
+
+- 2026-12-23T23:31Z Beside the next change of the generic kernel, or without it by one line of tmpfiles: huge pages for programs that ask only (madvise) in place of always. The desktop's apps read 3 to 7 MB less private memory each with it (T522, runs that are not strictly comparable). Before it changes: JavaScript's speed and a frame's time with both.

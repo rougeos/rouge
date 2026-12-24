@@ -1,0 +1,169 @@
+// An app of several windows (test/several_windows.py; docs/app-structure.md, "Several windows"): each
+// has a title bar that moves it, a button that counts its presses, a field, a menu and a line of text
+// that the check changes from outside. A socket at SEVERAL_SOCK takes one JSON line and answers one:
+//
+//   {"cmd":"set","ids":["a","b"]}      renders the windows of these names, in this order; answers once
+//                                      the first frame that shows it is on screen, with `ms` from the line
+//   {"cmd":"tick","id":"b"}            changes the text of that window; answers once it is on screen
+//   {"cmd":"title","id":"b","to":"T"}  gives it another title
+//   {"cmd":"work"}, {"cmd":"done"}     it has work under way, or none (`setUnfinishedWork`)
+//   {"cmd":"state"}                    the names of the windows it renders
+//
+// What happens to it is written to SEVERAL_OUT, a JSON line each: a window closed by the person or
+// resized by them, a key that no element used and which window heard it, a press, a menu's choice, a
+// launch, a quit asked, and `closing`.
+//
+// SEVERAL_IDS are the windows of a visible start (none by default: the first `set` opens the first).
+import { appendFileSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { useContext, useEffect, useLayoutEffect, useState, type FC } from "react";
+import { Button, Menu, TextInput, WindowFrame } from "@rouge-kit/components";
+import {
+  addKeyListener, isWindowlessStart, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, type WindowSize,
+} from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+
+//
+// Constants.
+//
+
+const OUT = process.env.SEVERAL_OUT ?? "";
+const SOCK = process.env.SEVERAL_SOCK ?? "";
+const START = (process.env.SEVERAL_IDS ?? "").split(",").filter(Boolean);
+/** Each its own, so that one window's cannot pass for another's (several_windows.py has them too). */
+const SIZES: Record<string, WindowSize> = { a: { width: 420, height: 300 }, b: { width: 520, height: 360 }, c: { width: 460, height: 330 } };
+const MINIMUMS: Record<string, WindowSize> = { a: { width: 300, height: 200 }, b: { width: 340, height: 240 }, c: { width: 320, height: 220 } };
+const ENTRIES = [{ value: "one", label: "One" }, { value: "two", label: "Two" }];
+
+const note = (line: object) => {
+  if (OUT) appendFileSync(OUT, JSON.stringify({ ...line, at: Date.now() }) + "\n");
+};
+
+//
+// Style.
+//
+
+const Page = tiwi.view`
+  flex
+  flex-col
+  items-start
+  gap-2
+  p-4
+`;
+
+const Line = tiwi.text`
+  text-sm
+  text-primary
+`;
+
+//
+// Component.
+//
+
+/** What the check changes from outside, by the window's name. */
+const fromSocket: { set: (ids: readonly string[]) => void; tick: Record<string, () => void>; title: Record<string, (to: string) => void> } = { set: () => {}, tick: {}, title: {} };
+let rendered: readonly string[] = [];
+
+interface ContentProps {
+  readonly id: string;
+}
+
+const Content: FC<ContentProps> = props => {
+  const { id } = props;
+  const [presses, setPresses] = useState(0);
+  const [ticks, setTicks] = useState(0);
+  const surface = useContext(SurfaceContext);
+  useEffect(() => addKeyListener(({ key }) => note({ event: "key", id, key }), surface), [id, surface]);
+  // As its `<CommandWindow>` would.
+  useLayoutEffect(() => native.publishCommands(() => ({ menus: [`Menus of ${id}`] }), surface), [id, surface]);
+  useEffect(() => {
+    fromSocket.tick[id] = () => setTicks((n) => n + 1);
+  }, [id]);
+  return (
+    <Page id={`page-${id}`}>
+      <Line id={`line-${id}`}>{`${id} at ${ticks}`}</Line>
+      <Button testID={`press-${id}`} onPress={() => { note({ event: "press", id }); setPresses((n) => n + 1); }}>{`pressed ${presses}`}</Button>
+      <TextInput testID={`field-${id}`} label={`Field of ${id}`} />
+      <Menu testID={`menu-${id}`} label={`Menu of ${id}`} entries={ENTRIES} onAction={(value) => note({ event: "menu", id, value })}
+        trigger={<Button>Menu</Button>} />
+    </Page>
+  );
+};
+
+interface OneProps {
+  readonly id: string;
+  readonly onClose: () => void;
+}
+
+const One: FC<OneProps> = props => {
+  const { id, onClose } = props;
+  const [title, setTitle] = useState(`Window ${id}`);
+  useEffect(() => {
+    fromSocket.title[id] = setTitle;
+  }, [id]);
+  return (
+    <Window id={id} title={title} initialSize={SIZES[id]} minSize={MINIMUMS[id]}
+      onClose={() => { note({ event: "window-closed", id }); onClose(); }}
+      onResizeEnd={(size) => note({ event: "resized", id, size: [size.width, size.height] })}>
+      <WindowFrame title={title} isAppWindow testID={`frame-${id}`}>
+        <Content id={id} />
+      </WindowFrame>
+    </Window>
+  );
+};
+
+const App: FC = () => {
+  const [ids, setIds] = useState<readonly string[]>(isWindowlessStart() ? [] : START);
+  useEffect(() => {
+    fromSocket.set = setIds;
+  }, []);
+  useEffect(() => onLaunch((launch) => note({ event: "launch", kind: launch.kind })), []);
+  rendered = ids;
+  return ids.map((id) => <One key={id} id={id} onClose={() => setIds((now) => now.filter((other) => other !== id))} />);
+};
+
+onClosing((reason) => note({ event: "closing", reason }));
+
+if (SOCK) {
+  rmSync(SOCK, { force: true });
+  createServer((c) => {
+    let buf = "";
+    c.on("data", (d) => {
+      buf += d;
+      const nl = buf.indexOf("\n");
+      if (nl < 0) return;
+      const { cmd, id, ids, to } = JSON.parse(buf.slice(0, nl));
+      const answer = (o: object) => c.end(JSON.stringify(o) + "\n");
+      const onceShown = () => {
+        const asked = Date.now();
+        void notifyOnNextCommit().then(({ ms }) => answer({ ms: Math.round((ms - asked) * 10) / 10 }));
+      };
+      if (cmd === "set") {
+        if (ids.length) onceShown();
+        else answer({});
+        fromSocket.set(ids);
+      } else if (cmd === "tick") {
+        onceShown();
+        fromSocket.tick[id]!();
+      } else if (cmd === "title") {
+        fromSocket.title[id]!(to);
+        answer({});
+      } else if (cmd === "work") {
+        setUnfinishedWork({ summary: "Copying 214 photos", onQuitRequest: () => note({ event: "quit-request" }) });
+        answer({});
+      } else if (cmd === "done") {
+        setUnfinishedWork(undefined);
+        answer({});
+      } else if (cmd === "quit") {
+        answer({});
+        quit();
+      } else if (cmd === "state") {
+        answer({ ids: rendered });
+      } else {
+        answer({ error: `unknown command ${cmd}` });
+      }
+    });
+  }).listen(SOCK);
+}
+
+render(<App />);

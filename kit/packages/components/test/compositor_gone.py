@@ -25,7 +25,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from kitapp import App  # noqa: E402
-from painter import COMPOSITOR, wait_for  # noqa: E402
+from compositor import COMPOSITOR, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "appWindow.mjs")
 ROUNDS = int(os.environ.get("COMPOSITOR_GONE_ROUNDS", "20"))

@@ -2,12 +2,15 @@
 // a long text and a list that copies its rows itself, with the edits in a menu bar, in a submenu, in a button's
 // menu and in a context menu. Go > Second Field moves the focus. What the check reads and no field
 // shows is in the readouts: how often the list copied, and how long the secure text is.
+//
+// EDIT_MENU_WINDOWS: the names of the windows to open, each with all of it and the same ids, as two
+// documents of an app have them. None: the app's one window.
 import { useRef, useState, type FC, type ReactNode } from "react";
 import {
   command, CommandScope, CommandWindow, Copy, defineShortcuts, item, role, separator, STANDARD_COMMANDS, STANDARD_SHORTCUTS, submenu,
   useCommandHandler, useCommandRegistry, type MenuBarMenu, type MenuItem,
 } from "@rouge-kit/commands";
-import { native, render, type HostNode } from "@rouge-kit/react";
+import { native, quit, render, Window, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, CommandContextMenu, CommandMenu, CommandMenuBar, List, Row, type ListItem } from "../../src/index.ts";
 
@@ -23,6 +26,7 @@ const MENUS: readonly MenuBarMenu[] = [
   { title: "Go", items: [item(SecondField)] },
 ];
 const LINES = Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join("\n");
+const WINDOWS = (process.env.EDIT_MENU_WINDOWS ?? "").split(",").filter(Boolean);
 const ROWS: readonly ListItem[] = [{ id: "r1", title: "One" }, { id: "r2", title: "Two" }];
 
 //
@@ -113,7 +117,7 @@ const ListPart: FC<ListPartProps> = props => {
   );
 };
 
-const App: FC = () => {
+const Content: FC = () => {
   const registry = useCommandRegistry(KEYMAP, MENUS);
   const [copied, setCopied] = useState(0);
   const [secret, setSecret] = useState(0);
@@ -144,6 +148,17 @@ const App: FC = () => {
       </Page>
     </CommandWindow>
   );
+};
+
+const App: FC = () => {
+  if (WINDOWS.length === 0) {
+    return <Content />;
+  }
+  return WINDOWS.map(id => (
+    <Window key={id} id={id} title={`Window ${id}`} initialSize={{ width: 420, height: 500 }} onClose={quit}>
+      <Content />
+    </Window>
+  ));
 };
 
 render(<App />);

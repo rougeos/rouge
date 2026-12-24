@@ -22,7 +22,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
 TESTS = os.path.join(KIT, "packages", "components", "test")
 sys.path[:0] = [os.path.join(KIT, "tests", "lib"), TESTS]
 from kitapp import CLI, Inspect, NODE  # noqa: E402
-from painter import COMPOSITOR, ask, stop, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, stop, wait_for  # noqa: E402
 
 app = lambda name: os.path.join(KIT, "apps", name)
 SEVERAL = os.path.join(TESTS, "app", "severalSurfaces.tsx")

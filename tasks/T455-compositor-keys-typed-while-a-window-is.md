@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T22:50Z
+updated: 2026-12-23T23:10Z
 blocked: the launcher (T143): it is built with it and not before
 ---
 
@@ -75,3 +75,7 @@ Design first. It touches who gets keystrokes, so it is read by both outside read
   - A modal dialog that opens over the window behind while an app opens does not take the keyboard. It has it in that window's place once it is given back.
   - Giving the keyboard back ends no press, so an app slower than the 5 s still comes forward.
   - Before the push it takes in T664's repair of where a press ends.
+- 2026-12-23T23:01Z The full check on a43618153 has passed: every step on both renderers, 0 failed (gh-51452120183). Next is the merged head with the dialogs' rules and their repair (T664).
+- 2026-12-23T23:10Z The merged head is pushed: 128ba8c6f on kit/t455-hold. It holds the fifth tree, the dialogs' rules with their repair (T664) and this.
+  - The steps where the two meet pass on both renderers, and each rule taken away makes its own check fail (gh-51457210934).
+  - The whole desktop run on it is under way (51460428918).

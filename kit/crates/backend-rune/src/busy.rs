@@ -41,6 +41,13 @@ static SHOWN: AtomicBool = AtomicBool::new(false);
 /// Since when it is (wall clock, ms).
 static SHOWN_AT: AtomicU64 = AtomicU64::new(0);
 
+/// The app has not answered for [`LETS_GO_AFTER`]: its windows hold no other ([`lets_go`]).
+static LETS_GO: AtomicBool = AtomicBool::new(false);
+/// How long an app may leave another program's window held without an answer (`<Window isModal>`). As
+/// long as our compositor waits for a program whose drawing hangs, which it finds out itself; of this
+/// one it hears nothing, as the drawing side goes on answering.
+const LETS_GO_AFTER: Duration = Duration::from_secs(3);
+
 struct Log {
     /// Since when the app has not answered, if it has not.
     since: Option<f64>,
@@ -111,6 +118,31 @@ fn too_late(wait: &AtomicU64, since: u64, why: &str, is_drawn: bool) {
     };
     if is_new {
         redraw();
+    }
+}
+
+/// Whether the app's windows hold no other program's window now: it has not answered for
+/// [`LETS_GO_AFTER`], or never will.
+pub fn lets_go() -> bool {
+    LETS_GO.load(Ordering::Acquire) || gone()
+}
+
+/// The app has not answered since `since`, for [`LETS_GO_AFTER`]. Read again under the log's lock, as
+/// in [`too_late`].
+fn let_go(since: u64) {
+    let is_new = {
+        let _l = LOG.lock().unwrap();
+        WAITING_SINCE.load(Ordering::Acquire) == since && !LETS_GO.swap(true, Ordering::AcqRel)
+    };
+    if is_new {
+        crate::window::holds_or_lets_go();
+    }
+}
+
+/// The app answered: its windows hold again what they held.
+fn hold_again() {
+    if LETS_GO.swap(false, Ordering::AcqRel) {
+        crate::window::holds_or_lets_go();
     }
 }
 
@@ -214,6 +246,7 @@ pub fn pong(seq: u64) {
         }
         was
     };
+    hold_again();
     if was_shown {
         redraw();
     } else if held_input() && input_outstanding() == (0, 0) {
@@ -230,11 +263,18 @@ pub fn pong(seq: u64) {
 ///
 /// Nothing is drawn for it. Where the one before had ended, what the window holds is that one's: the
 /// busy layer stays over it until the new one's first batch, which draws the window. Its buttons are
-/// as they were told (window.rs, `connected`).
+/// as they were told, until it says otherwise (windows.rs, `heed`).
 pub fn connected() {
-    GONE.store(false, Ordering::Release);
-    ANSWERED.store(SENT.load(Ordering::Acquire), Ordering::Release);
-    WAITING_SINCE.store(0, Ordering::Release);
+    let was_gone = {
+        // One step for the watchdog, as [`pong`]'s.
+        let _l = LOG.lock().unwrap();
+        ANSWERED.store(SENT.load(Ordering::Acquire), Ordering::Release);
+        WAITING_SINCE.store(0, Ordering::Release);
+        GONE.swap(false, Ordering::AcqRel)
+    };
+    if LETS_GO.swap(false, Ordering::AcqRel) || was_gone {
+        crate::window::holds_or_lets_go();
+    }
 }
 
 // ------------------------------------------------------------------ an answer outstanding
@@ -499,6 +539,7 @@ pub fn app_gone(why: &str) {
         let mut l = LOG.lock().unwrap();
         l.since.get_or_insert(now_ms());
     }
+    crate::window::holds_or_lets_go();
     show();
 }
 
@@ -584,7 +625,17 @@ fn set_shown() -> bool {
 /// only in a window at rest; no check has made it do so here (T858).
 fn redraw() {
     if let Some(h) = crate::HANDLE.get() {
-        h.update_if(|_, tx| {
+        h.update_each(|_, tx| {
+            draw_anyway(tx);
+            true
+        });
+    }
+}
+
+/// The same of what the app's own state does not draw ([`answered`], which it is told).
+pub fn redraw_others() {
+    for d in crate::drawers::others() {
+        d.update_if(|_, tx| {
             draw_anyway(tx);
             true
         });
@@ -714,6 +765,9 @@ pub fn start_watchdog() {
             if waiting != 0 && now - waiting as f64 >= limit {
                 too_late(&WAITING_SINCE, waiting, "events are waiting for the app", true);
             }
+            if waiting != 0 && now - waiting as f64 >= LETS_GO_AFTER.as_secs_f64() * 1000.0 {
+                let_go(waiting);
+            }
         }
     });
 }
@@ -740,6 +794,8 @@ pub fn answered(tx: &mut rune::Tx) -> bool {
         l.end();
         draw_anyway(tx);
     }
+    drop(l);
+    hold_again();
     was
 }
 

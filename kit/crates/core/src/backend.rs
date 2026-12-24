@@ -169,12 +169,13 @@ pub fn window_min_size(declared: Option<(f32, f32)>, opens_at: (f32, f32)) -> (f
 /// The size a window's content asks to be first shown at (`<Window initialContentSize>`;
 /// docs/proposals/window-content-size.md), in points: the content alone, without the title bar and
 /// whatever else the window draws around it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct ContentSize {
     pub width: f32,
     pub height: f32,
     /// Too big for its screen, it is made smaller in proportion, as a picture is; else each side is
     /// cut on its own.
+    #[serde(default)]
     pub is_proportional: bool,
 }
 
@@ -364,6 +365,11 @@ pub trait Backend: Sync {
     /// The app has finished what it does on [`crate::protocol::Event::Closing`]: the process may
     /// end now, before [`CLOSING_BOUND`].
     fn closing_done(&self) {}
+
+    /// The app's code was handed something to answer that is no event of the drawing side: another
+    /// app's file dialog, or the question whether it is there. It counts as unanswered until that
+    /// code has come to it. On any thread.
+    fn expect_answer(&self) {}
 
     /// How another app is given a file ([`crate::apps::open`]). Without a way of the backend's
     /// own, none can be. Asked for on the JavaScript thread, and used on others.

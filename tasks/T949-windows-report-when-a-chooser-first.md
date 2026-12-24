@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:49Z
+updated: 2026-12-23T22:58Z
 parent: T664
 ---
 
@@ -34,3 +34,4 @@ Two dialogs may live beside a Files browser. The browser can paint first. A call
   - a <Window> that takes over an open window is told who has the keyboard;
   - both moments are kept on a clock that cannot be set.
   - Still not started: it comes after step 2b, on the coordinator's word.
+- 2026-12-23T22:58Z The coordinator agrees with the four additions to step 2b, the first two from the start. T820's step 1 is on main (d326d0cae); this task goes on waiting for step 2.

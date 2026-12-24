@@ -1,8 +1,10 @@
 # The system's own menus on macOS (T624)
 
-Status: decided. Asked on 2026-12-23 with pictures of the three looks, the owner chose "The Mac's
-own menus, on a Mac". The app's side is on by default on macOS; it needs
-`patches/rune/proposed/popup-menu-items.patch` in the renderer.
+**State: built** (T624; the owner's choice of 2026-12-23), and on by default on macOS.
+
+Asked on 2026-12-23 with pictures of the three looks, the owner chose "The Mac's
+own menus, on a Mac". It needs
+`patches/rune/popup-menu-items.patch` in the renderer, which is in our pin.
 
 The owner, 2026-12-22, on the faults of our own popup menus on macOS (T621):
 

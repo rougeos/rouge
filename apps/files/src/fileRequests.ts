@@ -132,7 +132,7 @@ export function fileRequestServer(session: Awaited<ReturnType<typeof startFiles>
         if (!isRejected) turn.releaseChoice();
         showCheck(undefined);
       }
-      const check: CheckChoice = async ({ path, names, identities }, signal) => {
+      const check: CheckChoice = async ({ path, names, identities }, signal, refreshChangedSave) => {
         const attempt: typeof current = { signal, isRejected: false };
         current = attempt;
         signal.addEventListener("abort", release, { once: true });
@@ -146,6 +146,10 @@ export function fileRequestServer(session: Awaited<ReturnType<typeof startFiles>
         if (attempt !== current || signal.aborted) return false;
         if (result.kind !== "pinned") {
           attempt.isRejected = true;
+          if (kind === "save" && result.kind === "changed") {
+            await refreshChangedSave();
+            if (attempt !== current) return false;
+          }
           showCheck(result.kind === "superseded" ? undefined : result);
           return false;
         }

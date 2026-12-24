@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:15Z
+updated: 2026-12-23T17:02Z
 parent: T197
 ---
 
@@ -35,3 +35,4 @@ The lab machine and every dev image are reached over the network, so a start wit
   - The configuration: NetworkManager in place of systemd-networkd, its saved networks in shared/networkmanager in the machine area, starting also when the area does not open.
   - The checks: NW1 to NW3 (a cable by itself, Wi-Fi over a restart with two virtual radios, no machine area) and G13 (a signed-in person cannot read a saved password).
   - To know before it lands: a router sees another client. networkd names itself by the machine ID, NetworkManager by the card. So the lab machine may get another address at the switch.
+- 2026-12-23T17:02Z Still parked, for Q400. Local only: its test in G7's session is G16 (G13 was needed elsewhere), and NW1 to NW3 have their group (machine). Nothing pushed, built or tried.

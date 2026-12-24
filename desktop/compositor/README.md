@@ -747,6 +747,8 @@ shares no build with the renderer.
     (`FREEZE_OVER_MS`, 4 ms, their median), the picture is kept frozen, moved with the window;
     let go, it is made again in the next frame. Decided in each frame from that frame and the
     picture's own record.
+    The blur is made a row at a time (T1061): a blur of a 980x600 window takes 5 to 7 ms at scale 1
+    on a hosted runner (20 to 25 before), so more windows stay under the 4 ms and are dragged live.
   - A blur is kept and made again only when what is behind it changes where it is read; at rest
     nothing is drawn. Whether it changed is one walk of the elements behind, however many of
     them commit.
@@ -1098,7 +1100,8 @@ shares no build with the renderer.
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
-  `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs`) answer only on
+  `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs`) and
+  `test_lookup` (what is under the pointer, found the quick way and the long one, over the whole output) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`. `test_token` (an activation
   token for a press made there, so that a check's window opens in front) answers on every headless one.
 
@@ -1360,7 +1363,8 @@ What a client can and cannot do today:
     ready for the next time.
   - The key again, a press outside, the shell, the end of its process and another surface that takes
     the keyboard exclusively (a system prompt) close it, and its popups with it. The press outside does
-    nothing else, as with a menu. The keyboard goes back to the window that had it. A mouse button held
+    nothing else, as with a menu. The keyboard goes back to the window that had it, and to nobody if
+    nobody had it (after a press on the desktop, T1059); the same after a system prompt. A mouse button held
     on the panel then stays the panel's to its release.
   - The key is the person's press: activation tokens made before it open nothing after it. It gives
     no client a serial, and its release is not forwarded. An open menu closes first. While another
@@ -1385,6 +1389,31 @@ What a client can and cannot do today:
     screen, tells of one that came and went between two lines. `{"launcher":"wanted"}`, a line of its
     own, is for a key that found none ready: an event, in order with the key lines, and under the same
     bound.
+  - The piece can say one thing back, `{"launcher":"open","opening":3}`, when an app that it started at that
+    opening (`launcherOpenings`) did not open, and once it has read that the panel is closed. The panel then
+    comes back to say so, with its next picture or 50 ms later, only while nobody has the keyboard for that
+    app, nothing was typed and no mouse button is held (T455, below). Any other line ends its side for
+    writing, as for the keep-awake piece.
+- **Nobody has the keyboard while an app opens** (T455, `src/opening.rs`): from a good token that a piece
+  of the shell gets for a press on one of its own surfaces (the launcher, the strip), until the window
+  that the token brings forward, for 5 s at most, counted from the press.
+  - The window behind is drawn as not active. The feed names it until another has the keyboard, so that the
+    bar does not change twice. What is typed goes to no window and is dropped. It is no press, so the
+    token stays good. The compositor's own keys act as always.
+    That is so from the token on, also while the launcher's panel is still there.
+  - Escape, a button, the launcher's key, a VT switch, the session's pause and the end of the 5 s give the
+    keyboard back to the window that had it, where it stands, or to the next one if that one is not on the
+    screen. A button acts first on what is under the pointer, which may take it. A system prompt takes it at
+    once, and it goes back after; a token asked for under one starts none of this.
+  - Another window that opens meanwhile stays behind, as asking for attention, also if the one that had the
+    keyboard is gone. If nobody had the keyboard before, it takes it, as in 6 below.
+  - A modal dialog that opens meanwhile over the window behind does not take the keyboard. It has it in that
+    window's place once the keyboard is given back (T664).
+  - The second press of a double click on an app in the launcher reaches nothing, nor does its release: the
+    panel has gone, and it would fall on the window behind. It is one by the rule of a bar's double press.
+  - A press starts this once. A menu that closes meanwhile gives the keyboard to nobody, whatever it was of.
+  - An app's own token starts none of this. The check shortens the 5 s with
+    `ROUGE_COMPOSITOR_TEST_OPENING_MS` (headless and test input only).
 - A client cannot take the keyboard, and with it the clipboard, by opening a window
   (`src/activation.rs`; `docs/activation.md`). Seven new windows still get it:
   1. one with a good token (below);
@@ -1459,8 +1488,8 @@ What a client can and cannot do today:
 - **A bar's menu** (T879; `bar_menus`): a popup out of a layer surface that never takes the keyboard.
   While it is open the active window stays active, and the shell's feed says nothing new. However
   the menu ends (its app closes it, a press outside, a change of scale, the surface or its process
-  gone), the keyboard goes back in that turn to the window on top, never to the bar
-  (`keyboard_after_menu`). If no window was active as it opened, none becomes so. The press that
+  gone), the keyboard goes back in that turn to the window that had it, also under a dialog of its own,
+  never to the bar (`keyboard_after_menu`). If no window was active as it opened, none becomes so. The press that
   opened one title's menu opens the next title's too, though the keyboard was the window's between
   the two: a bar's presses are kept over that, which only the shell's clients can use.
 - The keyboard goes to the focused window only, and the pointer to the surface under it. A click
@@ -2387,6 +2416,22 @@ answered with nothing, and it can come back. With no size of its own it has the 
 that ends while a child of it holds its connection: the panel is let go, and what that draws is no
 picture of the process that runs next, nor a panel that it makes the launcher's.
 
+Then the time an app takes to open (T455, `opening`), 1.5 s at most there, from the bar, from its menu
+and from the launcher: nobody has the keyboard and no window is active; what is typed reaches no window
+and leaves the token good; the token's window has the keyboard, and is told nothing of a key still down.
+Escape, the end of the time, a press, the launcher and a prompt each give the keyboard where the rule
+says. Another window that opens stays behind. The panel comes back for an app that did not open, with a
+mouse button held at its release, and not once something was typed or the time is over.
+
+And its rules where something goes meanwhile (`opening_edges`): the window that had the keyboard closes, before
+the app is started or after, or is unmapped, and another opens; a letter with the panel still there; a menu of
+the panel's, of a surface that has the keyboard at a press, and a second one; a prompt before the token; a
+second token for one press, and a late one; a dialog of the window's, which stays over it; a modal one, its
+app's or another's (T664), which gets the keyboard in its window's place and not before; a press on another
+window, on the dialog and on the bar, and the launcher's key, with nobody else told of the keyboard in between;
+the panel asked for by the number of its opening, at a button's release, twice within its time, and by a
+process that ended. After a press on the desktop, the launcher and a prompt give the keyboard to nobody (T1059).
+
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed
 by the frame it has committed; one configure for a decoration request; a configure held back is not
@@ -2422,6 +2467,11 @@ and each way it ends, what was begun before it, the keyboard, the place (with bo
 with one), and orders that nobody means. [The page](docs/proposals/foreign-dialogs.md) lists them.
 `--only dialogs_cost` measures them with 1,000 windows; it is not in the usual run. What real toolkits'
 dialogs do is `test/toolkits/dialogs.py` ([docs/toolkits.md](docs/toolkits.md)).
+
+Then what is under the pointer (task T1039, `pointer_lookup`; [the page](docs/proposals/pointer-lookup.md)): a motion
+passes over the windows that are not near it, and each window's place is kept on it (`src/placed.rs`). Over
+the whole output, the answer is compared with that of every window asked, and each kept place with the
+library's list, after each way a window's place, size or parts change. It draws nothing, so one renderer does.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the
@@ -2511,14 +2561,17 @@ the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEAS
 `.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile
 checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
 warnings` and this check on
-arm64 on pushes to `main` and `kit/` branches that touch this folder; on a branch, a first job of
+arm64 on pushes to `main` and `kit/` branches that touch this folder, and on x86_64 too on `main`
+and in a run that `kit/tests/tools/ci desktop` starts (T990); on a branch, a first job of
 a few seconds ends the run when the branch changes nothing of the workflow's paths against `main`
 (a merge of `main` brings other parts' files into a push; T375). The toolchain is
 `rust-toolchain.toml`'s, the same as `kit/`'s. It is four jobs side by side, each building for
-itself and running one part of the check (`--shard K/N`, the job's place in the matrix); the unit
-tests, clippy and the cursor theme's check run in the first. A green run gives its verdict in about
-7 minutes when runners are free (T365; it was 23 with both renderers one after the other in one
-job). A new step's time is printed by the check: add it to `STEP_SECONDS` so that the parts stay
+itself and running one part of the check (`--shard K/N`, the job's place in the matrix), and the
+same four on x86_64; the unit
+tests, clippy and the cursor theme's check run in the first. A green run gives its verdict in 10 to
+12 minutes when runners are free (run 51417908541 on 2026-12-23; about 7 when the four parts were
+made, T365). Both architectures pass the same 4,107 checks, in 677 to 683 s a job on x86_64 and 608
+to 699 s on arm64. A new step's time is printed by the check: add it to `STEP_SECONDS` so that the parts stay
 even. Before a part's first step on a renderer, the check starts the compositor once on it, draws
 a window and then a background over the whole output, and takes a picture of each (it checks
 nothing): llvmpipe's first start takes seconds, and the first frame of a buffer that covers the

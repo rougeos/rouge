@@ -16,7 +16,9 @@ rows, as the person sees them.
 - `list`: with the focus in a list that copies in its own way, Copy is the list's;
 - `copy-key`: the Copy key in a field with nothing selected is not the list's Copy;
 - `long`: Undo and Paste in a long text that is scrolled away from its caret bring the caret into view;
-- `focus-moved`: a command that moves the focus leaves it there, and the edits go to that field.
+- `focus-moved`: a command that moves the focus leaves it there, and the edits go to that field;
+- `windows` (Linux): with two windows open, of the same ids, Edit's items are those of the field in its
+  own window, and an edit goes to that field and never to the other window's.
 
 On Linux in the shard's session, twice: menus drawn in the window (`edit-menu.window.…`) and in
 surfaces of their own (`edit-menu.surface.…`). On macOS (`edit-menu.mac.…`) with input posted through
@@ -46,12 +48,25 @@ class Stuck(Exception):
     """What a step needs did not come: the steps after it cannot be asked."""
 
 
-class LinuxHand:
-    """The session's own keyboard and pointer, at the window's points."""
+class OneOf:
+    """One window of an app of several, read as an app of one is."""
 
-    def __init__(self, app):
+    def __init__(self, app, id):
+        self.app, self.id, self.inspect = app, id, self
+
+    def tree(self):
+        return self.app.inspect.call("tree", surface=self.id)
+
+    def idle(self, timeout):
+        self.app.inspect.idle(timeout, surface=self.id)
+
+
+class LinuxHand:
+    """The session's own keyboard and pointer, at the points of the window at `corner`."""
+
+    def __init__(self, corner):
         import driving
-        self.driving, self.corner = driving, window_rect(app.p.pid)
+        self.driving, self.corner = driving, corner
 
     def over(self, x, y):
         self.driving.pointer("move", int(self.corner["x"] + x), int(self.corner["y"] + y))
@@ -316,6 +331,37 @@ def steps(p, judge):
     judge("long", got, [True, 0, True, end, 0, True, end])
 
 
+def windows(app):
+    """What `windows` sees, and what it must."""
+    from several_windows import Sway
+    side, names = Sway(), ("Window a", "Window b")
+    end = time.time() + 10
+    while not all(name in side.windows(app) for name in names):
+        if time.time() > end:
+            raise Stuck(f"windows: {sorted(side.found(app))}")
+        time.sleep(0.05)
+    places = side.windows(app)
+    a, b = (Person(OneOf(app, name[-1]), LinuxHand(places[name])) for name in names)
+    texts = lambda want: a.until(lambda: [a.text("first"), b.text("first")], want)
+
+    b.focus("first")
+    b.hand.type("two")
+    a.focus("first")
+    a.hand.type("one")
+    got = [texts(["one", "two"])]
+    a.edit("selectAll", "copy")
+    # Nothing is selected in this one's field, whatever is in the other's.
+    menu = b.open("bar-edit")
+    got.append(b.can(menu, "undo paste selectAll"))
+    b.pick(menu, "paste")
+    got.append(texts(["one", "twoone"]))
+    menu = a.open("bar-edit")
+    got.append(a.can(menu, "undo cut copy paste selectAll"))
+    a.pick(menu, "cut")
+    got += [texts(["", "twoone"]), focused(a.app), focused(b.app)]
+    return got, [["one", "two"], "undo paste selectAll", ["one", "twoone"], "undo cut copy paste selectAll", ["", "twoone"], ["first"], ["first"]]
+
+
 def linux():
     from checks import check, failures
     if not os.path.exists(BUNDLE):
@@ -327,7 +373,17 @@ def linux():
             app.wait_first_frame(30)
             app.wait_sockets()
             app.inspect.idle(5)
-            ask(Person(app, LinuxHand(app)), lambda name, ok, seen: check(f"edit-menu.{path}.{name}", ok, seen))
+            ask(Person(app, LinuxHand(window_rect(app.p.pid))), lambda name, ok, seen: check(f"edit-menu.{path}.{name}", ok, seen))
+        finally:
+            app.stop()
+        app = App(bundle=BUNDLE, size=None, cwd=KIT, env={"KIT_OVERLAY_SURFACES": surfaces, "EDIT_MENU_WINDOWS": "a,b"})
+        try:
+            app.wait_first_frame(30)
+            app.wait_sockets()
+            got, want = windows(app)
+            check(f"edit-menu.{path}.windows", got == want, {"got": got, "want": want} if got != want else got)
+        except Stuck as e:
+            check(f"edit-menu.{path}.windows", False, {"stopped": str(e)})
         finally:
             app.stop()
     return len(failures)

@@ -1,7 +1,9 @@
 # The bar's center as a real shell piece (T555)
 
-**Status: a proposal, read by the kit coordinator on 2026-12-22, its rulings written in; nothing
-of it is built.** The design
+**State: partly built** (T555). The bar's center shows the Caps Lock pill
+(`apps/shell-menubar/src/barCenter.tsx`); what is playing waits for the owner's word on its look.
+
+The kit coordinator read it on 2026-12-22, and the rulings are written in. The design
 the center draws is settled (T194, T313: `apps/prototypes/desktop/barCenter.*`, its rules in
 `useBarCenter.ts`, its values in `bar-center.ts`). This says where its values come from, who
 takes the keys, how it draws below the bar, and in what order to build it. Sources: **(R)** read in

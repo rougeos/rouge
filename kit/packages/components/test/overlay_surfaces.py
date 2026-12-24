@@ -77,9 +77,10 @@ sys.path.append(os.path.join(KIT, "tests", "conformance"))
 # and the macOS runner's python has no PIL (behaviour.py's pictures need it).
 from verdicts import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
+from waits import at_rest  # noqa: E402
 if sys.platform != "darwin":
     # Our compositor's helpers, which need pictures; the macOS check takes only the shared names.
-    from painter import COMPOSITOR, ask, rss_of, wait_for  # noqa: E402
+    from compositor import COMPOSITOR, ask, rss_of, wait_for  # noqa: E402
     from atspi import Client  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "overlay_surfaces.mjs")
@@ -191,10 +192,7 @@ def key(ctl, code):
 
 
 def settle(a):
-    try:
-        a.inspect.idle(3)
-    except Exception:
-        pass
+    at_rest("overlay-surfaces.idle", lambda: a.inspect.idle(3))
 
 
 def open_menu(a, ctl, w, again=True):

@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:58Z
+updated: 2026-12-23T23:13Z
 ---
 
 ## Goal
@@ -93,3 +93,9 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
 - 2026-12-23T22:58Z Step 1 is on main at d326d0cae: one way for what a batch asks of a window, and a window says what it is called (`<Window title>`, `id`).
   - Its full run, 51451932846, was green on arm64 and macOS but for one line of the Tasks app's own check, which compared the window's report word for word. The line is corrected and that part ran again (118 pass).
   - x86_64 was not run on the merged head. The sixth tree's full run has it.
+- 2026-12-23T23:13Z Step 2a's first run of its behaviour checks (gh-51456709561, arm64, no compositor of ours in it): 754 pass, and the parts for one window are all green.
+  - Two failures, both in the new part, with one cause: sway opens the second window wholly over the first.
+  - A window that is covered whole is given no frame. A batch that changed both waited for both, so the app's first frame was never told. It is told now as the first of its windows shows it.
+  - The checks put each window in a place of its own.
+  - Also in 2a now: each window's commands are kept by themselves (asked for by T741). The second run is going: gh-51461068081, with our compositor.
+  - Written on top, not compiled yet: 2b (what a window tells of itself), 2c (one that makes way for another), 2d (which window a launch brings forward, and bringForward).

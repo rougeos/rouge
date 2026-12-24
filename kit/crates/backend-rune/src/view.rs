@@ -129,7 +129,7 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
             }
         }
         // What the window's own controls take, for the element that holds them (window.rs).
-        ver = mix(ver, crate::window::version());
+        ver = mix(ver, crate::window::version(h.slot));
         // Window-relative lengths depend on the exact size, not only on the breakpoint.
         if tree.window_relative {
             ver = mix(ver, (env.width.to_bits() as u64) << 32 | env.height.to_bits() as u64);
@@ -158,6 +158,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let (mut st, forced_ring) = h.overrides().effective_style(&tree, id, &env);
     let inh2 = inh.with(&st);
     let ts = inh2.text_style();
+    // A box that clips its children and casts a shadow holds them in a box of their own (clip_box.rs).
+    let held = (n.kind == Kind::View).then(|| crate::clip_box::split(&mut st)).flatten();
     if n.kind == Kind::Input
         && !p.multiline
         && let Some(pad) = single_line_input_padding(&st, &ts)
@@ -363,13 +365,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.hit().focusable(false).preserve_focus_on_press(true).on_press(|_h: &mut Host, tx: &mut Tx| tx.live_only())
     }
     if let Some(c) = p.window_controls {
-        e = crate::window::holder(e, id, c.start)
+        e = crate::window::holder(e, h.slot, id, c.start)
     }
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
     e = crate::shape::element(e, h, n, id);
     // The window's content, whose size the window may first be shown at (content_size.rs).
-    e = crate::content_size::element(e, n, id);
+    e = crate::content_size::element(e, n, id, h.slot);
     if let Some(r) = forced_ring.as_ref().filter(|_| boxed.is_none()) {
         // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
@@ -391,7 +393,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.matched(m.clone())
     }
     // Its part in the window's material on our compositor (material.rs).
-    e = crate::material::element(e, n, id, plan.layout.is_none() && p.matched.is_none());
+    e = crate::material::element(e, h.slot, n, id, plan.layout.is_none() && p.matched.is_none());
     // UI-thread bindings
     if let Some(binds) = &p.bind {
         let mut sh = shared();
@@ -482,7 +484,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.drawn_rect_into(&live);
     }
     if p.follows_size {
-        e = crate::view_size::followed(e, n, id);
+        e = crate::view_size::followed(e, n, id, h.slot);
     }
     // Semantics and events
     // On macOS a select's list is told as a menu, its chosen option as the item with the check.
@@ -756,8 +758,17 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             crate::group_press::enter(id, p.forced().press);
             crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
         }
+        let mut holder = held.map(|st| crate::clip_box::holder(&n.key, &st, flow, dark));
         for &c in &n.children {
-            e = child(h, e, c, &inh2, env, flow)
+            // What opens over the window is placed against the element, not against its holder.
+            let is_overlay = tree.nodes.get(&c).is_some_and(|n| n.props.overlay.is_some());
+            match holder.take_if(|_| !is_overlay) {
+                Some(inside) => holder = Some(child(h, inside, c, &inh2, env, flow)),
+                None => e = child(h, e, c, &inh2, env, flow),
+            }
+        }
+        if let Some(holder) = holder {
+            e = e.child(holder)
         }
         if group {
             crate::group_press::leave();
@@ -825,7 +836,8 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
 fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
     let tree = h.tree();
-    let overlay = tree.nodes.get(&c).and_then(|n| n.props.overlay.as_ref());
+    let node = tree.nodes.get(&c);
+    let overlay = node.and_then(|n| n.props.overlay.as_ref());
     // The overlays inside this one (a submenu in its menu) know what they are inside.
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::enter(c, overlay);
@@ -833,7 +845,7 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::leave(overlay);
     match overlay {
-        Some(o) => overlay::attach(parent, built, o, c, h.field_under(c)),
+        Some(o) => overlay::attach(parent, built, o, c, h.field_under(c), node.is_some_and(|n| n.props.listens(listen::DISMISS))),
         None => parent.child(built),
     }
 }
@@ -856,7 +868,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     h.built.set(0);
     let (width, height) = cx.window_size();
     if !crate::shell::active() {
-        crate::resized::seen(cx, (width, height));
+        crate::resized::seen(h.slot, cx, (width, height));
     }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),
@@ -875,7 +887,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
     h.program.last_env.set(Some(env));
-    crate::window::before_build(cx);
+    crate::window::before_build(h.slot, cx);
+    crate::window::read_parent(h);
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::before_build(h);
     // The window's background lands at once when the appearance changes (motion.rs).
@@ -903,8 +916,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         .on_window_focus(crate::activation::keyboard);
     root = content(h, crate::pointer::back_and_forward(root), env);
     // The window's edge, over the content and under what opens over it (shape.rs).
-    crate::shape::drawn_in(env.dark);
-    if let Some(rim) = crate::shape::rim(cx, env.dark) {
+    crate::shape::drawn_in(h.slot, env.dark);
+    if let Some(rim) = crate::shape::rim(h.slot, cx, env.dark) {
         root = root.child(rim)
     }
     // The overlay layer, above the content (overlay.rs); the busy layer above both.

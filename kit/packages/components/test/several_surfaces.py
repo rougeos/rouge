@@ -42,8 +42,9 @@ sys.path.insert(0, HERE)
 from kitapp import App, CLI, Inspect, NODE, centre, find, pointer, window_rect  # noqa: E402
 from checks import check, failures, not_judged  # noqa: E402
 from driving import key, typed  # noqa: E402
-import painter  # noqa: E402
-from painter import COMPOSITOR, ask, pixel, png_rows, wait_for  # noqa: E402
+import compositor  # noqa: E402
+from pixels import pixel, png_rows  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, sway, window, window_y_once_moved  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "severalSurfaces.mjs")
@@ -381,10 +382,10 @@ def ours(work):
     told = Told(work)
     told.say("background", "bar")
     insp = os.path.join(work, "inspect.sock")
-    comp, log, log_path, ctl = painter.start(1, work, "several", f"{NODE} {CLI} start --bundle {BUNDLE}",
+    comp, log, log_path, ctl = compositor.start(1, work, "several", f"{NODE} {CLI} start --bundle {BUNDLE}",
                                              {"KIT_SHELL": "1", "KIT_SHELL_TRACE": "1", "KIT_INSPECT": insp, "SEVERAL_STATE": told.path})
     a = types.SimpleNamespace(inspect=Inspect(insp), tree=lambda: Inspect(insp).tree())
-    (wide, high), rows = painter.SIZE, lambda: png_rows(ask(ctl, {"cmd": "picture"})["png"])
+    (wide, high), rows = compositor.SIZE, lambda: png_rows(ask(ctl, {"cmd": "picture"})["png"])
     places = {"background": ((20, high // 3), GREEN), "bar": ((wide - 20, 14), RED), "dock": ((wide // 2 - 146, high - 12), OCHRE),
               "panel": ((wide // 2 - 156, PANEL_Y + 4), GREY), "overlay": ((wide // 2, high // 2 + 90), BLUE)}
     try:
@@ -401,7 +402,7 @@ def ours(work):
     except Exception as e:
         check("several.ours", False, {"error": repr(e)[:600], "log": open(log_path, errors="replace").read()[-1500:]})
     finally:
-        painter.stop(comp, log, log_path, "several-surfaces.log")
+        compositor.stop(comp, log, log_path, "several-surfaces.log")
 
 
 def main():

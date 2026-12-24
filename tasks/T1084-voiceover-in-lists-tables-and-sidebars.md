@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:55Z
+updated: 2026-12-23T23:11Z
 ---
 
 ## Goal
@@ -70,3 +70,10 @@ Heard on the macOS test VM on 2026-12-23, beside the Mac's own table, which says
   - Also written, not run yet: os.mac.reader-rows, a check in the workflow that reads a list, a table and a sidebar as a client does. It lands with the pin that holds the patch, and fails before it.
 - 2026-12-23T22:55Z Heard on the macOS test VM, in my own window: with the focus in a search field and a list, table or outline below it changing its selection, VoiceOver stays on the field and says no row. So the new notices add no speech where the focus is elsewhere.
   - It also means that a result chosen under a search field is not said on macOS. That was so before, and is not part of this task.
+- 2026-12-23T23:11Z All four points are heard right on the macOS test VM, with the patched module of run 51457659098 (43 PASS, 0 FAIL, 1 KNOWN: T621, as before the patch).
+  - Arrows: each row is said in the list (Bravo, (2 of 4)), the table and the sidebar, in the accent look and the gray one. A sidebar's row that opens says row 2 expanded, and the row inside it by its name.
+  - Press: with VoiceOver's cursor inside, it takes the row just said, 6 of 6: two in each of list, table and sidebar. Moving the cursor selects nothing.
+  - Sidebar: the row's name, never image. List: one step in, and the person is at Alpha, (1 of 4).
+  - On Linux nothing changed: gh-51458192159, built with the patch, 232 PASS, 0 FAIL. The two stored trees a reader is given are identical, 114 and 312 objects.
+  - Seen, and left as it is: with VoiceOver's cursor on the table itself and not inside it, a press clicks the middle of the table. It did so before, and the Mac's own table does the same.
+  - Next: the new check on the runner, and a long table with several columns.

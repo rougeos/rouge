@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T22:47Z
+updated: 2026-12-23T23:07Z
 ---
 
 ## Goal
@@ -55,3 +55,9 @@ Each prints a line when it runs out, or fails where running out is always a faul
   - A last trial runs on that head (gh-51456741520): the parts not reached, the ones new on main, every changed script again, and the three conformance groups that need the scroll tool.
 - 2026-12-23T22:47Z Correction: the third trial finished 50 behaviour parts, not 49.
 - 2026-12-23T22:47Z checked: A new wait of that shape has one helper to use, in the control server and in the tests' library, named in kit/docs/ci.md.
+- 2026-12-23T23:07Z Last trial read (hosted run gh-51456741520, 8a59c9378, arm64): no FAIL and no WAIT line in the worker, table-open, table-edit, focus-at-start (sway), surface-gap, input-at-once, motion-set, windows, several-surfaces (sway), older-bundle, list-ends, label-selection and soft-hyphens.
+  - This runner had neither our compositor nor the scroll tool, unlike the two before. So these have not been judged on this branch:
+  - desktop-look, shell-menus, pinch, and the halves in our compositor of desktop-program, several-surfaces and focus-at-start;
+  - the conformance groups scroll-replay, mac-list and pan-both, and canvas-control again on this head;
+  - overlay_surfaces_mac.py, which runs on macOS only.
+  - The sixth tree's run judges them, with the WAIT count.

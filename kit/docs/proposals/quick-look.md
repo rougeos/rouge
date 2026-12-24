@@ -1,8 +1,10 @@
 # Quick Look: what an app calls, and what the framework lacks
 
-T102, 2026-12-23. **Status: accepted by the kit coordinator on 2026-12-23.
-Built: the panel in the caller's own window (`packages/components/src/quickLook.tsx`), and Space from
-a focused list.** The rest is a proposal still.
+**State: partly built** (T102). Built: the panel in the caller's own window
+(`packages/components/src/quickLook.tsx`), and Space from a focused list. The rest is still
+proposed, and its motion waits for the owner.
+
+Accepted by the kit coordinator on 2026-12-23.
 Kit's part only: the panel's look and its first sample are the Files app's (T650), decoding is the
 base system's (T640), and the path of decoded pixels is T642.
 
@@ -109,7 +111,9 @@ presses and never the focus.
   in the list's scope. While a name is being typed in the list, Space is a part of the name.
   (Corrected 2026-12-23: this page said that Space already got there. It did not: gap 10.)
 - **Escape** dismisses. No table claims it, so it reaches the commands too. `<QuickLook>` handles it
-  while mounted, so an app cannot forget it.
+  while mounted, so an app cannot forget it. In a window with a Cancel button the key never got to the
+  commands: the button took it, and one Escape closed the dialog with the panel (found by T1070). So the
+  panel also hears it as an overlay (`onDismiss`), before anything under it.
 - **Up and Down** stay the table's own (`selectable.ts:102`): the selection moves, the caller
   renders another `item`. Left and Right, which step in Apple's panel (D), are free in a table.
 - **A field keeps its keys.** A space in a focused field is text, and Escape there is the field's

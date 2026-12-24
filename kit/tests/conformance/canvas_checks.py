@@ -99,6 +99,10 @@ def t_canvas_control():
     (canvas-control.mjs prints one check per line)."""
     here = os.path.dirname(os.path.abspath(__file__))
     p = subprocess.run([NODE, os.path.join(here, "canvas-control.mjs")], capture_output=True, text=True, timeout=300)
+    # The waits that ran out on the way (packages/canvas/node/control/waits.mjs), for the job's summary.
+    for line in p.stderr.splitlines():
+        if line.startswith("WAIT "):
+            print(line, flush=True)
     seen = 0
     for line in p.stdout.splitlines():
         try:

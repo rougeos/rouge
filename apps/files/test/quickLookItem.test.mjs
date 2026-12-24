@@ -10,6 +10,7 @@ import { build } from "esbuild";
 import { createElement as h, startTransition, StrictMode, Suspense, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { act, create } from "react-test-renderer";
 import { dialogRequest } from "../src/dialogRequest.ts";
+import { fileRequestServer } from "../src/fileRequests.ts";
 import { FolderCache } from "../src/folderCache.ts";
 import { folderRows } from "../src/folderRows.ts";
 
@@ -25,6 +26,7 @@ await build({
       export { LiveDb } from "@rouge-kit/live-query";
       export { FilesWindows } from "./src/windowState.ts";
       export { FolderCacheContext, useFolder } from "./src/useFolder.ts";
+      export { useDialogRows } from "./src/useDialogRows.ts";
       export { useQuickLookItem } from "./src/useQuickLookItem.ts";
     `,
     resolveDir: app,
@@ -36,7 +38,7 @@ await build({
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
-const { LiveDb, FilesWindows, FolderCacheContext, useFolder, useQuickLookItem } = await import(pathToFileURL(bundle).href);
+const { LiveDb, FilesWindows, FolderCacheContext, useFolder, useDialogRows, useQuickLookItem } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const signal = new AbortController().signal;
 const jpeg = "image/jpeg";
@@ -490,3 +492,552 @@ test("the shell stays mounted through a step and a same-name refresh", async () 
   await act(() => tree.unmount());
   assert.equal(unmounts, 1);
 });
+
+async function choosers(t, read) {
+  const { cache, home, name, other, event, close } = await session(t);
+  const filters = [
+    { name: "Pictures", kinds: [], patterns: ["*.jpg"] },
+    { name: "Second", kinds: [], patterns: [other] },
+  ];
+  const gate = Promise.withResolvers();
+  let paused = false;
+  const match = async names => {
+    if (paused) await gate.promise;
+    return { kind: "matched", matches: { fits: (row, index) => index ? names[row] === other : names[row].endsWith(".jpg") } };
+  };
+  const proof = key => ({ kind: "identified", identity: Buffer.from(key) });
+  const identify = async (_, names) => ({ directory: proof("home"), entries: names.map(proof) });
+  const { server, get } = fileRequestServer({
+    cache,
+    requestDialog: (dialog, signal, check) => dialogRequest(cache, dialog, signal, match, { identify, check }),
+  });
+  const pins = [];
+  const requests = ["open", "save"].map(kind => {
+    const caller = new AbortController();
+    const answer = server.choose({
+      kind, id: kind, filters, ...(kind === "save" ? { name: "note" } : { picks: "files", allowsSeveral: true }),
+    }, {
+      signal: caller.signal,
+      async pinChoice(pick) {
+        pins.push(pick);
+        return { kind: "pinned", choice: {} };
+      },
+      releaseChoice() {},
+    });
+    const { dialog, presented } = get().find(view => view.id === kind);
+    presented();
+    return { caller, answer, dialog };
+  });
+  function View({ request, state }) {
+    const [showing, show] = useState(false);
+    const table = useDialogRows(request.dialog, state, cache, size, showing, read);
+    useLayoutEffect(() => {
+      request.current = { ...table, show };
+      return () => { request.current = undefined; };
+    });
+    return null;
+  }
+  function Chooser({ request }) {
+    const { subscribe, get } = request.dialog;
+    const state = useSyncExternalStore(subscribe, get);
+    return state && h(View, { request, state });
+  }
+  let tree;
+  await act(() => {
+    tree = create(requests.map((request, key) => h(Chooser, { key, request })));
+  });
+  t.after(async () => {
+    gate.resolve();
+    await act(() => tree.unmount());
+    for (const request of requests) request.caller.abort();
+    await Promise.all(requests.map(request => request.answer));
+    close();
+  });
+  await until(() => requests.every(r => r.dialog.get()?.snapshot && !r.dialog.get().isMatching));
+  const refresh = async () => act(async () => {
+    await writeFile(join(home, "new"), "");
+    event("rename", "new");
+    await cache.preload("");
+  });
+  const [attach, save] = requests;
+  return {
+    attach, save, cache, name, other, pins, proof, home, refresh,
+    unmount: () => tree.unmount(), pause: () => { paused = true; }, resume: gate.resolve,
+  };
+}
+
+test("chooser Select All keeps 1,001 files without submitting and pins exactly 1,000 after search", async t => {
+  const { attach, name, other, home, refresh, pins, proof } = await choosers(t);
+  const { dialog } = attach;
+  const extra = Array.from({ length: 999 }, (_, i) => `First${i + 1}.jpg`);
+  await mkdir(join(home, "First Photos"));
+  for (const file of extra) await writeFile(join(home, file), "");
+  await refresh();
+  await until(() => attach.current.rows.length === 1002);
+  await act(() => attach.current.links.selectAll());
+  await act(() => attach.current.links.confirm());
+  assert.deepEqual(dialog.get().selected, [name, ...extra, other]);
+  assert.deepEqual(pins, []);
+
+  await act(() => attach.current.links.select([]));
+  const stale = attach.current.links;
+  await act(() => {
+    dialog.setFilter(dialog.get(), 1);
+    stale.selectAll();
+  });
+  assert.deepEqual(dialog.get().selected, []);
+  await act(() => attach.current.links.selectAll());
+  assert.deepEqual(dialog.get().selected, [other]);
+  await act(() => dialog.setFilter(dialog.get(), 0));
+  await act(() => attach.current.navigation.setSearch("first"));
+  await act(() => attach.current.links.selectAll());
+  assert.deepEqual(dialog.get().selected, [name, ...extra]);
+  await act(() => attach.current.links.confirm());
+  assert.equal(dialog.get(), undefined);
+  assert.deepEqual(await attach.answer, { kind: "chosen", choice: {}, filter: 0 });
+  assert.deepEqual(pins, [{
+    folder: Buffer.from(home), folderIdentity: proof("home"),
+    items: [name, ...extra].map(key => ({ name: Buffer.from(key), identity: proof(key) })),
+  }]);
+});
+
+test("Attach explains the limit and asks for a fresh selection when filtering leaves 1,000 files", async t => {
+  const { attach, save, name, other, home, refresh, pins, proof, cache } = await choosers(t);
+  const { dialog } = attach;
+  const observe = t.mock.method(cache, "observeChoice");
+  const extra = Array.from({ length: 998 }, (_, i) => `First${i + 1}.jpg`);
+  for (const file of extra) await writeFile(join(home, file), "");
+  await rm(join(home, "note")); // refresh adds one non-picture file.
+  await refresh();
+  await until(() => attach.current.rows.length === 1000);
+  await act(() => dialog.setFilter(dialog.get(), undefined));
+  assert.equal(attach.current.links.openChoice, undefined);
+  await act(() => attach.current.links.selectAll());
+  const large = dialog.get();
+  await act(() => attach.current.links.confirm());
+  assert.equal(large.selected.length, 1001);
+  assert.equal(dialog.get(), large);
+  assert.deepEqual(pins, []);
+  assert.deepEqual(attach.current.links.openChoice, { kind: "tooMany", limit: 1000 });
+  assert.equal(save.current.links.openChoice, undefined);
+
+  const files = [name, ...extra, other];
+  await act(() => dialog.setFilter(large, 0));
+  assert.deepEqual(dialog.get().selected, files);
+  assert.deepEqual(attach.current.links.openChoice, { kind: "reselect" });
+  await act(() => attach.current.links.confirm());
+  assert.equal(observe.mock.callCount(), 0);
+  assert.deepEqual(pins, []);
+  await act(() => attach.current.links.selectAll());
+  assert.deepEqual(attach.current.links.openChoice, { kind: "eligible" });
+  await act(() => attach.current.links.confirm());
+  assert.equal(observe.mock.callCount(), 1);
+  assert.equal(dialog.get(), undefined);
+  assert.deepEqual(await attach.answer, { kind: "chosen", choice: {}, filter: 0 });
+  assert.deepEqual(pins, [{
+    folder: Buffer.from(home), folderIdentity: proof("home"),
+    items: files.map(key => ({ name: Buffer.from(key), identity: proof(key) })),
+  }]);
+});
+
+test("Open choice asks again only if the current observation fails", async t => {
+  const { attach, name, other, pins, cache } = await choosers(t);
+  const late = Promise.withResolvers();
+  const observe = t.mock.method(cache, "observeChoice");
+  observe.mock.mockImplementationOnce(async () => undefined);
+  observe.mock.mockImplementationOnce(() => late.promise, 1);
+  await act(async () => { attach.current.links.select([name]); });
+  assert.deepEqual(attach.current.links.openChoice, { kind: "reselect" });
+  await act(() => attach.current.links.confirm());
+  assert.deepEqual(pins, []);
+  await act(() => attach.current.links.select([name]));
+  await act(() => attach.current.links.select([other]));
+  await act(async () => { late.resolve(undefined); });
+  assert.deepEqual(attach.current.links.openChoice, { kind: "eligible" });
+  await act(() => attach.current.links.confirm());
+  assert.equal(attach.dialog.get(), undefined);
+  assert.equal(pins.length, 1);
+  assert.deepEqual(pins[0].items.map(item => item.name), [Buffer.from(other)]);
+});
+
+test("Attach preview compares selected files without reordering or observing them again", async t => {
+  const { attach, save, cache, name, other, pins, proof, home } = await choosers(t);
+  const { dialog } = attach;
+  const observe = t.mock.method(cache, "observeChoice");
+  await act(() => {
+    attach.current.links.select([name, other]);
+    attach.current.show(true);
+    save.current.links.select([name]);
+    save.current.show(true);
+  });
+  const state = dialog.get();
+  const draft = save.dialog.get();
+  const target = { request: dialog, snapshot: state.snapshot, name };
+  assert.equal(state.snapshot, draft.snapshot);
+  assert.equal(attach.current.item, undefined);
+  await act(() => attach.current.show(target));
+  const first = attach.current.item;
+  assert.equal(first?.name, name);
+  await act(() => attach.current.show({ ...target, name: other }));
+  const next = attach.current.item;
+  assert.equal(next.name, other);
+  await assert.rejects(first.open(signal), { name: "AbortError" });
+  assert.equal(dialog.get(), state);
+
+  await act(() => { dialog.update(state, { direction: "descending" }); });
+  assert.deepEqual(attach.current.rows.map(row => row.name), [other, name]);
+  assert.equal(attach.current.item.id, next.id);
+  await act(() => attach.current.show(false));
+  assert.equal(attach.current.item, undefined);
+  await assert.rejects(next.open(signal), { name: "AbortError" });
+  assert.deepEqual(dialog.get().selected, [name, other]);
+  assert.deepEqual(pins, []);
+  await act(() => attach.current.links.confirm());
+  assert.equal((await attach.answer).kind, "chosen");
+  assert.equal(observe.mock.callCount(), 1);
+  assert.deepEqual(pins, [{
+    folder: Buffer.from(home), folderIdentity: proof("home"),
+    items: [name, other].map(key => ({ name: Buffer.from(key), identity: proof(key) })),
+  }]);
+  assert.equal(save.dialog.get(), draft);
+  assert.equal(save.current.item.name, name);
+  assert.equal(draft.name, "note");
+});
+
+test("Attach preview rejects another request and never switches silently to the remaining file", async t => {
+  const { attach, save, name, other, pins } = await choosers(t);
+  const { dialog } = attach;
+  await act(() => attach.current.links.select([name, other]));
+  const target = { request: dialog, snapshot: dialog.get().snapshot, name };
+  assert.equal(save.dialog.get().snapshot, target.snapshot);
+  await act(() => attach.current.show({ ...target, request: save.dialog }));
+  assert.equal(attach.current.item, undefined);
+  await act(() => attach.current.show(target));
+  assert.equal(attach.current.item?.name, name);
+  await act(() => dialog.setFilter(dialog.get(), 1));
+  assert.deepEqual(dialog.get().selected, [other]);
+  assert.equal(attach.current.item, undefined);
+  await act(() => dialog.setFilter(dialog.get(), 0));
+  assert.equal(attach.current.item, undefined);
+  await act(() => attach.current.show(true));
+  assert.equal(attach.current.item.name, other);
+  assert.deepEqual(pins, []);
+});
+
+test("Attach preview ends on a new listing even when it reuses the same row", async t => {
+  const { attach, name, other, pause, resume, refresh, pins } = await choosers(t);
+  const { dialog } = attach;
+  await act(() => attach.current.links.select([name, other]));
+  const target = { request: dialog, snapshot: dialog.get().snapshot, name };
+  const row = attach.current.rows[0];
+  await act(() => attach.current.show(target));
+  const old = attach.current.item;
+  assert.equal(old?.name, name);
+  pause();
+  await refresh();
+  await until(() => dialog.get().isMatching);
+  assert.equal(attach.current.item, undefined);
+  await act(async () => { resume(); });
+  await until(() => !dialog.get().isMatching);
+  assert.notEqual(dialog.get().snapshot, target.snapshot);
+  assert.equal(attach.current.rows[0], row);
+  assert.equal(attach.current.item, undefined);
+  await assert.rejects(old.open(signal), { name: "AbortError" });
+  await act(() => attach.current.links.confirm());
+  assert.deepEqual(pins, []);
+});
+
+test("chooser rows hide pictures while a refreshed listing waits for the filter, then narrow by search", async t => {
+  const { cache, save, name, other, pause, resume, refresh } = await choosers(t);
+  const read = t.mock.method(cache, "readThumbnail", async () => undefined);
+  await act(() => {
+    save.current.links.select([name]);
+    save.current.show(true);
+  });
+  const old = save.current.item;
+  assert.equal(old.name, name);
+  pause();
+  await refresh();
+  await until(() => save.dialog.get().isMatching);
+  assert.deepEqual(save.dialog.get().selected, [name]);
+  assert.deepEqual(save.current.rows, []);
+  assert(save.current.links.isDisabled(name));
+  assert.equal(save.current.item, undefined);
+  await assert.rejects(old.open(signal), { name: "AbortError" });
+  await act(async () => { resume(); });
+  await until(() => !save.dialog.get().isMatching);
+  assert.equal(save.current.item.name, name);
+  await act(() => save.current.navigation.setSearch("second"));
+  assert.deepEqual(save.current.rows.map(row => row.name), [other]);
+  assert(save.current.links.isDisabled(name));
+  assert.equal(save.current.item, undefined);
+  const rows = save.current.rows;
+  await act(async () => { save.current.onRowsInView([name, other]); });
+  assert.equal(save.current.rows, rows);
+  assert.deepEqual(read.mock.calls.map(call => call.arguments[1]), rows);
+  assert.equal(save.dialog.get().name, "note");
+});
+
+test("chooser thumbnails keep their retry through a filter change until the full listing changes", async t => {
+  const { cache, save, other, refresh } = await choosers(t);
+  const read = t.mock.method(cache, "readThumbnail", async () => ({ kind: "staleListing" }));
+  const first = save.dialog.get();
+  await act(async () => { save.current.onRowsInView([other]); });
+  assert.equal(read.mock.callCount(), 1);
+  await act(async () => { save.dialog.setFilter(first, 1); });
+  assert.equal(save.dialog.get().snapshot, first.snapshot);
+  assert.notEqual(save.dialog.get().visible, first.visible);
+  assert.equal(read.mock.callCount(), 1);
+  await act(async () => { save.dialog.setFilter(save.dialog.get(), undefined); });
+  assert.equal(read.mock.callCount(), 1);
+  await refresh();
+  await until(() => read.mock.callCount() === 2);
+  assert.notEqual(save.dialog.get().snapshot, first.snapshot);
+  assert.equal(read.mock.calls[1].arguments[1], read.mock.calls[0].arguments[1]);
+});
+
+test("Save retries a contradictory first read of a typed name without accepting Replace", async t => {
+  const { save, name, cache, pins, proof } = await choosers(t);
+  const { dialog } = save;
+  const reads = t.mock.method(cache, "observeSaveName");
+  const first = Promise.withResolvers();
+  reads.mock.mockImplementationOnce(() => first.promise);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await act(() => { dialog.update(dialog.get(), { name }); });
+  await act(() => { t.mock.timers.tick(300); });
+  await act(() => dialog.setFilter(dialog.get(), 1));
+  assert.equal(save.current.links.reviewDestination, undefined);
+  await act(async () => { first.resolve({ directory: proof("home"), entries: [{ kind: "missing" }] }); });
+  await act(() => { t.mock.timers.tick(1000); });
+  t.mock.timers.reset();
+  assert.equal(reads.mock.callCount(), 1);
+  assert.equal(typeof save.current.links.reviewDestination, "function");
+  assert.equal(dialog.get().filter, 1);
+  assert.equal(dialog.get().name, name);
+  assert(save.current.links.isDisabled(name));
+  const retry = save.current.links;
+  await act(retry.reviewDestination);
+  assert.equal(save.current.links.reviewDestination, undefined);
+  assert.equal(await retry.confirm(), undefined);
+  assert.equal(await save.current.links.confirm("replace"), undefined);
+  assert.equal(await save.current.links.confirm(), "askReplace");
+  assert.deepEqual(pins, []);
+  await act(() => save.current.links.confirm("replace"));
+  assert.deepEqual(await save.answer, { kind: "chosen", choice: {}, filter: 1 });
+  assert.equal(reads.mock.callCount(), 2);
+  assert.deepEqual(pins[0].items, [{ name: Buffer.from(name), identity: proof(name) }]);
+});
+
+test("Save review after another dialog creates a folder keeps the hidden conflict and the draft", {
+  skip: process.platform !== "linux",
+}, async t => {
+  const { save, attach, cache, other, home, proof, pins, pause, resume } = await choosers(t);
+  const sibling = dialogRequest(cache, { kind: "save", name: "Other" }, new AbortController().signal);
+  t.after(() => sibling.cancel());
+  await until(() => sibling.get().snapshot);
+  await act(() => save.current.links.select([other]));
+  const before = save.current.links;
+  assert.equal(await before.confirm(), "askReplace");
+  const reads = t.mock.method(cache, "observeSaveName");
+  pause();
+  await act(() => cache.createFolder(sibling.get().path, "Album"));
+  await until(() => save.dialog.get().isMatching);
+  assert.equal(save.current.links.reviewDestination, undefined);
+  await act(async () => { resume(); });
+  await until(() => !save.dialog.get().isMatching);
+  const shown = save.dialog.get();
+  assert.deepEqual([shown.path, shown.filter, shown.name, shown.selected], ["", 0, "note", [other]]);
+  assert(save.current.links.isDisabled("note"));
+  assert.equal(await before.confirm("replace"), undefined);
+  assert.equal(await save.current.links.confirm(), undefined);
+  assert.equal(reads.mock.callCount(), 0);
+  assert.deepEqual(pins, []);
+  const stale = save.current.links.reviewDestination;
+  assert.equal(typeof stale, "function");
+  assert.equal(attach.current.links.reviewDestination, undefined);
+
+  await act(() => save.dialog.setFilter(shown, 1));
+  await act(stale);
+  assert.equal(reads.mock.callCount(), 0);
+  const current = save.current.links;
+  await act(current.reviewDestination);
+  assert.equal(save.current.links.reviewDestination, undefined);
+  assert.equal(await current.confirm(), undefined);
+  assert.equal(await save.current.links.confirm("replace"), undefined);
+  assert.equal(await save.current.links.confirm(), "askReplace");
+  assert.deepEqual(pins, []);
+  await act(() => save.current.links.confirm("replace"));
+  assert.equal((await save.answer).kind, "chosen");
+  assert.equal(reads.mock.callCount(), 1);
+  assert.deepEqual(pins, [{
+    folder: Buffer.from(home), folderIdentity: proof("home"), items: [{ name: Buffer.from("note"), identity: proof("note") }],
+  }]);
+  assert.equal(sibling.get().name, "Other");
+});
+
+test("chooser cancellation retires late pixels while Save keeps its own preview and exact hidden draft", async t => {
+  const pending = Promise.withResolvers();
+  const image = { release: t.mock.fn() };
+  let held;
+  const { attach, save, name, other, pins, proof, home } = await choosers(t, request => {
+    held = request;
+    return pending.promise;
+  });
+  await act(() => {
+    attach.current.links.select([name]);
+    attach.current.show(true);
+    attach.current.onRowsInView([name]);
+    save.current.links.select([other]);
+    save.current.show(true);
+  });
+  await until(() => held);
+  assert.equal(attach.current.item.name, name);
+  const item = save.current.item;
+  assert.equal(item.name, other);
+  assert.equal(item.kind, jpeg);
+  await act(() => attach.caller.abort());
+  assert.equal((await attach.answer).kind, "canceled");
+  assert(held.signal.aborted);
+  pending.resolve({ kind: "picture", image });
+  await until(() => held.file.fd === -1 && image.release.mock.callCount() === 1);
+  assert.equal(save.current.item, item);
+  const state = save.dialog.get();
+  await act(() => save.current.show(false));
+  assert.equal(save.current.item, undefined);
+  assert.equal(save.dialog.get(), state);
+  assert.deepEqual(state.selected, [other]);
+  assert.equal(state.name, "note");
+  assert(save.current.links.isDisabled("note"));
+  const old = save.current.links;
+  assert.equal(await old.confirm(), "askReplace");
+  await act(() => save.dialog.setFilter(state, 1));
+  await old.confirm("replace");
+  await save.current.links.confirm("replace");
+  assert.deepEqual(pins, []);
+  assert.equal(await save.current.links.confirm(), "askReplace");
+  await act(() => save.current.links.confirm("replace"));
+  assert.equal((await save.answer).kind, "chosen");
+  assert.deepEqual(pins, [{
+    folder: Buffer.from(home), folderIdentity: proof("home"), items: [{ name: Buffer.from("note"), identity: proof("note") }],
+  }]);
+});
+
+const linux = { skip: process.platform !== "linux" };
+
+test("Save folder waits for Open, then checks the retained draft separately in the displayed directory", linux, async t => {
+  const { attach, save, name, pins, proof, home, cache } = await choosers(t);
+  await act(() => save.current.links.select([name]));
+  const stale = save.current;
+  await act(() => save.current.show(true));
+  assert.equal(save.current.item.name, name);
+  assert.equal(await attach.current.createFolder("Ignored"), "inactive");
+  assert.equal(await stale.createFolder("Ignored"), "inactive");
+  assert.equal(await save.current.links.confirm(), "askReplace");
+  await act(async () => {
+    await assert.rejects(save.current.createFolder(name), { code: "EEXIST" });
+    await assert.rejects(save.current.createFolder("../bad"), { code: "EINVAL" });
+  });
+  assert.deepEqual(save.dialog.get().selected, [name]);
+  await act(() => save.current.links.confirm("replace"));
+  assert.deepEqual(pins, []);
+  await act(async () => assert.equal(await save.current.createFolder("Album"), "selected"));
+  assert.equal(save.current.item, undefined);
+  assert.equal(save.dialog.get().path, "");
+  assert.deepEqual(save.dialog.get().selected, ["Album"]);
+  assert.equal(attach.dialog.get().snapshot, save.dialog.get().snapshot);
+  assert.deepEqual(attach.dialog.get().selected, []);
+  assert.ok(attach.current.links.isOpenable("Album"));
+  assert.deepEqual(pins, []);
+
+  // A name is not a receipt for mkdir. Open visits the displayed folder
+  // and Save must check its contents, including a file that now exists.
+  await rename(join(home, "Album"), join(home, "Previous"));
+  await mkdir(join(home, "Album"));
+  await writeFile(join(home, "Album", "note"), "existing");
+  const observe = cache.observeSaveName.bind(cache);
+  const inode = async file => proof(String((await file.stat()).ino));
+  t.mock.method(cache, "observeSaveName", (path, name, shown, signal) =>
+    observe(path, name, shown, signal, async (directory, keys) => ({
+      directory: await inode(directory), entries: keys.map(proof),
+    })));
+  await act(() => save.current.links.open(["Album"]));
+  await until(() => save.dialog.get().path === "Album" && save.dialog.get().snapshot && !save.dialog.get().isMatching);
+  assert.equal(save.dialog.get().name, "note");
+  assert.equal(save.dialog.get().filter, 0);
+  assert.deepEqual(save.dialog.get().selected, []);
+  assert.equal(await save.current.links.confirm(), "askReplace");
+  assert.deepEqual(pins, []);
+  await act(() => save.current.links.confirm("replace"));
+  assert.equal((await save.answer).kind, "chosen");
+  assert.deepEqual(pins, [{
+    folder: Buffer.from(join(home, "Album")),
+    folderIdentity: proof(String((await native.promises.stat(join(home, "Album"))).ino)),
+    items: [{ name: Buffer.from("note"), identity: proof("note") }],
+  }]);
+});
+
+test("Save folder selects only a visible directory, leaving search and a failed refresh alone", linux, async t => {
+  const { save, home, cache, pins } = await choosers(t);
+  await act(() => save.current.navigation.setSearch("art"));
+  await act(async () => assert.equal(await save.current.createFolder("Private"), "created"));
+  assert.deepEqual(save.dialog.get().selected, []);
+  await act(async () => assert.equal(await save.current.createFolder("Art"), "selected"));
+  assert.deepEqual(save.dialog.get().selected, ["Art"]);
+  assert.equal(save.current.navigation.search, "art");
+  const create = cache.createFolder.bind(cache);
+  t.mock.method(cache, "createFolder", async (path, name) => {
+    await create(path, name);
+    await rename(join(home, name), join(home, "Moved"));
+    await writeFile(join(home, name), "");
+    await cache.prepareForOpen(path);
+  }, { times: 1 });
+  await act(async () => assert.equal(await save.current.createFolder("Cart.jpg"), "created"));
+  assert.deepEqual(save.dialog.get().selected, ["Art"]);
+  assert.equal(save.current.rows.find(row => row.name === "Cart.jpg").kind, "file");
+  t.mock.method(native.promises, "readdir", async () => { throw Object.assign(new Error(), { code: "EIO" }); });
+  syncBuiltinESMExports();
+  await act(async () => assert.equal(await save.current.createFolder("Chart"), "created"));
+  assert.equal(save.dialog.get().snapshot.error, "EIO");
+  assert.ok((await native.promises.stat(join(home, "Chart"))).isDirectory());
+  assert.deepEqual(save.dialog.get().selected, ["Art"]);
+  assert.deepEqual(pins, []);
+});
+
+for (const action of ["selection", "search", "visit", "cancel", "unmount"]) {
+  test(`Save folder ignores duplicates and skips late selection after ${action}`, linux, async t => {
+    const { save, cache, name, home, pins, unmount } = await choosers(t);
+    const started = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const create = cache.createFolder.bind(cache);
+    const operation = t.mock.method(cache, "createFolder", async (path, key) => {
+      await create(path, key);
+      started.resolve();
+      await release.promise;
+    });
+    let pending;
+    await act(async () => {
+      pending = save.current.createFolder("Photos");
+      await started.promise;
+    });
+    assert.equal(await save.current.createFolder("Again"), "inactive");
+    if (action === "selection") await act(() => save.current.links.select([name]));
+    if (action === "search") await act(() => save.current.navigation.setSearch("photo"));
+    if (action === "visit") {
+      await act(() => save.current.navigation.go("Photos"));
+      await until(() => save.dialog.get().snapshot);
+      await act(() => save.current.navigation.step(-1));
+      await until(() => save.dialog.get().snapshot);
+    }
+    if (action === "cancel") await act(() => save.caller.abort());
+    if (action === "unmount") await act(unmount);
+    await act(async () => {
+      release.resolve();
+      assert.equal(await pending, "created");
+    });
+    assert.equal(operation.mock.callCount(), 1);
+    assert.ok((await native.promises.stat(join(home, "Photos"))).isDirectory());
+    if (action === "cancel") assert.equal(save.dialog.get(), undefined);
+    else assert.deepEqual(save.dialog.get().selected, action === "selection" ? [name] : []);
+    assert.deepEqual(pins, []);
+  });
+}

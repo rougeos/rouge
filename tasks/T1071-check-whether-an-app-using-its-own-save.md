@@ -1,11 +1,11 @@
 ---
 id: T1071
 title: Check whether an app using its own Save dialog can lose a document on exit
-status: queued
-owner: OS coordinator
+status: in-progress
+owner: T807's agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T22:25Z
+updated: 2026-12-23T23:27Z
 parent: T277
 ---
 
@@ -33,3 +33,4 @@ Check on the image with the actual permission rules. Files cannot catch a Save t
   - See T935 and desktop/portal/docs/file-dialogs.md at a5aba1086. Stock Flatpak 1.18.6 was used. Check the patched image independently before any platform decision.
 - 2026-12-23T22:23Z The Store service agent relayed the normal exit results and image request directly to the OS session at 22:22 UTC. The OS coordinator has not acknowledged either relay. The hosted result does not cover the patched image.
 - 2026-12-23T22:25Z T1082 asks about the user experience if this occurs on the image. Continue the comparison while the question is open. No change to storage or access is approved.
+- 2026-12-23T23:27Z started: Taken up on the OS coordinator's word. The question: on our image, with our Flatpak and its permission rules, does a document that gedit saves in its own dialog outlive the app? Normal exit first, then a new start; the forced stop after that, apart. A control file in the app's own folder, and an app that asks for the desktop's file dialog.

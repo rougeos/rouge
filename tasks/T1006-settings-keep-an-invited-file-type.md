@@ -1,12 +1,11 @@
 ---
 id: T1006
 title: Settings — Keep an invited file type available without an installed viewer
-status: in-progress
+status: done
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:22Z
-blocked: Awaiting the joint Kit Linux checks and coordinator landing.
+updated: 2026-12-23T23:18Z
 parent: T645
 ---
 
@@ -35,3 +34,10 @@ The list in T999 can omit a known type without a saved app or a handler. Keep it
 - 2026-12-23T20:01Z blocked: Awaiting the joint Kit Linux checks and coordinator landing.
 - 2026-12-23T20:01Z Verified 6be36149c and sent it to Kit after T1004. An invited type missing from the list remains available until the person moves on. Search added no reads. A refresh after installation used the newly listed handler.
 - 2026-12-23T20:22Z Reviewed Kit’s joint branch at c2c449a1d. The patch in d565d8c53 matches the signed Apps change byte for byte. The combined Linux checks and landing are still ahead.
+- 2026-12-23T23:18Z On main in ebf88dbf9. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 35 Settings tests passed on each Linux target in jobs 158994356154 and 159013598321.
+  - The landing subject says T1004. Verified the patch against the reviewed change for T1006.
+- 2026-12-23T23:18Z done
+
+## Result
+
+An invited type absent from the list stays available until the person moves on. A late lookup cannot take back the selection. The preference stays unchanged.

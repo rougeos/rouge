@@ -65,7 +65,8 @@ pub(crate) fn closes_outside(h: &crate::Host) -> bool {
 /// Attaches `content`, the overlay node `id` built as usual, to `owner` (its parent in the tree)
 /// as a portal into the overlay layer, placed and behaving as `o` says. Closing, it gives the focus
 /// back to `field`, the text field a menu opened over, or to what it is placed against.
-pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, field: Option<String>) -> El {
+/// `hears_dismiss`: its owner listens for the dismissal.
+pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, field: Option<String>, hears_dismiss: bool) -> El {
     // What it is placed against: a node, a point (through a zero-size stand-in at that point in
     // the layer, so the placement flips and shifts at the window's edges as for a node), or
     // nothing (laid out by its own style).
@@ -110,6 +111,13 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, fi
         if !o.outside {
             content = crate::pointer::back_and_forward(content);
         }
+    } else if hears_dismiss {
+        // A panel beside which the window goes on (Quick Look): Escape is its own before it is the
+        // cancel button's under it, and after a menu's or a dialog's over it.
+        content = content.on_escape(move |_h: &mut crate::Host, tx: &mut Tx| {
+            emit(Event::Dismiss { id });
+            tx.live_only();
+        });
     }
     if let Some(key) = field.or_else(|| o.anchor.clone()).filter(|_| o.restore) {
         content = content.focus_return(key)

@@ -249,7 +249,7 @@ def title_bar_checks(folder):
     # material's: nothing asked (T530). The person may close and minimize it (T858); the buttons are
     # a Mac's. The app calls its one window nothing (T820).
     unchanged = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None, "material": None,
-                 "closable": True, "minimizable": True, "buttons": None, "id": None, "title": None}
+                 "closable": True, "minimizable": True, "buttons": None, "id": None, "title": None, "windows": [None]}
     # What draws the window (`drawnOn`) is the drawn-on part's to judge, not the title bar's; the
     # look it was last drawn with (`inactive`, T535) is the focus checks'
     # (packages/components/test/overlay_surfaces.py).
