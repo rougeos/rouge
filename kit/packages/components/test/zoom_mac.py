@@ -5,7 +5,7 @@ import json, math, os, shutil, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import back_forward as bf
-from back_forward import KIT, Window, check, failures, find, not_judged, unjudged
+from back_forward import KIT, Window, check, failures, find, not_judged, unjudged, wait_for
 
 bf.BUNDLE = os.path.join(HERE, "app", "dist", "zoomTrial.mjs")
 bf.SIZE = "648x500"
@@ -106,6 +106,35 @@ def on(a, tool, pointer, record):
     check("zoom.mac.log", not lines, {"errors": lines[:4]})
 
 
+def canvas(work):
+    """The focused canvas on the entries, as the preview opens it (apps/canvas/dev/focus-mac), seen just
+    opened and not touched."""
+    sock = bf.inspect_path(os.path.relpath(os.path.join(work, "f.sock"), KIT))
+    log = os.path.join(OUT, "zoom-canvas.log")
+    titles = ["Zoom view: a large picture", "Zoom view: a page", "Zoom view: a small picture"]
+    env = dict(os.environ, KIT_INSPECT=sock, KIT_CANVAS_MODE="focus", KIT_CANVAS_DARK="0", KIT_CANVAS_CONTROL=os.path.relpath(os.path.join(work, "f.c"), KIT),
+               KIT_CANVAS_STATE=os.path.join(work, "state.json"), TASK_TOOL=os.path.join(KIT, "..", "tools", "task"),
+               KIT_CANVAS_FOCUS=json.dumps({"tid": "T1118", "folder": os.path.abspath(os.path.join(KIT, "..", "tasks")), "entries": titles}))
+    with open(log, "w") as f:
+        p = subprocess.Popen([bf.NODE, "packages/canvas/node/cli.mjs", "dev", "packages/components", "--size", "1000x660"], cwd=KIT, env=env, stdout=f, stderr=subprocess.STDOUT)
+    try:
+        text = lambda: open(log, errors="replace").read()
+        drew = wait_for(lambda: '"first-frame"' in text() or p.poll() is not None, 60, 0.1) and p.poll() is None
+        i = drew and bf.Inspect(sock)
+        shown = drew and wait_for(lambda: find(i.tree(), "zoom-large"), 10, 0.2)
+        check("zoom.mac.canvas-opens", bool(shown), {"drew": bool(drew), "log": None if shown else text()[-900:]})
+        if shown:
+            for name, wait in (("at-once", 0.3), ("after-2-s", 1.7)):
+                time.sleep(wait)
+                subprocess.run(["screencapture", "-x", os.path.join(OUT, f"zoom-canvas-{name}.png")], timeout=20)
+    finally:
+        p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+
+
 def main():
     os.chdir(KIT)  # the sockets' paths are from here
     os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
@@ -130,6 +159,10 @@ def main():
     finally:
         if a:
             a.stop()
+    try:
+        canvas(work)
+    except Exception as e:
+        check("zoom.mac.canvas-opens", False, {"error": repr(e)})
     shutil.rmtree(work, ignore_errors=True)
     return 1 if failures else 2 if unjudged else 0
 
