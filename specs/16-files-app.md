@@ -180,6 +180,8 @@ With an explicit restore key in T737, a different item at the exact same path in
 
 An edit in place can preserve the highlight. Some editors replace the item on save, which clears it. Do not assume every volume offers persistent identifiers. T785 covers older saved windows without enough evidence, large selections and checking the parent as well as the item. The desktop handoff of window keys remains open in T423 and T426.
 
+**Open in Q535 (T1428).** In an open window, a refresh can leave a different item with the same name highlighted (T1424). Should the highlight follow the same rule as on reopening? This choice concerns the refreshed listing. While the old listing is stale, Open should never enter a replacement directory.
+
 **Open for Back and Forward (Q528, T1052).** Returning to a folder in the same window can select a different item at the saved name and remember that replacement on the next launch. In T1049 even a folder replacing a file inherited its highlight. Checking the original identities kept four of seven selected items in a mixed folder. A large selection of 12,000 took a median 16 ms to confirm in a warm local trial. The window could show the folder before highlighting the items.
 
 ## Renaming without overwriting
