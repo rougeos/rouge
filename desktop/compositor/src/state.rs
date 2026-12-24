@@ -2389,6 +2389,8 @@ pub struct ClientState {
     /// The client has bound the painter's global, once in its life
     /// (painter.rs: a second bind is a protocol error).
     pub painter_bound: AtomicBool,
+    /// A window of its has been shown (activation.rs, `open_unasked`).
+    pub has_shown: AtomicBool,
     /// The toolkits whose text was raised when it connected, and how much
     /// smaller than it draws itself the client is shown (app_scale.rs).
     pub raised: crate::app_scale::Raised,
@@ -2551,6 +2553,8 @@ impl Comp {
         }
         // Judged before it is shown, by who has the keyboard now.
         let in_front = self.opens_in_front(window);
+        let client = window.toplevel().and_then(|t| t.wl_surface().client());
+        let is_first = client.and_then(|c| Some(!c.get_data::<ClientState>()?.has_shown.swap(true, Ordering::Relaxed))).unwrap_or(false);
         self.space.map_element(window.clone(), loc, false);
         if self.frames.first_window_ms.is_none() {
             self.frames.first_window_ms = Some(self.ms_since_start());
@@ -2560,7 +2564,7 @@ impl Comp {
         let grabbed = self.seat.get_keyboard().is_some_and(|k| k.is_grabbed())
             || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
         match in_front {
-            None => self.open_unasked(window),
+            None => self.open_unasked(window, is_first),
             Some(how) => self.takes_keyboard(window, how),
         }
         // It may have kept the keyboard while unmapped: no focus_changed.
