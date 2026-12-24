@@ -92,7 +92,7 @@ export function removalJobs(call: typeof callService, follow: typeof followServi
   }
 
   const read = (visit: AbortSignal) => call(appsService.list, {}, { signal: AbortSignal.any([signal, visit]) });
-  return removalSession(read, async (target, choice) => {
+  return removalSession("keepOnly", read, async (target, choice) => {
     if (choice !== "keep" || signal.aborted) return "refused";
     // After a disconnect without a final snapshot, even a new choice
     // needs evidence that the earlier job is no longer active.
