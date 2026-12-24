@@ -15,8 +15,12 @@ screen (task T209; docs in os/docs/mac-vm.md).
     os/tools/mac-vm test ID [--memory MB]       an integrity.py test (G1 for G1 and G2; G7 for G7
                                                 to G10) on a copy of the disk
     os/tools/mac-vm test-graphics               the same as `test G1`
+    os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB]
+                                                DL1 to DL5, our packaged apps: the TEST image and
+                                                the app repository of one base run, in a machine
+                                                made for the test and removed after it
 
-Everything lives in the gitignored build/mac-vm/ of the main checkout: the
+Everything but test-delivery's lives in the gitignored build/mac-vm/ of the main checkout: the
 disk (disk.qcow2), the firmware's variable store (efivars.fd) and the software
 TPM's state (tpm/). The machine area is sealed to that TPM, so the three are
 kept together; `make` starts all three again.
@@ -43,6 +47,7 @@ root is logged in automatically, and it says so.
 Firmware: Homebrew QEMU's edk2, which has no Secure Boot: the image's
 signatures are not checked by the firmware in this VM.
 """
+import fcntl
 import hashlib
 import json
 import os
@@ -52,6 +57,7 @@ import struct
 import subprocess
 import sys
 import time
+import zipfile
 import zlib
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -69,7 +75,10 @@ def main_checkout():
 
 
 ROOT = main_checkout()
-D = os.environ.get("MAC_VM_DIR", os.path.join(ROOT, "build", "mac-vm"))
+# test-delivery removes what it makes: always a folder of its own, never the
+# one of a VM that somebody keeps.
+D = (os.path.join(ROOT, "build", "mac-vm-delivery") if sys.argv[1:2] == ["test-delivery"]
+     else os.environ.get("MAC_VM_DIR", os.path.join(ROOT, "build", "mac-vm")))
 DISK = os.path.join(D, "disk.qcow2")
 VARS = os.path.join(D, "efivars.fd")
 CODE = os.path.join(D, "efi-code.fd")
@@ -125,11 +134,7 @@ def cmd_make(args):
                        env=dict(os.environ, TMPDIR=D))
     t1 = time.time()
     log(f"download: {t1 - t0:.0f} s; sealing and installing in OrbStack machine {ORB} (shared lock)")
-    heavy = os.path.join(ROOT, "build", "locks", "heavy")
-    if not os.path.exists(heavy):
-        die(f"{heavy} is missing (the shared lock; AGENTS.md)")
-    subprocess.run(["orb", "-m", ORB, "-u", "root", "env", f"MAC_VM_DIR={D}", heavy, "python3", os.path.realpath(__file__),
-                    "linux-make", dl, size, run], check=True)
+    in_linux("linux-make", dl, size, run)
     # A new disk gets a new TPM and variable store: the machine area of the
     # new disk is sealed to the TPM it first starts with.
     shutil.rmtree(TPM, ignore_errors=True)
@@ -138,6 +143,16 @@ def cmd_make(args):
             os.unlink(f)
     shutil.rmtree(dl, ignore_errors=True)
     log(f"disk ready: {DISK} ({os.path.getsize(DISK) / 2**30:.1f} GiB on disk) in {time.time() - t0:.0f} s")
+
+
+def in_linux(*args):
+    """One of this program's Linux steps, as root in the OrbStack machine,
+    through the shared lock."""
+    heavy = os.path.join(ROOT, "build", "locks", "heavy")
+    if not os.path.exists(heavy):
+        die(f"{heavy} is missing (the shared lock; AGENTS.md)")
+    subprocess.run(["orb", "-m", ORB, "-u", "root", "env", f"MAC_VM_DIR={D}", heavy, "python3", os.path.realpath(__file__),
+                    *args], check=True)
 
 
 def linux_make(dl, size, run):
@@ -173,11 +188,14 @@ def linux_make(dl, size, run):
         mnt = f"{work}/esp"
         os.makedirs(mnt)
         try:
+            # The partition's node can come late, and go again for a moment
+            # while the kernel reads the table a second time.
             for _ in range(50):
-                if os.path.exists(dev + "p1"):
+                if subprocess.run(["mount", dev + "p1", mnt], capture_output=True).returncode == 0:
                     break
-                time.sleep(0.1)
-            sh("mount", dev + "p1", mnt)
+                time.sleep(0.2)
+            else:
+                sh("mount", dev + "p1", mnt)
             try:
                 c = os.path.join(mnt, "loader", "credentials")
                 os.makedirs(c, exist_ok=True)
@@ -479,12 +497,21 @@ def cmd_test(args):
     MAC_VM_DIR/test-<id>/."""
     if not args or args[0] not in MAC_TESTS:
         die("test ID [--memory MB], ID one of: " + ", ".join(f"{k} ({v})" for k, v in MAC_TESTS.items()))
-    tid = args[0]
-    memory = int(args[args.index("--memory") + 1]) if "--memory" in args else 4096
     if running():
         die("stop the VM first (the test boots its own copy)")
     if not os.path.isdir(TPM):
         die(f"no TPM state in {TPM}: start the VM once after `make` (its first start makes the machine area)")
+    sys.exit(0 if run_test(args[0], memory_of(args)) else 1)
+
+
+def memory_of(args):
+    return int(args[args.index("--memory") + 1]) if "--memory" in args else 4096
+
+
+def run_test(tid, memory, **disks):
+    """Runs integrity.py's test `tid`; true when all it recorded passed.
+    `disks` are more of integrity.py's arguments. A disk that was never
+    started has no TPM state yet, and gets an empty TPM, as in CI."""
     sys.path.insert(0, os.path.join(CHECKOUT, "os", "tests"))
     sys.path.insert(0, HERE)
     import tempfile
@@ -499,7 +526,7 @@ def cmd_test(args):
     # not the Mac's temporary folder.
     tempfile.tempdir = work
     firmware()
-    integrity.A = types.SimpleNamespace(out=out, work=work, disk=DISK)
+    integrity.A = types.SimpleNamespace(out=out, work=work, disk=DISK, **disks)
     integrity.CURRENT = tid
 
     def overlay(name, base=None):
@@ -509,7 +536,8 @@ def cmd_test(args):
 
     def vm(disk, vid, secure=True, vars_file=None, extra_args=(), **kw):
         tpm = os.path.join(work, f"tpm-{vid}")
-        shutil.copytree(TPM, tpm, ignore=shutil.ignore_patterns("pid", "sock", ".lock", "log"))
+        if os.path.isdir(TPM):
+            shutil.copytree(TPM, tpm, ignore=shutil.ignore_patterns("pid", "sock", ".lock", "log"))
         # A fresh variable store: the saved one's boot entries name the PCI
         # slots of `start`'s device order, which differs here.
         vars_ = os.path.join(work, f"vars-{vid}.fd")
@@ -534,7 +562,7 @@ def cmd_test(args):
     for r in integrity.RESULTS:
         print(f"{r['id']}: {r['result']} {r.get('fps', '')}")
     print(f"{tid}: {time.time() - t0:.0f} s; results: {out}/results.md")
-    sys.exit(0 if all(r["result"] in ("pass", "recorded") for r in integrity.RESULTS) else 1)
+    return bool(integrity.RESULTS) and all(r["result"] in ("pass", "recorded") for r in integrity.RESULTS)
 
 
 def hold_slot():
@@ -568,6 +596,167 @@ def cmd_test_graphics(args):
     cmd_test(["G1"] + list(args))
 
 
+# --- test-delivery (task T1313) ------------------------------------------------
+
+REPO = "rougeos/rouge"
+# On the app repository's disk, beside the repository (as in integrity.yml).
+GUEST_SCRIPTS = ("os/tools/app-publish", "os/tests/app-delivery-guest.py", "os/tests/app-data-apart.py")
+DELIVERY_SCRIPTS = GUEST_SCRIPTS + ("os/tests/integrity.py", "os/tools/vmtest.py", "os/tools/mac-vm")
+
+
+def cmd_test_delivery(args):
+    """integrity.py's DL1 to DL5 on arm64, which has no such job in CI: the
+    image and the app repository of one base run."""
+    if not args or not args[0].isdigit():
+        die("test-delivery RUN_ID [--downloads DIR] [--memory MB]")
+    run = args[0]
+    downloads = os.path.abspath(args[args.index("--downloads") + 1]) if "--downloads" in args else os.path.join(D, "downloads")
+    os.makedirs(D, exist_ok=True)
+    lock = open(os.path.join(D, "lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        die("another test-delivery is running")
+    commit = gh_json(f"runs/{run}")["head_sha"]
+    found = [artifact_of(run, commit, name) for name in ("image-aarch64", "app-repo-aarch64")]
+    said = commits(run, commit)
+    log("\n" + said)
+    app_disk, given = os.path.join(D, "apprepo.raw"), os.path.join(D, "image")
+    made = (DISK, DISK + ".new", app_disk, CODE)
+
+    def clean():
+        for f in made:
+            if os.path.exists(f):
+                os.unlink(f)
+        for d in (given, os.path.join(D, "downloads")):
+            shutil.rmtree(d, ignore_errors=True)
+    clean()  # what a killed one left
+    try:
+        # Both looked at before anything large is fetched.
+        for a in found:
+            kept_is_of(a, downloads)
+        image, apps = (fetch(a, downloads) for a in found)
+        ensure_key()
+        shutil.copyfile(KEY + ".pub", os.path.join(D, "authorized_keys"))
+        # By links of its own: load-image removes the archive that it read.
+        os.makedirs(given)
+        for f in os.listdir(image):
+            os.link(os.path.join(image, f), os.path.join(given, f))
+        in_linux("linux-make", given, "32G", run)
+        in_linux("linux-app-disk", apps, app_disk)
+        ok = run_test("DL1", memory_of(args), app_repo_disk=app_disk)
+        with open(os.path.join(D, "test-dl1", "commits.txt"), "w") as f:
+            f.write(said + "\n")
+        log("\n" + said)
+    finally:
+        clean()
+    sys.exit(0 if ok else 1)
+
+
+def gh_json(path):
+    r = subprocess.run(["gh", "api", f"repos/{REPO}/actions/{path}"], capture_output=True, text=True)
+    if r.returncode:
+        die(f"GitHub did not answer for {path}: {r.stderr.strip()[-300:]}")
+    return json.loads(r.stdout)
+
+
+def artifact_of(run, commit, name):
+    """What GitHub says of the run's artifact `name` (the newest, when a
+    second attempt made it again)."""
+    all_ = [a for a in gh_json(f"runs/{run}/artifacts?per_page=100&name={name}")["artifacts"] if not a["expired"]]
+    if not all_:
+        die(f"run {run} has no {name}, or no longer")
+    a = max(all_, key=lambda a: a["created_at"])
+    if (str(a["workflow_run"]["id"]), a["workflow_run"]["head_sha"]) != (run, commit):
+        die(f"{name} is of run {a['workflow_run']['id']}, not of {run}")
+    return {"run": run, "commit": commit, "name": name, "id": a["id"], "digest": a["digest"]}
+
+
+def commits(run, commit):
+    """Which commit the image and the tests are of, and where they differ."""
+    def git(*cmd):
+        return subprocess.run(["git", "-C", CHECKOUT, *cmd], capture_output=True, text=True)
+    lines = [f"image and app repository: commit {commit} (both of run {run})",
+             f"tests: commit {git('rev-parse', 'HEAD').stdout.strip()} (this checkout)"]
+    changed = git("diff", "--name-only", "HEAD", "--", *DELIVERY_SCRIPTS).stdout.split()
+    if changed:
+        lines.append("  with changes that are not committed: " + ", ".join(changed))
+    differ = git("diff", "--name-only", commit, "--", *DELIVERY_SCRIPTS)
+    if differ.returncode:
+        lines.append("THE TESTS MAY NOT BE THOSE OF THE IMAGE'S COMMIT: this checkout does not have that commit (git fetch)")
+    elif differ.stdout.strip():
+        lines.append("THE TESTS ARE NOT THOSE OF THE IMAGE'S COMMIT. Different here: " + ", ".join(differ.stdout.split()))
+    else:
+        lines.append("the tests' scripts are the same in both commits")
+    return "\n".join(lines)
+
+
+def kept_is_of(a, downloads):
+    """Whether `downloads` holds the artifact already. One of another run, or
+    one that this program did not fetch, is refused and left alone."""
+    d = os.path.join(downloads, a["name"])
+    if not os.path.exists(d):
+        return False
+    try:
+        with open(os.path.join(d, "run.json")) as f:
+            has = json.load(f)
+    except (OSError, ValueError):
+        die(f"{d} does not say which run it is of (no run.json): remove it, or name another folder")
+    if has != a:
+        die(f"{d} is {has.get('name')} of run {has.get('run')} (commit {has.get('commit')}), not of run {a['run']}: "
+            "an image and a repository of two runs are not tested together")
+    return True
+
+
+def fetch(a, downloads):
+    """The artifact's folder in `downloads`, fetched when it is not there. Its
+    SHA-256 is the one GitHub gives; run.json, which says what it is, is there
+    only once it is whole."""
+    d = os.path.join(downloads, a["name"])
+    if kept_is_of(a, downloads):
+        log(f"{a['name']}: already in {downloads}")
+        return d
+    t0 = time.time()
+    part = d + ".part"
+    shutil.rmtree(part, ignore_errors=True)
+    os.makedirs(part)
+    archive = os.path.join(part, "artifact.zip")
+    log(f"downloading {a['name']} of run {a['run']}")
+    with open(archive, "wb") as f:
+        subprocess.run(["gh", "api", f"repos/{REPO}/actions/artifacts/{a['id']}/zip"], stdout=f, check=True)
+    with open(archive, "rb") as f:
+        got = "sha256:" + hashlib.file_digest(f, "sha256").hexdigest()
+    if got != a["digest"]:
+        die(f"{a['name']}: the download is {got}, GitHub says {a['digest']}")
+    with zipfile.ZipFile(archive) as z:
+        z.extractall(part)
+    os.unlink(archive)
+    with open(os.path.join(part, "run.json"), "w") as f:
+        json.dump(a, f)
+    os.rename(part, d)
+    log(f"{a['name']}: {time.time() - t0:.0f} s")
+    return d
+
+
+def linux_app_disk(dl, out):
+    """Inside the OrbStack machine, as root: the app repository, the publishing
+    script and the guest's side of the tests on a disk of their own, with room
+    for what the tests write; the same as integrity.yml's for x86_64."""
+    work = "/var/tmp/mac-vm-apprepo"
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work + "/files")
+    try:
+        subprocess.run(["sh", "-c", f"zstd -q -d -c '{dl}/app-repo-aarch64.tar.zst' | tar -C '{work}/files' -xf -"], check=True)
+        for f in GUEST_SCRIPTS:
+            shutil.copy(os.path.join(CHECKOUT, f), work + "/files/")
+        subprocess.run(["mkfs.ext4", "-q", "-L", "apprepo", "-d", work + "/files", work + "/apprepo.raw", "4G"], check=True)
+        # Not cp --sparse: over OrbStack's share it left 2 KB of the file and
+        # answered 0.
+        subprocess.run(["dd", "bs=4M", "conv=sparse", "status=none", f"if={work}/apprepo.raw", f"of={out}"], check=True)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -575,8 +764,11 @@ def main():
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == "linux-make":
         return linux_make(*args)
+    if cmd == "linux-app-disk":
+        return linux_app_disk(*args)
     fn = {"make": cmd_make, "start": cmd_start, "ssh": cmd_ssh, "shot": cmd_shot,
-          "stop": cmd_stop, "status": cmd_status, "test": cmd_test, "test-graphics": cmd_test_graphics}.get(cmd)
+          "stop": cmd_stop, "status": cmd_status, "test": cmd_test, "test-graphics": cmd_test_graphics,
+          "test-delivery": cmd_test_delivery}.get(cmd)
     if not fn:
         print(__doc__)
         sys.exit(2)
