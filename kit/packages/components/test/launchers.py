@@ -163,8 +163,12 @@ def main():
                 files.serve()
                 files.quit()
                 if state == "running":
+                    # Its first window is shown before the rounds begin, or the first would count
+                    # it as its own.
+                    before = len(files.events("shown"))
                     launcher("gio", "launch", files.entry)
-                    wait_for(lambda: owner_pid(files.id), 20, 0.02)
+                    wait_for(lambda: len(files.events("shown")) > before, 20, 0.02)
+                    wait_for(lambda: owner_pid(files.id) and window_rect(owner_pid(files.id)), 5, 0.02)
                 rounds = []
                 for _ in range(ROUNDS):
                     files.close_window() if state == "running" else files.quit()
