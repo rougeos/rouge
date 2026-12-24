@@ -2,10 +2,10 @@
 id: T1306
 title: Sign-in screen: its user, its unit, its helper, and the handover between sessions
 status: in-progress
-owner: os-coordinator
+owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-24T21:57Z
+updated: 2026-12-24T23:08Z
 parent: T1276
 ---
 
@@ -52,3 +52,27 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It fol
 - 2026-12-24T18:33Z From T1317, for the sign-in screen's unit: it has a PAM session too, so it takes the same line for its capabilities as the session's unit, and a test checks that no process of its session holds one.
   - pam_systemd's own option for this is not used: with a leading ~ it gives the opposite of what one expects (tried in a VM).
 - 2026-12-24T21:57Z started
+- 2026-12-24T22:13Z Design page written for the coordinator to read, after a trial in a VM: a greeter's session on terminal 1 and a person's session getting ready behind it both work, and the switch shows its first frame 42 ms after the order. No code yet.
+- 2026-12-24T22:13Z assigned: t1317-leader
+- 2026-12-24T22:14Z The design is read and accepted, with four changes: the screen is started by the graphics card's arrival, so that it does not make the start wait (T1495); one unit brings it to the front, for a sign-out and for a crash alike; an account that is already open; the text login only where the screen cannot come.
+  - Seven questions are with the desktop's side. The account service's part is built first, locally.
+  - Both outside harnesses read the helper before it merges.
+- 2026-12-24T22:20Z Design page: the coordinator's four points and Kit's answers are in it. Tried in a VM: a machine with only the firmware's framebuffer gets no screen device today, because the module for it is never loaded; loaded by hand, the sign-in screen draws on it by software.
+- 2026-12-24T22:20Z The case of a machine whose card has no driver stays in this task (coordinator): a VM with only the firmware's framebuffer comes to the sign-in screen. Added to the design's tests.
+- 2026-12-24T22:29Z Step 1 is on the local branch base/greeter (not pushed): the framed sign-in with its reasons, the note per account, both in the list. Unit tests pass for the new parts, and the new check O32's requests answer as written against the service in a VM. The note of a sign-out that could not save is not yet tried end to end.
+- 2026-12-24T22:32Z Step 1 reviewed and accepted with two changes, both committed: the note is written while the account is held, and the check reads the list after a sign-out that says data may be lost and after the next sign-in (answered as written in a VM). Spec 26 gets the notes folder with the merge's spec part.
+- 2026-12-24T22:39Z Step 2 is on the local branch base/greeter (not pushed): the greeter's unit and user, one script and its three units for what is on the screen, the card rule and the timer, the session's unit without chvt. In a VM, laid over a running image: the greeter comes forward at a session's end, stays behind another person's session and a text login, gives way to the text login when it never comes, and comes up on the firmware's framebuffer through the late unit. Not tried: a real start with the rule and the timer. The test PC reading is written up in build/t1306/lab.md.
+- 2026-12-24T22:41Z base/greeter is pushed at d1d543dff with no run: the start's changes (T1495) merged in and the test image's greeter on, for the reading on the test PC. The text login's condition and its order after the account service both apply, seen in a VM. Next: the helper.
+- 2026-12-24T22:42Z Steps 1 and 2 are read by the coordinator and accepted (base/greeter, d1d543dff): the account service's part, the screen's unit and the one script that decides what is on the screen. An image for the test PC is being built (run 51680226286), to see the start on real hardware. The helper (step 3) is being written.
+- 2026-12-24T22:48Z Step 3, the helper, is committed on base/greeter (local, after the pushed head). Tried in a VM with scripts in place of the two compositors: a sign-in through to the frame, a wrong password, no frame, never ready, a try taken back, and a folder open before the try all end as designed; a stranger is refused; the password is in no journal. It waits on Kit's compositor for the real words.
+- 2026-12-24T22:49Z The helper (step 3) is read in full by the coordinator: accepted, with four small changes.
+  - After a failed start the sign-in screen comes back first, and the rest is undone behind it.
+  - The list goes on looking until every account is closed, so that "not everything was saved" is shown.
+  - The password is let go as soon as the account service has answered.
+  - A new try right after one that was taken back waits a moment and is not refused.
+- 2026-12-24T22:52Z Step 3's four review changes and step 4 (the sign-out's wait) are committed on base/greeter, local. In a VM: a sign-out from the session in front shows the screen's terminal after about 0.1 s and takes 0.34 s; with the screen's unit hanging it takes 2.25 s. A list opened before a sign-out that could not save ends with that account marked.
+- 2026-12-24T22:53Z The helper's four changes (65365b174) and step 4, what a sign-out waits for (5c64120d0), are read by the coordinator and accepted. Step 5, the test image's switch and the tests, is the last one before the outside readings.
+- 2026-12-24T23:07Z Step 5 is committed on base/greeter, local: no sign-in screen with a developer key or in the tests' machines, and a new test G20 for the screen and its helper. Its guest checks all pass in a VM with today's pieces laid over a running image; G20 itself has not run on a built image. Not written yet: real keys and reading the screen's state, which wait for Kit's sign-in mode.
+- 2026-12-24T23:08Z Steps 3 to 5 are read by the coordinator and accepted, with one change: in the test image the sign-in screen comes only where a machine asks for it, until it can take a password.
+  - Otherwise a new disk without a developer's key would come up at a screen that lets nobody in, and lose the text login that is its only way in.
+  - The test of the sign-in screen (G20) has not run on a built image yet: the branch's next full run is its first, after T1317 is on main.

@@ -2,10 +2,10 @@
 id: T264
 title: Reproducibility check: it no longer finishes within a job's time limit
 status: in-progress
-owner: t264-repro
+owner: os-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T21:16Z
+updated: 2026-12-24T22:56Z
 ---
 
 ## Goal
@@ -109,3 +109,5 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - Today's check is started by hand as soon as main's run 51640776557 has ended, on what main then ships.
   - If tomorrow's turn passes as well, the cause is looked for, or main's own run starts the check once a day.
 - 2026-12-24T21:16Z Today's identical-build check is started by hand on main, after main's green run. Tomorrow after 18:17Z: whether GitHub starts it by its clock.
+- 2026-12-24T22:56Z assigned: os-coordinator
+- 2026-12-24T22:56Z Today's check (51668423135): image, Rust, Node and kernel are green, each built twice and identical. The part for freedesktop-sdk's own elements is still building (1 h 40 min so far). The coordinator reads it when it ends.

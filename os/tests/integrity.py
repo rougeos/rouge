@@ -6299,6 +6299,9 @@ def t_ending():
             push_file(v, os.path.join(here, "ending-guest.sh"), "/run/lv3.sh")
             _, after = v.run("bash /run/lv3.sh after 2>&1", timeout=300)
             v.poweroff()
+    # What a slow sign-out left, first in the evidence.
+    slow = "".join(f"\n{line}" for line in outs.splitlines() if line.startswith("slow| "))
+    outs = "\n".join(line for line in outs.splitlines() if not line.startswith("slow| "))
     seen = {}
     for line in outs.splitlines():
         words = line.split()
@@ -6350,7 +6353,7 @@ def t_ending():
            "no failed unit. A socket nobody listens on costs under 1 s. With no socket, a plain file or a link there, nothing is called. The end of the session "
            "alone calls nothing. At systemctl reboot a program of the person's service manager that holds a delay line "
            "of the login service gets its word before a program of theirs is ended", all(checks.values()),
-           "\n".join(times) + f"\nfailed: {[k for k, ok in checks.items() if not ok]}\n{outs}\nrestart:\n{before}\nafter:\n{after}")
+           "\n".join(times) + f"\nfailed: {[k for k, ok in checks.items() if not ok]}{slow}\n{outs}\nrestart:\n{before}\nafter:\n{after}")
 
 
 def t_keeper_dump():

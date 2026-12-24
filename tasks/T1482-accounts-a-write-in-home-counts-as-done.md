@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T22:01Z
+updated: 2026-12-24T23:04Z
 parent: T1474
 ---
 
@@ -61,3 +61,21 @@ Measured by Apps in T1471.
   - One point is measured before the merge: how much more room for its own records the disk needs when many small writes go straight to it, on a nearly full disk.
   - A handful of small repairs to the tests, and a test that the version before can open what this one wrote.
   - The second outside reading waits for T1487.
+- 2026-12-24T22:51Z The full run on 403ff08e6 (51673378152) has ended: one check is red, LK1, and not because of this change. Its first look at a closed folder still saw the folder's loop device; the repair is on base/checks-short (T1491), which lands first.
+- 2026-12-24T23:03Z First full run (base 51673378152): GB8 and GB4 pass, run for the first time. GB8: 128 MiB told as done after 12.8 s with all of it on the disk; direct I/O, 4096-byte blocks.
+  - Request times beside main's: differences above a tenth are in key-slot steps (the runner's processor) and vary as much between runs without this change.
+  - The run is red on LK1 alone ('signed out: unchanged', a loop device still attached before and gone after). The same failure is in runs 51672601454 and 51671871547, which do not have this change.
+  - Measured by hand: direct I/O takes no more metadata of the partition than the cache, 2 GiB of random writes, partition as left by the service and with its reserve taken.
+  - Every root test passes over a disk of 4096-byte sectors; one (closing mark) failed once on a mount and passed 6 times of 6 again, and 6 of 6 on 512.
+  - The held sign-out's wait is shorter with direct I/O: 1.5 to 3.2 s in all against 9.1 to 13.6 s through the cache, 6 of each in turns on the build machine.
+  - Second reading's points are in a local commit a6e905b48, not pushed. Not done, on purpose:
+  - a second try without the flag: the kernel clears it and does not fail, and it is read back.
+  - a check of direct I/O alignment or of the no-copy flag: a request through the cache is still on the disk before it is answered.
+  - direct reading of the key slot: that read and every header write are under the account's lock.
+  - a smaller GB8: far below what makes the test machine write back by itself.
+  - a limit for the times: the limits of T1117 judge every request already.
+- 2026-12-24T23:04Z The one failed mount in the hand runs: likely the build machine's late udev removal taking the next mapping's node, which the comment in sign_in() of space.rs's root tests names; on the image the kernel makes the node. Likely, not proven.
+- 2026-12-24T23:04Z The follow-up (a6e905b48) is read by the coordinator and accepted.
+  - Writing straight to the disk takes no more of the partition's own bookkeeping than writing through the cache: 5.8 MB each for 2 GiB of small writes, 97 MB each in the worst split.
+  - A sign-out cut short with 3 GiB just written waits 1.5 to 3.2 s for the disk, against 9.1 to 13.6 s through the cache.
+  - It is pushed once more when T1317 and T1491 are on main; the merge needs the second outside reading (T1487).

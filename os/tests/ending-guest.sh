@@ -12,6 +12,14 @@
 u=lv3; pw=lv3-password; f=/home/$u/user; log=/var/tmp/lv3
 as_user() { systemd-run -q -M "$u@" --user --collect "$@"; }
 now() { date +%s%3N; }
+# A program of the person's that writes to $1 when it is told to end. Bash
+# writes the time itself: the account service sends SIGTERM to a program that
+# starts during a sign-out, so a `date` of the trap's can be ended before it
+# writes. --expand-environment=no: the "$" are bash's, not systemd-run's.
+told() {
+    as_user --expand-environment=no --unit=told bash -c \
+        "trap 't=\${EPOCHREALTIME/[.,]/}; echo \${t::-3} > $1; exit 0' TERM; while :; do sleep 0.05; done"
+}
 signin() {
     PASSWORD=$pw rouge-accounts signin $u >/dev/null || return
     systemd-run -q --collect --unit=lv3-session -p User=$u -p PAMName=rouge-signin -E XDG_SESSION_CLASS=user -E XDG_SESSION_TYPE=tty sleep infinity
@@ -22,17 +30,32 @@ signin() {
 programs() {
     uid=$(id -u $u)
     rm -f $log/called $log/told $log/ready
-    as_user --unit=told bash -c "trap 'date +%s%3N > $log/told; exit 0' TERM; while :; do sleep 0.05; done"
+    told $log/told
     [ "$1" = none ] && return
     as_user --unit=standin python3 /run/lv3-standin.py "$1" "/run/user/$uid/rouge-compositor/session" $log
     for _ in $(seq 100); do [ -e $log/ready ] && return; sleep 0.1; done
     return 1
+}
+# What the machine did during a sign-out that took 1 s or more (T261: one
+# took 3.4 s, and why was not recorded): the journal from $1 to $2, all
+# units, and the pressure right after. Lines start "slow|" (integrity.py).
+# Of more than 80 lines, the first 39 and the last 40: the end is where a
+# slow one ends.
+slow() {
+    { journalctl --since "$1" --until "$2" -o short-precise --no-pager |
+          awk '{l[NR] = $0} END {for (i = 1; i <= NR; i++) if (NR <= 80 || i < 40 || i > NR - 40) print l[i]
+              else if (i == 40) print "... " NR - 79 " lines left out ..."}'
+      head /proc/pressure/{io,cpu,memory}; } | cut -c1-200 | sed 's/^/slow| /'
 }
 # One sign-out, and what was seen of it.
 signout() {
     if ! signin || ! programs "$1"; then echo "$1 setup=failed"; return; fi
     since=$(date '+%Y-%m-%d %H:%M:%S.%6N')
     a=$(now); rouge-accounts signout $u >/dev/null 2>&1; rc=$?; b=$(now)
+    if [ "$1" != silent ] && [ $((b - a)) -ge 1000 ]; then
+        echo "slow| sign-out \"$1\", $((b - a)) ms"
+        slow "$since" "$(date '+%Y-%m-%d %H:%M:%S.%6N')"
+    fi
     called=$(head -1 $log/called 2>/dev/null); told=$(head -1 $log/told 2>/dev/null)
     # When the unit had ended: the service manager says so once no process
     # of it is left.
@@ -69,12 +92,12 @@ reboot)
 #!/bin/bash
 exec 3< <(gdbus monitor --system --dest org.freedesktop.login1)
 while read -r line <&3; do
-    case "\$line" in *PrepareForShutdown*true*) date +%s%3N > $f/word; break ;; esac
+    case "\$line" in *PrepareForShutdown*true*) t=\${EPOCHREALTIME/[.,]/}; echo \${t::-3} > $f/word; break ;; esac
 done
 E2
     chmod 755 /run/lv3-holder
     as_user --unit=holder systemd-inhibit --what=shutdown --mode=delay --who=lv3 --why="LV3" /run/lv3-holder
-    as_user --unit=told bash -c "trap 'date +%s%3N > $f/told; exit 0' TERM; while :; do sleep 0.05; done"
+    told $f/told
     sleep 2
     # A line that is refused ends the holder: then its own words say why.
     echo "holder $(systemctl -M "$u@" --user is-active holder)"

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T21:41Z
+updated: 2026-12-24T23:12Z
 parent: T1342
 ---
 
@@ -50,3 +50,17 @@ The aim: a full run without a new desktop in under 40 minutes, where it takes 45
   - It already waited only for the image job's saves, not for the TEST image.
   - PC is one test and is not cut: its halves share the sealing start, so a cut needs one more boot, and both halves would still seal both images.
   - The group's preparation alone was 12.4 min in run 51664624215 (load 147 s, seal 281 s, install 224 s), tests 302 s.
+- 2026-12-24T22:13Z The last full run (51671871547) has one red test so far, LV3 (the compositor's word before a sign-out), and it is a race in the test, not in the product nor in this change.
+  - The test's stand-in starts a program to write down when it was told to end. The account service rightly ends that one too, sometimes before it has written.
+  - It is repaired in one commit on top of this branch, with a run of that group only. In another run the same test had a sign-out of 3.4 s, alone among some 9,300; the test will then say what the machine did in that time.
+- 2026-12-24T22:21Z Run 51671871547 has a second red test besides LV3: LK1, in accounts short-6 (39.4 min in all; everything else passed).
+  - LK1's first 'signed out' snapshot still saw the new account's loop device, and the second did not: the test looks before the device is gone. HC passed and took 403 s.
+  - It is T1305's test, as merged on main, and its job's order is unchanged by the regrouping. Not repaired here; the fix on top of this branch for LV3 does not cover it.
+- 2026-12-24T22:22Z The last full run took 39.4 minutes and has two red tests, both faults of the tests, read by the coordinator.
+  - LV3: a race in the test, being repaired.
+  - LK1 (T1305): its first picture of a new account was taken a moment before the kernel had let the image's loop device go. The check itself left nothing. It waits for that now.
+  - One push with both repairs, with the machine group and the accounts tests only. The landing rests on both runs.
+- 2026-12-24T22:33Z Both tests are repaired and pushed together (b226aa2d6); run 51679042989 has the machine group and the accounts tests only. With a planted fault LV3's old form lost its line 10 times of 10, the new one never. The landing rests on this run and the full one before it.
+- 2026-12-24T23:12Z The two repaired tests pass on a built image (run 51679042989: 150 pass, 2 recorded, none red), and the change lands on main.
+  - Every ordinary sign-out in LV3 took 0.1 to 0.24 s; the unexplained one of 3.4 s did not come again, and the test now says what the machine did if it does.
+  - What stays open here: the groups over 15 minutes, and the times of three full runs after it.
