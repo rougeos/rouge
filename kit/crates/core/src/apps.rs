@@ -31,6 +31,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::app_folders::{AppFolders, app_folders};
 use crate::entries::{self, Defaults, Entry, Folder, Locale, Owner};
 use crate::launch::{self, Refusal};
 use crate::opens::{self, MimeDb, PathKind};
@@ -203,21 +204,17 @@ impl Places {
     /// Read on the thread that may change this process's variables (the JavaScript one), and
     /// carried from there: another thread could read them half changed.
     ///
-    /// The image's own folders, and the person's and the installed apps' as the session's
-    /// variables have them (the XDG Base Directory Specification: a path that is not absolute is
-    /// ignored). The behaviour checks' build moves the image's with `KIT_TEST_IMAGE_SHARE` and the
-    /// temporary ones with `KIT_TEST_OWN_FOLDER`, and says with `KIT_TEST_USER_MANAGER` (1 or 0)
-    /// whether the system has user managers.
+    /// The image's own folders, and the person's and the installed apps' by the rule that the lists
+    /// of apps have too ([`app_folders`]). The behaviour checks' build moves the image's with
+    /// `KIT_TEST_IMAGE_SHARE` and the temporary ones with `KIT_TEST_OWN_FOLDER`, and says with
+    /// `KIT_TEST_USER_MANAGER` (1 or 0) whether the system has user managers.
     pub fn from_env() -> Places {
         let env = session_env(std::env::vars_os());
         let absolute = |k: &str| env.iter().find(|(name, _)| name == k).map(|(_, v)| PathBuf::from(v)).filter(|p| p.is_absolute());
         let home = absolute("HOME").unwrap_or_else(|| "/".into());
-        let data = absolute("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"));
         let config = absolute("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
-        let list = |k: &str, otherwise: &str| -> Vec<PathBuf> {
-            let set = std::env::var_os(k).filter(|v| !v.is_empty()).unwrap_or_else(|| otherwise.into());
-            std::env::split_paths(&set).filter(|p| p.is_absolute()).collect()
-        };
+        let programs = std::env::var_os("PATH").filter(|v| !v.is_empty()).unwrap_or_else(|| "/usr/bin".into());
+        let programs = std::env::split_paths(&programs).filter(|p| p.is_absolute()).collect();
         let share = PathBuf::from(IMAGE_SHARE);
         #[cfg(feature = "test-hooks")]
         let share = std::env::var_os("KIT_TEST_IMAGE_SHARE").map_or(share, PathBuf::from);
@@ -229,16 +226,13 @@ impl Places {
         #[cfg(feature = "test-hooks")]
         let has_manager = std::env::var_os("KIT_TEST_USER_MANAGER").map_or(has_manager, |v| v == "1");
         let image = share.join("applications");
-        let mut folders = vec![Folder { path: image.clone(), of: Owner::Image }];
-        let others = list("XDG_DATA_DIRS", "/usr/local/share:/usr/share").into_iter().map(|share| (share, Owner::Apps));
-        for (share, of) in [(data, Owner::Person)].into_iter().chain(others) {
-            let path = share.join("applications");
-            if folders.iter().all(|f| f.path != path) {
-                folders.push(Folder { path, of });
-            }
-        }
+        let AppFolders { own, all, .. } = app_folders(|k| env.iter().find(|(name, _)| name == k).map(|(_, v)| v.clone()));
+        let others = all.into_iter().filter(|data| *data != share).map(|data| {
+            let of = if own.as_ref() == Some(&data) { Owner::Person } else { Owner::Apps };
+            Folder { path: data.join("applications"), of }
+        });
         Places {
-            folders,
+            folders: [Folder { path: image.clone(), of: Owner::Image }].into_iter().chain(others).collect(),
             saved: config.join("mimeapps.list"),
             image: image.join("mimeapps.list"),
             mime: share.join("mime"),
@@ -246,7 +240,7 @@ impl Places {
             own_folders,
             has_manager,
             is_sandboxed: Path::new("/.flatpak-info").exists(),
-            programs: list("PATH", "/usr/bin"),
+            programs,
             locale: Locale::from_env(),
             home,
             env,

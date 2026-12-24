@@ -63,8 +63,10 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1189 follows Open back to the picture Quick Look still shows while the next selection loads. A displayed title may differ from the exact filename. Check what reaches the viewer when the name is reused.
    - In T1195 check when Files asks Kit to open the document after a selection change or a delayed file check. Kit T1191 needs the original press to bring the viewer forward.
    - T1266 keeps the original press while the table selects the file. Check that a viewer chosen for an earlier selection cannot open that document after the selection changes.
+   - T1300 checks the point at which Files has handed Open to Kit. T1230 can keep a submitted request alive after the last window closes. A pending selection can still belong to a window that went away.
    - T1288 checks whether Open With can find the same installed viewers that Files lists. Kit T1284 found that the launcher could list an app without being able to start it.
    - Kit T1290 covers a viewer that changes while Open With is open. Check the same case in Settings in T1291, including a choice reached from another app.
+   - In T1293 recheck a Settings row if looking up a second name for the same file type reveals a different viewer. Keep the current search and selection.
    - T1010 follows the first page of a PDF through the same Files path. Check a switch between documents and a replacement under the same name while a page is loading.
    - T1057 showed that Quick Look can read the first PDF page through Preview’s reader. T1062 asks which PDF controls belong in Quick Look (Q163). Keep the image motion review independent.
    - **Copy and move progress (T797).** Show speeds. Compare a collapsed summary, a shared window and separate transfer windows. Measure per-transfer and combined rates in T798. T814 keeps one queue across these views. In T846 pass the original item to Kit T834 before each queued move and report any refusal without copying or deleting the source. In T848 bind a transfer to the selected entry and both displayed folders before adding it to the queue. Kit T800 covers copy progress and cancellation alongside the existing T726 same-volume move.
@@ -86,6 +88,8 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1237 keeps a single transfer active between files and until the folder passes its last check. T1236 found that the queue could otherwise tell the desktop it was safe to quit too early.
    - T1242 uses one queue entry for the T1236 folder walk. Check that a real full disk leaves a visible error and a later Retry accounts for the remaining files before reporting success.
    - In T1244 keep the conflict name, sizes and Keep Both action together on the same child file. T1242 showed a child's sizes under the name of the whole folder.
+   - T1294 checks Stop between files, while a conflict waits and while Files verifies the finished folder. Keep other copies and their speeds independent.
+   - In T1298 keep the bytes of files that arrived before Stop. T1294 found that both views dropped the count to zero when the first file was already in place.
    - T1167 compares the folder meter with real copy callbacks. A short file can finish before the first timer tick, and a shared copy can finish without writing any data.
    - In T1168 carry the chosen folder from a Copy To or Move To dialog into the transfer queue. If a different folder now has that name, stop before changing anything.
    - In T1212 check a watcher read between the removal and replacement of a transfer destination. Keep the check that Files refuses the new folder for the old choice.
@@ -95,6 +99,8 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - In T1027 keep one proposed destination for the same conflict across all views. Retire the old proposal when it changes. A displayed filename can contain escapes, so carry the original bytes through confirmation.
    - T927 found that the first copy could change the destination before the rest were checked. In T930 validate the original selection together, then queue one job per file before dispatch.
    - For same-volume moves (T932), check all selected files before the first rename changes either folder. Reuse the copy queue and report each move independently.
+   - In T1295 check what a copy between volumes preserves before deciding how Files should handle the original. Keep the current move refusal and every source intact.
+   - T1297 asks what Move should do with the original in Home once Files has verified a copy on another disk.
    - In T953 four views of 1,000 short transfers spent 506 ms rebuilding the list over the batch. In T955 reuse unchanged rows. Keep speed readings current and actions available as soon as the queue changes.
    - T799 keeps transfers in Files. In T856 restore a dedicated window for collapsed work when the last browser closes and offer to finish or stop safely on explicit Quit. T881 asks what Files should retain for reporting an interruption after a crash. Never replay a transfer automatically.
    - In T1209 check how Files answers a request to open a folder while a transfer or Save dialog is in front. Keep a refused visit from bringing the wrong window forward.
@@ -174,6 +180,9 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1258 binds the removal choice to every installed branch. If one changes before Files gets the answer, ask again. Keep erasure off until OS T770.
    - In T1263 match the selected desktop app to the account inventory before asking about removal. Check that an outdated answer or a second app with the same name cannot open the question.
    - T1265 retires a removal question as soon as the selected app disappears, even if it returns before the next render. Ignore replies from the previous selection.
+   - T1299 follows Remove App Only from the Files confirmation through the job result. Check a reinstall before the job runs, a second window and a lost reply without removing a real app.
+   - T1301 retires other windows’ old confirmations once one window submits a choice. Wait for the outcome and a fresh inventory for that app. Keep other apps independent.
+   - T1302 connects that session to a test recipient using Kit’s job and inventory calls. An answer can arrive after the job ends. Check the exact job, report a lost reply as unknown and never send Remove for an erase choice.
    - In T1152 check which app data Files can list after confirmation, including saved data kept after removing the program. Compare the current inventory with the folders the platform provides.
    - T1154 checks what happens if the app is reinstalled during a copy from its saved data. Find when a change can still stop a copy without touching a file that is already visible.
    - T1155 asks whether removing or reinstalling an app should interrupt a recovery copy that has already started (Q531). Coordinate any change to the copy operation with Kit and OS.
@@ -304,6 +313,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - In T1097 follow the same app through removal, retained data and reinstall. Compare a late program list with current storage readings before labeling data as retained.
   - T1243 checks Large Files against sparse files, hard links, clones and snapshots on disk. Find what Settings can say about shared space without promising how much a deletion would free.
   - In T1270 try the measured files in Settings with a separate identifier for each name. Keep logical sizes and shared disk usage separate from the account total.
+  - In T1303 measure how much of the Large Files list Settings needs for its first screen. Check what happens when the listing changes before the next page and give OS T803 the results.
   - In T1040 a folder name from Storage opened the wrong folder. Ask OS T803 for the exact entry and Kit T1041 for the result from Files. T1042 tries selecting the measured file when a search would hide it. Check Back and restore, and keep the existing window intact on refusal (D504).
 - Settings (T498) connects battery and power status to the layout Kit is designing in T372. T793 covers a subscription race when the pane reopens. T852 adds the automatic app updates setting from the OS service. It includes the Store itself.
   - With Kit T1137, show one Automatic brightness switch for display and keyboard where the power service offers it (T601). The service remembers each person’s manual keyboard level. Turning off automatic adjustment leaves the brightness keys and idle dimming working.

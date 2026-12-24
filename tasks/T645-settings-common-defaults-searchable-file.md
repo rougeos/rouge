@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T06:49Z
+updated: 2026-12-24T06:53Z
 blocked: Waiting for the T372 design and the installed Settings launch to check the default across restarts. Kit T1290 covers changing viewers.
 parent: T572
 ---
@@ -42,3 +42,4 @@ Keep the same values as Files. Coordinate with Kit T372 for the design and T625 
 - 2026-12-23T21:21Z Kit T1051 can report an unrelated default change even when the selected choice was saved. T1043 will check that the entire list refreshes after either success or failure. Keep the outcome available to the page and never restore another choice automatically.
 - 2026-12-24T06:49Z T999, T1012 and T1043 are on main. The design and installed checks remain. T1291 compares Settings with the changed viewer from Files T1288, before Kit T1290 settles the shared behavior.
 - 2026-12-24T06:49Z blocked: Waiting for the T372 design and the installed Settings launch to check the default across restarts. Kit T1290 covers changing viewers.
+- 2026-12-24T06:53Z The T1291 replay found that looking up an alias can reveal a new viewer while Settings keeps the old name for that file type. T1293 will recheck the list before allowing that choice. Kit T1290 separately covers a change after the last read.

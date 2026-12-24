@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T06:13Z
+updated: 2026-12-24T06:58Z
 ---
 
 ## Goal
@@ -61,8 +61,8 @@ Nothing stays on the laptop.
 
 ## Done when
 
-- [ ] Stage C1b Apple speaker profiles landed and verified on bare-metal M1 with T595 UID boundary active (seat-user unlock refused, SIGKILL clamps immediately)
-- [ ] rouge-audio-dsp Stage 1 signal-path fixed-ceiling v2 lease passes G1 dual-snd-aloop VM gate and G2 repeated outside security readings (v1 alsa_volume_lock dropped per S2/D405)
+- [x] Stage C1b Apple speaker profiles landed and verified on bare-metal M1 with T595 UID boundary active (seat-user unlock refused, SIGKILL clamps immediately)
+- [x] rouge-audio-dsp Stage 1 signal-path fixed-ceiling v2 lease passes G1 dual-snd-aloop VM gate and G2 repeated outside security readings (v1 alsa_volume_lock dropped per S2/D405)
 - [ ] Per-machine speaker tuning extraction and Rouge-native PipeWire DSP protection pipeline verified on bare-metal M1 without clipping or thermal fault
 
 ## Log
@@ -266,3 +266,11 @@ Nothing stays on the laptop.
 - 2026-12-24T06:13Z Verified cold-boot on bare-metal M1 from main 1291708fd (run 51519473138):
   - 72-audio-rouge-apple.rules automatically loaded snd-aloop (RougeSpkLoop) and started rouge-audio-dsp.service cleanly: 'active profile=j313 guard=alsa_signal_path_lease hw=AppleJ313 dev=1 loopback=RougeSpkLoop rate=48000Hz ch=2 period=256 buf=2048 ceiling_cdb=-3000'.
   - /dev/snd/pcmC1D1p ACL verified: group rouge-audio-dsp rw-, zero uaccess for seat user.
+- 2026-12-24T06:52Z checked: Stage C1b Apple speaker profiles landed and verified on bare-metal M1 with T595 UID boundary active (seat-user unlock refused, SIGKILL clamps immediately)
+- 2026-12-24T06:52Z checked: rouge-audio-dsp Stage 1 signal-path fixed-ceiling v2 lease passes G1 dual-snd-aloop VM gate and G2 repeated outside security readings (v1 alsa_volume_lock dropped per S2/D405)
+- 2026-12-24T06:58Z OS coordinator (#9607) ruled on T600 Phase 2 (acoustic DSP shaping in os/services/audio-dsp):
+  - Leave out spk_v2_only / optional interface_control until an M5 machine is available to test.
+  - Add 4th-order excursion high-pass, up to 8 validated f64 biquad EQ bands, and soft peak + slow thermal RMS envelope shaping strictly before the unchanged Stage 1 hard ceiling clamp and post-block CeilingViolation verifier (the only safety backstop; no comment/doc may claim filters or soft limiter protect the speaker).
+  - Land j313.json with no DSP filter declared and a sample-for-sample identity test proving zero change to what j313 plays; fail closed at load on any invalid DSP profile; reset all filter/envelope state on silence, release, rate change, and non-finite values.
+  - Measure worst-case single audio block latency with all sections active on M1 little cores (offline, no sound) beside the 5.33 ms block length, re-pass G1, and submit for os-coordinator + dual outside readings (offline and --check only on laptop; zero sound).
+  - Starting Phase 2 implementation on branch mac/t600-phase2-dsp.

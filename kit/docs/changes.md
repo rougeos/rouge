@@ -36,6 +36,11 @@ Each entry says what changed, and one of:
   `<AppIcon decodedSize={48} size={22} …>` draws the picture of a larger place that shows the same apps, so
   that each is decoded once. Nothing to change where neither is used.
 
+- **Note. The desktop's own programs find the person's Flatpak apps** (T1284). `startApp`, `openFile`, the list of
+  apps for a file and saving a default app answered `appMissing`, or left the app out, in a program that the
+  compositor starts (the launcher, the menu bar): it has no `XDG_DATA_DIRS`. They now find Flatpak's folders without
+  it, by the rule that `apps.names` has. An app started by the session had them already; nothing to change.
+
 - **Note. A selection a `List` or `Table` refuses leaves no trace** (T1217). With `selected` given, an
   `onSelectionChange` that throws leaves the selection, its cursor and its anchor as they were: the next
   Shift-press or Shift-arrow no longer takes in the refused row. The error goes on as before, so the Open of

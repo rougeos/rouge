@@ -5,7 +5,7 @@ status: in-progress
 owner: t1136-start-times
 area: os
 created: 2026-12-24
-updated: 2026-12-24T05:22Z
+updated: 2026-12-24T06:43Z
 parent: T1117
 ---
 
@@ -49,3 +49,6 @@ What T1117 found in the image's tests:
 - 2026-12-24T05:21Z Correction of the entry before: the sign-out was red because the screen never changed, not because it was slow. A slow sign-out with its real time is not shown yet.
   - After the full run, one short trial more shows that, and keeps a picture of the screen whenever a wait goes over its limit.
 - 2026-12-24T05:22Z Coordinator: keep the screen's pictures on an over-limit wait (stays), then one more G3 trial. Both committed locally, 109 machine-less tests pass; not pushed until full run 51516745282 ends.
+- 2026-12-24T06:19Z Read by the coordinator in the full run that is under way (51516745282): one figure over its limit, 15.4 s against 15 s, from the kernel's first line, in the memory group's D1.
+  - It is the first start of a test disk, and that start also makes the test account (from about 10.4 to 14.2 s of it). A computer that a person uses does not do that in a start. So this part is to be judged by itself, and the limit of 15 s stays.
+- 2026-12-24T06:43Z Full run 51516745282: only the kernel-to-login limit was passed, in 7 starts (D1, F-hang, I2, R1-R4), each a first start that made the machine area and the test account by its console. Those are now their own wait (28 s); 114 machine-less tests pass. Pushed with the G3 sign-out trial and an 8 s delay on N1, words integrity:memory,G3 and updates.

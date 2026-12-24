@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T06:46Z
+updated: 2026-12-24T07:00Z
 blocked: T1224 covers the available hosted reader. Installed image and braille checks remain separate.
 parent: T118
 ---
@@ -49,3 +49,5 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-24T06:19Z Kit reproduced the stale counts in T1226. T1278 will repeat the Files trip through the small and large folders with both proposed changes. A pair of changes less than a tenth of a second apart can still give an old count in the Kit test.
 - 2026-12-24T06:45Z The paired trial in T1285 still heard three rows for both one and five after Back. The attributes signal arrived before focus this time. Correct exposed rows alone do not establish a correct announcement. Kit T1226 has the transcript.
 - 2026-12-24T06:46Z Kit confirmed the remaining issue and is testing whether Orca gives focus priority over changed attributes. This is still a hypothesis.
+- 2026-12-24T06:56Z Kit traced the remaining case to Orca 50.3. Focus runs at higher priority than a changed attribute and can read a cached row count. Reordering signals in T1285 did not help. Kit withdrew that reorder and retained the separate count corrections for review. Preserve the failing example.
+- 2026-12-24T07:00Z Kit accepted the two table corrections and documented the remaining Orca focus issue. T1285 remains the failing test. Keep the table identity stable and avoid delaying focus. The installed check remains open.

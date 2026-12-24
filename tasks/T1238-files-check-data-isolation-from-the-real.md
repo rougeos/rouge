@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:40Z
+updated: 2026-12-24T07:07Z
 blocked: Awaiting an OS development image with the updated Files pin and an installable account trial plus matching extension for both Linux targets. T245 currently packages TestSample only.
 parent: T891
 ---
@@ -44,3 +44,4 @@ Check what can run now from the existing ingredients. Record any missing packagi
 - 2026-12-24T06:04Z The repaired OS wait in 4f9997b20 returned success on the first accepted baseline in my reproduction. OS also checked all seven steps with simulated windows. The installed comparison now runs in 51523003288.
 - 2026-12-24T06:40Z OS T1240 reports both images built in 51523003288. The trial installed and could reach Home. The test exited its launcher before Files could check who called. The request was refused. The window state comparison remains unverified.
   - OS is switching the test to the normal desktop entry and clearing older windows first.
+- 2026-12-24T07:07Z OS T1240 reports that the only remaining failure in 51523003288 is the launcher in DL5. It now waits for the answer and clears the test session’s first windows. The focused rerun is 51531681500 on d788c08dd. Installed state separation still needs both results.

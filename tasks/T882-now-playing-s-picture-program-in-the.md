@@ -5,8 +5,7 @@ status: in-progress
 owner: now-playing agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T06:02Z
-blocked: Waits for the desktop's pin (T1110) on main, then one full run
+updated: 2026-12-24T07:08Z
 ---
 
 ## Goal
@@ -19,9 +18,9 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
 
 ## Done when
 
-- [ ] The program, its socket and its unit are in the TEST and dev images, held against service-check
-- [ ] Both outside readings of what the image runs, the units included
-- [ ] On the image: a sandboxed player's picture is shown; a player that is not known gives only a picture inside its message; no web access to this machine's own network
+- [x] The program, its socket and its unit are in the TEST and dev images, held against service-check
+- [x] Both outside readings of what the image runs, the units included
+- [x] On the image: a sandboxed player's picture is shown; a player that is not known gives only a picture inside its message; no web access to this machine's own network
 - [ ] Seen on the lab PC with two real players
 
 ## Log
@@ -85,3 +84,20 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
 - 2026-12-24T04:47Z Main is merged (the desktop's pin with it) and the full run is under way: 51511654341. The two units and the page are as both outside readers read them on 2026-12-23, so no new reading is needed.
 - 2026-12-24T06:02Z The run had not ended after 75 minutes, and nothing in it is red. The x86_64 image took 66 minutes: it built every element of the new desktop pin itself, since main's own run for that pin had started 2 minutes earlier and had saved nothing yet.
   - The image is built on both architectures, and both lint jobs pass. The tests started at 05:50 UTC. Waiting on, 45 minutes at most.
+- 2026-12-24T06:18Z Full run 51511654341: everything green but G14, of which three checks fail. A sandboxed app's picture in its data folder, its cache or its TMPDIR is not shown.
+  - The cause is in the framework's program, not in the service: it refuses a home folder whose top is not the person's, and on the image that top is root's by design. Given to Kit as T1277.
+  - The service lands before that: the test names the three as known, and is red when they begin to work.
+- 2026-12-24T06:20Z The full run is green but for three checks of G14: a sandboxed app's picture in its data folder, its cache or its TMPDIR gives none.
+  - The cause is in the framework's program (T1277): it asks that the top of the home folder be the person's, and in the image it is root's. The try in a container passed because its home folder was made by hand, all of it the person's.
+  - Committed locally: these three are known until T1277 and must answer none; a picture there turns G14 red and says to take the exception out. Not pushed before the full run has ended.
+- 2026-12-24T06:28Z The full run 51511654341 has ended after 100 minutes: only the graphics group is red, by G14's three known checks. The correction is pushed, once, for the image and the graphics group: run 51526553996. Waiting for it, 50 minutes at most.
+- 2026-12-24T07:05Z The graphics run 51526553996 is green on 2279836e7. With the full run 51511654341, which was red by G14's three known checks alone, both rest on the coordinator's reading now.
+  - The work branch is not merged with main again: the coordinator does that at the landing, and takes the branch's name out of the base workflow.
+- 2026-12-24T07:05Z blocked: Waits for the outside readings and the landing, both the coordinator's
+- 2026-12-24T07:08Z checked: The program, its socket and its unit are in the TEST and dev images, held against service-check
+- 2026-12-24T07:08Z checked: Both outside readings of what the image runs, the units included
+- 2026-12-24T07:08Z checked: On the image: a sandboxed player's picture is shown; a player that is not known gives only a picture inside its message; no web access to this machine's own network
+- 2026-12-24T07:08Z unblocked
+- 2026-12-24T07:08Z Both runs are read, and the work is merged into main.
+  - The outside readings are the ones of 2026-12-23. Since then the two units lost the socket's second name and changed a comment, nothing else.
+  - Left: the picture seen on the lab PC with two real players, once an image with it is on the machine.

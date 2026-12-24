@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps notes agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T06:38Z
+updated: 2026-12-24T06:54Z
 blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.
 parent: T496
 ---
@@ -52,3 +52,5 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
   - An end of session can still interrupt work before that warning or if reporting fails. Forced recovery remains with T977.
 - 2026-12-24T06:31Z Kit’s proposal can also delay a second entry for nearly a second after the first one closes (T1280, T1282). OS confirmed that session shutdown still asks the process to stop. T1283 checks what survives a refused write at that point.
 - 2026-12-24T06:38Z The T1283 private trial recovered after a released lock or a disk with space again. The original ID, revision, selection and content had to match. Do not invoke ordinary Retry when closing. That can create a new note on conflict and tries to register work after shutdown begins.
+- 2026-12-24T06:54Z T1289 at 0fdad63da adds one conditional write on session end. Ordinary Quit and Close do not do this. The current sample and app still install no tracker.
+  - Share a tracker above the windows, forward all states and the same editor reference, keep the reader mounted through any question and retire a deliberate discard immediately. Do not change the library on a reader with a rejected edit. The private test covered several readers with a fixed library each.

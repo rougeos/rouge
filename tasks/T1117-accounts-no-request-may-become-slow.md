@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T06:11Z
+updated: 2026-12-24T07:00Z
 parent: T1107
 ---
 
@@ -93,3 +93,17 @@ T1107 keeps its own two tests of the cause. This task is the net under all the o
 - 2026-12-24T06:11Z checked: Each run's report shows the slowest and the middle time of each kind beside those of main's last run
 - 2026-12-24T06:11Z Read in main's run 51511315071: each kind of request stands beside main's run before it. A new account: middle 3.42 s and slowest 4.50 s of 66, against 5.92 and 8.05 before. Two accounts at once: 6.42 s against 10.32.
   - Every kind is under its limit. The service's own line in the journal is the item left (stage 2, after T617).
+- 2026-12-24T06:17Z started
+- 2026-12-24T06:17Z Stage 2 begins on base/slow-requests: the service names a slow request and its slowest steps in the journal. Local commits only until the outside readings
+- 2026-12-24T06:36Z The service names a slow request and its steps: written, 144 unit tests pass, and the harness compares the limits and the journal with the service's log. Next: the service itself run with waits made on purpose, in the build machine
+- 2026-12-24T06:50Z Stage 2 is written on base/slow-requests, local and signed, not pushed
+  - A request over its limit gets one warning line in the journal with its three longest steps; ops.log has every request's steps and limit, each entry in one write
+  - Checked: 145 unit tests, the harness's 79, and the service itself in the build machine with waits made on purpose, each named by the right step
+  - Not checked: the booted image, and the root tests of the service: both need a run
+- 2026-12-24T06:56Z Stage 2 read whole and accepted: a slow request is named in the journal with its three longest steps, and the log has every request's steps.
+  - Both outside readings are running.
+  - Found on the way: wiping a signed-in account first gives its room back, for up to 10 s, in a folder that is then erased. Corrected in the same branch.
+- 2026-12-24T06:59Z A wipe of a signed-in person gives nothing back first: its own commit on base/slow-requests, local and signed
+  - With the real service in the build machine: 0.4 s, nothing cut or moved; with the old budget 2.8 s, two blocks moved for nothing
+  - GB6 is the test for it in the image, not run yet; spec 26 section 10 has the sentence about slow requests
+- 2026-12-24T07:00Z The wipe's change is read and accepted (6646ac6e2): deleting a signed-in account gives nothing back first. In the trial 0.4 s, where it took 2.8. Test GB6.
