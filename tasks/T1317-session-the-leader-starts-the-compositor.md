@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:17Z
+updated: 2026-12-24T08:21Z
 parent: T1306
 ---
 
@@ -54,3 +54,6 @@ What the desktop sees stays the same but for one thing: after a crash the login 
   - A restart that takes longer than 10 s ends the person's manager, unless something holds it.
   - A sign-out with a compositor that hangs starts it again, unless the unit is stopped first. With that the sign-out takes 0.6 s.
   - The compositor's file at mode 0711 runs and draws the same.
+- 2026-12-24T08:21Z Build started on branch base/session-unit, from today's main.
+  - A fault in my trial script: the list of weights along the control group in its evidence printed dashes for every level (a shell quoting bug). The one reading of the session scope's weight (900) was right; today's weights will be read again in a VM.
+  - The sign-out's stop goes into rouge-accounts signout, after T1223's word to the compositor and before the first signal.
