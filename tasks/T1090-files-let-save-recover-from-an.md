@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:56Z
-blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
+updated: 2026-12-24T02:26Z
+blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
 parent: T659
 ---
 
@@ -39,3 +39,5 @@ Keep a failed read from authorizing any write. Reuse the explicit destination re
 - 2026-12-23T22:51Z blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
 - 2026-12-23T22:51Z Confirmed both failures on the T1087 base and replayed with T1088. The corrected controller passed 217 checks on Linux arm64 with one macOS-only skip. Verified the signature and exact three-file patch at 1732b50fc. Sent to Kit for the next available combined run.
 - 2026-12-23T22:56Z Kit included the reviewed 1732b50fc change in the sixth combined tree with T1087 and T1088. Keep both target checks open.
+- 2026-12-24T02:26Z Kit landed a4a528aa0 in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
+- 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.

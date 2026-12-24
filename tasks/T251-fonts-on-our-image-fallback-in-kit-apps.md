@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-24T00:35Z
+updated: 2026-12-24T00:53Z
 preview: page Thai letters: with loops or without
 ---
 
@@ -348,3 +348,9 @@ Lean: 1
   - The first Thai line opens our own file alone in 12 of 12 starts, and in none of 12 without T857's fix.
   - The check skipped Thai where the machine has no Thai font, so no full run would ever have judged it. The skip was not needed and is out (ddd47a8f2).
   - Open: with the image's fonts the check passes without the fix too, so it can't tell the two apart there. The x86_64 job (gh-51474422196) reads which files are open, to see why.
+- 2026-12-24T00:46Z x86_64 (gh-51474422196): the first Korean and the first Thai line each open our own file alone in 12 of 12 starts, and in none of 12 without T857's fix. image-fonts 16 of 16, start-failures 29 of 29, inline-text and word-breaks pass.
+  - The branch is ready to land at ddd47a8f2; it merges with main without a conflict. The image's part is a patch for the OS side, not built yet.
+- 2026-12-24T00:53Z The open point is explained (gh-51476147612, and the renderer's source): it maps a font file only from the system's own folders and reads any other into memory. The check looks at mapped files, so it can't see the image's fonts where a job unpacks them, outside those folders.
+  - On the runner's own fonts it sees them: without T857's fix the first Korean line opens 7 files of Han characters, the first Thai line 16 others, and with it none.
+  - So that pass with the image's fonts said nothing about the fault, either way. Whether the fault showed on the image itself was not tried.
+  - Nothing changes on the branch: ddd47a8f2, handed over.

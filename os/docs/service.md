@@ -123,7 +123,7 @@ What the bus says about a Flatpak app (seen on `main`'s development image, aarch
 
 ## Who is calling
 
-The rule, before any code ([D183](../../decisions/D183-an-apps-name-only-restricts.md)): an app's name may only take rights away, never give them. A program that runs outside a sandbox is the person, whatever it calls itself, so give it what you give the person and no more. Give no app id anything you refuse the person; whether unsandboxed programs must be signed is still open (Q170).
+The rule, before any code ([D183](../../decisions/D183-an-apps-name-only-restricts.md)): an app's name may only take rights away, never give them. A program that runs outside a sandbox is the person, whatever it calls itself, so give it what you give the person and no more. Give no app id anything you refuse the person; only the system's own programs are to run outside a sandbox ([D413](../../decisions/D413-nothing-runs-outside-the-sandbox-but-our-own.md)), but nothing enforces that yet (Q170), so do not count on it.
 
 Use the crate `rouge-peer` (`os/peer/`): in this repository by path, in yours by git at a pinned commit:
 
