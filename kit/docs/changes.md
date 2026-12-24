@@ -61,6 +61,10 @@ Each entry says what changed, and one of:
 - **Note. `apps.running` counts every app's units** (T1371): one named with a launcher before the id
   (`app-shell-ID-12.scope`) or with a random part that is no number was in no total.
 
+- **Note**: a name in Hebrew or Arabic now begins beside its icon: one line of right-to-left text
+  that fits its box stands at the left, like the text around it, and `text-right` at the right. Its
+  letters run as before. Wrapped text and text fields stand where they did (T1363).
+
 - **New. Apps' icons that are there the first time they are shown** (T972;
   [proposals/app-icons.md](proposals/app-icons.md), section 7). `readAppIconsAhead(icons, side)` in
   `@rouge-kit/components` has the icons of many apps read while no icon that is shown is waited for, up to the
