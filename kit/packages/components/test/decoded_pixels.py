@@ -53,6 +53,11 @@ ROOM = 64 * MIB
 KEPT = 2 * MIB
 # What a picture of 32 by 32 may take in use beside its pixels: its objects on both sides.
 SMALL_OBJECTS = 1024
+# What may be in use after 2,000 of them are gone, by the same count: 0.33 to 0.44 MiB in 60 turns.
+# Their pixels are 7.8 MiB, so one kept in ten is seen. The process's own memory is no measure of so
+# little: a pool that is touched may hold a whole huge page, so it goes up by 2 MiB at a time with
+# nothing kept.
+SMALL_KEPT = 1 * MIB
 
 
 def private(a):
@@ -146,7 +151,9 @@ def main():
               {"in_use_each": round(each), "process_each": round(grown / 2000)})
         a.inspect.act("do-small")
         left = private(a) - before
-        check("decoded-pixels.small.gone", held(a) == had and left <= LEFT, {"held": held(a), "left_mib": round(left / MIB, 1)})
+        kept = in_use(a) - used
+        check("decoded-pixels.small.gone", held(a) == had and kept <= SMALL_KEPT and left <= ROOM + LEFT,
+              {"held": held(a), "in_use_mib": round(kept / MIB, 2), "left_mib": round(left / MIB, 1)})
 
         before, used, had, left, kept = private(a), in_use(a), held(a), [], []
         for turn in (1, 2):
