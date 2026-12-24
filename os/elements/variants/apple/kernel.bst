@@ -100,6 +100,7 @@ config:
       grep -qx 'CONFIG_ARM64_MEMORY_MODEL_CONTROL=y' "${cfg}"
       grep -qx 'CONFIG_ADVISE_SYSCALLS=y' "${cfg}"
       grep -qx 'CONFIG_NO_HZ_IDLE=y' "${cfg}"
+      grep -qx 'CONFIG_UCLAMP_TASK=y' "${cfg}"
       grep -qx 'CONFIG_GPIO_SHARED_PROXY=y' "${cfg}"
       grep -qx 'CONFIG_PINCTRL_APPLE_GPIO=y' "${cfg}"
       grep -qx 'CONFIG_NVME_APPLE=y' "${cfg}"
@@ -116,7 +117,7 @@ config:
       for pruned in ARCH_QCOM ARCH_ROCKCHIP ARCH_TEGRA ARCH_MEDIATEK ARCH_EXYNOS \
                     DRM_AMDGPU DRM_NOUVEAU DRM_RADEON DRM_PANFROST DRM_MSM \
                     HYPERV XEN CHROME_PLATFORMS MELLANOX_PLATFORM \
-                    MODULE_COMPRESS_ZSTD; do
+                    MODULE_COMPRESS_ZSTD UCLAMP_TASK_GROUP; do
         if grep -q "^CONFIG_${pruned}=[ym]\$" "${cfg}"; then
           echo "unexpected enabled config: CONFIG_${pruned}" >&2
           exit 1
