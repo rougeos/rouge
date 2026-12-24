@@ -5,7 +5,7 @@ status: in-progress
 owner: t1213-reader-words
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T05:07Z
+updated: 2026-12-24T06:47Z
 ---
 
 ## Goal
@@ -50,3 +50,4 @@ None of them keeps anybody from an app. Each makes a person doubt what they hear
 - 2026-12-24T05:02Z checked: Each repair has a check that was seen to fail without it; Linux and macOS
 - 2026-12-24T05:07Z Accepted by the coordinator at e6d2e4504, macOS trial read (51511335000: every reader-rows check passes with the patch, only table.rows fails without). Both patches are commits on the renderer's next pin, not pushed yet. It lands with that pin.
   - Three things nobody has heard yet, for a person with VoiceOver: a sortable header says sort button, and its width separator can still be reached; a launcher tile is named once; whether a typed letter is echoed while a suggestion is highlighted.
+- 2026-12-24T06:47Z No work left with t1213-reader-words: kit-coordinator accepted e6d2e4504 (#9438); it waits for the renderer pin and landing.

@@ -5,8 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:22Z
-blocked: the run of kit/tests/bench/launcher_lab.py on the test PC, by the base system's coordinator (the kit coordinator asks for it)
+updated: 2026-12-24T06:46Z
 ---
 
 ## Goal
@@ -124,3 +123,26 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
   - Not tried anywhere yet: its keyboard, the change from root to the signed-in user, and a real screen.
   - Next: the base system's coordinator runs it on the test PC, and the figures go in the launcher's page.
 - 2026-12-24T03:22Z blocked: the run of kit/tests/bench/launcher_lab.py on the test PC, by the base system's coordinator (the kit coordinator asks for it)
+- 2026-12-24T06:36Z Read on the laptop's graphics card (desktop b6fe0bf4, 60 Hz, a frame is 16.7 ms), median / 95th percentile / most, with 40 and with 500 apps:
+  - from the key to the panel on the screen: 26.3 / 31.5 / 31.7 and 25.1 / 33.1 / 35.3 ms;
+  - from the first letter to its last change on the screen: 72.6 / 154.2 / 154.2 and 138.8 / 156.7 / 156.7;
+  - from a later letter: 33.1 / 67.2 / 132.1 and 31.8 / 148.6 / 149.3;
+  - the desktop's program at rest: 124 and 134 MB.
+  - The opening is two frames. What still changes some 150 ms after a letter is not known: to be found, whether it is the results or something beside them.
+- 2026-12-24T06:36Z Looking into what is drawn so late after a letter on a real screen: the results, their icons, or something beside them.
+- 2026-12-24T06:37Z Read on the test PC's graphics card too (desktop b6fe0bf4, 2560 x 1440 at 60 Hz), median / 95th percentile / most, with 40 and with 500 apps:
+  - from the key to the refresh that shows the panel: 2.6 / 2.9 / 5.5 and 1.8 / 2.1 / 4.4 ms, the very first 5.0;
+  - from the first letter to its last change on the screen: 42 / 106 / 106 and 101 / 115 / 115 ms;
+  - from a later letter: 3.7 / 65 / 98 and 3.4 / 99 / 112 ms.
+  - The first line is not to be used yet. A key comes at any moment of a frame of 16.7 ms, so the middle value should be 8 ms or more: the time that this card's driver gives for a refresh has to be looked at first. The letters say the same as on the laptop: something changes some 100 to 150 ms after them.
+- 2026-12-24T06:39Z First answers on the figures from the two real screens, from the code and the figures; not proven yet.
+  - What changes late after a letter is the results' icons. They are drawn at 22 points and the grid's at 48, so each is decoded again the first time its app is found, two at a time. The names are there before.
+  - On the test PC the opening's time does not end at a refresh: that driver answers a page flip about 1 ms after the drawing. So no opening time is named for that machine.
+  - Next: both are tried, the icons with a stand-in for the decoding helper, the flips with a short probe.
+- 2026-12-24T06:39Z The late change after a letter is most likely the results' icons, not the results: the names are there first, and the icons at the results' size are decoded two at a time the first time an app is found. From the code and both outputs; to be proven on a hosted runner.
+  - Two ways are compared: the grid's larger picture, scaled, until the right one is there; and the icons decoded ahead at rest.
+  - On the test PC the time from the key to the panel does not end at a refresh of the screen: its graphics driver answers sooner after a pause. No opening time is named for that machine. Whether it does so for every frame is looked at next.
+- 2026-12-24T06:46Z unblocked
+- 2026-12-24T06:46Z Both real screens have been read, so nothing is waited for there any more. Two trials run on hosted runners:
+  - what changes late after a letter, with four ways to draw a result's icon;
+  - the probe for the page flips.

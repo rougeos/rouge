@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:55Z
+updated: 2026-12-24T06:49Z
 parent: T664
 ---
 
@@ -98,3 +98,7 @@ Two dialogs may live beside a Files browser. The browser can paint first. A call
 - 2026-12-24T04:55Z Read whole by the coordinator at 646e5bff3 and accepted; merged into the next tree, whose run gives macOS, x86_64 and the whole suite their first look at it.
   - Agreed: no exception by a time bound (a first click is held to the pointer's half second instead), the quick click that is refused once, and the verdict made in the backend and carried on the event as early.
   - Left open on purpose: a Dialog that opens inside a window in use is not covered. That is a question of its own, asked again when an app needs it.
+- 2026-12-24T06:49Z The macOS check of a press that comes too early is repaired: 497d51221 on kit/t949-mac-check, cut from the eighth tree. Its trial on macOS runs now (kit/t949-mac-trial), three times as it is and once with the rule taken out.
+  - In the tree's first run (51525934625) the check ended with a traceback: it looked for the question by the size 480 by 320, and a window that gives no minimum is at least 400 points high. That is read from the code; the trial shows whether it is the whole cause.
+  - Whether a key was early is now judged by when it began, as the rule does, and not by when the app came to it.
+  - A line that cannot run is now a FAIL or an UNJUDGED of its own, and the lines after it still run.

@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T06:48Z
+updated: 2026-12-24T06:50Z
 parent: T625
 ---
 
@@ -21,3 +21,7 @@ Files T644 needs a way to tie the press to what the person saw. Keep this work s
 
 - [ ] Exercise a replacement before the press and between the press and resolution. A stale explicit choice should neither launch a different viewer nor silently set a default for it. Keep a missing choice distinct from a refusal or an unknown result.
 - [ ] Tell Apps how to refresh a changed list and require a new choice. Preserve ordinary explicit choices and documented default lookup. Check a duplicate desktop ID with a changed name and a removed unique ID.
+
+## Log
+
+- 2026-12-24T06:50Z Taken for Kit. It goes with the chooser of T644, whose design waits for the owner; nothing is built before that. The id stays what an app is known by; what is added is that a press carries what the person saw, and is declined if that is no longer so.

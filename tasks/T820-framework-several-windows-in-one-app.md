@@ -5,7 +5,8 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T05:05Z
+updated: 2026-12-24T06:45Z
+blocked: Waits on the coordinator's next tree (kit/t820-own) and on an image with the seventh tree for the reading on the test PC. No work of mine is under way. The two checks of a window's spelling and drag run on Linux only; the macOS check has no line for either yet.
 ---
 
 ## Goal
@@ -207,3 +208,4 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
 - 2026-12-24T04:43Z The last own checks (spelling and a drag stay with their own window, on both processors), the repair of what a closed window left, and a launch never answered unasked with a window that belongs to another: read by the coordinator and in the next tree. Left: that tree's macOS run and the test PC's reading.
 - 2026-12-24T05:05Z checked: Green on arm64, x86_64 and macOS; the apps coordinator has the interface before the design round closes
 - 2026-12-24T05:05Z On main in 2c4119415, b17703059, 2608f5a04 and db58d87fb; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS). Left: the two checks of a window's own parts, on macOS as well, come with the next tree; the bench on the test PC.
+- 2026-12-24T06:45Z blocked: Waits on the coordinator's next tree (kit/t820-own) and on an image with the seventh tree for the reading on the test PC. No work of mine is under way. The two checks of a window's spelling and drag run on Linux only; the macOS check has no line for either yet.

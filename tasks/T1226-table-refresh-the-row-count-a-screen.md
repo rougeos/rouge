@@ -5,7 +5,7 @@ status: in-progress
 owner: t1213-reader-words
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T05:49Z
+updated: 2026-12-24T06:45Z
 parent: T1224
 ---
 
@@ -17,7 +17,7 @@ See Apps T1224 and hosted arm64 gh-51510205509 on 02425fd8d. The earlier header 
 
 ## Done when
 
-- [ ] Reproduce the difference between Orca and public table state, check both shrinking and growing in place, and locate the cause. Distinguish a missing notification from a reader issue.
+- [x] Reproduce the difference between Orca and public table state, check both shrinking and growing in place, and locate the cause. Distinguish a missing notification from a reader issue.
 - [ ] Check the corrected behavior with a real reader using text output only. Keep the correct static row count and first folder activation. Coordinate the Files replay with Apps.
 
 ## Log
@@ -34,3 +34,13 @@ See Apps T1224 and hosted arm64 gh-51510205509 on 02425fd8d. The earlier header 
   - Both patches and the checks are at d2cf24f35. The full job starts once the probe gh-51517284433 is read.
 - 2026-12-24T05:49Z Probe gh-51517284433 proved the second cause: with the flag carried into the row, 85 passed 0 failed; without it assistive.table.count fails.
   - Full job gh-51520978507 started at d2cf24f35: each patch left out in turn, the places check, the cost with a reader on, and the Orca hearing.
+- 2026-12-24T06:18Z checked: Reproduce the difference between Orca and public table state, check both shrinking and growing in place, and locate the cause. Distinguish a missing notification from a reader issue.
+- 2026-12-24T06:18Z gh-51520978507 at d2cf24f35: with both patches 86 passed 0 failed; with neither or either left out assistive.table.count fails.
+  - Orca says the new count after in-place growing, shrinking and rows put in above. Two changes 30 ms apart: once it kept the first count (Orca drops a repeated signal within 0.1 s); no timer.
+  - Cost of the second patch, median per pass: commit 155 to 528 us, scroll step 367 to 681 us; no passes without a reader.
+  - Open: the Files replay with Apps (told), and the renderer pin.
+- 2026-12-24T06:20Z Accepted at d2cf24f35. Both patches are in the renderer's next pin (be2f9afa), and the checks are in the next batch.
+  - Each patch was left out in turn and the count check failed each time. With a reader on, a commit costs 0.53 ms instead of 0.16 in a table of 12,000 rows; with none, nothing.
+  - Taken as it is: two other counts within a tenth of a second. Orca drops a signal that repeats that fast and can say the first count until the next change. No timer is added for it.
+- 2026-12-24T06:35Z Apps' Files replay (T1278, gh-51526638784) still hears 3 rows for 5 when focus arrives with the rows. From the source: my signal goes out after the focus signal. Changed the attributes patch to send it first, with assistive.table.count.focus, at 1db42e37d; gh-51527869875 shows it before and after. Told apps-coordinator and kit-coordinator (#9552).
+- 2026-12-24T06:45Z Apps gh-51528077704 at 1db42e37d: with the signal sent first, Files still hears 3 on entry when focus comes with the rows. Order alone does not fix it. Checking Orca's event priority (gh-51529485881); my own run gh-51528417291 is still going.
