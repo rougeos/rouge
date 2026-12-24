@@ -2671,6 +2671,285 @@ def copied_types(renderer, target, work):
         stop(comp, log)
 
 
+def drag_picture(renderer, target, work):
+    """T1393 (drag.rs): an app's picture of its drag is seen under the
+    pointer, over a window, a menu, the bar and an overlay, at scales 1 and
+    1.5 in both ways and for an app drawn smaller, moved by the app's offset,
+    with its subsurfaces; it is told that it is shown; it takes no input; a
+    move redraws little and a still drag nothing; it goes at a drop, a
+    cancel, the app's end, and a refused drag leaves none."""
+    rt = os.path.join(work, renderer + "-drag-picture")
+    os.mkdir(rt, 0o700)
+    probe_bin = os.path.join(target, "examples", "probe-client")
+    CYAN, MAGENTA = (0, 255, 255), (255, 0, 255)
+    seq = [0]
+
+    def session(scale, way):
+        seq[0] += 1
+        sock = os.path.join(rt, f"shell{seq[0]}.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(4)
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-dp{seq[0]}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                     ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe_bin} --connect {sock}"))
+        try:
+            sh = ShellProbe(listener)
+        except OSError:
+            sh = lambda line, timeout=10: "(no shell probe)"
+            sh.close = lambda: None
+        finally:
+            listener.close()
+        ask(ctl, {"cmd": "set_scale", "scale": scale, "way": way})
+        return comp, ctl, cenv, log, sh
+
+    for scale, way in ((1, "exact"), (1.5, "exact"), (1.5, "shrink")):
+        at = f"{renderer} at {scale}x {way}"
+        comp, ctl, cenv, log, sh = session(scale, way)
+        a, b = Probe(target, cenv), Probe(target, cenv)
+        try:
+            out = (round(SIZE[0] / scale), round(SIZE[1] / scale))
+            check(sh("layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none").startswith("configured"), f"{at}: a bar")
+            check(sh("layer panel overlay 120 80 999999 anchor=br keyboard=none").startswith("configured"), f"{at}: an overlay")
+            a("toplevel 300 200 3355aa")
+            a("clipboard")
+            b("toplevel 300 200 33aa55")
+            b("popup 60 40 ff0000")
+            wa, wb = window(ctl), window(ctl, nth=1)
+
+            def pic():
+                return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+            def px(v):
+                return int(v * scale + 0.5)  # as the compositor rounds
+
+            def box(origin, w, h):
+                return px(origin[0]), px(origin[1]), px(w), px(h)
+
+            def inside(rows, origin, w, h):
+                x, y, w, h = box(origin, w, h)
+                return [pixel(rows, x + w - 3, y + h - 3), pixel(rows, x + w - 3, y + 2), pixel(rows, x + 2, y + h - 3)]
+
+            def around(rows, origin, w, h):
+                x, y, w, h = box(origin, w, h)
+                at_ = [(x - 3, y + h // 2), (x + w // 2, y - 3), (x + w + 2, y + h // 2), (x + w // 2, y + h + 2)]
+                return [pixel(rows, i, j) for i, j in at_ if 0 <= i < len(rows[0]) // 4 and 0 <= j < len(rows)]
+
+            def is_drawn(origin, color, w=64, h=64):
+                """It is there, to its edges and no farther."""
+                def now():
+                    rows = pic()
+                    return (all(close(c, color, 3) for c in inside(rows, origin, w, h))
+                            and not any(close(c, color, 3) for c in around(rows, origin, w, h)))
+                return wait_for(now, 3) is not None
+
+            def is_gone(origin, color, w=64, h=64):
+                return wait_for(lambda: not any(close(c, color, 3) for c in inside(pic(), origin, w, h)), 3) is not None
+
+            def move(p):
+                ask(ctl, {"cmd": "test_motion", "x": p[0], "y": p[1]})
+
+            def button(p, state):
+                ask(ctl, {"cmd": "test_button", "x": p[0], "y": p[1], "state": state, "still": True})
+
+            def press(p):
+                n = int(b("pointer").split()[3])
+                move(p)
+                button(p, "press")
+                wait_for(lambda: int(b("pointer").split()[3]) > n, 2)
+
+            def count(probe, what):
+                return [int(v) for v in probe(what).split()[1::2]]
+
+            start_at = (wb["x"] + 200, wb["y"] + 120)
+            # What is under each place, before anything is dragged.
+            move((5, out[1] - 5))
+            base = pic()
+            red = [(i, j) for j in range(len(base)) for i in range(len(base[0]) // 4) if pixel(base, i, j) == (255, 0, 0)]
+            check(bool(red), f"{at}: a menu is open")
+            menu = (red[0][0] / scale - 20, red[0][1] / scale - 20) if red else start_at
+
+            press(start_at)
+            check(b("drag-icon 00ffff 64 64") == "ok", f"{at}: a drag starts")
+            check(is_drawn(start_at, CYAN), f"{at}: its picture's top left is at the pointer, 64 points a side")
+            rows = pic()
+            x, y = px(start_at[0]), px(start_at[1])
+            over = sum(not close(pixel(rows, x + i, y + j), CYAN, 3) for i in range(16) for j in range(16))
+            check(over >= 10, f"{at}: the pointer is drawn over it: {over} of its pixels there are not the picture's")
+            ids = [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]]
+            check(sorted(ids) == sorted([wa["id"], wb["id"]]), f"{at}: it is no window: {ids}")
+            # (A buffer scale of 1 need not be told: it is the protocol's default.)
+            want = ("buffer 2",) if scale > 1 else ("buffer 0", "buffer 1")
+            got = told_scale(b, want[-1], ask="icon-told")
+            check(got in want, f"{at}: it is told the scale: {got}")
+
+            # Over everything.
+            for what, p, under in (("the bar", (60, 4), (0x22, 0x22, 0x22)),
+                                   ("an overlay", (out[0] - 100, out[1] - 70), (0x99, 0x99, 0x99)),
+                                   ("a menu", menu, (255, 0, 0)),
+                                   ("two windows", (wb["x"] - 12, wb["y"] + 110), None)):
+                if under:
+                    x, y = px(p[0] + 20), px(p[1] + 20)
+                    check(close(pixel(base, x, y), under), f"{at}: {what} is under where it goes: {pixel(base, x, y)}")
+                else:
+                    seen = [pixel(base, px(p[0]) + 2, px(p[1] + 60)), pixel(base, px(p[0] + 60), px(p[1] + 60))]
+                    check(close(seen[0], (0x33, 0x55, 0xaa)) and close(seen[1], (0x33, 0xaa, 0x55)), f"{at}: it goes across two windows: {seen}")
+                move(p)
+                check(is_drawn(p, CYAN), f"{at}: it is drawn over {what}")
+                if not under and PICTURES[0]:
+                    with open(os.path.join(PICTURES[0], f"drag-two-windows-{renderer}-{scale}-{way}.png"), "wb") as f:
+                        f.write(ask(ctl, {"cmd": "picture"})["png"])
+
+            # A move redraws what it leaves and reaches; a still one, nothing.
+            p0, p1 = (wb["x"] + 60, wb["y"] + 100), (wb["x"] + 180, wb["y"] + 100)
+            move(p0)
+            check(is_drawn(p0, CYAN), f"{at}: it moves with the pointer")
+            time.sleep(0.2)
+            n0 = ask(ctl, {"cmd": "frames"})["frames"]
+            move(p1)
+            check(is_drawn(p1, CYAN) and is_gone(p0, CYAN), f"{at}: what it leaves is drawn again")
+            time.sleep(0.2)
+            n1 = ask(ctl, {"cmd": "frames"})["frames"]
+            damaged = n1["damaged_px"] - n0["damaged_px"]
+            check(0 < damaged < SIZE[0] * SIZE[1] // 4, f"{at}: a move damages {damaged} of {SIZE[0] * SIZE[1]} pixels")
+            d0 = frames(ctl)
+            time.sleep(0.5)
+            check(frames(ctl) == d0, f"{at}: a still drag draws nothing ({d0} -> {frames(ctl)})")
+
+            # The app's offsets add up.
+            check(b("drag-draw 00ffff 64 64 -32 -16") == "ok", f"{at}: an offset")
+            check(is_drawn((p1[0] - 32, p1[1] - 16), CYAN), f"{at}: it is moved by the app's offset")
+            b("drag-draw 00ffff 64 64 -8 4")
+            origin = (p1[0] - 40, p1[1] - 12)
+            check(is_drawn(origin, CYAN), f"{at}: and the offsets add up")
+            b("drag-child 64 0 32 32 ff00ff")
+            sub = (origin[0] + 64, origin[1])
+            check(is_drawn(sub, MAGENTA, 32, 32), f"{at}: with its subsurface")
+
+            # It is told that it is shown.
+            got = b("drag-frames 400")
+            check(got.startswith("done ") and int(got.split()[1]) >= 5, f"{at}: its frame callbacks come, one after another: {got}")
+            got = b("drag-timed")
+            check(got == "callback 1 presented 1", f"{at}: and its presentation feedback: {got}")
+
+            # It takes no input: the window under it has the drag, and the drop.
+            entered = count(a, "dragged")[0]
+            end, p = (wa["x"] - 28, wa["y"] + 60), (wa["x"] + 12, wa["y"] + 72)
+            move(p)  # the pointer inside the picture, 40 and 12 points into it
+            wait_for(lambda: count(a, "dragged")[0] > entered, 2)
+            check(count(a, "dragged")[0] > entered, f"{at}: the drag enters the window under the picture: {a('dragged')}")
+            button(p, "release")
+            origin = end
+            check(is_gone(origin, CYAN) and is_gone((end[0] + 64, end[1]), MAGENTA, 32, 32), f"{at}: a drop: it is gone, its surface kept")
+            b("drag-draw 00ffff 64 64")
+            time.sleep(0.2)
+            check(is_gone(origin, CYAN), f"{at}: and a commit of it afterwards draws nothing")
+
+            # A second drag replaces the first; the app's cancel ends it.
+            press(start_at)
+            b("drag-icon 00ffff 64 64")
+            check(is_drawn(start_at, CYAN), f"{at}: a drag again")
+            b("drag-icon ff00ff 64 64")
+            check(is_drawn(start_at, MAGENTA) and is_gone(start_at, CYAN), f"{at}: a second request in the same press: only its picture")
+            b("drag-cancel")
+            check(is_gone(start_at, MAGENTA), f"{at}: the app destroys its source, the button still held: it is gone")
+            move((start_at[0] + 1, start_at[1]))
+            check(is_gone((start_at[0] + 1, start_at[1]), MAGENTA), f"{at}: and stays gone")
+            button(start_at, "release")
+
+            # Dropped on nothing.
+            press(start_at)
+            b("drag-icon 00ffff 64 64")
+            nowhere = (5, out[1] - 90)
+            move(nowhere)
+            check(is_drawn(nowhere, CYAN), f"{at}: over the desktop")
+            button(nowhere, "release")
+            check(is_gone(nowhere, CYAN), f"{at}: released over nothing: it is gone")
+
+            # A subsurface farther than a cursor's may be: none of it is drawn.
+            press(start_at)
+            b("drag-icon 00ffff 64 64")
+            check(is_drawn(start_at, CYAN), f"{at}: drawn before")
+            b("drag-child 5000 0 16 16 ff00ff")
+            check(is_gone(start_at, CYAN), f"{at}: a picture with a subsurface 5000 points away is not drawn")
+            button(start_at, "release")
+
+            # Refused: no press at all, and a press whose client lost the keyboard.
+            n = count(b, "drag-cancelled")[0]
+            move(start_at)
+            b("drag-icon 00ffff 64 64")
+            time.sleep(0.2)
+            check(is_gone(start_at, CYAN), f"{at}: asked for with no press: no picture")
+            press(start_at)
+            ask(ctl, {"cmd": "test_focus", "id": wa["id"]})
+            b("drag-icon 00ffff 64 64")
+            wait_for(lambda: count(b, "drag-cancelled")[0] > n, 2)
+            check(count(b, "drag-cancelled")[0] > n, f"{at}: a drag from an app that has lost the keyboard is refused: {b('drag-cancelled')}")
+            move((start_at[0] + 2, start_at[1]))
+            time.sleep(0.2)
+            check(is_gone((start_at[0] + 2, start_at[1]), CYAN), f"{at}: and leaves no picture")
+            button(start_at, "release")
+
+            # The app's end.
+            ask(ctl, {"cmd": "test_focus", "id": wb["id"]})
+            press(start_at)
+            b("drag-icon 00ffff 64 64")
+            check(is_drawn(start_at, CYAN), f"{at}: drawn before the app ends")
+            b.p.kill()
+            check(is_gone(start_at, CYAN), f"{at}: the app is killed in the drag: it is gone")
+            button(start_at, "release")
+            d0 = frames(ctl)
+            time.sleep(0.5)
+            check(frames(ctl) == d0, f"{at}: with no drag, nothing is drawn ({d0} -> {frames(ctl)})")
+        finally:
+            a.close()
+            b.close()
+            sh.close()
+            stop(comp, log)
+
+    # An app drawn smaller (app_scale.rs): its picture and offset at its factor.
+    at = f"{renderer}, an app drawn at three quarters"
+    with open(os.path.join(rt, "rouge-gtk-style"), "w") as f:
+        f.write("gtk-4.0\n")
+    library = os.path.join(rt, "libgtk-4.so.1")
+    with open(library, "wb") as f:
+        f.write(b"x" * 4096)
+    comp, ctl, cenv, log, sh = session(1, "exact")
+    pr = Probe(target, dict(cenv, PROBE_MAPS=library))
+    try:
+        pr("toplevel 300 200 33aa55 fractional")
+        w = window(ctl)
+        check(w.get("factor") == 0.75, f"{at}: its factor: {w.get('factor')}")
+        p = (w["x"] + 60, w["y"] + 40)
+        n = int(pr("pointer").split()[3])
+        ask(ctl, {"cmd": "test_motion", "x": p[0], "y": p[1]})
+        ask(ctl, {"cmd": "test_button", "x": p[0], "y": p[1], "state": "press", "still": True})
+        wait_for(lambda: int(pr("pointer").split()[3]) > n, 2)
+        pr("drag-icon 00ffff 64 64")
+
+        def cyan_box():
+            rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+            found = [(i, j) for j in range(len(rows)) for i in range(len(rows[0]) // 4) if close(pixel(rows, i, j), CYAN, 3)]
+            if not found:
+                return None
+            xs, ys = [i for i, _ in found], [j for _, j in found]
+            return min(xs), min(ys), max(xs) + 1, max(ys) + 1
+
+        # (The pointer's arrow is over its top left: the box's far corner is its own.)
+        def near(got, want):
+            return got is not None and all(abs(g - w_) <= 1 for g, w_ in zip(got, want))
+
+        want = (p[0] + 48, p[1] + 48)
+        check(wait_for(lambda: near((cyan_box() or (0, 0, 0, 0))[2:], want), 3) is not None, f"{at}: 64 of its points are 48 of ours: it ends at {cyan_box()}, want {want}")
+        pr("drag-draw 00ffff 64 64 -32 -32")
+        want = (p[0] - 24, p[1] - 24, p[0] + 24, p[1] + 24)
+        check(wait_for(lambda: near(cyan_box(), want), 3) is not None, f"{at}: and its offset too: {cyan_box()}, want {want}")
+        ask(ctl, {"cmd": "test_button", "x": p[0], "y": p[1], "state": "release", "still": True})
+    finally:
+        pr.close()
+        sh.close()
+        stop(comp, log)
+
+
 def nobody_there(renderer, target, work):
     """T764: a piece of the shell is told when nobody has used the machine
     for the time it asks for, and at the first input again (idle.rs); what
@@ -21884,6 +22163,7 @@ STEP_SECONDS = {
     "connections": (7, 7),
     "buffers_held": (8, 8),
     "sandboxed": (3, 3), "copied_types": (2, 2),
+    "drag_picture": (30, 30),
     "callback_times": (4, 4),
     # T764: 15.8 s with each renderer on the remote build machine (7 s of it
     # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
@@ -22020,7 +22300,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

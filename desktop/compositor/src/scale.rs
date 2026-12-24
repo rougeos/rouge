@@ -110,7 +110,7 @@ use smithay::{
     input::pointer::CursorImageStatus,
     output::{Output, Scale},
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{IsAlive, Logical, Point, Rectangle, Size},
+    utils::{Logical, Point, Rectangle, Size},
     wayland::{
         compositor::{SurfaceData, get_parent, send_surface_state, with_states},
         fractional_scale::with_fractional_scale,
@@ -471,7 +471,7 @@ fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
         let own = c.scale();
         crate::render::each_in_cursor_tree(s, |s, d| f(s, d, own));
     }
-    if let Some(icon) = c.drag_icon.as_ref().filter(|i| i.alive()) {
+    if let Some(icon) = c.drag_icon() {
         let drawn = drawn * crate::app_scale::of(icon);
         crate::render::each_in_cursor_tree(icon, |s, d| f(s, d, drawn));
     }

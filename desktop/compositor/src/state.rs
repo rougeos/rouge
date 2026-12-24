@@ -29,7 +29,7 @@ use smithay::{
     },
     input::{
         Seat, SeatHandler, SeatState,
-        dnd::{DnDGrab, DndGrabHandler, GrabType, Source},
+        dnd::{DnDGrab, DndGrabHandler, DndTarget, GrabType, Source},
         keyboard::XkbConfig,
         pointer::{CursorImageStatus, Focus},
         tablet::TabletSeatHandler,
@@ -44,7 +44,7 @@ use smithay::{
         wayland_server::{
             Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
-            protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
+            protocol::{wl_buffer::WlBuffer, wl_data_source::WlDataSource, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
         },
     },
     utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size, Time},
@@ -268,8 +268,8 @@ pub struct Comp {
     /// (recognize.rs).
     pub pictures: crate::recognize::Pictures,
     pub cursor_arrow: MemoryRenderBuffer,
-    /// The last drag's icon (told the scale at a change while it lives).
-    pub drag_icon: Option<WlSurface>,
+    /// The drag in progress, if there is one (drag.rs).
+    pub drag: Option<crate::drag::Drag>,
     /// The file that says whose apps are drawn smaller (app_scale.rs).
     pub scale_switch: Option<std::path::PathBuf>,
     /// The renderer's largest texture side (the shrink way's bound; set
@@ -565,7 +565,7 @@ impl Comp {
             cursor_mark: Default::default(),
             pictures: crate::recognize::Pictures::off(),
             cursor_arrow: crate::cursor::arrow(scale),
-            drag_icon: None,
+            drag: None,
             scale_switch: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
             redrawn: Default::default(),
@@ -2398,6 +2398,7 @@ impl CompositorHandler for Comp {
         crate::damage::bound(surface, &mut self.redrawn);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.cursor_commit(surface);
+        self.drag_commit(surface);
         // (Sent only if it changed since the surface was last told.)
         self.tell_scale_one(surface);
         let mut root = surface.clone();
@@ -2454,8 +2455,9 @@ impl CompositorHandler for Comp {
         self.feed_gone(surface);
         self.keeper_gone(surface);
         self.launcher_gone(|l| l.wl_surface() == surface);
-        // A subsurface or popup going takes its pixels with it.
-        if get_parent(surface).is_some() || self.popups.find_popup(surface).is_some() {
+        // A subsurface, a popup or a drag's picture going takes its pixels with it.
+        let is_drag_icon = self.drag.as_ref().is_some_and(|d| d.icon.as_ref() == Some(surface));
+        if is_drag_icon || get_parent(surface).is_some() || self.popups.find_popup(surface).is_some() {
             self.schedule_redraw();
         }
     }
@@ -2909,6 +2911,9 @@ impl Comp {
         if let CursorImageStatus::Surface(s) = &self.cursor_status
             && s == root
         {
+            return true;
+        }
+        if self.drag_icon() == Some(root) {
             return true;
         }
         // A popup: visible when its own root is.
@@ -3451,14 +3456,21 @@ impl DataDeviceHandler for Comp {
     }
 }
 
-impl DndGrabHandler for Comp {}
+impl DndGrabHandler for Comp {
+    fn dropped(&mut self, _target: Option<DndTarget<'_, Self>>, _validated: bool, _seat: Seat<Self>, _location: Point<f64, Logical>) {
+        self.drag_ended();
+    }
+
+    fn cancelled(&mut self, _seat: Seat<Self>, _location: Point<f64, Logical>) {
+        self.drag_ended();
+    }
+}
 impl WaylandDndGrabHandler for Comp {
     fn dnd_requested<S: Source>(&mut self, source: S, icon: Option<WlSurface>, seat: Seat<Self>, serial: Serial, type_: GrabType) {
         // The icon is told the scale, now and at a change (scale.rs).
         if let Some(i) = &icon {
             self.tell_scale_tree(i, self.draw_scale() * crate::app_scale::of(i));
         }
-        self.drag_icon = icon;
         match type_ {
             GrabType::Pointer => {
                 let ptr = seat.get_pointer().unwrap();
@@ -3477,9 +3489,14 @@ impl WaylandDndGrabHandler for Comp {
                     source.cancel();
                     return;
                 }
+                let data_source = (&source as &dyn std::any::Any).downcast_ref::<WlDataSource>().cloned();
                 let grab = DnDGrab::new_pointer(&self.dh, start_data, source, seat);
                 self.cancel_hold();
                 ptr.set_grab(self, grab, serial, Focus::Keep);
+                // Only now, the drag allowed: taking the grab ends one that was
+                // on, and its picture with it.
+                self.drag = Some(crate::drag::Drag { icon, offset: Default::default(), source: data_source });
+                self.schedule_redraw();
                 // A drag out of a window behind leaves it behind, through
                 // the drop (D213).
                 if self.activating.as_ref().is_some_and(|a| a.serial == serial) {

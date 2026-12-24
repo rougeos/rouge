@@ -280,8 +280,13 @@
 //!   paste / pasted                               asks for what is copied: "asked", or "nothing" (none offered);
 //!                                                then what came: "text TEXT". The client that copied has to
 //!                                                read its events in between (any command with a wait)
-//!   drag-icon                                    wl_data_device.start_drag with an 8x8 icon, from the window,
-//!                                                with the last button serial: "ok"
+//!   drag-icon [RRGGBB W H]                       wl_data_device.start_drag with an icon (8x8 if none is said),
+//!                                                from the window, with the last button serial: "ok"
+//!   drag-draw RRGGBB W H [DX DY]                 the icon drawn again, moved by wl_surface.offset DX DY: "ok"
+//!   drag-child X Y W H RRGGBB                    a subsurface of the icon at (X, Y): "ok"
+//!   drag-cancel                                  the drag's data source destroyed, the icon kept: "ok"
+//!   drag-frames MS / drag-timed                  `cursor-frames` for the icon; one frame of it asking both:
+//!                                                "callback C presented P" (the events that came)
 //!   paced N MS                                   N frames, each drawn when the last one's callback came, each
 //!                                                asking presentation feedback: "done D presented P ms T"
 //!   timed                                        one frame: "callback C presented P", in ms from its commit: when
@@ -1664,8 +1669,9 @@ fn main() {
                     format!("ok {w}x{h} hot {hot_x} {hot_y}")
                 }
             }
-            ["cursor-frames", ms] => {
-                let s = cx.state.cursor.clone().expect("a cursor surface");
+            [which @ ("cursor-frames" | "drag-frames"), ms] => {
+                let s = if *which == "drag-frames" { &cx.state.icon } else { &cx.state.cursor };
+                let s = s.clone().expect("a cursor or a drag icon");
                 let end = Instant::now() + Duration::from_millis(ms.parse().unwrap());
                 let start = cx.state.done;
                 while Instant::now() < end {
@@ -2940,11 +2946,15 @@ fn main() {
                 let n = which.as_ref().and_then(|c| cx.state.told_each.get(&c.id())).copied().unwrap_or(0);
                 format!("buffer {n}")
             }
-            ["drag-icon"] => {
+            ["drag-icon", size @ ..] => {
+                let (rgb, w, h) = match size {
+                    [rgb, w, h] => (u32::from_str_radix(rgb, 16).unwrap(), w.parse().unwrap(), h.parse().unwrap()),
+                    _ => (0x00ffff, 8, 8),
+                };
                 let icon = cx.compositor.create_surface(&cx.qh, ());
-                let buf = cx.buffer(8, 8, 0x00ffff);
+                let buf = cx.buffer(w, h, rgb);
                 icon.attach(Some(&buf), 0, 0);
-                icon.damage_buffer(0, 0, 8, 8);
+                icon.damage_buffer(0, 0, w, h);
                 icon.commit();
                 let mgr: WlDataDeviceManager = cx.globals.bind(&cx.qh, 1..=3, ()).expect("wl_data_device_manager");
                 let src = mgr.create_data_source(&cx.qh, ());
@@ -2956,6 +2966,53 @@ fn main() {
                 cx.state.drag = Some((src, dev, mgr));
                 cx.roundtrip();
                 "ok".into()
+            }
+            ["drag-draw", rgb, w, h, offset @ ..] => {
+                // The drag's picture drawn again, moved by wl_surface.offset.
+                let (rgb, w, h): (u32, i32, i32) = (u32::from_str_radix(rgb, 16).unwrap(), w.parse().unwrap(), h.parse().unwrap());
+                let s = cx.state.icon.clone().expect("a drag icon");
+                if let [dx, dy] = offset {
+                    s.offset(dx.parse().unwrap(), dy.parse().unwrap());
+                }
+                let buf = cx.buffer(w, h, rgb);
+                s.attach(Some(&buf), 0, 0);
+                s.damage_buffer(0, 0, w, h);
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["drag-child", x, y, w, h, rgb] => {
+                // A subsurface of the drag's picture.
+                let (x, y, w, h): (i32, i32, i32, i32) = (x.parse().unwrap(), y.parse().unwrap(), w.parse().unwrap(), h.parse().unwrap());
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                let icon = cx.state.icon.clone().expect("a drag icon");
+                let s = cx.compositor.create_surface(&cx.qh, ());
+                sc.get_subsurface(&s, &icon, &cx.qh, ()).set_position(x, y);
+                let buf = cx.buffer(w, h, u32::from_str_radix(rgb, 16).unwrap());
+                s.attach(Some(&buf), 0, 0);
+                s.damage_buffer(0, 0, w, h);
+                s.commit();
+                icon.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["drag-cancel"] => {
+                // The data source destroyed, as a toolkit does at Escape;
+                // the picture's surface kept.
+                cx.state.drag.as_ref().expect("a drag").0.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["drag-timed"] => {
+                let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                let s = cx.state.icon.clone().expect("a drag icon");
+                let (d0, p0) = (cx.state.done, cx.state.presented);
+                s.frame(&cx.qh, ());
+                p.feedback(&s, &cx.qh, ());
+                s.damage_buffer(0, 0, 1, 1);
+                s.commit();
+                cx.dispatch_until(Instant::now() + Duration::from_secs(2), |st| st.done > d0 && st.presented > p0);
+                format!("callback {} presented {}", cx.state.done - d0, cx.state.presented - p0)
             }
             ["paced", n, ms] => {
                 let n: u32 = n.parse().unwrap();
