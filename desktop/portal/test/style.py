@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
 """rouge-gtk-style as the image starts it (docs/gtk-style.md): by the person's service manager, from
-units/, before the compositor. Its unit is put in the runtime folder and taken away again.
+units/, between the compositor and the session's apps. Its unit is put in the runtime folder and taken
+away again.
 
     python3 test/style.py --program target/checked/rouge-gtk-style
 
 It writes the account's two style files as the program does, and takes them away again. So it refuses to
 run where one is there already. Run by hand, as test/unit.py.
 """
-import argparse, os, shutil, signal, subprocess, sys
+import argparse, os, signal, subprocess, sys, time
 from pathlib import Path
 
-UNIT, COMPOSITOR = "rouge-gtk-style.service", "rouge-gtk-style-check.service"
+UNIT, COMPOSITOR, APP = "rouge-portal-gtk-style.service", "rouge-portal-check-compositor.service", "rouge-portal-check-app.service"
+SESSION = "graphical-session.target"
 RUNTIME = Path(f"/run/user/{os.getuid()}")
 SWITCH = RUNTIME / "rouge-gtk-style"
-CONFIG = Path.home() / ".config"
+# As the session gives it to every program (os/accounts/own/50-rouge-session). The service manager does
+# not have it itself, so what a unit calls %E is another folder.
+CONFIG = Path.home() / "config/xdg/config"
 FOLDERS = [CONFIG / "gtk-3.0", CONFIG / "gtk-4.0"]
 FILES = [folder / "gtk.css" for folder in FOLDERS]
 ELSEWHERE = Path.home() / "rouge-gtk-style-elsewhere"
@@ -41,55 +45,71 @@ def main():
     program = parser.parse_args().program.resolve()
     # Ended from outside, it still takes away what it made.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
-    if show("LoadState") != "not-found" or show("ActiveState", "graphical-session-pre.target") == "active":
+    if show("LoadState") != "not-found" or show("ActiveState", SESSION) == "active":
         sys.exit(f"{UNIT} is installed here already, or a graphical session runs")
     if there := [str(path) for path in (*FILES, SWITCH, ELSEWHERE) if os.path.lexists(path)]:
         sys.exit(f"left alone: {there}")
-    made = [folder for folder in (CONFIG, *FOLDERS) if not folder.exists()]
-    CONFIG.mkdir(exist_ok=True)
     units = RUNTIME / "systemd/user"
-    unit, wanted, compositor = units / UNIT, units / "graphical-session-pre.target.wants" / UNIT, units / COMPOSITOR
+    unit, compositor, app, target = units / UNIT, units / COMPOSITOR, units / APP, units / f"{SESSION}.d/50-rouge-check.conf"
+    wanted = [units / f"{SESSION}.wants" / name for name in (UNIT, APP)]
+    ours = CONFIG.parent.parent, CONFIG.parent, CONFIG, *FOLDERS, units.parent, units, wanted[0].parent, target.parent
+    made = [folder for folder in ours if not folder.exists()]
+    CONFIG.mkdir(parents=True, exist_ok=True)
     text = (Path(__file__).parent.parent / "units" / UNIT).read_text()
     shipped = "ExecStart=/usr/libexec/rouge-portal/rouge-gtk-style off\n"
     assert text.count(shipped) == 1
 
     def start(command):
-        """The unit with this command, started as the session does: something that wants the target, and
-        comes after it, as the compositor's unit. It writes down whether the switch was there by then."""
-        systemctl("stop", COMPOSITOR, UNIT)
-        systemctl("reset-failed", COMPOSITOR, UNIT)
+        """The unit with this command, in a session that starts: what came of it, whether the compositor
+        was ready before it had ended, and whether the switch was there for an app."""
+        systemctl("stop", COMPOSITOR, UNIT, APP)
+        systemctl("reset-failed", COMPOSITOR, UNIT, APP)
         unit.write_text(text.replace(shipped, f"Environment=XDG_CONFIG_HOME={CONFIG}\nExecStart={command}\n"))
         systemctl("daemon-reload")
-        done = systemctl("start", COMPOSITOR)
-        return done.returncode, show("Result"), show("ActiveState"), show("StatusText", COMPOSITOR)
+        began = time.monotonic()
+        systemctl("start", COMPOSITOR)
+        ready = time.monotonic() - began
+        while show("ActiveState", APP) != "active" and time.monotonic() - began < 15:
+            time.sleep(0.05)
+        return show("Result"), show("ActiveState"), "in time" if ready < 2 else f"{ready:.1f} s", show("StatusText", APP)
+
+    said = f"ExecStart=/bin/sh -c 'if [ -e {SWITCH} ]; then S=on; else S=off; fi; systemd-notify --ready --status=$S; exec sleep 600'\n"
 
     try:
-        wanted.parent.mkdir(parents=True, exist_ok=True)
-        wanted.symlink_to(f"../{UNIT}")
+        # The two as the image has them (os/files/test-session).
+        for path in (*wanted, target):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        for path in wanted:
+            path.symlink_to(f"../{path.name}")
+        target.write_text(f"[Unit]\nRequisite={COMPOSITOR}\nAfter={COMPOSITOR}\n")
         compositor.write_text(
-            "[Unit]\nWants=graphical-session-pre.target\nAfter=graphical-session-pre.target\n"
-            "[Service]\nType=notify\nNotifyAccess=all\n"
-            f"ExecStart=/bin/sh -c 'if [ -e {SWITCH} ]; then S=on; else S=off; fi; systemd-notify --ready --status=$S; exec sleep 600'\n")
+            f"[Unit]\nUpholds={SESSION}\nBefore={SESSION}\nWants=graphical-session-pre.target\nAfter=graphical-session-pre.target\n"
+            f"[Service]\nType=notify\nNotifyAccess=all\n{said}ExecStopPost=-/usr/bin/systemctl --user stop {SESSION}\n")
+        app.write_text(f"[Unit]\nPartOf={SESSION}\nAfter={SESSION}\n[Service]\nType=notify\nNotifyAccess=all\n{said}")
         got = start(f"{program} off")
-        check("as it is shipped, it makes nothing", got == (0, "success", "active", "off") and not any(map(os.path.lexists, (*FILES, SWITCH, *(f for f in FOLDERS if f in made)))), got)
+        check("as it is shipped, it makes nothing", got == ("success", "active", "in time", "off") and not any(map(os.path.lexists, (*FILES, SWITCH, *(f for f in FOLDERS if f in made)))), got)
         got = start(f"{program} on")
-        check("on: both files and the switch are there before the compositor starts", got == (0, "success", "active", "on") and all(file.is_file() for file in FILES), got)
+        check("on: both files and the switch are there before the session's apps start", got == ("success", "active", "in time", "on") and all(file.is_file() for file in FILES), got)
         check("and the switch names both", SWITCH.exists() and SWITCH.read_text() == "gtk-3.0\ngtk-4.0\n")
-        first = show("ExecMainStartTimestampMonotonic")
+        first = show("ExecMainStartTimestampMonotonic"), show("ExecMainStartTimestampMonotonic", APP)
         systemctl("restart", COMPOSITOR)
-        check("a compositor that starts again does not run it again", show("ExecMainStartTimestampMonotonic") == first and show("StatusText", COMPOSITOR) == "on")
+        until = time.monotonic() + 15
+        while (show("ActiveState", APP), show("ExecMainStartTimestampMonotonic", APP) != first[1]) != ("active", True) and time.monotonic() < until:
+            time.sleep(0.05)
+        now = show("ExecMainStartTimestampMonotonic"), show("ExecMainStartTimestampMonotonic", APP)
+        check("a compositor that starts again starts the apps again and not this", now[0] == first[0] and now[1] != first[1] and show("StatusText", APP) == "on", (first, now))
         got = start(f"{program} off")
-        check("off again: nothing is left", got == (0, "success", "active", "off") and not any(map(os.path.lexists, (*FILES, SWITCH))), got)
+        check("off again: nothing is left", got == ("success", "active", "in time", "off") and not any(map(os.path.lexists, (*FILES, SWITCH))), got)
         got = start(f"/bin/sh -c 'echo no >{ELSEWHERE}'")
-        check("it can write nowhere else in the home folder, and the compositor starts all the same", got[:3] == (0, "exit-code", "failed") and not ELSEWHERE.exists(), got)
+        check("it can write nowhere else in the home folder, and the session starts all the same", got == ("exit-code", "failed", "in time", "off") and not ELSEWHERE.exists(), got)
         got = start("/bin/sleep 60")
-        check("one that hangs is ended, and the compositor starts", got[:3] == (0, "timeout", "failed"), got)
+        check("one that hangs is ended; the compositor does not wait for it, and the apps start", got == ("timeout", "failed", "in time", "off"), got)
     finally:
-        systemctl("stop", COMPOSITOR, UNIT)
-        for file in (compositor, wanted, unit, *FILES, SWITCH, ELSEWHERE):
+        systemctl("stop", COMPOSITOR, UNIT, APP)
+        for file in (compositor, app, target, *wanted, unit, *FILES, SWITCH, ELSEWHERE):
             file.unlink(missing_ok=True)
         systemctl("daemon-reload")
-        systemctl("reset-failed", COMPOSITOR, UNIT)
+        systemctl("reset-failed", COMPOSITOR, UNIT, APP)
         for folder in reversed(made):
             if folder.exists() and not any(folder.iterdir()):
                 folder.rmdir()

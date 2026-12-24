@@ -2,7 +2,7 @@
 //! shows these apps at three quarters of their size, so their text is raised by a third first. GTK takes
 //! that from one style file of the account for each of its versions.
 //!
-//! It is run at the session's start, before the compositor, and ends. Nobody can call it.
+//! It is run at the session's start, before the session's apps, and ends. Nobody can call it.
 //!
 //! - **What is not ours stays**: a person's own text in such a file, below our block, where it wins over
 //!   ours. A file that is a link, or whose block is damaged, is left as it is.

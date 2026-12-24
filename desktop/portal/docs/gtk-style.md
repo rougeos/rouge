@@ -8,7 +8,7 @@ This page is about the program that raises it, `rouge-gtk-style`, and the switch
 
 ## What it does
 
-`rouge-gtk-style on` runs once at the session's start, before the compositor, and ends:
+`rouge-gtk-style on` runs once at the session's start, before the session's apps, and ends:
 
 1. It takes the switch away.
 2. It writes our part into two files of the account's settings: `gtk-4.0/gtk.css` and `gtk-3.0/gtk.css`.
@@ -16,7 +16,11 @@ This page is about the program that raises it, `rouge-gtk-style`, and the switch
 
 `rouge-gtk-style off` takes the switch away, then our part. A file with nothing else in it goes too.
 
-It has no name on the bus, and nothing of an app's reaches it. The one word in its unit is what turns the scale on or off.
+It has no name on the bus, and nothing of an app's reaches it. The one word in its unit, `rouge-portal-gtk-style.service`, is what turns the scale on or off.
+
+**The compositor does not wait for it.** The unit starts once the compositor is ready, and `graphical-session.target` waits for it, 5 seconds at most. So a GTK app that belongs to the session starts after that target, as its other units do. One that connects in the moment before finds no switch and keeps its own size until it ends.
+
+**The unit may write in `~/config/xdg/config` and in the runtime folder alone.** The first is what the session gives as `XDG_CONFIG_HOME`. If the two ever differ, the program can write neither file, says so in the journal and leaves no switch.
 
 ## The two files
 
@@ -54,5 +58,5 @@ gtk-4.0
 
 - Unit tests in `src/bin/rouge-gtk-style.rs`: each case above, on folders of their own.
 - The compositor's step `app_scaled` (`desktop/compositor/test/headless-check.py`): which apps are scaled, by toolkit and by switch.
-- `test/style.py`: the unit from `units/`, started by the person's own service manager before a stand-in for the compositor, on, off, hanging, and writing where it may not. It is run by hand: the workflow's machines have no such manager.
+- `test/style.py`: the unit from `units/`, started by the person's own service manager between stand-ins for the compositor and for an app, with the settings folder of an account: on, off, hanging, and writing where it may not. It is run by hand: the workflow's machines have no such manager.
 - Not checked: the unit in an image.
