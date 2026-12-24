@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from kitapp import CLI, NODE, PAINTER_ENV, window_rect  # noqa: E402
 from compositor import wait_for  # noqa: E402
-from launches import as_bus_proxy, call_as, env, owner_pid  # noqa: E402
+from launches import as_bus_proxy, bus_connection, call_as, env, owner_pid, raw_call  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "showFiles.mjs")
 ASKER = os.path.join(HERE, "show_asker.mjs")
@@ -263,6 +263,20 @@ def main():
         long = struct.pack("<I", 70_000) + b"a" * 70_000 + b"\0" * 20
         said.append(call_as(lambda: None, "Show", "ayayayaya{sv}", long, to=(ID, PATH, INTERFACE)).get("said", ""))
         check("show-in-files.bounds", all(f"{INTERFACE}.Error.Failed" in s for s in said) and "too long" in said[-1], [s[-160:] for s in said])
+        # Past 10 calls in a second from one caller: busy, and nothing is read.
+        time.sleep(1.1)
+        with bus_connection() as s:
+            for serial in range(2, 18):
+                raw_call(s, serial, ID, PATH, INTERFACE, "Show", "ayayayaya{sv}", b"\0" * 24)
+            said, until = b"", time.monotonic() + 10
+            s.settimeout(0.1)
+            while time.monotonic() < until and said.count(b".Error.") < 16:
+                try:
+                    said += s.recv(65536)
+                except TimeoutError:
+                    pass
+        busy, read = said.count(f"{INTERFACE}.Error.Busy".encode()), said.count(f"{INTERFACE}.Error.Failed".encode())
+        check("show-in-files.rate", busy >= 6 and read <= 10 and busy + read == 16, {"busy": busy, "read": read})
         files.stop()
 
         files = Files(world, "hold", "hold").start()
@@ -281,7 +295,7 @@ def main():
         apps.append(files)
         # Nothing of its body is read: four empty arrays of bytes and an empty table.
         boxed = call_as(as_bus_proxy, "Show", "ayayayaya{sv}", b"\0" * 24, to=(ID, PATH, INTERFACE))
-        check("show-in-files.sandboxed", "notAllowed" in boxed.get("said", "") and files.events() == [] and files.forwards() == [],
+        check("show-in-files.sandboxed", "org.freedesktop.DBus.Error.AccessDenied" in boxed.get("said", "") and files.events() == [] and files.forwards() == [],
               {"sandbox": boxed, "events": files.events()})
         files.stop()
 

@@ -77,7 +77,9 @@ therefore leaves an open window as it was, and opens none
   is held to 10 calls a second, past which it hears `busy`.
 - An answer whose words the caller's side does not know is `unconfirmed`, `noAnswer`.
 - **On the bus:** `com.rougeos.ShowItem1.Show` on `com.rougeos.Files`, in `ayayayaya{sv}` (folder, name, the two
-  identities, platform data with the press's token), out `ss` (kind, reason).
+  identities, platform data with the press's token), out `ss` (kind, reason). A caller in a sandbox is answered
+  `AccessDenied` and one past its rate `...Error.Busy`, each with nothing of its call read; `showInFiles` says
+  them as `refused`.
 
 ## Who proves what
 

@@ -15,6 +15,9 @@ use super::*;
 const INTERFACE: &str = "com.rougeos.ShowItem1";
 /// The app is quitting and its code never had the request: sent again, to the next process.
 const ENDING: &str = "com.rougeos.ShowItem1.Error.Ending";
+/// The caller has asked too often.
+const BUSY: &str = "com.rougeos.ShowItem1.Error.Busy";
+const DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
 const SIGNATURE: &str = "ayayayaya{sv}";
 
 /// `com.rougeos.ShowItem1`.
@@ -41,23 +44,22 @@ impl Show {
     }
 
     /// Whether the caller may be heard at all, by the rules of a launch: asked before anything of
-    /// its call is read.
-    fn may_ask(&self, unique: &str) -> Result<(), Answer> {
+    /// its call is read. A call that is not read can only be answered with an error (the bus library
+    /// refuses a reply that leaves arguments behind), so these two refusals are errors on the bus.
+    fn may_ask(&self, unique: &str) -> Result<(), MethodError> {
         let checked = self.callers.check(unique).and_then(|(cgroup, now)| {
             self.rate.lock().unwrap().allow(launch::rate_key(&cgroup, unique), now).map_err(|why| NotTaken(why, cgroup.clone()))
         });
         checked.map_err(|NotTaken(why, cgroup)| {
-            let answer = if why == Refusal::TooFast { Answer::Busy } else { Answer::NotAllowed };
+            let (name, message) = if why == Refusal::TooFast { (BUSY, "too many requests") } else { (DENIED, "this caller may not ask") };
             // Its line in the log; the error it makes is not the answer here.
             let _ = refuse(&self.said, "Show", why, unique, &cgroup);
-            answer
+            MethodError::custom(name, message)
         })
     }
 
     fn show(&self, ctx: &CallContext<'_>, args: &mut Decoder<'_>) -> Result<EncodedBody, MethodError> {
-        if let Err(answer) = self.may_ask(ctx.sender().unwrap_or("")) {
-            return Ok(EncodedBody::encode(&answer.words())?);
-        }
+        self.may_ask(ctx.sender().unwrap_or(""))?;
         if args.remaining() > MAX_BODY_BYTES {
             return Err(refusal("Failed", "the request is too long"));
         }
@@ -140,7 +142,8 @@ pub(super) fn ask(conn: &Connection, owner: &str, path: &str, item: &ShowRequest
     match name.as_deref() {
         // A Files built before this.
         Some("org.freedesktop.DBus.Error.UnknownMethod" | "org.freedesktop.DBus.Error.UnknownInterface" | "org.freedesktop.DBus.Error.UnknownObject") => Some(Answer::NotSupported),
-        Some("org.freedesktop.DBus.Error.AccessDenied") => Some(Answer::NotAllowed),
+        Some(DENIED) => Some(Answer::NotAllowed),
+        Some(BUSY) => Some(Answer::Busy),
         _ if name.as_deref() == Some(ENDING) || matches!(launch::after_call(name.as_deref()), AfterCall::Retry) => {
             handing.did_not_arrive();
             None
