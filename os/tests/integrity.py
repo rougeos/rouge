@@ -2768,6 +2768,10 @@ def t_session():
         # Both timed to what the screen shows (T1136).
         _, (rc, out) = sign_in_to_desktop(v, qsock, user, pw, "/run/g3")
         ev.append(f"--- second session (rc {rc})\n{out}")
+        # TRIAL (T1136), reverted after one run: the account service stopped,
+        # and continued 8 s later by a timer of the guest's.
+        v.run("systemctl kill --signal=STOP rouge-accounts.service && systemd-run -q --collect --on-active=8 "
+              "--timer-property=AccuracySec=100ms systemctl kill --signal=CONT rouge-accounts.service", check=True)
         so = person_times.until_screen_changes(v, qsock, f"rouge-accounts signout {user} > /run/g3/so 2>&1",
                                                person_times.SIGNOUT)
         rc2, out2 = v.run(f"echo rc={so}; tail -3 /run/g3/so; sleep 1; "
@@ -2780,6 +2784,26 @@ def t_session():
                                                     and h.get("procs") == "0" and h.get("display") == ""
                                                     and h.get("unit") != "active")
         ev.append(f"--- sign-out with the session running\n{out2}")
+        # TRIAL: a second sign-out, with 8 s before the session unit's chvt.
+        v.run("mkdir -p /run/systemd/system/rouge-session@.service.d && printf '%s\\n' '[Service]' ExecStopPost= "
+              "'ExecStopPost=+/usr/bin/sleep 8' 'ExecStopPost=+-/usr/bin/chvt 1' "
+              "> /run/systemd/system/rouge-session@.service.d/trial.conf && systemctl daemon-reload", check=True)
+        v.run(f"PASSWORD='{pw}' rouge-accounts signin {user}", timeout=300)
+        rc3, out3 = rcrun(f"rouge-session start {user}", timeout=150, lines=3)
+        time.sleep(10)
+        shows = ("echo active_vt=$(cat /sys/class/tty/tty0/active); "
+                 "python3 -I -c 'import fcntl,array; a=array.array(\"i\",[0]); [print(\"tty%d KDGETMODE\"%n, "
+                 "(fcntl.ioctl(open(\"/dev/tty%d\"%n),0x4B3B,a), a[0])[1], \"(0 text, 1 graphics)\") for n in (1,8)]'; "
+                 "echo '-- card clients'; cat /sys/kernel/debug/dri/*/clients 2>&1; "
+                 "echo '-- holders of /dev/dri'; for p in /proc/[0-9]*; do l=$(ls -l $p/fd 2>/dev/null | grep -o '/dev/dri/.*' | sort -u | tr '\\n' ' '); "
+                 "[ -n \"$l\" ] && echo \"${p#/proc/} $(cat $p/comm) $l\"; done; "
+                 "echo '-- vtcon'; for c in /sys/class/vtconsole/*; do echo \"$(cat $c/name) bind=$(cat $c/bind)\"; done; "
+                 "echo '-- sessions'; loginctl list-sessions --no-legend 2>&1")
+        _, state0 = v.run(shows)
+        so2 = person_times.until_screen_changes(v, qsock, f"rouge-accounts signout {user} > /run/g3/so2 2>&1",
+                                                person_times.SIGNOUT)
+        _, state1 = v.run(shows)
+        ev.append(f"--- TRIAL second sign-out (start rc {rc3}, sign-out rc {so2})\n-- before\n{state0}\n-- after\n{state1}")
         _, j = v.run(f"journalctl -b -u 'rouge-session@*' --no-pager -o short-monotonic | cut -c1-220 | tail -30", timeout=60)
         ev.append(f"--- the session units' journal\n{j}")
         v.poweroff()
