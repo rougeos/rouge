@@ -14,7 +14,7 @@ rows, as the person sees them.
 - `secure`: a secure field takes a Paste and gives no Copy and no Cut;
 - `list`: with the focus in a list that copies in its own way, Copy is the list's;
 - `copy-key`: the Copy key in a field with nothing selected is not the list's Copy;
-- `long`: Undo in a long text that is scrolled away from its caret brings the caret into view;
+- `long`: Undo and Paste in a long text that is scrolled away from its caret bring the caret into view;
 - `focus-moved`: a command that moves the focus leaves it there, and the edits go to that field.
 
 On Linux in the shard's session, twice: menus drawn in the window (`edit-menu.window.…`) and in
@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from kitapp import App, find  # noqa: E402
+from kitapp import App, find, window_rect  # noqa: E402
 from reading import focused, out  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "editMenu.mjs")
@@ -39,26 +39,28 @@ SIZE = "420x500"
 EDITS = ("undo", "redo", "cut", "copy", "paste", "selectAll")
 NAMES = ("no-field", "typed", "undo-redo", "escape", "copy-paste", "cut", "another-title", "submenu", "button",
          "context-menu", "secure", "list", "copy-key", "focus-moved", "long")
-BAR = "bar-edit-menu"
+
+
+class Stuck(Exception):
+    """What a step needs did not come: the steps after it cannot be asked."""
 
 
 class LinuxHand:
-    """The session's own keyboard and pointer."""
+    """The session's own keyboard and pointer, at the window's points."""
 
     def __init__(self, app):
         import driving
-        self.app, self.driving = app, driving
+        self.driving, self.corner = driving, window_rect(app.p.pid)
 
-    def over(self, id):
-        x, y = self.driving.centre(self.app, id)
-        self.driving.pointer("move", int(x), int(y))
+    def over(self, x, y):
+        self.driving.pointer("move", int(self.corner["x"] + x), int(self.corner["y"] + y))
 
-    def press(self, id, button="click"):
-        self.over(id)
+    def press(self, x, y, button="click"):
+        self.over(x, y)
         self.driving.pointer(button)
 
-    def secondary(self, id):
-        self.press(id, "rclick")
+    def secondary(self, x, y):
+        self.press(x, y, "rclick")
 
     def type(self, text):
         self.driving.typed(text)
@@ -71,19 +73,19 @@ class LinuxHand:
 
 
 class MacHand:
-    """Input posted through the system (mac_input.py)."""
+    """Input posted through the system, at the window's points (mac_input.py)."""
 
     def __init__(self, window):
         self.window = window
 
-    def over(self, id):
-        self.window.post("move", *self.window.at(id))
+    def over(self, x, y):
+        self.window.post("move", *self.window.on_screen(x, y))
 
-    def press(self, id):
-        self.window.post("click", *self.window.at(id))
+    def press(self, x, y):
+        self.window.post("click", *self.window.on_screen(x, y))
 
-    def secondary(self, id):
-        self.window.post("rclick", *self.window.at(id))
+    def secondary(self, x, y):
+        self.window.post("rclick", *self.window.on_screen(x, y))
 
     def type(self, text):
         self.window.post("type", text)
@@ -100,6 +102,16 @@ class Person:
 
     def __init__(self, app, hand):
         self.app, self.hand = app, hand
+        # Under an open menu the titles are not in the tree.
+        self.titles = {id: self.node(id)["bounds"] for id in ("bar-edit", "bar-go")}
+
+    def do(self, what, id):
+        """`over`, `press` or `secondary`, in the middle of `id`."""
+        bounds = self.node(id).get("bounds") or self.titles.get(id)
+        if not bounds:
+            raise Stuck(f"{id} is not there")
+        x, y, w, h = bounds
+        getattr(self.hand, what)(x + w / 2, y + h / 2)
 
     def node(self, id):
         return find(self.app.tree(), id) or {}
@@ -118,16 +130,16 @@ class Person:
 
     def focus(self, id):
         """A press in a field or a row: the focus."""
-        self.hand.press(id)
+        self.do("press", id)
         self.until(lambda: focused(self.app) != [], True)
         self.app.inspect.idle(5)
 
-    def open(self, id, menu=None, by="press"):
+    def open(self, id, by="press"):
         """Opens a menu from `id`, and gives the menu's id."""
-        menu = menu or f"{id}-menu"
-        getattr(self.hand, by)(id)
+        menu = f"{id}-menu"
+        self.do(by, id)
         if not self.until(lambda: bool(self.node(menu)), True):
-            raise RuntimeError(f"{menu} did not open")
+            raise Stuck(f"{menu} did not open")
         self.app.inspect.idle(5)
         return menu
 
@@ -143,12 +155,12 @@ class Person:
 
     def closed(self, menu):
         if self.until(lambda: bool(self.node(menu)), False):
-            raise RuntimeError(f"{menu} did not close")
+            raise Stuck(f"{menu} did not close")
         self.app.inspect.idle(5)
 
     def pick(self, menu, edit, top=None):
         """Presses the row of `edit`; `top`: the menu that closes with it, for a submenu."""
-        self.hand.press(f"{menu}-edit.{edit}")
+        self.do("press", f"{menu}-edit.{edit}")
         self.closed(top or menu)
 
     def edit(self, *edits):
@@ -162,10 +174,21 @@ class Person:
 
 
 def ask(p, verdict):
-    hand = p.hand
+    """Every check, in the order of NAMES: one that gets stuck fails, and ends the rest."""
+    left = list(NAMES)
 
     def judge(name, got, want):
+        assert name == left.pop(0), name
         verdict(name, got == want, {"got": got, "want": want} if got != want else got)
+
+    try:
+        steps(p, judge)
+    except Stuck as e:
+        verdict(left[0], False, {"stopped": str(e), "focus": focused(p.app), "not asked": left[1:]})
+
+
+def steps(p, judge):
+    hand = p.hand
 
     menu = p.open("bar-edit")
     got = p.can(menu, "")
@@ -209,8 +232,8 @@ def ask(p, verdict):
 
     menu = p.open("bar-edit")
     before = p.shown(menu)
-    p.open("bar-go-live", "bar-go-menu", by="over")
-    p.open("bar-edit-live", menu, by="over")
+    p.open("bar-go", by="over")
+    p.open("bar-edit", by="over")
     got = [p.can(menu, before) == before and before != ""]
     p.pick(menu, "selectAll")
     hand.type("two")
@@ -263,7 +286,7 @@ def ask(p, verdict):
     judge("copy-key", out(p.app, "copied"), "1")
 
     p.focus("first")
-    hand.press(f"{p.open('bar-go')}-go.secondField")
+    p.do("press", f"{p.open('bar-go')}-go.secondField")
     p.closed("bar-go-menu")
     got = [p.until(lambda: focused(p.app), ["second"])]
     p.edit("selectAll", "paste")
@@ -280,11 +303,13 @@ def ask(p, verdict):
     p.until(lambda: p.text("long").endswith("Line 40x"), True)
     p.app.inspect.idle(5)
     end = scrolled()
-    p.app.inspect.call("scroll", id="long/box", y=0)
-    got = [end > 100, p.until(scrolled, 0)]
-    p.edit("undo")
-    got += [p.until(lambda: p.text("long").endswith("Line 40"), True), p.until(scrolled, end)]
-    judge("long", got, [True, 0, True, end])
+    got = [end > 100]
+    for edit, last in (("undo", "Line 40"), ("paste", "Line 40three")):
+        p.app.inspect.call("scroll", id="long/box", y=0)
+        got.append(p.until(scrolled, 0))
+        p.edit(edit)
+        got += [p.until(lambda: p.text("long").endswith(last), True), p.until(scrolled, end)]
+    judge("long", got, [True, 0, True, end, 0, True, end])
 
 
 def linux():
@@ -299,8 +324,6 @@ def linux():
             app.wait_sockets()
             app.inspect.idle(5)
             ask(Person(app, LinuxHand(app)), lambda name, ok, seen: check(f"edit-menu.{path}.{name}", ok, seen))
-        except RuntimeError as e:
-            check(f"edit-menu.{path}", False, {"stopped": str(e), "focus": focused(app)})
         finally:
             app.stop()
     return len(failures)

@@ -12,10 +12,11 @@ use kit_core::props::Props;
 use kit_core::protocol::{Event, FieldEdit};
 use kit_core::role::Role;
 use kit_core::{NodeId, ROOT};
-use rune::{Key, KeyEvent, Mods, TextEdit, Tx};
+use rune::{Key, KeyEvent, Mods, Runtime, TextEdit, Tx};
 
 use crate::emit;
 use crate::host::Host;
+use crate::multiline::box_key;
 
 /// Every edit, in the order the app is told of them.
 const EDITS: [FieldEdit; 6] = [FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut, FieldEdit::Copy, FieldEdit::Paste, FieldEdit::SelectAll];
@@ -27,15 +28,9 @@ pub(crate) struct FieldEdits {
     focused: Option<NodeId>,
     /// The field the edits go to, and which of [`EDITS`] it can do, as the app was last told.
     told: Cell<Option<(NodeId, [bool; 6])>>,
-    /// A field edited while a menu had the focus: it shows its caret as it has the focus again, as
-    /// it does after a key.
-    shows_caret: Option<NodeId>,
-}
-
-impl FieldEdits {
-    pub(crate) fn shows_caret(&self, id: NodeId) -> bool {
-        self.shows_caret == Some(id)
-    }
+    /// A field that an edit was just done in: its caret is brought into view once a frame has drawn
+    /// the edit ([`show_caret`]).
+    edited: Option<NodeId>,
 }
 
 /// Whether an element is a menu that takes the focus from the field it opens over. One in a surface
@@ -80,12 +75,31 @@ pub(crate) fn tell(h: &Host) {
     });
 }
 
+/// Called after each drawn frame: scrolls a multi-line field that was just edited to its caret, by the
+/// smallest move. After a key the renderer does it, and only then.
+pub(crate) fn show_caret(rt: &Runtime<Host>) {
+    let h = &rt.state;
+    let (Some(id), Some(handle)) = (h.field_edits.edited, crate::HANDLE.get()) else { return };
+    let by = h.key(id).and_then(|key| {
+        let ([_, top, _, height], _) = rt.presented(&box_key(&key))?;
+        let [_, y, _, line] = rt.input_caret(&key)?;
+        let by = (y - top).min(0.0) + (y + line - top - height).max(0.0);
+        (by != 0.0).then(|| (box_key(&key), by))
+    });
+    let root = h.root;
+    handle.update_where(move |_| Some(root), move |h, tx| {
+        h.field_edits.edited = None;
+        let Some((key, by)) = by else { return false };
+        tx.scroll_by_f64(key, None, Some(by.into()));
+        true
+    });
+}
+
 impl Host {
     /// A field or a menu gained or lost the focus, or the window has the keyboard again.
     pub(crate) fn focus_moved(&mut self, tx: &Tx) {
         let focused = tx.focused().and_then(|key| self.tree().find_key(key));
         self.field_edits.focused = focused;
-        self.field_edits.shows_caret.take_if(|id| focused == Some(*id));
     }
 
     /// The key of the field that menu `id` opened over; None for a submenu, whose menu is still open.
@@ -98,7 +112,6 @@ impl Host {
 
     /// Does an edit in a field, as the edit's key does there.
     pub(crate) fn edit_field(&mut self, id: NodeId, edit: FieldEdit, tx: &mut Tx) {
-        self.field_edits.shows_caret = (self.field_edits.focused != Some(id)).then_some(id);
         let Some(e) = self.editors.get_mut(&id) else { return };
         let (key, shift) = match edit {
             // Read off this thread: it goes in once it is there.
@@ -109,6 +122,7 @@ impl Host {
                     }
                     let Some(e) = h.editors.get_mut(&id) else { return };
                     e.paste(content.text());
+                    h.field_edits.edited = Some(id);
                     h.tell_text(id);
                 });
             }
@@ -125,6 +139,7 @@ impl Host {
         if let Some(text) = out.copy.filter(|t| !t.is_empty()) {
             tx.copy(text);
         }
+        self.field_edits.edited = Some(id);
         if is_changed {
             self.tell_text(id);
         }

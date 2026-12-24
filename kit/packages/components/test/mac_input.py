@@ -64,24 +64,23 @@ class Window:
                 return seen
             time.sleep(0.05)
 
-    def at(self, id):
-        """The middle of `id` on the screen, where the app's window is on top."""
+    def on_screen(self, x, y):
+        """Where a point of the window's content is on the screen, with the app's window on top there."""
         frame = self.run("win", self.app.p.pid)
         if frame.returncode != 0:
             raise Stopped("the app's window is not on screen", {"windows": self.run("windows", self.app.p.pid).stdout.splitlines()[:16]})
-        x, y, _, h = (float(v) for v in frame.stdout.split())
-        tree = self.app.tree()
-        b = find(tree, id)["bounds"]
+        left, top, _, h = (float(v) for v in frame.stdout.split())
         # The window's frame has its title bar above the content.
-        x, y = x + b[0] + b[2] / 2, y + h - tree["bounds"][3] + b[1] + b[3] / 2
+        x, y = left + x, top + h - self.app.tree()["bounds"][3] + y
         top = self.run("top", x, y).stdout.strip()
         if top != str(self.app.p.pid):
-            raise Stopped(f"another window is over {id}", {"at": [x, y], "pid there": top, "ours": self.app.p.pid})
+            raise Stopped("another window is over the app's", {"at": [x, y], "pid there": top, "ours": self.app.p.pid})
         return x, y
 
     def press(self, id):
         """A press in the middle of the field `id`: the focus."""
-        x, y = self.at(id)
+        left, top, w, h = find(self.app.tree(), id)["bounds"]
+        x, y = self.on_screen(left + w / 2, top + h / 2)
         self.run("click", x, y)
         got = self.until(self.focus, lambda focus: focus == [id])
         if got != [id]:

@@ -542,7 +542,7 @@ impl Host {
     }
 
     /// A node's key, while it is in the tree.
-    fn key(&self, id: NodeId) -> Option<String> {
+    pub(crate) fn key(&self, id: NodeId) -> Option<String> {
         self.tree().nodes.get(&id).map(|n| n.key.clone())
     }
 

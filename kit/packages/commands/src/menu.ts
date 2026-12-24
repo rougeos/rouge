@@ -9,8 +9,8 @@ import { CloseWindow, Copy, Cut, Hide, Minimize, Paste, Quit, Redo, SelectAll, S
 // Types.
 //
 
-/** What the platform does itself where the app handles nothing: the clipboard and editing in the
- *  focused text field, the app's and the window's own actions. */
+/** What the platform has an item for: the clipboard and editing, which the text field with the focus
+ *  does itself, and the app's and the window's own actions. */
 export type MenuRole = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "settings" | "hide" | "quit" | "close" | "minimize" | "zoom";
 
 export type MenuItem =

@@ -48,6 +48,7 @@ pub(crate) fn tell(h: &Host) {
 /// Called after each drawn frame: where it drew each field's caret, with the keyboard or without,
 /// for the `caret` request. With a selection, the end that moves with Shift and an arrow.
 pub(crate) fn drawn(rt: &rune::Runtime<Host>) {
+    crate::field_edits::show_caret(rt);
     let h = &rt.state;
     if h.editors.is_empty() {
         return;

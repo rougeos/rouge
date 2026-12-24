@@ -269,8 +269,9 @@ are the field's, from a menu as from their keys (T1094). An app registers nothin
   not run in its place.
 - **The focus.** A menu has it while it is open, and the field the menu opened over keeps its edits.
   The field has the focus again when the menu closes, with its caret and its selection, unless the
-  command moved the focus; after an edit it scrolls to its caret, as after a key. A press on what opens
-  a menu does not take the focus from the field.
+  command moved the focus. A press on what opens a menu does not take the focus from the field.
+- **The caret.** After an edit a multi-line field scrolls to its caret, as after a key. A page around
+  the field is not scrolled, which a key does too.
 - **Not from a button.** `CommandButton`, `CommandIconButton` and `useCommand` run the app's handlers
   only: a press on a button takes the focus, so the field has it no more.
 - **How.** The core tells which field has the focus and what it can do when either changes (`edits`),
