@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T05:29Z
+updated: 2026-12-24T05:47Z
 waiting: the owner
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
@@ -166,3 +166,13 @@ What exists: the launch knows when it was asked and when the first window came, 
 - 2026-12-24T05:23Z The coordinator read step 3's helper (units.rs) whole and found one fault: a reload of the person's service manager empties the list of runs, and an app that still runs is then answered as ended. The repair goes on top of d74667b50, with a stand-in that reloads as the manager does and three cases. The full runs on d74667b50 go on.
 - 2026-12-24T05:29Z The compositor's workflow is green on kit/t662-token-name (d74667b50, run 51515588983): steps 1 and 2 with the app's name in a launch token. The framework's run still goes.
   - The reload of the service manager is repaired on kit/t662-system (d4f3848dd): what runs stays as it was told, the list is read again once the manager is done, and what it lacks is dropped with no end told. A hosted job runs the unit tests and tests/units.py, and each part of the repair taken out once.
+- 2026-12-24T05:33Z The reload repair (d4f3848dd) read by the coordinator: right, and the stand-in reloads in the manager's own order. Both outside readers have the helper's source as it is with the repair. Desktop run 51515588983 read, green on both processors. Merging into the next tree shows one real conflict, two lines of clients.rs.
+- 2026-12-24T05:38Z Read by the coordinator: the reload repair's job (gh-51518034670), 40 of 40 three times, and each of the four parts taken out fails its cases; without the repair Force Quit does answer "done" for an app that still runs. The framework's run 51515584446 on d74667b50 is green on arm64 and macOS, no stage at its bound; x86_64 follows. Steps 2 and 3, with the token's name and the repair, are in the next tree's local form.
+- 2026-12-24T05:38Z The repair of step 3 is proved (d4f3848dd on kit/t662-system; hosted job gh-51518034670, arm64): all unit tests, and tests/units.py three times with 40 of 40.
+  - Each part taken out once is seen: without the word that the manager reloads all six new checks fail; without dropping what the list lacks, or has as over, the one of each; without passing over the removals, three and the unit test.
+  - A write that comes during a reload is judged by the runs that were kept. The manager's order is from its source; the OS coordinator has a short script to record it on an image.
+  - The compositor's workflow is green at d74667b50 (run 51515588983). The framework's run still goes; the merge with the repair is pushed once it has ended.
+- 2026-12-24T05:47Z Both outside readers have answered on the helper that ends apps; the coordinator judged each point against the code and the service manager's own source.
+  - Correction: the reload repair (d4f3848dd), accepted by the coordinator, does not work with the real manager. It asks to be told of changes a second time on the same connection, which the manager refuses, so each reload would end in "not known". The stand-in said yes to any such call, so the check was green.
+  - To repair with it: a force quit is seen through also when both pipes close at once; no kill before the manager took the stop; an answer names its word; signals are taken before later answers; a start that the manager does not know is over; a list that fails gives up nothing; the limit of 512 counts what runs; and some small ones.
+  - Not taken: that a stop could reach a later start of the same app. The manager's address for a start is that start's alone (its source says so).

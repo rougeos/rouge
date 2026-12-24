@@ -5,7 +5,7 @@ status: in-progress
 owner: t1257-work-line
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T05:40Z
+updated: 2026-12-24T05:52Z
 parent: T1253
 ---
 
@@ -29,3 +29,4 @@ Check whether the same cost occurs with the login service responding. Consider a
   - The decision at Quit is made in the app itself and at once. It does not change.
 - 2026-12-24T05:38Z started
 - 2026-12-24T05:40Z Change written and pushed (kit/t1257-work-line, a0029cb01): the line is asked for after 250 ms of work, the thread stays 5 s. Before/after figures and five faults are in hosted jobs gh-51519738217 (arm64) and gh-51519750703 (x86_64).
+- 2026-12-24T05:52Z After Apps' reading: the line is asked for after 100 ms of work, not 250. The guide says plainly what that leaves open: a sign-out chosen in the first 100 ms of a piece of work does not ask. Quit in the app itself is decided at once, as before.

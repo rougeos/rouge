@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T05:29Z
+updated: 2026-12-24T05:34Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -119,3 +119,5 @@ Lean: 1
   - What is in it: the public session protocol; the places by app, session and name, with their shares; the file, written by a thread of its own, aside, synced and renamed; the display's maker, model and serial from what it says of itself.
   - A window that comes back is offered its size, and keeps the place it had even if the screen was smaller in between.
 - 2026-12-24T05:29Z Step 1, second job: it builds, 317 unit tests pass, the first six checks of windows_return pass. The probe then gave a window back before its decoration, which is an error of the protocol; repaired (19260efeb), third job started.
+- 2026-12-24T05:34Z Step 1 passes on both painters (hosted job gh-51518047604): 317 unit tests, windows_return with 99 checks in about 5 s a painter.
+  - Reading its output showed four checks that could not have failed (a bar that comes late, moved since, full screen from maximized, a removed session). They are repaired, and a job now takes each part of the step out once, 16 faults.

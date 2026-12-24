@@ -5,7 +5,7 @@ status: in-progress
 owner: t154-logical-borders
 area: kit
 created: 2026-12-21
-updated: 2026-12-24T05:27Z
+updated: 2026-12-24T05:57Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ The coordinator's answer: not very; it is the same one-outline shape over severa
 - 2026-12-24T05:22Z assigned: t154-logical-borders
 - 2026-12-24T05:26Z started
 - 2026-12-24T05:27Z Finding: the renderer draws an inline link's ring, not Kit: one inset rounded ring per line box, for both the keyboard focus (LinkPaint::ring) and the canvas's forced focus (span_ring). Kit never sees the line boxes. So the change is a renderer patch; proposed to the coordinator before building.
+- 2026-12-24T05:57Z The plan is agreed: the renderer draws the ring of a link in a text, so it is a patch there, off by default and turned on by Kit. Where the boxes of two neighboring lines overlap, one outline goes around both; where they do not, each line keeps its own. First is shown that the boxes meet at our own line heights. Pictures go to the coordinator and then to the owner before any further check.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1213-reader-words
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T05:26Z
+updated: 2026-12-24T05:49Z
 parent: T1224
 ---
 
@@ -32,3 +32,5 @@ See Apps T1224 and hosted arm64 gh-51510205509 on 02425fd8d. The earlier header 
 - 2026-12-24T05:24Z The coordinator's answer: the second repair goes in too if its job proves it, as a patch of its own, with its cost measured for a table of 12,000 rows and a check of the count when rows come and go in the same folder. The next renderer pin waits for it.
 - 2026-12-24T05:26Z kit-coordinator said yes to the second repair (#9473), with its cost measured and a check of place.
   - Both patches and the checks are at d2cf24f35. The full job starts once the probe gh-51517284433 is read.
+- 2026-12-24T05:49Z Probe gh-51517284433 proved the second cause: with the flag carried into the row, 85 passed 0 failed; without it assistive.table.count fails.
+  - Full job gh-51520978507 started at d2cf24f35: each patch left out in turn, the places check, the cost with a reader on, and the Orca hearing.

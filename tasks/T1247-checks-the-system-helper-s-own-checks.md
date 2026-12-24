@@ -5,7 +5,7 @@ status: in-progress
 owner: t1247-helper-checks
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T05:24Z
+updated: 2026-12-24T05:56Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ The behaviour shards take 15 to 15.6 minutes, so they decide the verdict next. A
 - 2026-12-24T05:22Z started
 - 2026-12-24T05:22Z Branch kit/t1247-helper-checks from origin/kit/joint-h-build.
 - 2026-12-24T05:24Z run.sh runs the five parts side by side (deec9a6b0). Trials started on hosted runners: 20 rounds on 4 and 20 on 2 processors (arm64), 8 and 8 on x86_64, and three faults (broken check, killed part, silent part).
+- 2026-12-24T05:56Z Side by side: 20 of 20 rounds green on 4 processors (arm64) and 16 of 16 on x86_64 (both pins), same 362 names as one after another, all three injected faults red under the right name. Held to 2 processors on arm64, 8 of 20 rounds red, all in player.py (one-that-starts-among-three-at-full-speed, rest-0-wakeups). Trying which arrangement passes.
