@@ -162,12 +162,12 @@ export class FolderCache {
   // the batch and reopen its path after it, including every ancestor.
   private async readSelection(
     { path, selected }: Pick<WindowState, "path" | "selected">, signal: AbortSignal, identify: typeof identifyEntries,
-    shown?: FolderSnapshot, mode?: "save",
+    shown?: FolderSnapshot, mode?: "save" | "parent",
   ) {
     const folder = this.folders.get(path);
     const listing = folder?.snapshot;
     const stamp = folder?.stamp;
-    if (!folder || !listing || !stamp || listing.error || !selected.length) return;
+    if (!folder || !listing || !stamp || listing.error || (!selected.length && mode !== "parent")) return;
     if (shown && listing !== shown) return;
     // Mounting the first view resubscribes after prepareForOpen. Without a
     // watch that triggers another read, even for an unchanged directory.
@@ -193,7 +193,7 @@ export class FolderCache {
       listed = folderIndex(listing);
       // Only Save may ask Kit about a name absent from this listing.
       const names = mode === "save" ? selected : selected.filter(name => listed.has(name));
-      if (!names.length || (shown && names.length !== selected.length)) return;
+      if ((!names.length && mode !== "parent") || (shown && names.length !== selected.length)) return;
       result = await identify(parent, names.map(name => name.startsWith("\0") ? nameBytes(name) : name));
       if (result.entries.length !== names.length) return;
       // Restoration needs a proven parent. A chooser also needs to know why
@@ -390,7 +390,26 @@ export class FolderCache {
     }
   }
 
+  // Save creates immediately. A browser prompt must keep the parent that
+  // was shown when naming began, even if the listing has since refreshed.
   async createFolder(path: string, name: string): Promise<void> {
+    await this.makeFolder(path, name);
+  }
+
+  async prepareCreateFolder(path: string, shown: FolderSnapshot, signal: AbortSignal) {
+    if (!shown) throw staleEntry();
+    const proof = await this.readSelection({ path, selected: [] }, signal, this.identify, shown, "parent");
+    if (!proof || signal.aborted) throw staleEntry();
+    const { directory } = proof.result;
+    if (directory.kind === "failed") throw Object.assign(new Error(), { code: directory.code });
+    if (directory.kind !== "identified" || !directory.identity.length) {
+      throw Object.assign(new Error(), { code: "ENOTSUP" });
+    }
+    const original = { identity: directory.identity, signal };
+    return (name: string) => this.makeFolder(path, name, original);
+  }
+
+  private async makeFolder(path: string, name: string, original?: { identity: Uint8Array; signal: AbortSignal }) {
     if (!isTextName(name)) {
       throw Object.assign(new TypeError(), { code: "EINVAL" });
     }
@@ -408,12 +427,37 @@ export class FolderCache {
       if (identity !== `${dev}:${ino}` || identity !== folder.identity || this.folders.get(path) !== folder) {
         throw Object.assign(new Error(), { code: "ESTALE" });
       }
+      if (original) {
+        await this.checkEditParent(path, handle, original.identity);
+        if (original.signal.aborted || this.closed) throw staleEntry();
+      }
       await mkdir(`/proc/self/fd/${handle.fd}/${name}`);
+      // Once mkdir has succeeded no later failure can make it retryable.
+      if (original) {
+        try {
+          await this.refreshEdit(path, undefined, path, name);
+          const listing = this.get(path);
+          // mkdir gives no child identity. At least reject a missing or
+          // non-directory entry before asking the browser to select it.
+          if (!listing || listing.error || folderIndex(listing).get(name)?.kind !== "directory"
+            || !await this.currentStamp(path, handle)) return "unverified" as const;
+        } catch {
+          return "unverified" as const;
+        }
+      }
     } finally {
-      await handle.close();
+      if (original) await handle.close().catch(() => {});
+      else await handle.close();
     }
+    if (!original) await this.refreshEdit(path, undefined, path, name);
+    return "confirmed" as const;
+  }
 
-    await this.refreshEdit(path, undefined, path, name);
+  private async checkEditParent(path: string, parent: FileHandle, identity: Uint8Array) {
+    const { directory: now } = await this.identify(parent, []);
+    if (now.kind === "failed") throw Object.assign(new Error(), { code: now.code });
+    if (now.kind !== "identified" || !now.identity.length) throw Object.assign(new Error(), { code: "ENOTSUP" });
+    if (Buffer.compare(identity, now.identity) !== 0 || !await this.currentStamp(path, parent)) throw staleEntry();
   }
 
   // Capture while the editor still shows this listing. Nothing remains
@@ -437,11 +481,8 @@ export class FolderCache {
       const parent = await this.pinFolder(path).catch(missingFolder);
       if (!parent) throw staleEntry();
       try {
-        const { directory: now } = await this.identify(parent, []);
-        if (now.kind === "failed") throw Object.assign(new Error(), { code: now.code });
-        if (now.kind !== "identified" || !now.identity.length) throw Object.assign(new Error(), { code: "ENOTSUP" });
-        if (Buffer.compare(directory.identity, now.identity) !== 0 || !await this.currentStamp(path, parent)
-          || signal.aborted || this.closed) throw staleEntry();
+        await this.checkEditParent(path, parent, directory.identity);
+        if (signal.aborted || this.closed) throw staleEntry();
 
         const target = { directory: parent, name };
         const result = await this.moveEntry({ directory: parent, name: entryBytes(key) }, target, { item });
