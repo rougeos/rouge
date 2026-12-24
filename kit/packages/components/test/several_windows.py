@@ -872,16 +872,17 @@ def plain(work, side):
 
 
 def come_and_go(s):
-    """Fifty windows, each in the place of the one before: nothing is kept of them. By what the allocator has
-    in use, as what the process holds moves by whole pools."""
+    """110 windows, each in the place of the one before: nothing is kept of them. By what the allocator has in
+    use, as what the process holds moves by whole pools. The first reading is at the 70th, as some 5 MB fill
+    once until then and no more after."""
     after = []
-    for n in range(50):
+    for n in range(1, 111):
         s.set("b", f"x{n % 2}")
-        if n in (9, 49):
+        if n in (70, 110):
             s.rest("b")
             after.append(s.a.inspect.call("memory", trim=True)["malloc"]["in_use"])
     a_window_kb = round((after[1] - after[0]) / 40 / 1024, 1)
-    judge("several.sway.come-and-go", a_window_kb < 25, {"a_window_leaves_kb": a_window_kb, "in_use": after}, s)
+    judge("several.sway.come-and-go", a_window_kb < 10, {"a_window_leaves_kb": a_window_kb, "in_use": after}, s)
 
 
 def cost(work, side):
