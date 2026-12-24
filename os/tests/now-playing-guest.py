@@ -649,8 +649,8 @@ def skips(player):
 
 
 def confined(pids):
-    """The program itself, while it is held: the two things that would undo the decoder's own sandbox,
-    or hide who the player is, are not there (os/services/now-playing/README.md)."""
+    """The program itself, while it is held: it has the unit's one filter, and the namespaces in which
+    it can see who the player is (os/services/now-playing/README.md)."""
     manager = subprocess.run(["systemctl", "show", "-P", "MainPID", f"user@{UID}.service"], capture_output=True, text=True).stdout.strip()
     spaces = lambda pid: [os.readlink(f"/proc/{pid}/ns/{n}") for n in ("mnt", "user", "pid", "net")]
     said = []
@@ -659,8 +659,8 @@ def confined(pids):
             of = dict(l.split(":", 1) for l in f if ":" in l)
             said.append([of["Seccomp"].strip(), of["NoNewPrivs"].strip(), of["CapEff"].strip(), spaces(pid) == spaces(manager)])
     SEEN["the program: its system-call filter, new privileges, capabilities, the manager's namespaces"] = said
-    CHECKS["the program has no system-call filter and the namespaces of the person's manager, and can gain nothing"] = (
-        bool(said) and all(one == ["0", "1", "0" * 16, True] for one in said))
+    CHECKS["the program has a system-call filter and the namespaces of the person's manager, and can gain nothing"] = (
+        bool(said) and all(one == ["2", "1", "0" * 16, True] for one in said))
 
 
 # In the picture library's loader's place: memory it has written to, up to its own limit of 1 GiB.
