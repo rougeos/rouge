@@ -6,7 +6,9 @@ its page is drawn in at 400, 500 and 600, pixel for pixel.
 
 - `image-fonts.page.<line>`: on the whole page, each line (Japanese, both Chinese, Korean, Arabic,
   Hebrew, Thai, Devanagari, emoji) is drawn in the face we intend (tests/tools/font-probe/lines.json)
-  at every weight: the family's nearest face to the weight asked, as CSS matches.
+  at every weight: the family's nearest face to the weight asked, as CSS matches. Thai's and
+  Korean's are our own files (D232), given to the app as the launcher gives them; the others are the
+  image's.
 - `image-fonts.first.<line>`: the same for Arabic, Hebrew, Thai and Devanagari drawn alone, so that
   each script's fallback is the first the app loads (with the whole page, the emoji line loads the
   symbol families first).
@@ -18,7 +20,7 @@ its page is drawn in at 400, 500 and 600, pixel for pixel.
 
 What it guards: the renderer's fallback query asks fontconfig for sans-serif (our patch,
 kit/patches/rune, "Text: the script fallback asks for sans-serif"). Without it, on the image,
-Hebrew and Arabic are drawn in DejaVu Sans, Thai in FreeSerif and Devanagari in FreeSans.
+Hebrew and Arabic are drawn in DejaVu Sans and Devanagari in FreeSans.
 A REPORT line gives which regional forms Han takes with no language beside it, and the image read.
 
 UNJUDGED, not PASS, when the image's fonts are not here (the workflow's pull failed, with its
@@ -109,6 +111,10 @@ def main():
     bundle = os.path.join(app, "dist", "fontProbe.mjs")
     work = tempfile.mkdtemp(prefix="image-fonts-")
     env = dict(os.environ, FONTCONFIG_FILE=fonts_conf(root, work))
+    if "KIT_FONT_SCRIPTS" not in env:
+        # Our own files for one script each (Thai and Korean; D232), as the launcher gives them to an app.
+        get = ["node", os.path.join(KIT, "packages", "cli", "node", "fonts.mjs"), "get", "KIT_FONT_SCRIPTS"]
+        env["KIT_FONT_SCRIPTS"] = subprocess.run(get, check=True, capture_output=True, text=True).stdout.strip()
     outside = [f for f in subprocess.run(["fc-list", "--format", "%{file}\n"], env=env, capture_output=True, text=True).stdout.split("\n")
                if f and not f.startswith(root)]
     if outside:

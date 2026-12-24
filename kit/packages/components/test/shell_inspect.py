@@ -13,7 +13,7 @@ fades in over 3 s; beside it an ordinary window of the same app.
 - an element with no motion of its own is there in full from its first frame, and gone at once, as in
   a window: it faded in and out over 0.3 s, as the renderer does unless told otherwise;
 - `act` focus on the surface answers an error that names what is missing;
-- a surface not declared, a surface named in an app with a window, and `snapshot` on a surface
+- a surface not declared, one named in an app of windows none of which has that id, and `snapshot` on a surface
   each answer an error, never a silent success;
 - the surface's picture is what the display shows where it is (kitapp.surface_picture): as wide
   as the display and 40 high, the bar's colour where it draws nothing else.
@@ -143,7 +143,7 @@ def main():
     a = None
     try:
         named = error_of(lambda: w.inspect.idle(1, surface=SURFACE))
-        check("shell-inspect.surface.in-a-window-app", named is not None and "has a window" in named, {"error": named})
+        check("shell-inspect.surface.in-a-window-app", named is not None and "no window with the id" in named, {"error": named})
         a = shell("inspect", 12)
         try:
             surface_checks(a)

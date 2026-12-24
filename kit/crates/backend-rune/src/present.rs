@@ -18,7 +18,10 @@ use std::time::{Duration, Instant};
 use rune::{PresentedOutcome, Tx};
 use serde_json::{Value, json};
 
+use crate::drawers::{self, Drawer};
+use crate::host::OWN_WINDOW;
 use crate::view::Host;
+use crate::windows;
 
 /// How long the display system may take to confirm a frame that was handed over. From then on the
 /// answer is `"sent"`. A frame still to be drawn, on a machine however busy, does not count.
@@ -32,7 +35,7 @@ struct Waiting {
     batch: u64,
     /// The first frame drawn after the request was queued: the one that carries it.
     frame: Option<u64>,
-    /// How many show it: the window, or each surface that is shown.
+    /// How many show it: each window that is shown, or each surface.
     asked: usize,
     /// The names of those that drew a frame for it, and how it reached the screen, of those that
     /// have: how many, and at the latest of them.
@@ -155,9 +158,14 @@ pub(crate) fn request(timeout_s: f64) -> Result<Value, String> {
         true
     };
     h.app.update_if(move |h: &mut Host, tx: &mut Tx| {
-        let surfaces = crate::shell::requested();
-        let is_own_window = !crate::shell::active();
-        let asked = surfaces.len() + usize::from(is_own_window);
+        let (others, is_own_window) = if crate::shell::active() {
+            (crate::shell::requested().into_iter().map(Drawer::Surface).collect(), false)
+        } else {
+            let windows = windows::on_screen();
+            let others = windows.iter().filter(|slot| **slot != OWN_WINDOW).filter_map(|slot| drawers::of_slot(*slot)).collect::<Vec<_>>();
+            (others, windows.is_empty() || windows.contains(&OWN_WINDOW))
+        };
+        let asked = others.len() + usize::from(is_own_window);
         if asked == 0 {
             let _ = reply.send(Reply::NoSurface);
             return false;
@@ -174,8 +182,8 @@ pub(crate) fn request(timeout_s: f64) -> Result<Value, String> {
             undrawn: Vec::new(),
             reply,
         });
-        for o in surfaces {
-            o.update_if(shows);
+        for d in others {
+            d.update_if(shows);
         }
         is_own_window && shows(h, tx)
     });

@@ -259,6 +259,11 @@ impl<C: PartialEq> Presses<C> {
         self.last.as_ref().is_some_and(|p| p.typed && now.saturating_duration_since(p.at) <= TYPING)
     }
 
+    /// Whether the last press was a plain key: one that types, and starts nothing.
+    pub fn is_plain(&self) -> bool {
+        self.plain.is_some()
+    }
+
     /// The press a program that connects now may have been started for: its
     /// number, the client it went to and the kernel's step it was made in.
     pub fn launching(&self, now: Instant, life: Duration) -> Option<(u64, &C, u64)> {

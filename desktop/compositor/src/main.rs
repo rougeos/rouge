@@ -3,6 +3,7 @@
 //! (`rouge-compositor.service`, spec 34 section 3). See README.md.
 
 mod activation;
+mod app_scale;
 mod awake;
 mod backend;
 mod clients;
@@ -91,6 +92,8 @@ struct Args {
     /// Whether surfaces' materials are blurred (blur.rs); off, clients are
     /// told so and draw their opaque form.
     material: bool,
+    /// Apps drawn smaller, by app id (app_scale.rs, a trial).
+    app_scales: Vec<(String, f64)>,
     wallpaper: wallpaper::Source,
 }
 
@@ -102,6 +105,7 @@ fn usage() -> ! {
          \x20                       [--shell CMD]... [--shell-reserving CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
          \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR] [--material on|off]\n\
+         \x20                       [--trial-app-scale APPID=F]...\n\
          \x20                       [--wallpaper gradient|none]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
@@ -111,7 +115,8 @@ fn usage() -> ! {
          Each --shell command is started as one of the shell's processes, on a\n\
          connection of its own; --shell-reserving, one that keeps space from windows.\n\
          --cursor-theme: our cursor theme's folder; a client's cursor that is one of its\n\
-         pictures is drawn as our cursor of that kind ({}=off: never).",
+         pictures is drawn as our cursor of that kind ({}=off: never).\n\
+         --trial-app-scale: the app with this id drawn at F of its size (0.5 to 1).",
         recognize::SWITCH
     );
     std::process::exit(2)
@@ -140,6 +145,7 @@ fn parse_args() -> Args {
         device: None,
         cursor_theme: None,
         material: true,
+        app_scales: Vec::new(),
         wallpaper: wallpaper::Source::Gradient,
     };
     let mut it = std::env::args().skip(1);
@@ -190,6 +196,7 @@ fn parse_args() -> Args {
             "--control-path" => a.control_path = Some(val().into()),
             "--drm-device" => a.device = Some(val().into()),
             "--cursor-theme" => a.cursor_theme = Some(val().into()),
+            "--trial-app-scale" => a.app_scales.push(app_scale::parse(&val()).unwrap_or_else(|| usage())),
             "--material" => {
                 a.material = match val().as_str() {
                     "on" => true,
@@ -380,6 +387,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     state.max_texture = state.backend.max_texture();
     state.backend.round_program();
     state.material_global.set_drawn(args.material);
+    state.app_scales = args.app_scales;
     state.wallpaper = wallpaper::Wallpaper::new(args.wallpaper);
     // The materials' fills follow it (fill.rs).
     state.set_tint(state.wallpaper.color);

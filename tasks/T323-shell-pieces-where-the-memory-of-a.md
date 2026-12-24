@@ -5,7 +5,7 @@ status: done
 owner: memory agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T19:32Z
+updated: 2026-12-23T23:53Z
 ---
 
 ## Goal
@@ -231,6 +231,7 @@ Lean: 1
   - The test PC's script was tried as it will be typed, over a desktop in the container (gh-51417385046): 10 s for its three readings, two files, nothing left behind; with no desktop running it refuses. That job shows as failed only because the refusal was its last step.
   - Its files were named after the image's version, which an image does not tell a program, so two images could have taken one name. They are named by date and time now, or as one says (gh-51419408092).
   - Not tried anywhere: a machine with a card, and the column that says the card's own memory.
+- 2026-12-23T23:53Z The lab script ran on a real machine with a graphics card for the first time, by the OS coordinator: three readings of 422 MB, and the card's own memory, 162 MB, was reported. Both had been untried. The figures are in T809's log.
 
 ## Result
 

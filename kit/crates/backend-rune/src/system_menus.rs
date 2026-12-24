@@ -47,7 +47,12 @@ pub(crate) fn open(id: u64, menu: SystemMenu) -> Result<(), String> {
     if !enabled() {
         return Err("the system shows no menus here".into());
     }
-    crate::HANDLE.get().ok_or("not running")?.update_if(move |_: &mut Host, tx| {
+    let h = crate::HANDLE.get().ok_or("not running")?;
+    let from = match &menu.place {
+        MenuPlace::Element(key) => Some(key.clone()),
+        MenuPlace::Point(..) => None,
+    };
+    let opens = move |_: &mut Host, tx: &mut rune::Tx| {
         let (shown, values) = build(&menu);
         let anchor = match menu.place {
             MenuPlace::Element(key) => PopupAnchor::Key(key),
@@ -58,7 +63,12 @@ pub(crate) fn open(id: u64, menu: SystemMenu) -> Result<(), String> {
             crate::emit(Event::SystemMenuClosed { id, value });
         });
         false
-    });
+    };
+    // In the window of its element, or for a point in the one the person used last.
+    match (from, crate::windows::used_last()) {
+        (None, Some((_, window))) => window.update_if(opens),
+        (from, _) => h.update_where(move |t| t.find_key(&from?), opens),
+    }
     Ok(())
 }
 

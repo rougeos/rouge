@@ -286,7 +286,7 @@ pub fn eval_linear(v: &str) -> Option<Vec<(&'static str, f64)>> {
             *p += 1;
             let b = atom(t, p)?;
             if op == "*" {
-                a = if let Some(k) = scalar(&b) { mul(a, k) } else if let Some(k) = scalar(&a) { mul(b, k) } else { return None };
+                a = if let Some(k) = scalar(&b) { mul(a, k) } else { let k = scalar(&a)?; mul(b, k) };
             } else {
                 let k = scalar(&b).filter(|k| *k != 0.0)?;
                 a = mul(a, 1.0 / k);
