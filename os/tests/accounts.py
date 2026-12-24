@@ -632,7 +632,13 @@ def part_o():
     u1 = b.state["users"]["u1"]
     bad = b.ag("pam", "u1", "not-the-password")["result"]
     good = b.ag("pam", "u1", u1["pw"])["result"]
+    gate = b.ag("pam-closing", "u1", timeout=600)["result"]
     b.ag("prep", "u1", "out")
+    record("O12", "No session begins in a folder that is closing",
+           "the account step of PAM passes while the folder is open, is refused while a sign-out is held before the "
+           "unmount and once the folder is closed, and the sign-out then ends well",
+           gate.get("open") == 0 and gate.get("held") is True and gate.get("closing") not in (0, None)
+           and gate.get("closed") not in (0, None) and gate.get("signout", {}).get("ok") is True, json.dumps(gate))
     ok = bad.get("start") == 0 and bad.get("authenticate", 0) != 0 and not bad.get("open_after") \
         and good.get("authenticate") == 0 and good.get("acct_mgmt") == 0 and good.get("open_after") is True
     record("O11", "Sign in through PAM (the service rouge-signin)",

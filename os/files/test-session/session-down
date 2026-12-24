@@ -3,18 +3,24 @@
 # rouge-session@USER.service, as root, after every end of the compositor,
 # restarts included, and after a start that failed.
 set -u
+# A permission to open does not outlive the start it was for.
+rm -f "/run/rouge-session/$1.permit"
 user=$1
 uid=$(id -u "$user") && gid=$(id -g "$user") || exit 1
-rm -f "/run/rouge-session/$user.permit"
+# The person's service manager may be gone, or going (a sign-out, a shutdown):
+# nothing to do then, and no process of the person is started.
+systemctl is-active --quiet "user@$uid.service" || exit 0
+# TimeoutStopSec= (10 s) holds for this whole script: the two commands below
+# are bounded to 7 and 1 s, and each is killed 1 s after that if it has not
+# left. As in session-up, timeout is root's and the output is dropped.
 as_user() {
-  setpriv --reuid="$uid" --regid="$gid" --init-groups -- \
-    env -i PATH=/usr/bin XDG_RUNTIME_DIR="/run/user/$uid" timeout 8 "$@"
+  limit=$1; shift
+  timeout -k 1 "$limit" setpriv --no-new-privs --reuid="$uid" --regid="$gid" --init-groups -- \
+    env -i PATH=/usr/bin XDG_RUNTIME_DIR="/run/user/$uid" "$@" >/dev/null 2>&1
 }
-# The manager may be gone or going (a sign-out, a shutdown): nothing to do then.
-as_user systemctl --user show -P Version >/dev/null 2>&1 || exit 0
 # Down, and waited for, before a restart: what hangs off it (PartOf=) stops.
-as_user systemctl --user stop graphical-session.target
-# The socket a killed compositor left, and WAYLAND_DISPLAY.
-as_user /usr/libexec/rouge-test/session/compositor-stopped
-as_user systemctl --user unset-environment XDG_SESSION_ID XDG_SEAT XDG_VTNR \
-  XDG_SESSION_TYPE XDG_SESSION_CLASS XDG_SESSION_DESKTOP XDG_CURRENT_DESKTOP
+as_user 7 systemctl --user stop graphical-session.target ||
+  echo "session-down: graphical-session.target was not stopped"
+# The socket a killed compositor left, and the session's variables.
+as_user 1 /usr/libexec/rouge-test/session/compositor-stopped ||
+  echo "session-down: the dead sockets and the variables were not all removed"

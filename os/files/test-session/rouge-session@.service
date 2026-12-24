@@ -25,11 +25,11 @@ AssertPathIsMountPoint=/home/%i
 # never between two restarts (RestartMode=direct below).
 OnSuccess=rouge-session-front.service
 OnFailure=rouge-session-front.service
-# Three starts within a minute, the first included; the fourth is refused.
-# A start that hangs is killed after 15 s (below), so three of them take
-# about 50 s and reach the limit too.
+# Three starts within 90 seconds, the first included; the fourth is refused.
+# A start that hangs is killed after 15 s and session-down may take 10 s more,
+# so three of them, with RestartSec=, take up to 78 s and reach the limit too.
 StartLimitBurst=3
-StartLimitIntervalSec=60
+StartLimitIntervalSec=90
 
 [Service]
 User=%i
@@ -60,7 +60,7 @@ NotifyAccess=main
 # The permission to open at a sign-in (T1306 writes it): root's file, read
 # once. The compositor is given it at a start when the file is there, and
 # session-up and session-down remove it, so no restart gets it.
-OpenFile=/run/rouge-session/%i.permit:permit:graceful
+OpenFile=/run/rouge-session/%i.permit:permit:read-only,graceful
 # The screen shows the session's terminal, so logind makes the session the
 # active one (root, before PAM; chvt from kbd).
 ExecStartPre=+/usr/bin/chvt 8
@@ -81,7 +81,7 @@ RestartPreventExitStatus=69
 # second on the test PC.
 TimeoutStartSec=15
 TimeoutStartFailureMode=kill
-# For the compositor at a stop, and for each command of session-down, which
-# waits for the desktop's helpers to stop (5 s each at most). A sign-out
-# does not wait for this unit: rouge-accounts kills after 5 s, as before.
+# For the compositor at a stop, and then for the whole of session-down, which
+# waits for the desktop's helpers to stop. A sign-out does not wait for this
+# unit: rouge-accounts kills after 5 s, as before.
 TimeoutStopSec=10

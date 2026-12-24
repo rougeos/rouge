@@ -7,6 +7,7 @@ Description=Show terminal 1 after a graphical session
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/chvt 1
+TimeoutStartSec=5
 # As every rouge-* service of the system (os/docs/service.md, T1228).
 SystemCallFilter=~@aio
 SystemCallErrorNumber=EPERM

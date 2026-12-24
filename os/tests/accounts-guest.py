@@ -2052,6 +2052,35 @@ def _gb_signout(user):
     return {"ok": ok, "client_seconds": round(secs, 2), **{k: reply.get(k) for k in ("error", "outcome", "shrink", "image_allocated")}}
 
 
+def cmd_pam_closing(user):
+    """The account step of PAM, as pam_exec runs it, before a sign-out of USER,
+    while one is held and after it (task T1317: no session begins in a folder
+    that is closing)."""
+    def account():
+        return subprocess.run(["rouge-accounts", "pam"], env={**os.environ, "PAM_USER": user, "PAM_TYPE": "account"},
+                              capture_output=True, text=True, timeout=120).returncode
+    for p in (PAUSE, PAUSED):
+        if os.path.exists(p):
+            os.unlink(p)
+    res, out = {"open": account()}, {}
+    with open(PAUSE, "w") as f:
+        f.write(f"signout-space {user} 1")
+    t = threading.Thread(target=lambda: out.update(_gb_signout(user)))
+    t.start()
+    end = time.time() + 60
+    while time.time() < end and t.is_alive() and not os.path.exists(PAUSED):
+        time.sleep(0.05)
+    res["held"] = os.path.exists(PAUSED)
+    res["closing"] = account()
+    if os.path.exists(PAUSE):
+        os.unlink(PAUSE)
+    if os.path.exists(PAUSED):
+        os.unlink(PAUSED)
+    t.join(180)
+    res["signout"], res["closed"] = out, account()
+    return res
+
+
 def cmd_gb_ready(user):
     """USER's folder open and emptied. A command of its own before a power
     cut: the host keeps the record of the files, and takes it from the guest
@@ -3474,6 +3503,8 @@ def main():
         res = cmd_pwcheck(*args)
     elif cmd == "pam":
         res = cmd_pam(*args)
+    elif cmd == "pam-closing":
+        res = cmd_pam_closing(*args)
     elif cmd == "binding":
         res = cmd_binding()
     elif cmd == "hostile":
