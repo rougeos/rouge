@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import {
-  appsService, appsServiceError, current, installationsOf, type AppJob, type callService, type OfferedApp, type OwnSource, type ServiceResult,
+  appsService, appsServiceError, current, installationsOf,
+  type AppJob, type AppJobs, type callService, type OfferedApp, type OwnSource, type ServiceResult,
 } from "@rouge-kit/system";
 import type { StoreInventoryController } from "./useStoreInventory.ts";
 import { useStoreJobs } from "./useStoreJobs.ts";
@@ -36,10 +37,11 @@ function busy(jobs: readonly AppJob[], id: string): boolean {
 }
 
 export const useStoreActions = controller(function useStoreActions(
-  store: StoreInventoryController, source: OwnSource<readonly AppJob[]>, call: typeof callService,
+  store: StoreInventoryController, source: OwnSource<AppJobs>, call: typeof callService,
 ): StoreActionsController {
   const { inventory, page, rereadLocal } = store;
-  const { jobs } = useStoreJobs(source);
+  const { snapshot } = useStoreJobs(source);
+  const jobs = snapshot.kind === "value" ? snapshot.value.jobs : undefined;
   const id = page?.selection.id;
   const isCurrent = page?.isCurrent;
   const [requests, setRequests] = useState(new Map<string, Request & { reading: object }>());
@@ -62,11 +64,11 @@ export const useStoreActions = controller(function useStoreActions(
   // block another app or replace its offer when this one finishes.
   const request = id ? requests.get(id) : undefined;
   const jobId = request?.reply.kind === "done" ? request.reply.value.job : undefined;
-  const job = jobId && jobs.kind === "value" ? jobs.value.find(item => item.job === jobId) : undefined;
-  const isBusy = !id || jobs.kind !== "value" || busy(jobs.value, id);
+  const job = jobId ? jobs?.find(item => item.job === jobId) : undefined;
+  const isBusy = !id || !jobs || busy(jobs, id);
   // A missing row is normal just after acceptance. Check again if it
   // disappears or the page, inventory or connection is renewed.
-  const reading = useMemo(() => ({}), [jobs.kind, id, inventory, job?.job]);
+  const reading = useMemo(() => ({}), [snapshot.kind, id, inventory, job?.job]);
   const isMissing = request?.reading !== reading && jobId !== undefined && !job;
   useEffect(() => {
     if (!request?.isPending || request.reply.kind === "sending" || !isCurrent?.()) return;
@@ -82,7 +84,7 @@ export const useStoreActions = controller(function useStoreActions(
       void call(appsService.watch, {}, { signal: check.signal }).then(result => {
         if (check.signal.aborted || !isCurrent() || result.kind !== "done" || busy(result.value.jobs, request.build.id)) return;
         const live = current(source);
-        if (live.kind === "value" && !busy(live.value, request.build.id)) finish();
+        if (live.kind === "value" && !busy(live.value.jobs, request.build.id)) finish();
       });
       return () => check.abort();
     }
@@ -95,7 +97,7 @@ export const useStoreActions = controller(function useStoreActions(
   const ready = useRef<StoreActionsController | undefined>(undefined);
   const take = () => {
     const signal = lifetime.current?.signal;
-    if (ready.current !== actions || !isCurrent?.() || current(source) !== jobs || !signal || signal.aborted) return;
+    if (ready.current !== actions || !isCurrent?.() || current(source) !== snapshot || !signal || signal.aborted) return;
     ready.current = undefined;
     return signal;
   };
