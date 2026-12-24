@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-24T11:47Z
+updated: 2026-12-24T11:52Z
 blocked: Awaiting the installed read-only grant in T844, a full runtime check in T1017 and PDF delivery in T701. T643 and T685 cover motion and how other documents open.
 ---
 
@@ -115,3 +115,4 @@ Lean: 1
 - 2026-12-24T11:17Z T1413 confirmed the older example packages are missing the current Kit interface header. A rebuilt trial package showed two different JPEGs correctly in two fresh processes. An explicit trial guard rejected a second open in a retained process. That experimental guard is unsuitable for the installed app. T685 still covers simultaneous documents.
 - 2026-12-24T11:36Z Preview candidate ef6a2a2bf now packages from its own three additions. The first JPEG and a fresh open after closing the last picture passed on Linux arm64. It declares only JPEG and PNG, read-only. A simultaneous Open gets a declined focus answer, which cannot retract the earlier bus delivery. This is for an image trial only.
 - 2026-12-24T11:47Z T1419. I verified both decoders with the same T1417 bundle on a temporary arm64 guest. Measured from Open, JPEG took 26.56 ms to the first image and PNG 32.01 ms. Each is one request in a headless host. The files and both sets of pixels matched. The installed route remains open.
+- 2026-12-24T11:52Z T1422 checked both package trees against the 076c9059fbde-26.08 extension. The installed placement trial needs one source revision carrying the viewer and Kit T426. Building each dependency at the older pin rejects isRestorable, though the prepublication version strings match.

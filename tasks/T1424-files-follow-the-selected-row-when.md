@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:51Z
+updated: 2026-12-24T11:55Z
 parent: T776
 ---
 
@@ -24,3 +24,5 @@ Keep the user’s other window and its navigation independent. A missing folder 
 
 - 2026-12-24T11:50Z started
 - 2026-12-24T11:51Z The current table resolves highlighted names against each listing. Restoring a saved window separately checks the folder and entry identities. Preparing a two-window comparison with held folder reads, including the exact Quick Look source and detail observers outside the production table.
+- 2026-12-24T11:55Z Reproduced a stale directory Open in both the current FilesTable command and its row callback. A second window renames Project and the cache invalidates its listing. Before the new listing arrives, Open still accepts the displayed Pictures directory. It enters a different Project/Pictures, or commits a path with ENOTDIR or ENOENT. The ordinary and refreshed controls use the current directory.
+  - The live highlight followed the same name despite a different parent and child. The stored proof stayed original and a fresh restore correctly withheld the highlight. The old Quick Look open was canceled, the delayed details did not publish, and the pending rename refused the changed parent.

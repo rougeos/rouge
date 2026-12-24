@@ -1,11 +1,11 @@
 ---
 id: T1425
 title: Files — Check list, grid and column thumbnails with the image’s own decoders
-status: queued
+status: in-progress
 owner: Files picture agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:51Z
+updated: 2026-12-24T11:55Z
 parent: T524
 ---
 
@@ -19,3 +19,9 @@ Use a disposable arm64 TEST guest, generated pictures and the existing Files rea
 
 - [ ] Check both formats with the list, large icon and column sizes. Compare requested and returned pixel sizes and distinguish a selected picture retained by Quick Look from a new thumbnail for another view. Record wrong images, refusals, latency and which reads overlapped.
 - [ ] Check that a later request still works after the browser readers close. Review the records, stop the guest and state exactly which parts were simulated. Leave T939’s cache choice and visual verification open.
+
+## Log
+
+- 2026-12-24T11:52Z started
+- 2026-12-24T11:55Z T938 used 32-pixel list and 192-pixel grid bounds at 2×. T775 gives the selected picture a 235-point column with 16-point padding on each side and 160-point height.
+  - I will check the inferred 406×320 picture bounds and 128×128 as a separate comparison. The 64-point fallback icon and the column rows themselves are plain icons. This trial drives readers directly, leaving the design unchanged.

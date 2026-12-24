@@ -37,6 +37,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 - **Browse.** Keep large icons on a sorted grid with no free placement, alongside List and Columns (T775, T776, T1126). Load details on demand. Check an edit during a full sort (T1133, T1403). Where and when to remember a view remain open (T637, T786). Use the shared thumbnail source (T524, Kit T642). T939 covers retention.
   - T1424 follows the selected row, its details and pending actions when a second browser replaces the current folder.
+  - T1427 keeps Open on the displayed folder until a replacement listing arrives.
   - T1425 checks list, grid and column thumbnail sizes against the image’s JPEG and PNG readers while Quick Look holds the selected picture.
 - **Navigate and edit.** Follow standard folders (T658), preserve sidebar width (T875), recover from a failed listing (T866) and check the installed assistive reader (T1105). Review creating and renaming folders (T634) and Open With (T644). T1207 covers a window whose position in Home cannot be saved.
 - **Manage apps.** Before moving an app to Trash, offer to keep or delete its data (T771). The current service keeps data. Require OS T770 and Kit T1331 before offering deletion. Check an interrupted recovery copy (T1155).
@@ -52,6 +53,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - T1373 covers Trash, Put Back, conflicting moves, window placement and removal questions (T1355, T1361, T1362, T1367, T1368).
 - T1408 is on hold. Beyond the T1367 checks, existing screens still need review for window placement and right-to-left names.
 - T1388 follows with Store returns, search and artwork (T1375, T1385, T1387), interrupted destination choices (T1381), on-demand Files details (T1391 with T1400), and independent disk and app readings (T1384, T1395). Check the destinations of completed transfers (T1409, T1411) and the new folder in Save (T1414) in the same run. Include T1384 when the Kit reader is available.
+- T1426 checks whether Files, Store and Settings can land together on the existing framework while Preview waits for the new window interface.
 - For each build read both Linux results and compare the app sources on main. Recheck [existing work](apps-review-2026-12-23.md) against [Kit changes](../kit/docs/changes.md). Repeat performance and organization reviews weekly (T717, T718). T1328 covers the 24 December report.
 
 ## Later work
