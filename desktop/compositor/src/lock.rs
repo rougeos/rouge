@@ -29,12 +29,13 @@ use std::{
 use smithay::{
     backend::{
         allocator::Fourcc,
+        input::{ButtonState, InputTime, KeyState},
         renderer::{
             element::{Id, memory::MemoryRenderBuffer},
             utils::CommitCounter,
         },
     },
-    input::pointer::CursorImageStatus,
+    input::pointer::{ButtonEvent, CursorImageStatus},
     reexports::{
         calloop::{
             RegistrationToken,
@@ -42,10 +43,10 @@ use smithay::{
         },
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{Physical, Point, Rectangle, Size, Transform},
+    utils::{Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
 };
 
-use crate::state::Comp;
+use crate::state::{Comp, KeyFate};
 
 /// How long the cover takes to come over the desktop, and to go. (The moves of
 /// the approved look come with step 9 of the page, in the same times.)
@@ -409,7 +410,8 @@ impl Lock {
     /// The control socket's `lock_state`.
     pub fn report(&self) -> serde_json::Value {
         serde_json::json!({
-            "stage": self.stage.name(), "shown": self.is_said(), "in_front": self.is_in_front, "may_open": self.permit.is_some(),
+            "stage": self.stage.name(), "shown": self.is_said(), "in_front": self.is_in_front,
+            "may_open": self.permit.is_some_and(|p| p.is_good(since_boot())),
         })
     }
 }
@@ -419,13 +421,16 @@ impl Comp {
     pub fn lock_on(&mut self, event: Event, by: &str) {
         // Before anything is taken: who has the keyboard now has it again after.
         let had = self.keyboard_had();
-        let was_shut = self.lock.is_shut();
+        let (was_shut, since) = (self.lock.is_shut(), self.lock.since);
         let (was, is) = self.lock.on(event, Instant::now(), since_boot());
         if event == Event::Away {
             self.lock.off_screen();
         }
         if was != is {
             tracing::info!("the lock: {} to {} ({by})", was.name(), is.name());
+        }
+        // Also for a move that starts again.
+        if self.lock.since != since {
             self.lock_clock();
         }
         match (was_shut, self.lock.is_shut()) {
@@ -500,7 +505,29 @@ impl Comp {
         // naming the last window then.
         self.feed_sync();
         self.refresh_pointer_focus();
+        self.held_ends();
         self.cursor_status = CursorImageStatus::default_named();
+    }
+
+    /// What is held down as the screen is locked is let go now, for nobody,
+    /// and its own release is kept when it comes, also after the lock. Else the
+    /// library goes on counting it as down: a later click would hold the
+    /// pointer after its end, and the next window with the keyboard would be
+    /// told of a key it never got.
+    fn held_ends(&mut self) {
+        let time = InputTime::now();
+        let pointer = self.seat.get_pointer().unwrap();
+        for button in self.buttons_down.clone() {
+            let serial = SERIAL_COUNTER.next_serial();
+            pointer.button(self, &ButtonEvent { button, state: ButtonState::Released, serial, time });
+        }
+        pointer.frame(self);
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let held: Vec<_> = self.key_fates.iter().filter(|(_, fate)| **fate == KeyFate::Forwarded).map(|(code, _)| *code).collect();
+        for code in held {
+            keyboard.input_forward(self, code, KeyState::Released, SERIAL_COUNTER.next_serial(), time, false);
+            self.key_fates.insert(code, KeyFate::Locked);
+        }
     }
 
     /// It is open: the keyboard to the surface that takes it exclusively, else
@@ -513,7 +540,8 @@ impl Comp {
             self.give_back(had.as_ref());
         }
         self.feed_sync();
-        self.pointer_recheck = true;
+        // At once: a scroll may come in the same turn of the loop.
+        self.refresh_pointer_focus();
     }
 }
 
@@ -628,6 +656,9 @@ mod tests {
         assert!(!Permit(115 * SEC).is_good(Duration::MAX));
         // Past its time it is read, and not good.
         assert!(!read("99000000").unwrap().unwrap().is_good(now));
+        // It is told of while it is good only.
+        let told = |until| Lock::new(Start::Locked, Some(Permit(until))).report()["may_open"].clone();
+        assert_eq!((told(Duration::MAX), told(Duration::ZERO)), (true.into(), false.into()));
         for bad in ["", "\n", "yes", "-1", "+115000000", " 115000000", "115000000\n\n", "115.5", "160000001", "99999999999999999999", "184467440737095516160"] {
             assert!(read(bad).is_err(), "{bad:?}");
         }

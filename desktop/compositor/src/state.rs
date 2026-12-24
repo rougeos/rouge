@@ -1286,7 +1286,8 @@ impl Comp {
     /// keyboard or the pointer now; or the client already holds the popup
     /// grab (a nested menu). Neither the pointer nor the keyboard may be
     /// grabbed by anything else: a client can have the focus of a keyboard
-    /// that something else holds, and that gives it no menu (T890).
+    /// that something else holds, and that gives it no menu (T890). While the
+    /// screen is locked nobody has either, so each one is refused (lock.rs).
     fn popup_grab_allowed(&self, surface: &PopupSurface, seat: &WlSeat, serial: Serial) -> Result<(), &'static str> {
         let seat = Seat::<Self>::from_resource(seat).ok_or("unknown seat")?;
         let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).map_err(|_| "no root")?;
@@ -1694,6 +1695,11 @@ impl Comp {
         } else if let Some(c) = to {
             self.activation.presses.followed(&c, serial.into());
         }
+        // The library tells of the modifiers with a key only, and this one is
+        // kept: one pressed under the lock and let go after it (lock.rs).
+        if !pressed && kept.is_some() && modifier == Some(true) {
+            kb.advertise_modifier_state(self);
+        }
         let caps = kb.modifier_state().caps_lock;
         self.feed_caps_lock(caps);
         match dropped {
@@ -1712,9 +1718,9 @@ impl Comp {
     /// key, the launcher's, one dropped while an app opens, any while the
     /// screen was locked), so that the release is not forwarded either; a
     /// system key's repeat ends with it. One decision for the ordinary release
-    /// and for the releases made when the session pauses (udev.rs). The release
-    /// of a key pressed before the screen was locked is forwarded, to nobody:
-    /// the seat knows by it that the key is up.
+    /// and for the releases made when the session pauses (udev.rs). A key held
+    /// as the screen was locked counts as one pressed under the lock
+    /// (`Comp::held_ends`).
     pub fn release_is_kept(&mut self, code: smithay::input::keyboard::Keycode) -> bool {
         let repeating = self.key_repeat.as_ref().map(|r| r.code);
         let (kept, stop) = release_decision(&mut self.key_fates, repeating, code);

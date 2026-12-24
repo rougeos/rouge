@@ -19928,6 +19928,13 @@ def lock_table(renderer, target, work):
             t0 = time.monotonic()
             ok, s = stage_is(ctl, want), time.monotonic() - t0
             check(ok and least - 0.15 <= s <= least + LATE_S, f"{renderer}: {stage}, its time over: {want} after {s:.2f} s (want {least}, and {LATE_S} more at most) (T1360 table)")
+        # In front again while it opens: the cover goes from the start, in its whole time.
+        reach("opening")
+        time.sleep(0.6)
+        ask(ctl, {"cmd": "test_lock", "event": "front"})
+        t0 = time.monotonic()
+        ok, s = stage_is(ctl, "open"), time.monotonic() - t0
+        check(ok and OPENING_S - 0.15 <= s <= OPENING_S + LATE_S, f"{renderer}: opening, and the screen's first frame 0.6 s after: open {s:.2f} s after that (want {OPENING_S}, and {LATE_S} more at most) (T1360 table)")
     finally:
         pr.close()
         stop(comp, log)
@@ -19958,7 +19965,7 @@ def lock_input(renderer, target, work):
     # The windows opened later are asked for by nobody.
     unasked = {k: v for k, v in cenv.items() if k != "PROBE_CONTROL"}
     probes, bar = [], None
-    A_KEY, B_KEY, C_KEY, VOLUME_UP, LEFT, RIGHT = 30, 48, 46, 115, 0x110, 0x111
+    A_KEY, B_KEY, C_KEY, SHIFT, VOLUME_UP, LEFT, RIGHT = 30, 48, 46, 42, 115, 0x110, 0x111
     say = lambda ok, what: check(ok, f"{renderer}: {what} (T1360 input)")
 
     def key(code, state=None):
@@ -20099,6 +20106,41 @@ def lock_input(renderer, target, work):
         everything()
         c1 = got(a)
         say(not [q for q in c0 if c0[q] == c1[q]], f"open again, each of them reaches it as before: unchanged {[q for q in c0 if c0[q] == c1[q]]}")
+
+        # Held as it locks, and let go under it or after it: over for the
+        # window, and for the click after it, which holds the pointer no longer
+        # than it lasts.
+        for what in ("under it", "after it"):
+            at(*mid)
+            key(B_KEY, "press")
+            button("press")
+            c0 = got(a)
+            ask(ctl, {"cmd": "lock"})
+            if what == "under it":
+                key(B_KEY, "release")
+                button("release")
+            opened()
+            entered = a("enter-keys")
+            if what == "after it":
+                key(B_KEY, "release")
+                button("release")
+            c1 = got(a)
+            say(not entered.split()[1:] and count(c0) == count(c1), f"a key and a button held as it locks and let go {what}: {entered!r}, (keys, releases, buttons): {count(c0)} then {count(c1)}")
+            button("press", RIGHT)
+            button("release", RIGHT)
+            e0 = int(bar("pointer").split()[1])
+            at(SIZE[0] // 2, 10)
+            e1 = int(bar("pointer").split()[1])
+            say(e1 == e0 + 1, f"and after another click there the pointer goes on to the bar: its enters {e0} then {e1}")
+        at(*mid)
+        # A modifier pressed under it and still down as it opens.
+        ask(ctl, {"cmd": "lock"})
+        key(SHIFT, "press")
+        opened()
+        m0 = a("mods")
+        key(SHIFT, "release")
+        m1 = a("mods")
+        say((m0, m1) == ("mods 1", "mods 0"), f"Shift held as it opens: the window is told that it is down, and that it is up: {m0}, then {m1}")
 
         # A menu, a drag and a move in progress.
         ask(ctl, {"cmd": "test_click", "x": mid[0], "y": mid[1]})
