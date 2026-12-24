@@ -360,7 +360,7 @@ class Folder:
 
         With a good one, `name` is never missing. A missing one means "taken
         back", so a power cut at such a moment would lose the good copy at the
-        next start (both outside readings of 2026-12-23 found that).
+        next start.
 
         What window is left: a new answer that comes between the judging and
         the exchange is out of its place until the second exchange, a few
