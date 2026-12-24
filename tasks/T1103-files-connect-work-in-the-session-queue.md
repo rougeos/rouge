@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T01:02Z
+updated: 2026-12-24T01:15Z
 blocked: Awaiting a complete shared Kit run on both targets after the arm64 component checks timed out. The ten Files tasks remain open.
 parent: T856
 ---
@@ -52,3 +52,5 @@ This prepares the existing nonvisual session for T856. Keep transfer commands, t
 - 2026-12-24T00:57Z The 00:57 UTC read of 51473038232 on 7da40353c showed both Mac jobs and the arm64 unit and picture checks passed. Only the second arm64 behaviour job remained in progress before x86_64 could start. No new run requested.
 - 2026-12-24T01:02Z Run 51473038232 failed after 30m05s in the second arm64 behaviour job. The components stage timed out with exit 124. The x86_64 Kit checks did not start. Both compositor jobs passed. Reported the delay to Kit. No evidence of a Files failure in the summary.
 - 2026-12-24T01:02Z blocked: Awaiting a complete shared Kit run on both targets after the arm64 component checks timed out. The ten Files tasks remain open.
+- 2026-12-24T01:14Z Kit traced the timeout in 51473038232 to a panel that stayed open. The next check waited for it until the job timed out. Kit fixed the panel and started full run 51480052907. A job split would not address this failure.
+- 2026-12-24T01:15Z Confirmed that 76c5a69d4 includes 7da40353c with no further Files changes. At 01:15 UTC, run 51480052907 had passed both compositor jobs and the arm64 debug check. The arm64 build and Mac checks were running. Linux x86_64 is scheduled after arm64. Review by 01:55 UTC.

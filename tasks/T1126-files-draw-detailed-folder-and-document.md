@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:08Z
-blocked: Awaiting review of the artwork in T775 iteration 3. Kit is reviewing the app symbol separately.
+updated: 2026-12-24T01:17Z
 parent: T775
 ---
 
@@ -54,3 +53,9 @@ Draw original scalable artwork for the file types that Folder Views actually sho
   - Folder Views and five extra Columns and Projects states rendered at 1× and 2× in light and dark. The initial selection and thumbnails are present. The current toolbar leaves slightly more room between title and subtitle. The registered design and Kit overlays are unchanged.
 - 2026-12-24T01:08Z checked: Show the drawings in Files alongside List, Columns and Large Icons for the owner to review in T775. Keep source artwork editable and independent of thumbnail generation.
 - 2026-12-24T01:08Z blocked: Awaiting review of the artwork in T775 iteration 3. Kit is reviewing the app symbol separately.
+- 2026-12-24T01:13Z unblocked: Kit accepted three revised drawings for the comparison. Checking application, video and code against the same six Files views before updating T775.
+- 2026-12-24T01:14Z Reviewed the r4 application, video and code drawings at a0713f68d. Six sample views drew at both scales in light and dark. The window shape now stands apart from the grid button in all three views.
+  - The revision changes only the three sets of icon paths. File detection remains unchanged.
+- 2026-12-24T01:14Z blocked: Waiting for feedback on the revised drawings in T775 iteration 4.
+- 2026-12-24T01:15Z unblocked: Three sample documents still show a generic page. Use the sheet for the two CSV examples and the image for Garden plot.svg in the trial only.
+- 2026-12-24T01:17Z Adjusting three sample glyphs in the separate Folder Views trial. No change to Kit artwork or file detection.

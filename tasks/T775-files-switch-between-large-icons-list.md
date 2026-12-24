@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T01:08Z
+updated: 2026-12-24T01:14Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t775-files-art: Folder Views
@@ -34,6 +34,9 @@ Use the same folder, selection and search across three views. Large icons follow
   - Astra drew the folder, plain file, PDF, text, image and archive. The six additional types in Projects are Kit drafts. Map Viewer looks too much like the grid button, so I flagged that one for a different shape.
   - The comparison of seven file managers is in specs/files-comparison.md. It puts reliable Open and Save, Quick Look across views and recoverable transfers first.
   - Can you tell the file types apart at list size, and do the large folders have enough detail?
+- 2026-12-24T01:14Z agent, iteration 4: In Projects, Map Viewer now uses a window icon so it is easier to distinguish from the grid button. Atlas tour and Coastline also have revised video and code icons.
+  - Astra drew nine of the twelve file types. Kit refined six of those and drew the audio, spreadsheet and slide icons. Those three held up better at list size.
+  - Try List, then select Map Viewer in Columns to see it larger. Are these clear enough at both sizes?
 
 ## Done when
 
