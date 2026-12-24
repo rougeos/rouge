@@ -29,7 +29,7 @@ the system, menus drawn in the window: UNJUDGED where the session takes none.
 
 Exit status: the number of failures; on macOS 1 with a failure, 2 when a check could not be judged,
 else 0."""
-import os, sys, tempfile, time
+import json, os, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -255,14 +255,45 @@ def ask(p, verdict):
         verdict(left[0], False, {"stopped": str(e), "focus": focused(p.app), "not asked": left[1:]})
 
 
+def timeline(p, seen):
+    """`seen`, what the check read, and the window's own trace (KIT_TRACE_WINDOW), by time in ms
+    since the epoch: whether it had the keyboard, and since when, is its `keyboard` lines."""
+    with open(p.app.err_path) as err:
+        traced = [json.loads(line) for line in err if line.startswith('{"event":"trace-window","side":"backend"')]
+    lines = [(t["at"], " ".join([t["what"], *(f"{k}={v}" for k, v in t.items() if k not in ("event", "side", "what", "at"))]))
+             for t in traced if t["what"] in ("keyboard", "focus", "dismiss", "window-left")]
+    return [f"{at:.0f} {what}" for at, what in sorted(lines + seen)]
+
+
+def no_field(p):
+    """With nothing focused, a menu from the bar, closed with Escape: the edits it shows, and the
+    focus after. And what was read on the way, with its times."""
+    seen = []
+
+    def note(what):
+        seen.append((time.time() * 1000, what))
+
+    note(f"focus before {focused(p.app)}")
+    menu = p.open("bar-edit")
+    note(f"open, focus {focused(p.app)}")
+    got = [p.can(menu, "")]
+    note("escape")
+    p.hand.escape()
+    p.closed(menu)
+    note(f"closed, focus {focused(p.app)}")
+    got.append(p.until(lambda: focused(p.app), ["bar-edit"]))
+    note(f"focus at the end {got[1]}")
+    return got, seen
+
+
 def steps(p, judge):
     hand = p.hand
 
-    menu = p.open("bar-edit")
-    got = [p.can(menu, "")]
-    p.leave(menu)
-    got.append(p.until(lambda: focused(p.app), ["bar-edit"]))
-    judge("no-field", got, ["", ["bar-edit"]])
+    got, seen = no_field(p)
+    want = ["", ["bar-edit"]]
+    if got != want:
+        print("edit-menu no-field: " + "; ".join(timeline(p, seen)), flush=True)
+    judge("no-field", got, want)
 
     p.focus("first")
     hand.type("one")
@@ -495,7 +526,7 @@ def mac():
     def judge(window, verdict):
         ask(Person(window.app, MacHand(window)), verdict)
 
-    return main("edit-menu.mac", NAMES, BUNDLE, SIZE, judge, {"KIT_SYSTEM_MENUS": "0"})
+    return main("edit-menu.mac", NAMES, BUNDLE, SIZE, judge, {"KIT_SYSTEM_MENUS": "0", "KIT_TRACE_WINDOW": "1"})
 
 
 if __name__ == "__main__":

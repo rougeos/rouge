@@ -98,6 +98,7 @@ pub(crate) fn show_caret(rt: &Runtime<Host>) {
 impl Host {
     /// A field or a menu gained or lost the focus, or the window has the keyboard again.
     pub(crate) fn focus_moved(&mut self, tx: &Tx) {
+        crate::trace_window("focus", &format!(r#""key":{}"#, serde_json::json!(tx.focused())));
         self.field_edits.focused = tx.focused().and_then(|key| self.tree().find_key_in(self.root, key));
     }
 
