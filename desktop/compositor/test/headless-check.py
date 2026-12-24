@@ -8441,23 +8441,48 @@ def scale_cost(renderer, target, work):
 
 
 def app_scaled(renderer, target, work):
-    """T761 (D235, a trial): an app drawn at three quarters of its size
-    (app_scale.rs). A probe the start option names draws at the scale it is
-    told, through a viewport; at 1, 1.25, 1.5 and 2: the scale it is told,
+    """T761 (D235): GTK's apps are drawn at three quarters of their size
+    (app_scale.rs), those of the versions whose text the session's switch
+    says was raised. A probe that maps GTK's library stands for one. It
+    draws at the scale it is told, through a viewport; at 1, 1.25, 1.5 and 2: the scale it is told,
     its size in our points, its buffer shown one for one; the pointer, a
     press held outside, the scroll, in its points; its popup where it asked
     and kept on the screen; resized by its right and left edges, the other
     edge staying; maximized and fullscreen to the last pixel and back; its
-    bounds; a change of scale at run time; its keys. A client the option
-    does not name is as it was. Then the frame's time, scaled and not
+    bounds; a change of scale at run time; its keys. A client of
+    no known toolkit is as it was. Which are scaled, by toolkit and by
+    switch; one that runs when the switch changes, and one whose toolkit is
+    known too late; and a finger's 100 points are 100 on the screen. Then the frame's time, scaled and not
     (MEASURE)."""
     from math import ceil, floor
     near = lambda v: floor(v + 0.5)  # as the compositor rounds (round() takes a half to the even side)
     rt = os.path.join(work, renderer + "-app-scaled")
     os.mkdir(rt, 0o700)
     name = renderer
-    SMALL = "--trial-app-scale", "org.rouge.CompositorProbe=0.75"
     n = [0]
+    switch = os.path.join(rt, "rouge-gtk-style")
+
+    def turn(*versions):
+        if os.path.lexists(switch):
+            os.unlink(switch)
+        if versions:
+            with open(switch, "w") as out:
+                out.write("".join(v + "\n" for v in versions))
+
+    def of(cenv, *files):
+        """A probe whose process maps files of these names."""
+        maps = []
+        for f in files:
+            at = os.path.join(rt, "libraries", f)
+            os.makedirs(os.path.dirname(at), exist_ok=True)
+            if not os.path.exists(at):
+                with open(at, "wb") as out:
+                    out.write(b"x" * 4096)
+            maps.append(at)
+        return Probe(target, dict(cenv, PROBE_MAPS=":".join(maps)) if maps else cenv)
+
+    gtk = lambda cenv: of(cenv, "libgtk-4.so.1")
+    turn("gtk-3.0", "gtk-4.0")
 
     def comp_at(*args, env=None):
         n[0] += 1
@@ -8472,8 +8497,8 @@ def app_scaled(renderer, target, work):
 
     for scale in (1, 1.25, 1.5, 2):
         at = f"{name} at {scale}x"
-        comp, ctl, cenv, log = comp_at("--scale", str(scale), *SMALL)
-        pr = Probe(target, cenv)
+        comp, ctl, cenv, log = comp_at("--scale", str(scale))
+        pr = gtk(cenv)
         try:
             told = near(scale * 90)
             k = told / 120 / scale
@@ -8593,11 +8618,11 @@ def app_scaled(renderer, target, work):
                 check([v[c] for c in ("x", "y", "width", "height")] == [back[c] for c in ("x", "y", "width", "height")],
                       f"{at}: back from {what}, where and as large as it was: {[v[c] for c in ('x', 'y', 'width', 'height')]} (back from {what})")
 
-            # A client nobody named.
+            # A client of no known toolkit.
             other = subprocess.Popen([os.path.join(target, "examples", "test-client"), "64", "64", "336699", "other"], env=cenv, stdout=subprocess.DEVNULL)
             try:
                 o = wait_for(lambda: (v := window(ctl, "org.rouge.CompositorTest")) and v["mapped"] and v, 5) or {}
-                check(o.get("factor") == 1 and [o["width"], o["height"]] == o["own"] == [64, 64], f"{at}: a client not named is as it draws itself: {o.get('factor')}, {o.get('own')} (others)")
+                check(o.get("factor") == 1 and [o["width"], o["height"]] == o["own"] == [64, 64], f"{at}: a client of no known toolkit is as it draws itself: {o.get('factor')}, {o.get('own')} (others)")
             finally:
                 other.terminate()
                 other.wait(5)
@@ -8619,9 +8644,9 @@ def app_scaled(renderer, target, work):
             pr.close()
             stop(comp, log)
 
-    # Its bounds, and the option refused.
-    comp, ctl, cenv, log = comp_at(*SMALL)
-    pr = Probe(target, cenv)
+    # Its bounds.
+    comp, ctl, cenv, log = comp_at()
+    pr = gtk(cenv)
     try:
         pr("toplevel 3000 3000 33aa55 bounds")
         w = window(ctl) or {}
@@ -8631,14 +8656,112 @@ def app_scaled(renderer, target, work):
     finally:
         pr.close()
         stop(comp, log)
-    for bad in ("a", "a=0.4", "a=1.5", "=0.75"):
-        r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", "--trial-app-scale", bad], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-        check(r.returncode == 2, f"{name}: --trial-app-scale {bad} is refused: exit {r.returncode} (option)")
+
+    # Which are scaled: by toolkit, and by the switch as it was when each connected.
+    comp, ctl, cenv, log = comp_at()
+    try:
+        ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+        clock = 5_000_000_000
+
+        def factor_of(*files):
+            pr = of(cenv, *files)
+            pr("toplevel 300 300 3355aa fractional")
+            return pr, window(ctl) or {}
+
+        def gone(pr):
+            pr.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        four, three, both = ("gtk-4.0",), ("gtk-3.0",), ("gtk-3.0", "gtk-4.0")
+        for versions, files, want in ((both, ("libgtk-4.so.1",), 0.75), (both, ("libgtk-4.so.1", "libadwaita-1.so.0"), 0.75), (both, ("libgtk-3.so.0",), 0.75),
+                                      (both, ("libgtk-3.so.0", "libxul.so"), 1), (both, ("libgtk-3.so.0", "chrome_100_percent.pak"), 1),
+                                      (both, ("libQt6Widgets.so.6",), 1), (both, ("libQt6Widgets.so.6", "libgtk-3.so.0"), 1), (both, ("libQt6Quick.so.6",), 1),
+                                      (both, ("libgtk-3.so.0", "libdecor-0.so.0"), 1), (both, ("libgtk-3.so.0", "libSDL2-2.0.so.0"), 1), (both, (), 1),
+                                      (four, ("libgtk-4.so.1",), 0.75), (four, ("libgtk-3.so.0",), 1), (three, ("libgtk-4.so.1",), 1), (three, ("libgtk-3.so.0",), 0.75),
+                                      ((), ("libgtk-4.so.1",), 1), ((), ("libgtk-3.so.0",), 1)):
+            turn(*versions)
+            pr, w = factor_of(*files)
+            told = pr("scale-told")
+            side = int(300 * want)
+            check(w.get("factor") == want and [w.get("width"), w.get("height")] == [side, side] and told.endswith(f"fractional {int(120 * want)}"),
+                  f"{name}: switch {versions or 'off'}: a client that maps {files or 'none of them'} is drawn at {w.get('factor')} (want {want}), "
+                  f"{w.get('width')}x{w.get('height')}, and told {told} (which apps)")
+            if want != 1:
+                # Its content moves as far as the finger, by what its toolkit makes of it.
+                by = 2.5 if "libgtk-4.so.1" in files else 300 ** (2 / 3) / 10
+                ask(ctl, {"cmd": "test_motion", "x": w["x"] + 100, "y": w["y"] + 100})
+                pr("scrolled-reset")
+                clock += 1_000_000
+                for i in range(11):
+                    clock += 8_000 if i < 10 else 400_000
+                    ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 10 if i < 10 else 0, "time_us": clock})
+                moved = float(pr("scrolled").split()[2]) * by * want
+                check(abs(moved - 100) < 0.2, f"{name}: {files[0]}: 100 points of a finger move its content by {moved:.2f} points of the screen (which apps, scroll)")
+            gone(pr)
+
+        # Switched while an app runs: it stays as it is, its next window too, and the next app follows.
+        for before, after, want in ((both, (), 0.75), ((), both, 1)):
+            turn(*before)
+            pr, w = factor_of("libgtk-4.so.1")
+            turn(*after)
+            pr("extra 1 200 150 aa5533")
+            kept = [x.get("factor") for x in ask(ctl, {"cmd": "windows"})["windows"]]
+            check(w.get("factor") == want and kept == [want, want], f"{name}: the switch changed while an app runs: it was at {w.get('factor')}, and its two windows are at {kept} (want {want}) (switched)")
+            gone(pr)
+            pr, w = factor_of("libgtk-4.so.1")
+            check(w.get("factor") == (1 if want != 1 else 0.75), f"{name}: the next app follows it: {w.get('factor')} (switched)")
+            gone(pr)
+
+        # Switched between an app's connection and its first window: as it was when it connected, by
+        # when it has read its style file or is about to.
+        for before, after, want in ((both, (), 0.75), ((), both, 1)):
+            turn(*before)
+            pr = gtk(cenv)
+            pr("scrolled")  # (Answered: it is connected.)
+            turn(*after)
+            pr("toplevel 300 300 3355aa fractional")
+            w = window(ctl) or {}
+            check(w.get("factor") == want, f"{name}: the switch changed after an app connected and before its first window: {w.get('factor')} (want {want}) (connected)")
+            gone(pr)
+
+        # What is no plain file counts as none, and holds nobody up.
+        for what in ("a pipe", "a link", "a folder"):
+            turn()
+            if what == "a pipe":
+                os.mkfifo(switch)
+            elif what == "a folder":
+                os.mkdir(switch)
+            else:
+                with open(os.path.join(rt, "elsewhere"), "w") as out:
+                    out.write("gtk-4.0\n")
+                os.symlink(os.path.join(rt, "elsewhere"), switch)
+            pr, w = factor_of("libgtk-4.so.1")
+            check(w.get("factor") == 1, f"{name}: a switch that is {what} is none: {w.get('factor')} (switch)")
+            gone(pr)
+            if what == "a folder":
+                os.rmdir(switch)
+    finally:
+        stop(comp, log)
+
+    # Known too late, its toolkit counts for nothing, for good.
+    turn("gtk-3.0", "gtk-4.0")
+    comp, ctl, cenv, log = comp_at(env={"ROUGE_COMPOSITOR_TEST_TOOLKIT_MS": "400"})
+    pr = gtk(cenv)
+    try:
+        pr("toplevel 300 300 3355aa fractional")
+        first = (window(ctl) or {}).get("factor")
+        time.sleep(0.6)
+        pr("extra 1 200 150 aa5533")
+        after = [x.get("factor") for x in ask(ctl, {"cmd": "windows"})["windows"]]
+        check(first == 1 and after == [1, 1], f"{name}: an app whose toolkit is known too late is not scaled: {first}, and its windows once it is: {after} (late)")
+    finally:
+        pr.close()
+        stop(comp, log)
 
     # One that knows whole scales only draws at 1 and is shrunk: smoothed, in
     # both renderers (pixman has one filter for both ways; T761).
-    comp, ctl, cenv, log = comp_at("--scale", "1", *SMALL)
-    pr = Probe(target, cenv)
+    comp, ctl, cenv, log = comp_at("--scale", "1")
+    pr = gtk(cenv)
     try:
         pr("toplevel 240 160 33aa55 whole")
         w = window(ctl) or {}
@@ -8650,12 +8773,12 @@ def app_scaled(renderer, target, work):
         stop(comp, log)
 
     # The frame's time: the same pixels, from an app scaled and one that is not.
-    for args, size, what in (((), "900 600", "not scaled"), (SMALL, "1200 800", "at three quarters")):
-        comp, ctl, cenv, log = comp_at("--size", "2560x1600", "--scale", "2", *args)
+    for kind, size, what in ((of, "900 600", "not scaled"), (gtk, "1200 800", "at three quarters")):
+        comp, ctl, cenv, log = comp_at("--size", "2560x1600", "--scale", "2")
         prs = []
         try:
             for _ in range(4):
-                prs.append(Probe(target, cenv))
+                prs.append(kind(cenv))
                 prs[-1](f"toplevel {size} 33aa55 fractional")
             time.sleep(0.5)
             ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
@@ -20724,8 +20847,8 @@ STEP_SECONDS = {
     # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
     # tint's three pictures a scale since, about a second in all.
     "grip_band": (50, 50),
-    # T761: 18.7 and 20.6 s on the runner (2026-12-23).
-    "app_scaled": (19, 21),
+    # T761: 23.1 s pixman, 25.1 s gles on run 51504356041.
+    "app_scaled": (23, 25),
     # T478: run by the touchpad job only (ASKED); not yet measured on a
     # runner: 5.1 s with each renderer on the remote build machine (two
     # replays of a 2.3 s trace, and a compositor's start).

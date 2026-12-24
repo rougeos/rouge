@@ -22,6 +22,8 @@ The bus name is `org.freedesktop.impl.portal.desktop.rouge` on the session bus, 
 | | `font-name`, `document-font-name`, `monospace-font-name`, `text-scaling-factor`, `font-antialiasing`, `font-rendering`, `font-hinting`, `icon-theme`, `cursor-theme` | fixed: our font and size (D223) |
 | `org.gnome.desktop.wm.preferences` | `button-layout` | fixed: `close,minimize,maximize:`, our side and order (D223) |
 
+**`font-rendering` "manual" and `font-hinting` "none" belong together, and stay** (T761). Left to its own choice, which is "slight", GTK 4 cuts the top row off the words in its buttons at some sizes, and `test/letters.py` fails. Other values were not tried. Firefox reads the second one too, and draws its letters with slightly softer top and bottom edges, as our own apps do. That was measured and accepted.
+
 The fixed values are not decoration. Once the portal answers a single value, GTK 4 takes all of its settings from the portal, and has values of its own for what is missing. With the four appearance keys alone, a GTK 4 window's text grew from 10 to 11 pt and its minimize and maximize buttons went (seen, GTK 4.22.5).
 
 ## Where the setting lives
@@ -64,6 +66,8 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 
 **It does not stay up half working.** When the bus is gone, a signal cannot be sent, or the file's thread has ended, the program ends with an error, and the service manager starts it again. It then signals every value once.
 
+**A second program**, `rouge-gtk-style` (`src/bin/`), shares the crate and nothing else: it raises the text of GTK apps at the session's start and ends ([docs/gtk-style.md](docs/gtk-style.md)).
+
 **A new interface** is a module with its own state and its own task, served beside the others in `main.rs`:
 
 - No lock is shared with another interface, and no handler reads a file, starts a program and waits, or does any other blocking work: one thread answers for all of them.
@@ -98,6 +102,7 @@ python3 -I test/check.py --program target/checked/rouge-portal
 python3 -I test/dialogs.py --program target/checked/rouge-portal
 python3 -I test/awake.py --program target/checked/rouge-portal
 python3 test/unit.py --program target/checked/rouge-portal
+python3 test/style.py --program target/checked/rouge-gtk-style
 python3 test/toolkits.py --program target/checked/rouge-portal
 ```
 
@@ -106,6 +111,7 @@ python3 test/toolkits.py --program target/checked/rouge-portal
   - With `--files "COMMAND"` it runs one step more, `framework`: this program with the framework's own half of the dialogs, which COMMAND starts without a display (`node ../../kit/packages/apps/test/files.mjs`, with the native module in `KIT_ADDON`). It is run by hand until that half is on `main`.
 - `test/awake.py` checks the requests to keep the screen on, with a stand-in for the compositor that goes, hangs and comes late. It sits between the program and its bus and holds a message back where the order of two things matters. Its last step has the real front end, and an app in a sandbox made with bubblewrap. The same job runs it.
 - `test/unit.py` starts it from `units/` with the person's own service manager and bus, ends it twelve times in a row, and sees it come back each time. It is run by hand: the workflow's machines have no such manager.
+- `test/style.py` does the same for `rouge-gtk-style` ([docs/gtk-style.md](docs/gtk-style.md)). It is run by hand too.
 - `test/letters.py` sees that GTK 4 draws our font whole with the values served: no row of a letter's pixels outside the box GTK reckons for its text. With GTK's own choice (hinting "slight") it fails at 13 px at a scale of 2 and at 17.33 px at 1.5: the words in GTK 4's buttons had lost their top row there (T761). It is run by hand, at each new GTK 4: the workflow's machines have an older one.
 - `test/toolkits.py` starts a GTK 4, a libadwaita, a GTK 3 and a Qt 6 app behind the front end, reading their settings as in a sandbox, and changes the file under them. It is run by hand, where those toolkits are.
 
