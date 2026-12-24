@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 //! Optional Phase 2 acoustic DSP shaping chain (`T600`).
 //!
-//! Provides bounded, zero-allocation-in-loop acoustic shaping stages run after the
-//! unconditional Stage 1 DC blocker and strictly before the Stage 1 fixed ceiling
-//! scaling, hard `[-max_sample, +max_sample]` clamp, and post-block
+//! Provides bounded acoustic shaping stages (zero heap allocations on every
+//! successful `process_block` call) run after the unconditional Stage 1 DC blocker
+//! and strictly before the Stage 1 fixed ceiling scaling, hard
+//! `[-max_sample, +max_sample]` clamp, and post-block
 //! [`LimiterError::CeilingViolation`] verifier in [`crate::limiter`]:
 //! - Optional 4th-order Linkwitz-Riley excursion high-pass (`excursion_hp_hz`)
 //! - Up to `MAX_EQ_BANDS` (8) Audio EQ Cookbook parametric `f64` biquad bands
-//! - Optional stereo-linked soft peak + slow RMS envelope shaper (attenuation-only)
+//! - Optional stereo-linked peak follower with a hard knee + slow RMS leveler
+//!   (exponential time constant `rms_window_ms`, attenuation-only)
 //!
 //! Safety boundary: ONLY the Stage 1 hard ceiling clamp and post-block ceiling check
 //! in [`crate::limiter`] carry the speaker safety claim; this module provides acoustic
@@ -17,26 +19,26 @@ use std::f64::consts::PI;
 
 use crate::limiter::{
     cdb_to_linear, BiquadCoeffs, BiquadState, LimiterError, MAX_CHANNELS, MAX_SAMPLE_RATE_HZ,
-    MIN_CEILING_CDB, MIN_SAMPLE_RATE_HZ,
+    MIN_CEILING_CDB, MIN_SAMPLE_RATE_HZ, SUBNORMAL_FLOOR,
 };
 
 pub const MAX_EQ_BANDS: usize = 8;
 pub const MIN_EXCURSION_HP_HZ: u32 = 20;
 pub const MAX_EXCURSION_HP_HZ: u32 = 500;
 pub const MIN_EQ_FREQ_HZ: f64 = 10.0;
-pub const MAX_EQ_FREQ_NYQUIST_RATIO: f64 = 0.45;
+pub const MAX_EQ_FREQ_SAMPLE_RATE_RATIO: f64 = 0.45;
 pub const MIN_EQ_Q: f64 = 0.1;
 pub const MAX_EQ_Q: f64 = 20.0;
+pub const MAX_SHELF_PASS_Q: f64 = 1.0;
 pub const MIN_EQ_GAIN_DB: f64 = -18.0;
 pub const MAX_EQ_GAIN_DB: f64 = 12.0;
+pub const MAX_TOTAL_POSITIVE_GAIN_DB: f64 = 12.0;
 pub const MIN_ENVELOPE_ATTACK_MS: u32 = 1;
 pub const MAX_ENVELOPE_ATTACK_MS: u32 = 50;
 pub const MIN_ENVELOPE_RELEASE_MS: u32 = 10;
 pub const MAX_ENVELOPE_RELEASE_MS: u32 = 1_000;
 pub const MIN_RMS_WINDOW_MS: u32 = 500;
 pub const MAX_RMS_WINDOW_MS: u32 = 30_000;
-
-const DENORMAL_FLOOR: f64 = 1.0e-30;
 
 /// Supported declarative parametric EQ biquad filter types (Audio EQ Cookbook).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +69,15 @@ impl EqBandKind {
     pub const fn uses_gain(self) -> bool {
         matches!(self, Self::Peaking | Self::LowShelf | Self::HighShelf)
     }
+
+    /// Maximum allowed Q factor for this filter kind.
+    #[must_use]
+    pub const fn max_q(self) -> f64 {
+        match self {
+            Self::Peaking => MAX_EQ_Q,
+            Self::LowShelf | Self::HighShelf | Self::HighPass | Self::LowPass => MAX_SHELF_PASS_Q,
+        }
+    }
 }
 
 /// One declarative per-channel parametric EQ biquad section.
@@ -86,17 +97,18 @@ impl EqBandConfig {
                 "sample_rate_hz {sample_rate_hz} outside {MIN_SAMPLE_RATE_HZ}..={MAX_SAMPLE_RATE_HZ}"
             )));
         }
-        let max_freq = f64::from(sample_rate_hz) * MAX_EQ_FREQ_NYQUIST_RATIO;
+        let max_freq = f64::from(sample_rate_hz) * MAX_EQ_FREQ_SAMPLE_RATE_RATIO;
         if !self.freq_hz.is_finite() || !(MIN_EQ_FREQ_HZ..=max_freq).contains(&self.freq_hz) {
             return Err(LimiterError::InvalidConfig(format!(
                 "eq freq_hz {} outside {MIN_EQ_FREQ_HZ}..={max_freq}",
                 self.freq_hz
             )));
         }
-        if !self.q.is_finite() || !(MIN_EQ_Q..=MAX_EQ_Q).contains(&self.q) {
+        let max_q = self.kind.max_q();
+        if !self.q.is_finite() || !(MIN_EQ_Q..=max_q).contains(&self.q) {
             return Err(LimiterError::InvalidConfig(format!(
-                "eq q {} outside {MIN_EQ_Q}..={MAX_EQ_Q}",
-                self.q
+                "eq q {} outside {MIN_EQ_Q}..={max_q} for {:?}",
+                self.q, self.kind
             )));
         }
         if !self.gain_db.is_finite() {
@@ -203,19 +215,23 @@ pub fn design_eq_biquad(
     Ok(coeffs)
 }
 
-/// Optional stereo-linked soft peak + slow RMS envelope shaper parameters.
+/// Optional stereo-linked peak follower (with a hard knee) + slow RMS leveler
+/// parameters.
 ///
 /// Both `peak_threshold_cdb` and `rms_target_cdb` are specified in output dBFS
 /// (the same reference frame as `ceiling_cdb`) and must satisfy
-/// `MIN_CEILING_CDB <= threshold <= ceiling_cdb`. The envelope shaper measures the
-/// output-scaled level (`sample * gain_lin`) and applies attenuation-only gain in
-/// `(0.0, 1.0]` before Stage 1's final ceiling scaling and hard clamp.
+/// `MIN_CEILING_CDB <= rms_target_cdb <= peak_threshold_cdb <= ceiling_cdb`.
+/// `rms_window_ms` is the exponential time constant of the leaky mean-square
+/// integrator. The envelope shaper measures the output-scaled level
+/// (`sample * gain_lin`) and applies attenuation-only gain in `(0.0, 1.0]`
+/// before Stage 1's final ceiling scaling and hard clamp.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EnvelopeConfig {
     pub peak_threshold_cdb: i32,
     pub attack_ms: u32,
     pub release_ms: u32,
     pub rms_target_cdb: i32,
+    /// Exponential time constant (ms) for the leaky mean-square RMS estimator.
     pub rms_window_ms: u32,
 }
 
@@ -240,10 +256,22 @@ impl EnvelopeConfig {
                 self.release_ms
             )));
         }
+        if self.attack_ms > self.release_ms {
+            return Err(LimiterError::InvalidConfig(format!(
+                "envelope attack_ms {} exceeds release_ms {}",
+                self.attack_ms, self.release_ms
+            )));
+        }
         if !(MIN_CEILING_CDB..=ceiling_cdb).contains(&self.rms_target_cdb) {
             return Err(LimiterError::InvalidConfig(format!(
                 "envelope rms_target_cdb {} outside {MIN_CEILING_CDB}..={ceiling_cdb}",
                 self.rms_target_cdb
+            )));
+        }
+        if self.rms_target_cdb > self.peak_threshold_cdb {
+            return Err(LimiterError::InvalidConfig(format!(
+                "envelope rms_target_cdb {} exceeds peak_threshold_cdb {}",
+                self.rms_target_cdb, self.peak_threshold_cdb
             )));
         }
         if !(MIN_RMS_WINDOW_MS..=MAX_RMS_WINDOW_MS).contains(&self.rms_window_ms) {
@@ -258,19 +286,21 @@ impl EnvelopeConfig {
 
 /// Optional Phase 2 acoustic DSP shaping configuration.
 ///
-/// Every section is strictly validated at load; invalid parameters fail closed.
-/// Acoustic shaping runs after the unconditional Stage 1 DC blocker and strictly
-/// before Stage 1's fixed ceiling scaling, hard clamp, and post-block verifier.
+/// Every section is strictly validated at load; invalid or empty configurations
+/// fail closed. Acoustic shaping runs after the unconditional Stage 1 DC blocker
+/// and strictly before Stage 1's fixed ceiling scaling, hard clamp, and post-block
+/// verifier.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DspConfig {
     /// Optional 4th-order Linkwitz-Riley excursion high-pass cutoff in Hz
     /// (`20..=500`, strictly `< sample_rate_hz / 2`), implemented as two cascaded
     /// 2nd-order Butterworth high-pass sections (`24 dB/oct`).
     pub excursion_hp_hz: Option<u32>,
-    /// Up to `MAX_EQ_BANDS` (8) declarative per-channel parametric biquad bands.
+    /// Up to `MAX_EQ_BANDS` (8) declarative per-channel parametric biquad bands
+    /// whose total positive boost sum is at most `MAX_TOTAL_POSITIVE_GAIN_DB` (12 dB).
     pub eq: Vec<EqBandConfig>,
-    /// Optional stereo-linked soft peak + slow RMS envelope shaper (output-dBFS
-    /// referenced, strictly `<= ceiling_cdb`, attenuation-only in `(0.0, 1.0]`).
+    /// Optional stereo-linked peak follower (hard knee) + slow RMS leveler
+    /// (output-dBFS referenced, strictly `<= ceiling_cdb`, attenuation-only in `(0.0, 1.0]`).
     pub envelope: Option<EnvelopeConfig>,
 }
 
@@ -283,6 +313,12 @@ impl DspConfig {
 
     /// Validate every Phase 2 DSP stage and verify biquad pole stability.
     pub fn validate(&self, sample_rate_hz: u32, ceiling_cdb: i32) -> Result<(), LimiterError> {
+        if self.is_empty() {
+            return Err(LimiterError::InvalidConfig(
+                "dsp config must enable at least one stage (excursion_hp_hz, eq, or envelope)"
+                    .into(),
+            ));
+        }
         if let Some(hp_hz) = self.excursion_hp_hz {
             if !(MIN_EXCURSION_HP_HZ..=MAX_EXCURSION_HP_HZ).contains(&hp_hz) {
                 return Err(LimiterError::InvalidConfig(format!(
@@ -297,8 +333,19 @@ impl DspConfig {
                 self.eq.len()
             )));
         }
+        let mut total_positive_gain_db = 0.0_f64;
         for band in &self.eq {
             let _ = design_eq_biquad(sample_rate_hz, band)?;
+            if band.gain_db > 0.0 {
+                total_positive_gain_db += band.gain_db;
+            }
+        }
+        if !total_positive_gain_db.is_finite()
+            || total_positive_gain_db > MAX_TOTAL_POSITIVE_GAIN_DB
+        {
+            return Err(LimiterError::InvalidConfig(format!(
+                "eq total positive boost {total_positive_gain_db} dB exceeds MAX_TOTAL_POSITIVE_GAIN_DB ({MAX_TOTAL_POSITIVE_GAIN_DB} dB)"
+            )));
         }
         if let Some(env) = &self.envelope {
             env.validate(ceiling_cdb)?;
@@ -309,7 +356,8 @@ impl DspConfig {
     }
 }
 
-/// Fixed-size stereo-linked soft peak + slow RMS envelope shaper state.
+/// Fixed-size stereo-linked peak follower (with a hard knee) + slow RMS leveler
+/// state (exponential time constant `rms_window_ms`).
 ///
 /// Measures output-scaled signal amplitude (`sample * gain_lin`) against output-dBFS
 /// thresholds and returns an attenuation-only gain strictly in `(0.0, 1.0]`.
@@ -382,7 +430,8 @@ impl EnvelopeState {
             if !s.is_finite() {
                 return None;
             }
-            let a = s.abs();
+            let s_clean = if s.abs() < SUBNORMAL_FLOOR { 0.0 } else { s };
+            let a = s_clean.abs();
             if a > frame_peak {
                 frame_peak = a;
             }
@@ -390,7 +439,7 @@ impl EnvelopeState {
             if !prev_ms.is_finite() || prev_ms < 0.0 {
                 return None;
             }
-            let sq = s * s;
+            let sq = s_clean * s_clean;
             if !sq.is_finite() {
                 return None;
             }
@@ -398,7 +447,7 @@ impl EnvelopeState {
             if !next_ms.is_finite() || next_ms < 0.0 {
                 return None;
             }
-            if next_ms < DENORMAL_FLOOR {
+            if next_ms < SUBNORMAL_FLOOR {
                 next_ms = 0.0;
             }
             self.rms_ms[ch] = next_ms;
@@ -416,7 +465,7 @@ impl EnvelopeState {
         if !self.peak_env.is_finite() || self.peak_env < 0.0 {
             return None;
         }
-        if self.peak_env < DENORMAL_FLOOR {
+        if self.peak_env < SUBNORMAL_FLOOR {
             self.peak_env = 0.0;
         }
 
@@ -439,8 +488,9 @@ impl EnvelopeState {
     }
 }
 
-/// Fixed-size, zero-allocation Phase 2 acoustic shaping cascade called from
-/// [`crate::limiter::SpeakerLimiter::process_block`].
+/// Fixed-size Phase 2 acoustic shaping cascade called from
+/// [`crate::limiter::SpeakerLimiter::process_block`] (zero heap allocations on
+/// every successful call).
 #[derive(Debug, Clone)]
 pub(crate) struct DspChain {
     excursion_hp: Option<([BiquadState; MAX_CHANNELS], [BiquadState; MAX_CHANNELS])>,
@@ -511,7 +561,8 @@ impl DspChain {
     }
 
     /// Process one multi-channel frame in place. Returns `false` if any intermediate
-    /// value is non-finite (caller resets all states and outputs zeros for this frame).
+    /// value is non-finite (caller zeroes output, resets all states, and returns
+    /// [`LimiterError::NonFiniteSample`]).
     #[inline]
     pub(crate) fn process_frame(&mut self, frame: &mut [f64]) -> bool {
         for (ch, sample) in frame.iter_mut().enumerate() {
@@ -676,9 +727,6 @@ mod tests {
             envelope: None,
         };
 
-        // 1. Direct DspChain measurement verifies pure 4th-order Linkwitz-Riley (24 dB/oct):
-        //    |H(f)| = 1 / (1 + (fc/f)^4) -> 1 kHz: 0.00 dB, 120 Hz: -6.02 dB,
-        //    60 Hz: -24.61 dB, 30 Hz: -48.20 dB.
         let measure_chain_db = |freq_hz: f64, settle_frames: usize| -> f64 {
             let mut chain = DspChain::new(&dsp_only, 48_000, -3000, cdb_to_linear(-3000)).unwrap();
             let omega = 2.0 * PI * freq_hz / 48_000.0;
@@ -709,9 +757,6 @@ mod tests {
         assert!((c_60 - (-24.61)).abs() < 0.2, "LR4 60 Hz gain {c_60:.3} dB");
         assert!((c_30 - (-48.20)).abs() < 0.2, "LR4 30 Hz gain {c_30:.3} dB");
 
-        // 2. End-to-end through SpeakerLimiter (unconditional 20 Hz 2nd-order DC blocker
-        //    cascaded with 120 Hz LR4 excursion HP):
-        //    At 30 Hz, 20 Hz Butterworth adds 10*log10(1/(1+(20/30)^4)) = -0.783 dB -> -48.98 dB.
         let cfg = base_cfg(Some(dsp_only));
         let g_1k = measure_steady_gain_db(cfg.clone(), 1_000.0, 40);
         let g_120 = measure_steady_gain_db(cfg.clone(), 120.0, 120);
@@ -723,7 +768,6 @@ mod tests {
         assert!((g_60 - (-24.66)).abs() < 0.2, "cascade 60 Hz gain {g_60:.3} dB");
         assert!((g_30 - (-48.98)).abs() < 0.2, "cascade 30 Hz gain {g_30:.3} dB");
 
-        // Full-scale DC must decay to 0.
         let mut lim = SpeakerLimiter::new(cfg.clone()).expect("limiter");
         let in_dc = vec![i32::MAX; cfg.block_samples()];
         let mut out = vec![0i32; cfg.block_samples()];
@@ -732,12 +776,11 @@ mod tests {
             let b = lim.process_block(&in_dc, &mut out).expect("dc");
             last_peak = b.peak_abs();
         }
-        assert_eq!(last_peak, 0, "DC blocker + LR4 HP must reject DC completely");
+        assert_eq!(last_peak, 0, "DC blocker + LR4 HP must decay constant DC to 0");
     }
 
     #[test]
     fn eq_bands_accuracy_within_0_2_db_for_all_five_kinds() {
-        // 1. Peaking +6 dB at 1 kHz, Q = 1.5
         let peaking_cfg = base_cfg(Some(DspConfig {
             excursion_hp_hz: None,
             eq: vec![EqBandConfig {
@@ -750,16 +793,9 @@ mod tests {
         }));
         let g_peak_center = measure_steady_gain_db(peaking_cfg.clone(), 1_000.0, 50);
         let g_peak_far = measure_steady_gain_db(peaking_cfg, 10_000.0, 50);
-        assert!(
-            (g_peak_center - 6.0).abs() < 0.2,
-            "peaking +6 dB measured {g_peak_center:.3} dB"
-        );
-        assert!(
-            g_peak_far.abs() < 0.2,
-            "peaking far-band measured {g_peak_far:.3} dB"
-        );
+        assert!((g_peak_center - 6.0).abs() < 0.2, "peaking +6 dB measured {g_peak_center:.3} dB");
+        assert!(g_peak_far.abs() < 0.2, "peaking far-band measured {g_peak_far:.3} dB");
 
-        // 2. Low shelf -6 dB at 400 Hz, Q = 0.707
         let ls_cfg = base_cfg(Some(DspConfig {
             excursion_hp_hz: None,
             eq: vec![EqBandConfig {
@@ -772,16 +808,9 @@ mod tests {
         }));
         let g_ls_low = measure_steady_gain_db(ls_cfg.clone(), 100.0, 80);
         let g_ls_high = measure_steady_gain_db(ls_cfg, 6_000.0, 50);
-        assert!(
-            (g_ls_low - (-6.0)).abs() < 0.2,
-            "low_shelf -6 dB at 100 Hz measured {g_ls_low:.3} dB"
-        );
-        assert!(
-            g_ls_high.abs() < 0.2,
-            "low_shelf passband at 6 kHz measured {g_ls_high:.3} dB"
-        );
+        assert!((g_ls_low - (-6.0)).abs() < 0.2, "low_shelf -6 dB at 100 Hz measured {g_ls_low:.3} dB");
+        assert!(g_ls_high.abs() < 0.2, "low_shelf passband at 6 kHz measured {g_ls_high:.3} dB");
 
-        // 3. High shelf +5 dB at 3 kHz, Q = 0.707
         let hs_cfg = base_cfg(Some(DspConfig {
             excursion_hp_hz: None,
             eq: vec![EqBandConfig {
@@ -794,16 +823,9 @@ mod tests {
         }));
         let g_hs_low = measure_steady_gain_db(hs_cfg.clone(), 300.0, 50);
         let g_hs_high = measure_steady_gain_db(hs_cfg, 12_000.0, 50);
-        assert!(
-            g_hs_low.abs() < 0.2,
-            "high_shelf passband at 300 Hz measured {g_hs_low:.3} dB"
-        );
-        assert!(
-            (g_hs_high - 5.0).abs() < 0.2,
-            "high_shelf +5 dB at 12 kHz measured {g_hs_high:.3} dB"
-        );
+        assert!(g_hs_low.abs() < 0.2, "high_shelf passband at 300 Hz measured {g_hs_low:.3} dB");
+        assert!((g_hs_high - 5.0).abs() < 0.2, "high_shelf +5 dB at 12 kHz measured {g_hs_high:.3} dB");
 
-        // 4. High pass at 500 Hz, Q = 0.707 -> -3.01 dB at 500 Hz, 0 dB at 4 kHz
         let hp_cfg = base_cfg(Some(DspConfig {
             excursion_hp_hz: None,
             eq: vec![EqBandConfig {
@@ -816,16 +838,9 @@ mod tests {
         }));
         let g_hp_fc = measure_steady_gain_db(hp_cfg.clone(), 500.0, 80);
         let g_hp_pass = measure_steady_gain_db(hp_cfg, 4_000.0, 50);
-        assert!(
-            (g_hp_fc - (-3.01)).abs() < 0.2,
-            "high_pass -3.01 dB at fc measured {g_hp_fc:.3} dB"
-        );
-        assert!(
-            g_hp_pass.abs() < 0.2,
-            "high_pass passband measured {g_hp_pass:.3} dB"
-        );
+        assert!((g_hp_fc - (-3.01)).abs() < 0.2, "high_pass -3.01 dB at fc measured {g_hp_fc:.3} dB");
+        assert!(g_hp_pass.abs() < 0.2, "high_pass passband measured {g_hp_pass:.3} dB");
 
-        // 5. Low pass at 2 kHz, Q = 0.707 -> -3.01 dB at 2 kHz, 0 dB at 250 Hz
         let lp_cfg = base_cfg(Some(DspConfig {
             excursion_hp_hz: None,
             eq: vec![EqBandConfig {
@@ -838,19 +853,13 @@ mod tests {
         }));
         let g_lp_fc = measure_steady_gain_db(lp_cfg.clone(), 2_000.0, 60);
         let g_lp_pass = measure_steady_gain_db(lp_cfg, 250.0, 60);
-        assert!(
-            (g_lp_fc - (-3.01)).abs() < 0.2,
-            "low_pass -3.01 dB at fc measured {g_lp_fc:.3} dB"
-        );
-        assert!(
-            g_lp_pass.abs() < 0.2,
-            "low_pass passband measured {g_lp_pass:.3} dB"
-        );
+        assert!((g_lp_fc - (-3.01)).abs() < 0.2, "low_pass -3.01 dB at fc measured {g_lp_fc:.3} dB");
+        assert!(g_lp_pass.abs() < 0.2, "low_pass passband measured {g_lp_pass:.3} dB");
     }
 
     #[test]
     fn envelope_peak_and_rms_shaping_and_worst_case_ceiling_invariance() {
-        // 1. Soft peak shaper reduces sustained +6 dB boosted sine cleanly toward peak_threshold_cdb.
+        // 1. Peak follower (hard knee) reduces sustained +6 dB boosted sine cleanly toward peak_threshold_cdb.
         let peak_cfg = base_cfg(Some(DspConfig {
             excursion_hp_hz: None,
             eq: vec![EqBandConfig {
@@ -863,8 +872,8 @@ mod tests {
                 peak_threshold_cdb: -3300,
                 attack_ms: 1,
                 release_ms: 100,
-                rms_target_cdb: -3000,
-                rms_window_ms: 5_000,
+                rms_target_cdb: -3300,
+                rms_window_ms: 30_000,
             }),
         }));
         let mut lim = SpeakerLimiter::new(peak_cfg.clone()).expect("limiter");
@@ -885,7 +894,7 @@ mod tests {
         }
         assert!(
             u64::from(settled_peak) < (u64::from(hard_max) * 85) / 100,
-            "soft peak limiter should pull peak well below hard ceiling: {settled_peak} vs {hard_max}"
+            "peak follower should pull peak well below hard ceiling: {settled_peak} vs {hard_max}"
         );
         assert!(
             u64::from(settled_peak) <= (u64::from(peak_thr_samples) * 112) / 100,
@@ -965,40 +974,20 @@ mod tests {
             "stereo-linked gain should attenuate R with L: r_peak={last_r_peak} vs unattenuated={expected_unattenuated_r}"
         );
 
-        // 4. Worst-case +12 dB resonant EQ (Q = 20) + full-scale impulse & sine STILL
+        // 4. Worst-case allowed +12 dB resonant EQ (Q = 20) + full-scale impulse & sine STILL
         //    strictly obeys Stage 1 hard ceiling |s| <= max_sample (zero CeilingViolation).
         let extreme_cfg = base_cfg(Some(DspConfig {
             excursion_hp_hz: Some(120),
-            eq: vec![
-                EqBandConfig {
-                    kind: EqBandKind::Peaking,
-                    freq_hz: 1_000.0,
-                    q: 20.0,
-                    gain_db: 12.0,
-                },
-                EqBandConfig {
-                    kind: EqBandKind::Peaking,
-                    freq_hz: 1_000.0,
-                    q: 20.0,
-                    gain_db: 12.0,
-                },
-                EqBandConfig {
-                    kind: EqBandKind::LowShelf,
-                    freq_hz: 300.0,
-                    q: 2.0,
-                    gain_db: 12.0,
-                },
-                EqBandConfig {
-                    kind: EqBandKind::HighShelf,
-                    freq_hz: 4_000.0,
-                    q: 2.0,
-                    gain_db: 12.0,
-                },
-            ],
+            eq: vec![EqBandConfig {
+                kind: EqBandKind::Peaking,
+                freq_hz: 1_000.0,
+                q: 20.0,
+                gain_db: 12.0,
+            }],
             envelope: Some(EnvelopeConfig {
                 peak_threshold_cdb: -3000,
                 attack_ms: 50,
-                release_ms: 10,
+                release_ms: 50,
                 rms_target_cdb: -3000,
                 rms_window_ms: 30_000,
             }),
@@ -1012,7 +1001,7 @@ mod tests {
                 .process_block(&in_buf, &mut out_buf)
                 .expect("impulse must never violate ceiling");
             assert!(b.peak_abs() <= hard_max);
-            assert!(out_buf.iter().all(|&s| s.unsigned_abs() <= hard_max));
+            assert!(b.samples().iter().all(|&s| s.unsigned_abs() <= hard_max));
         }
         for blk in 0..40_u64 {
             fill_sine(&mut in_buf, 2, 48_000, 1_000.0, 1.0, blk * 256);
@@ -1020,12 +1009,12 @@ mod tests {
                 .process_block(&in_buf, &mut out_buf)
                 .expect("resonant sine must never violate ceiling");
             assert!(b.peak_abs() <= hard_max);
-            assert!(out_buf.iter().all(|&s| s.unsigned_abs() <= hard_max));
+            assert!(b.samples().iter().all(|&s| s.unsigned_abs() <= hard_max));
         }
     }
 
     #[test]
-    fn reset_clears_all_filter_and_envelope_memory_on_explicit_silence_and_non_finite() {
+    fn reset_clears_all_filter_and_envelope_memory_and_non_finite_fails_closed() {
         let cfg = base_cfg(Some(full_dsp_cfg()));
         let n = cfg.block_samples();
         let mut in_buf = vec![0i32; n];
@@ -1095,8 +1084,8 @@ mod tests {
             "silence release must reset all DSP state identically to fresh"
         );
 
-        // 3. Non-finite intermediate state in DC blocker or ANY DspChain stage resets BOTH
-        //    DC blockers and DspChain and zeroes that frame.
+        // 3. Non-finite intermediate state in DC blocker or ANY DspChain stage fails closed:
+        //    zeroes the ENTIRE output buffer, resets ALL states, and returns NonFiniteSample.
         type Corruptor = (&'static str, fn(&mut SpeakerLimiter));
         let corruptors: &[Corruptor] = &[
             ("dc_blocker NaN", |l| l.dc_blockers_mut_for_test()[0].z1 = f64::NAN),
@@ -1123,33 +1112,53 @@ mod tests {
             lim.process_block(&in_buf, &mut out_a).expect("prime");
 
             corrupt(&mut lim);
-            in_buf.fill(0);
-            in_buf[0] = i32::MAX / 2;
-            in_buf[1] = i32::MAX / 2;
-            lim.process_block(&in_buf, &mut out_a)
-                .unwrap_or_else(|e| panic!("{label}: unexpected error {e}"));
-            assert_eq!(out_a[0], 0, "{label}: frame 0 L must be zeroed");
-            assert_eq!(out_a[1], 0, "{label}: frame 0 R must be zeroed");
+            out_a.fill(12_345);
+            let err = lim
+                .process_block(&in_buf, &mut out_a)
+                .expect_err(&format!("{label}: must return NonFiniteSample error"));
+            assert_eq!(
+                err,
+                LimiterError::NonFiniteSample { frame_index: 0 },
+                "{label}: wrong error variant"
+            );
+            assert!(
+                out_a.iter().all(|&s| s == 0),
+                "{label}: entire output buffer must be zeroed"
+            );
             for ch in 0..2 {
                 let dc = &lim.dc_blockers_mut_for_test()[ch];
-                assert!(dc.z1.is_finite() && dc.z2.is_finite());
+                assert_eq!(dc.z1, 0.0, "{label}: dc z1 not reset");
+                assert_eq!(dc.z2, 0.0, "{label}: dc z2 not reset");
             }
-            let dsp = lim.dsp_mut_for_test().unwrap();
-            assert!(dsp.envelope.as_ref().unwrap().peak_env.is_finite());
-            assert!(dsp.envelope.as_ref().unwrap().rms_ms.iter().all(|v| v.is_finite()));
-            let (hp1, hp2) = dsp.excursion_hp.as_ref().unwrap();
-            for ch in 0..2 {
-                assert!(hp1[ch].z1.is_finite() && hp1[ch].z2.is_finite());
-                assert!(hp2[ch].z1.is_finite() && hp2[ch].z2.is_finite());
-                for band in &dsp.eq_bands[ch][..dsp.eq_len] {
-                    assert!(band.z1.is_finite() && band.z2.is_finite());
+            {
+                let dsp = lim.dsp_mut_for_test().unwrap();
+                assert_eq!(dsp.envelope.as_ref().unwrap().peak_env, 0.0);
+                assert_eq!(dsp.envelope.as_ref().unwrap().rms_ms, [0.0; MAX_CHANNELS]);
+                let (hp1, hp2) = dsp.excursion_hp.as_ref().unwrap();
+                for ch in 0..2 {
+                    assert_eq!(hp1[ch].z1, 0.0);
+                    assert_eq!(hp1[ch].z2, 0.0);
+                    assert_eq!(hp2[ch].z1, 0.0);
+                    assert_eq!(hp2[ch].z2, 0.0);
+                    for band in &dsp.eq_bands[ch][..dsp.eq_len] {
+                        assert_eq!(band.z1, 0.0);
+                        assert_eq!(band.z2, 0.0);
+                    }
                 }
             }
+            // Subsequent block recovers cleanly and matches fresh limiter.
+            let mut fresh_after = SpeakerLimiter::new(cfg.clone()).expect("fresh");
+            lim.process_block(&in_buf, &mut out_a).expect("recover");
+            fresh_after.process_block(&in_buf, &mut out_b).expect("fresh");
+            assert_eq!(out_a, out_b, "{label}: recovery must match fresh limiter");
         }
     }
 
     #[test]
     fn dsp_validation_fails_closed_on_every_invalid_parameter() {
+        // Empty DspConfig refused.
+        assert!(base_cfg(Some(DspConfig::default())).validate().is_err());
+
         for bad_hp in [0, 19, 501, 24_000] {
             let cfg = base_cfg(Some(DspConfig {
                 excursion_hp_hz: Some(bad_hp),
@@ -1175,6 +1184,84 @@ mod tests {
         assert!(base_cfg(Some(DspConfig {
             excursion_hp_hz: None,
             eq: vec![valid_band; MAX_EQ_BANDS + 1],
+            envelope: None,
+        }))
+        .validate()
+        .is_err());
+
+        // Peaking allows Q up to 20.0 (narrow cuts/peaks); shelves & HP/LP cap Q at 1.0.
+        assert!(base_cfg(Some(DspConfig {
+            excursion_hp_hz: None,
+            eq: vec![EqBandConfig {
+                kind: EqBandKind::Peaking,
+                freq_hz: 1_000.0,
+                q: 20.0,
+                gain_db: -12.0,
+            }],
+            envelope: None,
+        }))
+        .validate()
+        .is_ok());
+
+        for kind in [
+            EqBandKind::LowShelf,
+            EqBandKind::HighShelf,
+            EqBandKind::HighPass,
+            EqBandKind::LowPass,
+        ] {
+            assert!(
+                base_cfg(Some(DspConfig {
+                    excursion_hp_hz: None,
+                    eq: vec![EqBandConfig {
+                        kind,
+                        freq_hz: 1_000.0,
+                        q: 1.0,
+                        gain_db: 0.0,
+                    }],
+                    envelope: None,
+                }))
+                .validate()
+                .is_ok(),
+                "{kind:?} must accept q=1.0"
+            );
+            for bad_q in [1.01, 20.0] {
+                assert!(
+                    base_cfg(Some(DspConfig {
+                        excursion_hp_hz: None,
+                        eq: vec![EqBandConfig {
+                            kind,
+                            freq_hz: 1_000.0,
+                            q: bad_q,
+                            gain_db: 0.0,
+                        }],
+                        envelope: None,
+                    }))
+                    .validate()
+                    .is_err(),
+                    "{kind:?} must reject q={bad_q}"
+                );
+            }
+        }
+
+        // Total positive boost across all EQ bands capped at +12.0 dB (cuts do not offset).
+        assert!(base_cfg(Some(DspConfig {
+            excursion_hp_hz: None,
+            eq: vec![
+                EqBandConfig { kind: EqBandKind::Peaking, freq_hz: 500.0, q: 1.0, gain_db: 6.0 },
+                EqBandConfig { kind: EqBandKind::Peaking, freq_hz: 2_000.0, q: 1.0, gain_db: 6.0 },
+                EqBandConfig { kind: EqBandKind::Peaking, freq_hz: 1_000.0, q: 2.0, gain_db: -10.0 },
+            ],
+            envelope: None,
+        }))
+        .validate()
+        .is_ok());
+        assert!(base_cfg(Some(DspConfig {
+            excursion_hp_hz: None,
+            eq: vec![
+                EqBandConfig { kind: EqBandKind::Peaking, freq_hz: 500.0, q: 1.0, gain_db: 7.0 },
+                EqBandConfig { kind: EqBandKind::Peaking, freq_hz: 2_000.0, q: 1.0, gain_db: 6.0 },
+                EqBandConfig { kind: EqBandKind::Peaking, freq_hz: 1_000.0, q: 2.0, gain_db: -10.0 },
+            ],
             envelope: None,
         }))
         .validate()
@@ -1222,9 +1309,11 @@ mod tests {
             EnvelopeConfig { peak_threshold_cdb: -2999, ..valid_env },
             EnvelopeConfig { peak_threshold_cdb: MIN_CEILING_CDB - 1, ..valid_env },
             EnvelopeConfig { rms_target_cdb: -2999, ..valid_env },
+            EnvelopeConfig { rms_target_cdb: -3099, ..valid_env }, // > peak_threshold_cdb (-3100)
             EnvelopeConfig { rms_target_cdb: MIN_CEILING_CDB - 1, ..valid_env },
             EnvelopeConfig { attack_ms: 0, ..valid_env },
             EnvelopeConfig { attack_ms: 51, ..valid_env },
+            EnvelopeConfig { attack_ms: 20, release_ms: 19, ..valid_env }, // attack_ms > release_ms
             EnvelopeConfig { release_ms: 9, ..valid_env },
             EnvelopeConfig { release_ms: 1_001, ..valid_env },
             EnvelopeConfig { rms_window_ms: 499, ..valid_env },

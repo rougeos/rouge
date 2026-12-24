@@ -103,7 +103,7 @@ fn j313_stage1_config_is_strictly_bounded_at_minus_30_db() {
             .process_block(&input, &mut output)
             .expect("process sine");
         assert!(b.peak_abs() <= max_allowed);
-        verify_block_ceiling(&output, max_allowed);
+        verify_block_ceiling(b.samples(), max_allowed);
         max_sine_peak = max_sine_peak.max(b.peak_abs());
     }
     assert!(
@@ -153,7 +153,7 @@ fn dc_blocker_removes_full_scale_dc_offset() {
             let b = limiter
                 .process_block(&input, &mut output)
                 .expect("dc block");
-            verify_block_ceiling(&output, max_allowed);
+            verify_block_ceiling(b.samples(), max_allowed);
             if blk == 0 {
                 first_peak = b.peak_abs();
             }
@@ -289,17 +289,19 @@ fn config_and_biquad_validation_rejects_unsafe_inputs() {
 fn shipped_j313_profile_has_no_dsp_and_matches_stage1_formula_bit_for_bit() {
     let manifest_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let j313_path = manifest_dir.join("../../files/variants/apple/audio-dsp/j313.json");
-    let cfg = if let Ok(text) = std::fs::read_to_string(&j313_path) {
-        let profile = SignalPathProfile::from_json_str(&text).expect("parse shipped j313.json");
-        assert!(
-            profile.limiter.dsp.is_none(),
-            "shipped j313.json must omit dsp"
-        );
-        assert_eq!(profile.limiter.ceiling_cdb, -3000);
-        profile.to_limiter_config().expect("to_limiter_config")
-    } else {
-        j313_limiter_cfg()
-    };
+    let text = std::fs::read_to_string(&j313_path).unwrap_or_else(|e| {
+        panic!(
+            "shipped j313.json missing at {} ({e}); never silently fall back",
+            j313_path.display()
+        )
+    });
+    let profile = SignalPathProfile::from_json_str(&text).expect("parse shipped j313.json");
+    assert!(
+        profile.limiter.dsp.is_none(),
+        "shipped j313.json must omit dsp"
+    );
+    assert_eq!(profile.limiter.ceiling_cdb, -3000);
+    let cfg = profile.to_limiter_config().expect("to_limiter_config");
 
     assert!(cfg.dsp.is_none());
     let mut lim = SpeakerLimiter::new(cfg.clone()).expect("construct j313 limiter");

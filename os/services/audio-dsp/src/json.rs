@@ -148,22 +148,24 @@ impl JsonValue {
         };
         parse_cdb_decimal(raw).map_err(|e| format!("'{key}': {e}"))
     }
-    /// Parse a strict finite decimal number or string into `f64`.
+    /// Parse a strict finite decimal JSON number into `f64` (strings are refused).
     pub fn get_decimal_f64(&self, key: &str) -> Result<f64, String> {
-        let raw = match self.get(key)? {
-            JsonValue::String(s) | JsonValue::Number(s) => s.as_str(),
-            _ => return Err(format!("'{key}': expected decimal string or number")),
-        };
+        let raw = self
+            .get(key)?
+            .as_number_str()
+            .map_err(|e| format!("'{key}': {e}"))?;
         parse_decimal_f64(raw).map_err(|e| format!("'{key}': {e}"))
     }
-    /// Parse an optional strict finite decimal number or string into `Option<f64>`.
+    /// Parse an optional strict finite decimal JSON number into `Option<f64>` (strings are refused).
     pub fn get_opt_decimal_f64(&self, key: &str) -> Result<Option<f64>, String> {
         match self.get_opt(key)? {
             None => Ok(None),
-            Some(JsonValue::String(s) | JsonValue::Number(s)) => {
-                parse_decimal_f64(s).map(Some).map_err(|e| format!("'{key}': {e}"))
+            Some(v) => {
+                let raw = v.as_number_str().map_err(|e| format!("'{key}': {e}"))?;
+                parse_decimal_f64(raw)
+                    .map(Some)
+                    .map_err(|e| format!("'{key}': {e}"))
             }
-            Some(_) => Err(format!("'{key}': expected decimal string or number")),
         }
     }
     fn get_uint(&self, key: &str) -> Result<&str, String> {

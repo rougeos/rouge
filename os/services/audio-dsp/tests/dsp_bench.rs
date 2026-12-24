@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Offline worst-case Phase 2 DSP block benchmark (`T600`).
+//! Offline worst-case Phase 2 DSP block benchmarks (`T600`).
 //!
 //! Run with:
 //! `cargo test --release --test dsp_bench -- --ignored --nocapture`
@@ -12,14 +12,13 @@ use rouge_audio_dsp::limiter::{max_sample_for_cdb, LimiterConfig, SpeakerLimiter
 
 const BLOCK_COUNT: usize = 10_000;
 const WARMUP_BLOCKS: usize = 200;
+const SUBNORMAL_DECAY_BLOCKS: usize = 1_800;
 const PERIOD_FRAMES: usize = 256;
 const CHANNELS: usize = 2;
 const SAMPLE_RATE_HZ: u32 = 48_000;
 const BLOCK_BUDGET_US: f64 = 5_333.0;
 
-#[test]
-#[ignore = "offline worst-case release DSP benchmark; run with --release -- --ignored --nocapture"]
-fn worst_case_full_dsp_chain_block_timing() {
+fn worst_case_dsp_config() -> DspConfig {
     let dsp = DspConfig {
         excursion_hp_hz: Some(120),
         eq: vec![
@@ -27,7 +26,7 @@ fn worst_case_full_dsp_chain_block_timing() {
                 kind: EqBandKind::LowShelf,
                 freq_hz: 180.0,
                 q: FRAC_1_SQRT_2,
-                gain_db: 4.0,
+                gain_db: 3.0,
             },
             EqBandConfig {
                 kind: EqBandKind::Peaking,
@@ -51,7 +50,7 @@ fn worst_case_full_dsp_chain_block_timing() {
                 kind: EqBandKind::Peaking,
                 freq_hz: 3_200.0,
                 q: 1.6,
-                gain_db: 4.5,
+                gain_db: 3.0,
             },
             EqBandConfig {
                 kind: EqBandKind::Peaking,
@@ -63,7 +62,7 @@ fn worst_case_full_dsp_chain_block_timing() {
                 kind: EqBandKind::HighShelf,
                 freq_hz: 9_000.0,
                 q: FRAC_1_SQRT_2,
-                gain_db: 3.5,
+                gain_db: 3.0,
             },
             EqBandConfig {
                 kind: EqBandKind::LowPass,
@@ -81,7 +80,12 @@ fn worst_case_full_dsp_chain_block_timing() {
         }),
     };
     assert_eq!(dsp.eq.len(), MAX_EQ_BANDS);
+    dsp
+}
 
+#[test]
+#[ignore = "offline worst-case release DSP benchmark; run with --release -- --ignored --nocapture"]
+fn worst_case_full_dsp_chain_block_timing() {
     let cfg = LimiterConfig {
         sample_rate_hz: SAMPLE_RATE_HZ,
         channels: CHANNELS,
@@ -89,14 +93,13 @@ fn worst_case_full_dsp_chain_block_timing() {
         ceiling_cdb: -3000,
         dc_blocker_hz: 20,
         idle_release_ms: 500,
-        dsp: Some(dsp),
+        dsp: Some(worst_case_dsp_config()),
     };
     let max_allowed = max_sample_for_cdb(cfg.ceiling_cdb);
     let mut limiter = SpeakerLimiter::new(cfg.clone()).expect("construct worst-case limiter");
 
     let n = cfg.block_samples();
     let mut inputs: Vec<Vec<i32>> = Vec::with_capacity(4);
-    // Block 0: full-scale multi-tone
     let mut tone = vec![0_i32; n];
     for f in 0..PERIOD_FRAMES {
         let t = f as f64 / f64::from(SAMPLE_RATE_HZ);
@@ -109,7 +112,6 @@ fn worst_case_full_dsp_chain_block_timing() {
     }
     inputs.push(tone);
 
-    // Block 1: deterministic full-scale xorshift white noise
     let mut noise = vec![0_i32; n];
     let mut rng = 0x9e37_79b9_7f4a_7c15_u64;
     for s in &mut noise {
@@ -120,13 +122,11 @@ fn worst_case_full_dsp_chain_block_timing() {
     }
     inputs.push(noise);
 
-    // Block 2: full-scale impulse
     let mut imp = vec![0_i32; n];
     imp[0] = i32::MAX;
     imp[1] = i32::MIN;
     inputs.push(imp);
 
-    // Block 3: full-scale DC step
     inputs.push(vec![i32::MAX; n]);
 
     let mut out = vec![0_i32; n];
@@ -170,5 +170,67 @@ fn worst_case_full_dsp_chain_block_timing() {
     assert!(
         max_us < BLOCK_BUDGET_US,
         "worst single block {max_us:.2} us exceeded {BLOCK_BUDGET_US:.0} us block budget"
+    );
+}
+
+#[test]
+#[ignore = "offline subnormal-decay release DSP benchmark; run with --release -- --ignored --nocapture"]
+fn subnormal_decay_block_timing() {
+    let cfg = LimiterConfig {
+        sample_rate_hz: SAMPLE_RATE_HZ,
+        channels: CHANNELS,
+        period_frames: PERIOD_FRAMES,
+        ceiling_cdb: -3000,
+        dc_blocker_hz: 20,
+        idle_release_ms: 10_000,
+        dsp: Some(worst_case_dsp_config()),
+    };
+    let max_allowed = max_sample_for_cdb(cfg.ceiling_cdb);
+    let mut limiter = SpeakerLimiter::new(cfg.clone()).expect("construct decay limiter");
+
+    let n = cfg.block_samples();
+    let mut impulse = vec![0_i32; n];
+    impulse[0] = 1;
+    impulse[1] = -1;
+    let silence = vec![0_i32; n];
+    let mut out = vec![0_i32; n];
+
+    let b0 = limiter
+        .process_block(&impulse, &mut out)
+        .expect("1-LSB impulse block");
+    assert!(b0.peak_abs() <= max_allowed);
+
+    let mut block_ns: Vec<u64> = Vec::with_capacity(SUBNORMAL_DECAY_BLOCKS);
+    let mut violations: u64 = 0;
+    for _ in 0..SUBNORMAL_DECAY_BLOCKS {
+        let t0 = Instant::now();
+        let res = limiter.process_block(&silence, &mut out);
+        let elapsed_ns = t0.elapsed().as_nanos() as u64;
+        block_ns.push(elapsed_ns);
+        match res {
+            Ok(b) => {
+                if b.peak_abs() > max_allowed {
+                    violations += 1;
+                }
+            }
+            Err(_) => {
+                violations += 1;
+            }
+        }
+    }
+
+    block_ns.sort_unstable();
+    let median_us = block_ns[SUBNORMAL_DECAY_BLOCKS / 2] as f64 / 1_000.0;
+    let p99_us = block_ns[(SUBNORMAL_DECAY_BLOCKS * 99) / 100] as f64 / 1_000.0;
+    let max_us = *block_ns.last().unwrap() as f64 / 1_000.0;
+
+    println!(
+        "subnormal_decay ({SUBNORMAL_DECAY_BLOCKS} silent blocks after 1-LSB impulse @ {SAMPLE_RATE_HZ} Hz, idle_release_ms=10000): median={median_us:.2} us, p99={p99_us:.2} us, max={max_us:.2} us (block budget={BLOCK_BUDGET_US:.0} us), violations={violations}"
+    );
+
+    assert_eq!(violations, 0, "detected ceiling violations");
+    assert!(
+        max_us < BLOCK_BUDGET_US,
+        "worst subnormal decay block {max_us:.2} us exceeded {BLOCK_BUDGET_US:.0} us block budget"
     );
 }

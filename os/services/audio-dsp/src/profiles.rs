@@ -446,6 +446,9 @@ fn parse_dsp_config(v: &JsonValue) -> Result<DspConfig, String> {
             let items = arr_val
                 .as_array()
                 .map_err(|e| format!("limiter.dsp.eq: {e}"))?;
+            if items.is_empty() {
+                return Err("limiter.dsp.eq: must not be empty when present".into());
+            }
             if items.len() > MAX_EQ_BANDS {
                 return Err(format!(
                     "limiter.dsp.eq: {} bands exceeds MAX_EQ_BANDS ({MAX_EQ_BANDS})",
@@ -498,11 +501,17 @@ fn parse_dsp_config(v: &JsonValue) -> Result<DspConfig, String> {
         }
     };
 
-    Ok(DspConfig {
+    let dsp = DspConfig {
         excursion_hp_hz,
         eq,
         envelope,
-    })
+    };
+    if dsp.is_empty() {
+        return Err(
+            "limiter.dsp: must specify at least one of excursion_hp_hz, eq, or envelope".into(),
+        );
+    }
+    Ok(dsp)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -955,7 +964,7 @@ mod tests {
       "eq": [
         {"kind": "low_shelf", "freq_hz": 180.0, "q": 0.7071, "gain_db": -3.5},
         {"kind": "peaking", "freq_hz": 420, "q": 1.4, "gain_db": -2.25},
-        {"kind": "peaking", "freq_hz": "1250.5", "q": "2.0", "gain_db": "3.0"},
+        {"kind": "peaking", "freq_hz": 1250.5, "q": 2.0, "gain_db": 3.0},
         {"kind": "high_shelf", "freq_hz": 6500.0, "q": 0.7071, "gain_db": 2.0},
         {"kind": "high_pass", "freq_hz": 80.0, "q": 0.7071},
         {"kind": "low_pass", "freq_hz": 18000.0, "q": 0.7071, "gain_db": 0}
@@ -995,26 +1004,36 @@ mod tests {
 
         let bad_cases: &[(&str, &str)] = &[
             ("dsp null", r#", "dsp": null"#),
+            ("empty dsp object", r#", "dsp": {}"#),
+            ("explicit empty eq array", r#", "dsp": {"excursion_hp_hz": 120, "eq": []}"#),
             ("unknown dsp key", r#", "dsp": {"bogus": 1}"#),
             ("excursion_hp_hz too low", r#", "dsp": {"excursion_hp_hz": 19}"#),
             ("excursion_hp_hz too high", r#", "dsp": {"excursion_hp_hz": 501}"#),
             ("excursion_hp_hz float", r#", "dsp": {"excursion_hp_hz": 120.5}"#),
             ("unknown eq kind", r#", "dsp": {"eq": [{"kind": "notch", "freq_hz": 1000, "q": 1.0, "gain_db": 0}]}"#),
             ("unknown eq field", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1000, "q": 1.0, "gain_db": 0, "extra": 1}]}"#),
+            ("eq freq string refused", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": "1000", "q": 1.0, "gain_db": 0}]}"#),
+            ("eq q string refused", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1000, "q": "1.0", "gain_db": 0}]}"#),
+            ("eq gain_db string refused", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1000, "q": 1.0, "gain_db": "0"}]}"#),
             ("eq freq too low", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 9.5, "q": 1.0, "gain_db": 0}]}"#),
             ("eq freq above 0.45*fs", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 21601, "q": 1.0, "gain_db": 0}]}"#),
             ("eq freq scientific notation", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1e3, "q": 1.0, "gain_db": 0}]}"#),
             ("eq freq NaN string", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": "NaN", "q": 1.0, "gain_db": 0}]}"#),
             ("eq q too low", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1000, "q": 0.05, "gain_db": 0}]}"#),
             ("eq q too high", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1000, "q": 20.5, "gain_db": 0}]}"#),
+            ("low_shelf q above 1.0", r#", "dsp": {"eq": [{"kind": "low_shelf", "freq_hz": 200, "q": 1.01, "gain_db": 2.0}]}"#),
+            ("high_pass q above 1.0", r#", "dsp": {"eq": [{"kind": "high_pass", "freq_hz": 120, "q": 1.5}]}"#),
             ("eq gain too low", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1000, "q": 1.0, "gain_db": -18.5}]}"#),
             ("eq gain too high", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1000, "q": 1.0, "gain_db": 12.5}]}"#),
+            ("eq total boost above 12 dB", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 500, "q": 1.0, "gain_db": 7.0}, {"kind": "peaking", "freq_hz": 2000, "q": 1.0, "gain_db": 6.0}]}"#),
             ("peaking missing gain_db", r#", "dsp": {"eq": [{"kind": "peaking", "freq_hz": 1000, "q": 1.0}]}"#),
             ("high_pass non-zero gain", r#", "dsp": {"eq": [{"kind": "high_pass", "freq_hz": 120, "q": 0.707, "gain_db": 2.0}]}"#),
             ("low_pass non-zero gain", r#", "dsp": {"eq": [{"kind": "low_pass", "freq_hz": 10000, "q": 0.707, "gain_db": -1.0}]}"#),
             ("envelope unknown field", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 2, "release_ms": 80, "rms_target_db": "-34.00", "rms_window_ms": 3000, "extra": 1}}"#),
             ("peak_threshold above ceiling", r#", "dsp": {"envelope": {"peak_threshold_db": "-29.99", "attack_ms": 2, "release_ms": 80, "rms_target_db": "-34.00", "rms_window_ms": 3000}}"#),
             ("rms_target above ceiling", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 2, "release_ms": 80, "rms_target_db": "-29.00", "rms_window_ms": 3000}}"#),
+            ("rms_target above peak_threshold", r#", "dsp": {"envelope": {"peak_threshold_db": "-34.00", "attack_ms": 2, "release_ms": 80, "rms_target_db": "-31.00", "rms_window_ms": 3000}}"#),
+            ("attack_ms exceeds release_ms", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 20, "release_ms": 15, "rms_target_db": "-34.00", "rms_window_ms": 3000}}"#),
             ("attack_ms 0", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 0, "release_ms": 80, "rms_target_db": "-34.00", "rms_window_ms": 3000}}"#),
             ("attack_ms 51", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 51, "release_ms": 80, "rms_target_db": "-34.00", "rms_window_ms": 3000}}"#),
             ("release_ms 9", r#", "dsp": {"envelope": {"peak_threshold_db": "-31.00", "attack_ms": 2, "release_ms": 9, "rms_target_db": "-34.00", "rms_window_ms": 3000}}"#),
