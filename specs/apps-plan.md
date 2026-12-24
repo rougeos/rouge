@@ -383,6 +383,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - In T1270 try the measured files in Settings with a separate identifier for each name. Keep logical sizes and shared disk usage separate from the account total.
   - In T1303 measure how much of the Large Files list Settings needs for its first screen. Check what happens when the listing changes before the next page and give OS T803 the results.
   - T1398 measures finding the leading files in a generated folder and checking the exact entry again before revealing it. A changed name or a replacement must not select a different file.
+  - T1407 checks nested folders, incomplete readings and cancellation. Offer only measured files with exact names and identifiers from the active account.
   - In T1040 a folder name from Storage opened the wrong folder. Ask OS T803 for the exact entry and Kit T1041 for the result from Files. T1042 tries selecting the measured file when a search would hide it. Check Back and restore, and keep the existing window intact on refusal (D504).
   - T1402 follows a Show in Files press through a change to the list in Settings. A late answer belongs to the original measurement even if the row still looks the same.
 - Settings (T498) connects battery and power status to the layout Kit is designing in T372. T793 covers a subscription race when the pane reopens. T852 adds the automatic app updates setting from the OS service. It includes the Store itself.
