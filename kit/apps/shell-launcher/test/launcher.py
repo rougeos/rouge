@@ -66,7 +66,7 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
                        os.path.join(KIT, "system", "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 SCREEN, PLATE = (1200, 800), (560, 488)
-LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE = 125, 57, 1, 28, 108, 14
+LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE, PAGE_DOWN = 125, 57, 1, 28, 108, 14, 109
 CODES = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51)))
 # The menu bar's black, between its mark and its middle.
 BAR = (200, 14)
@@ -511,6 +511,35 @@ def pointer_and_closing():
         if not ready:
             return
 
+        # Closed as the letters are typed, by the key and by a press beside the panel in turn: nothing of
+        # them at the next opening, and every letter typed right after it.
+        stayed, lost = [], []
+        for i in range(16):
+            gap, word = 0.004 * (i // 2 % 6), "as" if i % 2 else "df"
+            opened()
+            d.type(word)
+            time.sleep(gap)
+            if i % 2:
+                point(60, 400, "press", "release")
+            else:
+                d.chord()
+            assert d.is_closed(), d.now()
+            d.is_ready()
+            if not wait_for(lambda: d.field() == "", 1.5, 0.02):
+                stayed.append({"round": i, "field": d.field()})
+            d.chord()
+            d.type("gh")
+            if not wait_for(lambda: d.field() == "gh", 3, 0.02):
+                lost.append({"round": i, "field": d.field()})
+            time.sleep(0.3)
+            if d.field() != "gh" and not lost:
+                lost.append({"round": i, "field_later": d.field()})
+            d.key(ESC)
+            wait_for(lambda: d.field() == "", 3, 0.02)
+            closed()
+        check("launcher.letters-as-it-closes-are-gone", not stayed, {"rounds": 16, "stayed": stayed})
+        check("launcher.letters-after-an-opening-are-all-there", not lost, {"rounds": 16, "lost": lost})
+
         opened()
         d.type("zu")
         found = d.shows(["org.example.ZuluOne", "org.example.ZuluTwo"])
@@ -534,34 +563,14 @@ def pointer_and_closing():
         check("launcher.pointer.letters-after-a-dot", bool(typed) and d.now()["open"], {"field": d.field(), "open": d.now()["open"]})
         closed()
 
-        # Closed as the letters are typed, by the key and by a press beside the panel in turn: nothing of
-        # them at the next opening, and every letter typed right after it.
-        stayed, lost = [], []
-        for i in range(16):
-            gap, word = 0.004 * (i // 2 % 6), "as" if i % 2 else "df"
-            opened()
-            d.type(word)
-            time.sleep(gap)
-            if i % 2:
-                point(60, 400, "press", "release")
-            else:
-                d.chord()
-            d.is_closed()
-            d.is_ready()
-            if not wait_for(lambda: d.field() == "", 1.5, 0.02):
-                stayed.append({"round": i, "field": d.field()})
-            d.chord()
-            d.type("gh")
-            if not wait_for(lambda: d.field() == "gh", 3, 0.02):
-                lost.append({"round": i, "field": d.field()})
-            time.sleep(0.3)
-            if d.field() != "gh" and not lost:
-                lost.append({"round": i, "field_later": d.field()})
-            d.key(ESC)
-            wait_for(lambda: d.field() == "", 3, 0.02)
-            closed()
-        check("launcher.letters-as-it-closes-are-gone", not stayed, {"rounds": 16, "stayed": stayed})
-        check("launcher.letters-after-an-opening-are-all-there", not lost, {"rounds": 16, "lost": lost})
+        # By the keys to the second page, so that the field has not been pressed away from before the tile is.
+        opened()
+        d.key(PAGE_DOWN)
+        second = wait_for(lambda: "org.example.ZuluTwo" in d.listed()[0], 3, 0.02)
+        press_on("launcher-org.example.ZuluTwo")
+        ran = started()
+        check("launcher.pointer.a-tile-of-a-page-reached-by-key-starts", bool(second) and ran == ["org.example.ZuluTwo"] and d.is_closed(), {"second_page": bool(second), "started": ran, "open": d.now()["open"]})
+        closed()
     finally:
         d.stop("pointer")
 
