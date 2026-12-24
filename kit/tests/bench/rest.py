@@ -3,6 +3,7 @@
 back. The rest's length is chosen by it (packages/react/src/release.ts; docs/records/app-memory.md).
 
     python3 tests/bench/rest.py [--rests 15,30,60] [--minutes 35] [--pairs 1] [--timers] [--out FOLDER]
+    python3 tests/bench/rest.py --alone tasks,files [--minutes 10] [--arm KEY=VALUE]... [--out FOLDER]
 
 For each length, --pairs times two copies of Tasks: one collects its JavaScript memory once it has
 rested that long, one never does (KIT_REST_MS). All are open at once, side by side, and nearly always
@@ -14,15 +15,21 @@ collecting copy had not collected is told apart: its rest was held, or its heap 
 Tasks has a clock of its own that moves every 20 s, so it would never rest for 30 or 60 s: its slow
 timers are stopped (no-timers.cjs), but with --timers, which shows how an app as it ships rests.
 
+--alone reads what programs hold every second while nobody is there, as they ship, timers and all: V8
+collects by itself too, some time after an app has worked, so one reading soon after a rest says little.
+One copy for each --arm, a setting (by default: none, and never collected). Tasks is used first and again
+at half time: six changes of its screen, then the pointer over it. The desktop's program is read one arm
+at a time, each in a run of its own.
+
 A bench, not a check: it fails only when it cannot measure. Linux, in tests/lib/session.sh's session
 at one pixel a point (SESS_RES=3000x1500 has room for six windows)."""
-import argparse, collections, json, os, statistics, subprocess, sys, time
+import argparse, collections, json, os, re, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "lib")]
 import kitapp  # noqa: E402
-from kitapp import App, RESULTS  # noqa: E402
-from memory import APPS, REPO, smaps  # noqa: E402
+from kitapp import App, RESULTS, pointer, window_rect  # noqa: E402
+from memory import APPS, REPO, smaps, start  # noqa: E402
 
 FOLDER = APPS["tasks"][0]
 VIEWS = ["area:kit", "all", "area:os", "reports", "area:apps", "all"]  # pressed in turn; the first is after the rest
@@ -105,6 +112,77 @@ class Copy:
         })
 
 
+class Alone:
+    """A program as it ships but for one setting, and what it held at each second."""
+
+    def __init__(self, n, name, arm, work):
+        self.name, self.arm, self.own, self.uses = name, arm, [], []
+        os.makedirs(work)
+        self.app = start(name, "shipped", work, None, {"KIT_TRACE": "1", **dict([arm.split("=", 1)] if arm else [])}, [], 0, n)
+        if APPS[name][3]:
+            subprocess.run(["swaymsg", f"[pid={self.app.p.pid}]", "move", "absolute", "position", str(n % 3 * 1000), str(n // 3 * 710)], check=True, capture_output=True, timeout=10)
+        time.sleep(1)
+
+    def use(self):
+        if self.name == "tasks":
+            for view in VIEWS:
+                self.app.inspect.act(f"tasks-sidebar-{view}")
+                time.sleep(BETWEEN_S)
+        # The backend knows a person by the input at a window, which an inspect request is not.
+        if at := window_rect(self.app.p.pid):
+            for step in (0, 10):
+                pointer("move", at["x"] + at["width"] // 2 + step, at["y"] + at["height"] // 2)
+        self.uses.append(time.time())
+
+    def read(self):
+        self.own.append((time.time(), sum(m["Private_Dirty"] for m in smaps(self.app.p.pid)) / 1024))
+
+    def rests(self):
+        lines = re.findall(r'\{"event":"trace-rest"[^{}]*\}', open(self.app.err_path, errors="replace").read())
+        return [x for x in map(json.loads, lines) if x["why"] == "collected"]
+
+    def tell(self):
+        print(f"  {self.name}, {self.arm or 'as it ships'}")
+        for used, until in zip(self.uses, [*self.uses[1:], time.time()]):
+            own = [(at - used, mb) for at, mb in self.own if used <= at < until]
+            marks = [0, 14, 30, 60, *range(120, int(until - used) + 1, 60)]
+            medians = [(a, b, [mb for at, mb in own if a <= at < b]) for a, b in zip(marks, marks[1:])]
+            fell = [f"{b[0]:.0f} s: {b[1] - a[1]:.1f}" for a, b in zip(own, own[1:]) if b[1] - a[1] <= -5]
+            got = [x for x in self.rests() if used <= x["at"] / 1000 < until]
+            late = [mb for at, mb in own if at >= 30]
+            print("    own MB at the median: " + ", ".join(f"{a} to {b} s {statistics.median(mbs):.1f}" for a, b, mbs in medians if mbs))
+            print(f"    from 30 s on: lowest {min(late):.1f}, highest {max(late):.1f} | fell by 5 MB and more at: {', '.join(fell) or 'never'}")
+            print("    collected at rest at: " + (", ".join(f"{x['at'] / 1000 - used:.0f} s ({x['from'] / 1048576:.1f} to {x['left'] / 1048576:.1f} MB of heap)" for x in got) or "never"))
+
+
+def alone(names, arms, minutes, out):
+    for name in names:
+        folder, entry, css, _ = APPS[name]
+        subprocess.run([kitapp.NODE, kitapp.CLI, "build", "--entry", entry, "--css", css, "--out", "dist/app.mjs"], cwd=folder, check=True, stdout=subprocess.DEVNULL, timeout=120)
+    os.sync()
+    work = tempfile.mkdtemp(prefix="kit-rest-", dir="/tmp")
+    copies = []
+    try:
+        for n, (name, arm) in enumerate((name, arm) for name in names for arm in arms):
+            copies.append(Alone(n, name, arm, os.path.join(work, str(n))))
+        for _ in range(2):
+            for c in copies:
+                c.use()
+            end = time.time() + minutes * 30
+            while (at := time.time()) < end:
+                for c in copies:
+                    c.read()
+                time.sleep(max(0, at + 1 - time.time()))
+        print(f"{os.uname().machine}, {os.cpu_count()} processors; left alone for {minutes / 2:g} minutes, twice")
+        for c in copies:
+            c.tell()
+        with open(os.path.join(out, f"alone-{'-'.join(names)}-{os.getpid()}.json"), "w") as f:
+            json.dump([{"app": c.name, "arm": c.arm, "uses": c.uses, "own_mb": c.own, "collected": c.rests()} for c in copies], f)
+    finally:
+        for c in copies:
+            c.app.stop()
+
+
 def spread(xs):
     xs = sorted(xs)
     return f"{statistics.median(xs):6.1f} ({xs[int(len(xs) * .1)]:.1f} to {xs[int(len(xs) * .9)]:.1f})" if xs else "      -"
@@ -116,8 +194,12 @@ def main():
     ap.add_argument("--minutes", type=float, default=35)
     ap.add_argument("--pairs", type=int, default=1)
     ap.add_argument("--timers", action="store_true", help="leave the app its own slow timers")
+    ap.add_argument("--alone", help="the programs to leave alone, by memory.py's names")
+    ap.add_argument("--arm", action="append", help="with --alone: a copy with this setting, KEY=VALUE, or none for ''")
     ap.add_argument("--out", default=os.environ.get("KIT_JOB_FILES") or RESULTS)
     args = ap.parse_args()
+    if args.alone:
+        return alone(args.alone.split(","), args.arm or ["", "KIT_REST_MS=0"], args.minutes, args.out)
     _, entry, css, _ = APPS["tasks"]
     subprocess.run([kitapp.NODE, kitapp.CLI, "build", "--entry", entry, "--css", css, "--out", "dist/app.mjs"], cwd=FOLDER, check=True, stdout=subprocess.DEVNULL, timeout=120)
     os.sync()

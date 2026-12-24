@@ -257,12 +257,17 @@ def by_holder(pid, path, stacks):
     return {f"{w}: {h}": kb for (w, h), kb in told.items()}
 
 
-def start(name, painter, work, heap, more, added, settle):
+def start(name, painter, work, heap, more, added, settle, n=0):
     folder, _, _, _ = APPS[name]
     bundle = f"{folder}/dist/app.mjs"
     env = {"KIT_SYSTEM_HELPER": "/nonexistent"} if name in ("shell", "menu-bar") else {}
     if name == "tasks":
         env |= {"TASKS_DIR": os.path.join(REPO, "tasks"), "TASK_TOOL": os.path.join(REPO, "tools", "task")}
+    if name == "files":
+        # Its launcher gives it a folder of its own, and it does not start without one (T891).
+        app_id = json.load(open(f"{folder}/package.json"))["kit"]["id"]
+        env["XDG_DATA_HOME"] = os.path.join(work, app_id, "data")
+        os.makedirs(env["XDG_DATA_HOME"], mode=0o700, exist_ok=True)
     if heap:
         env |= {"LD_PRELOAD": heap, "KIT_HEAP": os.path.join(work, "heap"), "KIT_HEAP_V8": os.path.join(work, "v8")}
     if added:
@@ -270,7 +275,7 @@ def start(name, painter, work, heap, more, added, settle):
         with open(f"{folder}/dist/memory.mjs", "w") as f:
             f.write("\n".join(open(p).read() for p in (bundle, *added)))
         bundle = f"{folder}/dist/memory.mjs"
-    a = App(bundle=bundle, cwd=folder, size="1000x700" if APPS[name][3] else None, painter=painter, env=env | more)
+    a = App(bundle=bundle, cwd=folder, size="1000x700" if APPS[name][3] else None, n=n, painter=painter, env=env | more)
     try:
         if APPS[name][3]:
             a.wait_first_frame(60)
