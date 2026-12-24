@@ -226,6 +226,22 @@ fn forward(asked: Asked, named: Option<Slot>) {
     }
 }
 
+/// The app's code has the window come forward, for a request it is answering (show requests): the
+/// one called `named`, at once or as it opens, or with no name the one used last, or else the next
+/// that opens. `token`: the press of the one who asked, while it still counts.
+pub(crate) fn come_forward(named: Option<String>, token: Option<WaitingToken>) {
+    crate::trace_window("come-forward", &format!(r#""press":{}"#, token.is_some()));
+    let mut asked_for = Asked { number: 0, token, went_to: None, named: None, is_start: false };
+    let Some(name) = named else { return forward(asked_for, None) };
+    match windows::named().into_iter().find(|(_, called)| called.as_ref() == Some(&name)) {
+        Some((slot, _)) => forward(asked_for, Some(slot)),
+        None => {
+            asked_for.named = Some(name);
+            asked().push(asked_for);
+        }
+    }
+}
+
 /// A window is about to open. With no other that a launch may go to, it takes the token of one that
 /// waits for its answer: there is none it could be taken from, and the window need not wait for the
 /// app's word. A dialog of another program's window never does.

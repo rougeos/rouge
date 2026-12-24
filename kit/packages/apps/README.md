@@ -280,6 +280,48 @@ const stop = serveFileRequests({
 - **When Files quits,** a request that `choose` was called for has failed. One that it was not called for goes to the
   next Files.
 
+## Show in Files
+
+An app that measured an item (a large file, in Settings' Storage) asks Files to show it, selected, and hears
+whether it did ([the design](../../docs/proposals/show-in-files.md)). Opening its folder (`openFile`) says only
+that the launch was handed over.
+
+```ts
+const result = await showInFiles({ folder, name, was: { folder: folderIdentity, item: itemIdentity } });
+```
+
+- `folder` is the path from Home ("" for Home itself) and `name` the entry's name, as exact bytes where they are
+  not text. Never make them from what is shown.
+- `was` is what `identifyEntries` ([@rouge-kit/fs](../fs)) said of both, each `identified`. Take them before and
+  after reading the size. Without both, do not offer the action.
+- Call it in the press's handler. Disable the button until it answers.
+
+| `kind` | `reason` | What to say |
+| --- | --- | --- |
+| `shown` | | Nothing: Files shows it |
+| `changed` | | The file is no longer there |
+| `refused` | `notInHome`, `notAllowed`, `notSupported` | Files cannot show it |
+| `refused` | `busy` | Nothing: the first request goes on |
+| `unconfirmed` | `noProof`, `noAnswer` | Not known. Never ask again by itself |
+
+**Files' side** is `serveShowRequests`, called once before the first render; no other app is ever asked.
+
+```ts
+serveShowRequests(async (request, turn) => {
+  // Compare folder and item with request.was, by identifyEntries. Nothing of a window has changed yet.
+  // Differ: return { kind: "changed" }, or { kind: "unconfirmed", reason: "noProof" }.
+  const presented = notifyOnNextCommit();
+  turn.comeForward(windowId); // then the one visit, with the row selected and in view
+  await presented;
+  return { kind: "shown" };
+});
+```
+
+It has 5 seconds. After them, or once the app quits, `turn.signal` is aborted and `comeForward` does nothing.
+`comeForward` brings the `<Window>` of that `id`, or with none the one used last, or else the next that opens.
+Say `shown` only if the frame shows the folder and the item that were compared: if the person has gone elsewhere
+meanwhile, throw, which answers `noAnswer`. Kit logs a failure's name and code only; log no path yourself.
+
 ## What a request came to
 
 For a file. Only `delivered` handed the file over, and `noAnswer` may have. No second app is ever tried.

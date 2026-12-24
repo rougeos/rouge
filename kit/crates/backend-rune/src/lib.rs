@@ -689,6 +689,14 @@ impl Backend for RuneBackend {
     }
 
     #[cfg(target_os = "linux")]
+    fn come_forward(&self, window: Option<String>, token: Option<kit_core::launch::WaitingToken>) {
+        let Some(h) = HANDLE.get() else { return };
+        h.app.update_if(move |_, _| {
+            launches::come_forward(window, token);
+            false
+        });
+    }
+
     fn apps(&self) -> &(dyn kit_core::apps::Deliver + Sync) {
         bus::is_traced();
         &bus::Apps

@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. Show in Files** (T1041; [@rouge-kit/apps](../packages/apps/README.md#show-in-files)):
+  `showInFiles` asks Files to show one measured item and says whether it did; `serveShowRequests` is Files' side,
+  with `turn.comeForward(id?)`.
+  - **For Files:** the visit, as the README has it. Until then an asker hears `noAnswer`.
+  - **For Settings:** take both identities before and after the size, and offer the button only with both.
+
 - **New. A window that is opened again is where it was** (T426, T423; [app-structure.md](app-structure.md), "A
   window that is opened again is where it was"). The desktop keeps its place, its size, and whether it was
   maximized, over a restart too. An app with one window has it with nothing to write.

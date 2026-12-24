@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+""""Show in Files" (T1041; docs/proposals/show-in-files.md), in the shard's sway session and its
+session bus: the real asker (show_asker.mjs, `showInFiles`) and a stand-in for Files
+(app/showFiles.tsx, `serveShowRequests`) over a made-up Home in memory.
+
+- **not-running**: a call to the name has the bus start Files with no window (`--from-bus`); a
+  changed item and a folder that leads out of Home open none; the item then asked for opens it, with
+  the caller's press.
+- **shown**: with a window open whose filter hides every row: two items with one label, one of them
+  not text, each by its exact bytes; an item directly in Home; one edited in place.
+- **changed**: gone, replaced under the same name and size, a hard link to it in a replaced folder:
+  the window's place is as it was, and nothing comes forward.
+- **refused**: a folder that is a link out of Home, before Files' code hears of it; a second request
+  meanwhile (`busy`), the first still answered; a caller in a sandbox.
+- **unconfirmed**: no proof; a handler that fails, or settles late, whose `comeForward` moves
+  nothing; no handler; Files stopped (which does nothing once it runs again), or gone.
+- **not-supported**: an app that holds Files' name and does not know the request.
+- **bounds**: fields that no asker of ours sends are refused by the bus method itself.
+- **logs**: no name, path or identity in any answer or log line of all of these.
+
+Linux:
+
+    python3 packages/components/test/show_in_files.py     # after building test/app/showFiles.tsx
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import json, os, shutil, signal, struct, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from checks import check, failures  # noqa: E402
+from kitapp import CLI, NODE, PAINTER_ENV, window_rect  # noqa: E402
+from compositor import wait_for  # noqa: E402
+from launches import call_as, env, in_chroot, owner_pid  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "app", "dist", "showFiles.mjs")
+ASKER = os.path.join(HERE, "show_asker.mjs")
+STAND_IN = os.path.join(KIT, "packages", "apps", "test", "standIn.py")
+ID, PATH, INTERFACE = "com.rougeos.Files", "/com/rougeos/Files", "com.rougeos.ShowItem1"
+DECLARED = {"id": ID, "runsWithoutWindow": True, "opens": ["inode/directory"], "opensWithin": "home", "size": [400, 300]}
+# Every name has this in it, so that a log that says one is found.
+MARK = "kitshow"
+TOKEN = "kit-test-token"
+
+
+class World:
+    """A made-up account in memory, where each file is proven to be itself."""
+
+    def __init__(self):
+        self.root = tempfile.mkdtemp(prefix="kit-show-", dir="/dev/shm")
+        self.home = os.path.join(self.root, "account")
+        self.said = []
+        for folder in ("user/kitshow-folder", "user/kitshow-old", "outside", "image/applications", "units"):
+            os.makedirs(os.path.join(self.home if folder.startswith("user") else self.root, folder))
+        with open(os.path.join(self.root, "image", "applications", ID + ".desktop"), "w") as f:
+            f.write("[Desktop Entry]\nType=Application\nName=Files\nExec=/bin/false\nDBusActivatable=true\n")
+        open(os.path.join(self.root, "units", f"app-{ID}.service"), "w").close()
+        open(os.path.join(self.root, "units", f"{ID}.service"), "w").close()
+        os.symlink(os.path.join(self.root, "outside"), self.path(b"kitshow-out"))
+        self.env = env(HOME=self.home, KIT_TEST_IMAGE_SHARE=os.path.join(self.root, "image"),
+                       KIT_TEST_IMAGE_UNITS=os.path.join(self.root, "units"), KIT_TEST_OWNER_UNCHECKED="1", KIT_TEST_PRESS_TOKEN=TOKEN)
+
+    def path(self, folder, name=None):
+        parts = [os.fsencode(self.home), b"user", folder] + ([name] if name is not None else [])
+        return b"/".join(p for p in parts if p)
+
+    def write(self, folder, name, text=b"eight by"):
+        with open(self.path(folder, name), "wb") as f:
+            f.write(text)
+
+    def node(self, *args, timeout=40):
+        p = subprocess.run([NODE, ASKER, *args], env=self.env, capture_output=True, text=True, timeout=timeout)
+        return p.stdout.strip() or p.stderr.strip()[-600:]
+
+    def measure(self, folder, name):
+        """What a storage reading keeps of an item."""
+        return (folder, name, *json.loads(self.node("identify", folder.hex(), name.hex())))
+
+    def asking(self, measured):
+        folder, name, folder_was, item_was = measured
+        return subprocess.Popen([NODE, ASKER, "ask", folder.hex(), name.hex(), folder_was, item_was], env=self.env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def heard(self, asking, timeout=40):
+        out, err = asking.communicate(timeout=timeout)
+        self.said.append(out + err)
+        try:
+            return json.loads(out)
+        except ValueError:
+            return err.strip()[-600:]
+
+    def ask(self, measured):
+        return self.heard(self.asking(measured))
+
+
+class Files:
+    """The stand-in, started as its package.json declares it."""
+
+    def __init__(self, world, label, mode="", extra=None):
+        self.world = world
+        self.dir = os.path.join(world.root, label)
+        os.makedirs(self.dir)
+        with open(os.path.join(self.dir, "package.json"), "w") as f:
+            json.dump({"name": "show-" + label, "private": True, "kit": DECLARED}, f)
+        self.out, self.err = os.path.join(self.dir, "out.jsonl"), os.path.join(self.dir, "app.err")
+        open(self.out, "w").close()
+        self.go = os.path.join(self.dir, "go")
+        self.variables = {"SHOW_OUT": self.out, "SHOW_MODE": mode, "SHOW_GO": self.go, "KIT_TRACE_WINDOW": "1",
+                          "HOME": world.home, **PAINTER_ENV["cpu"], **(extra or {})}
+        self.p = None
+
+    def start(self):
+        self.p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE], cwd=self.dir, env=env(**self.variables),
+                                  stdout=subprocess.DEVNULL, stderr=open(self.err, "a"))
+        is_up = wait_for(lambda: owner_pid(ID) and window_rect(owner_pid(ID)) and "connected" in self.log(), 30, 0.05)
+        if not is_up:
+            raise RuntimeError(f"the stand-in did not start: {self.log()[-800:]}")
+        return self
+
+    def log(self):
+        return open(self.err, errors="replace").read() if os.path.exists(self.err) else ""
+
+    def events(self, kind=None):
+        events = [json.loads(line) for line in open(self.out) if line.strip()]
+        return [e for e in events if kind is None or e["event"] == kind]
+
+    def forwards(self):
+        """Each time the window was brought forward, and whether with a press."""
+        return [json.loads(line)["press"] for line in self.log().splitlines() if '"what":"come-forward"' in line]
+
+    def stop(self):
+        pid = owner_pid(ID)
+        if pid:
+            os.kill(pid, signal.SIGCONT)
+            os.kill(pid, signal.SIGTERM)
+        if not wait_for(lambda: owner_pid(ID) is None, 10, 0.05) and pid:
+            os.kill(pid, signal.SIGKILL)
+        if self.p:
+            self.p.wait(10)
+
+
+def gv(data):
+    return "[" + ", ".join(f"byte 0x{b:02x}" for b in data) + "]" if data else "@ay []"
+
+
+def call(world, fields, platform="{}"):
+    """The bus method as any program of the person's may call it."""
+    p = subprocess.run(["gdbus", "call", "--session", "--timeout", "30", "--dest", ID, "--object-path", PATH, "--method",
+                        f"{INTERFACE}.Show", *map(gv, fields), platform], capture_output=True, text=True, timeout=40)
+    said = (p.stdout + p.stderr).strip()
+    world.said.append(said)
+    return said
+
+
+def wire(measured):
+    folder, name, folder_was, item_was = measured
+    return [folder, name, bytes.fromhex(folder_was), bytes.fromhex(item_was)]
+
+
+def refused(reason):
+    return {"kind": "refused", "reason": reason}
+
+
+def unconfirmed(reason):
+    return {"kind": "unconfirmed", "reason": reason}
+
+
+SHOWN, CHANGED = {"kind": "shown"}, {"kind": "changed"}
+
+
+def not_running(world, one, gone):
+    services = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dbus-1", "services")
+    os.makedirs(services, exist_ok=True)
+    files = Files(world, "not-running")
+    script, starts = os.path.join(files.dir, "start.sh"), os.path.join(files.dir, "starts")
+    with open(script, "w") as f:
+        f.write("#!/bin/sh\n")
+        for k in ("WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "PATH"):
+            f.write(f"export {k}='{os.environ.get(k, '')}'\n")
+        f.write("".join(f"export {k}='{v}'\n" for k, v in files.variables.items()))
+        f.write(f"unset KIT_NEW_INSTANCE\ncd '{files.dir}'\necho start >> '{starts}'\n")
+        f.write(f"'{NODE}' '{CLI}' start --bundle '{BUNDLE}' --windowless --from-bus 2>>'{files.err}'\n")
+    os.chmod(script, 0o755)
+    service = os.path.join(services, ID + ".service")
+    with open(service, "w") as f:
+        f.write(f"[D-BUS Service]\nName={ID}\nExec={script}\n")
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+                    "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
+    try:
+        press = f"{{'activation-token': <'{TOKEN}'>}}"
+        out = call(world, wire((b"kitshow-out", *one[1:])), press)
+        pid = owner_pid(ID)
+        was_changed = call(world, wire(gone), press)
+        time.sleep(0.5)
+        before = (files.events("place"), files.forwards(), bool(pid and window_rect(pid)), [e["name"] for e in files.events("request")])
+        shown = call(world, wire(one), press)
+        window = wait_for(lambda: window_rect(pid), 10, 0.02)
+        check("show-in-files.not-running", "'refused', 'notInHome'" in out and "'changed', ''" in was_changed
+              and before == ([], [], False, [gone[1].hex()]) and "'shown', ''" in shown and bool(window)
+              and files.forwards() == [True] and files.events("place")[-1]["place"]["selected"] == one[1].hex()
+              and open(starts).read() == "start\n" and owner_pid(ID) == pid,
+              {"out": out, "changed": was_changed, "before": before, "shown": shown, "window": window,
+               "forwards": files.forwards(), "log": files.log()[-600:]})
+    finally:
+        files.stop()
+        os.remove(service)
+    return files
+
+
+def main():
+    world = World()
+    folder = b"kitshow-folder"
+    # Two names that show the same, one of them not text.
+    odd, same, home_item = MARK.encode() + b"-\xff", (MARK + "-\ufffd").encode(), b"kitshow-at-home"
+    for name in (odd, same, b"kitshow-gone", b"kitshow-replaced", b"kitshow-edited"):
+        world.write(folder, name)
+    world.write(b"", home_item)
+    world.write(b"kitshow-old", b"kitshow-linked")
+    one, other, at_home = world.measure(folder, odd), world.measure(folder, same), world.measure(b"", home_item)
+    gone, replaced, edited = (world.measure(folder, b"kitshow-" + n) for n in (b"gone", b"replaced", b"edited"))
+    linked = world.measure(b"kitshow-old", b"kitshow-linked")
+    os.remove(world.path(folder, b"kitshow-gone"))
+    # The same name and size, another file.
+    world.write(folder, b"kitshow-new")
+    os.rename(world.path(folder, b"kitshow-new"), world.path(folder, b"kitshow-replaced"))
+    with open(world.path(folder, b"kitshow-edited"), "ab") as f:
+        f.write(b" and more")
+    # The same file, under its name, in another folder that took the old one's.
+    os.rename(world.path(b"kitshow-old"), world.path(b"kitshow-moved"))
+    os.mkdir(world.path(b"kitshow-old"))
+    os.link(world.path(b"kitshow-moved", b"kitshow-linked"), world.path(b"kitshow-old", b"kitshow-linked"))
+    out_of_home = (b"kitshow-out", *one[1:])
+    apps = []
+    try:
+        apps.append(not_running(world, one, gone))
+
+        files = Files(world, "open").start()
+        apps.append(files)
+        before = files.events("place"), files.forwards()
+        answers = [world.ask(m) for m in (gone, replaced, linked)]
+        check("show-in-files.changed", answers == [CHANGED] * 3 and (files.events("place"), files.forwards()) == before == ([], []),
+              {"answers": answers, "places": files.events("place"), "forwards": files.forwards()})
+
+        heard = len(files.events("request"))
+        out = world.ask(out_of_home)
+        sandbox = os.path.join(world.root, "sandbox")
+        os.makedirs(sandbox)
+        open(os.path.join(sandbox, ".flatpak-info"), "w").close()
+        # Nothing of its body is read: four empty arrays of bytes and an empty table.
+        boxed = call_as(in_chroot(sandbox), "Show", "ayayayaya{sv}", b"\0" * 24, to=(ID, PATH, INTERFACE))
+        check("show-in-files.refused", out == refused("notInHome") and "notAllowed" in boxed.get("said", "")
+              and len(files.events("request")) == heard and files.events("place") == [] and files.forwards() == [],
+              {"out": out, "sandbox": boxed, "requests": files.events("request")[heard:]})
+
+        answers, places = [], []
+        for measured in (one, other, at_home, edited):
+            answers.append(world.ask(measured))
+            place = (files.events("place") or [{"place": {}}])[-1]["place"]
+            places.append([place.get("folder"), place.get("selected"), place.get("filter")])
+        check("show-in-files.shown", answers == [SHOWN] * 4 and places == [[m[0].hex(), m[1].hex(), ""] for m in (one, other, at_home, edited)]
+              and files.forwards() == [True] * 4, {"answers": answers, "places": places, "forwards": files.forwards()})
+
+        # Past a second, so that none of these is refused for the rate (10 calls a second).
+        time.sleep(1.1)
+        bad = [[b"/etc", *wire(one)[1:]], [folder, b"a/b", *wire(one)[2:]], [folder, odd, b"", wire(one)[3]],
+               [folder, odd, bytes(257), wire(one)[3]]]
+        said = [call(world, fields) for fields in bad]
+        # A body over its bound: a folder of 70,000 bytes, three empty arrays and an empty table.
+        long = struct.pack("<I", 70_000) + b"a" * 70_000 + b"\0" * 20
+        said.append(call_as(lambda: None, "Show", "ayayayaya{sv}", long, to=(ID, PATH, INTERFACE)).get("said", ""))
+        check("show-in-files.bounds", all(f"{INTERFACE}.Error.Failed" in s for s in said) and "too long" in said[-1], [s[-160:] for s in said])
+        files.stop()
+
+        files = Files(world, "hold", "hold").start()
+        apps.append(files)
+        first = world.asking(one)
+        is_held = wait_for(lambda: files.events("request"), 10, 0.02)
+        second = call(world, wire(other))
+        open(files.go, "w").close()
+        first = world.heard(first)
+        check("show-in-files.busy", bool(is_held) and "'refused', 'busy'" in second and first == SHOWN and len(files.events("request")) == 1,
+              {"first": first, "second": second, "requests": files.events("request")})
+        files.stop()
+
+        for mode, expected in (("unproven", unconfirmed("noProof")), ("throw", unconfirmed("noAnswer"))):
+            files = Files(world, mode, mode).start()
+            apps.append(files)
+            answer = world.ask(one)
+            check(f"show-in-files.{mode}", answer == expected and files.events("place") == [] and files.forwards() == [],
+                  {"answer": answer, "forwards": files.forwards()})
+            files.stop()
+
+        files = Files(world, "silent", "silent").start()
+        apps.append(files)
+        started = time.monotonic()
+        answer = world.ask(one)
+        took = time.monotonic() - started
+        came = wait_for(lambda: files.events("came-late"), 10, 0.02)
+        time.sleep(0.3)
+        check("show-in-files.late", answer == unconfirmed("noAnswer") and 4.5 < took < 12 and bool(came)
+              and bool(files.events("aborted")) and files.forwards() == [],
+              {"answer": answer, "took": round(took, 1), "events": files.events(), "forwards": files.forwards()})
+        files.stop()
+
+        files = Files(world, "stopped").start()
+        apps.append(files)
+        os.kill(owner_pid(ID), signal.SIGSTOP)
+        started = time.monotonic()
+        answer = world.ask(one)
+        took = time.monotonic() - started
+        os.kill(owner_pid(ID), signal.SIGCONT)
+        time.sleep(2)
+        check("show-in-files.stopped", answer == unconfirmed("noAnswer") and 15 < took < 30 and files.events() == [] and files.forwards() == [],
+              {"answer": answer, "took": round(took, 1), "events": files.events(), "forwards": files.forwards()})
+        files.stop()
+
+        files = Files(world, "gone", "hold").start()
+        apps.append(files)
+        asking = world.asking(one)
+        wait_for(lambda: files.events("request"), 10, 0.02)
+        os.kill(owner_pid(ID), signal.SIGKILL)
+        answer = world.heard(asking)
+        check("show-in-files.gone", answer == unconfirmed("noAnswer"), {"answer": answer})
+        files.stop()
+
+        taking = subprocess.Popen(["python3", STAND_IN, "taking", ID, os.path.join(world.root, "taken")], stdout=subprocess.DEVNULL)
+        try:
+            wait_for(lambda: owner_pid(ID), 10, 0.05)
+            answer = world.ask(one)
+            check("show-in-files.not-supported", answer == refused("notSupported"), {"answer": answer})
+        finally:
+            taking.kill()
+            taking.wait()
+
+        # What was said by both ends, and by every log: none of a name, a path or an identity.
+        logs = "".join(app.log() for app in apps) + "".join(world.said)
+        secrets = [MARK + "-", "kitshow-at-home", world.home, repr(odd)[2:-1], ",".join(map(str, odd))]
+        secrets += [identity for m in (one, other, at_home, gone, replaced, linked) for identity in m[2:]]
+        found = [s for s in secrets if s.lower() in logs.lower()]
+        where = [line[-300:] for line in logs.splitlines() if any(s.lower() in line.lower() for s in found)][:4]
+        check("show-in-files.logs", not found and "a request to show an item failed: Error EIO" in logs, {"found": found, "lines": where})
+    finally:
+        for app in apps:
+            app.stop()
+        shutil.rmtree(world.root, ignore_errors=True)
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
