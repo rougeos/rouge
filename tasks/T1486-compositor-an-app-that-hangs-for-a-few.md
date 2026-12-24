@@ -5,7 +5,7 @@ status: in-progress
 owner: t1486-hung-client
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:28Z
+updated: 2026-12-24T19:25Z
 parent: T120
 ---
 
@@ -32,3 +32,12 @@ The bound on floods stays: what is kept for one that never reads has an end.
 - 2026-12-24T18:25Z assigned: t1486-hung-client
 - 2026-12-24T18:25Z started
 - 2026-12-24T18:28Z Read the library: 4 KiB store per client; flush(Some(client)) answers WouldBlock while the socket is full, so a stalled client can be known without a patch. Measuring in hosted job gh-51643866852.
+- 2026-12-24T18:59Z Kit coordinator: the first three measurements say nothing. The script started the desktop without the switch for test input, so every movement was refused, and the replies were not read. Told to the agent, with a guard for each case; the shared brief has the rule now.
+- 2026-12-24T19:18Z Measured (gh-51650632986, arm64, headless; probe, GTK 4.22, Qt 6.11 stopped by SIGSTOP). Events until cut off, probe / GTK / Qt:
+  - movement 425 / 423 / 425 (at 125, 500, 1000 a second: 3.4, 0.85, 0.43 s)
+  - finger scroll 381 / 352 / 352 (2.8, 0.70, 0.35 s)
+  - wheel 352 / 335 / 335
+  - key press and release 363 / 363 / 363. A held key's repeats are made by the app: nothing is sent.
+  - window resize: never (6,000 moves; configures stop at 64 unacknowledged).
+  - The kernel's buffer fills first and counts sends, not bytes (278 sends of 8 to 60 B); then the 4 KiB store (146 movements of 28 B).
+- 2026-12-24T19:25Z Built as accepted (commits 9b9dec84b, 1f796fda9 on kit/t1486-hung-client, from kit/joint-m1): behind.rs, step behind. Checks and faults in hosted job gh-51652515145.

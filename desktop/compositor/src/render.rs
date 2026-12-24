@@ -34,7 +34,8 @@ use smithay::{
         LayerSurface, PopupKind, PopupManager, Window, layer_map_for_output,
         utils::{
             OutputPresentationFeedback, surface_presentation_feedback_flags_from_states,
-            surface_primary_scanout_output, update_surface_primary_scanout_output, with_surfaces_surface_tree,
+            surface_primary_scanout_output, take_presentation_feedback_surface_tree, update_surface_primary_scanout_output,
+            with_surfaces_surface_tree,
         },
     },
     input::pointer::{CursorImageStatus, CursorImageSurfaceData},
@@ -109,6 +110,9 @@ pub struct SceneInput<'a> {
     /// renderer's own limit, within scale.rs's bound.
     pub max_side: i32,
     pub pointer: Option<Point<f64, Logical>>,
+    /// The picture of the drag in progress, and its top left from the
+    /// pointer in its app's points (drag.rs).
+    pub drag: Option<(&'a WlSurface, Point<i32, Logical>)>,
     pub cursor: &'a CursorImageStatus,
     pub arrow: &'a MemoryRenderBuffer,
     /// Our cursor this frame, when the painter has drawn it (cursor.rs).
@@ -159,6 +163,7 @@ macro_rules! scene_input {
             scale: $c.draw_scale(),
             max_side: $c.max_texture.min($crate::scale::SHRINK_MAX_SIDE as i32),
             pointer: $pointer,
+            drag: $c.drag.as_ref().and_then(|d| Some((d.icon.as_ref()?, d.offset))),
             // Over no client's surface (a frame, a backdrop, nothing): the
             // default pointer, not the last client's cursor.
             cursor: &$c.cursor_status,
@@ -205,27 +210,35 @@ const CURSOR_REACH: i64 = 4 * CURSOR_MAX as i64;
 /// the whole tree within `CURSOR_MAX` a side. Summed in i64, sizes through `sane_rect`, so that
 /// nothing a client sends overflows (Smithay's bounding box sums in i32).
 pub fn cursor_surface_ok(surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) -> bool {
-    use smithay::{
-        backend::renderer::utils::RendererSurfaceStateUserData,
-        utils::IsAlive,
-        wayland::compositor::{TraversalAction, with_surface_tree_downward},
-    };
+    use smithay::utils::IsAlive;
     if !surface.alive() {
         return false;
     }
     let hotspot = with_states(surface, |st| {
         st.data_map.get::<CursorImageSurfaceData>().map(|d| d.lock().unwrap().hotspot).unwrap_or_default()
     });
-    let near = |v: i64| (-CURSOR_REACH..=CURSOR_REACH).contains(&v);
     if !near(hotspot.x as i64) || !near(hotspot.y as i64) {
         return false;
     }
-    let mut ok = true;
+    tree_box(surface, (0, 0)).is_some_and(|(w, h)| w <= CURSOR_MAX as i64 && h <= CURSOR_MAX as i64)
+}
+
+fn near(v: i64) -> bool {
+    (-CURSOR_REACH..=CURSOR_REACH).contains(&v)
+}
+
+/// The size of the box of a cursor's or a drag icon's tree, drawn `from` the
+/// pointer: none for more than `CURSOR_NODES` surfaces, or one of them
+/// farther than `CURSOR_REACH`. Summed in i64, sizes through `sane_rect`, so
+/// that nothing a client sends overflows (Smithay's bounding box sums in i32).
+fn tree_box(surface: &WlSurface, from: (i64, i64)) -> Option<(i64, i64)> {
+    use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
+    let mut ok = near(from.0) && near(from.1);
     let mut nodes = 0usize;
-    let (mut x0, mut y0, mut x1, mut y1) = (0i64, 0i64, 0i64, 0i64);
+    let (mut x0, mut y0, mut x1, mut y1) = (from.0, from.1, from.0, from.1);
     with_surface_tree_downward(
         surface,
-        (0i64, 0i64),
+        from,
         |_, states, &(x, y)| {
             nodes += 1;
             if nodes > CURSOR_NODES {
@@ -247,7 +260,22 @@ pub fn cursor_surface_ok(surface: &smithay::reexports::wayland_server::protocol:
         |_, _, _| {},
         |_, _, _| true,
     );
-    ok && x1 - x0 <= CURSOR_MAX as i64 && y1 - y0 <= CURSOR_MAX as i64
+    ok.then_some((x1 - x0, y1 - y0))
+}
+
+/// The drag's picture, when it is drawn: with the pointer on the output, and
+/// within the cursor's two bounds (`tree_box`). How large it is needs no
+/// bound of its own: it is there only while the person holds the button.
+/// With it, the pointer and its top left from there, in our points, and its
+/// app's factor (app_scale.rs).
+fn drag_shown<'a>(s: &SceneInput<'a>) -> Option<(&'a WlSurface, Point<f64, Logical>, f64)> {
+    let pointer = s.pointer?;
+    let (icon, offset) = s.drag?;
+    let k = crate::app_scale::of(icon);
+    if !smithay::utils::IsAlive::alive(icon) || tree_box(icon, (offset.x as i64, offset.y as i64)).is_none() {
+        return None;
+    }
+    Some((icon, pointer + offset.to_f64().upscale(k), k))
 }
 
 /// `f` for a cursor's or a drag icon's surface and its subsurfaces, the
@@ -403,6 +431,9 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool, one_filter: 
     }
     if cursor && let Some(c) = client_cursor(s) {
         each_in_cursor_tree(c, &mut look);
+    }
+    if let Some((icon, ..)) = drag_shown(s) {
+        each_in_cursor_tree(icon, &mut look);
     }
     whole
 }
@@ -1711,6 +1742,19 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = Vec::new();
+    // What is dragged, over everything else (the pointer is drawn before it).
+    // It takes no input: nothing looks for it under the pointer.
+    if let Some((icon, at, k)) = drag_shown(s)
+        && let Some(out_geo) = s.space.output_geometry(s.output)
+    {
+        let loc = (at - out_geo.loc.to_f64()).to_physical(scale).to_i32_round();
+        let app = App::of(icon);
+        out.extend(
+            render_elements_from_surface_tree(r, icon, loc, scale * k, 1.0, Kind::Unspecified)
+                .into_iter()
+                .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, k)))),
+        );
+    }
     for (buf, (pw, ph), at) in s.pieces {
         let loc = at.loc.to_f64().to_physical(scale);
         // The piece's own size as the source, stretched to its place.
@@ -2384,6 +2428,9 @@ impl Comp {
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
             with_surfaces_surface_tree(s, update);
         }
+        if let Some(i) = self.drag_icon() {
+            with_surfaces_surface_tree(i, update);
+        }
         self.popups_shown();
     }
 
@@ -2471,6 +2518,9 @@ impl Comp {
                 if stood_in { Some(o.clone()) } else { surface_primary_scanout_output(surface, states) }
             });
         }
+        if let Some(i) = self.drag_icon() {
+            smithay::desktop::utils::send_frames_surface_tree(i, &output, time, Some(FRAME_THROTTLE), surface_primary_scanout_output);
+        }
         // The covered ones.
         let mut next: Option<Duration> = None;
         let mut covered = |surface: &WlSurface, states: &SurfaceData| {
@@ -2546,6 +2596,9 @@ impl Comp {
         }
         for l in layer_map_for_output(&self.output).layers() {
             l.take_presentation_feedback(&mut fb, surface_primary_scanout_output, flags);
+        }
+        if let Some(i) = self.drag_icon() {
+            take_presentation_feedback_surface_tree(i, &mut fb, surface_primary_scanout_output, flags);
         }
         fb
     }

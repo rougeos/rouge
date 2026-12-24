@@ -635,6 +635,8 @@ nothing to write. In an app of several, the `id` says which window it is.
   before the window is there. A later one is not told, and in development a line in the log says so.
 - **Make it a random one for each window that the app keeps**, its row's key for instance. Never a path or a
   title: the desktop keeps it in a file. 125 bytes at most.
+- **A window that opens while the app has none takes the `id` of the one closed last.** A new one every time would
+  be a new window to the desktop, though it still has the place of the closed one.
 - **A window that belongs to a moment opens as a new one each time:** give a chooser, a Quick Look or a transfer
   `isRestorable={false}`. A window with a `parent` always does.
 - **So does a window that opens at the size of what it shows** (`initialContentSize`, a picture's), unless it has an `id` of its

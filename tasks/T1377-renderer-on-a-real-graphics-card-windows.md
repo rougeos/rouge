@@ -1,11 +1,11 @@
 ---
 id: T1377
 title: Renderer: on a real graphics card, what is asked for reaches the screen within one refresh
-status: in-progress
+status: done
 owner: t258-painter
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:41Z
+updated: 2026-12-24T20:02Z
 parent: T820
 ---
 
@@ -24,8 +24,8 @@ The readings of that computer stay out of this page and of every tracked file.
 ## Done when
 
 - [x] The cause is shown: with it taken away the same reading changes, and with it put back it returns
-- [ ] On the computer that showed it, one, two and three windows of one app that move by themselves draw at each refresh, and what a press asks for is on the screen within one refresh more than the least that the compositor allows
-- [ ] A check holds it without that computer, or the page says why none can
+- [x] On the computer that showed it, one, two and three windows of one app that move by themselves draw at each refresh, and what a press asks for is on the screen within one refresh more than the least that the compositor allows
+- [x] A check holds it without that computer, or the page says why none can
 - [x] What a second graphics driver does is known, on the laptop
 
 ## Log
@@ -82,3 +82,21 @@ The readings of that computer stay out of this page and of every tracked file.
   - A correction: the shell surface's color line was not mended by a height. The check's strip was never a shell surface, as only a program that the compositor starts gets one. All its lines so far say nothing about shell surfaces, the passing ones too.
   - It is now started by the compositor, on main with today's pin merged in (28e592de5). The job is gh-51645795027.
 - 2026-12-24T18:41Z Kit coordinator: item 2 accepted on the test PC's and the laptop's runs. The renderer's repair does the same for a change made as the word of a shown picture comes as for one made after a press: both wait for the same next picture, and both machines show it one refresh sooner. No press was made in those runs.
+- 2026-12-24T18:58Z Job gh-51645795027 read (kit/t1377-pace at 28e592de5, arm64, software driver).
+  - Windows: every line holds with the patch. Without it, asked and chain fail on the card's path only.
+  - Shell surface, now a real one: still and meanwhile hold. Asked and chain fail on both painters, with the patch and without it: 60 frames for 30 changes, 33.4 ms apart.
+  - So shell surfaces have the fault too, from another cause, and this patch does not cure it. Earlier I said, from reading the code, that they never had it: that was wrong. It is T1492 now.
+  - The check judges the windows, and only reports the shell surface's two counts until T1492 is done. Head 37be61c53, being run with the patch in gh-51648459539.
+- 2026-12-24T19:06Z Job gh-51648459539 read: the check passes on the head to land, 37be61c53, with the patch (arm64, software driver).
+  - Windows, both painters: one frame for each one asked for, 30 frames for 30 changes, 16.7 ms apart; nothing drawn at rest; a change made meanwhile is drawn.
+  - Shell surface: still and meanwhile pass. Its two counts are reported and not judged: 60 frames for 30 changes (T1492).
+  - The branch lands with pin-2026-12-24m, not before it: without the patch the check fails.
+  - Not run: the patch on macOS, where it also changes windows drawn on the card.
+- 2026-12-24T19:06Z checked: A check holds it without that computer, or the page says why none can
+- 2026-12-24T19:11Z Kit coordinator: gh-51648459539 read by its agent: 30 frames for 30 changes in windows of both painters, 16.7 ms apart; a change made meanwhile is drawn. Item 2 is accepted. The branch is in the thirteenth's tree, with the pin that has the patch. Still to read there: macOS, where the patch changes windows drawn on the card (os.mac.present.*). A shell surface's part goes on in T1492.
+- 2026-12-24T19:11Z checked: On the computer that showed it, one, two and three windows of one app that move by themselves draw at each refresh, and what a press asks for is on the screen within one refresh more than the least that the compositor allows
+- 2026-12-24T20:02Z done
+
+## Result
+
+On main in 97b61465d: the renderer's half; kit run 51653501697 on arm64 and macOS, and desktop run 51653505813 on both processor types, read job by job. The compositor's half is T1390, and what a shell surface draws too often is T1492.
