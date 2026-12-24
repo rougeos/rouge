@@ -210,7 +210,8 @@ LIST_FROM = 10
 # (2026-12-23) it grew by up to 4.3 MB (list-cycles) and 7.6 MB (cycles) with nothing kept, while
 # what is in use grew by 0.2 to 0.8 MB and -0.7 to 0.3 MB. With the faults of T541 put back, what
 # is in use grew by 17.9 MB (each list's scratch tree kept) and 23.5 MB (the reconciler keeping
-# removed descendants) at the least (docs/ci.md, `lifetime`).
+# removed descendants) at the least (docs/ci.md, `lifetime`). Since T566 a row's node is small, and a
+# scratch tree kept is 3.8 MB over those closes: list-cycles also asks that none is kept.
 IN_USE_ROOM_KB = 2 * 1024
 # The room of both cases for the private memory over the same 20 closes, wide enough for the free
 # pages' swing (7.6 MB at most in those readings): it is there for memory mapped outside the
@@ -1088,8 +1089,9 @@ def list_cycles_on_sway(work):
         last_kb, last = settled_kb(s)
         secs = round(time.monotonic() - t, 1)
         growth_kb, parts = in_use_growth(at_from, last)
-        check("lifetime.sway.list-cycles", growth_kb <= IN_USE_ROOM_KB and last_kb - from_kb <= PRIVATE_ROOM_KB,
-              {**parts, f"close_{LIST_FROM}_kb": from_kb, f"close_{CYCLES}_kb": last_kb, "private_growth_kb": last_kb - from_kb, "private_room_kb": PRIVATE_ROOM_KB, "s": secs})
+        kept = last["template"]["scratches"]
+        check("lifetime.sway.list-cycles", growth_kb <= IN_USE_ROOM_KB and last_kb - from_kb <= PRIVATE_ROOM_KB and kept == 0,
+              {**parts, "lists_kept": kept, f"close_{LIST_FROM}_kb": from_kb, f"close_{CYCLES}_kb": last_kb, "private_growth_kb": last_kb - from_kb, "private_room_kb": PRIVATE_ROOM_KB, "s": secs})
         print("  lifetime.sway.list-cycles " + json.dumps({"from": at_from, "last": last}), flush=True)
     finally:
         s.stop()

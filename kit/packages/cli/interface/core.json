@@ -7,13 +7,13 @@
     {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["it",5,"pasted"],["rv",4],["ff",1,7],["fp",1,8],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}],["cm",{"menus":[]},1]]}
   ],
   "counts": {
-    "events": 42,
+    "events": 44,
     "examples": 110,
     "fields": 294,
     "kinds": 13,
     "listen": 20,
     "operations": 19,
-    "requests": 18,
+    "requests": 20,
     "words": 120
   },
   "events": {

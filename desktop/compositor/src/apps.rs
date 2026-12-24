@@ -7,30 +7,40 @@
 //!   or its unit gave it, as awake.rs has it. What is in no app's unit is a
 //!   program by itself, one for each process, and so is one whose windows all
 //!   say that they are another app than their unit's: a copy started in a
-//!   terminal is not the terminal. (An app in a sandbox is that app, whatever
-//!   its windows say.)
+//!   terminal is not the terminal. An app in a sandbox is that app, whatever
+//!   its windows say, and nobody is told of one that its sandbox gave no id.
 //! - **An app is opening** from a launch until a window of its shows. A launch
 //!   is a good token (activation.rs) that names the app it is for
 //!   (`xdg_activation_token_v1.set_app_id`). It ends too as a window that took
-//!   the token shows, and after `LATE`; but if a window was made by then and
-//!   has not shown, the app takes long to open, until it does or that window
-//!   goes. An app with a window is never opening. A token of an app in a
-//!   sandbox names nobody.
+//!   the token shows, and after `LATE`; but if a window made since it began has
+//!   not shown by then, the app takes long to open, until it does or that
+//!   window goes. One more launch gives it its time anew. If programs of the
+//!   app came since and the last has gone, it ends a tenth of `LATE` later,
+//!   unless one comes again: some programs look at the display once, from a
+//!   connection or a process of its own, before they really start. An app with a
+//!   window is never opening. A token of an app in a sandbox names nobody, nor
+//!   does one for which it is not known yet, as it is made, whether the person
+//!   asked for it (`activation::Unanswered`).
 //! - **An app is asked whether it answers** (`Comp::ping`) at a launch that
 //!   names it, and when the piece says so: at a press on its icon or its menu,
 //!   and once a second while a list of the apps is open. The compositor has no
 //!   timer of its own for it. An app with windows is asked through those that
 //!   have one; one with none through all its connections, but for one that
-//!   only opens: it has made a window that never showed, or came less than
-//!   `LATE` ago. A connection that never asked for `xdg_wm_base` cannot be.
+//!   only opens: it came less than `LATE` ago, or has a window that never
+//!   showed, made less than `LATE` ago or since a launch that still goes on.
+//!   Who is not asked does not count, nor who destroyed what it was asked
+//!   through (`xdg_wm_base`): it runs. With a window, an app answers if all
+//!   that were asked do, and with none if one does.
 //! - **An end** (`Comp::program_end`): the piece may have a program by itself
 //!   ended, and no app: those go through the person's service manager. The
-//!   signal goes through the kernel's descriptor of the process, taken as it
-//!   connected, so never to another that has its number since. It is told to
-//!   stop, and killed `KILL_AFTER` later if it still runs. The piece could do
-//!   as much itself, as could any program outside a sandbox.
+//!   signal goes through the kernel's descriptor of the process that opened the
+//!   connection, taken then, so never to another that has its number since (nor
+//!   to one that was handed the connection). It is told to stop, and killed
+//!   `KILL_AFTER` later if it still runs. The piece could do as much itself, as
+//!   could any program outside a sandbox.
 
 use std::{
+    cell::RefCell,
     collections::{BTreeMap, BTreeSet, HashMap},
     os::fd::{AsRawFd, OwnedFd},
     rc::Rc,
@@ -40,15 +50,18 @@ use std::{
 use smithay::{
     desktop::Window,
     reexports::{
-        calloop::timer::{TimeoutAction, Timer},
+        calloop::{
+            RegistrationToken,
+            timer::{TimeoutAction, Timer},
+        },
         wayland_server::{Resource, backend::ClientId, protocol::wl_surface::WlSurface},
     },
-    wayland::shell::xdg::ShellClient,
+    wayland::shell::xdg::{ShellClient, ToplevelSurface},
 };
 
 use crate::{
     awake,
-    feed::claims,
+    feed::{app_id_of, claims},
     state::{ClientState, Comp, WinData},
 };
 
@@ -59,14 +72,14 @@ pub const LATE: Duration = Duration::from_secs(10);
 const KILL_AFTER: Duration = Duration::from_secs(2);
 /// The launches known at once.
 const LAUNCHES: usize = 64;
-/// The programs by themselves that the piece is told of, the oldest first.
-/// (Of apps there are no more than are installed.)
+/// The programs by themselves that the piece is told of, the oldest first, and
+/// the focused one. (Of apps there are no more than are installed.)
 const PROGRAMS: usize = 64;
 /// The binds of `xdg_wm_base` kept of one client, to ask it through.
 const BINDS: usize = 4;
 
 /// Who a program is, for the person.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Which {
     /// By its id.
     App(String),
@@ -76,17 +89,27 @@ pub enum Which {
 
 /// A launch that named its app, until that shows.
 struct Launch {
+    /// Its own, never given again: its token has it (activation.rs).
+    number: u64,
     id: String,
+    /// The first token, and the last: the time runs from that one.
+    began: Duration,
     since: Duration,
     is_late: bool,
     /// The token was one of the shell's pieces.
     is_shells: bool,
     /// The last window that took such a token, not shown by then.
     taken_by: Option<WlSurface>,
+    /// A program of the app came, and has not been seen to go.
+    came: bool,
+    /// What looks at it next; it goes with the launch.
+    timer: Option<RegistrationToken>,
 }
 
 pub struct Apps {
     launches: Vec<Launch>,
+    /// The last launch's number.
+    last: u64,
     /// Whose bind is being made: the library does not hand that on.
     pub binds: Option<ClientId>,
     shells: HashMap<ClientId, Vec<Rc<ShellClient>>>,
@@ -96,7 +119,7 @@ pub struct Apps {
 
 impl Default for Apps {
     fn default() -> Self {
-        Apps { launches: Vec::new(), binds: None, shells: HashMap::new(), late: LATE }
+        Apps { launches: Vec::new(), last: 0, binds: None, shells: HashMap::new(), late: LATE }
     }
 }
 
@@ -111,10 +134,11 @@ struct Member<C> {
     is_sandboxed: bool,
     /// What each of its shown windows says it is.
     says: Vec<String>,
-    /// A window of its has never shown.
+    /// A window of its has never shown, and may be a while yet.
     is_opening: bool,
     is_new: bool,
-    is_stuck: bool,
+    /// Whether it answers; None: it was never asked.
+    answers: Option<bool>,
 }
 
 /// An app, or a program by itself.
@@ -148,15 +172,24 @@ fn rows<C: Clone>(members: &[Member<C>], who: &[Which]) -> BTreeMap<Which, Row<C
         of.entry(w).or_default().push(m);
     }
     let row = |its: Vec<&Member<C>>| {
-        let windows = its.iter().map(|m| m.says.len()).sum();
-        let judged = || its.iter().filter(|m| windows == 0 || !m.says.is_empty());
-        Row {
-            windows,
-            answers: !judged().any(|m| m.is_stuck),
-            ask: judged().filter(|m| windows > 0 || !(m.is_opening || m.is_new)).map(|m| m.client.clone()).collect(),
-        }
+        let windows: usize = its.iter().map(|m| m.says.len()).sum();
+        let is_asked = |m: &&&Member<C>| if windows > 0 { !m.says.is_empty() } else { !(m.is_opening || m.is_new) };
+        let asked = || its.iter().filter(is_asked);
+        // Of an app with no window one is enough: another connection may be one
+        // that nobody reads.
+        let mut said = asked().filter_map(|m| m.answers).peekable();
+        let answers = if windows > 0 { said.all(|yes| yes) } else { said.peek().is_none() || said.any(|yes| yes) };
+        Row { windows, answers, ask: asked().map(|m| m.client.clone()).collect() }
     };
     of.into_iter().map(|(w, its)| (w.clone(), row(its))).collect()
+}
+
+/// Those that the piece is told of: every app, and the programs with a window.
+fn listed<'a, C>(rows: &'a BTreeMap<Which, Row<C>>, focus: Option<&'a Which>) -> impl Iterator<Item = (&'a Which, &'a Row<C>)> {
+    let is_program = |w: &Which| matches!(w, Which::Program(_));
+    let programs = rows.iter().filter(move |(w, r)| is_program(w) && r.windows > 0).enumerate();
+    let apps = rows.iter().filter(move |(w, _)| !is_program(w));
+    apps.chain(programs.filter(move |(n, (w, _))| *n < PROGRAMS || focus == Some(*w)).map(|(_, row)| row))
 }
 
 /// Whether one more launch can be known.
@@ -215,7 +248,7 @@ impl TryFrom<Line> for Say {
 }
 
 /// The machine's time without its sleep, which is Node's `process.hrtime`.
-fn now() -> Duration {
+pub fn now() -> Duration {
     let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: writes one timespec into a value of its size. The clock exists
     // on every Linux.
@@ -230,23 +263,24 @@ fn signal(process: &OwnedFd, signal: libc::c_int) -> std::io::Result<()> {
     if r == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
 }
 
-/// Whether a window has never shown.
-fn never_shown(w: &Window) -> bool {
-    w.user_data().get::<std::cell::RefCell<WinData>>().is_some_and(|d| !d.borrow().shown)
-}
-
 /// Everyone as they are now.
 struct Seen {
     of: HashMap<ClientId, Which>,
     rows: BTreeMap<Which, Row<ClientId>>,
+    /// Whose last window that never showed was made when.
+    waiting: HashMap<Which, Duration>,
+    /// Who has the focus.
+    focus: Option<Which>,
 }
 
 impl Seen {
-    /// Those that the piece is told of: every app, and the programs with a window.
     fn listed(&self) -> impl Iterator<Item = (&Which, &Row<ClientId>)> {
-        let is_program = |w: &Which| matches!(w, Which::Program(_));
-        let apps = self.rows.iter().filter(move |(w, _)| !is_program(w));
-        apps.chain(self.rows.iter().filter(move |(w, r)| is_program(w) && r.windows > 0).take(PROGRAMS))
+        listed(&self.rows, self.focus.as_ref())
+    }
+
+    /// A program of the app is connected.
+    fn has(&self, id: &str) -> bool {
+        self.rows.contains_key(&Which::App(id.to_string()))
     }
 
     fn windows_of(&self, id: &str) -> usize {
@@ -267,11 +301,17 @@ impl Comp {
         let mut says: HashMap<ClientId, Vec<String>> = HashMap::new();
         for s in self.space.elements().filter_map(|w| w.toplevel()).map(|t| t.wl_surface()) {
             if let Some(c) = s.client() {
-                says.entry(c.id()).or_default().push(claims(s).0);
+                says.entry(c.id()).or_default().push(app_id_of(s));
             }
         }
-        let opening: Vec<ClientId> = self.unmapped.iter().filter(|w| never_shown(w)).filter_map(|w| Some(w.toplevel()?.wl_surface().client()?.id())).collect();
-        let handle = self.dh.backend_handle();
+        let mut waiting: HashMap<ClientId, Duration> = HashMap::new();
+        for (s, since) in self.never_shown() {
+            if let Some(c) = s.client() {
+                let last = waiting.entry(c.id()).or_insert(since);
+                *last = since.max(*last);
+            }
+        }
+        let (handle, time) = (self.dh.backend_handle(), now());
         let mut clients = Vec::new();
         handle.with_all_clients(|c| clients.push(c));
         let member = |client: ClientId| {
@@ -279,27 +319,55 @@ impl Comp {
             let c = data.downcast_ref::<ClientState>()?;
             // (A piece of the shell is nobody's app, and has no peer.)
             let number = c.peer.as_ref().filter(|_| !c.gone.load(std::sync::atomic::Ordering::Relaxed))?.number;
+            let id = awake::id_of(c).map(str::to_string);
+            // A sandbox that gave its app no id, or none that is one: nobody to
+            // name, and no program of the person's to end.
+            if c.app.is_some() && id.is_none() {
+                return None;
+            }
             Some(Member {
                 number,
-                id: awake::id_of(c).map(str::to_string),
+                id,
                 is_sandboxed: c.app.is_some(),
                 says: says.remove(&client).unwrap_or_default(),
-                is_opening: opening.contains(&client),
-                is_new: c.process.is_some_and(|p| p.connected_within(self.apps.late)),
-                is_stuck: self.client_stuck(&client),
+                is_opening: false,
+                is_new: time.saturating_sub(c.came) < self.apps.late,
+                answers: self.pings.get(&client).map(|p| p.answering),
                 client,
             })
         };
-        let members: Vec<_> = clients.into_iter().filter_map(member).collect();
+        let mut members: Vec<_> = clients.into_iter().filter_map(member).collect();
         let who = which(&members);
+        let mut last = HashMap::new();
+        for (m, w) in members.iter_mut().zip(&who) {
+            let Some(&since) = waiting.get(&m.client) else { continue };
+            let is_launched = |l: &Launch| *w == Which::App(l.id.clone()) && l.began <= since;
+            m.is_opening = time.saturating_sub(since) < self.apps.late || self.apps.launches.iter().any(is_launched);
+            let of_all = last.entry(w.clone()).or_insert(since);
+            *of_all = since.max(*of_all);
+        }
         let rows = rows(&members, &who);
-        Seen { of: members.into_iter().map(|m| m.client).zip(who).collect(), rows }
+        let of: HashMap<ClientId, Which> = members.into_iter().map(|m| m.client).zip(who).collect();
+        let focus = self.feed_focused().and_then(|s| s.client()).and_then(|c| of.get(&c.id()).cloned());
+        Seen { of, rows, waiting: last, focus }
+    }
+
+    /// The windows that never showed, and since when they are there.
+    fn never_shown(&self) -> impl Iterator<Item = (&WlSurface, Duration)> {
+        let since = |w: &Window| w.user_data().get::<RefCell<WinData>>()?.borrow().waiting;
+        self.unmapped.iter().filter_map(move |w| Some((w.toplevel()?.wl_surface(), since(w)?)))
     }
 
     /// For the state line of the piece that shows the apps.
-    pub fn apps_told(&self, focus: Option<&WlSurface>) -> Told {
+    pub fn apps_told(&self) -> Told {
         let seen = self.seen();
-        let who = |s: &WlSurface| s.client().and_then(|c| seen.of.get(&c.id()));
+        // The uppermost window of each program by itself.
+        let mut top: HashMap<u64, &WlSurface> = HashMap::new();
+        for s in self.space.elements().rev().filter_map(|w| w.toplevel()).map(|t| t.wl_surface()) {
+            if let Some(Which::Program(n)) = s.client().and_then(|c| seen.of.get(&c.id())) {
+                top.entry(*n).or_insert(s);
+            }
+        }
         let (mut apps, mut programs) = (BTreeMap::new(), Vec::new());
         for (w, r) in seen.listed() {
             match w {
@@ -307,8 +375,7 @@ impl Comp {
                     apps.insert(id.clone(), serde_json::json!({"id": id, "windows": r.windows, "answers": r.answers}));
                 }
                 Which::Program(n) => {
-                    let mut its = self.space.elements().rev().filter_map(|x| x.toplevel()).map(|t| t.wl_surface());
-                    let (app_id, title) = its.find(|s| who(s) == Some(w)).map(claims).unwrap_or_default();
+                    let (app_id, title) = top.get(n).map(|s| claims(s)).unwrap_or_default();
                     programs.push(serde_json::json!({"program": n, "app_id": app_id, "title": title, "windows": r.windows, "answers": r.answers}));
                 }
             }
@@ -317,12 +384,7 @@ impl Comp {
             let app = apps.entry(l.id.clone()).or_insert_with(|| serde_json::json!({"id": l.id, "windows": 0, "answers": true}));
             app["opening"] = serde_json::json!({"since": l.since.as_millis() as u64, "late": l.is_late});
         }
-        Told { apps: apps.into_values().collect(), programs: programs.into(), focus: focus.and_then(who).cloned() }
-    }
-
-    /// Whether a title of that surface's client is one that the piece is told.
-    pub fn is_by_itself(&self, s: &WlSurface) -> bool {
-        s.client().is_some_and(|c| matches!(self.seen().of.get(&c.id()), Some(Which::Program(_))))
+        Told { apps: apps.into_values().collect(), programs: programs.into(), focus: seen.focus }
     }
 
     /// What the piece said: a press on an app's icon or menu, its open list,
@@ -341,11 +403,12 @@ impl Comp {
         let only = id.map(Which::App);
         let seen = self.seen();
         let asked: Vec<ClientId> = seen.listed().filter(|(w, _)| only.as_ref().is_none_or(|o| *w == o)).flat_map(|(_, r)| r.ask.clone()).collect();
+        // Through a bind that it made a window with, if it has a window.
+        let of_window = |t: &ToplevelSurface| Some((t.wl_surface().client()?.id(), t.client()));
+        let mut binds: HashMap<ClientId, ShellClient> = self.space.elements().filter_map(|w| of_window(w.toplevel()?)).collect();
         for client in asked {
-            // Through a bind that it made a window with, if it has a window.
-            let of_window = self.space.elements().find(|w| w.toplevel().and_then(|t| t.wl_surface().client()).is_some_and(|c| c.id() == client));
-            let shell = match of_window.and_then(|w| w.toplevel()) {
-                Some(t) => Some(Rc::new(t.client())),
+            let shell = match binds.remove(&client) {
+                Some(shell) => Some(Rc::new(shell)),
                 None => self.apps.shells.get(&client).and_then(|s| s.iter().rfind(|s| s.alive()).cloned()),
             };
             if let Some(shell) = shell {
@@ -358,12 +421,11 @@ impl Comp {
     pub fn app_bound(&mut self, shell: ShellClient) {
         let Some(client) = self.apps.binds.take() else { return };
         let its = self.apps.shells.entry(client).or_default();
+        its.retain(|s| s.alive());
         if its.len() >= BINDS {
-            its.retain(|s| s.alive());
+            its.remove(0);
         }
-        if its.len() < BINDS {
-            its.push(Rc::new(shell));
-        }
+        its.push(Rc::new(shell));
     }
 
     /// Ends a program by itself that the piece is told of.
@@ -402,46 +464,99 @@ impl Comp {
     }
 
     /// A good token names the app that it is for. `is_shells`: a piece of the
-    /// shell asked for it.
-    pub fn launch_begins(&mut self, id: String, is_shells: bool) {
-        if self.seen().windows_of(&id) == 0 {
-            self.launch_opens(&id, is_shells);
-        }
+    /// shell asked for it. The launch's number, for that token alone.
+    pub fn launch_begins(&mut self, id: String, is_shells: bool) -> Option<u64> {
+        let launch = if self.seen().windows_of(&id) == 0 { self.launch_opens(&id, is_shells) } else { None };
         self.apps_ask(Some(id));
+        launch
     }
 
-    fn launch_opens(&mut self, id: &str, is_shells: bool) {
-        if let Some(l) = self.apps.launches.iter_mut().find(|l| l.id == id) {
-            l.is_shells |= is_shells;
-            return;
-        }
-        let of_shell: Vec<bool> = self.apps.launches.iter().map(|l| l.is_shells).collect();
-        match gives_way(&of_shell, is_shells) {
-            Room::There => {}
-            Room::After(n) => _ = self.apps.launches.remove(n),
-            Room::None => return,
-        }
-        let (since, name) = (now(), id.to_string());
-        let look = move |_: Instant, _: &mut (), state: &mut Comp| {
-            if let Some(l) = state.apps.launches.iter_mut().find(|l| l.id == name && l.since == since) {
-                l.is_late = true;
-                state.apps_look();
+    fn launch_opens(&mut self, id: &str, is_shells: bool) -> Option<u64> {
+        let since = now();
+        self.apps.last += 1;
+        let mut launch = Launch { number: self.apps.last, id: id.to_string(), began: since, since, is_late: false, is_shells, taken_by: None, came: false, timer: None };
+        match self.apps.launches.iter().position(|l| l.id == id) {
+            // One more try: the time anew, and the last in the row.
+            Some(n) => {
+                let l = self.launch_ends(n);
+                launch = Launch { number: l.number, began: l.began, is_shells: is_shells || l.is_shells, taken_by: l.taken_by, came: l.came, ..launch };
             }
+            None => {
+                let of_shell: Vec<bool> = self.apps.launches.iter().map(|l| l.is_shells).collect();
+                match gives_way(&of_shell, is_shells) {
+                    Room::There => {}
+                    Room::After(n) => _ = self.launch_ends(n),
+                    Room::None => return None,
+                }
+            }
+        }
+        let number = launch.number;
+        self.apps.launches.push(launch);
+        self.launch_waits(self.apps.launches.len() - 1, self.apps.late);
+        self.feed_apps();
+        Some(number)
+    }
+
+    fn launch_of(&self, number: u64) -> Option<usize> {
+        self.apps.launches.iter().position(|l| l.number == number)
+    }
+
+    /// The launch is looked at after that time, and not when it was to be.
+    fn launch_waits(&mut self, n: usize, time: Duration) {
+        let number = self.apps.launches[n].number;
+        let look = move |_: Instant, _: &mut (), state: &mut Comp| {
+            state.launch_due(number);
             TimeoutAction::Drop
         };
+        let timer = self.handle.insert_source(Timer::from_duration(time), look);
+        let old = std::mem::replace(&mut self.apps.launches[n].timer, timer.ok());
+        if let Some(t) = old {
+            self.handle.remove(t);
+        }
         // (Without its end it is none.)
-        if self.handle.insert_source(Timer::from_duration(self.apps.late), look).is_ok() {
-            self.apps.launches.push(Launch { id: id.to_string(), since, is_late: false, is_shells, taken_by: None });
-            self.feed_apps();
+        if self.apps.launches[n].timer.is_none() {
+            self.launch_ends(n);
         }
     }
 
-    /// A window took a token that names `id`.
-    pub fn launch_taken(&mut self, id: &str, surface: &WlSurface) {
+    fn launch_ends(&mut self, n: usize) -> Launch {
+        let l = self.apps.launches.remove(n);
+        if let Some(t) = l.timer {
+            self.handle.remove(t);
+        }
+        l
+    }
+
+    fn launches_end(&mut self, ends: impl Fn(&Launch) -> bool) {
+        while let Some(n) = self.apps.launches.iter().position(&ends) {
+            self.launch_ends(n);
+        }
+    }
+
+    /// A launch has had its time, or all the programs of the app went a while
+    /// ago.
+    fn launch_due(&mut self, number: u64) {
+        let Some(n) = self.launch_of(number) else { return };
+        let l = &mut self.apps.launches[n];
+        l.timer = None;
+        let left = (l.since + self.apps.late).saturating_sub(now());
+        if left.is_zero() {
+            l.is_late = true;
+        } else if self.seen().has(&self.apps.launches[n].id) {
+            // One came again.
+            return self.launch_waits(n, left);
+        } else {
+            self.launch_ends(n);
+        }
+        self.apps_look();
+    }
+
+    /// A window took the token of that launch.
+    pub fn launch_taken(&mut self, number: u64, surface: &WlSurface) {
         let is_shown = self.space.elements().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == surface));
-        let Some(n) = self.apps.launches.iter().position(|l| l.id == id) else { return };
+        let Some(n) = self.launch_of(number) else { return };
         if is_shown {
-            self.apps.launches.remove(n);
+            self.launch_ends(n);
             self.feed_apps();
         } else {
             self.apps.launches[n].taken_by = Some(surface.clone());
@@ -450,32 +565,56 @@ impl Comp {
 
     /// A window shows.
     pub fn app_shown(&mut self, window: &Window) {
-        if let Some(s) = window.toplevel().map(|t| t.wl_surface().clone()).filter(|_| !self.apps.launches.is_empty()) {
-            let who = s.client().and_then(|c| self.seen().of.remove(&c.id()));
-            self.apps.launches.retain(|l| l.taken_by.as_ref() != Some(&s) && who != Some(Which::App(l.id.clone())));
-        }
+        let surface = window.toplevel().map(|t| t.wl_surface());
+        self.launches_end(|l| l.taken_by.is_some() && l.taken_by.as_ref() == surface);
+        self.apps_look();
+    }
+
+    /// Something of an app came or went, or a launch has had its time.
+    pub fn apps_look(&mut self) {
+        self.launches_look();
         self.feed_apps();
     }
 
-    /// Something of an app went, or a launch has had its time: one that takes
-    /// long does so only while a window waits to be shown.
-    pub fn apps_look(&mut self) {
-        if self.apps.launches.iter().any(|l| l.is_late) {
-            let seen = self.seen();
-            let waiting: Vec<&WlSurface> = self.unmapped.iter().filter(|w| never_shown(w)).filter_map(|w| Some(w.toplevel()?.wl_surface())).collect();
-            let waits = |l: &Launch| {
-                let is_its = |s: &WlSurface| s.client().and_then(|c| seen.of.get(&c.id())).is_some_and(|w| *w == Which::App(l.id.clone()));
-                waiting.iter().any(|s| l.taken_by.as_ref() == Some(*s) || is_its(s))
-            };
-            self.apps.launches.retain(|l| !l.is_late || waits(l));
+    /// Of the launches, those that go on: of an app with no window, and one that
+    /// takes long only while a window waits to be shown.
+    pub fn launches_look(&mut self) {
+        if self.apps.launches.is_empty() {
+            return;
         }
+        let seen = self.seen();
+        let taken: Vec<WlSurface> = self.never_shown().map(|(s, _)| s.clone()).collect();
+        let waits = |l: &Launch| {
+            let is_its = seen.waiting.get(&Which::App(l.id.clone())).is_some_and(|since| *since >= l.began);
+            is_its || l.taken_by.as_ref().is_some_and(|s| taken.contains(s))
+        };
+        self.launches_end(|l| seen.windows_of(&l.id) > 0 || l.is_late && !waits(l));
+    }
+
+    /// A program connected.
+    pub fn app_came(&mut self, client: &ClientState) {
+        let id = awake::id_of(client);
+        self.apps.launches.iter_mut().filter(|l| Some(l.id.as_str()) == id).for_each(|l| l.came = true);
         self.feed_apps();
     }
 
     /// Programs went.
     pub fn apps_left(&mut self) {
         let handle = self.dh.backend_handle();
-        self.apps.shells.retain(|c, _| handle.get_client_data(c.clone()).is_ok());
+        let is_there = |c: &ClientId| handle.get_client_data(c.clone()).is_ok();
+        self.apps.shells.retain(|c, _| is_there(c));
+        self.pings.retain(|c, _| is_there(c));
+        if self.apps.launches.iter().any(|l| l.came) {
+            let seen = self.seen();
+            for n in (0..self.apps.launches.len()).rev() {
+                let l = &mut self.apps.launches[n];
+                if l.came && !l.is_late && !seen.has(&l.id) {
+                    l.came = false;
+                    let left = (l.since + self.apps.late).saturating_sub(now());
+                    self.launch_waits(n, left.min(self.apps.late / 10));
+                }
+            }
+        }
         self.apps_look();
     }
 }
@@ -497,7 +636,7 @@ mod tests {
             says: says.iter().map(|s| s.to_string()).collect(),
             is_opening: false,
             is_new: false,
-            is_stuck: false,
+            answers: None,
         }
     }
 
@@ -539,14 +678,18 @@ mod tests {
     #[test]
     fn an_app_answers_for_those_of_it_that_have_windows() {
         let window = of(1, 7, Some(TERM), &[TERM, TERM]);
-        let stuck = |m: &Member<u32>| Member { is_stuck: true, ..m.clone() };
+        let stuck = |m: &Member<u32>| Member { answers: Some(false), ..m.clone() };
         let other = of(2, 8, Some(TERM), &[]);
         assert_eq!(row(&[window.clone(), other.clone()]), Row { windows: 2, answers: true, ask: vec![1] });
         // What runs in its unit unseen says nothing of it; another window does.
         assert!(row(&[window.clone(), stuck(&other)]).answers);
         assert_eq!(row(&[window.clone(), stuck(&of(2, 8, Some(TERM), &[TERM]))]), Row { windows: 3, answers: false, ask: vec![1, 2] });
-        // With no window at all, each does.
-        assert_eq!(row(&[of(1, 7, Some(TERM), &[]), stuck(&other)]), Row { windows: 0, answers: false, ask: vec![1, 2] });
+        // With no window at all, one of those asked is enough.
+        let none = of(1, 7, Some(TERM), &[]);
+        assert_eq!(row(&[none.clone(), stuck(&other)]), Row { windows: 0, answers: false, ask: vec![1, 2] });
+        assert!(row(&[Member { answers: Some(true), ..none.clone() }, stuck(&other)]).answers);
+        assert!(!row(&[stuck(&none), stuck(&other)]).answers);
+        assert!(row(&[none, other]).answers);
     }
 
     #[test]
@@ -556,6 +699,33 @@ mod tests {
         assert!(row(&[Member { is_opening: true, ..none.clone() }]).ask.is_empty());
         // Its second window may take its time.
         assert_eq!(row(&[Member { is_new: true, is_opening: true, ..of(1, 7, Some(FILM), &[FILM]) }]).ask, vec![1]);
+    }
+
+    #[test]
+    fn who_is_not_asked_does_not_count() {
+        let none = Member { answers: Some(false), ..of(1, 7, Some(FILM), &[]) };
+        assert!(!row(&[none.clone()]).answers);
+        assert!(row(&[Member { is_new: true, ..none.clone() }]).answers);
+        assert!(row(&[Member { is_opening: true, ..none.clone() }]).answers);
+    }
+
+    #[test]
+    fn the_focused_program_is_told_however_many_there_are() {
+        let programs: Vec<Member<u32>> = (1..=PROGRAMS as u32 + 5).map(|n| of(n, n as u64, None, &[FILM])).collect();
+        let all = rows(&programs, &which(&programs));
+        let told = |focus: Option<u64>| -> Vec<u64> {
+            let focus = focus.map(Which::Program);
+            let number = |w: &Which| match w {
+                Which::Program(n) => *n,
+                Which::App(id) => panic!("no app: {id}"),
+            };
+            listed(&all, focus.as_ref()).map(|(w, _)| number(w)).collect()
+        };
+        let first: Vec<u64> = (1..=PROGRAMS as u64).collect();
+        assert_eq!(told(None), first);
+        assert_eq!(told(Some(3)), first);
+        let last = PROGRAMS as u64 + 4;
+        assert_eq!(told(Some(last)), [first, vec![last]].concat());
     }
 
     #[test]

@@ -397,8 +397,8 @@ input closes first, the end is still seen through, and the helper ends after it.
 
 ### What a family costs at rest
 
-Measured on the remote build machine (aarch64), and `apps` in the workflow's arm64 unit job, the
-helper alone, after 10 seconds with no wakeup:
+Measured on the remote build machine (aarch64), `apps` in the workflow's arm64 unit job, and `units`
+on a hosted arm64 runner; the helper alone, after 10 seconds with no wakeup:
 
 | Family | Threads | Resident | Anonymous | Beside it |
 | --- | --- | --- | --- | --- |
@@ -406,6 +406,7 @@ helper alone, after 10 seconds with no wakeup:
 | `sound`, a server of 122 objects (17 outputs and inputs) | 3 | 9.1 MB | 6.4 MB | its monitor, `pw-dump`: 6.9 MB, 2.6 MB anonymous |
 | `player`, two players on the bus (stand-ins) | 2 | 4.5 to 7.6 MB | 0.3 to 4.4 MB | nothing |
 | `apps`, five folders of entries beside the image's | 8 | 5.3 MB | 2.5 MB | nothing |
+| `units`, one app running (a stand-in) | 2 | 5.6 MB | 2.4 MB | nothing |
 
 The apps family has a thread a folder, asleep on its watch. Its folders are read again every five
 minutes: with 500 apps, 8.4 ms of a core each time.

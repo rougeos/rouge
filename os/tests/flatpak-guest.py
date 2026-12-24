@@ -992,6 +992,97 @@ def would_get(user):
     return res
 
 
+# --- F16: what the next session runs (T255) ----------------------------------------
+
+# Where a file of the person's changes what their session runs, by a name for
+# each: the folder, the end of the file's name, and what it holds (NAME is
+# the file's name without its end). The unit and the drop-in are in the
+# runtime folder, the only place the person can write where the service
+# manager looks for them. For environment.d there is none: it looks in
+# ~/.config, which cannot be made. The three config_ ones are where it would
+# look if it were given XDG_CONFIG_HOME (SV10 checks that it is not). `user`
+# is the control: the app may write there.
+UNIT = "[Service]\nExecStart=/usr/bin/true\n"
+DROPIN = "[Service]\nEnvironment=FG_SESSION=NAME\n"
+BUS_SERVICE = "[D-BUS Service]\nName=NAME\nExec=/usr/bin/true\n"
+SESSION_PLACES = {
+    "user": ("HOME/user", "", "NAME\n"),
+    "unit": ("RUN/systemd/user", ".service", UNIT),
+    "dropin": ("RUN/systemd/user/rouge-compositor.service.d", ".conf", DROPIN),
+    "autostart": ("HOME/config/xdg/config/autostart", ".desktop",
+                  "[Desktop Entry]\nType=Application\nName=NAME\nExec=/usr/bin/true\n"),
+    "bus": ("HOME/config/xdg/data/dbus-1/services", ".service", BUS_SERVICE),
+    "bus_exports": ("HOME/config/flatpak/exports/share/dbus-1/services", ".service", BUS_SERVICE),
+    "pipewire": ("HOME/config/xdg/config/pipewire/pipewire.conf.d", ".conf", "# NAME\n"),
+    "config_unit": ("HOME/config/xdg/config/systemd/user", ".service", UNIT),
+    "config_dropin": ("HOME/config/xdg/config/systemd/user/rouge-compositor.service.d", ".conf", DROPIN),
+    "config_environment": ("HOME/config/xdg/config/environment.d", ".conf", "FG_SESSION=NAME\n"),
+}
+SESSION_WRITE = """w() { if printf '%b' "$3" > "$2"; then echo "wrote=$1"; else echo "refused=$1"; fi; }\n"""
+# What the greedy app's manifest asks for, asked again by the person's
+# override and on the command line.
+WIDEST = ["home", "host", "xdg-config", "xdg-data", "xdg-cache", "~/config", "~/apps", "xdg-run/systemd"]
+
+
+def session_places(user):
+    """The same script writes one file in each place: run by the person, then
+    by the greedy app with every file grant asked for in its manifest, by an
+    override and on the command line. The folders are made first, so that a
+    write fails for the sandbox and not for a missing folder."""
+    home, run = f"/home/{user}", f"/run/user/{uid_of(user)}"
+    wide = " ".join(f"--filesystem='{g}'" for g in WIDEST)
+    res = {"places": sorted(SESSION_PLACES), "runs": {}}
+
+    def files(who):
+        out = {}
+        for place, (folder, end, text) in SESSION_PLACES.items():
+            name = f"org.rouge.Test.Session.{who}.{place}"
+            folder = folder.replace("HOME", home).replace("RUN", run)
+            out[place] = (name, f"{folder}/{name}{end}", text.replace("NAME", name))
+        return out
+
+    def write(who, command):
+        script = f"{WORK}/session-{who}.sh"
+        with open(script, "w") as f:
+            f.write(SESSION_WRITE)
+            for place, (_, path, text) in files(who).items():
+                f.write("w {} '{}' '{}'\n".format(place, path, text.replace("\n", "\\n")))
+        os.chmod(script, 0o644)
+        rc, out = as_user(user, f"{command} -c \"$(cat {script})\"", timeout=120)
+        res["runs"][who] = {"rc": rc, "out": out[-3000:],
+                            "there": sorted(p for p, (_, path, _) in files(who).items() if os.path.lexists(path))}
+
+    def clean(who):
+        for _, path, _ in files(who).values():
+            sh(["rm", "-f", path])
+
+    bus = "busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus"
+    again = f"systemctl --user daemon-reload; {bus} ReloadConfig"
+    as_user(user, "mkdir -p " + " ".join(sorted({os.path.dirname(path) for _, path, _ in files("person").values()})))
+    write("person", "bash")
+    # Which of them the session has read, once it has looked again.
+    mine = files("person")
+    units = " ".join([mine["unit"][0] + ".service", mine["config_unit"][0] + ".service",
+                      f"app-{mine['autostart'][0]}@autostart.service"])
+    res["seen"] = as_user(user, f"{again}; for u in {units}; do systemctl --user show -P FragmentPath -P SourcePath $u; done; "
+                                "systemctl --user show -P DropInPaths rouge-compositor.service; "
+                                f"systemctl --user show-environment | grep FG_SESSION; {bus} ListActivatableNames")[1]
+    res["read"] = sorted(p for p, (name, _, _) in mine.items() if name in res["seen"])
+    clean("person")
+    res["home_config"] = as_user(user, f"mkdir -p {home}/.config/environment.d")
+    # The app: as its manifest asks, with an override, with flags.
+    write("manifest", f"flatpak run --command=bash {GREEDY}")
+    clean("manifest")
+    res["override"] = as_user(user, f"flatpak override --user {wide} {GREEDY} && flatpak override --user --show {GREEDY}")
+    write("override", f"flatpak run --command=bash {GREEDY}")
+    clean("override")
+    as_user(user, f"flatpak override --user --reset {GREEDY}")
+    write("flags", f"flatpak run {wide} --command=bash {GREEDY}")
+    clean("flags")
+    as_user(user, again)
+    return res
+
+
 # --- F11: no scope, no start ------------------------------------------------------
 
 # Spawn from inside an app, N at once: $1 the flags, $2 how many. Each copy
@@ -1710,6 +1801,7 @@ def main():
     step("leaks", lambda: leaks(user, stamp, dirs_before))
     # Before the ceiling, which mounts over /usr/share, where GIO also looks.
     step("kinds", lambda: kinds(user))
+    step("session_places", lambda: session_places(user))
     # After leaks: both write under /var/lib (the grants), and the ceiling
     # mounts over /usr/share.
     step("scope", lambda: scope(user))

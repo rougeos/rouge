@@ -24,6 +24,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { APP_ID_NAMESPACE, appIdProblem, readDeclaration, refuseUnknownFields } from "./declaration.mjs";
+import { firstLine, needed } from "./interface-line.mjs";
 import { mimeTypes, oneLine, opensReadOnly } from "./service-files.mjs";
 
 /** The architectures an app is packaged for, as Flatpak names them. */
@@ -186,7 +187,9 @@ export function licensesOf(inputs) {
   return out;
 }
 
-const metadata = (app, framework, arch) => `[Application]
+// The last group is ours: Flatpak carries it and gives it no meaning. The base system's apps service
+// reads it before a download, against the framework that will be there (docs/interface-number.md).
+const metadata = (app, framework, arch, needs) => `[Application]
 name=${app.id}
 runtime=org.freedesktop.Platform/${arch}/${framework.platform}
 sdk=org.freedesktop.Sdk/${arch}/${framework.platform}
@@ -202,6 +205,9 @@ version=${framework.branch}
 add-ld-path=${framework.libraries}
 no-autodownload=false
 autodelete=false
+
+[Rouge Framework]
+needs=${needs}
 `;
 
 const startScript = (framework) => `#!/bin/sh
@@ -236,10 +242,11 @@ const metainfo = (app) => `<?xml version="1.0" encoding="UTF-8"?>
 </component>
 `;
 
-/** The files that follow from the declaration, framework.json and the architecture alone. */
-function writtenFiles(app, framework, arch) {
+/** The files that follow from the declaration, framework.json, the architecture and the interface
+ *  that the bundle needs. */
+function writtenFiles(app, framework, arch, needs) {
   return {
-    metadata: metadata(app, framework, arch),
+    metadata: metadata(app, framework, arch, needs),
     branch: `${framework.app_branch}\n`,
     [START]: startScript(framework),
     [`export/share/applications/${app.id}.desktop`]: desktopEntry(app),
@@ -278,7 +285,9 @@ function walk(dir, under = "") {
 export function checkPackage({ dir, out, framework, arch, id: trialId }) {
   const app = readApp(dir, trialId);
   const problems = [];
-  const written = writtenFiles(app, framework, arch);
+  const isFile = (path) => !!lstatSync(join(out, path), { throwIfNoEntry: false })?.isFile();
+  const said = isFile("metadata") ? /^needs=(.*)$/m.exec(readFileSync(join(out, "metadata"), "utf8"))?.[1] : undefined;
+  const written = writtenFiles(app, framework, arch, said);
   const copied = {
     [`files/${APP_DIR}/package.json`]: app.packageJson,
     [iconPath(app)]: readIcon(dir, app.icon),
@@ -326,6 +335,12 @@ export function checkPackage({ dir, out, framework, arch, id: trialId }) {
     if (found.has(path) && !readFileSync(join(out, path)).equals(Buffer.from(want))) problems.push(`${path} is not what the declaration gives`);
   }
   if (found.has(bundle) && !lstatSync(join(out, bundle)).size) problems.push(`${bundle} is empty`);
+  else if (found.has(bundle)) {
+    // What the launcher will read at each start has the word, not what built it.
+    const needs = needed(firstLine(join(out, bundle)));
+    if (!needs) problems.push(`${bundle} does not say which framework interface it was built for`);
+    else if (found.has("metadata") && said !== needs) problems.push(`metadata ${said ? `says that the app needs the interface ${said}` : "does not say which interface the app needs"}, and its bundle was built for ${needs}`);
+  }
   if (problems.length) throw new Error(`the package of ${app.id} is refused:\n  ${problems.join("\n  ")}`);
 }
 
@@ -352,7 +367,7 @@ export async function packageApp({ dir, out, framework: frameworkFile, arch, id 
     .map(([path]) => resolve(path));
 
   const files = {
-    ...writtenFiles(app, framework, arch),
+    ...writtenFiles(app, framework, arch, needed(code.text.split("\n", 1)[0])),
     [`files/${APP_DIR}/package.json`]: app.packageJson,
     [`files/${APP_DIR}/dist/app.mjs`]: code.contents,
     [iconPath(app)]: icon,

@@ -358,4 +358,4 @@ usual ones have after the permission ceiling.
   request held to every rule here, the lookup's included.
 - Not covered: a picture handed over through the document portal; a file named by a player of the
   image's own, which runs as `app-<id>.service` and not in a sandbox. Such a player sends its
-  picture inside the message, or its folder (`$XDG_RUNTIME_DIR/app-tmp/<unit>`) is added here.
+  picture inside the message, or its folder is added here: `~/apps/<id>/tmp` since T756.

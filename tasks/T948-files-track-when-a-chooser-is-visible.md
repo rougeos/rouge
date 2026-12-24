@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:46Z
+updated: 2026-12-24T02:03Z
 blocked: Live first presentation and close events depend on Kit T949 and T664. The actual destination review is in T659.
 parent: T659
 ---
@@ -48,3 +48,6 @@ Follow Kit T935. Only the first presented frame of this dialog starts its 500 ms
 - 2026-12-23T20:45Z Asked Kit T820 and T949 to keep the presentation and focus signals tied to the same chooser while a browser and another dialog remain open. A frame or delayed event from a sibling must never start the confirmation interval.
 - 2026-12-23T20:47Z Kit identified the per-window events in T820 and T949. A single batch can draw two windows. Each needs its own presented event. Focus needs a cause and a held gesture needs its original start time. The public interface is pending.
 - 2026-12-23T21:46Z Corrected the Files desktop trial in the spec to match the agreed waiting interval in T935. An on-screen choice still waits for the person while Files checks it. Dropping that flag too early would risk losing a valid answer on a slow volume. T1069 covers the adapter.
+- 2026-12-24T02:02Z Reviewed the two proposed Kit T949 calls against the server in T1069. The first content frame can call the current chooser’s presented callback. A synchronous check can guard each gesture before confirmation. No separate focus listener is needed.
+  - Asked Kit to keep the delay when the cause of focus is unclear and to distinguish the time of a press from the time a busy thread receives it. These are proposed calls. Native coverage remains pending.
+- 2026-12-24T02:03Z Kit agreed to keep the 500 ms delay on uncertain focus changes. Their planned two-dialog case checks whether a second press intended for a dismissed dialog can reach the one underneath. The time of first presentation belongs to the new content even when Kit reuses a window.

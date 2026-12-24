@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:01Z
-blocked: Waiting for joint Kit verification on both Linux targets and coordinator landing.
+updated: 2026-12-24T02:26Z
+blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
 parent: T659
 ---
 
@@ -39,3 +39,5 @@ Follow the existing Kit contract for a changed item. Keep the first document gra
 - 2026-12-23T22:59Z blocked: Waiting for joint Kit verification on both Linux targets and coordinator landing.
 - 2026-12-23T22:59Z Reproduced all three failures and passed 222 cases with T1088. The one skipped check requires macOS. Verified the signed patch at 45c7e3251 and sent it to Kit for joint verification after T1090.
 - 2026-12-23T23:01Z Kit read 45c7e3251 and merged it into the sixth combined tree after T1090. Local type checks and Files tests passed there. Both Linux results remain open.
+- 2026-12-24T02:26Z Kit landed 49abb975c in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
+- 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.

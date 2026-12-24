@@ -1,7 +1,8 @@
 # @rouge-kit/system
 
-System values for a TSX app: the battery, the sound output, the media player shown, the
-person's Documents, Downloads and Projects folders, the apps that run, and how each of their starts ended. Each is a typed source, read with
+System values for a TSX app: the battery, the sound output, automatic brightness, the media player shown, the
+person's Documents, Downloads and Projects folders, the apps that run, and how each of their starts ended. Each is
+a typed source, read with
 `useSystemValue` (and the output and the player set with `useSystemWrite`) in a controller hook of
 the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a canvas entry
 fakes the controller and shows the screen in any state with no service running. The design is
@@ -294,6 +295,52 @@ const quit = () => {
 };
 ```
 
+### `brightness.automatic`
+
+Whether the light around the computer sets the brightness of its display and its keys together
+(`AutomaticBrightness`, T1137), which `useSystemWrite` also sets:
+
+| Field | |
+| --- | --- |
+| `isPresent` | false on a computer that cannot. Not `noService` |
+| `isOn` | the person's choice, as the power service has saved it |
+
+```ts
+// src/useAutomaticBrightness.ts
+import { controller } from "@rouge-kit/react";
+import { brightness, useSystemValue, useSystemWrite, type AutomaticBrightness, type SystemRefusal, type SystemValue } from "@rouge-kit/system";
+
+export interface AutomaticBrightnessController {
+  readonly value: SystemValue<AutomaticBrightness>;
+  readonly isPending: boolean;
+  /** The last change's refusal, until the next change. */
+  readonly refusal: SystemRefusal | undefined;
+  readonly onChange: (isOn: boolean) => void;
+}
+
+export const useAutomaticBrightness = controller(function useAutomaticBrightness(): AutomaticBrightnessController {
+  const value = useSystemValue(brightness.automatic);
+  const { set, isPending, refusal } = useSystemWrite(brightness.automatic);
+  return { value, isPending, refusal, onChange: (isOn) => set({ isOn }) };
+});
+```
+
+- **Show no control for `noService` and for `isPresent: false`.** They are found out within a moment, so
+  leave its place empty while the first value is `unknown`.
+- **`unknown` is never "off".** It comes again when the service is lost or starts again. Keep the row that
+  is shown, disabled, until a value comes or `noService` does.
+- **A refused change needs no undoing:** the value was the confirmed one all along. Say why in the page's
+  own words: `refused` when the service could not save it, `unavailable` when it could not be asked, or
+  its answer was not seen.
+- A change made elsewhere is a new value.
+- When and how much is the service's. The levels, for sliders, are not a source yet.
+- **It needs a power service that says whether the computer can** (`auto_brightness_capable`). One that
+  does not leaves the value `unknown`.
+
+In a test, `startFakePower` of `@rouge-kit/system/testing` is a stand-in for the service: `set` is a change
+made elsewhere, `canSave: false` refuses the app's, `end` and `start` are the service going and coming back.
+Start the app under test with its `folder` as `XDG_RUNTIME_DIR`. A canvas entry fakes the controller.
+
 ## The app's own folders
 
 `appFolders()` gives the folders the system keeps for this app alone (D513): `~/apps/<id>/data`,
@@ -304,7 +351,7 @@ starts, in `main.tsx`.
 | --- | --- |
 | `data` | what the app must not lose: its database. `undefined` where the system gives the app none |
 | `cache` | what the app can make again. In no history and no backup, and empty after a restore. `undefined` where there is none |
-| `temporary` | files of the moment, gone once the app has ended. The same as Node's `os.tmpdir()`, passed on as the system gives it, with no check of its place |
+| `temporary` | files of the moment. Count on none after the app has ended; the system clears the folder at sign-in, and what is left from long before while the person stays signed in. The same as Node's `os.tmpdir()`, passed on as the system gives it, with no check of its place |
 
 ```ts
 // src/openThumbnails.ts
@@ -341,7 +388,8 @@ export function openThumbnails() {
 - **A finished file is written beside its destination** under another name and renamed there. A rename
   from `temporary` may fail: the three folders can be on different file systems.
 
-**Not yet on the image** (T756): until the system names the folders, both are `undefined` there too.
+**On the image** (T756) an installed app has all three, a Flatpak and an app of the image's own alike. `data`
+and `cache` are still `undefined` when the system could not make them, so the answer is asked for each time.
 
 ## Calling a service of the system's
 
@@ -393,7 +441,9 @@ A result says first whether the service may have acted:
 | `unknown` | the call went out and its end was not seen. `reason`: `closed` (the service ended, or was full), `timeout`, `unreadable`, `tooLarge`, `stopped` |
 
 - **Nothing is ever sent again by itself.** After `unknown`, a request that only reads may be asked
-  again. For one that changes something, the service's page says whether it may.
+  again. For one that changes something, the service's page says whether it may. The one exception does
+  nothing twice: a service that has been renamed (`formerInterface`) is asked by its former name when it
+  answers that it does not know the new one.
 - **Stopping stops the answers, not the work.** Abort `signal` when the view goes: the connection ends,
   and nothing that comes later is delivered.
 - **`followService` takes `onProgress`**, called with each answer before the last. The last one is the
@@ -405,14 +455,33 @@ A result says first whether the service may have acted:
 `appsServiceError` turns a result's `error` into one of its own names. A field that the service could
 not give is a `Given`: its value, or the reason there is none.
 
+**The apps that come with the system may not be readable** while the account's are (T1159). `list` still
+answers, with `imageApps: "not-known"`. `known` with no such app is a system that comes with none.
+
+| | while they cannot be read |
+| --- | --- |
+| `apps` | the account's; one that is only the system's may be missing |
+| `isInImage` | `undefined`, or `true` for a copy that was seen. Show "not known", never "not there" |
+| `hasUpdate` | the reason `not-known` where the answer depends on the system's copy |
+| `look`'s `can` | `not-known` for an app that is not in the account. Only `yes` lets an app offer an install |
+| `access` | the error `Failed` for an id that is not in the account, in place of `UnknownApp` |
+
+Look goes by what the machine says when it is asked, so a page keeps no answer of `list` beside it. A
+service older than the field gives `not-known` for every machine, as it cannot say that it saw them all.
+
 A service that only one app asks is described in that app, as a `ServiceMethod`: the interface and the
 socket as its page gives them, and `read`, which turns the answer's JSON into a type. `read` throws at
 what is not an answer and passes over a field it does not know. One that a second app needs moves here,
 with a test against the service's interface file.
 
+**A service that tells its whole state at each change** is not followed by an app itself: it feeds a source,
+like `brightness.automatic`. That is made here, with `serviceSource` (`src/serviceSource.ts`): the method
+that tells, its reader, the method that changes, and when a change is shown.
+
 `@rouge-kit/system/testing` has `startFakeService`, a stand-in on a socket of its own for an app's
 tests. It answers as the test says: steps, errors, half an answer, a close. For a service that runs for
 each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_DIR`.
+`unreadableImage` there has the apps service's answers for a system whose own apps cannot be read.
 
 ## Setting a value
 

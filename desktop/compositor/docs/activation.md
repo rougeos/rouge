@@ -402,6 +402,8 @@ the apps is then told that this one is opening, until a window of its shows, for
 
 - **It gives the token nothing.** Which window comes forward is judged as above, whatever the token names.
 - **Nobody in a sandbox names an app.** What it says there is left aside, and the token is as good as without it.
+- **Nor does a program that was only just started** for the person's press, for as long as it is not known whether it
+  was ("Started by another app"). Its token may still bring a window forward later; the app is then not told as opening.
 - **Our own launches name it** where the caller says which app: `startApp`, `openFileWith`, `openSettings`, from a
   surface of the shell. `openFile` does not: which app it will be is known only after the file was looked at, and the
   token is asked for at the press. An ordinary window has no token yet, so nothing shows as opening from there.
