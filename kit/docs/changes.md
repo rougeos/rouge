@@ -66,6 +66,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. An app whose code is stuck is found so by our desktop too** (T662; [threads.md](threads.md), "The
+  compositor's ping"). Until now the desktop saw every app of ours as well for as long as its window drew.
+  - Code that holds the app's thread for 3 s after the person acted on its window makes the app count as not
+    answering: a drag anywhere in the window moves it, and no press reaches it until the code goes on.
+  - The window looks as before, dimmed with the ring from 1 s on, and its close button still closes it.
+  - Long work in pieces, with a turn between two of them, never counts. Nor does code that is still
+    loading, before the app's first window has shown.
+  - A second Quit ends an app that has not reached its question after 3 s, where it was 2.
+  - To have it: build the native module again.
+
 - **Note. A disabled row's icon in a table is dimmed with its text** (T1150; `table.tsx`), as in a list. It
   kept its tone: a folder in the accent looked as if it could be opened. Nothing to change. An icon with no
   `iconTone` is dimmed too: it had the secondary ink beside a tertiary text.
