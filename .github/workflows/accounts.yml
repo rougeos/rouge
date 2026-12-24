@@ -220,7 +220,7 @@ jobs:
         [ "${{ inputs.mode }}" = full ] && want="A B-power B-restart B-frontend C D E F P-power-1 P-power-2 P-power-3 P-kill-1 P-kill-2"
         # Only some parts asked for: those (CDE reports as C, D and E).
         if [ -n '${{ inputs.parts }}' ]; then
-          want=$(echo '${{ inputs.parts }}' | tr -d '[]" ' | tr ',' ' ' | sed 's/\bCDE\b/C D E/; s/\bO\b//; s/\bCT\b//')
+          want=$(echo '${{ inputs.parts }}' | tr -d '[]" ' | tr ',' ' ' | sed 's/\bCDE\b/C D E/; s/\bO\b//; s/\bCT\b//; s/\bHC\b//')
         fi
         missing=""
         for p in $want; do grep -q "^$p " out/stress-results.txt || missing="$missing $p"; done

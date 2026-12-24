@@ -16,8 +16,8 @@ Tests without a machine: test_request_times.py.
 import json
 import sys
 
-# (kind, condition): the limit in seconds, and what was measured: 12 runs of
-# main, 2026-12-20 to 2026-12-23, on GitHub's x86_64 runners. A condition is
+# (kind, condition): the limit in seconds, and what was measured: 13 runs,
+# 2026-12-20 to 2026-12-24, on GitHub's x86_64 runners. A condition is
 # what a test makes happen around a request (accounts-guest.py, `condition`);
 # without a row of its own, it has the limit of the plain kind. None is above
 # 10 s without its reason.

@@ -62,12 +62,16 @@ def main():
 # --- right after another commit of the partition has begun (T1107) ----------------
 
 def commit():
-    """Without a pause: a commit of the partition is begun, something new is
-    written, and the service is asked for room, for which it commits too, with
-    the lock on the partition's space held. btrfs's own thread is still
-    writing the first commit and does not hear the second. The service must
-    ask again: before T1107 it waited for that thread's next round, up to
-    30 s, and whoever needed the lock waited with it."""
+    """Over and over, 50 ms apart: a commit of the partition is begun,
+    something new is written, and the service is asked for room, for which it
+    commits too, with the lock on the partition's space held. btrfs's own
+    thread is still writing the first commit and does not hear the second.
+    The service must ask again: before T1107 it waited for that thread's next
+    round, up to 30 s, and whoever needed the lock waited with it.
+
+    The 50 ms: a request that waits for the lock looks every 10 ms whether it
+    is free, and against a caller that takes it again at once it gets it by
+    chance only (a sign-in then took 1.9 to 5.7 s; run 51478632268)."""
     d = os.open(ag.IMAGES, os.O_RDONLY | os.O_DIRECTORY)
     asked, stop = [], threading.Event()
 
@@ -76,7 +80,7 @@ def commit():
             f.write(name)
 
     def loop():
-        while not stop.is_set():
+        while not stop.wait(0.05):
             write("a")
             fcntl.ioctl(d, START_SYNC, bytearray(8))
             write("b")

@@ -89,7 +89,7 @@ After a base run's build, `accounts.yml` runs five jobs side by side, each booti
 | `short-1` | P-power, A, F4 (with `--short`) | 21.6 min (base run 50953214811) |
 | `short-2` | B-power, F, B-frontend | 22.7 min (base run 50960151244) |
 | `short-3` | P-kill, CDE, B-restart, SV | 24.6 min (base run 50960151244) |
-| `CT` | CT, the containers (task T215); HC, the hard conditions (task T1117) | CT alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min); HC alone: HCTIME |
+| `CT` | CT, the containers (task T215); HC, the hard conditions (task T1117) | CT alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min); HC alone: 173 s, two boots included (run 51475495138) |
 
 With `mode=full`, `O` also runs F4, SV, CT and HC. `parts=["CT"]` runs the containers and the hard conditions, `parts=["HC"]` these alone. The verdict requires a result for each of CT1 to CT9 and HC1 to HC6 whenever they ran, since they write no stress line.
 

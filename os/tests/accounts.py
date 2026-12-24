@@ -1366,7 +1366,7 @@ def part_p(kind, name):
 HC = os.path.join(HERE, "hard-conditions-guest.py")
 HC_KEPT = "/var/lib/rouge/homes/.ag-kept"
 HC_CONDITIONS = {
-    "HC1": ("commit", "without a pause, a commit of the partition is begun and the service made to ask for another one while "
+    "HC1": ("commit", "over and over, a commit of the partition is begun and the service made to ask for another one while "
             "it is written; during each request, or the 2 s from its start, at least one is not heard by btrfs at first "
             "(before T1107, a creation then took 34 s)"),
     "HC2": ("writing", "another account is signed in and writes and flushes without a pause, at least 8 MiB during each request, "
