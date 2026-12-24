@@ -371,7 +371,7 @@ pub fn is_handed_on(variable: &str) -> bool {
         "CACHE_DIRECTORY",
         "LOGS_DIRECTORY",
         "CONFIGURATION_DIRECTORY",
-        // On the image, a folder of this app's own, removed when it stops.
+        // On the image, a folder of this app's own.
         "TMPDIR",
         "MEMORY_PRESSURE_WATCH",
         "MEMORY_PRESSURE_WRITE",

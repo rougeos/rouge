@@ -270,7 +270,7 @@ starts, in `main.tsx`.
 | --- | --- |
 | `data` | what the app must not lose: its database. `undefined` where the system gives the app none |
 | `cache` | what the app can make again. In no history and no backup, and empty after a restore. `undefined` where there is none |
-| `temporary` | files of the moment, gone once the app has ended. The same as Node's `os.tmpdir()`, passed on as the system gives it, with no check of its place |
+| `temporary` | files of the moment. Count on none after the app has ended; the system clears the folder at sign-in, and what is left from long before while the person stays signed in. The same as Node's `os.tmpdir()`, passed on as the system gives it, with no check of its place |
 
 ```ts
 // src/openThumbnails.ts
@@ -307,7 +307,8 @@ export function openThumbnails() {
 - **A finished file is written beside its destination** under another name and renamed there. A rename
   from `temporary` may fail: the three folders can be on different file systems.
 
-**Not yet on the image** (T756): until the system names the folders, both are `undefined` there too.
+**On the image** (T756) an installed app has all three, a Flatpak and an app of the image's own alike. `data`
+and `cache` are still `undefined` when the system could not make them, so the answer is asked for each time.
 
 ## Calling a service of the system's
 

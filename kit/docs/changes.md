@@ -80,6 +80,13 @@ Each entry says what changed, and one of:
   weighs"): 13 to 15 MB less in Files after some scrolling, 3 to 4 in Tasks, 25 for a list of 1,200 rows scrolled
   to its end. Nothing to change in an app. Build the native module again.
 
+- **Note. Thai and Korean are drawn in fonts made to stand beside Inter** (T251, D232). They come
+  after Inter and before the system's fonts, so Latin letters and digits in a Thai or Korean line are
+  still Inter's. Each one's file is opened with the first text in its script an app draws, and not
+  before.
+  - Thai letters are drawn without loops, as in the system's font that drew them until now.
+  - Nothing to change in an app: name no font for them. A Thai or Korean line's width changes a
+    little, so a picture or a width measured with such text in it is to be made again.
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of
@@ -920,8 +927,8 @@ Each entry says what changed, and one of:
   `@rouge-kit/system` ([README](../packages/system/README.md#the-apps-own-folders)).
   - `cache` is `undefined` where the system gives the app none. The app then goes on with memory: it does
     not write such files in `data`, in the person's shared cache or in a folder it makes itself.
-  - On the image `data` and `cache` are both `undefined` until the base names the folders (T756). An app
-    that has a database today keeps opening it as it does until then; the path will be the same.
+  - On the image the base names all three since 2026-12-24 (T756; until then `data` and `cache` were
+    `undefined` there). An app that has a database keeps its path.
   - An app that starts programs: a tool for its own work inherits the folders, another app must not
     ([making-an-app.md](making-an-app.md#writing-it)).
 

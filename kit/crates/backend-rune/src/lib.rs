@@ -70,6 +70,7 @@ mod system_menus;
 mod resized;
 mod rows;
 mod scene;
+mod script_fonts;
 mod shape;
 mod shell;
 #[cfg(target_os = "linux")]
@@ -425,6 +426,7 @@ fn run_loop(w: WindowSpec) {
         );
     }
     let _ = picture::FAMILIES.set(spec.families);
+    script_fonts::set(&w.fonts.scripts);
     // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs), and
     // recorded with the scrolling (scroll_record.rs).
     // Presence is opt-in (docs/backend.md, "Motion"): an element that does not ask for an
