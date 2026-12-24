@@ -1680,7 +1680,8 @@ that fades or moves", below, is its successor, written anew (T1123).
   `TimerFrame::quiet`, which only asks. So a window drawn on the card presented each frame that kit asks
   about twice: its first, those of `present`, and every one an app waits for (`notifyOnNextCommit`). The
   second took the window's frame callback, and the next change waited for another refresh.
-- **Not changed**: a window drawn on the CPU, whose own path presents nothing for a frame that changed
+- **Not changed**: a shell surface, which draws each such frame twice for a reason of its own (T1492). A
+  window drawn on the CPU, whose own path presents nothing for a frame that changed
   nothing. A window that moves draws at each refresh with the patch and without it.
 - **Tests**: none in the renderer. In the framework: behaviour `presented` (`presented.gpu.window.asked`
   and `.chain` fail without the patch; `.meanwhile` holds that a change made meanwhile
