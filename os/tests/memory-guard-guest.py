@@ -211,6 +211,21 @@ class Test:
         self.order("End", {"id": got["id"]})
         self.wait(lambda: "populated 1" not in self.of(unit, "cgroup.events"), 30)
 
+    def capabilities(self):
+        """The running guard's effective and bounding sets. A start returns
+        before systemd's own process, which holds every capability, has
+        become the guard: wait for that first."""
+
+        def running():
+            pid = run("systemctl", "show", "-P", "MainPID", "rouge-memory")[1]
+            try:
+                return os.readlink(f"/proc/{pid}/exe") == "/usr/libexec/rouge-memory/rouge-memory" and pid
+            except OSError:
+                return None
+
+        pid = self.wait(running, 10)
+        return run("grep", "-E", "^Cap(Eff|Bnd)", f"/proc/{pid}/status")[1]
+
     def sign_in(self):
         rc, out = run("rouge-accounts", "signin", USER, env=dict(os.environ, PASSWORD=PASSWORD), timeout=120)
         self.check("signed-in", rc == 0, out[-200:])
@@ -235,7 +250,7 @@ class Test:
         self.part("as shipped")
         since = int(time.time())
         cmdline = run("sh", "-c", "tr '\\0' ' ' < /proc/$(systemctl show -P MainPID rouge-memory)/cmdline")[1]
-        status = run("sh", "-c", "grep -E '^Cap(Eff|Bnd)' /proc/$(systemctl show -P MainPID rouge-memory)/status")[1]
+        status = self.capabilities()
         missing = [d for d in ("system", "user", "oomd.conf.d") if not os.path.isdir(f"{PAUSING}/{d}")]
         self.check("shipped-pausing-files", not missing, f"missing under {PAUSING}: {missing}")
         self.check("shipped-watches", cmdline.split()[-1:] == ["watch"], cmdline)
@@ -256,7 +271,7 @@ class Test:
         run("systemctl", "daemon-reload")
         self.user("daemon-reload")
         rc, out = run("systemctl", "restart", "systemd-oomd", "rouge-memory")
-        status = run("sh", "-c", "grep -E '^Cap(Eff|Bnd)' /proc/$(systemctl show -P MainPID rouge-memory)/status")[1]
+        status = self.capabilities()
         # CAP_DAC_OVERRIDE (1) and CAP_SETUID (7).
         self.check("pausing-starts", rc == 0 and status.split()[1::2] == ["0000000000000082"] * 2, f"{out} {status}")
         watching = self.wait(lambda: self.state().get("paused") is False, 20)
