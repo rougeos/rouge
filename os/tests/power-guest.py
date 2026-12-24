@@ -177,7 +177,7 @@ def other_account_refused():
         nb_rc == 13 and nb_out.startswith("EACCES:") and nb_parsed is None
         and rt_rc == 0 and isinstance(rt_parsed, dict)
         and rt_parsed.get("error") == "com.rougeos.Power.NotAllowed"
-        and "parameters" not in rt_parsed
+        and (rt_parsed.get("parameters") or {}) == {}
     )
 
 
