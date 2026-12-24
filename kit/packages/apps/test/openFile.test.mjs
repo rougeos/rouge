@@ -942,7 +942,7 @@ test("the press's token goes to the app that is opened, by each of the three way
     process.env.KIT_TEST_PRESS_TOKEN = "for-{app}";
     await startApp(line);
     assert.equal(await said(), `for-${line}`);
-    await openFileWith(a, line);
+    await openFileWith(other, line);
     assert.equal(await said(), `for-${line}`);
     await openFile(other);
     assert.equal(await said(), "for-nobody");

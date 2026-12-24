@@ -281,7 +281,7 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         by_line = bus_owner(LINE["id"])
         check("launch-token.app-first", ready and said == ["started"] and s and s["focused"] and windows()[-1]["id"] == s["id"] and named() == before + 1,
               {"answer": said, "ms_to_window": took, "good_tokens": [before, named()], "window": s})
-        opening = [open(log_path, errors="replace").read().count(f"{kit['id']} is opening: a token names it") for kit in (APP, LINE)]
+        opening = [open(log_path, errors="replace").read().count(f"{kit['id']}: opening, a token names it") for kit in (APP, LINE)]
         check("launch-token.app-opening", opening == [0, 1], {"told_of": opening})
         if by_line:
             os.kill(by_line, signal.SIGTERM)
