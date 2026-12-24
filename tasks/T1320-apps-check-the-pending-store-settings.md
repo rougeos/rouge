@@ -1,12 +1,11 @@
 ---
 id: T1320
 title: Apps — Check the pending Store, Settings and Files changes together
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:49Z
-blocked: Waiting for the remaining x86_64 results on 51544126181 at 424c7cddf.
+updated: 2026-12-24T09:14Z
 parent: T118
 ---
 
@@ -19,7 +18,7 @@ Account for the changed spelling of grouped updates, the two independent additio
 ## Done when
 
 - [x] Verify exact patch order, dependencies and the combined app code against the signed work. Record any integration corrections and hand the order to Kit.
-- [ ] Compare the shared Kit tree to the reviewed Apps changes and read the applicable checks on both Linux targets. Keep the actual service and lifetime trials separate.
+- [x] Compare the shared Kit tree to the reviewed Apps changes and read the applicable checks on both Linux targets. Keep the actual service and lifetime trials separate.
 
 ## Log
 
@@ -49,3 +48,18 @@ Account for the changed spelling of grouped updates, the two independent additio
 - 2026-12-24T08:49Z Kit landed all 16 Apps changes on main at 175e31b88. I compared apps, kit and package-lock.json with 424c7cddf. They are identical.
   - The arm64 and macOS results are in. The x86_64 half was still running at landing.
 - 2026-12-24T08:49Z blocked: Waiting for the remaining x86_64 results on 51544126181 at 424c7cddf.
+- 2026-12-24T09:04Z The shared run index now reports success on Kit 51544126181 and desktop 51544130785, both at 424c7cddf. I requested the x86_64 unit and window logs from Kit to compare with arm64.
+- 2026-12-24T09:04Z blocked: Both workflows succeeded. Waiting for the x86_64 logs to check the actual cases.
+- 2026-12-24T09:07Z Correction from the individual jobs. The workflow permitted an x86_64 unit failure. The Kit system helper missed the final app name within 20 seconds after 33,136 replacements. I sent this to Kit separately.
+  - The app suites in 159314721827 passed 736 checks including all 83 additions with the same two skips as arm64. Job 159314721881 passed the same 65 Files window checks. It showed 20 rows initially and the right folder in three races out of three.
+- 2026-12-24T09:09Z unblocked
+- 2026-12-24T09:09Z checked: Compare the shared Kit tree to the reviewed Apps changes and read the applicable checks on both Linux targets. Keep the actual service and lifetime trials separate.
+- 2026-12-24T09:09Z done
+- 2026-12-24T09:14Z Checked all 32 Kit jobs through the runs API, including the two beyond the first page. Only the x86_64 unit job failed. There were 24 successes and seven skips. All 11 desktop jobs passed.
+  - Kit started at 08:18:52 UTC. Arm64 unit ended at 08:39:08. The x86_64 build followed at 08:40:26 and its unit job ended at 09:03:39. The second target therefore added 24 minutes 31 seconds after the arm64 unit result.
+
+## Result
+
+All 16 changes landed by 175e31b88. Apps, Kit and the lock match 424c7cddf. Each Linux target passed 736 app cases with two skips and all 65 Files window checks.
+
+The x86_64 results arrived after landing. Kit helper failure T1351 remains open. The installed service and desktop restart checks are separate.

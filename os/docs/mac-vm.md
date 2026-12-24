@@ -8,7 +8,7 @@ Needs on the Mac: Homebrew's `qemu` and `swtpm`, `gh` signed in, and an OrbStack
 
 ```sh
 os/tools/ci-wait latest                 # a green base run, for its id
-os/tools/mac-vm make RUN_ID             # download image-aarch64, seal, install: about 5 min with the download
+os/tools/mac-vm make RUN_ID             # a machine of its image-aarch64: seconds once the sealed disk is there
 os/tools/mac-vm make RUN_ID --artifact image-pages16k-aarch64   # a hardware variant's TEST image instead (hardware-variant.md)
 os/tools/mac-vm start                   # about 16 s to a login, 18 s to SSH
 os/tools/mac-vm ssh rouge-test-graphics start --software
@@ -17,11 +17,23 @@ os/tools/mac-vm shot screen.png
 os/tools/mac-vm stop
 ```
 
-`make` downloads the artifact with one `gh run download`, seals it with throwaway TEST keys (made for this disk and deleted after sealing), installs it with `make-disk-subvol` (32 GiB, `--size` to change) and writes `disk.qcow2`. Everything is under the main checkout's gitignored `build/mac-vm/`: the disk, the firmware's variable store (`efivars.fd`), the software TPM (`tpm/`), the SSH key, the serial log. The machine area is sealed to that TPM: keep the three together; a new `make` starts all three again. `/home` is in memory in the TEST image; the machine area survives a stop and start.
+The first `make` of an image downloads the artifact (checked against GitHub's SHA-256 of it), seals it with throwaway TEST keys (made for this disk, inside the Linux machine, and deleted after sealing) and installs it with `make-disk-subvol` (32 GiB, `--size` to change). `disk.qcow2` is an APFS clone of that sealed disk ([below](#one-sealed-disk-for-each-image)). Everything of a machine is under the main checkout's gitignored `build/mac-vm/`: the disk, the firmware's variable store (`efivars.fd`), the software TPM (`tpm/`), the SSH key, the serial log. The machine area is sealed to that TPM: keep the three together; a new `make` starts all three again. `/home` is in memory in the TEST image; the machine area survives a stop and start.
 
 A second VM beside the first (for another team or another test): set `MAC_VM_DIR` to another folder under `build/` and `MAC_VM_SSH_PORT` to another port, for `make` and for every later command. Each folder has its own disk, variable store, TPM state and key.
 
 `start` options: `--memory MB` (default 4096), `--cpus N` (default 4), `--window`. SSH is on `127.0.0.1:2290` (`MAC_VM_SSH_PORT`), QMP on `build/mac-vm/qmp.sock`, the serial console on `build/mac-vm/serial.sock`, logged to `serial.log`. `make` writes the SSH public key (`build/mac-vm/ssh/id_ed25519.pub`, plus `--key FILE.pub`) to the disk's ESP, where the TEST/dev image takes it at every start ([dev-image.md](dev-image.md)), so `start` only waits for SSH; the host key is recorded in `build/mac-vm/known_hosts` and checked. Only with an image that lacks the dev door does `start` type the key on the serial console, and it says so.
+
+## One sealed disk for each image
+
+Sealing is the slow part of making a machine, and several agents often want machines of one image (task T1347). So `make` and `test-delivery` seal each image once:
+
+- The sealed, never started disk is `build/mac-vm-disks/<name>.qcow2`, the name made from the artifact's digest (which covers the image, its architecture and the sealing tools), `--size`, and the content of the scripts that make the disk. A changed script, in any worktree, makes a disk of its own.
+- A machine's `disk.qcow2` is a clone of it (`cp -c`: no space until the machine writes).
+- What belongs to one machine is not in the shared disk. Its public keys are written into the clone, over 4 KiB of comment lines left for them on the ESP. The SSH key pair, the TPM state and the variable store are the machine's folder's, and the machine area, the SSH host key and the machine ID are made at the first start. The boot's random seed is removed from the ESP. No private key is in the shared disk: the sealing keys are deleted inside the Linux machine.
+- The GPT, btrfs and FAT identifiers are the same in machines of one disk.
+- Two `make`s of one disk at once: one seals, the other waits for it. A disk has its name only when it is whole.
+- The 3 disks used last are kept; making another removes the rest and what cut off makes left. A machine's clone stays. `build/mac-vm-disks/` may be removed by hand when no `make` is running.
+- `make` still asks GitHub for the run's artifact (two calls), also when the disk is there.
 
 ## The screen
 
@@ -69,10 +81,10 @@ DL1 to DL5 ([app-delivery.md](app-delivery.md), "The tests") on arm64, from one 
 
     os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB]
 
-- **It needs no `make` and no VM of yours.** It downloads the run's image and app repository, seals and installs the image, runs the tests and removes the disks. It uses its own folder, `build/mac-vm-delivery`, whatever `MAC_VM_DIR` says; the results stay in `test-dl1/` there. The disk has never started, so it gets an empty TPM, as in CI.
+- **It needs no `make` and no VM of yours.** It takes the image's [sealed disk](#one-sealed-disk-for-each-image) (downloading and sealing the image only when there is none), downloads the app repository, runs the tests and removes its disks. It uses its own folder, `build/mac-vm-delivery`, whatever `MAC_VM_DIR` says; the results stay in `test-dl1/` there. The disk has never started, so it gets an empty TPM, as in CI.
 - **It says what is tested by what**, first and last, and in `test-dl1/commits.txt`: the commit of the image and of the app repository, the commit of the tests (this checkout), and by name each test script that differs between them.
 - **It refuses two runs.** Both artifacts must be of the run named, and of its commit, and their digests must be GitHub's. Kept downloads say in `run.json` which run they are of; those of another run, or without the file, are refused before anything is fetched.
 - **`--downloads DIR`** keeps the downloads in DIR, or uses the ones there, which are only read. Without it they are removed at the end.
-- **It takes a slot of the shared lock** while it seals and while its VM runs. One at a time: a second is refused.
+- **It takes a slot of the shared lock** while it seals (if it does) and while its VM runs. One at a time: a second is refused.
 
 On 2026-12-24, with run 51523003288 (commit 4f9997b20) and the tests of that day's main, DL1 to DL5 passed, the tests in 240 s. A run takes about 16 minutes from kept downloads when nobody else holds the shared lock, and the image takes 8 more to download.

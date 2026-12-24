@@ -13,9 +13,9 @@ In the TEST and dev images only, with the framework. Its test is integrity G14 (
 
 ## Two kinds of lines the unit does not have
 
-The program confines the part that matters, the decoder, by itself. The design leaves out two kinds of lines that could get in the way of that, and G14 holds the unit to it. Before one is added, G14 is run with it.
+The program confines the part that matters, the decoder, by itself. The design leaves out two kinds of lines that could get in the way of that. The one exception is `SystemCallFilter=~@aio`, which every unit of ours has ([service.md](../../docs/service.md)) and which G14 passes with. Before another line is added, G14 is run with it.
 
-- **A system-call filter, and the lines that systemd makes one for.** The decoder makes namespaces for its own sandbox. In a unit that forbids them the picture library was seen to decode with no confinement (T640). The picture helper refuses there instead, so the result is no picture.
+- **A system-call filter of what is allowed or of whole kinds of calls, and the lines that systemd makes a filter for.** The decoder makes namespaces for its own sandbox. In a unit that forbids them the picture library was seen to decode with no confinement (T640). The picture helper refuses there instead, so the result is no picture.
 - **A line that gives the unit a mount namespace.** In a person's service manager it comes with a user namespace, from which most of another process in `/proc` is closed.
 
 What each line did, alone, on the dev image (aarch64, in a container, 2026-12-23), for a sandboxed app's picture inside its message and in its files, with a home folder that was the person's at its top, unlike a machine's:
@@ -24,10 +24,11 @@ What each line did, alone, on the dev image (aarch64, in a container, 2026-12-23
 | --- | --- |
 | `SystemCallFilter=` (`@system-service`, or `~@privileged @resources`), `RestrictNamespaces=yes`, `ProtectHome=yes`, `ProtectKernelTunables=yes` | None |
 | `RestrictSUIDSGID=yes` | Only the one inside the message: files are opened with `openat2`, which this line's filter refuses ([service.md](../../docs/service.md)) |
+| `SystemCallFilter=~@aio`, which the unit has (G14, aarch64, in a VM, 2026-12-23) | All |
 | `SystemCallArchitectures=native`, `RestrictAddressFamilies=AF_UNIX AF_NETLINK`, `RestrictRealtime=yes`, `LockPersonality=yes`, `MemoryDenyWriteExecute=yes` | All |
 | `PrivateTmp=yes`, `PrivateDevices=yes`, `PrivateNetwork=yes`, `PrivateUsers=yes`, `ProtectSystem=strict`, `ProtectHome=read-only`, `ProtectControlGroups=yes`, `ProtectProc=invisible` | All: the program reads only the player's control group, which stays open to it |
 
-So the last two rows could be added without losing a picture today. They are not, because the design rules both kinds out; whether it should is a question for its owner (T882).
+So the other lines of the last two rows could be added without losing a picture today. They are not, because the design rules both kinds out; whether it should is a question for its owner (T882).
 
 ## Threat list
 

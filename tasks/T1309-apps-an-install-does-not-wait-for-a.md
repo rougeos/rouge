@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:51Z
+updated: 2026-12-24T09:25Z
 parent: T516
 ---
 
@@ -40,3 +40,11 @@ A person sees nothing for a minute, or an error about a source that the app has 
 - 2026-12-24T08:50Z Measured in the VM, the app and its runtime from our test source: 1.2 s with a name server that does not answer, 0.7 s with an address that does not answer.
   - On the image's service before this change the first took a minute, and the second did not end within the test's limit.
 - 2026-12-24T08:51Z The change is read by the coordinator and right. Two outside readings of it are under way beside its run 51549260689; it lands on both.
+- 2026-12-24T09:03Z Both outside readings are in and judged against the code: nothing that loses an app or a file. Eight small points go in before the landing, with one new full run.
+  - A cancelled update no longer brings the app's translation by another job; an id kept for us is refused for every piece of a plan, not only for the app that was asked for; a job says that it waits for another source only while it does.
+- 2026-12-24T09:25Z Tests of the jobs that failed by chance, under load (200 repeats, four at once on two busy processors):
+  - Before, as on main: 51 failures in 2,800 tests. a_setting_that_cannot_be_read_stops_updates_too failed 32 times, a_cut_job_is_said_and_its_second_half_goes_on 19 times.
+  - After: none in 3,000 tests.
+  - The first stopped a job that prepares before its first half was asked; two more tests had the same shape and are repaired too. The second read what the service writes down after the cleaning a moment too early.
+- 2026-12-24T09:25Z The early run 51549260689 went red on another chance failure, in jobs_run_one_by_one_and_can_be_cancelled: the script that stands in for the service's program was busy, because another test started a process while it was being written.
+  - Now a process of its own writes such a script. Tried apart: 36 of 8,000 could not be started the old way, none of 8,000 the new way.

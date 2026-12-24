@@ -181,6 +181,94 @@ jobs:
         VARIANT_ONLY: ${{ inputs.variant-only }}
       run: python3 -I os/tools/ci-plan plan
 
+  # What needs no image: the services' rules as far as the repository's files
+  # say them (os/tools/service-check sources), the lists that every element
+  # must be in, and the tools' own tests. Said in the first minute and not
+  # after the image build (T1347): an element in no list was found 90 minutes
+  # into a run. It needs no job and no job needs it: the lint job after the
+  # images has the same steps, and the check of what the elements installed,
+  # in the image job, is the one that counts.
+  lint-sources:
+    name: lint (sources)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    # The services checker against its planted faults (T213), as a user
+    # (an unreadable folder) and as root (a device node, a file capability).
+    - &src-services-checker
+      name: Self-test of the services checker
+      run: |
+        python3 -I os/tools/service-check-test
+        sudo python3 -I os/tools/service-check-test
+    # The absence list's own check (os/tools/product-absent, task T257): it
+    # must pass a clean image and fail on a listed element carried, on a
+    # failed listing and on a listed name that is not an element.
+    - &src-product-absence-check
+      name: Self-test of the product absence check
+      run: os/tools/product-absent self-test
+    # Which keepers of the machine's secret an image carries (T260): each
+    # case must fail on a made-up root, a good one of each kind must pass.
+    - &src-keepers-check
+      name: Self-test of os/tools/keepers-check
+      run: python3 -I os/tools/keepers-check self-test
+    # The lab tag's decisions on each case (task T214), with no registry.
+    - &src-lab-tag
+      name: Self-test of os/tools/lab-tag
+      run: os/tools/lab-tag self-test
+    # The version helper and the label rewrite of sealing (task T325).
+    - &src-version-helper-and-oci-labels
+      name: Self-test of the version helper and os/tools/oci-labels
+      run: |
+        python3 -I os/files/update/rouge_version.py self-test
+        python3 -I os/tools/oci-labels self-test
+    # Every element of ours is in a cache list, or of a kind that is not
+    # cached on purpose (task T411): one that is in none is built again in
+    # every run and nobody sees it. And in a group of the reproducibility
+    # check, or named as not compared (task T264): one that is in none would
+    # never be compared, and nobody would know.
+    - &src-every-element-is-in-own-elements
+      name: Every element is in os/tools/own-elements
+      run: os/tools/own-elements check
+    # The comparison of the reproducibility check (repro.yml), on made-up
+    # files, archives and images.
+    - &src-build-again
+      name: Self-test of os/tools/build-again
+      run: python3 -I os/tools/build-again self-test
+    # The desktop entries' check's refused kinds (task T576): its verdict on
+    # made-up entries, with no image; the image's own run is further down.
+    - &src-desktop-entries-check
+      name: Self-test of os/tools/desktop-entries-check
+      run: python3 -I os/tools/desktop-entries-check self-test
+    # The kinds no app opens by a click (task T576): the rule and the check
+    # on made-up databases; the images' own run is further down.
+    - &src-not-opened-kinds
+      name: Self-test of os/tools/not-opened-kinds
+      run: python3 -I os/tools/not-opened-kinds self-test
+    # The Flatpak ceiling's lint (task T277): its verdict on each case.
+    - &src-flatpak-ceiling-lint
+      name: Self-test of os/tools/flatpak-ceiling-lint
+      run: python3 -I os/tools/flatpak-ceiling-lint self-test
+    # rouge-install's decisions on each case, with no disk (task T214).
+    - &src-rouge-install
+      name: Unit tests of rouge-install
+      run: python3 os/tests/rouge-install-unit.py
+    # The dev image's publishing and start check (D189, task T214): where it
+    # may write, the index, what is pruned; what a clean start is.
+    - &src-dev-publish
+      name: Self-test of os/tools/dev-publish
+      run: python3 -I os/tools/dev-publish self-test
+    - &src-dev-start-py
+      name: Self-test of os/tests/dev-start.py
+      run: python3 -I os/tests/dev-start.py self-test
+    # rouge-update's decisions (task T262): what bootc adds up, the refusal
+    # said for a person, the order of its steps.
+    - &src-rouge-update
+      name: Self-test of rouge-update
+      run: python3 -I os/files/update/rouge-update self-test
+    - name: The services' units and users, as the repository holds them
+      run: python3 -I os/tools/service-check sources
+
   # One job per architecture, so that the x86_64 tests start as soon as the
   # x86_64 image is built; a failed aarch64 image still fails the run. The
   # steps are written once (the anchor image-steps) and shared by both.
@@ -1463,64 +1551,22 @@ jobs:
       actions: read
     steps: &lint-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    # The services checker against its planted faults (T213), as a user
-    # (an unreadable folder) and as root (a device node, a file capability).
-    - name: Self-test of the services checker
-      run: |
-        python3 -I os/tools/service-check-test
-        sudo python3 -I os/tools/service-check-test
-    # The absence list's own check (os/tools/product-absent, task T257): it
-    # must pass a clean image and fail on a listed element carried, on a
-    # failed listing and on a listed name that is not an element.
-    - name: Self-test of the product absence check
-      run: os/tools/product-absent self-test
-    # Which keepers of the machine's secret an image carries (T260): each
-    # case must fail on a made-up root, a good one of each kind must pass.
-    - name: Self-test of os/tools/keepers-check
-      run: python3 -I os/tools/keepers-check self-test
-    # The lab tag's decisions on each case (task T214), with no registry.
-    - name: Self-test of os/tools/lab-tag
-      run: os/tools/lab-tag self-test
-    # The version helper and the label rewrite of sealing (task T325).
-    - name: Self-test of the version helper and os/tools/oci-labels
-      run: |
-        python3 -I os/files/update/rouge_version.py self-test
-        python3 -I os/tools/oci-labels self-test
-    # Every element of ours is in a cache list, or of a kind that is not
-    # cached on purpose (task T411): one that is in none is built again in
-    # every run and nobody sees it. And in a group of the reproducibility
-    # check, or named as not compared (task T264): one that is in none would
-    # never be compared, and nobody would know.
-    - name: Every element is in os/tools/own-elements
-      run: os/tools/own-elements check
-    # The comparison of the reproducibility check (repro.yml), on made-up
-    # files, archives and images.
-    - name: Self-test of os/tools/build-again
-      run: python3 -I os/tools/build-again self-test
-    # The desktop entries' check's refused kinds (task T576): its verdict on
-    # made-up entries, with no image; the image's own run is further down.
-    - name: Self-test of os/tools/desktop-entries-check
-      run: python3 -I os/tools/desktop-entries-check self-test
-    # The kinds no app opens by a click (task T576): the rule and the check
-    # on made-up databases; the images' own run is further down.
-    - name: Self-test of os/tools/not-opened-kinds
-      run: python3 -I os/tools/not-opened-kinds self-test
-    # The Flatpak ceiling's lint (task T277): its verdict on each case.
-    - name: Self-test of os/tools/flatpak-ceiling-lint
-      run: python3 -I os/tools/flatpak-ceiling-lint self-test
-    # rouge-install's decisions on each case, with no disk (task T214).
-    - name: Unit tests of rouge-install
-      run: python3 os/tests/rouge-install-unit.py
-    # The dev image's publishing and start check (D189, task T214): where it
-    # may write, the index, what is pruned; what a clean start is.
-    - name: Self-test of os/tools/dev-publish
-      run: python3 -I os/tools/dev-publish self-test
-    - name: Self-test of os/tests/dev-start.py
-      run: python3 -I os/tests/dev-start.py self-test
-    # rouge-update's decisions (task T262): what bootc adds up, the refusal
-    # said for a person, the order of its steps.
-    - name: Self-test of rouge-update
-      run: python3 -I os/files/update/rouge-update self-test
+    # What needs no image: the same steps as in "lint (sources)", which says
+    # a fault in the run's first minute.
+    - *src-services-checker
+    - *src-product-absence-check
+    - *src-keepers-check
+    - *src-lab-tag
+    - *src-version-helper-and-oci-labels
+    - *src-every-element-is-in-own-elements
+    - *src-build-again
+    - *src-desktop-entries-check
+    - *src-not-opened-kinds
+    - *src-flatpak-ceiling-lint
+    - *src-rouge-install
+    - *src-dev-publish
+    - *src-dev-start-py
+    - *src-rouge-update
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"

@@ -44,7 +44,7 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources @ipc @network-io @mount @module @raw-io @reboot @swap @clock @cpu-emulation @debug @obsolete
+SystemCallFilter=~@privileged @resources @ipc @network-io @mount @module @raw-io @reboot @swap @clock @cpu-emulation @debug @obsolete @aio
 # glibc on aarch64 uses prlimit64 for getrlimit() at process start.
 SystemCallFilter=prlimit64
 SystemCallErrorNumber=EPERM

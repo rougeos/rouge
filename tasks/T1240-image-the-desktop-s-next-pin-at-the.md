@@ -1,11 +1,11 @@
 ---
 id: T1240
 title: Image: the desktop's next pin, at the seventh joint tree
-status: in-progress
+status: done
 owner: t245-app-delivery
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:31Z
+updated: 2026-12-24T09:22Z
 ---
 
 ## Goal
@@ -76,3 +76,9 @@ What stays out: the look of GTK apps (T761). Its service comes with the eighth t
   - Files' first frame, no graphics card: 150.4 ms beside main's 147.1. The product images do not change; the TEST image is 11.9 MB larger, unpacked.
 - 2026-12-24T07:31Z DL5 passes in run 51531681500 on d788c08dd, all seven steps, and so does the rest of the memory group. It adds 49 s to the group.
   - With the full run 51523003288, red in DL5 alone, every test has passed. The branch is ready for the coordinator to land; main is not merged in, as asked.
+- 2026-12-24T09:11Z Its work is on main; what is left is the reading of main's run 51541895231, which is testing now. Nobody works on it meanwhile.
+- 2026-12-24T09:22Z done
+
+## Result
+
+The desktop's seventh joint tree is in the image; main's full run is green (51541895231).

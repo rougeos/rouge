@@ -15,6 +15,9 @@ StandardOutput=journal+console
 # key from machine-secret; a crash of either must leave no dump of it
 # (os/docs/sealing.md section 5.5).
 LimitCORE=0
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target
