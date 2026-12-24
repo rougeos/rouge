@@ -201,8 +201,8 @@ export const InlineRuns = entry("Text: inline runs", () => {
         <Cases>
           <Case>
             <Caption>Focused, four lines in a narrow column</Caption>
-            <Width $w="80">
-              <Hint testID="ring-narrow"><Link forceState={["focus"]} onPress={() => {}}>read the whole help page before you write</Link></Hint>
+            <Width $w="120">
+              <Hint testID="ring-narrow"><Link forceState={["focus"]} onPress={() => {}}>read the whole{"\n"}help page{"\n"}before you{"\n"}write</Link></Hint>
             </Width>
           </Case>
           <Case>
@@ -217,7 +217,7 @@ export const InlineRuns = entry("Text: inline runs", () => {
             <Caption>Focused, right to left</Caption>
             <Width $w="320">
               <Hint testID="ring-rtl">
-                אפשר <Link forceState={["focus"]} onPress={() => {}}>לקרוא את כל דף{"\n"}העזרה</Link> לפני שכותבים.
+                אפשר <Link forceState={["focus"]} onPress={() => {}}>לקרוא את כל דף{"\n"}העזרה המלא לפני הכתיבה</Link>.
               </Hint>
             </Width>
           </Case>
