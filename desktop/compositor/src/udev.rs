@@ -25,7 +25,9 @@
 //! input devices are opened, when the session first comes to the front.
 
 use std::{
+    cell::Cell,
     path::{Path, PathBuf},
+    rc::Rc,
     time::{Duration, Instant},
 };
 
@@ -210,8 +212,8 @@ pub struct Udev {
     pub screen: Screen,
     pub renderer: ScreenRenderer,
     pub libinput: Libinput,
-    /// Shift was held as the input devices were opened first (devices.rs).
-    pub is_shift_down: bool,
+    /// Shift was held on one of the input devices as it was opened (devices.rs).
+    pub is_shift_down: Rc<Cell<bool>>,
     /// The DRM render node of a hardware GPU; none on a software path.
     pub render_node: Option<DrmNode>,
     pub renderer_desc: String,
@@ -712,12 +714,11 @@ impl UdevOpen {
             })
             .map_err(|e| format!("DRM events: {e}"))?;
 
-        let is_shift_down = std::rc::Rc::new(std::cell::Cell::new(false));
+        let is_shift_down = Rc::new(Cell::new(false));
         let mut libinput = Libinput::new_with_udev(Devices { session: session.clone().into(), is_shift_down: is_shift_down.clone() });
         if active {
             libinput.udev_assign_seat(&session.seat()).map_err(|_| "libinput: cannot assign the seat".to_string())?;
         }
-        let is_shift_down = is_shift_down.get();
         handle
             .insert_source(LibinputInputBackend::new(libinput.clone()), |event, _, state| state.on_input(event))
             .map_err(|e| format!("libinput events: {e}"))?;
@@ -753,6 +754,11 @@ impl UdevOpen {
 }
 
 impl Udev {
+    /// The session is in front, and its input devices are open.
+    pub fn has_input(&self) -> bool {
+        self.active && self.input
+    }
+
     /// The next frame drawn in full (a change of scale).
     pub fn redraw_all(&mut self) {
         on_output!(&self.screen, |o| o.reset_buffers());
@@ -1066,7 +1072,7 @@ impl Comp {
         }
         if u.active && u.input {
             u.resume_tries = 0;
-            return;
+            return self.restore_in_front();
         }
         u.resume_tries = u.resume_tries.saturating_add(1);
         if let Err(e) = &screen

@@ -27,8 +27,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # the version Smithay already brings in (MIT).
 wayland-scanner = "0.31"
 # The login service's word that the machine stops (login.rs), on a thread of its
-# own; the portal has the same library.
-zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+# own. Both as the portal has them, at the same versions, and so with no crate that
+# is not in its lock file. (The library's blocking interface would start a thread for
+# each processor.)
+tokio = { version = "1", default-features = false, features = ["net", "rt"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
 
 # The check's small client only (examples/test-client.rs): not in the
 # compositor's binary.

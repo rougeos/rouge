@@ -9,7 +9,7 @@
 //!   closed after its answer. Another method is told that there is none.
 //! - **Who may call:** the person's own programs, and root's. The folder is theirs
 //!   alone (0700), and who is on the other end is looked at too. One of theirs that
-//!   calls it stops the record for ten seconds, and no more (restore.rs, `STAYS`).
+//!   calls it stops the record for a while, and no longer (restore.rs, `STAYS`).
 //! - **Bounds:** `CALLERS` at once, a call of `LONGEST` bytes, `WITHIN` to make it.
 //!   Past any of them the connection is closed.
 //! - **Only in a session:** a compositor in a window or without a screen would take

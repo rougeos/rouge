@@ -47,9 +47,17 @@ pub enum Backend {
 }
 
 impl Backend {
-    /// Whether Shift was held as this started.
+    /// Whether Shift was held as the input devices were opened.
     pub fn is_shift_down(&self) -> bool {
-        matches!(self, Backend::Udev(u) if u.is_shift_down)
+        matches!(self, Backend::Udev(u) if u.is_shift_down.get())
+    }
+
+    /// Whether they are open, with the screen ours: always, with none.
+    pub fn has_input(&self) -> bool {
+        match self {
+            Backend::Headless(_) => true,
+            Backend::Udev(u) => u.has_input(),
+        }
     }
 
     /// linux-dmabuf is offered only with a hardware render node.

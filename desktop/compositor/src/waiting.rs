@@ -2,9 +2,9 @@
 //! kit/docs/proposals/restoring-apps.md, "How `restore` reaches it";
 //! protocols/rouge-restore-v1.xml).
 //!
-//! - **Who asks** is the app that its sandbox or its unit names (awake.rs), as for
-//!   the windows' names (sessions.rs). A session of another app has nothing for it,
-//!   as one that nobody knows.
+//! - **Who asks** is the app that its unit names (awake.rs), as for the windows'
+//!   names (sessions.rs). A session of another app has nothing for it, as one that
+//!   nobody knows. An app in a sandbox is not offered it (globals.rs).
 //! - **A program outside a sandbox** can pose as any app (D183), and so learn the
 //!   names of its windows if it knows the session's id, which is in no log and in
 //!   the app's own folder only.
