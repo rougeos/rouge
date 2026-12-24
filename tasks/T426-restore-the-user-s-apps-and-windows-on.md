@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T07:44Z
+updated: 2026-12-24T08:49Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -158,3 +158,31 @@ Lean: 1
   - The desktop workflow runs on a7b25bf87.
   - Step 2: the second run is green (gh-51536048634): window-names 18 PASS, 638 unit tests, 6 node tests, against the renderer with the proposed patch. Its faults are running.
 - 2026-12-24T07:44Z The accepted page is on main in 734413ee0.
+- 2026-12-24T07:54Z Step 1: the desktop workflow is green on a7b25bf87, on both processors (51537714618).
+  - main is merged in, over the eighth tree's head, as the coordinator said. The conflicts were three, and none changed what either side does.
+  - New: in a session that names no state folder the compositor makes its own in the person's, with the rights 0700; one with other rights, of another owner or as a link is not used. Nested and headless keep nothing without STATE_DIRECTORY. Two checks that act as a session (session_ready, the framework's session_start) have a state folder of their own for it.
+  - Two cases for the file (repair 11) and two for that folder are in windows_return.
+  - The merged head 1ef1dfbca is being compiled for the first time, with the whole step, eight faults and the old code (gh-51540250786). The desktop workflow runs once after that.
+- 2026-12-24T08:08Z Step 1 read whole by the coordinator at 1ef1dfbca (sessions, places, record, and what changed in scale, mode and state) and accepted: each of the eleven repairs is there and has a check that fails on the old code. The folder is made for the person alone, and nothing is kept outside a session.
+  - It goes into the ninth build when its desktop run on that head has ended green on both processors.
+  - For later: the sign-in screen will run the same program in a session of its own, and has no windows to keep. It must then keep nothing (T1276's step 8).
+- 2026-12-24T08:14Z Step 2 (kit/t426-names): faults tried on 11989c290, hosted job gh-51538452757.
+  - Caught by a named check: the word before an id left out, every window by one name, isRestorable left out, the id file readable by everybody, the app's first size over the one it had, --size left to the desktop.
+  - The session's id not kept: only ended the check with an error of its own. The check now judges it.
+  - A name that stays its window's until the toplevel goes: caught by nothing. There is a new check on the order of the requests (names.at-once.let-go), not run yet.
+  - Two faults had no check named for them. One now expects the app to stop (the first commit does not wait), the other a unit test (a broken id file taken as it is). Neither has been tried yet.
+  - Step 1's merged head 1ef1dfbca is merged into the branch in my worktree. Not compiled yet: its run starts once step 1 is named.
+- 2026-12-24T08:21Z Desktop run 51542053018 on 1ef1dfbca read by the coordinator: green on both processors, 5,429 checks on each in the compositor's four parts, 152 more than main's, none failed and none unjudged. windows_return ran with both painters on both.
+  - Step 1 is in the ninth build (kit/joint-i0, 424c7cddf) and lands with it.
+- 2026-12-24T08:22Z Step 1 is ready to land: kit/t426-places 1ef1dfbca, with main merged.
+  - Workflow desktop 51542053018 passed: the compositor's four parts on arm64 and x86_64, portal and touchpad on arm64.
+  - Hosted job gh-51540250786 on the same head: 339 unit tests, windows_return 153 checks on each of two painters.
+  - The report with the table of repairs 1 to 11 is with the kit coordinator.
+  - Not run yet: session_start.py with a state folder of its own. It goes into step 2's hosted job.
+- 2026-12-24T08:22Z Step 2: kit/t426-names pushed at 3b3d10a9d, with step 1's 1ef1dfbca merged. Hosted job gh-51544722949 runs on it: the compositor and windows_return, the module against the renderer's fork at pin-2026-12-24j with the proposed patch, the parts window-names and session-start, the node tests, and the unit tests of core and backend. The faults follow if it passes.
+- 2026-12-24T08:41Z Step 2: hosted job gh-51544722949 on 3b3d10a9d failed on one check, names.at-once. All else passed: windows_return 79, session-start on both painters (so session_start.py with its own state folder has now run), 6 node tests, 649 unit tests.
+  - The failure is a fault in the framework, not in the check. An app that closes a window and opens it again before the old one has gone got no name for the new one, because the old one still had it. The new window was then placed as a new one.
+  - Repaired in f6b55f435: a window that was left gives its name to the next that asks for it. If something else is shown in it, it gives the name up.
+  - Two new checks (names.while-it-goes, names.another-in-it), with a fault for each. Not run yet.
+- 2026-12-24T08:49Z Step 1 is on main in 5d97a4e88: the compositor keeps where each window was, and gives it back to an app that asks by a name; kit run 51544126181 (arm64 and macOS) and desktop run 51544130785 (both processors), read job by job.
+  - Next: step 2, the names in the framework, which needs a change in the renderer first.

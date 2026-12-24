@@ -361,7 +361,7 @@ const saves = async (count: number, gap: number) => {
 };
 
 const start = () => {
-  note({ event: "render", hasStartToken: process.env.XDG_ACTIVATION_TOKEN !== undefined });
+  note({ event: "render", hasStartToken: (process.env.XDG_ACTIVATION_TOKEN ?? process.env.DESKTOP_STARTUP_ID) !== undefined });
   render(<App />);
 };
 const hold = Number(process.env.LIFETIME_HOLD_MS ?? 0);

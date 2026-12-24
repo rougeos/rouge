@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:53Z
-blocked: Waiting for Kit T1254 after OS T516, shared checks on both Linux targets and landing.
+updated: 2026-12-24T08:52Z
+blocked: Landed on main in 0f79d047f. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
 parent: T851
 ---
 
@@ -36,3 +36,4 @@ Use generated or recorded replies through the shared methods. Leave the design, 
 - 2026-12-24T05:53Z Reviewed the controller, verified the exact tree and signed 84ce318b5 on top of 58dc1475c. Replayed Store types, structure and 48 tests. Two readers saw 88%, waiting, 2%, unknown and finally a fresh empty list. Both connections closed.
   - The public group kind is passed through. The raw fixture still uses the service spelling. All replies came from controlled inputs.
 - 2026-12-24T05:53Z blocked: Waiting for Kit T1254 after OS T516, shared checks on both Linux targets and landing.
+- 2026-12-24T08:52Z blocked: Landed on main in 0f79d047f. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.

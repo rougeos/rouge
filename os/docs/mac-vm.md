@@ -62,3 +62,17 @@ The graphics VM test (`os/tests/integrity.py`, G1 and G2) runs on x86_64 in CI u
 - G8: every check, `gio mime` and both `gio open`s included.
 - G9: the helper (1,842,792 bytes) links glibc and libgcc_s only. `power` gave the no-battery line. `sound` gave a value (`Dummy Output`, volume 1.0, not muted): this VM's PipeWire answers, where on x86_64 in CI the answer has been `noService`.
 - G10: both refusals were `com.rougeos.Launch.Sandboxed`, from the Flatpak proxy's `app-flatpak-com.rougeos.test.Wayland-<n>.scope`. The bus's start was inactive 75 s after its refusal. The session's own `Activate` was taken. (The refusal of a sandboxed caller predates that pin; what aaa818af adds, `Stalled`, is not exercised by G10.)
+
+### Our packaged apps: `test-delivery RUN_ID`
+
+DL1 to DL5 ([app-delivery.md](app-delivery.md), "The tests") on arm64, from one `base` run's own two artifacts (T1313):
+
+    os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB]
+
+- **It needs no `make` and no VM of yours.** It downloads the run's image and app repository, seals and installs the image, runs the tests and removes the disks. It uses its own folder, `build/mac-vm-delivery`, whatever `MAC_VM_DIR` says; the results stay in `test-dl1/` there. The disk has never started, so it gets an empty TPM, as in CI.
+- **It says what is tested by what**, first and last, and in `test-dl1/commits.txt`: the commit of the image and of the app repository, the commit of the tests (this checkout), and by name each test script that differs between them.
+- **It refuses two runs.** Both artifacts must be of the run named, and of its commit, and their digests must be GitHub's. Kept downloads say in `run.json` which run they are of; those of another run, or without the file, are refused before anything is fetched.
+- **`--downloads DIR`** keeps the downloads in DIR, or uses the ones there, which are only read. Without it they are removed at the end.
+- **It takes a slot of the shared lock** while it seals and while its VM runs. One at a time: a second is refused.
+
+On 2026-12-24, with run 51523003288 (commit 4f9997b20) and the tests of that day's main, DL1 to DL4 passed. The whole took 15 min 39 s from kept downloads, 222 s of it the tests; the image had taken 8 min to download. DL5 stopped at the trial's window: the test read the window's place before it had one. The test now waits for the place; it has not been run with that yet.

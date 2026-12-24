@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:24Z
-blocked: Waiting for the joint Linux checks with T516, T1254, T1261 and T1271 before landing.
+updated: 2026-12-24T08:52Z
+blocked: Landed on main in 667987584. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
 parent: T851
 ---
 
@@ -36,3 +36,4 @@ Share the Store action owner from T1271. Exercise the controller with generated 
 - 2026-12-24T06:24Z Reproduced the 84 passing checks. In a separate generated socket test I held the Update answer, tried Remove in the same render and replaced a branch. The socket received one Update, no Remove and only local reads after the lost answer. All connections closed.
   - Reviewed and signed 18e90a3d2 on the work branch. The real update and its restart indication remain untested.
 - 2026-12-24T06:24Z blocked: Waiting for the joint Linux checks with T516, T1254, T1261 and T1271 before landing.
+- 2026-12-24T08:52Z blocked: Landed on main in 667987584. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.

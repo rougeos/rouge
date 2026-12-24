@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:10Z
-blocked: Waiting for the shared Linux run with T516, Kit T1254, T1261 and T1264 before landing.
+updated: 2026-12-24T08:52Z
+blocked: Landed on main in 6610a34b8. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
 parent: T851
 ---
 
@@ -37,3 +37,4 @@ Keep this to one installation and generated Kit replies. No live request, design
 - 2026-12-24T06:10Z Reviewed and signed 06d2a5e6b on the local work branch. All 69 Store checks passed again with types and structure.
   - A separate generated local socket received List, Watch, Look, one Install, one Cancel and a local List. Losing the Cancel reply left the job pending until Watch reported cancellation. Repeated and stale presses sent no more writes. All connections closed.
 - 2026-12-24T06:10Z blocked: Waiting for the shared Linux run with T516, Kit T1254, T1261 and T1264 before landing.
+- 2026-12-24T08:52Z blocked: Landed on main in 6610a34b8. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.

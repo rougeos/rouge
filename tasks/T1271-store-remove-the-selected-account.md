@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:16Z
-blocked: Awaiting Linux checks with T516, Kit T1254 and the preceding Store changes before landing.
+updated: 2026-12-24T08:52Z
+blocked: Landed on main in 5a1ee0f71. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
 parent: T851
 ---
 
@@ -40,3 +40,4 @@ Use a controlled recipient and generated rows only. No real Remove, no new data 
 - 2026-12-24T06:16Z Reviewed the rename, the action guards and both failure cases. Signed 9e5b8313b locally after repeating the 78 checks with types and structure.
   - A separate local socket dropped the Remove reply as the beta installation changed. It got one Remove for the original pair, then Watch, List and Access. The earlier press did nothing against the replacement. No actual app or data was removed.
 - 2026-12-24T06:16Z blocked: Awaiting Linux checks with T516, Kit T1254 and the preceding Store changes before landing.
+- 2026-12-24T08:52Z blocked: Landed on main in 5a1ee0f71. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.

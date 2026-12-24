@@ -161,8 +161,10 @@ def ending(name, ms):
 def taking(name, file, is_busy=False):
     def open_file(_conn, params, invocation):
         *files, data = value(params)
+        # Under both of its names, or each when they differ (T1296).
+        new, old = (dict(data).get(name) for name in ("activation-token", "desktop-startup-id"))
         with open(file, "a") as f:
-            f.write(json.dumps({"files": files[0] if files else None, "token": dict(data).get("activation-token")}) + "\n")
+            f.write(json.dumps({"files": files[0] if files else None, "token": new if new == old else [new, old]}) + "\n")
         if is_busy:
             refuse(invocation, b"com.rougeos.Launch.Busy", b"it judges another")
         else:

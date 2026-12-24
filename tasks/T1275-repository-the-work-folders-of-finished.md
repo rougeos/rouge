@@ -1,11 +1,11 @@
 ---
 id: T1275
 title: Repository: the work folders of finished pieces are found and removed
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1275-work-folders
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T06:13Z
+updated: 2026-12-24T08:00Z
 ---
 
 ## Goal
@@ -24,3 +24,11 @@ The review of 2026-12-23 (T1022) has scripts that already answer most of these q
 - [ ] It refuses a folder with an agent, an open task, an open design round, a loose file or a commit that is nowhere else, each seen to be refused in a test.
 - [ ] The finished folders of this area are gone, and the number that is left is on the task.
 - [ ] The brief for agents says when they remove their own.
+
+## Log
+
+- 2026-12-24T07:50Z assigned: t1275-work-folders
+- 2026-12-24T07:50Z Handed to a new agent. It writes the tool and its tests and lists what could go; it removes nothing of anybody's. The coordinator reads the list and gives the word, folder by folder.
+- 2026-12-24T07:51Z started
+- 2026-12-24T08:00Z tools/folders and its tests are written; 42 tests pass.
+  - On the real tree list takes about 30 s (581 worktrees). Now taking out each rule to see its test fail.

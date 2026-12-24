@@ -32,13 +32,16 @@ mod painter;
 mod opening;
 mod pieces;
 mod placed;
+mod places;
 mod recognize;
+mod record;
 mod render;
 mod sandbox;
 mod scale;
 mod schedule;
 mod scroll;
 mod session;
+mod sessions;
 mod blur;
 mod fill;
 mod leaving;
@@ -277,10 +280,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     .map_err(|e| format!("signals: {e}"))?;
 
     // The screen first (its mode is the output's), or a headless output.
-    let (backend_open, mode, name, panel, session) = if args.headless {
+    let (backend_open, mode, name, panel, screen, session) = if args.headless {
         let mode = Mode { size: args.size.into(), refresh: 60_000 };
         let panel = scale::Panel { px: args.size, mm: args.physical, internal: args.internal };
-        (None, mode, "HEADLESS-1".to_string(), panel, None)
+        (None, mode, "HEADLESS-1".to_string(), panel, Default::default(), None)
     } else {
         // The session first: a compositor without one has nothing to draw for.
         let id = session::logind_session_id().ok_or(Failure {
@@ -293,13 +296,13 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         })
         .map_err(|e| Failure { code: EXIT_NO_SEAT, msg: format!("logind session {id}: {e}") })?;
         let open = udev::open(args.renderer, args.device.as_deref())?;
-        let (mode, name) = (open.mode, open.connector_name.clone());
+        let (mode, name, screen) = (open.mode, open.connector_name.clone(), open.screen());
         let mut panel = open.panel;
         if args.physical.is_some() {
             panel.mm = args.physical;
             panel.internal = args.internal;
         }
-        (Some(open), mode, name, panel, Some(id))
+        (Some(open), mode, name, panel, screen, Some(id))
     };
     // The scale: as asked, or the default from the panel's density.
     let (default, why) = scale::default_for(&panel);
@@ -315,6 +318,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         Some(s) => format!("{s} asked"),
         None => "taken".into(),
     });
+    let screen = places::Screen { connector: name.clone(), ..screen };
     let output = Output::new(
         name,
         PhysicalProperties {
@@ -399,6 +403,12 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         let _ = state.set_scale(1.0, None);
     }
     state.start_way(args.way);
+    // Where each window was: in the folder that whoever starts us names, or, in a
+    // session, in our own (record.rs).
+    match record::folder(|name| std::env::var_os(name), notify.is_some()) {
+        Some(dir) => state.sessions.start(screen, record::open(dir)),
+        None => state.sessions.start(screen, Default::default()),
+    }
     state.pictures = recognize::Pictures::start(args.cursor_theme.as_deref());
     // The shell's pieces: the folders' first (in their order), then --shell.
     state.shell = match &args.shell_folders {
@@ -445,6 +455,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
             state.opening.life = std::time::Duration::from_millis(ms);
             state.launcher.picture = std::time::Duration::from_millis(ms / 5);
         }
+        // The time between two writes of the windows' places (sessions.rs, EVERY), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PLACES_MS").ok().and_then(|v| v.parse().ok()) {
+            state.sessions.every = std::time::Duration::from_millis(ms);
+        }
         // How long a press counts for an activation token (activation.rs, PRESS_LIFE), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {
             state.activation.life = std::time::Duration::from_millis(ms);
@@ -488,6 +502,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
             .run(None, &mut state, |state| {
                 state.activation_follow();
                 state.pointer_follow();
+                state.sessions_follow();
                 let _ = state.dh.flush_clients();
             })
             .map_err(|e| e.to_string())
@@ -496,6 +511,8 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     // Leaving: clients are disconnected when the display goes, the seat is
     // released when the session goes, the sockets are removed.
     tracing::info!("stopping");
+    // Before the shell's pieces go, and the room they keep with them.
+    state.sessions_end();
     shell::stop_all(&mut state);
     let failure = state.failure.take();
     drop(state);
