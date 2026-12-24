@@ -16,7 +16,7 @@ For each of `list`, `table` and `sidebar`, under `os.mac.reader-rows`:
 For the table and the sidebar of test/app/longLists.tsx, 12,000 rows and 60 (T1121):
 - `.long`: a client that goes by the index each row states, and asks each to scroll into view, comes to
   every row in turn, on to the last and back, while no more than MOST_ROWS are told at once. The count
-  of rows is the true one.
+  of rows is the true one. A row begins with its name, though a sidebar's has no icon here.
 
     KIT_ADDON=… python3 packages/components/test/reader_rows_mac.py   # after building the bundles
 
@@ -75,7 +75,9 @@ def reader(w, *args):
 def ask_long(w, verdict):
     for kind, rows in LONG.items():
         name = f"Long {kind}"
-        reader(w, "read", name)
+        # VoiceOver reads a row by the first thing in it. These rows have no icon, which is told by nothing.
+        told = [c for c in json.loads(reader(w, "read", name))["children"] if c["name"].startswith("Row ")]
+        unsaid = [c for c in told if c.get("first", ["", c["name"]])[1] != c["name"]]
         far = min(rows, 60)
 
         def walk(row, steps):
@@ -89,8 +91,8 @@ def ask_long(w, verdict):
         w.app.inspect.idle(5)
         end = walk(rows - 5, 5)
         back = walk(rows, 1 - far)
-        verdict(f"{kind}.long", down[1] and end[1] and back[1], [
-            {"walked": len(g["names"]), "to": g["names"][-1:], "most": g["most"], "count": g["count"], "right": ok} for g, ok in (down, end, back)])
+        verdict(f"{kind}.long", bool(told) and not unsaid and down[1] and end[1] and back[1], [{"unsaid": unsaid[:2]}, *(
+            {"walked": len(g["names"]), "to": g["names"][-1:], "most": g["most"], "count": g["count"], "right": ok} for g, ok in (down, end, back))])
 
 
 def ask(w, verdict):
