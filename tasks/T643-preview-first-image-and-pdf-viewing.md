@@ -5,10 +5,10 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:22Z
-blocked: The layout is approved. The motion iteration needs the shared T1118 control and T1120 design drawing.
+updated: 2026-12-24T01:10Z
+waiting: the owner
 parent: T103
-preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents; Compare 100% at 2×
+preview: canvas kit/t1120-preview-motion: View a large image in Fit; View an image; View a small image; Read a PDF
 ---
 
 ## Goal
@@ -49,6 +49,10 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-23T23:53Z agent, state: Design approved. I’ll take the image and PDF windows into verification and keep the separate window choices in T685.
 - 2026-12-23T23:53Z owner: Just one thing: let's animate the zoom in/out. And make sure we properly support 2 finger zoom and 2 finger pans in the zoomed image. These should be kit primitives.
 - 2026-12-23T23:54Z agent, state: I’ll keep the approved layout and add a motion pass for zoom, two-finger pinch and two-finger pan. The gestures and animation will live in Kit so other apps can use them too.
+- 2026-12-24T00:58Z agent, state: The shared Kit view passed 56 simulated checks on Linux and 13 on macOS. Zoom animates unless Reduce Motion is on. The native preview build and a physical pinch are still pending. Your approved layout remains in place.
+- 2026-12-24T01:10Z agent, iteration 6: The approved layout now uses Kit’s shared zoom and pan control. Start with View a large image in Fit. Put the pointer over the lighthouse and pinch out, then pan diagonally with two fingers. The image should move while the surrounding canvas stays still.
+  - Try a few quick presses of Zoom In, then Fit. Zoom animates unless Reduce Motion is on. Read a PDF has the same controls on three sample pages.
+  - Kit checked simulated input on Linux and macOS. A physical trackpad is still unverified. Does zoom stay where you expect, and does panning feel right at the edges?
 
 ## Done when
 
@@ -132,3 +136,8 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-24T00:22Z T1120 has a sample for the approved sizes, a large image starting in Fit and a multipage document. The shared Kit control now accounts for interrupted zoom commands that return to the original position.
   - Keep the approved preview in place until the matching Kit module can draw the new motion. No trackpad trial yet.
 - 2026-12-24T00:22Z blocked: The layout is approved. The motion iteration needs the shared T1118 control and T1120 design drawing.
+- 2026-12-24T00:34Z T1118 reports a synthetic pinch from Fit across both display scales within 0.032 pixel of its anchor. A command animated back to Fit, and diagonal pans reached all four corners. Kit is rechecking the focused canvas and correcting failed trial expectations before Apps uses the matching build. Physical gestures remain unverified.
+- 2026-12-24T01:10Z unblocked: The four motion examples use the shared T1118 Kit control. The original layout remains approved.
+- 2026-12-24T01:10Z Reviewed the four generated examples at d796f537a on Kit d434b46a3 using the stamped hosted module. The larger images were blank in the initial 2× light captures and visible on redraw. Kit saw the same snapshot issue with a plain image.
+  - The shared control passed 56 simulated checks on arm64 Linux and 13 on macOS. These do not cover a physical pinch in Preview.
+- 2026-12-24T01:10Z preview: canvas kit/t1120-preview-motion: View a large image in Fit; View an image; View a small image; Read a PDF

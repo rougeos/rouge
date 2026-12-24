@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:15Z
-waiting: the owner
+updated: 2026-12-24T01:16Z
 parent: T118
 preview: canvas kit/t506-app: Running apps
 ---
@@ -25,6 +24,8 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-23T14:13Z agent, state: I’m checking the two labels at the bottom together and at narrower widths. I’ll keep the table and search unchanged.
 - 2026-12-23T14:15Z agent, iteration 2: I grouped the sample label and CPU explanation into one centered line below the table. It stays centered at the minimum window width. The table and search are unchanged.
   - Does the spacing feel right now?
+- 2026-12-24T01:16Z owner: Does the text as it stands here really bring anything? If not, remove it. Also, let's add buttons to terminate.
+- 2026-12-24T01:16Z agent, state: The footer repeats the sample instructions. I’ll remove it and try Quit and Force Quit for the selected app. These will act only on the sample apps. I’ll keep the CPU explanation with the column if it needs one.
 
 ## Done when
 
@@ -90,3 +91,4 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-23T14:15Z Reviewed the before and after drawings at 640 × 460 and 480 × 280, including the dark appearance. Verified the registered Running apps entry and local commit 317c56f10.
 - 2026-12-23T14:15Z The two notes are now one centered localized status line with room to wrap if a translation needs it. Compared the same generated table before and after at 640 × 460 and 480 × 280, in light and dark. The English line fits at both sizes.
   - Signed local 317c56f10 on kit/t506-app after Apps review. Only taskManager.tsx changed. Scoped types and a fresh offscreen draw from the registered checkout passed. The existing loader stays untouched. No window or workflow.
+- 2026-12-24T01:16Z Owner, 2026-12-24 at 01:16 UTC. “Does the text as it stands here really bring anything? If not, remove it. Also, let’s add buttons to terminate.”

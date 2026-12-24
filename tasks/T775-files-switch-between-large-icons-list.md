@@ -5,10 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:17Z
+updated: 2026-12-24T01:14Z
 waiting: the owner
 parent: T117
-preview: canvas kit/t775-files-views: Folder Views
+preview: canvas kit/t775-files-art: Folder Views
 ---
 
 ## Goal
@@ -30,6 +30,13 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-24T00:17Z agent, iteration 2: Columns now starts with the files. The window title follows the selected folder.
   - In Folder Views, switch to Columns and select Projects › Atlas, then Index.md. The title should stay Atlas. Select Maps and it should change to Maps.
   - Does the title give you enough context without the headings? The current icons are still in place. The new artwork and file manager comparison are underway separately.
+- 2026-12-24T01:08Z agent, iteration 3: In Folder Views, switch between Large Icons, List and Columns. Open Projects for more file types. The drawings have separate detail at 16, 64 and 96 pt. The folder name stays in the window title.
+  - Astra drew the folder, plain file, PDF, text, image and archive. The six additional types in Projects are Kit drafts. Map Viewer looks too much like the grid button, so I flagged that one for a different shape.
+  - The comparison of seven file managers is in specs/files-comparison.md. It puts reliable Open and Save, Quick Look across views and recoverable transfers first.
+  - Can you tell the file types apart at list size, and do the large folders have enough detail?
+- 2026-12-24T01:14Z agent, iteration 4: In Projects, Map Viewer now uses a window icon so it is easier to distinguish from the grid button. Atlas tour and Coastline also have revised video and code icons.
+  - Astra drew nine of the twelve file types. Kit refined six of those and drew the audio, spreadsheet and slide icons. Those three held up better at list size.
+  - Try List, then select Map Viewer in Columns to see it larger. Are these clear enough at both sizes?
 
 ## Done when
 
@@ -78,3 +85,5 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-24T00:16Z Reviewed the generated light and dark drawings with a folder and a file selected. Atlas was the title with Maps visible, then stayed the title with Index.md selected. The first rows now start directly under the toolbar. The pane names remain on their lists.
   - Signed 3b11f37cb on the local preview branch. The interactive sample and all six Kit changes are unchanged. No new module or workflow. The native launch title still needs the later window API when this moves onto main.
 - 2026-12-24T00:17Z The same three entries also drew in light and dark at 2× in build/t775/header/drawings-2. The six Kit overlays and the registered preset retain their original hashes. The file example scrolls to Details, leaving part of the first column visible.
+- 2026-12-24T01:08Z preview: canvas kit/t775-files-art: Folder Views
+- 2026-12-24T01:08Z Reviewed Folder Views at 3f36bd719 with local Kit grid and List changes. All six sample states drew at 1× and 2× in light and dark. Projects uses explicit examples for the extra file types. Real type detection and live input are separate checks.

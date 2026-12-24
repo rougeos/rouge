@@ -5,7 +5,8 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T00:26Z
+updated: 2026-12-24T00:34Z
+blocked: Awaiting the T803 service contract, the corresponding T802 design and Linux checks. The accounting trial is reviewed.
 parent: T802
 ---
 
@@ -41,3 +42,13 @@ Use generated answers and keep the service contract with OS T803. Keep the exist
   - An administrator still gets the readable rows when a measurement fails. A failed list means no rows and no sum. An ordinary account always gets one combined answer without account details. Replace the entire previous answer each time.
 - 2026-12-24T00:26Z checked: Trace the account totals in storageReport and the T802 sample. Give OS T803 any gaps or questions on its reply. Keep this exercise separate from choosing an interface for OS.
 - 2026-12-24T00:26Z unblocked: Extending the isolated comparison with OS’s T803 clarification. Keeping the first trial intact. An unavailable account reading retains its reason in the administrator detail and cannot add a known zero to the sum.
+- 2026-12-24T00:30Z The ordinary-only trial cannot retain one unavailable administrator row beside two readable accounts. I kept that comparison and added a second model under build/t1129/admin. It checks the sum and its coverage against the current answer and projects only safe reason categories.
+  - The T802 sample separately assumes numbers in both places where it formats bytes. Checking those assumptions against the new types without changing the preview.
+- 2026-12-24T00:31Z The local arm64 comparison passed strict types, 14 existing checks and six generated groups for each of the original, first trial and revised model. All 155 administrator combinations followed by same-amount ordinary answers passed in the revision, with no row, label, id or count in the replacement.
+  - 42 GB measured whole and 18 GB measured in part with a third account unavailable gives at least 60 GB. When all measurements fail, each row retains its reason and there is no sum. Failure to list gives only a reason. The account allocation stays 314 GB with 152 GB available.
+- 2026-12-24T00:32Z Two replays produced identical generated records. Giving each trial its own supported ordinary representation, the original retains 14 of 155 ordinary results, the first trial 152 and the revision all 155. Administrator coverage rises from 14 to 155.
+  - Run bash build/t1129/admin/check. The earlier trial remains intact. The new one-file model.patch has SHA-256 b8a0404d1402a494b5c79fed2713f080ac1a6ea92752e8ca48fa895db45c6ff5. Both T802 formatting sites need to distinguish whole, partial and missing before integration. Safe reason categories are generated examples only. No new Kit need identified.
+- 2026-12-24T00:32Z blocked: Waiting for Apps review of the revised calculation and OS T803’s eventual service. Both Linux targets, integration with the T802 design and live access changes remain to verify.
+- 2026-12-24T00:34Z Apps replayed all three variants on arm64 macOS. Each passed the 20 checks for its expected behavior. The revised trial alone carried all 155 pairs from individual readings to the combined answer. Reviewed how it rejects inconsistent totals and discards account detail after a change of role.
+  - Keep failure reasons illustrative until T803 supplies its reply. In the live reader replace the whole answer and reject late replies from a previous request. Update both T802 formatters before connecting partial readings.
+- 2026-12-24T00:34Z blocked: Awaiting the T803 service contract, the corresponding T802 design and Linux checks. The accounting trial is reviewed.

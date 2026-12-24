@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T00:12Z
-blocked: Awaiting the first reviewed drawings from Kit T1128 for the Files views.
+updated: 2026-12-24T01:17Z
 parent: T775
 ---
 
@@ -20,8 +19,8 @@ Draw original scalable artwork for the file types that Folder Views actually sho
 
 ## Done when
 
-- [ ] Compare distinct small and large drawings of folders and common file types at their actual sizes. Preserve clear silhouettes, legible details and contrast when selected.
-- [ ] Show the drawings in Files alongside List, Columns and Large Icons for the owner to review in T775. Keep source artwork editable and independent of thumbnail generation.
+- [x] Compare distinct small and large drawings of folders and common file types at their actual sizes. Preserve clear silhouettes, legible details and contrast when selected.
+- [x] Show the drawings in Files alongside List, Columns and Large Icons for the owner to review in T775. Keep source artwork editable and independent of thumbnail generation.
 - [ ] After approval check the chosen icons, confirm the right file types use them and land with Kit on both architectures.
 
 ## Log
@@ -31,3 +30,32 @@ Draw original scalable artwork for the file types that Folder Views actually sho
 - 2026-12-24T00:12Z Measured the icon slots in the T775 branch. Both row views use 16 pt. The detail pane uses 64 pt and Large Icons uses 96 pt.
   - Kit T1128 will supply the original Astra drawings. Review PDF and text side by side at 16 pt, folder tint and selected ink, then the detail pane and grid alongside thumbnails in both appearances.
 - 2026-12-24T00:12Z blocked: Awaiting the first reviewed drawings from Kit T1128 for the Files views.
+- 2026-12-24T00:45Z unblocked: Kit shared the first six file kinds. Compare them in a separate copy of the T775 folder views before changing the registered design.
+- 2026-12-24T00:45Z Preparing the first Kit drawings in a private copy of the signed Folder Views sample at 3b11f37cb. The registered preview stays unchanged.
+- 2026-12-24T00:47Z The registered renderer predates T676. Kit T1141 tracks the missing List row tint and fill. A separate copy is checking the drawings with a newer renderer.
+- 2026-12-24T00:48Z The T775 renderer predates Kit’s T676 support for faint ink and filled-only drawings. Columns uses List, which also lacks per-row icon colors. Found a compatible newer module and will compare the same Files sample in both.
+- 2026-12-24T00:49Z Confirmed the older host draws no icons in Columns rows with the new glyphs. Compare the Columns PDF light and dark drawings in build/t1126/t775-1 and build/t1126/tone-1.
+  - Replayed the signed T775 Files sample and the same six overlays on f33e18517. Its existing stamped renderer restores both the glyphs and the 30% fill. All Columns row glyphs inherit the same ink until Kit T1141.
+- 2026-12-24T00:50Z Reviewed the two Columns drawings side by side. The old renderer dropped all the row icons and kept the detail icon. The newer one showed the row drawings. Folder tint and selected ink await T1141. The revised art is available.
+- 2026-12-24T00:51Z Compared all 13 Files presets in light and dark at both scales. The second Kit drawing gives 16 pt pages more room. The PDF band and text lines stay distinct on selected rows. At 1× the archive pull can look like a keyhole.
+  - The 64 pt details and 96 pt tiles read clearly alongside generated thumbnails. Revised drawings are in build/t1126/r2-1 and r2-2. The Apps-only design.patch needs a newer host and T1141 for Columns tint.
+- 2026-12-24T00:51Z checked: Compare distinct small and large drawings of folders and common file types at their actual sizes. Preserve clear silhouettes, legible details and contrast when selected.
+- 2026-12-24T00:51Z blocked: Waiting for Kit T1141 to draw folders and documents in their own colors in Columns before the T775 design round.
+- 2026-12-24T00:55Z unblocked: Kit supplied the missing List option. Draw Columns with the new folder and page colors at the same sizes as List.
+- 2026-12-24T00:56Z Applying the T1141 List patch to the isolated f33e18517 copy with the second icon set. Redrawing the same Files entries at both scales with folder color and secondary document ink in Columns.
+- 2026-12-24T00:58Z Drew all 13 Files views in light and dark at 1× and 2× using T1141 on f33e18517. At each scale the 14 Columns pictures changed. All 12 other pictures are byte-identical to the previous set.
+  - The selected PDF and folder take the row ink. Unselected folders use the accent color and pages use secondary ink. The archive pull is clearer at 2×. The registered T775 sample remains unchanged.
+- 2026-12-24T01:00Z Trying Kit’s third icon set in the separate design copy. Adding six example items to Projects in Folder Views only so the audio, video, code, sheet, slides and app drawings are visible without inferring executable status from a name.
+- 2026-12-24T01:01Z Drew 21 Files states at 1× and 2× in both appearances with the third Kit drawing. The archive zipper reads more clearly. The app fallback resembles the grid switch above it. Sent that comparison to Kit.
+  - The six extra items in Projects have explicit sample icons. No change to file detection or the registered preview. Apps-only patch against 3b11f37cb is ready for review.
+- 2026-12-24T01:03Z Adapting the sample’s toolbar command imports and window fakes to 87eb2f712 in a new design copy. Using the current canvas and installed matching module for focused drawings.
+- 2026-12-24T01:04Z Updated the sample on 87eb2f712 to use the shared Back and Forward commands, the window state getter and Table’s folder-only open rule. Reused the matching native module under the Apps lock.
+  - Folder Views and five extra Columns and Projects states rendered at 1× and 2× in light and dark. The initial selection and thumbnails are present. The current toolbar leaves slightly more room between title and subtitle. The registered design and Kit overlays are unchanged.
+- 2026-12-24T01:08Z checked: Show the drawings in Files alongside List, Columns and Large Icons for the owner to review in T775. Keep source artwork editable and independent of thumbnail generation.
+- 2026-12-24T01:08Z blocked: Awaiting review of the artwork in T775 iteration 3. Kit is reviewing the app symbol separately.
+- 2026-12-24T01:13Z unblocked: Kit accepted three revised drawings for the comparison. Checking application, video and code against the same six Files views before updating T775.
+- 2026-12-24T01:14Z Reviewed the r4 application, video and code drawings at a0713f68d. Six sample views drew at both scales in light and dark. The window shape now stands apart from the grid button in all three views.
+  - The revision changes only the three sets of icon paths. File detection remains unchanged.
+- 2026-12-24T01:14Z blocked: Waiting for feedback on the revised drawings in T775 iteration 4.
+- 2026-12-24T01:15Z unblocked: Three sample documents still show a generic page. Use the sheet for the two CSV examples and the image for Garden plot.svg in the trial only.
+- 2026-12-24T01:17Z Adjusting three sample glyphs in the separate Folder Views trial. No change to Kit artwork or file detection.

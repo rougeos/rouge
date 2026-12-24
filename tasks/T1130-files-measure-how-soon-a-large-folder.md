@@ -1,7 +1,7 @@
 ---
 id: T1130
 title: Files — Measure how soon a large folder can sort by date or size
-status: in-progress
+status: done
 owner: Files listing agent
 area: apps
 created: 2026-12-24
@@ -43,3 +43,9 @@ Try the data path for this operation independently of how a view remembers its s
 - 2026-12-24T00:29Z Reviewed the paired measurements. Keep the existing Name listing usable and fetch dates and sizes together when needed. Five in-place edits showed why an unchanged folder stamp is insufficient. Track changes to the individual item when its key is known.
   - The separate List design is scheduled in T1133. No missing Kit or OS capability was identified for this trial.
 - 2026-12-24T00:29Z checked: Recommend the smallest change that exposes the information without holding up opening a folder. Report any missing support to the relevant team and schedule the interface in a separate design round.
+- 2026-12-24T00:29Z done
+
+## Result
+
+The measurements and plan landed in 6371b8ee9. A generated folder of 12,000 items had names available in 52 ms while a worker prepared the details. Keep selection by exact name key and refresh each changed item even when the folder stamp stays the same.
+T1133 covers the separate design and later Linux and frame checks.

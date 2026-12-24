@@ -1,11 +1,11 @@
 ---
 id: T1108
 title: Image tests: an answer from the serial console is framed, and a missing fact is not read as wrong
-status: in-progress
+status: done
 owner: t341 agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:41Z
+updated: 2026-12-24T00:47Z
 parent: T341
 ---
 
@@ -19,9 +19,9 @@ A fact that is missing is not a fact that is false. The test says that it was no
 
 ## Done when
 
-- [ ] An answer stands between two marks, and nothing outside them is read as part of it: unit tests for a prompt before the first line and for an answer with no newline at its end
-- [ ] A fact a test asks for and the answer does not hold is reported as not read, with the answer beside it, and the test is inconclusive, never false; with a unit test
-- [ ] G6 holds the play set's apps back while the client on anvil is measured
+- [x] An answer stands between two marks, and nothing outside them is read as part of it: unit tests for a prompt before the first line and for an answer with no newline at its end
+- [x] A fact a test asks for and the answer does not hold is reported as not read, with the answer beside it, and the test is inconclusive, never false; with a unit test
+- [x] G6 holds the play set's apps back while the client on anvil is measured
 
 ## Log
 
@@ -47,3 +47,13 @@ A fact that is missing is not a fact that is false. The test says that it was no
   - Unit tests: 54 pass, one of them with a real shell on a terminal.
 - 2026-12-23T23:38Z Pushed 66569aeed, run 51465062233: integrity, updates and accounts, since all three read the console through the changed function.
 - 2026-12-23T23:41Z The coordinator read the change and accepts it. An answer that was not read makes the test inconclusive, and that still ends the job red. It lands when run 51465062233 is read.
+- 2026-12-24T00:44Z Run 51465062233 on 66569aeed is green: every integrity, updates and accounts job. Read in it:
+  - The raw log of G3 has the shell's prompts before the begin mark, outside the answer.
+  - G6's client is alone on the screen and fills 1.000 of its window; the screen was looked at.
+  - G3 and G5 found every fact they asked for.
+  - Ready to land.
+- 2026-12-24T00:47Z checked: An answer stands between two marks, and nothing outside them is read as part of it: unit tests for a prompt before the first line and for an answer with no newline at its end
+- 2026-12-24T00:47Z checked: A fact a test asks for and the answer does not hold is reported as not read, with the answer beside it, and the test is inconclusive, never false; with a unit test
+- 2026-12-24T00:47Z checked: G6 holds the play set's apps back while the client on anvil is measured
+- 2026-12-24T00:47Z Landed on main at 87eb2f712 with T756. Read by the coordinator: run 51465062233 and the difference.
+- 2026-12-24T00:47Z done

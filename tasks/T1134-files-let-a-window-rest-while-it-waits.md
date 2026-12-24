@@ -5,7 +5,8 @@ status: in-progress
 owner: Files browser agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T00:29Z
+updated: 2026-12-24T00:40Z
+blocked: Waiting for integration in the shared Kit checks, both targets and an idle running window.
 parent: T866
 ---
 
@@ -15,11 +16,25 @@ In Kit T1086 a Files window showing a missing Home sent another redraw every two
 
 ## Done when
 
-- [ ] Reproduce repeated notifications using a generated folder with a listener. Check the initial error, repeated failure, a changed error and recovery.
-- [ ] Keep retries and completion of pending reads working for all listeners. Preserve the behaviour of successful refreshes and watcher cleanup.
+- [x] Reproduce repeated notifications using a generated folder with a listener. Check the initial error, repeated failure, a changed error and recovery.
+- [x] Keep retries and completion of pending reads working for all listeners. Preserve the behaviour of successful refreshes and watcher cleanup.
 - [ ] Read focused results and the shared Kit run on both Linux targets. Check an idle window and recovery before closing.
 
 ## Log
 
 - 2026-12-24T00:28Z started: Reviewing FolderCache retries after Kit saw a batch every two seconds on arm64 in run 51472183866.
 - 2026-12-24T00:29Z Using the requested joint branch base ad8b82a56. The branch advanced to 7da40353c with no Files changes. Checking live retries, stale readers and all cache consumers.
+- 2026-12-24T00:30Z A real listener on a generated, missing Home received ENOENT at 1, 2,004 and 4,006 ms. A file in its place gave ENOTDIR at 6,008 ms. A directory with an item recovered at 8,009 ms.
+  - The catch path creates a fresh empty snapshot on each failure. The browser and columns use useSyncExternalStore, while dialogs check snapshot identity. Reuse only the previous failure with the same code and preserve the waiting-reader signal.
+- 2026-12-24T00:30Z checked: Reproduce repeated notifications using a generated folder with a listener. Check the initial error, repeated failure, a changed error and recovery.
+- 2026-12-24T00:31Z Both new checks failed against ad8b82a56. The retry emitted a second notification and a waiting reader received a different snapshot object.
+  - Both pass after reusing the previous snapshot for the same error code. All pending resolution, waiting-reader notification, watch cleanup and retry scheduling still run.
+- 2026-12-24T00:32Z On the patched cache, the real timer reported ENOENT once at 1 ms, then ENOTDIR at 6,007 ms and the recovered row at 8,009 ms. Both regression checks, Files typecheck and git diff --check passed.
+  - The wider Mac run had 229 passes, 44 skips and an interrupted dialog suite. Its existing 1,000-picture limit case timed out in isolation once and then passed side by side with the unchanged base. Four targeted dialog checks also passed.
+  - The two-file patch is ready for coordinator review. Shared Linux results and a running window remain with the coordinators.
+- 2026-12-24T00:32Z checked: Keep retries and completion of pending reads working for all listeners. Preserve the behaviour of successful refreshes and watcher cleanup.
+- 2026-12-24T00:34Z Reviewed the two-file patch. A serial run of folderCache and dialogRequest passed 69 checks in 7.66 seconds on arm64 macOS with 19 skips. The previously timed-out limit case passed in 177 ms. Identical errors still resolve pending reads and wake a new reader. Waiting for Linux and idle-window coverage.
+- 2026-12-24T00:34Z Signed local commit 7c9a15420 against ad8b82a56. Requested a shared Kit run and the missing Home rest check with T1086. No separate workflow.
+- 2026-12-24T00:34Z blocked: Waiting for integration in the shared Kit checks, both targets and an idle running window.
+- 2026-12-24T00:35Z Kit is trying the signed patch with T1086 in a separate hosted run. Leave a missing folder on screen for 22 seconds, record the idle collection and redraws, then create the folder and verify the file appears.
+- 2026-12-24T00:40Z Kit reported the running arm64 result from trial 51474303687 at 482a9729f. The missing folder message stayed still for 22 seconds with one memory collection after 15 seconds. On the next two-second retry the file appeared in one update, followed by 25 seconds with no redraw. Joint Linux checks and landing remain open.

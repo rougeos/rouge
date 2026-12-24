@@ -7,14 +7,18 @@ here starts a machine.
 Written after the second crash-consistency review (finding 9), which
 reproduced each case below against the harness by mocking the client."""
 
+import contextlib
 import importlib.machinery
 import importlib.util
 import json
 import os
+import pty
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import unittest.mock
@@ -71,24 +75,93 @@ class Replies(unittest.TestCase):
         self.assertFalse(guest.wrong_password(r))
 
 
+class ShellVM(vmtest.VM):
+    """vmtest.VM's console, with an interactive bash on a terminal here in
+    place of a machine's."""
+
+    def __init__(self):
+        super().__init__(None, None, vars_file=None, code=None)
+        env = {"PATH": os.environ["PATH"], "TERM": "dumb", "PS1": "$ ", "LC_ALL": "C"}
+        pid, self.fd = pty.fork()
+        if pid == 0:
+            os.execvpe("bash", ["bash", "--norc", "--noprofile", "--noediting", "-i"], env)
+        self.pid = pid
+        threading.Thread(target=self.reader, daemon=True).start()
+        self.send("stty -echo; echo READY$((40+2))\n")
+        self.wait("READY42", 20)
+
+    def reader(self):
+        with contextlib.suppress(OSError):
+            while data := os.read(self.fd, 4096):
+                with self.lock:
+                    self.buf += data
+
+    def send(self, s):
+        os.write(self.fd, s.encode())
+
+    def alive(self):
+        return True
+
+    def stop(self):
+        with contextlib.suppress(OSError):
+            os.kill(self.pid, signal.SIGKILL)
+        os.waitpid(self.pid, 0)
+        os.close(self.fd)
+
+
 class Answers(unittest.TestCase):
-    """How a command's answer is cut out of the console (vmtest.answer)."""
+    """How a command's answer is cut out of the console (VM.run, answer)."""
 
-    def test_the_prompt_before_the_end_marker(self):
-        self.assertEqual(vmtest.answer("sid=c3\r\nName=s1\r\n$ \r\n__END20__ 0\r\n", "__END20__"), "sid=c3\nName=s1")
-
-    def test_a_late_prompt_of_the_command_before(self):
-        # Base run 51338353759: G3 read "$ sid=c3" and had no session.
-        for late in ("$ ", "\r\n$ "):
-            text = late + "sid=c3\r\nName=s1\r\n$ \r\n__END20__ 0\r\n"
+    def test_a_prompt_before_the_first_line(self):
+        # Base runs 51338353759 and 51381488367: the prompt of the command
+        # before came late, G3 read "$ sid=c3" and "$ program=...", and said
+        # that the session and the program were wrong.
+        for late in ("$ ", "\r\n$ ", "$ > > "):
+            text = late + "\r\n__END20__BEGIN\r\nsid=c3\r\nName=s1\r\n\r\n__END20__ 0\r\n$ "
             self.assertEqual(vmtest.answer(text, "__END20__"), "sid=c3\nName=s1")
 
+    def test_an_answer_with_no_newline_at_its_end(self):
+        # Base run 51379116087: G3 read "active running $".
+        self.assertEqual(vmtest.answer("__END2__BEGIN\r\nactive running \r\n__END2__ 0\r\n$ ", "__END2__"), "active running ")
+
     def test_no_output(self):
-        for text in ("$ \r\n__END20__ 0", "$ $ \r\n__END20__ 0"):
-            self.assertEqual(vmtest.answer(text, "__END20__"), "")
+        self.assertEqual(vmtest.answer("$ \r\n__END20__BEGIN\r\n\r\n__END20__ 0\r\n", "__END20__"), "")
 
     def test_a_dollar_inside_the_output_stays(self):
-        self.assertEqual(vmtest.answer("a\r\n$ b\r\n$ \r\n__END20__ 0", "__END20__"), "a\n$ b")
+        self.assertEqual(vmtest.answer("$ __END20__BEGIN\r\n$ a\r\n$ \r\n\r\n__END20__ 0\r\n", "__END20__"), "$ a\n$ ")
+
+    def test_no_marks_is_not_read(self):
+        with self.assertRaises(vmtest.NotRead):
+            vmtest.answer("sid=c3\r\n__END20__ 0\r\n", "__END20__")
+
+    def test_a_shell_on_a_terminal(self):
+        v = ShellVM()
+        self.addCleanup(v.stop)
+        self.assertEqual(v.run("echo a=1; echo b=2", 20), (0, "a=1\nb=2"))
+        self.assertEqual(v.run("printf 'active running '", 20), (0, "active running "))
+        self.assertEqual(v.run("X=5; false", 20), (1, ""))
+        self.assertEqual(v.run("echo $X\ncat <<'EOF'\n$ x\nEOF\n(exit 127)", 20), (127, "5\n$ x"))
+        self.assertEqual(v.run("( sleep 0.1 & )", 20), (0, ""))
+        with self.assertRaises(vmtest.Timeout):
+            v.run("sleep 2", 0.3)
+
+
+class FactsRead(unittest.TestCase):
+    """A fact that is not in the answer is not read, never wrong."""
+
+    def test_a_missing_fact(self):
+        f = vmtest.Facts("notify=main\npid=\n", maybe=("Active",))
+        self.assertEqual((f.get("notify"), f.get("pid"), f.get("Active")), ("main", "", None))
+        for ask in (lambda: f.get("program"), lambda: f.get("program", ""), lambda: f["program"]):
+            with self.assertRaisesRegex(vmtest.NotRead, "(?s)program.*notify=main"):
+                ask()
+
+    def test_a_test_is_inconclusive_unless_a_check_failed(self):
+        self.assertEqual(integ.verdict({"a": True}, True), "inconclusive")
+        self.assertEqual(integ.verdict({}, True), "inconclusive")
+        self.assertIs(integ.verdict({"a": True, "b": False}, True), False)
+        self.assertIs(integ.verdict({"a": True}, False), True)
+        self.assertIs(integ.verdict({}, False), False)
 
 
 class FirstFrameLines(unittest.TestCase):
