@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T00:33Z
+updated: 2026-12-24T00:37Z
 parent: T1117
 ---
 
@@ -32,3 +32,6 @@ The way: the numbers are written down once, in place of being measured at every 
 ## Log
 
 - 2026-12-24T00:33Z started
+- 2026-12-24T00:37Z Started: branch base/key-cost from main. Read the service, the spec and cryptsetup 2.8.9's code
+  - With numbers given, cryptsetup uses them as they are on every machine; when it measures, it also lowers memory and threads to what the machine has
+  - Next: what one derivation costs for several pass counts, on hosted x86_64 and aarch64 runners and in the build machine

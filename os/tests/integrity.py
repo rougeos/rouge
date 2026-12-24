@@ -3088,6 +3088,22 @@ try {
 """
 
 
+def g8_folders(v, u, checks, ev):
+    """G8's part on the folders of an app of the image (T756), all of it in
+    os/tests/app-folders-guest.py: the launcher alone, then the session's apps."""
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "app-folders-guest.py"), "/run/g7/app-folders-guest.py")
+    for mode in ("launcher", "session"):
+        t0 = time.time()
+        _, o = v.run(f"python3 -I /run/g7/app-folders-guest.py {mode} {u} 2>&1 | tail -1", timeout=300)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            r = {"checks": {}, "seen": o[-1500:]}
+        checks[f"app folders, {mode}: the guest script answered"] = bool(r["checks"])
+        checks.update({f"app folders: {k}": ok for k, ok in r["checks"].items()})
+        ev.append(f"--- app folders, {mode}, in {round(time.time() - t0, 1)} s\n{json.dumps(r['seen'], indent=1)}")
+
+
 def g8_gio_mime(out, kind):
     """`gio mime KIND`, as glib 2.88's gio/gio-tool-mime.c prints it: with a
     default, `Default application for “KIND”: ID`, then `Registered
@@ -3641,9 +3657,23 @@ def t_play():
              "The window's title is recorded, not judged. Temporary folders (T657), in the first session before the "
              "launches: the main process of every active app-*.service of the user (Files', the demo's, a "
              "transient one whose name holds an escaped '-', and one that this one starts with systemd-run) has TMPDIR "
-             "$XDG_RUNTIME_DIR/app-tmp/<its own unit's name without .service>, a directory of the user's, mode 700, and "
+             "$XDG_RUNTIME_DIR/app-tmp/<its own unit's name without .service>, or for Files and the demo, which the image "
+             "gives folders of their own, $HOME/apps/<id>/tmp, a directory of the user's, mode 700, and "
              "PrivateTmp=no; the two transient ones stopped, their folders are gone; and in the next session Files' is "
              "there before its unit is stopped and gone after. "
+             "The folders of an app of the image (T756), in that second session, by os/tests/app-folders-guest.py: with a "
+             "program in node's place, in a home made for it, the launcher gives two apps their own data, cache and tmp "
+             "(700, the user's, cache and tmp btrfs subvolumes), names them in XDG_DATA_HOME, XDG_CACHE_HOME and TMPDIR, "
+             "and the session's values in HOST_XDG_DATA_HOME, HOST_XDG_CACHE_HOME and first in XDG_DATA_DIRS, and starts a "
+             "piece of the desktop as before; also for twenty first starts at once, in a restored snapshot, over plain "
+             "folders and after a start that was cut off; where a folder cannot be had, or a link is in its place, the app "
+             "starts without it, the journal says so, and nothing is followed or deleted; and a font the user added is "
+             "found. Then with the apps that run: Files (its unit), the demo (the opener's unit) and Messages (as from a "
+             "terminal) have those folders and values; Files started again has the same cache; a snapshot of ~/apps holds "
+             "windows.sqlite and nothing of cache and tmp; what the user's manager runs at sign-in empties tmp and leaves "
+             "the cache; and a folder opened by the framework's opener with Files' own variables goes to the program the "
+             "user chose for folders, not to Files, which has the session's folders and none of Files', as has a sandboxed "
+             "app that it starts. Recorded: the launcher's time with and without the folders. "
              "At the end of that second session (after G10), a cold start: with "
              "KIT_TRACE_LAUNCH=1 set in the user's manager (systemctl --user set-environment, unset after), Files' unit "
              "stopped (within 15 s no owner of the name, no process, inactive), then the session's Activate (busctl as "
@@ -4696,8 +4726,9 @@ def t_play():
             # Not Tasks: G7 has closed it by now.
             {files_unit, "app-org.example.t\\x2dmp@1.service", "app-org.example.kid@1.service"} <= set(tmp_units)
             and any(n.startswith("app-com.rougeos.Demo@") for n in tmp_units)
-            and all(x == ["no", f"/run/user/{uid}/app-tmp/{n.removesuffix('.service')}", f"700 {u} directory"]
-                    for n, x in tmp_units.items())
+            and all(x == ["no", f"/home/{u}/apps/{app}/tmp" if app in ("com.rougeos.Files", "com.rougeos.Demo")
+                          else f"/run/user/{uid}/app-tmp/{n.removesuffix('.service')}", f"700 {u} directory"]
+                    for n, x in tmp_units.items() for app in [n[len("app-"):].removesuffix(".service").partition("@")[0]])
             and re.search(r"^left=0$", o_t, re.M) is not None)
         checks8["the image adds no restart and no command to the start of an app"] = (
             re.search(r"^start\|no\|$", o_t, re.M) is not None)
@@ -5089,6 +5120,8 @@ def t_play():
         rc_x, o_x = rcrun(f"rm -f {grant10}; test ! -e {grant10}", timeout=60)
         checks10["the grant file removed"] = rc_x == 0
         ev10.append(f"--- G10 took {round(time.time() - t10)} s")
+
+        g8_folders(v, u, checks8, ev8)
 
         # G8, a cold start of Files with its launch traced (T633, kit T590):
         # its unit stopped, then the session's Activate, for which the bus

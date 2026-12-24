@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T00:19Z
+updated: 2026-12-24T00:45Z
 ---
 
 ## Goal
@@ -82,3 +82,4 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
   - On the Mac's machine: the Flatpak tests pass but F14 and F15, which test services that its older image does not have.
   - The App Store service's own tests need the list of kept ids at build time; its element now has it, and all 35 pass.
   - A full run is going. T527 does not merge yet: one point is with the coordinator.
+- 2026-12-24T00:45Z Nothing is installed for the whole machine: the helper is not in the image. Built and tried on a local machine, not pushed: the full run 51471874879 is still going.

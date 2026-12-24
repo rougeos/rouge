@@ -5,7 +5,7 @@ status: in-progress
 owner: T807's agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:06Z
+updated: 2026-12-24T00:40Z
 parent: T277
 ---
 
@@ -40,3 +40,8 @@ Check on the image with the actual permission rules. Files cannot catch a Save t
   - Saved in user/Documents through the same dialog, the file was on the disk and stayed. Every app may use that folder on our image.
   - gedit never asked for the desktop's file dialog.
   - Left: the control file again, an app that does ask, main's newest image, and the half page for the owner.
+- 2026-12-24T00:39Z The three choices are being tried by hand in the VM, with seven common apps (three text editors, an office suite, a code editor, an image editor, a video player).
+  - With the top of the home read-only, gedit says "Could not save the file", keeps the text in its window, and asks before it closes.
+  - With Flatpak's own kept home (persistent=.) the file is there after an exit and a new start, in the dialog too. It lies in the app's data folder, among the app's own files.
+  - Found on the way: LibreOffice does not start on our image, and says nothing. Our rules refuse it a name on the session bus that it asks for, and it ends. Without the need for that name it opens.
+- 2026-12-24T00:40Z LibreOffice, which does not start on our image for another reason, has a task of its own (T1138).
