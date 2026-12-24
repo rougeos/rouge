@@ -487,7 +487,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // (draggable.rs); it, its parent and its handle publish their drawn rectangles, read at a
     // press.
     if p.draggable.is_some()
-        && let Some(offset) = crate::draggable::built(id, n.parent)
+        && let Some(offset) = crate::draggable::built(h.slot, id, n.parent)
     {
         e = e.live_offset(&offset);
     }

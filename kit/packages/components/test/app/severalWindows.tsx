@@ -25,13 +25,14 @@
 // launch, a quit asked, `closing`, and what each window tells of itself (`signal`).
 //
 // SEVERAL_IDS are the windows of a visible start (none by default: the first `set` opens the first).
+// With SEVERAL_OWN=1 each has a field that corrects and a knob to drag as well, of the same names in all.
 import { appendFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { basename } from "node:path";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
-import { Button, Menu, TextInput, WindowFrame } from "@rouge-kit/components";
+import { Button, Draggable, Menu, TextInput, WindowFrame } from "@rouge-kit/components";
 import {
-  addKeyListener, addWindowSignalListener, bringForward, isWindowlessStart, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, type HostNode, type WindowSize,
+  addKeyListener, addWindowSignalListener, axis, bringForward, isWindowlessStart, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, within, type HostNode, type WindowSize,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -46,6 +47,8 @@ const START = (process.env.SEVERAL_IDS ?? "").split(",").filter(Boolean);
 const SIZES: Record<string, WindowSize> = { a: { width: 420, height: 300 }, b: { width: 520, height: 360 }, c: { width: 460, height: 330 } };
 const MINIMUMS: Record<string, WindowSize> = { a: { width: 300, height: 200 }, b: { width: 340, height: 240 }, c: { width: 320, height: 220 } };
 const ENTRIES = [{ value: "one", label: "One" }, { value: "two", label: "Two" }];
+
+const HAS_OWN = process.env.SEVERAL_OWN === "1";
 
 const note = (line: object) => {
   if (OUT) appendFileSync(OUT, JSON.stringify({ ...line, at: Date.now() }) + "\n");
@@ -85,6 +88,20 @@ const Line = tiwi.text`
   text-primary
 `;
 
+const Track = tiwi.view`
+  relative
+  w-60
+  h-5
+  rounded-full
+  bg-fill-3
+`;
+
+const Knob = tiwi(Draggable)`
+  size-5
+  rounded-full
+  bg-knob
+`;
+
 //
 // Component.
 //
@@ -94,6 +111,20 @@ const fromSocket: { set: (ids: readonly string[]) => void; swap: (id: string) =>
 let rendered: readonly string[] = [];
 let heir: string | undefined;
 const blank = new Set<string>();
+
+const Own: FC<ContentProps> = props => {
+  const { id } = props;
+  const [place, setPlace] = useState(0);
+  return (
+    <>
+      <TextInput testID="prose" label={`Prose of ${id}`} spelling="correct" />
+      <Track>
+        <Knob testID="knob" place={[place, 0]} constraints={[axis("x"), within("parent")]}
+          onDrag={(e) => { note({ event: "drag", id, phase: e.phase, x: Math.round(e.placed[0]), isCanceled: e.isCanceled }); setPlace(e.placed[0]); }} />
+      </Track>
+    </>
+  );
+};
 
 const Content: FC<ContentProps> = props => {
   const { id } = props;
@@ -116,6 +147,7 @@ const Content: FC<ContentProps> = props => {
       <TextInput testID="field" label={`Field of ${id}`} />
       <Menu testID="menu" label={`Menu of ${id}`} entries={ENTRIES} onAction={(value) => note({ event: "menu", id, value })}
         trigger={<Button>Menu</Button>} />
+      {HAS_OWN && <Own id={id} />}
     </Page>
   );
 };
