@@ -585,7 +585,7 @@ impl Comp {
             last_empty_pass: None,
             pass_began,
             overdue_timer: None,
-            pace: crate::pace::Pace::new(start),
+            pace: crate::pace::Pace::new(),
             pace_timer: false,
             last_take_out: None,
             pointer_recheck: false,

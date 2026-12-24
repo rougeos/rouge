@@ -167,10 +167,10 @@ impl Backend {
         shrink.blur_pixman.freeze = freeze;
     }
 
-    /// The check's (headless): each pass takes `ms` longer from now on.
-    pub fn set_draw_time(&mut self, ms: u64) {
+    /// The check's (headless): each pass takes `ms` longer from now on, or, `once`, the next alone.
+    pub fn set_draw_time(&mut self, ms: u64, once: bool) {
         if let Backend::Headless(h) = self {
-            h.draw_time = Duration::from_millis(ms);
+            *(if once { &mut h.draw_once } else { &mut h.draw_time }) = Duration::from_millis(ms);
         }
     }
 
@@ -329,6 +329,8 @@ pub struct Headless {
     /// Test only (ROUGE_COMPOSITOR_TEST_DRAW_MS=N, headless only): each pass
     /// takes this much longer, as one with a slow blur would.
     draw_time: Duration,
+    /// The check's: the next pass alone takes this much longer, as when a window opens.
+    draw_once: Duration,
 }
 
 impl Headless {
@@ -358,6 +360,7 @@ impl Headless {
             seq: 0,
             shrink: ShrinkCache::default(),
             fail_renders: std::env::var("ROUGE_COMPOSITOR_TEST_FAIL_RENDERS").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
+            draw_once: Duration::ZERO,
             draw_time: Duration::from_millis(std::env::var("ROUGE_COMPOSITOR_TEST_DRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
         })
     }
@@ -461,7 +464,7 @@ impl Comp {
         // A failed pass leaves the buffer as it was: the next is drawn whole.
         h.age = if result.is_ok() { 1 } else { 0 };
         self.frames.sharp = h.shrink.sharp_seen();
-        std::thread::sleep(h.draw_time);
+        std::thread::sleep(h.draw_time + std::mem::take(&mut h.draw_once));
         // Shown at the first refresh after it is done, counted from the pass's start.
         let refreshes = (t.elapsed().as_secs_f64() / frame.as_secs_f64()).ceil().max(1.0);
         h.next_refresh = h.flips.is_none().then(|| t + frame.mul_f64(refreshes));

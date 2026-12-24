@@ -2454,7 +2454,7 @@ impl Comp {
 
     fn pass_done(&mut self, began: Instant) {
         let took = began.elapsed();
-        self.pace.took(Instant::now(), took);
+        self.pace.took(took);
         if self.frames.whole.len() == 64 {
             self.frames.whole.pop_front();
         }
