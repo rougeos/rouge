@@ -5,9 +5,13 @@
 //!
 //! Secrets are passed in memory, never on a command line or in a file.
 
+use crate::slow::timed;
 use crate::steps::{Kdf, Keys, Res, VolumeKey, BAD_PASSWORD, IMAGE_MISMATCH, NOT_LUKS};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::OnceLock;
+
+/// The step of a request that tries a secret on a key slot: its derivation.
+const OPENING: &str = "opening a key slot";
 
 type Cd = *mut c_void;
 
@@ -394,10 +398,10 @@ impl Device {
         let l = lib()?;
         let n = cstr(name)?;
         // SAFETY: valid cd, name and secret buffer.
-        let r = unsafe {
+        let r = timed(OPENING, || unsafe {
             (l.activate_by_passphrase)(self.cd, n.as_ptr(), CRYPT_ANY_SLOT, secret.as_ptr().cast(), secret.len(),
                                        ACTIVATE_FLAGS)
-        };
+        });
         if r < 0 {
             return Err(pass_err(&format!("open {}", self.path), r));
         }
@@ -427,10 +431,10 @@ impl Device {
             return Err(err("crypt_set_pbkdf_type", r));
         }
         // SAFETY: valid buffers of the given lengths.
-        let r = unsafe {
+        let r = timed("writing a key slot", || unsafe {
             (l.keyslot_add_by_volume_key)(self.cd, slot as c_int, volume_key.as_ptr().cast(), volume_key.len(),
                                           secret.as_ptr().cast(), secret.len())
-        };
+        });
         if r < 0 {
             return Err(err(&format!("add key slot {slot} to {}", self.path), r));
         }
@@ -483,9 +487,9 @@ impl Keys for Device {
         let mut buf = VolumeKey::new(vec![0u8; 128]);
         let mut size = 128usize;
         // SAFETY: buf holds `size` bytes; the secret buffer is valid.
-        let r = unsafe {
+        let r = timed(OPENING, || unsafe {
             (l.volume_key_get)(self.cd, slot as c_int, buf.bytes_mut().as_mut_ptr().cast(), &mut size, secret.as_ptr().cast(), secret.len())
-        };
+        });
         if r < 0 {
             return Err(pass_err(&format!("slot {slot}"), r));
         }
@@ -556,7 +560,7 @@ impl Keys for Device {
         let l = lib()?;
         let s = slot.map(|s| s as c_int).unwrap_or(CRYPT_ANY_SLOT);
         // SAFETY: with no name, libcryptsetup only checks the passphrase.
-        let r = unsafe { (l.activate_by_passphrase)(self.cd, std::ptr::null(), s, secret.as_ptr().cast(), secret.len(), 0) };
+        let r = timed(OPENING, || unsafe { (l.activate_by_passphrase)(self.cd, std::ptr::null(), s, secret.as_ptr().cast(), secret.len(), 0) });
         if r == -libc::EPERM || r == -libc::ENOENT {
             return Ok(None);
         }
@@ -569,7 +573,7 @@ impl Keys for Device {
     fn destroy_slot(&self, slot: u32) -> Res<()> {
         let l = lib()?;
         // SAFETY: valid cd.
-        let r = unsafe { (l.keyslot_destroy)(self.cd, slot as c_int) };
+        let r = timed("removing a key slot", || unsafe { (l.keyslot_destroy)(self.cd, slot as c_int) });
         if r < 0 {
             return Err(err(&format!("destroy key slot {slot} of {}", self.path), r));
         }
@@ -602,7 +606,7 @@ impl Keys for Device {
     }
 
     fn sync(&self) -> Res<()> {
-        self.image.sync_all().map_err(|e| format!("fsync {}: {e}", self.path))
+        timed("syncing the header", || self.image.sync_all()).map_err(|e| format!("fsync {}: {e}", self.path))
     }
 }
 

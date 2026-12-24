@@ -20,6 +20,7 @@
 use crate::luks::{self, Device};
 use crate::mounts;
 use crate::record::Record;
+use crate::slow::timed;
 use crate::steps::{Images, Keys, Res};
 use crate::sys::{self, Beneath};
 use std::ffi::CString;
@@ -394,7 +395,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
     let flush_at = [format!("{home}/user"), stage_of(user)].into_iter().find(|p| mounts::is_mounted(p));
     if let Some(at) = &flush_at {
         let tf = Instant::now();
-        let r = flush_check(user, at, deadline);
+        let r = timed("flushing the folder", || flush_check(user, at, deadline));
         out.flush_seconds = tf.elapsed().as_secs_f64();
         match r {
             Ok(Flush::Done) => flushed = true,
@@ -465,7 +466,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
     let leftovers = shut_points(user);
     points.extend(leftovers.iter().cloned());
     for p in points {
-        if umount_or_detach(&p, Duration::from_secs(5))? {
+        if timed("unmounting the folder", || umount_or_detach(&p, Duration::from_secs(5)))? {
             out.detached.push(p);
         }
     }

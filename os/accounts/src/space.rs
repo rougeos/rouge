@@ -38,6 +38,7 @@
 //! of a shrink at sign-out or during a rebalance), `ROUGE_ACCOUNTS_TICK_MS`
 //! (how often the partition is looked at).
 
+use crate::slow::timed;
 use crate::steps::Res;
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -914,14 +915,17 @@ pub fn allocate_while(f: &File, from: u64, to: u64, stop: &dyn Fn() -> bool) -> 
     // Nothing allocated: nothing to make durable, and no sync (review 6,
     // item 4).
     if n > 0 {
-        f.sync_all().map_err(|e| format!("fsync the image: {e}"))?;
+        timed(SETTING_ASIDE, || f.sync_all()).map_err(|e| format!("fsync the image: {e}"))?;
     }
     Ok((n, reached))
 }
 
+/// The step in which a request allocates.
+const SETTING_ASIDE: &str = "setting space aside";
+
 fn fallocate(f: &File, at: u64, len: u64) -> std::io::Result<()> {
     // SAFETY: fallocate on an open descriptor; mode 0 allocates.
-    if unsafe { libc::fallocate(f.as_raw_fd(), 0, at as libc::off_t, len as libc::off_t) } != 0 {
+    if timed(SETTING_ASIDE, || unsafe { libc::fallocate(f.as_raw_fd(), 0, at as libc::off_t, len as libc::off_t) }) != 0 {
         return Err(std::io::Error::last_os_error());
     }
     CHANGES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -1320,7 +1324,8 @@ pub fn fake_op_at(point: Option<&str>) {
 /// and counts in `strays(user)`. No thread is made: the program's error
 /// output (a line or two) is read once it has ended, without waiting.
 pub fn resize(user: &str, dir: &File, size: u64, budget: Duration, stop: &dyn Fn() -> bool) -> Res<()> {
-    btrfs(user, dir, &["filesystem", "resize", &format!("1:{size}")], &format!("resize to {} MiB", size >> 20), budget, stop)
+    let args = ["filesystem", "resize", &format!("1:{size}")];
+    timed("resizing a folder", || btrfs(user, dir, &args, &format!("resize to {} MiB", size >> 20), budget, stop))
 }
 
 /// The `btrfs` program with `args` and then the file system (as `resize`
@@ -1424,7 +1429,7 @@ pub fn strays(user: &str) -> usize {
 /// the commit began can have met the next transaction. It is seen to in the
 /// same way, after the caller's own commit is on the disk.
 pub fn commit(dir: &File) -> Res<()> {
-    std::thread::scope(|s| {
+    timed("committing", || std::thread::scope(|s| {
         let (tx, rx) = std::sync::mpsc::channel();
         let ask = || {
             let tx = tx.clone();
@@ -1456,7 +1461,7 @@ pub fn commit(dir: &File) -> Res<()> {
         }
         // No thread to be had: asked for from this one.
         done.unwrap_or_else(|| wait_sync(dir, start_sync(dir)?))
-    })
+    }))
 }
 
 /// How long a commit may take to begin before it is asked for again: twice as
@@ -1701,15 +1706,16 @@ pub fn folder_lock(user: &str) -> Arc<Mutex<()>> {
 
 /// `m`, waited for at most `wait` (zero: tried once).
 pub fn try_lock_for(m: &Mutex<()>, wait: Duration) -> Option<MutexGuard<'_, ()>> {
+    let step = if std::ptr::eq(m, &SPACE) { "waiting for the space lock" } else { "waiting for the folder's lock" };
     let t0 = Instant::now();
-    loop {
+    timed(step, || loop {
         match m.try_lock() {
             Ok(g) => return Some(g),
             Err(TryLockError::Poisoned(e)) => return Some(e.into_inner()),
             Err(TryLockError::WouldBlock) if t0.elapsed() < wait => std::thread::sleep(Duration::from_millis(10)),
             Err(TryLockError::WouldBlock) => return None,
         }
-    }
+    })
 }
 
 /// The state mutex: held only for moments, never across a resize, a
@@ -2629,6 +2635,9 @@ pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> R
     (v, c)
 }
 
+/// `give_back`'s reason when a cut was not begun: too little time was left.
+pub const OUT_OF_TIME: &str = "out of time";
+
 /// What a sign-out gives back (D404, T617), its person's programs ended and
 /// everything flushed. First the empty end of the file system, with one
 /// resize that moves nothing: always. Then, only where the room goes to
@@ -2646,7 +2655,6 @@ pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> R
 /// file system could not be read, or a step after a resize that worked did not;
 /// then nothing more is asked.
 fn give_back(user: &str, o: &Open, budget: Duration, v: &mut serde_json::Value) -> Res<()> {
-    const OUT_OF_TIME: &str = "out of time";
     let t0 = Instant::now();
     let (dir, never) = (&o.dir, || false);
     // One cut to `to`, never a growth, if there is still `needs` for it with

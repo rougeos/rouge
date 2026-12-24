@@ -838,7 +838,8 @@ def record_times(part):
         json.dump(TIMES, f)
     record(f"RT-{part}", f"No request to the account service was slow in part {part}",
            "the slowest request of each kind is within its limit (os/tests/request_times.py, LIMITS), by the service's own "
-           "log; what the test held, killed or cut is left out and counted; every other request that began also ended",
+           "log; what the test held, killed or cut is left out and counted; every other request that began also ended; "
+           "the service's journal names each request over the service's own limit, and no other",
            not bad, "\n".join(bad + lines))
 
 

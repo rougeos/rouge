@@ -29,6 +29,7 @@ last line.
 Every request goes through the account service's client (rouge-accounts).
 The checks read the kernel's view (mounts, device-mapper).
 """
+import collections
 import contextlib
 import errno
 import hashlib
@@ -239,9 +240,9 @@ def condition(name):
 
 
 def log_entries(text):
-    """The entries of the service's log; what cannot be read, as text. The
-    service writes an entry and its line's end one after the other, so two
-    written at once can share a line, with an empty one after it."""
+    """The entries of the service's log; what cannot be read, as text. An
+    image from before T1117's second stage can have two on a line, with an
+    empty one after it."""
     for line in text.splitlines():
         while line:
             try:
@@ -252,33 +253,55 @@ def log_entries(text):
             line = line[end:]
 
 
-def cmd_requests(start):
-    """The service's log of requests from byte `start` on: the ends, as
-    [started, op, user, ok, seconds, error], and the starts with no end yet,
-    as [started, op, user]. The host judges the times: the log is in memory
-    and goes with the machine."""
+def ops_log(start=0):
+    """The service's log from byte `start` on."""
     try:
         with open(OPS_LOG, "rb") as f:
             f.seek(start)
-            text = f.read()
+            return f.read()
     except FileNotFoundError:
-        text = b""
+        return b""
+
+
+def cmd_requests(start):
+    """The service's log of requests from byte `start` on: the ends, as
+    [started, op, user, ok, seconds, error, longest step], and the starts with
+    no end yet, as [started, op, user]. The host judges the times: the log is
+    in memory and goes with the machine."""
+    text = ops_log(start)
     text = text[:text.rfind(b"\n") + 1]  # a line still being written is for the next time
     ends, begun = [], {}
     for e in log_entries(text.decode("utf-8", "replace")):
         if isinstance(e, str):
-            ends.append([0, "a line that cannot be read", "", False, 0, e[:100]])
+            ends.append([0, "a line that cannot be read", "", False, 0, e[:100], None])
         elif e.get("event") == "start":
             begun[e["t"]] = [int(e["t"]), e["op"], e["user"]]
         elif e.get("event") == "end":
             begun.pop(e["started"], None)
-            ends.append([int(e["started"]), e["op"], e["user"], e["ok"], round(e["seconds"], 3), (e.get("error") or "")[:80]])
+            ends.append([int(e["started"]), e["op"], e["user"], e["ok"], round(e["seconds"], 3), (e.get("error") or "")[:80],
+                         max(e.get("steps", {}).items(), key=lambda s: s[1], default=None)])
     try:
         with open(NOTES) as f:
             notes = [json.loads(line) for line in f]
     except FileNotFoundError:
         notes = []
     return {"next": start + len(text), "ends": ends, "begun": list(begun.values()), "notes": notes}
+
+
+def journal_of_slow():
+    """The lines in which the service names a slow request (os/accounts/src/slow.rs)."""
+    out = subprocess.run(["sh", "-c", "journalctl --sync; journalctl -b -u rouge-accounts -p warning -o cat --no-pager"],
+                         capture_output=True, text=True, timeout=30).stdout
+    return [line for line in out.splitlines() if ": slow, " in line]
+
+
+def unsaid(log, journal):
+    """What is wrong with those lines: each request of `log` over the limit in
+    its entry has one, and no other has."""
+    want = collections.Counter(f'"{e["op"]}" "{e["user"]}": slow, {e["seconds"]:.1f} s (limit {e["limit"]} s)' for e in log_entries(log)
+                               if isinstance(e, dict) and e.get("limit") and e["seconds"] > e["limit"])
+    said = collections.Counter(": ".join(line.split(": ")[:2]) for line in journal)
+    return [f"not in the journal: {x}" for x in want - said] + [f"in the journal only: {x}" for x in said - want]
 
 
 def frozen(cgroup, timeout=2.0):
@@ -3457,6 +3480,7 @@ def main():
         res = cmd_empty_records()
     elif cmd == "requests":
         res = cmd_requests(int(args[0]))
+        res["unsaid"] = unsaid(ops_log().decode("utf-8", "replace"), journal_of_slow())
     elif cmd == "space":
         res = space()
     elif cmd == "probe-report":

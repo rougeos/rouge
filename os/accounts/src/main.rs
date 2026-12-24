@@ -13,6 +13,9 @@
 mod client;
 mod mounts;
 mod procs;
+// Its steps are taken in the shared files too; the limits are the new service's.
+#[cfg_attr(feature = "homed", allow(dead_code))]
+mod slow;
 mod util;
 
 #[cfg(feature = "homed")]
