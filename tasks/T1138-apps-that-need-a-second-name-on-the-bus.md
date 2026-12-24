@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T00:41Z
+updated: 2026-12-24T00:52Z
 parent: T277
 ---
 
@@ -30,3 +30,5 @@ In the metadata of Flathub's 4,224 apps, about 90 declare such a name. Not known
 - 2026-12-24T00:40Z started
 - 2026-12-24T00:41Z Read the rules and the lists. By my own reading of Flathub's 4,224 apps: 212 ask to own a name, 126 of them a player's; the rest are being sorted.
   - Making a VM from the newest aarch64 TEST image (main at 54f3f3153, run 51463178689). All three build slots are taken at the moment; the download needs none, and the reading goes on meanwhile.
+- 2026-12-24T00:52Z The names are sorted by reading (packaging and sources): of the 95 apps that ask for a name outside their id and the players', about half ask only to keep the app to one copy, some 23 for a tray icon, 12 for parts of their own, and a few for a service, a sound card or another program's name.
+  - The first wait for a build slot was about 4 minutes; the disk is being made now. Next: the trials in the VM.

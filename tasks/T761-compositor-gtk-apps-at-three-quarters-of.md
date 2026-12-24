@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:28Z
+updated: 2026-12-24T01:23Z
 preview: page GTK apps at our size
 ---
 
@@ -111,3 +111,20 @@ Lean: 1
   - T755 is not on main yet. The branch conflicts with main in the compositor's README and three places of the code and check. That merge is done after the owner's answer, so that it is done once.
 - 2026-12-24T00:26Z answered: option 1 (Yes to both, GTK 3 included); One detail: both of the GTK4 examples have the text of their buttons slightly cut off at the top. Can you investigate why?
 - 2026-12-24T00:28Z started: The owner's answer is in: yes to both, GTK 3 included. First their question: why the text of the GTK 4 examples' buttons is slightly cut off at the top.
+- 2026-12-24T00:57Z The cut button text: cause found, now proven in the owner's own scene
+  - It is GTK's drawing, with or without our scale. GTK 4 draws letters stretched to whole pixel rows (its slight hinting) but reckons the text's box from the letters unstretched, up to a pixel shorter. The row outside that box can be lost.
+  - Measured with GTK 4.22.5 alone, no compositor of ours: at 1.5 and 2, its GL renderer loses one of the B's 2.2 pixels at the top, in the plain button and in libadwaita's. Drawn without the stretching, nothing is lost.
+  - The remedy is ours: two values of our settings service (font-rendering manual, font-hinting none). Our own apps draw their letters unstretched already.
+  - Open: the owner's pictures came from GTK's other renderer (Cairo), which loses nothing in my small trial. So the same scene is run again with both.
+  - Next: the sixth joint tree merged into the branch, once; hosted jobs need it.
+- 2026-12-24T01:00Z The sixth joint tree is merged into the branch (192e788f6), once: eight files joined by hand
+  - New code of the other side that took a window for drawn at its own size now goes by its app's factor too: the room a window is told, the quick test of which windows a pointer is near, a menu's presses ended by a dialog, a popup's fill and its way out.
+  - Not compiled yet. A hosted job (gh-51478196116) builds it, runs the unit tests, clippy and six parts of the check, and the owner's scene with the letters drawn both ways.
+- 2026-12-24T01:23Z The owner's question is answered: why the text of GTK 4's buttons was cut at the top, and it is repaired on the branch (bb6bff6d5)
+  - GTK 4 does it by itself, with our scale and without. It stretches letters to whole rows of pixels but keeps the box of the unstretched ones; at some sizes the top row is outside and lost.
+  - Measured in the owner's scene at scale 2, in pixels missing from the top of the B: GTK 4 1.0 to 1.25, libadwaita 1.0. Now 0 in both.
+  - The repair is two values of our settings service (font-rendering manual, font-hinting none): GTK draws the letters as the font has them, as our own apps do. No change to the toolkit or its theme.
+  - A check goes with it, desktop/portal/test/letters.py: it fails with the old values in 10 of 40 sizes, passes in all with the new.
+  - Left: where GTK has no OpenGL, a third of a pixel at the top of the unscaled GTK 4 button at 1.25. GTK 3 was never cut and is not. Browsers were not measured.
+  - The pictures before and after are at the top of the task's page.
+  - The merge with the sixth joint tree builds: 307 unit tests, clippy, six parts of the check on both renderers. One line of the scaled app's check expected main's old rule for a window's room; it now goes by the new one. The full checks run (51480993541).

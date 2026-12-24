@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:34Z
+updated: 2026-12-24T00:51Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -112,3 +112,7 @@ A firmware update being written always holds a restart, whatever you choose here
   - 34 elements built, 1,749 s of building in all; the run before built 5, all of them the image itself, 328 s.
   - The longest: the framework's native module 751 s, the compositor 198 s, the system helper 92 s, the portal 91 s, the App Store's service 68 s, the initramfs 61 s, the skeleton 43 s, the speaker service 32 s. The image itself is 246 s in both.
   - All of these come from main, so a run of main had made them or was making them. Why the branch did not get them from the cache is not looked into.
+- 2026-12-24T00:51Z The service rouge-leave is written: afb3a4944 on base/leave, pushed with main merged. A run is going for its image test (LV2), the limits and their guard.
+  - 15 tests of its own pass. In a container with the real login service every call answers as designed: a restart that is taken back is said after 5 s, a sign-out that hangs after 45 s.
+  - That trial found one fault that the tests had missed: the login service answers with nothing where its description promises an error, and every restart would have been called failed. Repaired, and the tests now answer as it does.
+  - The script of LV2 ran in the container too, with a stand-in for the account service.

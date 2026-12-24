@@ -1,0 +1,10 @@
+// The power modes' daemon (T899): what its own policy gives to the person in
+// front and Rouge does not offer. Changing the mode (switch-profile) stays
+// theirs. Read before any other rule, by its number.
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.UPower.PowerProfiles.configure-battery-aware" ||
+        action.id == "org.freedesktop.UPower.PowerProfiles.configure-action" ||
+        action.id == "org.freedesktop.UPower.PowerProfiles.hold-profile") {
+        return polkit.Result.NO;
+    }
+});

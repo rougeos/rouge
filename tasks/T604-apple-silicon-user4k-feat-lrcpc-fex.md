@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T17:47Z
+updated: 2026-12-24T00:59Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ Coordinate with os-coordinator on container/Flatpak execution boundaries (D400, 
 
 ## Done when
 
-- [ ] user4k and FEAT_LRCPC kernel config impact measured (security surface, memory overhead, stability) and approved with os-coordinator
+- [x] user4k and FEAT_LRCPC kernel config impact measured (security surface, memory overhead, stability) and approved with os-coordinator
 - [ ] FEX userspace element packaged cleanly for the Apple Silicon variant
 - [ ] Native x86_64 test binary runs cleanly on bare-metal 16 KiB M1 kernel
 
@@ -36,3 +36,9 @@ Coordinate with os-coordinator on container/Flatpak execution boundaries (D400, 
   - Fixed arch_prctl_mem_model_get/set ACTLR_EL1 preemption safety, added ISB barriers in has_apple_tso(), and cleared ACTLR_APPLE_TSO in KVM reset_actlr()
   - Verified all three C files compile cleanly with 0 warnings under the arm64 16 KiB + TSO config; sent to os-coordinator for pre-push review
 - 2026-12-23T17:47Z rouge-apple-7.4.0-rev3 (8b174cf9ae74 TSO concurrency/barrier/KVM fix + CONFIG_ARM64_MEMORY_MODEL_CONTROL=y, CONFIG_ARM64_USER4K_EXPERIMENTAL off) passed cold variant=apple CI run 51381760279 GREEN in 62m 16s; handed to os-coordinator for merge onto main.
+- 2026-12-24T00:46Z checked: user4k and FEAT_LRCPC kernel config impact measured (security surface, memory overhead, stability) and approved with os-coordinator
+- 2026-12-24T00:58Z Completed FEX-Emu 16 KiB architecture study (FEX-2612.1, MIT):
+  - Upstream FEX-Emu cannot execute x86/x86_64 binaries directly on a 16 KiB arm64 host kernel without user4k (4 KiB mmap/ELF/SMC assumptions; upstream wontfix). Since CONFIG_ARM64_USER4K_EXPERIMENTAL stays disabled, direct host-kernel FEX on 16 KiB is not viable.
+  - Recommended path aligned with D400/D409 and D176: Stage 1 packages FEX-2612.1 (MIT + permissive submodules, Clang 22/LLD/CMake/Ninja already in fdsdk 26.08, -DBUILD_FEXCONFIG=False) and verifies host KVM + 4 KiB guest boot on bare-metal M1; Stage 2 runs FEX inside an unprivileged per-user 4 KiB KVM microVM (libkrun + minimal 4 KiB arm64 guest kernel) for linux/amd64 Podman containers (FEX_ROOTFS='', zero host binfmt_misc root surface, zero x86 RootFS blobs in the OS image).
+  - Next: verify /dev/kvm on bare-metal M1 and align Stage 1/2 shared vs variant packaging with os-coordinator once T600, T601, and T841/T842 clear.
+- 2026-12-24T00:59Z Verified live bare-metal M1 (7.4.0-rouge-apple): /dev/kvm is present (0666 root:kvm), CONFIG_KVM=y builtin, VHE mode initialized successfully (36-bit IPA), confirming hardware KVM readiness for the Stage 2 4 KiB microVM FEX path.

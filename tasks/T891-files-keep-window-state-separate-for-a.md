@@ -5,7 +5,7 @@ status: in-progress
 owner: t891-files-app-data
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T01:08Z
+updated: 2026-12-24T01:14Z
 blocked: Waiting for both Linux checks and actual installed and trial launches with Kit.
 parent: T117
 ---
@@ -78,3 +78,4 @@ Preserve generated fixture isolation. Verify what the image, packaging and devel
 - 2026-12-24T01:04Z blocked: Waiting for Apps review and joint Kit verification on Linux, including the generated installed and trial launches.
 - 2026-12-24T01:08Z Reviewed the exact nine-file patch, signed df0a06107 locally and requested inclusion in the next shared Kit run. The package checks use a fixture framework. The real launch on each target remains open.
 - 2026-12-24T01:08Z blocked: Waiting for both Linux checks and actual installed and trial launches with Kit.
+- 2026-12-24T01:14Z Kit accepted df0a06107 for the next integration branch after the panel correction.

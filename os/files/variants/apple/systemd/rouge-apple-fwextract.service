@@ -9,10 +9,10 @@
 [Unit]
 Description=Extract per-machine Apple Silicon vendor firmware
 ConditionPathExists=/sys/firmware/devicetree/base/compatible
-# Wait for udev rules (70-rouge-apple.rules) to apply GROUP:=rouge-apple-fwextract
-# and MODE:=0440 on internal nvme-apple partitions before starting extraction.
-Wants=systemd-udev-settle.service
-After=local-fs.target systemd-udev-settle.service
+# Start once systemd-udevd is running without pulling in systemd-udev-settle.service
+# (which delays basic.target by ~1.6s); fwextract waits boundedly only for internal
+# nvme-apple partition udev database entries (70-rouge-apple.rules).
+After=local-fs.target systemd-udevd.service
 Before=network-pre.target bluetooth.target rouge-apple-biometrics.service
 
 [Service]
