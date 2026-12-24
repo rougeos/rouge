@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:03Z
+updated: 2026-12-24T03:36Z
 parent: T664
 ---
 
@@ -57,3 +57,25 @@ Two dialogs may live beside a Files browser. The browser can paint first. A call
   - the window was reading its input without a pause just before;
   - and, from the entry above, the pointer was in the window before the keyboard came.
   - If the measurement shows no bound that is safe on a busy machine, there is no exception, and the page says so.
+- 2026-12-24T02:46Z How the two moments are held to an input: in the backend, on the clock the renderer times input by.
+  - A press counts from the button going down. The renderer's observer of presses (`on_any_press`) notes each at the window's root, in a dialog and in a menu's own surface; it consumes nothing. The hook for all window events is not used: it turns off the joining of pointer moves.
+  - A key counts from its going down (Space and Return both press then), assistive technology's press from its arrival.
+  - Our compositor sends a first click to the app before it gives the window the keyboard. Such a press is proven to be made in a window that was seen without it, so it needs no bound in milliseconds. On another desktop the keyboard comes first and nothing proves the press: the 500 ms hold there, with no exception by time.
+  - A double press counts from its first press; the one after it from the one before. So quick presses in a row get through once the time is over.
+- 2026-12-24T02:54Z Written and pushed on kit/t949-confirm-guard (9be1c1b63), not compiled yet: a hosted job (gh-51495655319) compiles it, runs its tests and its new part `may-confirm` on sway and on our compositor.
+  - An app writes `if (!mayConfirm()) return;` first in what confirms, and `<Window onShown>` to hear that its window is on the screen.
+  - A press in a window without the keyboard counts as meant only if the pointer has been in that window for half a second. Without that, the second press of a double press that closes one dialog lands on the one under it and confirms there.
+  - The types are clean, and the package's 173 tests pass on the Mac.
+- 2026-12-24T03:10Z The first job (gh-51495655319, 9be1c1b63, arm64) compiled it: clippy clean, the backend's 64 tests pass, and those of the core.
+  - Return pressed every 60 ms from the question's first frame is refused nine times, and confirms at 545 ms on sway and at 552 ms on our compositor.
+  - A press made early and let go late, a held Return, the keyboard given back, assistive technology and a first click behave as agreed on both.
+  - The check had two mistakes of its own (a menu row's name, a wait with nothing to wait for), so the menu and the double press over two windows are not judged yet. Repaired in b7f21d86e.
+  - A key is read 0.4 ms after it was sent at rest, and 7 ms at the latest of 60 on a busy machine: under one frame. So the compositor's time for buttons and keys needs no pin for this now.
+  - Not explained yet: `several.sway.come-and-go` failed once, with 87 KB left by a window that comes and goes (25 is the limit). A second job (gh-51497896571) compares this head with the one it was cut from, and puts five faults in, one at a time.
+- 2026-12-24T03:14Z The memory that `several.sway.come-and-go` found is on the joint tree without this change too (the coordinator, 88 and 118 KB a window): not this task's.
+- 2026-12-24T03:36Z The second job (gh-51497896571, b7f21d86e): a menu's choice and the double press over two windows behave as agreed on our compositor.
+  - The second press of the double press landed on the window below from 10 to 150 ms after the first, and confirmed nothing there.
+  - Four of the five faults put in on purpose turned the check red where they should: never asked, counted as the button is let go, a first click not held to the pointer, the keyboard's coming not counted.
+  - The fifth, a held key's repeats let through, could not be judged: a held Return in a field is one submit already. The check now holds a key that the app listens for.
+  - On sway no second press reached the window below. The check now moves the pointer by a point first, as a hand does.
+  - A third job (gh-51501834551, 756ee211a) runs these, and the parts that the change touches.

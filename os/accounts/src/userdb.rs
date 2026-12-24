@@ -15,7 +15,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, RwLock};
 
-pub const SERVICE: &str = "io.rouge.Accounts";
+pub const SERVICE: &str = "com.rougeos.Accounts";
 pub const DIR: &str = "/run/systemd/userdb";
 const ADMIN_GROUP: &str = "wheel";
 
@@ -220,7 +220,7 @@ fn serve_conn(stream: UnixStream, snap: Snapshot) {
     }
 }
 
-/// Listen on /run/systemd/userdb/io.rouge.Accounts, in a thread of its own.
+/// Listen on /run/systemd/userdb/com.rougeos.Accounts, in a thread of its own.
 pub fn start(snap: Snapshot) -> Result<(), String> {
     std::fs::create_dir_all(DIR).map_err(|e| format!("mkdir {DIR}: {e}"))?;
     start_at(&format!("{DIR}/{SERVICE}"), snap)

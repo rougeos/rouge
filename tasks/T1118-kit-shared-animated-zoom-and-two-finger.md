@@ -5,7 +5,8 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:18Z
+updated: 2026-12-24T02:58Z
+blocked: Waits for the round on T643, where the feel of the zoom and the pan is judged. Nothing is asked here.
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -89,3 +90,4 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - Covered: the first entry, light, on a display at 1x.
   - Not covered: a display at 2x, which is where the picture tool left the large picture out (T1146); dark; the other two entries just opened.
   - The entry is cut off at its right side in these captures: the trial's window is 1000 points wide, for the hosted machine's small screen. The preview opens at 1440 by 900, where the entry of 760 points has room.
+- 2026-12-24T02:58Z blocked: Waits for the round on T643, where the feel of the zoom and the pan is judged. Nothing is asked here.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T02:35Z
+updated: 2026-12-24T03:04Z
 ---
 
 ## Goal
@@ -32,3 +32,8 @@ For each piece of work given to Sonnet the log says what came back: how many rea
 - 2026-12-24T02:35Z The baseline, counted from the agents' own usage numbers at list prices: a long-running Opus agent of the last days used between 70 and 420 dollars.
   - Most of that is not what it wrote. It is the history it reads again at every step, 200 to 1,000 million tokens an agent.
   - So two savings are counted apart: the model's price (half), and a new agent for each piece of work.
+- 2026-12-24T02:50Z Two more pieces started on Sonnet 5.6, so all five kinds are running: a page of design (T531, wide-gamut color) and a larger build (T1191, a launch token from an ordinary window).
+- 2026-12-24T03:04Z Two pieces are accepted, each at the first reading.
+  - The repair (T1185): cause shown by a trace, faults put back and seen to fail, about 3 dollars at list prices. It also found a hole in the coordinator's brief, and took out a check of its own that could never fail.
+  - The page of design (T531): 1.60 dollars. The coordinator checked five of its claims in the source, and all held. It said itself what it had not seen.
+  - Next for the repair's agent: T1194, an unsteady check whose cause is not known.

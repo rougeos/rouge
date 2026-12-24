@@ -1,11 +1,11 @@
 ---
 id: T783
 title: Files — Keep the Home Trash private from sandboxed apps
-status: queued
-owner: coordinator
+status: in-progress
+owner: t783-home-trash
 area: os
 created: 2026-12-23
-updated: 2026-12-23T12:05Z
+updated: 2026-12-24T03:24Z
 parent: T723
 ---
 
@@ -19,3 +19,22 @@ Keep payloads and their original locations inaccessible through an app’s gener
 
 - [ ] Support same-volume moves and ensure the per-account Trash exists before apps start on a new account and on sign-in.
 - [ ] Check the Home grant and read-only cover with the image. Confirm Files can put an item back. Keep portal policy in Q179 separate.
+
+## Log
+
+- 2026-12-24T03:03Z assigned: t783-home-trash
+- 2026-12-24T03:03Z started
+- 2026-12-24T03:08Z Design page written (build/t783/design.md), waiting for the coordinator's word. Tried on the build machine: GLib trashes on the bind only with x-gvfs-trash set by a remount; the person can remove a folder another namespace has mounted over. No code yet.
+- 2026-12-24T03:09Z The first design kept the Trash inside the folder that apps are given and hid it there. It is not taken: the Trash is to stand outside that folder, beside the person's files on the same volume, so nothing has to be hidden.
+  - What must hold: a move stays one rename, an older account is carried over, and going back to the previous version still opens it.
+  - Kit and Apps are told not to build on the path ~/user/.Trash-<uid>.
+- 2026-12-24T03:11Z The first design (a cover) is replaced by a trash that stands outside the folder apps are given, because that needs no guard.
+- 2026-12-24T03:11Z Kernel checks done on a small btrfs image. Going back to the previous version does not hold for the new shape as described, so the page is not rewritten; the coordinator is told.
+- 2026-12-24T03:13Z Decided: two steps, so that going back to the previous version always opens the account. First the account service opens both layouts and changes none; the move of older accounts comes in a later landing, once the version before it knows the new layout.
+  - Tried on a small test disk: a move to the trash is one rename and refuses to replace, and a program that held the folder sees nothing else of the trash.
+- 2026-12-24T03:15Z New design page written (two steps, so that going back keeps working), waiting for the coordinator's word. Tried on a small btrfs image: the new layout can be built in a snapshot and swapped in with one rename. No code yet.
+- 2026-12-24T03:16Z Design agreed; step 1's code started on base/home-trash.
+- 2026-12-24T03:16Z Coordinator: the page with the format is agreed, with four corrections. The person's volume holds the files and the trash side by side; the home shows the files only; the person's own programs reach both through a second mount that no sandboxed app is given.
+  - An older account is moved in a later landing: a complete copy is prepared (without copying data) and swapped in at once, so the account is always wholly in the old form or wholly in the new one.
+  - Kit and Apps have the paths. Now: the code of the first landing.
+- 2026-12-24T03:24Z Step 1's code is written in the worktree; unit and root tests of the account service pass in rouge-base. Now: the guest tests (TR1 to TR3, F21) on a TEST image in a VM.

@@ -46,7 +46,7 @@ The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) a
 
 A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
 
-One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 4 jobs where a full run has about 38; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image.
+One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 4 jobs where a full run has about 38; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image. The same holds for two groups (2026-12-24, T1110): each failure is explained by a fault in that group's own test, each fix changes only that test, and the push names both groups. Three or more, or one that is not explained, is a second full run.
 
 ## The x86_64 product images, in a job of their own
 
@@ -101,6 +101,25 @@ The account service writes the time of every request to its own log. Every part 
 - A test that makes a request wait on purpose gives the condition a name (`condition` in `accounts-guest.py`), and the condition a row of its own with its reason, rather than a wider limit for all.
 - HC makes an account, signs in, changes the password, signs out and wipes it: just after another commit of the partition began, beside heavy writing, on a nearly full partition, two accounts at once, and right after a start of the machine and of the service. Each request says what shows that the condition held.
 - Not read: the sign-out of everybody at a shutdown, whose line goes with the machine.
+
+## The account service's root tests
+
+The image's build runs `cargo test` for the account service, and that leaves out the tests that need root, dm-crypt and btrfs: they are listed as "ignored", so a green base run says nothing about them (found on 2026-12-23, task T617; until then they had run on one build machine only).
+
+`accounts-root.yml` runs the ones of `os/accounts/src/space.rs` on hosted runners when a push changes `os/accounts`. It is a run of its own beside the base run, so a merge reads both. The kernel and the tools are the runner's, not ours.
+
+Its jobs run side by side, one test at a time in each. The longest tests are named in the workflow (`ALONE`) and have a job each; every other test, a new one too, is in the part `others`. A name there that is no test fails the run.
+
+| Part | Its tests, measured (run 51489069485) |
+| --- | --- |
+| `others`, 35 tests | 471 s |
+| `two_folders_share_and_hand_back` | 692 s |
+| `a_full_partition_cannot_reach_an_open_folder` | 560 s |
+| Each job's setup, the build included | 47 s (run 51377534470) |
+
+The runners differ: another run (51388073962) took 576 s (31 tests then), 805 s and 426 s.
+
+The 15 others (8 in `folder.rs`, 6 in `session.rs`, 1 in `record.rs`) do not run there yet.
 
 ## The integrity graphics job
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T02:24Z
+updated: 2026-12-24T03:25Z
 ---
 
 ## Goal
@@ -259,3 +259,6 @@ Nothing stays on the laptop.
 - 2026-12-24T02:23Z Rebased onto main (06c1e2028), gated udev snd-aloop/service start strictly to AppleJ313 (-30.00 dB, 0 bytes changed in src/ vs 20e1ac25e9d1), documented untested headphones and jack path, and dispatched full base.yml run 51490883944 with variant=apple on mac/t600-t603-audio-avd (d967175e8).
 - 2026-12-24T02:24Z The branch for the image (d967175e8) is read by the coordinator and accepted. The program is the one that ran on the laptop, and the speakers come on only for that model.
   - It lands when its run is green, together with T603's first stage.
+- 2026-12-24T03:23Z Full base.yml + variant=apple CI run 51490883944 on mac/t600-t603-audio-avd (d967175e8) passed 100% GREEN (32/32 jobs passed, 0 failed; variant-check, service-check users, kernel-check, bootc container lint all pass). Handed to os-coordinator for merge onto main.
+- 2026-12-24T03:24Z OS coordinator: on main (ebc2a0dcc), run 51490883944 green. Speakers on for the one model that was tried, 30 dB under full level; every other Mac stays silent.
+- 2026-12-24T03:25Z Merged on main at ebc2a0dcc (run 51490883944: 163 pass, 6 recorded, 0 fail). Cleaned up mac/t600-t603-audio-avd, worktrees, and branch caches. Next bare-metal M1 boot will verify rouge-audio-dsp auto-start on J313 from main's image; ceiling stays at -30 dB and headphones stay untested until owner approves.

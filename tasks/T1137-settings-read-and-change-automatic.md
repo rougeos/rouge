@@ -5,7 +5,8 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T02:10Z
+updated: 2026-12-24T02:39Z
+blocked: The power service (T601) is not on main yet. Once it is: try the switch's value and a change against the real service, and share the result with T498 and T372.
 parent: T498
 ---
 
@@ -37,3 +38,5 @@ On supported hardware, subscribe to the value, turn it off and see an acknowledg
 - 2026-12-24T02:09Z New head 32aac2df5, sent to the coordinator. The service's interface file has come from the Mac side with the field asked for, and a test holds our reader and the stand-in to it. It passes with the file in place, fails when the field is renamed there, and is skipped, saying so, until the service is in the tree.
   - On Linux (gh-51488591867, the first commit): type check, the package's 101 tests, and the brightness tests ten times in a row all pass. The second commit was run on the Mac only.
 - 2026-12-24T02:10Z checked: Coordinate availability, current value and writes with T601. Expose the smallest interface a Settings page needs. Keep brightness policy and saved values with the power service.
+- 2026-12-24T02:39Z Accepted by the coordinator, D237's second step included, and in the joint tree (d2bd2d65c) unchanged; its tests pass there.
+- 2026-12-24T02:39Z blocked: The power service (T601) is not on main yet. Once it is: try the switch's value and a change against the real service, and share the result with T498 and T372.
