@@ -623,7 +623,9 @@ jobs:
           mkdir -p fdsdk-cache/buildstream
           # Over what is there: a ref that was saved without one of its objects
           # is mended by the element's new artifact (T264).
-          sudo cp -a fdsdk-new/buildstream/. fdsdk-cache/buildstream/
+          # --remove-destination: a file here can be a hard link to one of
+          # BuildStream's own (own-cache import), which must not be rewritten.
+          sudo cp -a --remove-destination fdsdk-new/buildstream/. fdsdk-cache/buildstream/
           sudo rm -rf fdsdk-new
           echo "raw_bytes_with_restored=$(sudo du -sb fdsdk-cache | cut -f1)" | tee -a "$f"
           awk '{ print "ref", $2 }' /tmp/built-refs >> "$f"
