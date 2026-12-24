@@ -2,8 +2,7 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect|debug-check
-# unit-pictures is unit then pictures in one job (the workflow's; T152), with one setup.
+#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|autocorrect|debug-check
 # behaviour runs every behaviour suite; behaviour-SHARD only the parts that declare that shard
 # (tests/ci/shards.py parts SHARD), in one session for the components' parts.
 # The commands are the ones the full check runs on the build machine (kit/docs/ci.md).
@@ -22,6 +21,14 @@ setup() {
 suite() {
 case "$1" in
 build)
+  # The system helper (system/README.md), for the menu bar's part (T555): built in its own workspace
+  # and target, as system/tests/run.sh builds it, and put beside the native module, where the
+  # package's lookup finds it (packages/system/README.md), so that it goes to the test jobs with it.
+  # Built beside the stages below, giving way to them: the job ends 18 to 27 s earlier (T1127, docs/ci.md).
+  # Its output is in its log and comes after theirs.
+  stage system-helper "renice -n 10 \$\$ >/dev/null; mkdir -p target/addon; cd system && cargo build --release --locked -q \
+    && install -m 755 target/release/kit-system ../target/addon/kit-system && ls -la ../target/addon/kit-system" >/dev/null 2>&1 &
+  helper=$!
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
   # largest single process's memory (the renderer's main crate).
@@ -39,11 +46,8 @@ build)
   # left as it is. The renderer's own tests are never built.
   stage backend-tests "cargo test --release --locked -p kit-backend-rune --lib \
     --config profile.release.package.kit-backend-rune.opt-level=0" || failed=1
-  # The system helper (system/README.md), for the menu bar's part (T555): built in its own workspace
-  # and target, as system/tests/run.sh builds it, and put beside the native module, where the
-  # package's lookup finds it (packages/system/README.md), so that it goes to the test jobs with it.
-  stage system-helper "cd system && cargo build --release --locked -q && install -m 755 target/release/kit-system ../target/addon/kit-system \
-    && ls -la ../target/addon/kit-system" || failed=1
+  wait "$helper" || failed=1
+  cat "$KIT_CI_LOGS/system-helper.log"
   # What the unit job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).
   stage cargo-offline "bash tests/ci/cargo-offline.sh pack target/cargo-offline.tar.zst" || failed=1
   ;;
@@ -71,6 +75,8 @@ unit)
   stage github-runs "python3 tests/ci/unittest-lines.py ci.github-runs tests/ci/github_runs_test.py" || failed=1
   # An agent's job on a hosted runner, as the tool starts and reads it (tests/tools/remote, T886).
   stage hosted-job "python3 tests/ci/unittest-lines.py ci.hosted-job tests/ci/hosted_job_test.py" || failed=1
+  # How the behaviour shards are evened, and what says that they are not (tests/ci/shards.py, T1127).
+  stage shards "python3 tests/ci/unittest-lines.py ci.shards tests/ci/shards_test.py" || failed=1
   # A wait that runs out says so, and the summary counts it (tests/lib/waits.py, T419).
   stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
   # The three Cargo workspaces stay apart: kit's, the compositor's and the system helper's
@@ -129,11 +135,8 @@ conformance)
   setup
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh" || failed=1
   ;;
-*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect|debug-check" >&2; exit 2 ;;
+*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|autocorrect|debug-check" >&2; exit 2 ;;
 esac
 }
-case "${1:-}" in
-unit-pictures) suite unit; suite pictures ;;
-*) suite "${1:-}" ;;
-esac
+suite "${1:-}"
 exit "$failed"

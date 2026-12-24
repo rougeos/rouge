@@ -4,12 +4,15 @@
 # the two cannot drift apart (task T084: layerkeep was missing from
 # base.yml's list and rebuilt in every run).
 #
-#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|node|kit|kitbuild|again-GROUP] [VARIANT]
+#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|vtools|node|kit|kitbuild|again-GROUP] [VARIANT]
 #   os/tools/own-elements check
 #
 #   cache   our elements kept in GitHub's cache between runs, without the
 #           kernel (kept apart) and the images (not cached); the default
 #   kernel  our kernel's elements (KERNEL=rouge only; nothing otherwise)
+#   vtools  a hardware variant's build-only tools (a cross compiler), kept
+#           apart so that no other change of the variant builds them again;
+#           nothing for generic
 #   node    Node (rouge/nodejs.bst), kept apart like the kernel: an hour
 #           or more to build, and its key does not move with the rest of
 #           os/ (task T231)
@@ -46,8 +49,8 @@ if [ "${1:-}" = check ]; then
   here="$(cd "$(dirname "$0")" && pwd)"
   elements="$(cd "${here}/../elements" && find . -name '*.bst' | sed 's#^\./##' | sort)"
   # The junction and the plugins are not built; a hardware variant's
-  # elements are its own job's, which keeps its kernel only
-  # (os/docs/hardware-variant.md), and no check covers them;
+  # elements are its own job's, which keeps its kernel and its build tools
+  # only (os/docs/hardware-variant.md), and no check covers them;
   # test/cargo-vendor.bst and test/build-again-plant.bst are in no image, and
   # the second must come out different each time; the two parts of
   # delivery/repo.bst are in it.
@@ -85,6 +88,13 @@ kernel_elements() {
     printf '%s\n' kernel/linux.bst kernel/relink-kit.bst
   fi
 }
+
+vtools_elements() {
+  if [ "${variant}" != generic ] && [ -f "$(cd "$(dirname "$0")/.." && pwd)/elements/variants/${variant}/arm-none-eabi-gcc.bst" ]; then
+    printf '%s\n' "variants/${variant}/arm-none-eabi-gcc.bst"
+  fi
+}
+
 # Nvidia's driver (spec 28): in rouge-nvidia and the TEST image, x86_64 with
 # our kernel only.
 nvidia() { [ "${arch}" = x86_64 ] && [ "${kernel}" = rouge ]; }
@@ -154,6 +164,7 @@ again_rust() {
 case "${what}" in
   cache) cache_elements ;;
   kernel) kernel_elements ;;
+  vtools) vtools_elements ;;
   node) echo rouge/nodejs.bst ;;
   kit) echo kit/node-host.bst ;;
   kitbuild) printf '%s\n' kit/tools/oxc-parser.bst kit/tools/esbuild.bst kit/tools/npm-packages.bst ;;
@@ -165,5 +176,5 @@ case "${what}" in
     printf '%s\n' oci/image.bst oci/test/image.bst
     if nvidia; then echo oci/nvidia/image.bst; fi
     ;;
-  *) echo "own-elements: cache, kernel, node, kit, kitbuild or again-GROUP" >&2; exit 1 ;;
+  *) echo "own-elements: cache, kernel, vtools, node, kit, kitbuild or again-GROUP" >&2; exit 1 ;;
 esac

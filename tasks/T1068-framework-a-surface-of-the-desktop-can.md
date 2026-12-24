@@ -5,7 +5,7 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:35Z
+updated: 2026-12-24T02:39Z
 blocked: The coordinator's landing: the renderer patch on the fork and the pin moved first, then the whole check.
 ---
 
@@ -117,3 +117,6 @@ The blur's own cost is part of it: the launcher must stay on the screen one refr
 - 2026-12-24T02:28Z blocked: The coordinator's landing: the renderer patch on the fork and the pin moved first, then the whole check.
 - 2026-12-24T02:35Z The coordinator has the head (c9d304e48): it goes in with the renderer's next pin, which has the proposed patch already.
   - The launcher's older fault at a change of scale is T1185, with an agent of its own.
+- 2026-12-24T02:39Z Merged the seventh joint tree at d2bd2d65c into kit/t1068-on-g: 2cf05c8d1. One conflict, in the text of the checks' page.
+  - Nothing in the merge touches the material. The merged head was not compiled: the types and the plain test of the window's report pass.
+  - T1185's agent has the script of the hosted job and the trace of the launcher's fault.

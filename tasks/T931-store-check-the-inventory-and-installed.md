@@ -5,8 +5,8 @@ status: in-progress
 owner: Store delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T01:38Z
-blocked: OS T1142 will repeat the read-only Store check on the lab PC with the repaired image.
+updated: 2026-12-24T03:14Z
+blocked: OS T1142 will run the reviewed read-only check on the repaired development image under the signed-in test account. The rehearsed candidate requires a service accepting the current interface name.
 parent: T913
 ---
 
@@ -38,3 +38,15 @@ The OS coordinator owns the physical machine and runs the command once the servi
 - 2026-12-24T01:38Z On the lab PC the first List failed for a signed-in account. OS traced the difference from the image test to a cache folder that the service could not create. Its temporary cache trial passed the Store check.
   - OS T1142 reproduced the failure and repair in a guest. We still need the result from the repaired image on the lab PC.
 - 2026-12-24T01:38Z blocked: OS T1142 will repeat the read-only Store check on the lab PC with the repaired image.
+- 2026-12-24T02:58Z unblocked
+- 2026-12-24T02:58Z The updated service is now on main in a9c4f39b7. The seventh Kit build changes the reader, the name it calls and what it can tell when part of the list is missing.
+  - Rehearse the same read-only check with the proposed reader and the OS replies now on main. Keep the existing probe intact for the current image.
+- 2026-12-24T02:59Z The proposed Kit client retries an earlier interface on MethodNotFound or InterfaceNotFound. A guard counting controller calls alone would miss a second request. I will constrain the probe address to the current interface and record wire calls on a private test socket. Normal Store fallback is unchanged.
+  - The old probe declared every empty reply complete. Only explicit known image coverage can support that result.
+- 2026-12-24T03:01Z Rehearsed 27 bounded cases using the proposed Store and Kit reader at f6ee2317a and the OS replies at a9c4f39b7. The private socket saw 26 List, 18 Access and no other methods. The absent service case sent no wire request.
+  - Known empty returned empty. Empty partial, unknown and legacy replies returned incomplete without Access. Populated partial and legacy replies still matched the sampled permissions, with image coverage reported as unknown. A refused interface and a refused method each stopped without a retry. The original image probe is unchanged.
+- 2026-12-24T03:02Z A second rehearsal produced the same 27 results byte for byte and the same bundle digest. Both Store hooks and the two Kit reader files matched the proposed revision exactly. Instructions and limitations are in build/t931-next/README.md for Apps review. No live session or lab access.
+- 2026-12-24T03:02Z blocked: OS T1142 will run the reviewed read-only check on the repaired development image under the signed-in test account. The rehearsed candidate requires a service accepting the current interface name.
+- 2026-12-24T03:02Z Reviewed the method guard and replayed all 27 cases independently. All answers and request counts matched the rehearsal exactly. The new probe prevents a second request to the former interface, while production retains its fallback.
+  - No installed session was used. The existing probe remains in place until the new reader is needed.
+- 2026-12-24T03:14Z T1197 replayed the read-only probe with OS 41c40bf85. The two style grants count in the full report. Ordinary recorded Access gives 3 grants and 1 refusal. Access with the account grant gives 6 and 0. No change to the probe is needed for these grants.

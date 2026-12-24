@@ -82,6 +82,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | [renderer-upstream/2026-12-21.md](renderer-upstream/2026-12-21.md) | Where the renderer's upstream went in a week, against what we build on it (T042) |
 | [proposals/pill-ends.md](proposals/pill-ends.md) | The longer end of a pill, as designed with the owner (T347) |
 | [proposals/wallpaper-tint.md](proposals/wallpaper-tint.md) | The round on windows tinted by the wallpaper (T612); how the tint works is in [protocol.md](protocol.md) |
+| [proposals/wide-gamut.md](proposals/wide-gamut.md) | A study of P3 color (T531): what each of our colors gains, a form for the tokens, what the renderer, the compositor and other toolkits' apps do with color, memory, the order of the work and the owner's question |
 | [proposals/localization-study.md](proposals/localization-study.md) | The first study for Q86: message syntax, formatting in the core, right-to-left layout, the canvas, costs. Its sections 2 and 15 describe the code as it was when it was written (2026-12-15); its sections 4 and 10 are superseded by the proposal above. |
 | [proposals/inline-text.md](proposals/inline-text.md) | Runs inside a text element: styled words, links and inline icons in one paragraph; what the renderer offers, the styles a run may carry, the core's paragraph and its arrangements for localization (T169, 2026-12-18) |
 | [proposals/developer-experience-notes.md](proposals/developer-experience-notes.md) | Where writing an app is awkward today, in TSX and in Rust, found while writing the canvas's code examples; and the choices spec 13 leaves open for the Rust interface (T148, 2026-12-18) |
@@ -137,6 +138,7 @@ reference; the parts dated in their text are records.
 | [proposals/live-scene-values.md](proposals/live-scene-values.md) | A scene's numbers changed while it runs, for a design round (T295); not built |
 | [proposals/hyphens.md](proposals/hyphens.md) | A hyphen where a word longer than its line is cut (T958): the soft hyphen, which is drawn; and patterns by language, their data, licenses and sizes |
 | [proposals/kept-props.md](proposals/kept-props.md) | What the core keeps of what it was sent, weighed: a list's records, equal class lists, the other props (T1100); not built |
+| [proposals/emoji-size.md](proposals/emoji-size.md) | Emoji as large as the Mac's at every text size (T131): the Mac's rule, where it would be decided, the line and the caret, what would differ from text, and what it costs; an estimate, nothing built |
 | [screen-corners.md](screen-corners.md) | A look to try: the whole desktop rounded at its corners (T133) |
 
 ## The design language
