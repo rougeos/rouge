@@ -496,7 +496,8 @@ pub fn inside_runtime(path: &Path, runtime: &Path) -> std::io::Result<std::path:
     Ok(dir.join(path.file_name().ok_or_else(|| std::io::Error::other("no file name"))?))
 }
 
-pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -> std::io::Result<ControlFile> {
+/// The socket at `path`, and its file, which goes with what is returned.
+pub fn bind(path: &Path, runtime: &Path) -> std::io::Result<(UnixListener, ControlFile)> {
     let path = inside_runtime(path, runtime)?;
     // A socket left by a compositor that was killed is replaced; anything
     // else at that path is not touched.
@@ -519,8 +520,13 @@ pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -
     let listener = bound?;
     let m = std::fs::symlink_metadata(&path)?;
     let file = ControlFile { path, id: (m.dev(), m.ino()) };
-    remove_on_fatal(&file);
     listener.set_nonblocking(true)?;
+    Ok((listener, file))
+}
+
+pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -> std::io::Result<ControlFile> {
+    let (listener, file) = bind(path, runtime)?;
+    remove_on_fatal(&file);
     let token: Rc<RefCell<Option<RegistrationToken>>> = Rc::default();
     let token2 = token.clone();
     let t = handle
@@ -1141,6 +1147,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestPlaces => {
             let mut v = state.sessions.report();
+            v["restore"] = state.restore_report();
             v["ok"] = json!(true);
             v
         }
