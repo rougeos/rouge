@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:42Z
-blocked: Waiting for the pending service clients to be included in the combined Kit build on both Linux targets. OS T516 is on main.
+updated: 2026-12-24T08:46Z
+blocked: arm64 checks passed. Awaiting the x86_64 logs from 51544126181 and the combined landing by Kit.
 parent: T118
 ---
 
@@ -45,3 +45,4 @@ Account for the changed spelling of grouped updates, the two independent additio
   - Allow the preceding run’s 50 minutes plus ten minutes, to 09:19 UTC. T1330 will compare the exact bundle on this commit.
 - 2026-12-24T08:42Z From the run cache at 424c7cddf I read arm64 unit 159301789279 and behaviour 159301789347. The five app suites passed 736 checks, including every one of the 83 new cases. Two helper-absence cases were skipped because the Linux helper is present.
   - All 65 Files window checks passed. The three early folder readings were correct, with no empty or previous folder shown. Awaiting x86_64.
+- 2026-12-24T08:46Z blocked: arm64 checks passed. Awaiting the x86_64 logs from 51544126181 and the combined landing by Kit.

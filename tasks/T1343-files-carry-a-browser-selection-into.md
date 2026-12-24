@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:42Z
+updated: 2026-12-24T08:44Z
 parent: T797
 ---
 
@@ -23,3 +23,4 @@ Connect these in a browser controller. Keep the current window, controls, keyboa
 ## Log
 
 - 2026-12-24T08:42Z started
+- 2026-12-24T08:44Z FolderCache already checks the caller signal, both listings and directory stamps immediately before group admission. The queue gives each admitted job its own signal. I will bind only the pending choice to its browser and test each side of that boundary.

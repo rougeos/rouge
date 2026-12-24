@@ -5,7 +5,7 @@ status: in-progress
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:44Z
+updated: 2026-12-24T08:48Z
 parent: T851
 ---
 
@@ -23,3 +23,6 @@ Recover in the affected detail and group controllers. Keep the lost result uncon
 ## Log
 
 - 2026-12-24T08:44Z started
+- 2026-12-24T08:45Z Reproduced all 44 frozen T1341 schedules before editing either controller on 193b23671. A direct end kept detail pending. An older busy reply arriving after the group List kept Update All pending. Testing a scoped recheck on observed completion, including two active detail windows.
+- 2026-12-24T08:48Z The candidate renews an uncertain detail request once across its readers on a new end. Update All retires an older busy check before reading back. A change of automatic setting during that check exposed a redundant third List. The controller now keeps the existing read until another group is active.
+  - All 118 Store checks passed, including six regressions covering independent detail windows and group readers. Running the reviewed diff again against clean archive controls.
