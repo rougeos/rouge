@@ -93,6 +93,8 @@ The reader output and both the first page and complete listings matched. Six wor
 
 ## Installing and updating apps
 
+[D413](../decisions/D413-nothing-runs-outside-the-sandbox-but-our-own.md) applies to the Store as well as Files. The Store cannot launch a downloaded AppImage or plain executable. If someone tries, explain that the program needs a sandboxed package. T276 tracks system enforcement.
+
 If the system cannot read its bundled apps, keep showing the apps it found in the account. Mark the list as incomplete even if it contains no rows. The computer may already have an app missing from the list, and a different catalog build might be older than the installed one. Wait for the service to confirm eligibility before offering an update or installation (T1158, T1159, T1162).
 
 [The Store’s Install button starts installation](../decisions/D410-the-store-installs-without-a-system-question.md). Put it on the app’s page. Selecting a search result opens that page. The service checks the signed Store. First-launch permission questions still apply. Store removal keeps saved data. Files and Settings can [ask whether to remove it](../decisions/D520-files-app-removal.md).
