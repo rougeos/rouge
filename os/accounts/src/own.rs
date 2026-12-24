@@ -636,8 +636,26 @@ fn stop_session(name: &str) {
     }
 }
 
+/// All a sign-out waits for the sign-in screen to be in front (task T1306).
+const SCREEN_WAIT: Duration = Duration::from_secs(2);
+
+/// The sign-in screen forward, before the person's session starts to go. The
+/// rules are rouge-screen's, not ours: we start it and wait a little. It goes
+/// on by itself past that, and the sign-out goes on whatever comes.
+fn show_screen(name: &str) {
+    let unit = format!("rouge-screen@{name}.service");
+    match util::run("systemctl", &["start", &unit], &[], SCREEN_WAIT) {
+        // 5: there is no such unit (an image without the sign-in screen).
+        Ok(o) if o.code == 0 || o.code == 5 => {}
+        Ok(o) => eprintln!("{name}: the sign-in screen was not brought forward: {}", o.text()),
+        Err(e) => eprintln!("{name}: the sign-in screen was not waited for: {e}"),
+    }
+}
+
 /// `budget`: the time for what the folder gives back (`space::sign_out`).
-fn signout_locked(name: &str, budget: std::time::Duration) -> R {
+/// `asked`: somebody asked for this sign-out and will look at the screen (not
+/// every account at once, and not on the way to a wipe).
+fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
     let t0 = Instant::now();
     if !folder::is_open(name)? {
         return Ok(json!({"already": true}));
@@ -654,6 +672,11 @@ fn signout_locked(name: &str, budget: std::time::Duration) -> R {
             std::fs::symlink_metadata(format!("{}/user", folder::home_of(name))).map_err(|m| format!("{e}; and the folder's owner: {m}"))?.uid()
         }
     };
+    // After the account reads "closing": the sign-in screen lists it so, and
+    // looks again until it is closed.
+    if asked {
+        show_screen(name);
+    }
     let tt = Instant::now();
     tell_compositor(uid);
     let told = tt.elapsed().as_secs_f64();
@@ -786,17 +809,17 @@ fn adopt(name: &str) -> Res<u64> {
 
 fn op_signout(req: &Value) -> R {
     let name = user_of(req)?;
-    signout_hurried(name, space::settings().shrink_budget)
+    signout_hurried(name, space::settings().shrink_budget, true)
 }
 
 /// A sign-out under the account's lock. Here and in a wipe: the account's
 /// password checks that wait for their turn go first, since its lock is
 /// waited for.
-fn signout_hurried(name: &str, budget: std::time::Duration) -> R {
+fn signout_hurried(name: &str, budget: std::time::Duration, asked: bool) -> R {
     let _hurry = turns::hurry(name);
     // Despite NeedsRepair: such a user may be signed in with the recovery key
     // (crash re-check, finding 4).
-    with_user_as(name, true, || signout_locked(name, budget))
+    with_user_as(name, true, || signout_locked(name, budget, asked))
 }
 
 fn op_signout_all(_req: &Value) -> R {
@@ -822,7 +845,7 @@ fn op_signout_all(_req: &Value) -> R {
             .map(|u| {
                 let job = move || {
                     let t0 = Instant::now();
-                    let r = signout_hurried(u, budget);
+                    let r = signout_hurried(u, budget, false);
                     (r, (t0.elapsed(), slow::taken()))
                 };
                 (u.clone(), std::thread::Builder::new().spawn_scoped(sc, job))
@@ -833,7 +856,7 @@ fn op_signout_all(_req: &Value) -> R {
                 let (r, took) = match h {
                     Ok(h) => h.join().unwrap_or_else(|_| (Err("the sign-out panicked".into()), Default::default())),
                     // No thread: done here, in turn.
-                    Err(_) => (signout_hurried(&u, budget), Default::default()),
+                    Err(_) => (signout_hurried(&u, budget, false), Default::default()),
                 };
                 ((u, r), took)
             })
@@ -946,7 +969,7 @@ fn op_wipe(req: &Value) -> R {
         let mut shrink = Value::Null;
         if folder::is_open(name)? {
             // No time to give anything back: the image goes next.
-            shrink = signout_locked(name, std::time::Duration::ZERO)?["shrink"].take();
+            shrink = signout_locked(name, std::time::Duration::ZERO, false)?["shrink"].take();
         }
         let erased = slow::timed("removing the folder", || steps::wipe(&ctx(), name))?;
         // Not of the account's existence: a name made again starts without it.
