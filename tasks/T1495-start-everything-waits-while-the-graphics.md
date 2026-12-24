@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T21:55Z
+updated: 2026-12-24T22:53Z
 parent: T1342
 ---
 
@@ -54,3 +54,12 @@ Not known yet: which module the service manager itself waits for, since the bus 
   - Tried on the test PC as settings laid over a test image, three starts of each step: the stretch is gone only when all three are away. The reading with the built image follows.
   - Test S1 checks all of it, and service-check refuses a unit of ours that writes to the console.
 - 2026-12-24T21:55Z checked: A record of a real start on the test PC says who waits for which module
+- 2026-12-24T22:40Z The account service's root tests were red on this branch (run 51673868644) in one test, and not because of it: the branch does not touch that code.
+  - The test writes 3 GiB, cuts a sign-out short on purpose and allows 30 s. It took 33.0 s, 32.2 of them the runner's disk finishing the writes. The job runs once more; the limit is repaired with T1482, in the same file.
+  - An image for the test PC is only built by a run started by hand. It is started when this branch's run has ended, since it would cancel it.
+- 2026-12-24T22:51Z The full run (51673868728) is red in one check of the starts' times, and the start is not slower.
+  - The first start after an install took 24.1 s in all; seven other runs had 19.0 to 24.4 s.
+  - That start also makes the test account and has a limit of its own. The test knows it by a line on the console, which this branch had silenced with the others. The line now goes through the kernel's log, which never waits for the console's lock (read in the kernel's source).
+  - Repaired on the branch, not pushed yet: two jobs of the run are still going. Then one run by hand does both: the tests again, and the image for the test PC.
+- 2026-12-24T22:53Z Counted over the whole of run 51673868728: 244 pass, 6 recorded, 1 fail (the one above).
+  - The repair is pushed (9e0f48352). One run by hand, 51681646874, runs the update and integrity tests again and makes the image for the test PC.

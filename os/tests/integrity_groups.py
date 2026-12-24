@@ -23,9 +23,10 @@ ended. --half keeps the groups of one half; the default, all, keeps every
 group (a run by hand). The once-per-run checks go to one group of the whole
 selection, so to one half only.
 
-Group times measured on base runs of 2026-12-17 (seconds of tests; each job
-also spends about 10 minutes preparing the runner, sealing and installing).
-Keep the longest group's tests well under 20 minutes.
+A group's job spends 5 to 8 minutes preparing the runner, sealing and
+installing, and more where it seals more than one image. Keep a job under
+about 15 minutes, preparation included: split a group that grows past it
+(T1491).
 """
 import argparse
 import json
@@ -53,6 +54,9 @@ GROUPS = {
         "T10",
         # Update and factory reset; also records U2.
         "U1",
+    ],
+    # Split from boot (T1491): 393 s of tests in base run 51564142537.
+    "sleep": [
         # A sleep cycle.
         "SL1",
         # A sleep that gets stuck.
@@ -61,12 +65,14 @@ GROUPS = {
         # records S2, S3 and S4: three starts and a reset, 114 s in run 50810699013.
         "S2",
     ],
-    # An update from main's image, and the machine area's migration (T260):
-    # its own job, as it seals and installs the image of the newest green run
-    # on main too.
-    "machine": [
-        # An update from main's image keeps the machine area and an account.
+    # An update from main's image, and the machine area's migration (T260).
+    "update": [
+        # An update from main's image keeps the machine area and an account:
+        # a job of its own, as it seals two images more and installs main's
+        # (T1491: 94 s of tests after 11 to 17 minutes of preparation).
         "U3",
+    ],
+    "machine": [
         # The machine area through machine-secret, and its migration.
         "MS1",
         # A variant's keeper through the hook.
@@ -121,6 +127,9 @@ GROUPS = {
         "G3",
         # Anvil in a user's session, by option.
         "G6",
+    ],
+    # Split from graphics (T1491): 470 s of tests in base run 51564142537.
+    "play": [
         # The play set and the painter in a session with ours (T299). The same
         # machine records, after G7: Files (G8, T519), kit-system (G9, T571),
         # a sandboxed app's launch to Files (G10, T591), the picture helper
@@ -160,9 +169,11 @@ GROUPS = {
 # only when a test of its group needs it.
 NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo"}
 
-# Tests that boot only the product images (with P0, P1 and P2): a group made
-# only of these does not seal or install the TEST image (task T084).
-NO_TEST_DISK = {"P0", "PN", "PD"}
+# Tests that boot no installed TEST disk of this run: those of the product
+# images (with P0, P1 and P2; task T084), and U3, which boots main's image and
+# seals this run's only as image B (T1491). A group made only of these does
+# not seal or install the TEST image.
+NO_TEST_DISK = {"P0", "PN", "PD", "U3"}
 
 # The group whose job also does the once-per-run checks (sealing twice for
 # determinism, lint of the sealed image, the disk layout); if it is not asked

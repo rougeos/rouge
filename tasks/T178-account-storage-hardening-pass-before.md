@@ -1,11 +1,11 @@
 ---
 id: T178
 title: Account storage: hardening pass before the first release
-status: queued
-owner: os coordinator
+status: in-progress
+owner: t1482-direct-io
 area: os
 created: 2026-12-18
-updated: 2026-12-18T12:53Z
+updated: 2026-12-24T23:04Z
 ---
 
 ## Goal
@@ -30,3 +30,7 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-18T09:08Z assigned: os coordinator
 - 2026-12-18T12:53Z From T188: a folder whose data sits in many partly used 1 GiB chunks keeps them all when closed (a shrink does not pack chunks; a balance would, and the sign-out has no time for one).
   - To measure on a used folder, and to decide whether a bounded balance belongs somewhere (at sign-in after the mount, or in the background while open)
+- 2026-12-24T23:04Z assigned: t1482-direct-io
+- 2026-12-24T23:04Z Item 1 comes forward: the longer experiment was made beside T1482, and it says that the headroom is needed. What loses data does not wait. A design of one page comes first; the other items stay for the pass before the release.
+- 2026-12-24T23:04Z started
+- 2026-12-24T23:04Z Item 1 started: design first, no code (page in build/t178/design.md).

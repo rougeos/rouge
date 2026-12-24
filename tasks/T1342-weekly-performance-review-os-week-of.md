@@ -1,11 +1,11 @@
 ---
 id: T1342
 title: Weekly performance review, OS: week of 2026-12-24
-status: queued
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T21:58Z
+updated: 2026-12-24T22:12Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ Already measured and waiting for it:
 ## Done when
 
 - [x] Each point above is measured again or dropped with its reason, and the machine's own times are beside last week's
-- [ ] The ranked list is in the repository, and what is worth doing is a task
+- [x] The ranked list is in the repository, and what is worth doing is a task
 
 ## Log
 
@@ -71,3 +71,9 @@ Already measured and waiting for it:
   - Two of the points it started from are done since: one sealed test disk for each image, and the checks that need no image in a run's first minute (T1347).
   - The largest loss of the week was the seven hours at the usage limit, not a slow program.
   - Four small cuts in the image are one task, T1508. Large memory pages and the products' idle job are not worth a change.
+- 2026-12-24T22:12Z checked: The ranked list is in the repository, and what is worth doing is a task
+- 2026-12-24T22:12Z done
+
+## Result
+
+The ranked list is in os/docs/perf-review/2026-12-24.md, each point measured again. What is worth doing is a task: the start that waits for the graphics card (T1495), the shorter full run (T1491), the two seconds at each start of the desktop (T1505, with Kit), and four small cuts (T1508).
