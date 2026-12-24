@@ -323,6 +323,8 @@ Without `more`, only the last one comes, when it is over.
 
 A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b04c10-4"}`. The job goes on when the caller leaves. One runs at a time, in the order they were asked for, the service's own updates after the person's. Up to 20 wait.
 
+- **A person's job does not wait for a download of the service's own.** That one goes back to `waiting`, and begins again after it. Only one that is `installing` goes on to its end.
+
 - **After an answer that was lost, make the same call again.** While its job waits or runs, the answer is that job. Afterwards it is a new job, or an error that says how things are (`AlreadyInstalled`).
 - Another call for an app that has a job gives `Busy`: cancel the first one.
 - A job's id never comes back, also after a restart.
@@ -342,12 +344,12 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 | `id` | the app. Missing: `many` for `UpdateAll`, `shared` for an update of what several apps need |
 | `source` | there when the job is about one app |
 | `by` | who asked: `person`, or `itself` for the service's own updates. More values may come: read one you do not know as `person` |
-| `step` | `waiting`, `preparing` (asks the source what is needed), `downloading` (with `percent`, which never goes down), `installing`, `removing`, then `done`, `failed` or `cancelled` |
+| `step` | `waiting`, `preparing` (asks the source what is needed), `downloading` (with `percent`, which never goes down unless the job waited again in between), `installing`, `removing`, then `done`, `failed` or `cancelled` |
 | `changed` | with `done`: whether anything is different now |
 | `restart` | with `done`: the app is open with the build from before |
 | `error` | with `failed`: one of the [errors](#errors), by its name alone |
 
-- An ended job stays in the list for ten minutes.
+- An ended job stays in the list for ten minutes. A part of an `UpdateAll` stays as long as that one runs.
 - `Cancel` works until `installing` or `removing`, which are short and need no network. After that: `TooLate`. What a cancelled or failed job had downloaded goes.
 - **After a crash or a power cut** an app is the old build or the new one, never half of one. The job is in the list as `failed`, `Interrupted`. When its download was whole, the same call goes on from there, for a day.
 
@@ -356,6 +358,7 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 - **`Install` needs the `commit` that `Look` answered.** If the source has another build by then, nothing is installed and the job ends with `Changed`: look again, and show the person the new one.
 - `Update` takes the newest build and names no commit. With nothing newer it ends `done` with `changed: false`. With `installations` it is held to them, as `Remove` is.
 - `UpdateAll` makes a job for each app that has something newer, and one for what several apps share. Its own row is `downloading` with the share of them that ended, and ends when they have. One that fails has its own row and does not stop the others. To cancel it cancels them.
+  - It ends `done` when at least one of them did. When none did and one or more failed, it is `failed` too: with the first of their errors, or with `Offline` if that is one of them.
 - An app, its runtime and its extensions come together, what is needed before the app that needs it. If the app, its runtime or its framework fails, nothing is changed after it. Another extension that fails, a translation for one, does not stop the app: the journal names it, and the next update tries again.
 - **Our apps and the framework** (T427). An app names the step of the framework it was built for, and the framework the steps it serves. They are compared before anything is downloaded, also for the installed apps when an update brings another framework. If they do not fit, the job ends with `NoFramework`, and `too_old` says which has to be made anew: `app`, or `framework` (a later try can help). One that does not say its step yet is not checked.
 
@@ -366,7 +369,7 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 - A call without `installations`, or with an empty list, is `BadRequest`.
 - The same call again is safe: for ten minutes it ends `done` with `changed: false`, and after that it gives `NotInstalled`.
 - An app that is open goes on until it is closed, with its runtime. It is no longer in `List`. Its `cache` and `tmp` then stay.
-- With `in_image: true` the system's copy is back.
+- With `in_image: true` the system's copy is back. It uses the same folders and permissions: those stay with it.
 - A runtime that the person installed by its name in a terminal stays.
 
 ## Updates by themselves

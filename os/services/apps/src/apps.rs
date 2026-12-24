@@ -59,7 +59,7 @@ impl Apps {
     /// Not known when they are there and cannot be read, which the log says:
     /// the account's own apps are an answer without them, and what depends on
     /// the image's is then not known either (T1158).
-    fn in_image(&self) -> Or<Vec<Installed>> {
+    pub fn in_image(&self) -> Or<Vec<Installed>> {
         let installed = match self.image.join("repo").try_exists() {
             // Not opened: Flatpak would make it.
             Ok(false) => return Ok(Vec::new()),

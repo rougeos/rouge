@@ -35,6 +35,16 @@ MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged
+# Landlock does not look at what works on a name without opening it. No mode of
+# a name is changed by a download, and no attribute. ostree sets the mode and
+# the time of the files that it has open: fchmod and utimensat stay, and with
+# the second the time of any of the person's files could be changed, by name.
+SystemCallFilter=~chmod fchmodat fchmodat2
+SystemCallFilter=~setxattr lsetxattr fsetxattr setxattrat removexattr lremovexattr fremovexattr removexattrat file_setattr
+# The person's shared memory, message queues and keys. Pipes are of that group
+# too: gpg is spoken to through them.
+SystemCallFilter=~@ipc @keyring
+SystemCallFilter=pipe pipe2
 # With io_uring a program opens and connects sockets without the calls that
 # RestrictAddressFamilies= looks at.
 SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register

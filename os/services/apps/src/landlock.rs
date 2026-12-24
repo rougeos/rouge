@@ -6,7 +6,7 @@
 //!
 //! It does not stop what works on a name without opening it. Changing a
 //! mode, a time or an attribute is closed by the unit's filter of system
-//! calls. Looking stays possible: whether a name exists, and what the kernel
+//! calls, but for what the comments there name. Looking stays possible: whether a name exists, and what the kernel
 //! says of it (size, times, attributes, where a link leads).
 
 use std::ffi::CString;

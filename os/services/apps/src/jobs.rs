@@ -3,11 +3,13 @@
 //! say after a crash which jobs were cut, and to go on with a second half.
 
 use crate::bus::{self, Errand};
-use crate::halves::{Halves, Part, Task, Word};
+use crate::halves::{is_of, Halves, Part, Task, Word};
+use crate::sources;
 use crate::wire::{Ask, By, Call, Job, JobKind, JobStep, Or, Reason, Setting, Updates, WatchAnswer};
 use crate::worker::{Said, Worker};
 use rouge_peer::state;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -41,12 +43,24 @@ struct Entry {
     parent: Option<String>,
     /// Somebody cancelled it, and it has not ended yet.
     is_cancelled: bool,
+    /// One of the service's own whose download ends for a job of the
+    /// person's: it waits again.
+    gives_way: bool,
     ended: Option<Instant>,
 }
 
 impl Entry {
     fn is_active(&self) -> bool {
         self.ended.is_none()
+    }
+
+    /// It has not begun to put anything in place, and can still be stopped.
+    fn is_pulling(&self) -> bool {
+        matches!(self.step, JobStep::Preparing | JobStep::Downloading { .. })
+    }
+
+    fn end(&mut self, step: JobStep) {
+        (self.step, self.ended) = (step, Some(Instant::now()));
     }
 
     fn row(&self) -> Job {
@@ -111,6 +125,37 @@ impl Board {
     fn entry(&mut self, job: &str) -> Option<&mut Entry> {
         self.entries.iter_mut().find(|e| e.job == job)
     }
+
+    /// Whether a job may begin to download: neither it nor the whole that it
+    /// is part of was cancelled, and the service's own only while the person
+    /// wants them.
+    fn may_pull(&self, job: &str) -> bool {
+        let find = |job: &str| self.entries.iter().find(|e| e.job == job);
+        let Some(entry) = find(job) else { return false };
+        let whole = entry.parent.as_deref().and_then(find);
+        let is_stopped = entry.is_cancelled || whole.is_some_and(|w| w.is_cancelled && w.by == entry.by);
+        !is_stopped && (entry.by == By::Person || self.updates == Ok(Updates::On))
+    }
+
+    /// A job of the person's does not wait for a download of the service's
+    /// own, which can take hours. One that is being put in place goes on.
+    fn make_way(&mut self) {
+        if !self.entries.iter().any(|e| e.step == JobStep::Waiting && e.by == By::Person) {
+            return;
+        }
+        let own = self.entries.iter_mut().find(|e| e.by == By::Itself && e.ask != Ask::All && e.is_pulling());
+        if let Some(own) = own {
+            own.gives_way = true;
+            self.end_pull();
+        }
+    }
+
+    /// Has the first half that runs end.
+    fn end_pull(&self) {
+        if let Some(s) = &self.pull {
+            let _ = s.shutdown(Shutdown::Write);
+        }
+    }
 }
 
 /// How a job ended. None: it goes on in other jobs.
@@ -135,6 +180,8 @@ pub struct Jobs {
     /// Of this start of the service: with a number, a job's id, which never
     /// comes back.
     start: String,
+    /// How long an ended job stays in the list.
+    pub kept: Duration,
 }
 
 impl Jobs {
@@ -154,7 +201,7 @@ impl Jobs {
                 Err("not-readable")
             }
         };
-        let cut = |j: SavedJob| Entry { job: j.job, ask: j.ask, source: j.source, by: j.by, step: failed(Reason::Interrupted), parent: None, is_cancelled: false, ended: Some(Instant::now()) };
+        let cut = |j: SavedJob| Entry { job: j.job, ask: j.ask, source: j.source, by: j.by, step: failed(Reason::Interrupted), parent: None, is_cancelled: false, gives_way: false, ended: Some(Instant::now()) };
         let is_unclean = saved.is_unclean || !saved.jobs.is_empty();
         let entries = saved.jobs.into_iter().map(cut).collect();
         let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
@@ -166,6 +213,7 @@ impl Jobs {
             bus,
             state,
             start: format!("{since:x}"),
+            kept: KEPT,
         }
     }
 
@@ -198,14 +246,6 @@ impl Jobs {
         self.changed.notify_all();
     }
 
-    fn set(&self, job: &str, step: JobStep) {
-        let mut board = self.lock();
-        if let Some(entry) = board.entry(job) {
-            entry.step = step;
-        }
-        self.tell(board);
-    }
-
     // ---- the callers
 
     /// The job that does this already; or why there can be none now. One of
@@ -232,7 +272,7 @@ impl Jobs {
     fn add(&self, board: &mut Board, ask: Ask, source: Option<String>, by: By, parent: Option<String>) -> String {
         board.given += 1;
         let job = format!("{}-{}", self.start, board.given);
-        board.entries.push(Entry { job: job.clone(), ask, source, by, step: JobStep::Waiting, parent, is_cancelled: false, ended: None });
+        board.entries.push(Entry { job: job.clone(), ask, source, by, step: JobStep::Waiting, parent, is_cancelled: false, gives_way: false, ended: None });
         job
     }
 
@@ -240,6 +280,7 @@ impl Jobs {
     pub fn ask(&self, ask: Ask, by: By) -> Result<String, Reason> {
         let mut board = self.lock();
         if let Some(job) = Self::there(&mut board, &ask, by)? {
+            board.make_way();
             self.save(&board);
             self.tell(board);
             return Ok(job);
@@ -256,6 +297,7 @@ impl Jobs {
         let mut board = self.lock();
         // Another caller may have been faster.
         if let Some(job) = Self::there(&mut board, &ask, by)? {
+            board.make_way();
             self.save(&board);
             self.tell(board);
             return Ok(job);
@@ -275,8 +317,9 @@ impl Jobs {
         };
         let job = self.add(&mut board, ask, source, by, None);
         if let Some(entry) = board.entry(&job).filter(|_| step != JobStep::Waiting) {
-            (entry.step, entry.ended) = (step, Some(Instant::now()));
+            entry.end(step);
         }
+        board.make_way();
         self.save(&board);
         self.tell(board);
         Ok(job)
@@ -305,7 +348,7 @@ impl Jobs {
             } else if let Some(entry) = board.entry(job) {
                 // It waits, or still asks the sources: no part is made of
                 // what they answer.
-                (entry.step, entry.ended) = (JobStep::Cancelled, Some(Instant::now()));
+                entry.end(JobStep::Cancelled);
             }
         } else {
             let parent = entry.parent.clone();
@@ -321,22 +364,20 @@ impl Jobs {
     /// puts in place is left to its end.
     fn stop(&self, board: &mut Board, job: &str) {
         let Some(entry) = board.entry(job) else { return };
-        match entry.step {
-            JobStep::Waiting => (entry.step, entry.ended) = (JobStep::Cancelled, Some(Instant::now())),
-            JobStep::Preparing | JobStep::Downloading { .. } => {
-                entry.is_cancelled = true;
-                if let Some(s) = &board.pull {
-                    let _ = s.shutdown(Shutdown::Write);
-                }
-            }
-            _ => {}
+        if entry.step == JobStep::Waiting {
+            entry.end(JobStep::Cancelled);
+        } else if entry.is_pulling() {
+            entry.is_cancelled = true;
+            board.end_pull();
         }
     }
 
     /// The whole list and the setting, at this moment.
     pub fn list(&self) -> WatchAnswer {
         let mut board = self.lock();
-        board.entries.retain(|e| e.ended.is_none_or(|t| t.elapsed() < KEPT));
+        // What an `UpdateAll` ends with is said by its parts.
+        let active: HashSet<String> = board.entries.iter().filter(|e| e.is_active()).map(|e| e.job.clone()).collect();
+        board.entries.retain(|e| e.ended.is_none_or(|t| t.elapsed() < self.kept) || e.parent.as_ref().is_some_and(|p| active.contains(p)));
         WatchAnswer { jobs: board.entries.iter().rev().map(Entry::row).collect(), updates: Setting(board.updates) }
     }
 
@@ -363,7 +404,7 @@ impl Jobs {
         if saved.is_ok() || !matches!(read, Ok(None)) {
             board.updates = read.ok().flatten().and_then(|b| serde_json::from_slice(&b).ok()).ok_or("not-readable");
         }
-        if board.updates == Ok(Updates::Off) {
+        if board.updates != Ok(Updates::On) {
             // What the service began by itself ends with it, but for what is
             // being put in place.
             let own: Vec<String> = board.entries.iter().filter(|e| e.is_active() && e.by == By::Itself).map(|e| e.job.clone()).collect();
@@ -383,23 +424,30 @@ impl Jobs {
 
     // ---- the work
 
+    /// Waits for the next job, which begins with this. None: a download that
+    /// nobody asked for again has to go.
+    pub fn next(&self) -> Option<(String, Ask)> {
+        let mut board = self.lock();
+        let next = loop {
+            // The service's own updates let the person's jobs go first.
+            if let Some(entry) = board.entries.iter_mut().filter(|e| e.step == JobStep::Waiting).min_by_key(|e| e.by == By::Itself) {
+                entry.step = if matches!(entry.ask, Ask::Remove { .. }) { JobStep::Removing } else { JobStep::Preparing };
+                entry.gives_way = false;
+                break Some((entry.job.clone(), entry.ask.clone()));
+            }
+            if board.pulled.as_ref().is_some_and(Pulled::is_old) {
+                break None;
+            }
+            board = self.changed.wait_timeout(board, LOOK).unwrap_or_else(PoisonError::into_inner).0;
+        };
+        self.tell(board);
+        next
+    }
+
     fn run_all(&self) {
         self.after_a_cut();
         loop {
-            let mut board = self.lock();
-            let next = loop {
-                // The service's own updates let the person's jobs go first.
-                if let Some(entry) = board.entries.iter_mut().filter(|e| e.step == JobStep::Waiting).min_by_key(|e| e.by == By::Itself) {
-                    entry.step = if matches!(entry.ask, Ask::Remove { .. }) { JobStep::Removing } else { JobStep::Preparing };
-                    break Some((entry.job.clone(), entry.ask.clone()));
-                }
-                if board.pulled.as_ref().is_some_and(Pulled::is_old) {
-                    break None;
-                }
-                board = self.changed.wait_timeout(board, LOOK).unwrap_or_else(PoisonError::into_inner).0;
-            };
-            self.tell(board);
-            let Some((job, ask)) = next else {
+            let Some((job, ask)) = self.next() else {
                 self.clean(false);
                 continue;
             };
@@ -411,8 +459,15 @@ impl Jobs {
             if let Some(end) = end {
                 let mut board = self.lock();
                 let parent = board.entry(&job).filter(|e| e.is_active()).and_then(|entry| {
-                    let is_cut_short = entry.is_cancelled && !matches!(end, JobStep::Done { .. });
-                    (entry.step, entry.ended) = (if is_cut_short { JobStep::Cancelled } else { end }, Some(Instant::now()));
+                    let is_cut_short = matches!(end, JobStep::Failed { .. }) && entry.is_pulling();
+                    match end {
+                        _ if is_cut_short && entry.is_cancelled => entry.end(JobStep::Cancelled),
+                        _ if is_cut_short && entry.gives_way => {
+                            entry.step = JobStep::Waiting;
+                            return None;
+                        }
+                        end => entry.end(end),
+                    }
                     entry.parent.clone()
                 });
                 if let Some(parent) = parent {
@@ -430,11 +485,17 @@ impl Jobs {
     /// Jobs were cut by a crash or by the power: what they left goes, but for
     /// what the second half of the same install goes on with.
     fn after_a_cut(&self) {
-        let (is_unclean, keeps_pulls) = {
+        let (is_unclean, keeps_pulls, removed) = {
             let board = self.lock();
-            (board.is_unclean, board.pulled.as_ref().is_some_and(|p| !p.is_old()))
+            let removed = |e: &Entry| if let (Ask::Remove { id, .. }, JobStep::Failed { error: Reason::Interrupted, .. }) = (&e.ask, e.step) { Some(id.clone()) } else { None };
+            let removed: Vec<String> = board.entries.iter().filter_map(removed).collect();
+            (board.is_unclean, board.pulled.as_ref().is_some_and(|p| !p.is_old()), removed)
         };
         if is_unclean {
+            for id in removed {
+                let word = self.halves.ask(&Task::Leftovers { id: id.clone() }, &|_| {}, &|_| {});
+                self.forget(&id, &word);
+            }
             self.clean(keeps_pulls);
             self.errand(&Errand::Reload);
             self.save(&self.lock());
@@ -460,8 +521,16 @@ impl Jobs {
         bus::ask(&self.bus, errand).inspect_err(|e| eprintln!("rouge-apps: {e}")).ok().flatten()
     }
 
+    /// The person's answers to an app go with it, once no copy of it is left:
+    /// another install asks them again.
+    fn forget(&self, id: &str, word: &Word) {
+        if *word == (Word::Removed { is_gone: true }) {
+            self.errand(&Errand::Forget(id.into()));
+        }
+    }
+
     /// An install or an update: both halves.
-    fn change(&self, job: &str, ask: &Ask) -> JobStep {
+    pub fn change(&self, job: &str, ask: &Ask) -> JobStep {
         // The one that was cut after its first half. If that went in the
         // meantime, it is made again.
         let pulled = {
@@ -470,12 +539,22 @@ impl Jobs {
             self.save(&board);
             board.pulled.clone().filter(|p| p.ask == *ask)
         };
-        if let Some(Pulled { parts, .. }) = pulled {
-            self.set(job, JobStep::Installing);
-            if let done @ JobStep::Done { .. } = self.place(parts) {
-                return done;
+        if let Some(pulled) = pulled {
+            let end = self.install(job, pulled);
+            if !matches!(end, JobStep::Failed { .. }) {
+                return end;
             }
-            self.set(job, JobStep::Preparing);
+        }
+        {
+            // Asked again: a second half may have been at work until now.
+            let mut board = self.lock();
+            if !board.may_pull(job) {
+                return JobStep::Cancelled;
+            }
+            if let Some(entry) = board.entry(job) {
+                entry.step = JobStep::Preparing;
+            }
+            self.tell(board);
         }
         let on_percent = |percent: u32| {
             let mut board = self.lock();
@@ -487,36 +566,40 @@ impl Jobs {
         };
         let on_open = |s: UnixStream| {
             let mut board = self.lock();
-            if board.entry(job).is_some_and(|e| e.is_cancelled) {
-                let _ = s.shutdown(Shutdown::Write);
-            }
             board.pull = Some(s);
+            if board.entry(job).is_some_and(|e| e.is_cancelled || e.gives_way) {
+                board.end_pull();
+            }
         };
         let word = self.halves.ask(&Task::Pull(ask.clone()), &on_percent, &on_open);
+        self.lock().pull = None;
+        match word {
+            Word::Pulled(parts) if parts.is_empty() => JobStep::Done { changed: false, restart: false },
+            Word::Pulled(parts) if is_of(ask, &parts, &sources::of_image(&self.worker.apps.folders)) => self.install(job, Pulled { ask: ask.clone(), parts, when: now() }),
+            Word::Failed(error, too_old) => JobStep::Failed { error, too_old },
+            word => {
+                eprintln!("rouge-apps: the first half of {ask:?} gave something else: {word:?}");
+                failed(Reason::Failed)
+            }
+        }
+    }
+
+    /// The second half, unless somebody cancelled the job. From then on it is
+    /// too late for that, which is why both are under one lock.
+    fn install(&self, job: &str, pulled: Pulled) -> JobStep {
         let mut board = self.lock();
-        board.pull = None;
-        let parts = match word {
-            Word::Pulled(parts) if parts.is_empty() => return JobStep::Done { changed: false, restart: false },
-            Word::Pulled(parts) => parts,
-            Word::Failed(error, too_old) => return JobStep::Failed { error, too_old },
-            _ => return failed(Reason::Failed),
-        };
-        // From here on it is too late to cancel; under the same lock as that.
         match board.entry(job) {
             Some(entry) if !entry.is_cancelled => entry.step = JobStep::Installing,
             _ => return JobStep::Cancelled,
         }
-        board.pulled = Some(Pulled { ask: ask.clone(), parts: parts.clone(), when: now() });
+        let parts = pulled.parts.clone();
+        board.pulled = Some(pulled);
         self.save(&board);
         self.tell(board);
-        self.place(parts)
-    }
-
-    fn place(&self, parts: Vec<Part>) -> JobStep {
         match self.halves.ask(&Task::Place(parts), &|_| {}, &|_| {}) {
-            Word::Placed { restart } => {
+            Word::Placed { changed, restart } => {
                 self.errand(&Errand::Reload);
-                JobStep::Done { changed: true, restart }
+                JobStep::Done { changed, restart }
             }
             Word::Failed(error, too_old) => JobStep::Failed { error, too_old },
             _ => failed(Reason::Failed),
@@ -524,9 +607,10 @@ impl Jobs {
     }
 
     fn remove(&self, id: &str, installations: &std::collections::BTreeSet<String>) -> JobStep {
-        match self.halves.ask(&Task::Remove { id: id.into(), installations: installations.clone() }, &|_| {}, &|_| {}) {
-            Word::Removed => {
-                self.errand(&Errand::Forget(id.into()));
+        let word = self.halves.ask(&Task::Remove { id: id.into(), installations: installations.clone() }, &|_| {}, &|_| {});
+        self.forget(id, &word);
+        match word {
+            Word::Removed { .. } => {
                 self.errand(&Errand::Reload);
                 JobStep::Done { changed: true, restart: false }
             }
@@ -573,15 +657,21 @@ impl Jobs {
         let ended = parts.iter().filter(|e| !e.is_active()).count();
         let done: Vec<bool> = parts.iter().filter_map(|e| if let JobStep::Done { changed, restart } = e.step { Some(changed && restart) } else { None }).collect();
         let changed = parts.iter().any(|e| matches!(e.step, JobStep::Done { changed: true, .. }));
+        // Of several reasons the first, but for the one that says to try again.
+        let failures: Vec<JobStep> = parts.iter().map(|e| e.step).filter(|s| matches!(s, JobStep::Failed { .. })).collect();
+        let failure = failures.iter().find(|s| matches!(s, JobStep::Failed { error: Reason::Offline, .. })).or(failures.first()).copied();
         let (is_over, percent) = (ended == parts.len(), (ended * 100 / parts.len().max(1)) as u32);
         let Some(entry) = board.entry(job).filter(|e| e.is_active()) else { return };
         if !is_over {
             entry.step = JobStep::Downloading { percent };
             return;
         }
-        // One that failed is in its own row.
-        let end = JobStep::Done { changed, restart: done.contains(&true) };
-        (entry.step, entry.ended) = (if entry.is_cancelled { JobStep::Cancelled } else { end }, Some(Instant::now()));
+        entry.end(match failure {
+            _ if entry.is_cancelled => JobStep::Cancelled,
+            Some(failure) if done.is_empty() => failure,
+            // One that failed is in its own row.
+            _ => JobStep::Done { changed, restart: done.contains(&true) },
+        });
     }
 
     // ---- the service's own updates

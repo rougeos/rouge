@@ -109,9 +109,13 @@ type Job (
   # person: a program of theirs asked. itself: the service's own updates. More
   # values may come: read one that you do not know as person.
   by: (person, itself),
-  # The last three are ends. An ended job stays in the list for ten minutes.
+  # The last three are ends. An ended job stays in the list for ten minutes; a
+  # part of an UpdateAll that still runs, as long as that one. One of the
+  # service's own goes from preparing or downloading back to waiting when the
+  # person asks for something, and begins again after it.
   step: (waiting, preparing, downloading, installing, removing, done, failed, cancelled),
-  # 0 to 100, never less than before. There with `downloading`, and only then.
+  # 0 to 100, never less than before unless the job waited again in between.
+  # There with `downloading`, and only then.
   percent: ?int,
   # There with `done`, and only then: something is different now.
   changed: ?bool,
@@ -305,7 +309,9 @@ method Install(id: string, source: string, commit: string) -> (job: string)
 method Update(id: string, installations: ?[]string) -> (job: string)
 
 # Asks every source, then makes a job for each app that has something newer.
-# Ends when they have ended; an app that fails does not stop the others.
+# Ends when they have ended; an app that fails does not stop the others. It
+# fails when none of them is done and one or more failed: with the first of
+# their errors, or with Offline if that is one of them.
 method UpdateAll() -> (job: string)
 
 # Removes an app from the account, every branch of it, and never its data.

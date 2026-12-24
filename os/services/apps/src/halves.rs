@@ -18,17 +18,19 @@ use crate::framework::{self, TooOld};
 use crate::landlock::{shut_in, Access};
 use crate::lock;
 use crate::rules;
+use crate::sources::Source;
 use crate::wire::{Ask, Reason};
 use crate::worker::{next, words, Limits};
 use rouge_peer::{read_message, write_message};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::net::Shutdown;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
@@ -46,6 +48,8 @@ pub struct Part {
     pub commit: String,
     /// The parts of it that came, for a translation; else all of it.
     pub paths: Vec<String>,
+    /// It was in place with another build, or with less of it.
+    pub is_update: bool,
     /// Without it the whole job has failed.
     pub is_vital: bool,
 }
@@ -55,6 +59,8 @@ pub enum Task {
     Pull(Ask),
     Place(Vec<Part>),
     Remove { id: String, installations: BTreeSet<String> },
+    /// What a removal that was cut may have left of its app.
+    Leftovers { id: String },
     /// `keeps_pulls`: a second half is still to come.
     Clean { keeps_pulls: bool },
 }
@@ -67,9 +73,11 @@ pub enum Word {
     /// Something came: this far, in percent.
     Came(u32),
     Pulled(Vec<Part>),
-    /// `restart`: an app of it is open with another build.
-    Placed { restart: bool },
-    Removed,
+    /// `changed`: something in place is another build now. `restart`: an app
+    /// of it is open with the one from before.
+    Placed { changed: bool, restart: bool },
+    /// `is_gone`: no installation has the app any more, the image's neither.
+    Removed { is_gone: bool },
     Cleaned,
     Failed(Reason, Option<TooOld>),
 }
@@ -180,7 +188,7 @@ impl Watcher for Pulling<'_> {
             .map(|o| {
                 let piece = o.piece.to_string();
                 let is_vital = o.piece.kind == Kind::App || runtimes.contains(&piece) || frameworks.contains(&piece);
-                (Part { source: o.source.clone(), commit: o.commit.clone(), paths: o.paths.clone(), piece, is_vital }, o.download)
+                (Part { source: o.source.clone(), commit: o.commit.clone(), paths: o.paths.clone(), is_update: o.act == Act::Update, piece, is_vital }, o.download)
             })
             .collect();
         true
@@ -237,12 +245,12 @@ pub fn pull(apps: &Apps, ask: &Ask, on_percent: &dyn Fn(u32)) -> Result<Vec<Part
             }
             for app in branches {
                 apps.source(&app.source).map_err(only)?;
-                transaction.update(&app.piece.to_string(), &[]).map_err(|e| of_job(id, &e))?;
+                transaction.update(&app.piece.to_string(), None).map_err(|e| of_job(id, &e))?;
             }
         }
         Ask::Shared => {
             for runtime in apps.newer(&installation, &account).into_iter().filter(|i| i.piece.kind == Kind::Runtime) {
-                if let Err(e) = transaction.update(&runtime.piece.to_string(), &[]) {
+                if let Err(e) = transaction.update(&runtime.piece.to_string(), None) {
                     of_job(&runtime.piece.to_string(), &e);
                 }
             }
@@ -255,6 +263,28 @@ pub fn pull(apps: &Apps, ask: &Ask, on_percent: &dyn Fn(u32)) -> Result<Vec<Part
         (_, Some(failure)) if watcher.is_stopped || watcher.parts.is_empty() => Err(failure),
         (Err(e), _) => Err(of_job("the first half", &e)),
         (Ok(()), _) => Ok(watcher.parts.into_iter().map(|(part, _)| part).collect()),
+    }
+}
+
+/// Whether what a first half got is what it was asked for. That process has
+/// read everything a source sends, and is believed no further than this.
+pub fn is_of(ask: &Ask, parts: &[Part], sources: &[Source]) -> bool {
+    let mut apps = Vec::new();
+    for part in parts {
+        let Some(piece) = Piece::read(&part.piece) else { return false };
+        if !sources.iter().any(|s| s.name == part.source) {
+            return false;
+        }
+        if piece.kind == Kind::App {
+            apps.push((piece.id, part));
+        }
+    }
+    match ask {
+        Ask::Install { id, source, commit } => matches!(&apps[..], [(its, part)] if its == id && part.commit == *commit && part.source == *source),
+        // A branch that is not installed is none of its update.
+        Ask::Update { id, .. } => apps.iter().all(|(its, part)| its == id && part.is_update),
+        Ask::Shared => apps.is_empty(),
+        Ask::All | Ask::Remove { .. } => false,
     }
 }
 
@@ -294,45 +324,52 @@ impl Watcher for Placing<'_> {
     }
 }
 
-/// The second half of an install or an update: whether an app of it is open
-/// with another build.
-pub fn place(apps: &Apps, parts: &[Part]) -> Result<bool, Failure> {
+/// The second half of an install or an update.
+pub fn place(apps: &Apps, parts: &[Part]) -> Result<Word, Failure> {
     let installation = apps.open().map_err(only)?;
     let account = apps.in_account().map_err(only)?;
     let image = if apps.has_image() { Some(Installation::at(&apps.image).map_err(|e| of_job("the image's apps", &e))?) } else { None };
     let transaction = Transaction::new(&installation, Half::Place, image.as_ref()).map_err(|e| of_job("a transaction", &e))?;
-    let mut is_empty = true;
+    let mut added = 0;
     for part in parts {
         let there = account.iter().find(|i| i.piece.to_string() == part.piece);
-        if there.is_some_and(|i| i.commit == part.commit) {
-            // In place already: a second half that was cut went as far.
+        if there.is_some_and(|i| i.commit == part.commit && i.has(&part.paths)) {
+            // In place already: a second half that was cut went as far. A
+            // language more is the same build, with more of it.
             continue;
         }
-        is_empty = false;
-        let added = match there {
-            Some(_) => transaction.update(&part.piece, &part.paths),
+        let result = match there {
+            Some(_) => transaction.update(&part.piece, Some(&part.paths)),
+            None if part.is_update && part.piece.starts_with("app/") => {
+                eprintln!("rouge-apps: {} went before its update was put in place", part.piece);
+                return Err(only(Reason::Changed));
+            }
             None => transaction.install(&part.source, &part.piece, &part.paths),
         };
-        added.map_err(|e| of_job(&part.piece, &e))?;
+        result.map_err(|e| of_job(&part.piece, &e))?;
+        added += 1;
     }
-    if !is_empty {
+    let of_parts = |all: Vec<Installed>| -> Vec<_> { parts.iter().map(|p| all.iter().find(|i| i.piece.to_string() == p.piece).map(|i| (i.commit.clone(), i.paths.clone()))).collect() };
+    let (before, mut now) = (of_parts(account), None);
+    if added > 0 {
         let mut watcher = Placing { parts: parts.iter().map(|p| (p.piece.as_str(), p)).collect(), failure: None, is_stopped: false, failed: 0 };
         let result = transaction.run(&mut watcher);
         match (result, watcher.failure) {
-            (_, Some(failure)) if watcher.is_stopped || watcher.failed == parts.len() => return Err(failure),
+            (_, Some(failure)) if watcher.is_stopped || watcher.failed == added => return Err(failure),
             (Err(e), _) => return Err(of_job("the second half", &e)),
             (Ok(()), _) => {}
         }
         // It ends well too when it finds nothing to do, because what the first
         // half got is gone.
-        let now = apps.in_account().map_err(only)?;
-        if let Some(part) = parts.iter().find(|p| p.is_vital && !now.iter().any(|i| i.commit == p.commit && i.piece.to_string() == p.piece)) {
+        let after = now.insert(of_parts(apps.in_account().map_err(only)?));
+        if let Some((part, _)) = parts.iter().zip(after).find(|(p, there)| p.is_vital && there.as_ref().is_none_or(|(commit, _)| *commit != p.commit)) {
             eprintln!("rouge-apps: {} is not in place after the second half", part.piece);
             return Err(only(Reason::Failed));
         }
     }
     let new: Vec<(Piece, &str)> = parts.iter().filter_map(|p| Some((Piece::read(&p.piece)?, p.commit.as_str()))).filter(|(p, _)| p.kind == Kind::App).collect();
-    Ok(flatpak::running().iter().any(|r| new.iter().any(|(p, commit)| p.id == r.id && p.branch == r.branch && r.commit != *commit)))
+    let restart = flatpak::running().iter().any(|r| new.iter().any(|(p, commit)| p.id == r.id && p.branch == r.branch && r.commit != *commit));
+    Ok(Word::Placed { changed: now.is_some_and(|now| now != before), restart })
 }
 
 struct Removing(Option<Failure>);
@@ -349,7 +386,7 @@ impl Watcher for Removing {
 
 /// Removes an app, every branch of it, and what no other app needs. `home`:
 /// the person's folder.
-pub fn remove(apps: &Apps, home: &Path, id: &str, installations: &BTreeSet<String>) -> Result<(), Failure> {
+pub fn remove(apps: &Apps, home: &Path, id: &str, installations: &BTreeSet<String>) -> Result<Word, Failure> {
     let installation = apps.open().map_err(only)?;
     let account = apps.in_account().map_err(only)?;
     let branches = apps.branches(&account, id);
@@ -373,23 +410,36 @@ pub fn remove(apps: &Apps, home: &Path, id: &str, installations: &BTreeSet<Strin
     // The app is gone. What follows are leftovers: one that stays is said in
     // the journal, and does not make it a removal that failed.
     remove_unused(&installation);
-    let tell = |what: &Path, result: std::io::Result<()>| match result {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => eprintln!("rouge-apps: {} stays: {e}", what.display()),
-        _ => {}
-    };
-    let file = apps.account.join("overrides").join(id);
-    tell(&file, std::fs::remove_file(&file));
-    // An app that is open goes on until it is closed, and uses them.
-    if !flatpak::running().iter().any(|r| r.id == id) {
-        for folder in ["cache", "tmp"].map(|f| home.join("apps").join(id).join(f)) {
-            tell(&folder, std::fs::remove_dir_all(&folder));
-        }
-    }
     let is_gone = |entry: &String| ![&apps.account, &apps.image].iter().any(|i| i.join("exports/share/applications").join(entry).exists());
     let gone: Vec<String> = entries.into_iter().filter(is_gone).collect();
     let folder = home.join("config/xdg");
-    tell(&folder.join(DEFAULTS), forget_defaults(&folder, &gone));
-    Ok(())
+    stays(&folder.join(DEFAULTS), forget_defaults(&folder, &gone));
+    leftovers(apps, home, id)
+}
+
+fn stays(what: &Path, result: std::io::Result<()>) {
+    match result {
+        Err(e) if e.kind() != ErrorKind::NotFound => eprintln!("rouge-apps: {} stays: {e}", what.display()),
+        _ => {}
+    }
+}
+
+/// Takes away what was an app's alone, when no installation has it any more:
+/// the image's copy uses the same, and one that cannot be read may be there.
+pub fn leftovers(apps: &Apps, home: &Path, id: &str) -> Result<Word, Failure> {
+    let has = |all: Vec<Installed>| all.iter().any(|i| i.piece.kind == Kind::App && i.piece.id == id);
+    if has(apps.in_account().map_err(only)?) || apps.in_image().map_or(true, has) {
+        return Ok(Word::Removed { is_gone: false });
+    }
+    let file = apps.account.join("overrides").join(id);
+    stays(&file, std::fs::remove_file(&file));
+    // An app that is open goes on until it is closed, and uses them.
+    if !flatpak::running().iter().any(|r| r.id == id) {
+        for folder in ["cache", "tmp"].map(|f| home.join("apps").join(id).join(f)) {
+            stays(&folder, std::fs::remove_dir_all(&folder));
+        }
+    }
+    Ok(Word::Removed { is_gone: true })
 }
 
 /// Removes the runtimes and extensions that no app needs any more. Of them
@@ -415,6 +465,9 @@ const DEFAULTS_MAX: usize = 1 << 20;
 
 /// Takes the entries of an app that is gone out of the person's choices.
 fn forget_defaults(folder: &Path, gone: &[String]) -> std::io::Result<()> {
+    if gone.is_empty() {
+        return Ok(());
+    }
     let Some(old) = rouge_peer::state::load(folder, DEFAULTS, DEFAULTS_MAX)? else { return Ok(()) };
     let Ok(old) = String::from_utf8(old) else { return Ok(()) };
     let line = |line: &str| -> Option<String> {
@@ -435,8 +488,10 @@ fn forget_defaults(folder: &Path, gone: &[String]) -> std::io::Result<()> {
 }
 
 /// Takes away what a cut or a job that did not end well left, a build that came
-/// whole too, and what no app needs any more. Flatpak's own
-/// locks are taken, so that nothing of a `flatpak` in a terminal goes.
+/// whole too, and what no app needs any more. Flatpak's own locks are taken,
+/// so that nothing goes that a `flatpak` in a terminal is at work on; when one
+/// of them cannot be had, that is a failure, for another time. What one has
+/// ended goes: a build that `flatpak update --no-deploy` only downloaded.
 pub fn clean(apps: &Apps, keeps_pulls: bool) -> Result<(), Failure> {
     let starts = |folder: &Path, start: &str| -> Vec<PathBuf> {
         std::fs::read_dir(folder).into_iter().flatten().flatten().filter(|f| f.file_name().to_string_lossy().starts_with(start)).map(|f| f.path()).collect()
@@ -447,32 +502,35 @@ pub fn clean(apps: &Apps, keeps_pulls: bool) -> Result<(), Failure> {
             eprintln!("rouge-apps: {} stays: {e}", path.display());
         }
     };
-    // Builds that were being put in place: a hidden folder beside the others.
-    match lock::take(&apps.account.join("lock"), true, TIME) {
-        Ok(_alone) => {
-            let below = |folders: Vec<PathBuf>| folders.iter().flat_map(|f| starts(f, "")).collect::<Vec<_>>();
-            let branches = below(below(below(vec![apps.account.join("app"), apps.account.join("runtime")])));
-            branches.iter().flat_map(|b| starts(b, ".")).filter(|p| is_half_a_build(p)).for_each(away);
-        }
-        Err(e) => eprintln!("rouge-apps: what was being put in place is not looked for: {e}"),
+    // In this order, as Flatpak takes them. Its removal waits for the first
+    // without an end: neither is held then.
+    let alone = |file: &str| {
+        lock::take(&apps.account.join(file), true, TIME).map_err(|e| {
+            eprintln!("rouge-apps: not cleaned now, {file} is held: {e}");
+            only(Reason::Failed)
+        })
+    };
+    let installation = apps.open().map_err(only)?;
+    if !keeps_pulls {
+        drop((alone("lock")?, alone("repo-lock")?));
+        remove_unused(&installation);
     }
+    let _lock = alone("lock")?;
+    // Builds that were being put in place: a hidden folder beside the others.
+    let below = |folders: Vec<PathBuf>| folders.iter().flat_map(|f| starts(f, "")).collect::<Vec<_>>();
+    let branches = below(below(below(vec![apps.account.join("app"), apps.account.join("runtime")])));
+    branches.iter().flat_map(|b| starts(b, ".")).filter(|p| is_half_a_build(p)).for_each(away);
     if keeps_pulls {
         return Ok(());
     }
-    let installation = apps.open().map_err(only)?;
     // Half of a download, and a whole one that nobody put in place.
     let repo = apps.account.join("repo");
-    match lock::take(&apps.account.join("repo-lock"), true, TIME) {
-        Ok(_alone) => {
-            starts(&repo.join("tmp"), "staging-").into_iter().for_each(away);
-            if let Err(e) = installation.let_go(&repo) {
-                of_job("what nobody put in place", &e);
-            }
-        }
-        Err(e) => eprintln!("rouge-apps: downloads that nobody put in place are not looked for: {e}"),
+    {
+        let _repo_lock = alone("repo-lock")?;
+        starts(&repo.join("tmp"), "staging-").into_iter().for_each(away);
+        installation.let_go(&repo).and_then(|()| installation.let_go_of_the_rest()).map_err(|e| of_job("what nobody put in place", &e))?;
     }
-    remove_unused(&installation);
-    keeping_the_lists(&repo.join("tmp/cache"), || installation.clean()).map_err(|e| of_job("cleaning", &e))
+    keeping_the_lists(&repo.join("tmp/cache"), || installation.prune()).map_err(|e| of_job("cleaning", &e))
 }
 
 /// Does the cleaning, and puts back what each source said it has, as it was
@@ -486,8 +544,8 @@ fn keeping_the_lists<T>(cache: &Path, clean: impl FnOnce() -> T) -> T {
     let _ = std::fs::create_dir(&aside);
     names(&lists).iter().for_each(|n| drop(std::fs::hard_link(lists.join(n), aside.join(n))));
     let cleaned = clean();
-    // One that came in the meantime is newer.
-    names(&aside).iter().filter(|n| !lists.join(n).exists()).for_each(|n| drop(std::fs::rename(aside.join(n), lists.join(n))));
+    // One that came in the meantime is newer: a link replaces nothing.
+    names(&aside).iter().for_each(|n| drop(std::fs::hard_link(aside.join(n), lists.join(n))));
     let _ = std::fs::remove_dir_all(&aside);
     cleaned
 }
@@ -551,16 +609,20 @@ pub fn work(uid: u32, apps: &Apps, home: &Path, half: Half) -> Result<(), String
     answer(&mut s, apps, home, half)
 }
 
+/// The last word is on its way: from here on nothing is cut.
+static IS_ANSWERED: AtomicBool = AtomicBool::new(false);
+
 /// Ends this process when the service has closed its sending side: so it stops
 /// a first half. The library cannot be stopped from inside while a source is
-/// silent, and a cut is safe.
+/// silent, and a cut is safe. After the last word the service closes too, and
+/// that is a good end.
 fn end_with(caller: &UnixStream) {
     let mut p = libc::pollfd { fd: caller.as_raw_fd(), events: libc::POLLRDHUP, revents: 0 };
     // SAFETY: one pollfd, for a descriptor that is open; it waits without an
     // end. The second call ends the process, and nothing after it runs.
     unsafe {
-        while libc::poll(&mut p, 1, -1) < 0 {}
-        libc::_exit(1)
+        while libc::poll(&mut p, 1, -1) < 0 && std::io::Error::last_os_error().kind() == ErrorKind::Interrupted {}
+        libc::_exit(if IS_ANSWERED.load(Ordering::SeqCst) { 0 } else { 1 })
     }
 }
 
@@ -580,11 +642,13 @@ pub fn answer(s: &mut UnixStream, apps: &Apps, home: &Path, half: Half) -> Resul
     let failed = |(reason, too_old): Failure| Word::Failed(reason, too_old);
     let last = match (half, task) {
         (Half::Pull, Task::Pull(ask)) => pull(apps, &ask, &|percent| say(&Word::Came(percent))).map_or_else(failed, Word::Pulled),
-        (Half::Place, Task::Place(parts)) => place(apps, &parts).map_or_else(failed, |restart| Word::Placed { restart }),
-        (Half::Place, Task::Remove { id, installations }) => remove(apps, home, &id, &installations).map_or_else(failed, |()| Word::Removed),
+        (Half::Place, Task::Place(parts)) => place(apps, &parts).unwrap_or_else(failed),
+        (Half::Place, Task::Remove { id, installations }) => remove(apps, home, &id, &installations).unwrap_or_else(failed),
+        (Half::Place, Task::Leftovers { id }) => leftovers(apps, home, &id).unwrap_or_else(failed),
         (Half::Place, Task::Clean { keeps_pulls }) => clean(apps, keeps_pulls).map_or_else(failed, |()| Word::Cleaned),
         _ => return Err("not a task of this half".into()),
     };
+    IS_ANSWERED.store(true, Ordering::SeqCst);
     say(&last);
     Ok(())
 }
