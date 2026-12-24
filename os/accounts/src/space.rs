@@ -158,21 +158,169 @@ pub fn held() -> u64 {
     holds().values().filter(|(_, end)| *end > now).map(|(b, _)| *b).max().unwrap_or(0)
 }
 
+// --- room for the partition's own metadata (task T178) ------------------------
+//
+// btrfs hands out the partition in chunks, for data or for metadata, and a new
+// metadata chunk can come only from space no chunk holds (unallocated); free
+// space inside data chunks, which `statfs` counts too, does not serve. So the
+// partition keeps a metadata chunk's room free: folders do not grow into it,
+// and an update is let in beside it. Never by a balance.
+
+/// The partition's space as btrfs has handed it out.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Chunks {
+    /// The device's size.
+    pub size: u64,
+    /// What no chunk holds.
+    pub unallocated: u64,
+    pub data: u64,
+    pub data_used: u64,
+    pub metadata: u64,
+    pub metadata_used: u64,
+    /// Copies of the metadata on the device: 2 (DUP) or 1.
+    pub copies: u64,
+}
+
+impl Chunks {
+    /// A metadata chunk, btrfs's own size for it: 1 GiB on a device over
+    /// 50 GiB, else 256 MiB or a tenth of a very small one.
+    pub fn metadata_chunk(&self) -> u64 {
+        if self.size > 50 << 30 {
+            1 << 30
+        } else {
+            (self.size / 10).min(256 << 20)
+        }
+    }
+
+    /// A data chunk, likewise: 1 GiB, or a tenth of a small device.
+    pub fn data_chunk(&self) -> u64 {
+        (self.size / 10).min(1 << 30) & !(PIECE - 1)
+    }
+
+    /// What is to stay unallocated: a metadata chunk, in all its copies;
+    /// nothing while the metadata chunks have half a chunk free or more.
+    pub fn metadata_room(&self) -> u64 {
+        let chunk = self.metadata_chunk();
+        if self.metadata.saturating_sub(self.metadata_used) >= chunk / 2 {
+            0
+        } else {
+            chunk * self.copies
+        }
+    }
+
+    /// The most the folders' optional growth may take, so that the room stays:
+    /// data takes the free space in its chunks first, then the unallocated.
+    pub fn growth(&self) -> u64 {
+        match self.metadata_room() {
+            0 => u64::MAX,
+            room => (self.data.saturating_sub(self.data_used) + self.unallocated).saturating_sub(room),
+        }
+    }
+
+    /// What to take back from the folders so that whole data chunks empty and
+    /// the room is there again: the chunks it is short of, and one more, since
+    /// a range seldom starts where a chunk does. 0 when the room is there, or
+    /// while the data chunks already have that much free (given back and not
+    /// yet returned by btrfs, or too scattered for more to help).
+    pub fn to_take_back(&self) -> u64 {
+        let room = self.metadata_room();
+        if self.unallocated >= room {
+            return 0;
+        }
+        let chunk = self.data_chunk().max(PIECE);
+        let want = ((room - self.unallocated).div_ceil(chunk) + 1) * chunk;
+        if self.data.saturating_sub(self.data_used) >= want {
+            0
+        } else {
+            want
+        }
+    }
+}
+
+/// The partition's chunks, from the file system holding `dir`
+/// (BTRFS_IOC_DEV_INFO for its one device, BTRFS_IOC_SPACE_INFO).
+pub fn chunks_of(dir: &File) -> Res<Chunks> {
+    const BTRFS_IOC_SPACE_INFO: libc::c_ulong = 0xC010_9414;
+    // The kinds in a space's flags; GLOBAL is not one of chunks.
+    const DATA: u64 = 1;
+    const METADATA: u64 = 4;
+    const DUP: u64 = 32;
+    const GLOBAL: u64 = 1 << 49;
+    let (size, allocated) = dev_info(dir)?;
+    // The header (slots, spaces) and room for every kind and profile.
+    const SLOTS: usize = 16;
+    let mut b = vec![0u8; 16 + SLOTS * 24];
+    b[..8].copy_from_slice(&(SLOTS as u64).to_le_bytes());
+    // SAFETY: the ioctl writes at most the slots said after the header.
+    if unsafe { libc::ioctl(dir.as_raw_fd(), BTRFS_IOC_SPACE_INFO, b.as_mut_ptr()) } != 0 {
+        return Err(format!("the partition's space: {}", std::io::Error::last_os_error()));
+    }
+    let mut c = Chunks { size, unallocated: size.saturating_sub(allocated), copies: 1, ..Chunks::default() };
+    for i in 0..(le(&b, 8) as usize).min(SLOTS) {
+        let (flags, total, used) = (le(&b, 16 + i * 24), le(&b, 24 + i * 24), le(&b, 32 + i * 24));
+        if flags & GLOBAL != 0 {
+            continue;
+        }
+        if flags & DATA != 0 {
+            c.data += total;
+            c.data_used += used;
+        }
+        if flags & METADATA != 0 {
+            c.metadata += total;
+            c.metadata_used += used;
+            if flags & DUP != 0 {
+                c.copies = 2;
+            }
+        }
+    }
+    Ok(c)
+}
+
+/// The images' partition's chunks; None if they cannot be read (no rule then).
+pub fn chunks() -> Option<Chunks> {
+    File::open(crate::folder::IMAGES).ok().and_then(|d| chunks_of(&d).ok())
+}
+
+/// When space was last taken back for the metadata's room. btrfs returns an
+/// emptied chunk some seconds later (measured: 15 to 45 s), and until then
+/// nothing grows into what was given back.
+static TOOK_BACK: Mutex<Option<Instant>> = Mutex::new(None);
+/// How long nothing grows after a take-back, and how long until the next.
+const RETURN_TIME: Duration = Duration::from_secs(60);
+const TAKE_BACK_EVERY: Duration = Duration::from_secs(120);
+
+fn took_back_within(t: Duration) -> bool {
+    TOOK_BACK.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|at| at.elapsed() < t)
+}
+
 /// What a plan keeps from the folders' growth, read once for the whole
-/// plan (F4): the reserve and the largest floor held.
+/// plan (F4): the reserve, the largest floor held, and the metadata's room.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Floor {
     pub reserve: u64,
     pub held: u64,
+    /// The most the metadata's room lets the folders grow (`Chunks::growth`).
+    pub growth: u64,
 }
 
 impl Floor {
     pub fn now(partition: u64) -> Floor {
-        Floor::with(partition, held())
+        Floor { growth: chunks().map_or(u64::MAX, |c| c.growth()), ..Floor::with(partition, held()) }
     }
 
     pub fn with(partition: u64, held: u64) -> Floor {
-        Floor { reserve: reserve(partition), held }
+        Floor { reserve: reserve(partition), held, growth: u64::MAX }
+    }
+
+    /// The same, with `taken` bytes of the chunks' room spoken for already
+    /// (a folder's holes, set aside before it grows).
+    pub fn after(self, taken: u64) -> Floor {
+        Floor { growth: if self.growth == u64::MAX { u64::MAX } else { self.growth.saturating_sub(taken) }, ..self }
+    }
+
+    /// Of `free` bytes on the partition, what optional growth may take.
+    pub fn optional(&self, free: u64) -> u64 {
+        free.saturating_sub(self.kept()).min(self.growth)
     }
 
     /// What no folder's optional growth comes from: the reserve, or the
@@ -189,7 +337,7 @@ impl Floor {
     pub fn avail(&self, free: i64) -> i64 {
         let (r, k) = (self.reserve as i64, self.kept() as i64);
         if free >= k {
-            free - k
+            (free - k).min(self.growth.min(i64::MAX as u64) as i64)
         } else if free >= r {
             0
         } else {
@@ -198,9 +346,8 @@ impl Floor {
     }
 }
 
-/// What the partition keeps free from the folders' growth now (an
-/// account's creation reads it once, for the optional part of its first
-/// file system; never less than `MIN_FS`).
+/// What the partition keeps free from the folders' growth now.
+#[cfg(test)]
 pub fn kept(partition: u64) -> u64 {
     Floor::now(partition).kept()
 }
@@ -337,7 +484,7 @@ pub fn room_verdict(now: u64, bytes: u64, busy: bool, failed: bool, late: bool) 
 /// above the reserve, or the floor held for an update (G2); for what it
 /// needs: above the reserve, as if no hold existed).
 pub fn signin_rooms(fl: &Floor, free: i64) -> (i64, i64) {
-    (free - fl.kept() as i64, free - fl.reserve as i64)
+    ((free - fl.kept() as i64).min(fl.growth.min(i64::MAX as u64) as i64), free - fl.reserve as i64)
 }
 
 /// A sign-in's growth: its share where the room allows it, and at least
@@ -624,10 +771,14 @@ pub fn hold_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), ser
     };
     let (psize, pfree) = partition().map_err(|e| err("Failed", format!("the partition cannot be read: {e}"), json!({})))?;
     let head = headroom(psize);
+    // The update is let in beside the metadata's room: asked for with it, on
+    // top of what the update itself needs.
+    let beside = chunks().map_or(0, |c| c.metadata_room());
+    let (bytes, want) = (bytes.saturating_add(beside), want.saturating_add(beside));
     let on_the_way = || moved_since(moving, state().on_their_way());
     let names: Vec<String> = open.iter().map(|(u, _)| u.clone()).collect();
     let numbers = |pfree: u64, have: &[Have], give: u64| {
-        json!({"needed": bytes, "wanted": want, "partition_free": pfree, "folders_can_give": give, "headroom": head, "open_count": open.len(),
+        json!({"needed": bytes - beside, "wanted": want - beside, "metadata_room": beside, "partition_free": pfree, "folders_can_give": give, "headroom": head, "open_count": open.len(),
                "folders_used": have.iter().fold(0u64, |a, h| a.saturating_add(h.size.saturating_sub(h.free)))})
     };
     if bytes > psize {
@@ -674,7 +825,7 @@ pub fn hold_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), ser
             hold.set(kept);
             waits(false);
             eprintln!("space: {kept} bytes held free for an update ({bytes} needed, {want} wanted, {now} free; {:?})", p.taken);
-            Ok((hold, json!({"held": kept, "needed": bytes, "wanted": want, "partition_free": now, "taken_back": p.taken, "headroom": head,
+            Ok((hold, json!({"held": kept, "needed": bytes - beside, "wanted": want - beside, "metadata_room": beside, "partition_free": now, "taken_back": p.taken, "headroom": head,
                              "seconds": t0.elapsed().as_secs_f64()})))
         }
         kind => {
@@ -2285,7 +2436,14 @@ fn shrink_watched(u: &str, o: &Open, to: u64, keep: u64, budget: Duration) -> Re
 fn rebalance_pass(need: u64) -> Vec<String> {
     let mut done = Vec::new();
     let open = listed(None);
-    let growth = |d: i64, free: i64, line: i64| round_down((d.max(0) as u64).min((free - line).max(0) as u64));
+    // Nobody waits for room, and no update is writing into its own.
+    if need == 0 && held() == 0 {
+        done.extend(take_back_for_metadata(&open));
+    }
+    let growth = |d: i64, free: i64, line: i64| {
+        let room = if took_back_within(RETURN_TIME) { 0 } else { chunks().map_or(u64::MAX, |c| c.growth()) };
+        round_down((d.max(0) as u64).min((free - line).max(0) as u64).min(room))
+    };
     let look = |p: Res<(u64, u64)>| {
         let (psize, pfree) = p.ok()?;
         let (have, refused): (Vec<Have>, Vec<bool>) =
@@ -2348,6 +2506,37 @@ fn rebalance_pass(need: u64) -> Vec<String> {
     done
 }
 
+/// Where less than the metadata's room is unallocated and the open folders
+/// have it free, take back enough that whole data chunks empty, down to
+/// `min_free` in each; btrfs then returns them. Shrinks only.
+fn take_back_for_metadata(open: &[(String, u64)]) -> Vec<String> {
+    let Some(want) = chunks().map(|c| c.to_take_back()).filter(|w| *w > 0) else { return Vec::new() };
+    if open.is_empty() || took_back_within(TAKE_BACK_EVERY) {
+        return Vec::new();
+    }
+    let Ok((_, free)) = partition() else { return Vec::new() };
+    let target = free.saturating_add(want);
+    let keep = settings().min_free;
+    let names: Vec<String> = open.iter().map(|(u, _)| u.clone()).collect();
+    let p = take_back_passes(
+        &names,
+        keep,
+        &mut || partition().map(|(_, f)| target.saturating_sub(f)),
+        &mut |i| measured(&open[i].0, open[i].1),
+        &mut |i, to| take_back_shrink(&open[i].0, open[i].1, to, keep, &|| settings().shrink_budget),
+        &|| false,
+    );
+    if p.taken.is_empty() {
+        return Vec::new();
+    }
+    *TOOK_BACK.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+    if let Ok(d) = File::open(crate::folder::IMAGES) {
+        empty_chunks(&d, Instant::now() + Duration::from_secs(2), &|| false);
+    }
+    eprintln!("space: {} MiB to be given back for the partition's metadata: {:?}", want >> 20, p.taken);
+    p.taken
+}
+
 /// The least free space a sign-in must give a folder whose file system can
 /// be at most `max`: the setting, or a quarter of a small folder.
 pub fn min_free_for(max: u64) -> u64 {
@@ -2402,6 +2591,8 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
         return Err(format!("Busy: the folder of {user} is still being written to disk; try again"));
     }
     let holes_now = g.holes;
+    // The holes are set aside first, growth or not.
+    let fl = fl.after(holes_now);
     let min_free = min_free_for(max);
     let my_free = sb.size.saturating_sub(sb.used);
     // The partition's free space less this folder's holes, before the
@@ -3007,7 +3198,7 @@ fn report_on(read: impl FnOnce() -> Res<(u64, u64)>, check: bool, only: Option<&
     let n = open.len().max(1) as u64;
     // What folders could still be given: above the reserve, or above a floor
     // held for an update.
-    let above = pfree.saturating_sub(fl.kept());
+    let above = fl.optional(pfree);
     let mut users = serde_json::Map::new();
     // One measurement per image, used for both its own number and the
     // others' total (review 6, item 8).
@@ -3056,7 +3247,7 @@ fn report_on(read: impl FnOnce() -> Res<(u64, u64)>, check: bool, only: Option<&
     }
     json!({"partition_size": psize, "partition_free": pfree, "reserve": r, "free_above_reserve": above,
            "band": band(psize), "min_free": settings().min_free, "open": users, "open_count": open.len(),
-           "held_by_open_folders": held, "held_for_update": fl.held, "kept_from_folders": fl.kept(), "machine_level": if pfree < r { "below_reserve" } else { "ok" }})
+           "held_by_open_folders": held, "held_for_update": fl.held, "kept_from_folders": fl.kept(), "metadata_room": chunks().map_or(0, |c| c.metadata_room()), "machine_level": if pfree < r || fl.growth == 0 { "below_reserve" } else { "ok" }})
 }
 
 /// Logs (service log and operations log) every change of level since the
@@ -3689,6 +3880,55 @@ mod tests {
         let p = take_back_passes(&names, keep, &mut || Ok(G), &mut |_| Some(Ok(big)),
                                  &mut |_, _| Shrunk::To(big.size - STEP), &|| false);
         assert!(p.exhausted, "{p:?}");
+    }
+
+    #[test]
+    fn a_metadata_chunks_room_is_asked_while_less_than_half_a_chunk_is_free() {
+        const G: u64 = 1 << 30;
+        // Over 50 GiB: 1 GiB chunks, two copies.
+        let large = |free| Chunks { size: 200 * G, metadata: G, metadata_used: G - free, copies: 2, ..Chunks::default() };
+        assert_eq!(large(G / 2).metadata_room(), 0);
+        assert_eq!(large(G / 2 - 4096).metadata_room(), 2 * G);
+        // Up to 50 GiB: 256 MiB chunks.
+        let small = |free| Chunks { size: 50 * G, metadata: G, metadata_used: G - free, copies: 2, ..Chunks::default() };
+        assert_eq!(small(128 << 20).metadata_room(), 0);
+        assert_eq!(small((128 << 20) - 4096).metadata_room(), 512 << 20);
+        assert_eq!(Chunks { size: 50 * G + 1, ..small(0) }.metadata_room(), 2 * G);
+        // A very small one, and one copy.
+        assert_eq!(Chunks { size: G, copies: 1, ..Chunks::default() }.metadata_room(), G / 10);
+    }
+
+    #[test]
+    fn folders_do_not_grow_into_the_metadatas_room() {
+        const G: u64 = 1 << 30;
+        let c = |unallocated, data_free| Chunks { size: 200 * G, unallocated, data: 100 * G, data_used: 100 * G - data_free, metadata: G, metadata_used: G, copies: 2 };
+        assert_eq!(c(3 * G, 4 * G).growth(), 5 * G);
+        assert_eq!(c(G, 0).growth(), 0);
+        // Nothing is asked: no bound.
+        assert_eq!(Chunks { metadata_used: 0, ..c(0, 0) }.growth(), u64::MAX);
+        let fl = Floor { reserve: 4 * G, held: 0, growth: 5 * G };
+        assert_eq!(fl.avail(20 * G as i64), 5 * G as i64);
+        assert_eq!(fl.avail(6 * G as i64), 2 * G as i64);
+        // Below the reserve the ordinary rule takes back.
+        assert_eq!(fl.avail(3 * G as i64), -(G as i64));
+        assert_eq!(fl.optional(20 * G), 5 * G);
+        assert_eq!(fl.after(2 * G).growth, 3 * G);
+        assert_eq!(Floor { growth: u64::MAX, ..fl }.after(2 * G).growth, u64::MAX);
+        // A sign-in's optional growth is bounded; what it needs is not.
+        assert_eq!(signin_rooms(&fl, 20 * G as i64), (5 * G as i64, 16 * G as i64));
+    }
+
+    #[test]
+    fn whole_chunks_are_taken_back_for_the_metadatas_room() {
+        const G: u64 = 1 << 30;
+        let c = |unallocated, data_free| Chunks { size: 200 * G, unallocated, data: 100 * G, data_used: 100 * G - data_free, metadata: G, metadata_used: G, copies: 2 };
+        // The chunks short, and one more.
+        assert_eq!(c(0, 0).to_take_back(), 3 * G);
+        assert_eq!(c(G + 1, G).to_take_back(), 2 * G);
+        assert_eq!(c(2 * G, 0).to_take_back(), 0);
+        // Given back already and not returned yet.
+        assert_eq!(c(0, 3 * G).to_take_back(), 0);
+        assert_eq!(Chunks { metadata_used: 0, ..c(0, 0) }.to_take_back(), 0);
     }
 
     #[test]
@@ -4663,6 +4903,86 @@ mod root {
         // the suspend of the mapping, which waits for the disk to take what
         // was on its way of the 3 GiB (32 s of 33 on a hosted runner).
         assert!(t0.elapsed() < Duration::from_secs(90), "{:?}", t0.elapsed());
+    }
+
+    /// Small files at the top of the partition, as a system's own, until its
+    /// metadata has less than half a chunk free.
+    fn fill_metadata() -> Chunks {
+        let dir = format!("{}/.sys", folder::IMAGES);
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in 0..400_000u32 {
+            std::fs::write(format!("{dir}/{n}"), [3u8; 2000]).unwrap();
+            if n % 2000 == 1999 {
+                commit_partition();
+                let c = chunks().unwrap();
+                if c.metadata_room() > 0 {
+                    return c;
+                }
+            }
+        }
+        panic!("the metadata never filled: {:?}", chunks());
+    }
+
+    /// `mib` MiB at the top of the partition, in files of 256 KiB.
+    fn write_at_top(dir: &str, mib: u64) {
+        let dir = format!("{}/{dir}", folder::IMAGES);
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in 0..mib * 4 {
+            std::fs::write(format!("{dir}/{n}"), vec![7u8; 256 << 10]).unwrap();
+        }
+        assert!(sh("sync"));
+    }
+
+    fn chunks_now() -> Chunks {
+        commit_partition();
+        chunks().unwrap()
+    }
+
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn an_update_is_let_in_beside_the_metadatas_room() {
+        // A data chunk here (819 MiB) is larger than the room (512 MiB).
+        let base = setup("t178-update", "8G");
+        let _torn = Torn(base.clone());
+        fill_metadata();
+        let vk = create("ua", 8 << 30);
+        sign_in("ua", &vk).unwrap();
+        let room = chunks_now().metadata_room();
+        assert!(room > 0, "{:?}", chunks_now());
+        let (hold, v) = hold_room(1000 << 20, 2000 << 20).unwrap();
+        assert_eq!(v["metadata_room"], room, "{v}");
+        assert!(v["partition_free"].as_u64().unwrap() >= (1000 << 20) + room, "{v}");
+        write_at_top("update", 2000);
+        drop(hold);
+        let written = chunks_now();
+        // The pass takes back whole chunks; btrfs returns them a while later.
+        let until = Instant::now() + Duration::from_secs(90);
+        rebalance();
+        while chunks_now().unallocated < room && Instant::now() < until {
+            std::thread::sleep(Duration::from_secs(3));
+            rebalance();
+        }
+        let c = chunks_now();
+        eprintln!("unallocated: {} MiB after the update, {} MiB at the end", written.unallocated >> 20, c.unallocated >> 20);
+        assert!(c.unallocated >= c.metadata_room(), "{written:?} {c:?}");
+        rule_holds("ua");
+        plain(&sign_out("ua"));
+    }
+
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_sign_in_does_not_grow_into_the_metadatas_room() {
+        // Small enough that the room is more than the reserve.
+        let base = setup("t178-grow", "2G");
+        let _torn = Torn(base.clone());
+        let c = fill_metadata();
+        let vk = create("ga", 2 << 30);
+        sign_in("ga", &vk).unwrap();
+        let now = chunks_now();
+        let left = now.data - now.data_used + now.unallocated;
+        assert!(c.metadata_room() > reserve(c.size), "{c:?}");
+        assert!(left + (32 << 20) >= now.metadata_room(), "{} MiB left of {} MiB: {now:?}", left >> 20, now.metadata_room() >> 20);
+        plain(&sign_out("ga"));
     }
 
     // Review 6, item 1: the mapping passes no discards, so a trim of an
