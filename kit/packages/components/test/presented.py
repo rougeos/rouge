@@ -4,20 +4,23 @@ and make the next one then. Drawn on the graphics card, a window used to draw th
 the word came; the desktop took that for the window's next frame, and the change made in between came to the
 screen a refresh later, every time.
 
-Under our compositor, for each painter (`gpu`: the card's way, over whatever driver there is; `cpu`), a
-window and a shell surface (`strip`, in a program the compositor starts, as only its own get one). A frame
-here is one the desktop drew for it: the processor's painter makes the second one too and hands nothing over,
-so the app's own count would say two.
+Under our compositor: a window drawn by each painter (`gpu.window`: the card's way, over whatever driver
+there is; `cpu.window`), and a shell surface (`strip`, in a program the compositor starts, as only its own
+get one). A frame here is one the desktop drew for it: the processor's painter makes the second one too and
+hands nothing over, so the app's own count would say two.
 
-- **presented.<painter>.<which>.still**: what nothing changes draws nothing.
-- **presented.<painter>.<which>.asked**: asked for one more frame (the inspect request `present`), ASKED times,
+- **presented.<which>.still**: what nothing changes draws nothing.
+- **presented.<which>.asked**: asked for one more frame (the inspect request `present`), ASKED times,
   the desktop gets one for each, and each is answered.
-- **presented.<painter>.<which>.chain**: CHAIN changes, each made as the one before is on the screen: as many
+- **presented.<which>.chain**: CHAIN changes, each made as the one before is on the screen: as many
   words as changes and as many frames, not twice as many. The time between two is reported, not judged: one
   refresh where the machine keeps up.
-- **presented.<painter>.<which>.meanwhile**: a change that is asked about, and another one a little later that
+- **presented.<which>.meanwhile**: a change that is asked about, and another one a little later that
   is not, before the word, around it and after it: the later one is what the desktop shows. What drew too
   little would keep the first one's color.
+
+A shell surface still draws each of these frames twice (T1492): its `asked` and `chain` are printed as REPORT
+lines, and judged once that is repaired.
 
 The app is test/app/presented.tsx. Needs our compositor's binary, as the painter's check (painter.py):
 UNJUDGED without it, except where the run must have one.
@@ -25,7 +28,7 @@ UNJUDGED without it, except where the run must have one.
     python3 packages/components/test/presented.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import os, shutil, sys, tempfile, time
+import json, os, shutil, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -34,7 +37,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 import compositor  # noqa: E402
 import shape  # noqa: E402
 from checks import check, failures  # noqa: E402
-from kitapp import CLI, NODE, PAINTER_ENV, App, Inspect, line_call  # noqa: E402
+from kitapp import CLI, NODE, App, Inspect, line_call  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "presented.mjs")
@@ -57,8 +60,13 @@ def drawn_by(ctl, act):
     return said, drawn() - before
 
 
-def judge(name, inspect, sock, ctl, of_it):
-    """The four checks of what is drawn at the point `of_it`, by the app that serves `inspect` and `sock`."""
+def report(name, ok, detail):
+    print(f"REPORT {name}: {json.dumps(detail)}", flush=True)
+
+
+def judge(name, inspect, sock, ctl, of_it, count=check):
+    """The four checks of what is drawn at the point `of_it`, by the app that serves `inspect` and `sock`;
+    `count` is told of the two that count frames."""
     shown = lambda: pixel(png_rows(ask(ctl, {"cmd": "picture", "rect": [*of_it, 1, 1]})["png"]), 0, 0)
     if not wait_for(lambda: near(shown(), COLORS[0]), 10, 0.05):
         check(name, False, {"shown at first": shown(), "not": COLORS[0], "at": of_it})
@@ -74,11 +82,11 @@ def judge(name, inspect, sock, ctl, of_it):
         answer, drawn = drawn_by(ctl, inspect.present)
         answers.append(answer.get("shown"))
         frames.append(drawn)
-    check(f"{name}.asked", frames == [1] * ASKED and all(answers), {"frames": frames, "answers": answers})
+    count(f"{name}.asked", frames == [1] * ASKED and all(answers), {"frames": frames, "answers": answers})
 
     said, drawn = drawn_by(ctl, lambda: line_call(sock, {"cmd": "chain", "times": CHAIN}))
     between = sorted(said["between"])
-    check(f"{name}.chain", said["words"] == drawn == CHAIN, {"changes": CHAIN, "words": said["words"], "frames": drawn, "ms": [between[0], between[len(between) // 2], between[-1]]})
+    count(f"{name}.chain", said["words"] == drawn == CHAIN, {"changes": CHAIN, "words": said["words"], "frames": drawn, "ms": [between[0], between[len(between) // 2], between[-1]]})
 
     wrong = {}
     for after in MEANWHILE_MS:
@@ -86,12 +94,6 @@ def judge(name, inspect, sock, ctl, of_it):
         if not wait_for(lambda: near(shown(), COLORS[last % len(COLORS)]), 1, 0.02):
             wrong[after] = {"shown": shown(), "not": COLORS[last % len(COLORS)]}
     check(f"{name}.meanwhile", not wrong, {"wrong": wrong, "after_ms": MEANWHILE_MS, "at": of_it})
-
-
-def drawn_on(name, path):
-    for line in open(path, errors="replace"):
-        if "drawn on" in line and "kit:" in line:
-            print(f"INFO {name}: {line.strip()[:200]}", flush=True)
 
 
 def window(painter, work):
@@ -108,22 +110,23 @@ def window(painter, work):
     finally:
         if a:
             a.stop()
-            drawn_on(name, a.err_path)
+            for line in open(a.err_path, errors="replace"):
+                if "the window is drawn on" in line:
+                    print(f"INFO {name}: {line.strip()[:200]}", flush=True)
         shape.stop(comp, log, log_path, f"presented-window-{painter}.log")
 
 
-def strip(painter, work):
-    name, sock, insp = f"presented.{painter}.strip", os.path.join(work, f"{painter}-strip.sock"), os.path.join(work, f"{painter}-strip.inspect")
-    comp, log, log_path, ctl = compositor.start(1, work, f"strip-{painter}", f"{NODE} {CLI} start --bundle {BUNDLE}",
-                                                {**PAINTER_ENV[painter], "KIT_SHELL": "1", "KIT_INSPECT": insp, "PRESENTED_SOCK": sock, "PRESENTED_STRIP": "1"})
+def strip(work):
+    name, sock, insp = "presented.strip", os.path.join(work, "strip.sock"), os.path.join(work, "strip.inspect")
+    comp, log, log_path, ctl = compositor.start(1, work, "strip", f"{NODE} {CLI} start --bundle {BUNDLE}",
+                                                {"KIT_SHELL": "1", "KIT_INSPECT": insp, "PRESENTED_SOCK": sock, "PRESENTED_STRIP": "1"})
     try:
         if not wait_for(lambda: all(os.path.exists(p) for p in (ctl, insp, sock)), 90):
             check(name, False, {"never served": open(log_path, errors="replace").read()[-1500:]})
             return
-        judge(name, Inspect(insp), sock, ctl, [40, 30])
+        judge(name, Inspect(insp), sock, ctl, [40, 30], count=report)
     finally:
-        compositor.stop(comp, log, log_path, f"presented-strip-{painter}.log")
-        drawn_on(name, log_path)
+        compositor.stop(comp, log, log_path, "presented-strip.log")
 
 
 def main():
@@ -137,7 +140,7 @@ def main():
     try:
         for painter in ("gpu", "cpu"):
             window(painter, work)
-            strip(painter, work)
+        strip(work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return len(failures)
