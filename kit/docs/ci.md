@@ -1043,6 +1043,18 @@ The runner's four processors are the limit: the module alone keeps three of them
 way is not taken, for its second target folder and the few seconds it gives. Both runners were slow
 ones: the module took 120 s there, and takes 70 to 75 s on others.
 
+The stage `system` runs the helper's five families of checks side by side since T1247: their time is
+mostly waits, each has a bus and folders of its own, and `system/tests/run.sh` prints each one whole.
+On hosted runners, with the helper built, the script took 365 to 396 s one after another and 119 to
+120 s side by side, the same 362 names: 20 rounds of 20 green on arm64 and 16 of 16 on x86_64, on 4
+processors. Held to 2, `player.one-that-starts-among-three-at-full-speed` fails in one round of four
+with nothing beside it (7 of 28), so two processors are no measure of company.
+
+The stage itself stays alone in the unit job. It was tried beside the job's other stages, 20 rounds
+on 4 processors (arm64): two were red, one in `apps.written-to-without-end`, which passed every
+round with no stage beside it, and one in a kit-core test. The verdict would gain nothing while the
+shards take longer than the unit job.
+
 ## The prepared image
 
 Every Linux job used to pull a bare Fedora image and install its packages, Node and, for the
