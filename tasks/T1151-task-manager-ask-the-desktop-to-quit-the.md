@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:25Z
+updated: 2026-12-24T09:45Z
 blocked: T1148 asks how a Task Manager row should target multiple launches. T662 covers the common desktop behavior.
 parent: T506
 ---
@@ -27,3 +27,5 @@ Example. Two copies are running. The person picks a target, then one copy exits 
 - 2026-12-24T01:25Z blocked: T1148 asks how a Task Manager row should target multiple launches. T662 covers the common desktop behavior.
 - 2026-12-24T01:25Z Placed in the plan behind T1148 (the owner's answer) and T662's steps 2 and 3: the same function ends an app for the dock, the bar and the Task Manager.
 - 2026-12-24T01:25Z assigned: kit-coordinator
+- 2026-12-24T09:45Z T1369 generated 64 and 36 MiB for two starts. One ended and a new 12 MiB start appeared before the next usage poll. Task Manager still had 100 MiB beside the new launch list until the following 76 MiB reading. A same-size replacement did not even cause a usage notification.
+  - Capture the original start IDs with the choice. On a later press, recheck those exact launches, never substitute the new one or wait for a changed total. Scope in T1148 stays open.

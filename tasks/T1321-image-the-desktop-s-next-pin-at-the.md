@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:36Z
+updated: 2026-12-24T08:57Z
 parent: T704
 ---
 
@@ -38,3 +38,5 @@ It brings the launcher's repair for installed apps (T1284), a player's picture f
 - 2026-12-24T08:35Z Waiting for the Mac's build lock, all three slots taken by others at 08:35 UTC, with Apps' run (T1312) ahead of mine.
   - Main is merged in (T516 and T783 with it), the quick checks pass again. The tests of this pin run in the VM after Apps' run.
 - 2026-12-24T08:36Z service-check's exception for rouge-portal.service (os/tools/service-check, NOT_HELD) is this task's to take out, with the pin that carries the unit's new line.
+- 2026-12-24T08:57Z Pushed as 035b7643b on base/desktop-pin7, main merged in; the full run is 51550371743.
+  - The new tests were not tried before the push, on the coordinator's word: the Mac's one machine was another agent's. They are tried there while the run builds, if it comes free.

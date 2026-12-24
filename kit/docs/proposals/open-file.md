@@ -141,7 +141,8 @@ It runs in the calling app, with that app's permissions. No service, bus name or
 one we have, and GIO is not linked or run: this step writes no default.
 
 **How an app is started:**
-- **On the bus**, when the entry says `DBusActivatable` and is not a Flatpak's: all of ours. An entry of
+- **On the bus**, when the entry says `DBusActivatable`, or our own `X-Rouge-OnBus=true` (all of ours;
+  T1315), and is not a Flatpak's. An entry of
   the image's with no unit of the image's is not used: nothing would tell who holds its name.
 - **By its `Exec` line** otherwise. A Flatpak always goes this way, with its file forwarding: on the
   bus it would get a path that its sandbox cannot see.

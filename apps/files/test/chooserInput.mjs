@@ -17,6 +17,11 @@ const bundle = join(dir, "chooser.mjs");
 await build({
   stdin: {
     contents: `
+      export { LiveDb } from "@rouge-kit/live-query";
+      export { FilesWindows } from "./src/windowState.ts";
+      export { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
+      export { FolderCacheContext, useFolder } from "./src/useFolder.ts";
+      export { useTransferSelection } from "./src/useTransferSelection.ts";
       export { fileRequests, fileRequestServer } from "./src/fileRequests.ts";
       export { render, Window } from "@rouge-kit/react";
     `,
@@ -28,8 +33,12 @@ await build({
   bundle: true,
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
 });
-const { render, Window, fileRequests, fileRequestServer } = await import(pathToFileURL(bundle).href);
-export { fileRequests, fileRequestServer };
+const views = await import(pathToFileURL(bundle).href);
+const { render, Window } = views;
+export const {
+  fileRequests, fileRequestServer, LiveDb, FilesWindows, FilesWindowContext, useWindowState,
+  FolderCacheContext, useFolder, useTransferSelection,
+} = views;
 
 let send;
 const recording = {

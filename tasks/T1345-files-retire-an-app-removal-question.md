@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:57Z
+updated: 2026-12-24T09:03Z
 blocked: Awaiting the two Linux runs and landing by Kit. This checks controller callbacks only.
 parent: T771
 ---
@@ -32,3 +32,4 @@ Check whether a delayed answer or an old confirmation can submit a new request i
 - 2026-12-24T08:57Z I replayed all six before and after cases using the signed T1343 source. No new request survived close, and one confirmed removal still reached the final inventory read. Files types, structure and 102 applicable tests passed. Ten await Linux.
   - Signed d7ea8942f after c1cc6dbac and sent both to Kit.
 - 2026-12-24T08:57Z blocked: Awaiting the two Linux runs and landing by Kit. This checks controller callbacks only.
+- 2026-12-24T09:03Z Local Linux arm64 at d7ea8942f passed all five new cases and all 396 applicable checks. This uses generated app replies and includes the case in which deleting the old browser row failed.

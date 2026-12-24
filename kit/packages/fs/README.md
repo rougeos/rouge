@@ -288,14 +288,16 @@ has the real one. `path` is the item's place from the top of the volume, which o
 Do not give it an item that is in the Trash already: it would get a second name and a second record.
 
 Give `item`, the identity the item had when the person saw it, and one that has come under its name
-since is not moved: the answer is `otherItem`.
+since is not moved: the answer is `otherItem`. One that comes in the last moment is
+([below](#what-the-two-moves-promise)).
 
 **`putBack(trash, name, to, { item })`** gives `restored`. After any other answer the item and its
 record are still in the Trash.
 
 - `isRecordLeft` says that the record could not be removed. The item is back, so do not try again.
 - Give `item` from the record whenever it is there: a name in the Trash can be used again by another
-  item, and the answer is then `otherItem`. Without `item`, whatever has the name is moved.
+  item, and the answer is then `otherItem`, but for the [last moment](#what-the-two-moves-promise).
+  Without `item`, whatever has the name is moved.
 
 **`readTrashRecord(trash, name)`** gives `read`, with:
 
@@ -328,11 +330,28 @@ The other answers:
 - The layout is the freedesktop Trash specification's, so other programs read these records and these
   calls read theirs. The identities are two lines of our own, `X-Rouge-Parent` and `X-Rouge-Item`,
   which the specification has other programs skip.
-- `item` is compared right before the move, on either way. `moveToTrash` compares it once before the
-  record is written and once after, since the record's way to the disk takes time. The system moves by
-  name, so an item that takes the name in the very short time after that is still moved; the move
-  replaces nothing.
 - Not here: listing, deleting for good and emptying the Trash.
+
+### What the two moves promise
+
+- **Nothing is ever replaced, and no item is deleted.** That holds whatever other programs do meanwhile.
+- **After any answer but `trashed` and `restored`, no item was moved.** `moveToTrash` takes the record it had
+  made away again.
+- **`item` is compared, and then the system moves by name: two calls.** An item that takes the name in the very
+  short time between them is moved in place of the one meant, and the answer is `trashed` or `restored` all the
+  same. (`moveToTrash` compares before the record is written and again after it, right before the move.)
+
+So `trashed` and `restored` say that an item of that name was moved, and not for certain that it was `item`. Where it
+matters, as before an Undo is offered, look at what arrived: compare its identity
+([`identifyEntries`](#identifyentriesdirectory-names)) with `item`, in the Trash's `files` under the `name` of the
+answer, or in the folder it went back to.
+
+If it is another item:
+
+- **After `trashed`**, its record names the item that was meant. `putBack` with the record's `item` answers
+  `otherItem` and moves nothing. Without `item` it goes back, if its place is still free.
+- **After `restored`**, it is in the destination and its record is gone. The item that was meant is wherever the other
+  program put it.
 
 ## `openRegularFile(directory, name)`
 
