@@ -11288,6 +11288,17 @@ def stuck(renderer, target, work):
         p1("shape mark 1")
         p1("shape commit")
         check(wait_for(lambda: near(body(i1), C1), 2), f"{name}: it says so again: our layer goes: {body(i1)} (T662, own mark)")
+        # The button pressed while it says so, and let go once it does not.
+        w = byid(ctl, i1)
+        at = {"x": w["x"] + 13, "y": w["y"] + 20}
+        ask(ctl, {"cmd": "test_button", "state": "press", **at})
+        p1("shape mark 0")
+        p1("shape commit")
+        dark = wait_for(lambda: near(body(i1), DARK), 2)
+        ask(ctl, {"cmd": "test_button", "state": "release", **at})
+        park(ctl)
+        check(dark and wait_for(lambda: closes(p1) == 3, 3) and not_closed() == 1,
+              f"{name}: a close pressed while it says so is sent when the word goes meanwhile: {closes(p1) - 2} asked (T662, own mark)")
         p1.close()
         time.sleep(0.2)
 

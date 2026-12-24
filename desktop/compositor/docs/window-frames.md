@@ -422,6 +422,8 @@ window, with a layer and a loader of its own, and still reads its events.
   press moves its window from anywhere and does not reach it, its requests are refused.
 - It goes with a commit, as the rest of the shape: the word comes with the frame that has the layer, and
   goes with the first without it.
+  A press on the close button that began under the mark is sent, also when the mark goes before the
+  button is let go.
 - **A client that says it always** and answers is as any other. One that says it and never answers gets
   what it had before this version by answering: no layer over its own window, and its closes.
 - **A client whose drawing stops too, after it said so,** keeps the picture that says it. Its window still
