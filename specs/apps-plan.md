@@ -47,6 +47,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1224 checks the row count and selection that Orca announces when entering a folder and going Back. Kit T1122 supplies the corrected count for tables with a header.
    - With Kit in T1226 follow the stale count after opening a folder. The reader reported the three rows from Home in a folder with just one file.
    - T1278 repeats the Files check with both proposed Kit fixes. Compare what Orca reports after entering each folder with the actual row count and the selection after Back.
+   - T1285 compares the same folders with and without a change of focus when Files opens them. Check which count Orca announces after using Back.
    - **Resizable sidebar (T875, Kit T822).** Try the shared two-pane control in Files first. Keep the preferred width and hidden state with the window. A narrower window must not overwrite that preference. Try the divider with the keyboard and return focus to the folder when the sidebar closes.
    - T994 brings the shared filename and empty table controls from T861 and T871 into the T866 recovery design. Keep the revision and extension readable when two filenames start alike.
    - T526 checks that two Linux filenames that decode to the same text still have distinct rows and can each be opened and restored. In T722 keep typed names and saved byte keys distinct across restore, edits and opening a document.
@@ -62,6 +63,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1189 follows Open back to the picture Quick Look still shows while the next selection loads. A displayed title may differ from the exact filename. Check what reaches the viewer when the name is reused.
    - In T1195 check when Files asks Kit to open the document after a selection change or a delayed file check. Kit T1191 needs the original press to bring the viewer forward.
    - T1266 keeps the original press while the table selects the file. Check that a viewer chosen for an earlier selection cannot open that document after the selection changes.
+   - T1288 checks whether Open With can find the same installed viewers that Files lists. Kit T1284 found that the launcher could list an app without being able to start it.
    - T1010 follows the first page of a PDF through the same Files path. Check a switch between documents and a replacement under the same name while a page is loading.
    - T1057 showed that Quick Look can read the first PDF page through Preview’s reader. T1062 asks which PDF controls belong in Quick Look (Q163). Keep the image motion review independent.
    - **Copy and move progress (T797).** Show speeds. Compare a collapsed summary, a shared window and separate transfer windows. Measure per-transfer and combined rates in T798. T814 keeps one queue across these views. In T846 pass the original item to Kit T834 before each queued move and report any refusal without copying or deleting the source. In T848 bind a transfer to the selected entry and both displayed folders before adding it to the queue. Kit T800 covers copy progress and cancellation alongside the existing T726 same-volume move.
@@ -260,6 +262,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
   - In T1274 prepare a read-only check of the Store and Settings on an image with T516. Compare their first readings and later changes. Keep T931 available for the earlier image.
   - T1279 reads the automatic update setting from the Store’s existing subscription. The Updates page needs to know when Settings changes the switch even if every job stays the same.
   - T1281 checks the open Store page after an automatic update or a removal requested elsewhere. A job can finish while the person is reading the old permissions.
+  - T1286 refreshes the affected page from local records. After a disconnect the service can return the same jobs even though the installed version has changed.
   - T889 measures offline browsing and search from each source’s AppStream catalog. Keep the selected source and app together through a refresh. Ask for build details when the person opens the app page.
   - T979 checks that the description and pictures on an open page belong to the branch the service now offers, even when a refresh replaces the catalog at the same location.
   - T987 keeps the other branches available for an exact lookup on the app page while showing one search result per source and app. Retire the old listings when the inventory changes.

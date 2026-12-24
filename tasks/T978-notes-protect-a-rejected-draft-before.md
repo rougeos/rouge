@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps notes agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T06:31Z
+updated: 2026-12-24T06:38Z
 blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.
 parent: T496
 ---
@@ -51,3 +51,4 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
 - 2026-12-24T05:52Z Kit has shortened the proposed delay to 100 ms plus the time the login service takes. Local Quit remains immediate. The guide will state the interval before sign-out can see an active draft.
   - An end of session can still interrupt work before that warning or if reporting fails. Forced recovery remains with T977.
 - 2026-12-24T06:31Z Kit’s proposal can also delay a second entry for nearly a second after the first one closes (T1280, T1282). OS confirmed that session shutdown still asks the process to stop. T1283 checks what survives a refused write at that point.
+- 2026-12-24T06:38Z The T1283 private trial recovered after a released lock or a disk with space again. The original ID, revision, selection and content had to match. Do not invoke ordinary Retry when closing. That can create a new note on conflict and tries to register work after shutdown begins.
