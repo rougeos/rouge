@@ -19818,6 +19818,150 @@ PADLOCK_SIDE = 48  # lock.rs SIDE, in points
 LOCKING_S, OPENING_S, LATE_S = 1.2, 1.0, 0.8
 
 
+def named_app(renderer, target, work):
+    """T1396 (activation.md): the shell's token names the app it is for. The
+    first window of that app, known by its sandbox's word, takes the keyboard
+    and the front though it shows no token; once, and while the press stands.
+    Each case starts from the window A with the keyboard."""
+    with opening_desk(renderer, target, work, "named-app") as on:
+        if on is None:
+            return
+        rt, ctl, desk, probes, key, click, windows, state, opened, on_bar, LIFE = on.rt, on.ctl, on.desk, on.probes, on.key, on.click, on.windows, on.state, on.opened, on.on_bar, on.LIFE
+        NAMED, OTHER, KEY_Q = "org.example.Named", "org.example.Other", 16
+        boxes = {app: Sandbox(rt, app, os.path.join(rt, "wayland-named-app"), engine="org.example.Sandbox", app=app, instance="1") for app in (NAMED, OTHER)}
+        inside = lambda app: dict(on.cenv, WAYLAND_DISPLAY=boxes[app].path)
+        click(on_bar)
+        a, ia = opened(on.asked)
+        wa = next(w for w in windows() if w["id"] == ia)
+        on_a = (wa["x"] + 8, wa["y"] + 8)
+
+        def launch(app=NAMED):
+            """The person presses in the shell, which asks for a token for that app."""
+            click(on_bar)
+            desk("pointer")
+            return desk(f"token last {app}").split()[-1]
+
+        def in_front(what, i):
+            w = next((w for w in windows() if w["id"] == i), None)
+            s = state(), windows()[-1]["id"], w and w["attention"]
+            check(s == (([i], [i]), i, False), f"{renderer}: {what}: it has the keyboard, on top: {s}, window {i} (T1396)")
+
+        def behind(what, i):
+            s = state(), windows()[-1]["id"]
+            check(i is not None and i not in s[0][0] and s[1] != i, f"{renderer}: {what}: it opens behind, without the keyboard: {s}, window {i} (T1396)")
+
+        def again():
+            """Everything but A goes, and A has the keyboard."""
+            for p in probes[1:]:
+                p.close()
+                probes.remove(p)
+            wait_for(lambda: [w["id"] for w in windows()] == [ia], 3)
+            click(on_a)
+            check(state() == ([ia], [ia]), f"{renderer}: A alone, with the keyboard (set-up): {state()} (T1396)")
+
+        try:
+            t = launch()
+            p, i = opened(inside(NAMED))
+            in_front("the named app's first window, with no token", i)
+            p(f"activate {t}")
+            in_front("and nothing more when it shows the token a moment later", i)
+            _, i2 = opened(inside(NAMED))
+            behind("one token, one window: another of the app's", i2)
+            a(f"activate {t}")
+            time.sleep(0.1)
+            s = state()
+            check(s == ([i], [i]), f"{renderer}: the name used the token: shown on another window it brings nothing: {s} (T1396)")
+
+            again()
+            launch()
+            _, i = opened(inside(OTHER))
+            behind("another app in a sandbox", i)
+            _, i = opened(rgb=f"55aa33 app={NAMED}")
+            behind("the named id with no sandbox, said by the toplevel", i)
+            _, i = opened(inside(OTHER), f"aa33aa app={NAMED}")
+            behind("another sandbox whose window says the named id", i)
+            _, i = opened(inside(NAMED))
+            in_front("none of those used the token: the named app after them", i)
+
+            again()
+            t = launch()
+            a(f"activate {t}")
+            wait_for(lambda: state() == ([ia], [ia]), 2)
+            _, i = opened(inside(NAMED))
+            behind("the token was shown first: the name gives nothing more", i)
+
+            again()
+            launch()
+            click(on_a)
+            _, i = opened(inside(NAMED))
+            behind("a press between the launcher's and the window", i)
+
+            again()
+            launch()
+            time.sleep(LIFE + 0.3)
+            _, i = opened(inside(NAMED))
+            in_front("an app slower than the wait, with nothing pressed", i)
+
+            again()
+            launch()
+            time.sleep(LIFE + 0.3)
+            key(KEY_Q)
+            _, i = opened(inside(NAMED))
+            behind("a key between the launcher's press and the window", i)
+
+            again()
+            _, i = opened(inside(NAMED))
+            behind("with no launch at all", i)
+            launch()
+            _, i = opened(inside(NAMED))
+            behind("the app had a window as the token was made", i)
+
+            again()
+            p, i = opened(inside(NAMED))
+            p("unmap")
+            click(on_a)
+            launch()
+            before = {w["id"] for w in windows()}
+            p("toplevel 300 200 3355aa")
+            i = next((w["id"] for w in windows() if w["id"] not in before), None)
+            behind("a later window of a client that has shown one before", i)
+
+            again()
+            launch(NAMED)
+            launch(OTHER)
+            _, i = opened(inside(NAMED))
+            behind("two apps started one after the other: the first", i)
+            _, i = opened(inside(OTHER))
+            in_front("two apps started one after the other: the second", i)
+
+            again()
+            click(on_a)
+            a("pointer")
+            a(f"token last {NAMED}")
+            _, i = opened(inside(NAMED))
+            behind("a token that an app asked for, naming another", i)
+
+            again()
+            launch()
+            ask(ctl, {"cmd": "lock"})
+            _, i = opened(inside(NAMED))
+            locked = state()
+            ask(ctl, {"cmd": "unlock"})
+            stage_is(ctl, "open")
+            check(i not in locked[0] and state() == ([ia], [ia]), f"{renderer}: a window that comes while locked gets nothing: {locked}, after {state()}, window {i} (T1396)")
+
+            again()
+            launch()
+            ask(ctl, {"cmd": "lock"})
+            ask(ctl, {"cmd": "unlock"})
+            stage_is(ctl, "open")
+            _, i = opened(inside(NAMED))
+            behind("the screen was locked since the launch", i)
+        finally:
+            for box in boxes.values():
+                box.close()
+
+
 def beside_cover(rows, scale=1.0):
     """What a picture has besides the lock's cover: None, or the first such
     place and its pixel. The cover is one color, and a white padlock drawn over
@@ -22602,6 +22746,8 @@ STEP_SECONDS = {
     # 21.1 s on run 51463737468.
     "opening": (20, 20),
     "opening_edges": (21, 21),
+    # T1396: not yet measured.
+    "named_app": (8, 8),
     "focus_after_menu": (8, 8),
     # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
     "popup_exit": (21, 22),
@@ -22713,7 +22859,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
