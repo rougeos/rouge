@@ -17,9 +17,10 @@ timers are stopped (no-timers.cjs), but with --timers, which shows how an app as
 
 --alone reads what programs hold every second while nobody is there, as they ship, timers and all: V8
 collects by itself too, some time after an app has worked, so one reading soon after a rest says little.
-One copy for each --arm, a setting (by default: none, and never collected). Tasks is used first and again
-at half time: six changes of its screen, then the pointer over it. The desktop's program is read one arm
-at a time, each in a run of its own.
+One copy for each --arm, a setting (by default: none, and never collected). An app is used first and again
+at half time, then the pointer moves over it: six lists in Tasks; in Files, whose home needs a folder named
+Documents, that folder opened and left twice. The desktop's program is read one arm at a time, each in a
+run of its own. NODE_OPTIONS="--require .../no-timers.cjs" stops an app's clock here too.
 
 A bench, not a check: it fails only when it cannot measure. Linux, in tests/lib/session.sh's session
 at one pixel a point (SESS_RES=3000x1500 has room for six windows)."""
@@ -34,6 +35,11 @@ from memory import APPS, REPO, smaps, start  # noqa: E402
 FOLDER = APPS["tasks"][0]
 VIEWS = ["area:kit", "all", "area:os", "reports", "area:apps", "all"]  # pressed in turn; the first is after the rest
 SIZE = (980, 720)
+# What --alone presses to use an app: twice in a row is a double press.
+USES = {
+    "tasks": [f"tasks-sidebar-{view}" for view in VIEWS],
+    "files": ["files-table-h-name", "files-table-Documents", "files-table-Documents", "files-toolbar-back"] * 2,
+}
 PAST_S = 2.0  # from the rest's end to the press: the collection has come by then
 BETWEEN_S = 0.4
 
@@ -124,10 +130,10 @@ class Alone:
         time.sleep(1)
 
     def use(self):
-        if self.name == "tasks":
-            for view in VIEWS:
-                self.app.inspect.act(f"tasks-sidebar-{view}")
-                time.sleep(BETWEEN_S)
+        ids = USES.get(self.name, [])
+        for id, following in zip(ids, [*ids[1:], None]):
+            self.app.inspect.act(id)
+            time.sleep(0.05 if id == following else BETWEEN_S)
         # The backend knows a person by the input at a window, which an inspect request is not.
         if at := window_rect(self.app.p.pid):
             for step in (0, 10):
