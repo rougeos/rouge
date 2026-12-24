@@ -692,6 +692,11 @@ were asked for, and took 1 and 3 MB of private memory (37 MB with the first). It
 What a further window does to the frames of the first is
 `tests/bench/several_windows.sh`'s to say.
 
+`may-confirm` (T949: a press or a key that came too early in its window confirms nothing, by the keyboard, the
+pointer and assistive technology, and the second press of a double press that closes one window over another;
+on sway and under our compositor) took 64 s on a hosted arm64 runner (gh-51510429254). It needs the
+compositor and is in shard 2. `CONFIRM_MEASURE=1` measures how late the app reads a key.
+
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
 the compositor and is in shard 2.
@@ -858,7 +863,8 @@ a key did not reach the window. About 15 s.
 Another, `os.mac.several` (T820; `packages/components/test/several_windows_mac.py`), opens two windows of
 the app that the Linux part `several-windows` uses, and holds what is AppKit's in each: its own three
 buttons, one of them off in one window and on in the other, which of the two is in front, and the app's
-first window closed before the other. UNJUDGED where no press reached a close button.
+first window closed before the other. A third that asks a question holds `mayConfirm()` there (T949): a Return
+as it opens, and a first click without the keyboard. UNJUDGED where no press reached a window.
 
 Another, `os.mac.reader-rows` (T1084; `packages/components/test/reader_rows_mac.py`), reads a list, a table
 and a sidebar as a screen reader does (`macrows.swift`, compiled by the check): their rows are their own

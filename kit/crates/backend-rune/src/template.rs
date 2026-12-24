@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use kit_core::NodeId;
-use kit_core::protocol::Event;
+use kit_core::protocol::{Event, PressMods};
 use kit_core::style::{Env, Inherited};
 use kit_core::record::Record;
 use kit_core::template::{ListData, TNode};
@@ -122,7 +122,7 @@ pub(crate) fn counts() -> serde_json::Value {
 pub fn translate(e: Event) -> Event {
     let (id, mods) = match e {
         Event::Press { id, mods } | Event::LongPress { id, mods } if id >= BASE => (id, mods),
-        Event::Action { id, .. } if id >= BASE => (id, Default::default()),
+        Event::Action { id, early, .. } if id >= BASE => (id, PressMods { early, ..Default::default() }),
         e => return e,
     };
     let actions = ACTIONS.lock().unwrap();

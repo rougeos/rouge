@@ -548,7 +548,7 @@ pub fn encode_batch(b: &Batch) -> String {
 /// only when held. `cmd` is the platform's shortcut modifier (Command on macOS, Control
 /// elsewhere). `count` is the press's place in a run of quick presses by the pointer (2 for the
 /// second press of a double press, 3 for a triple), sent only when above 1, counted against the
-/// platform's double-press interval.
+/// platform's double-press interval. `early`: [`Event::DoublePress`]'s.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct PressMods {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -559,6 +559,8 @@ pub struct PressMods {
     pub alt: bool,
     #[serde(skip_serializing_if = "single")]
     pub count: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub early: Option<&'static str>,
 }
 
 fn single(n: &u32) -> bool {
@@ -577,8 +579,17 @@ pub enum Event {
         #[serde(flatten)]
         mods: PressMods,
     },
+    /// `early`: this input came too early to confirm something in its window. `shown`: it began less
+    /// than half a second after the window's content was first on the screen, or before. `focus`: less
+    /// than that after the window got the keyboard. `pointer`: it is a press in a window without the
+    /// keyboard, less than that after the pointer came into it. `repeat`: it is a held key that came
+    /// again. Absent for any other, and for one in no window's node.
     #[serde(rename = "dpress")]
-    DoublePress { id: NodeId },
+    DoublePress {
+        id: NodeId,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        early: Option<&'static str>,
+    },
     /// The pointer held still on the node for half a second, sent while it is still down. The
     /// press ends with it: no `press` follows when it lifts. Never from a key or assistive
     /// technology ([`listen::LONG_PRESS`]).
@@ -590,12 +601,23 @@ pub enum Event {
     },
     /// Assistive technology asked for the node's action at place `n` of `Props::actions`.
     #[serde(rename = "action")]
-    Action { id: NodeId, n: usize },
+    Action {
+        id: NodeId,
+        n: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        early: Option<&'static str>,
+    },
     /// The user edited a text input. `seq` counts the user's edits of this field.
     #[serde(rename = "input")]
     Input { id: NodeId, v: String, seq: u64 },
     #[serde(rename = "submit")]
-    Submit { id: NodeId, v: String, seq: u64 },
+    Submit {
+        id: NodeId,
+        v: String,
+        seq: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        early: Option<&'static str>,
+    },
     #[serde(rename = "focus")]
     Focus { id: NodeId, on: bool },
     /// The focus entered the node or one of its descendants (`on`), or left the subtree: moved
@@ -697,6 +719,8 @@ pub enum Event {
         repeat: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         root: Option<NodeId>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        early: Option<&'static str>,
     },
     /// The person asked for the place before (`back`) or after (`forward`) with something other
     /// than a key: a mouse's back or forward button, as it goes down. Not sent while another
@@ -711,7 +735,17 @@ pub enum Event {
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]
-    KeyDown { id: NodeId, key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
+    KeyDown {
+        id: NodeId,
+        key: String,
+        shift: bool,
+        cmd: bool,
+        alt: bool,
+        ctrl: bool,
+        repeat: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        early: Option<&'static str>,
+    },
     /// The app's last window closed.
     #[serde(rename = "closed")]
     Closed,
@@ -844,9 +878,23 @@ pub enum Event {
     /// the press in window points, which does not depend on where the node is drawn, so a node
     /// that moves under its own drag (a window by its title bar) places itself at its place at
     /// the press plus the travel. `input` numbers the window's pointer inputs; the commit the app
-    /// makes after handling one names it back ([`Batch::input`]), for the delay measure.
+    /// makes after handling one names it back ([`Batch::input`]), for the delay measure. `early`: on
+    /// `up`, [`Event::DoublePress`]'s.
     #[serde(rename = "track")]
-    Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, dx: f32, dy: f32, canceled: bool, input: u64 },
+    Track {
+        id: NodeId,
+        phase: &'static str,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        dx: f32,
+        dy: f32,
+        canceled: bool,
+        input: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        early: Option<&'static str>,
+    },
     /// The user drags a `draggable` node, by itself or by its handle ([`crate::drag`]): `phase` is
     /// `down`, `move` or `up`; `placed` is the place its constraints gave, its start edge and top
     /// in its parent, which the client usually takes; `room` how far it can go in its parent (the
@@ -861,7 +909,12 @@ pub enum Event {
     /// The menu the system showed for the [`Request::SystemMenu`] numbered `id` is gone: `value`
     /// is the chosen item's, or null when nothing was chosen. Sent once for each such request.
     #[serde(rename = "system-menu-closed")]
-    SystemMenuClosed { id: u64, value: Option<String> },
+    SystemMenuClosed {
+        id: u64,
+        value: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        early: Option<&'static str>,
+    },
 }
 
 impl Event {
