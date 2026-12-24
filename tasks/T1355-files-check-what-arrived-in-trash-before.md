@@ -1,12 +1,11 @@
 ---
 id: T1355
 title: Files — Check what arrived in Trash before offering Undo
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:20Z
-blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+updated: 2026-12-24T12:37Z
 parent: T1339
 ---
 
@@ -41,3 +40,10 @@ A completed move must stay final. Check the item that arrived before reporting s
 - 2026-12-24T11:32Z checked: Exercise the overlap from T1353, different and missing items, failed reads, raw byte names, occupied names and an ordinary Undo. Run affected checks and review the integration on Linux arm64 and x86_64 before closing.
 - 2026-12-24T11:32Z blocked: Both Linux checks passed. Waiting for the Kit landing in T1373 and comparison with main.
 - 2026-12-24T12:20Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+- 2026-12-24T12:37Z unblocked
+- 2026-12-24T12:37Z Verified 455c41821 in the combined change 9c03aea91. Run 51579990825 passed on both Linux targets. I checked the cases and compared the entire Apps tree on main at 6f1f9640f with that build. T1426 records the jobs.
+- 2026-12-24T12:37Z done
+
+## Result
+
+Files checks the item that reached Trash before offering Undo. A changed destination cannot create an Undo for a different item. Landed in 6f1f9640f.

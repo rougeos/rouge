@@ -1,12 +1,11 @@
 ---
 id: T1395
 title: Settings — Calculate application storage from one app reading
-status: in-progress
+status: done
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:21Z
-blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+updated: 2026-12-24T12:37Z
 parent: T1129
 ---
 
@@ -19,7 +18,7 @@ Give the existing app calculation an input from only the application measurement
 ## Done when
 
 - [x] Exercise a missing and smaller disk report, independent disappearance and replacement, partial lists, preserved data after removal and the same app installed again. Count private usage once and keep an unknown amount distinct from zero.
-- [ ] Review the nonvisual change and existing reports, then read both Linux results and compare with main. Keep changes to the actual service, its format and the Settings window separate.
+- [x] Review the nonvisual change and existing reports, then read both Linux results and compare with main. Keep changes to the actual service, its format and the Settings window separate.
 
 ## Log
 
@@ -37,3 +36,11 @@ Give the existing app calculation an input from only the application measurement
 - 2026-12-24T10:35Z blocked: Awaiting the combined Kit checks on both Linux targets and comparison with main.
 - 2026-12-24T10:36Z The final combined arm64 rerun also passed 693 checks and 156 generated account combinations. To clarify the skip in both trials, the test for a system without picture support does not apply on Linux.
 - 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+- 2026-12-24T12:37Z unblocked
+- 2026-12-24T12:37Z Verified d767ace13 in the combined change 9c03aea91. Run 51579990825 passed on both Linux targets. I checked the cases and compared the entire Apps tree on main at 6f1f9640f with that build. T1426 records the jobs.
+- 2026-12-24T12:37Z checked: Review the nonvisual change and existing reports, then read both Linux results and compare with main. Keep changes to the actual service, its format and the Settings window separate.
+- 2026-12-24T12:37Z done
+
+## Result
+
+Settings can calculate app data, cache, programs and shared runtimes from the app reading independently of disk totals. The live account service and Storage window remain separate. Landed in 6f1f9640f.

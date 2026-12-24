@@ -5,8 +5,8 @@ status: in-progress
 owner: Files picture agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:24Z
-blocked: 24e6d0744 verified. Waiting for the T1439 write bound and both Linux builds with T1435.
+updated: 2026-12-24T12:38Z
+blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.
 parent: T524
 ---
 
@@ -37,3 +37,5 @@ Connect the existing visible-picture reader to an optional thumbnail source with
 - 2026-12-24T12:23Z I checked the patch and signed 24e6d0744 for the combined branch. Strict type checking and 107 focused local checks passed, with 28 skips. My arm64 replay matched all 15 visits and closed all originals.
   - The injected store still needs a bound on queued writes. T1439 measures it before integration. Files uses no persistent store on this branch.
 - 2026-12-24T12:24Z blocked: 24e6d0744 verified. Waiting for the T1439 write bound and both Linux builds with T1435.
+- 2026-12-24T12:38Z unblocked
+- 2026-12-24T12:38Z blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.

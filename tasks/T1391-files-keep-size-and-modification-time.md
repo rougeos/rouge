@@ -1,12 +1,11 @@
 ---
 id: T1391
 title: Files — Keep size and modification time with the right folder entry
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:21Z
-blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+updated: 2026-12-24T12:37Z
 parent: T1130
 ---
 
@@ -19,7 +18,7 @@ Check the live folder cache and change notifications. Keep an empty file distinc
 ## Done when
 
 - [x] Use generated folders and actual change notifications. Check in-place edits, replacement at the same name, delayed replies, two readers and leaving the folder. Measure what a demand for details adds to a plain visit.
-- [ ] Prepare a minimal reusable nonvisual path if the existing cache can support it. Report any missing Kit facility with a reproducible case. Review and check both Linux targets before landing production changes.
+- [x] Prepare a minimal reusable nonvisual path if the existing cache can support it. Report any missing Kit facility with a reproducible case. Review and check both Linux targets before landing production changes.
 
 ## Log
 
@@ -38,3 +37,11 @@ Check the live folder cache and change notifications. Keep an empty file distinc
 - 2026-12-24T10:38Z T1399 found that changing to twelve disjoint sets of visible rows during held replies can keep twelve directory handles open until those replies return. No stale publication was observed. I asked Kit to hold this change while we check a limit on outstanding batches.
 - 2026-12-24T10:43Z Kit can take 1616839f8 together with the T1400 limit in 4884316f4. Linux arm64 passed the eight checks four times with both changes.
 - 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+- 2026-12-24T12:37Z unblocked
+- 2026-12-24T12:37Z Verified 1616839f8 in the combined change 9c03aea91. Run 51579990825 passed on both Linux targets. I checked the cases and compared the entire Apps tree on main at 6f1f9640f with that build. T1426 records the jobs.
+- 2026-12-24T12:37Z checked: Prepare a minimal reusable nonvisual path if the existing cache can support it. Report any missing Kit facility with a reproducible case. Review and check both Linux targets before landing production changes.
+- 2026-12-24T12:37Z done
+
+## Result
+
+Files can read requested sizes and change times independently of the first listing. T1400 bounds the work across readers. Landed in 6f1f9640f.

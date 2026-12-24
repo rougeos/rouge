@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:09Z
-blocked: Reviewed and signed for the next combined Linux checks and landing.
+updated: 2026-12-24T12:38Z
+blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.
 parent: T644
 ---
 
@@ -33,3 +33,5 @@ T1431 found that grouped Open can send two paths to a replacement folder while t
 - 2026-12-24T12:08Z I reproduced four failures on the previous version. On 407d7c262, all six stale presses made no request. The other 62 comparable traces stayed identical and three extra controls passed. This check covers the press, while T1434 follows a change inside the same parent after a request.
 - 2026-12-24T12:08Z blocked: Reviewed and signed for the next combined Linux checks and landing.
 - 2026-12-24T12:09Z The two Open corrections together on 9c03aea91 passed 855 applicable tests and skipped two no-helper cases on Linux arm64. That includes all five new cases. No workflow started for these two alone.
+- 2026-12-24T12:38Z unblocked
+- 2026-12-24T12:38Z blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.

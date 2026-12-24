@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:17Z
-blocked: Awaiting comparison on main. T1426 checks an independent way to land the fourteen changes that work with the current framework. T1384 remains outside both builds.
+updated: 2026-12-24T12:38Z
+blocked: The fourteen independent changes passed and landed through T1426 in 6f1f9640f. Still waiting for Preview T1367 with the T426 interface and Settings T1384 with the T1379 account reader.
 parent: T118
 ---
 
@@ -54,3 +54,5 @@ Separate the measured controller results from the installed image and the screen
 - 2026-12-24T12:17Z Read the remaining jobs in run 51575184298. Job 159421518760 on x86_64 passed all 849 applicable tests. All 113 additions ran once. Two absent-helper cases skipped. The changing-folder check used 1.7 percent of a core.
   - Job 159421518959 passed the same 65 Files checks as arm64, including three correct first draws and no stale or empty rows. The run finished within 50 minutes.
 - 2026-12-24T12:17Z blocked: Awaiting comparison on main. T1426 checks an independent way to land the fourteen changes that work with the current framework. T1384 remains outside both builds.
+- 2026-12-24T12:38Z unblocked
+- 2026-12-24T12:38Z blocked: The fourteen independent changes passed and landed through T1426 in 6f1f9640f. Still waiting for Preview T1367 with the T426 interface and Settings T1384 with the T1379 account reader.

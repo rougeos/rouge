@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:32Z
-blocked: The six reviewed paths are staged and match the 855-test arm64 pass. Waiting for the accepted revision in T1426 before a combined push.
+updated: 2026-12-24T12:38Z
+blocked: Run 51586620078 on 080c3257c started 12:38:02 UTC. Both Linux results and the Apps tree comparison are due by 13:38 UTC.
 parent: T118
 ---
 
@@ -29,3 +29,6 @@ T1427 and T1432 stop a command using a listing the cache already invalidated. T1
 - 2026-12-24T12:29Z The interim 974029e6d tree passed 862 Linux arm64 checks and skipped two absent-helper cases. All 849 prior cases and 13 additions appeared exactly once apart from any repeated names already in the previous suite. The staged tree matched. T1442 reproduced two blocked reads on this revision’s thumbnail path.
 - 2026-12-24T12:32Z The final Linux arm64 trial passed all 864 applicable cases with two skipped. I reconstructed the five changes in order and verified tree dae12d409 before signing 080c3257c. All 849 original tests and 15 additions ran once.
   - The hidden Open and Save bus check from T1440 also matched on this revision. This is controller coverage. The combined hosted run will follow T1426.
+- 2026-12-24T12:38Z unblocked
+- 2026-12-24T12:38Z T1426 landed in 6f1f9640f. Its entire Apps tree matches the parent of the signed build 080c3257c. Pushed that branch at 12:38 UTC for one run on both Linux targets. The wait ends at 13:38 UTC.
+- 2026-12-24T12:38Z blocked: Run 51586620078 on 080c3257c started 12:38:02 UTC. Both Linux results and the Apps tree comparison are due by 13:38 UTC.

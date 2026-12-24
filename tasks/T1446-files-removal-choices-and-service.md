@@ -5,7 +5,8 @@ status: in-progress
 owner: Files removal agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:36Z
+updated: 2026-12-24T12:39Z
+blocked: Signed controller change and offline replay ready for Apps review. T770 remains open.
 parent: T771
 ---
 
@@ -15,11 +16,19 @@ Check how the current removal controller distinguishes uncertain size from permi
 
 ## Done when
 
-- [ ] Compare the actual sender with a capable fake, including missing and zero sizes, running apps and an unavailable list.
-- [ ] Keep confirmation explicit and keep the current service from advertising an unsupported operation. Report any decision that needs the owner before making it.
+- [x] Compare the actual sender with a capable fake, including missing and zero sizes, running apps and an unavailable list.
+- [x] Keep confirmation explicit and keep the current service from advertising an unsupported operation. Report any decision that needs the owner before making it.
 
 ## Log
 
 - 2026-12-24T12:35Z started
 - 2026-12-24T12:36Z D520 requires an explicit choice. The Files spec keeps deleting data unavailable until the service supports it. The current sender refuses deletion but its question advertises it when the data record is missing. The fake models a capable service, including unknown and zero sizes.
   - The requested base also includes the newer cross-window installation checks. I will preserve them and test both senders on that base.
+- 2026-12-24T12:37Z The 15 T1444 cases matched the starting branch exactly. With the sender capability separated, all 13 questions now advertise only Keep for the current service. The same callbacks returned the same results, including refusal on Delete, with identical service calls. The other two cases still had no question.
+  - The capable fake retains both choices with a missing or zero size. The first two-suite run passed all 48 checks. I am rechecking after moving the capability next to each sender name.
+- 2026-12-24T12:37Z Final strict Files types passed. All 48 targeted checks passed with zero skips, including an unavailable List and matching running and stopped inventory for both senders. Delete against the keep-only service refuses and closes without sending. No-choice stays unconfirmed, and the service still guards delivery independently.
+- 2026-12-24T12:37Z checked: Compare the actual sender with a capable fake, including missing and zero sizes, running apps and an unavailable list.
+- 2026-12-24T12:37Z checked: Keep confirmation explicit and keep the current service from advertising an unsupported operation. Report any decision that needs the owner before making it.
+- 2026-12-24T12:38Z Signed local work branch kit/t1446-files-removal-capability at 54f07c753 on 080c3257c. The SSH signature matches the commit contents. Git lacks a configured signer list for identity verification. No push, workflow, OS operation or visual change.
+- 2026-12-24T12:38Z blocked: Signed controller change and offline replay ready for Apps review. T770 remains open.
+- 2026-12-24T12:39Z I verified the signature against the configured signing key and read the controller, both sender checks and the new tests at 54f07c753. Strict types and all 48 tests passed again. In fifteen replays the thirteen questions changed only whether deletion was offered. All calls and outcomes matched the previous reading.

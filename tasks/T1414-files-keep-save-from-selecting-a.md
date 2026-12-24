@@ -1,12 +1,11 @@
 ---
 id: T1414
 title: Files — Keep Save from selecting a different folder after New Folder
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:21Z
-blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+updated: 2026-12-24T12:37Z
 parent: T659
 ---
 
@@ -19,7 +18,7 @@ Use the browser’s existing way to confirm the created folder when possible. If
 ## Done when
 
 - [x] Make the original case fail before the change. Cover a moved or replaced parent, a replaced child and an unconfirmed result. Check unchanged creation, name conflicts and leaving the dialog. No automatic submission, retry or deletion.
-- [ ] Review the nonvisual controller fix, check both Linux results and compare with main. Keep the native chooser and installed route with T659.
+- [x] Review the nonvisual controller fix, check both Linux results and compare with main. Keep the native chooser and installed route with T659.
 
 ## Log
 
@@ -38,3 +37,11 @@ Use the browser’s existing way to confirm the created folder when possible. If
   - My combined Linux arm64 run passed strict types, structure and 859 tests, with two skips. All 54 two-window trials matched the expected disk state. Only the three wrong selections changed.
 - 2026-12-24T11:23Z blocked: T1388 needs both hosted Linux results and a comparison with main. The installed chooser stays with T659.
 - 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+- 2026-12-24T12:37Z unblocked
+- 2026-12-24T12:37Z Verified 00bf00a32 in the combined change 9c03aea91. Run 51579990825 passed on both Linux targets. I checked the cases and compared the entire Apps tree on main at 6f1f9640f with that build. T1426 records the jobs.
+- 2026-12-24T12:37Z checked: Review the nonvisual controller fix, check both Linux results and compare with main. Keep the native chooser and installed route with T659.
+- 2026-12-24T12:37Z done
+
+## Result
+
+Save enters a newly created folder only after confirming its identity. If the folder was replaced the draft survives. T659 still covers the visible dialog. Landed in 6f1f9640f.

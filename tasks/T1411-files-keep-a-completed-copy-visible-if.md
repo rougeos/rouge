@@ -1,12 +1,11 @@
 ---
 id: T1411
 title: Files — Keep a completed copy visible if its destination folder moved
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:21Z
-blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+updated: 2026-12-24T12:37Z
 parent: T797
 ---
 
@@ -19,7 +18,7 @@ Keep the original in place. A published copy remains complete with the same numb
 ## Done when
 
 - [x] Compare an ordinary copy with the destination moving or being replaced, a failed final read, a shared copy, a late Stop and Keep Both. Keep other transfers and speeds independent. Verify that no retry can overwrite a competing item or publish a second copy.
-- [ ] If the current result can hide a changed destination, prepare a focused nonvisual fix and a regression case. Preserve the current copy totals and no-op cases. Check the combined Linux results and compare main before landing.
+- [x] If the current result can hide a changed destination, prepare a focused nonvisual fix and a regression case. Preserve the current copy totals and no-op cases. Check the combined Linux results and compare main before landing.
 
 ## Log
 
@@ -37,3 +36,11 @@ Keep the original in place. A published copy remains complete with the same numb
   - The extra check can confirm only the destination folder. Kit does not give Files the identity of a newly copied file.
 - 2026-12-24T11:07Z blocked: Waiting for the shared run on both Linux targets and comparison with main.
 - 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+- 2026-12-24T12:37Z unblocked
+- 2026-12-24T12:37Z Verified 942ab1ebc in the combined change 9c03aea91. Run 51579990825 passed on both Linux targets. I checked the cases and compared the entire Apps tree on main at 6f1f9640f with that build. T1426 records the jobs.
+- 2026-12-24T12:37Z checked: If the current result can hide a changed destination, prepare a focused nonvisual fix and a regression case. Preserve the current copy totals and no-op cases. Check the combined Linux results and compare main before landing.
+- 2026-12-24T12:37Z done
+
+## Result
+
+Files checks where a completed copy arrived. A changed destination keeps an uncertain result without counting the bytes twice or deleting the source. Landed in 6f1f9640f.

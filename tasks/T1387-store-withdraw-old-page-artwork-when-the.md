@@ -1,12 +1,11 @@
 ---
 id: T1387
 title: Store — Withdraw old page artwork when the current offer has no listing
-status: in-progress
+status: done
 owner: Store actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:21Z
-blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+updated: 2026-12-24T12:37Z
 parent: T508
 ---
 
@@ -19,7 +18,7 @@ Keep the independent search results and do not infer a mismatch from a missing f
 ## Done when
 
 - [x] Compare the service’s reasons for missing fields with a missing entry. Exercise a valid sparse entry and the loss and return of a listing through the page and icon controllers.
-- [ ] Verify the new and existing Store checks on both Linux targets. Keep catalog reload and service calls unchanged.
+- [x] Verify the new and existing Store checks on both Linux targets. Keep catalog reload and service calls unchanged.
 
 ## Log
 
@@ -33,3 +32,11 @@ Keep the independent search results and do not infer a mismatch from a missing f
 - 2026-12-24T10:26Z I checked the missing reasons against the service and both new tests on Linux arm64. The 128 px image was released and a late completion could not replace the restored picture. The small result stayed available. Signed 25eae65bb for Kit.
 - 2026-12-24T10:26Z blocked: Waiting for the next Kit build after 1bd7fb761, results on both Linux targets and comparison with main. Settings requires T1379.
 - 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+- 2026-12-24T12:37Z unblocked
+- 2026-12-24T12:37Z Verified 25eae65bb in the combined change 9c03aea91. Run 51579990825 passed on both Linux targets. I checked the cases and compared the entire Apps tree on main at 6f1f9640f with that build. T1426 records the jobs.
+- 2026-12-24T12:37Z checked: Verify the new and existing Store checks on both Linux targets. Keep catalog reload and service calls unchanged.
+- 2026-12-24T12:37Z done
+
+## Result
+
+The Store withdraws obsolete detail and artwork when a current offer lacks a listing. The search result remains available. Landed in 6f1f9640f.

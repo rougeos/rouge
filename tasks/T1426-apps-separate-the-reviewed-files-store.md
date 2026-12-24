@@ -1,12 +1,11 @@
 ---
 id: T1426
 title: Apps — Separate the reviewed Files, Store and Settings changes from window restoration
-status: in-progress
+status: done
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:36Z
-blocked: Waiting on run 51579990825 for 9c03aea91. Inspect both Linux targets. Check once at 12:57 UTC if incomplete, 50 minutes plus ten.
+updated: 2026-12-24T12:37Z
 parent: T118
 ---
 
@@ -19,7 +18,7 @@ Use the reviewed Files, Store and Settings sources. Keep Preview, the disk reade
 ## Done when
 
 - [x] Compare all fourteen independent changes with the reviewed sources. Check the existing Kit interface and both merge orders locally before deciding whether to run a separate build. Avoid duplicate work if the shared changes have already landed.
-- [ ] If needed, check a single combined branch on both targets, read the applicable cases and compare the actual result on main. Keep the older delivery status visible in the parent tasks.
+- [x] If needed, check a single combined branch on both targets, read the applicable cases and compare the actual result on main. Keep the older delivery status visible in the parent tasks.
 
 ## Log
 
@@ -34,3 +33,12 @@ Use the reviewed Files, Store and Settings sources. Keep Preview, the disk reade
 - 2026-12-24T12:17Z I read the arm64 logs in 51579990825 on 9c03aea91. Job 159421896676 passed 849 applicable tests. All 113 additions ran once, with two helper-absence tests skipped. The changing-folder case used 1.6 percent of a core.
   - Job 159421896571 passed the same 65 Files checks, including three correct first draws. The x86_64 build started.
 - 2026-12-24T12:36Z The x86_64 unit job 159432580162 passed all 849 applicable Apps tests. Both expected skips and all 113 additional cases match arm64. Waiting for the remaining window checks.
+- 2026-12-24T12:37Z I read arm64 jobs 159421896676 and 159421896571 and x86_64 jobs 159432580162 and 159432580125 in run 51579990825. Both passed 849 applicable Apps tests with two expected skips, including all 113 additional checks. All 65 Files cases matched on both targets. The three competing folder starts on each showed the requested entries.
+  - All applicable jobs passed in 40 minutes. macOS was omitted by workflow selection. I reconstructed all fourteen changes, verified the signed main merge 6f1f9640f and compared every Apps file with the tested revision 9c03aea91.
+- 2026-12-24T12:37Z unblocked
+- 2026-12-24T12:37Z checked: If needed, check a single combined branch on both targets, read the applicable cases and compare the actual result on main. Keep the older delivery status visible in the parent tasks.
+- 2026-12-24T12:37Z done
+
+## Result
+
+The fourteen reviewed changes to Files, Store and Settings landed in 6f1f9640f. The Apps tree matches the tested revision 9c03aea91. Preview window placement and the live account storage reader remain separate.

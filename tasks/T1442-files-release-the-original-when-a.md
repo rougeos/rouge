@@ -5,8 +5,8 @@ status: in-progress
 owner: Files thumbnails agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:31Z
-blocked: Awaiting the combined T1435 verification and landing.
+updated: 2026-12-24T12:38Z
+blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.
 parent: T524
 ---
 
@@ -38,3 +38,5 @@ Compare this with the helper that really reads the file. Keep the existing owner
 - 2026-12-24T12:31Z I checked the archive and repeated both runs. All five image digests matched. With the correction the old originals closed in 1.72 ms, the next pair arrived in 14.05 ms and the old replies arrived at 154.4 ms.
   - Signed 4cc7c1b0a. A slow lookup still in view can wait. An actual decoder retains its file until it settles.
 - 2026-12-24T12:31Z blocked: Awaiting the combined T1435 verification and landing.
+- 2026-12-24T12:38Z unblocked
+- 2026-12-24T12:38Z blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.

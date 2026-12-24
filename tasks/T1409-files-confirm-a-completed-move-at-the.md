@@ -1,12 +1,11 @@
 ---
 id: T1409
 title: Files — Confirm a completed move at the destination the person chose
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:21Z
-blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+updated: 2026-12-24T12:37Z
 parent: T1405
 ---
 
@@ -19,7 +18,7 @@ Recheck the location before reporting confirmation. Keep a successful native mov
 ## Done when
 
 - [x] Reproduce the misplaced confirmation and compare the corrected answer after rename, Trash and reuse of the old path. A move confirmed before a later folder change must stay complete. Also check an unrelated change and a failed check.
-- [ ] Reuse existing folder and transfer facilities. Keep the item check, release every handle, and leave copy and conflict behavior intact. Review a small permanent regression and the mounted comparison. Confirm the two Linux targets and compare main before landing.
+- [x] Reuse existing folder and transfer facilities. Keep the item check, release every handle, and leave copy and conflict behavior intact. Review a small permanent regression and the mounted comparison. Confirm the two Linux targets and compare main before landing.
 
 ## Log
 
@@ -35,3 +34,11 @@ Recheck the location before reporting confirmation. Keep a successful native mov
   - With all eight earlier changes, Linux arm64 passed 698 checks including four new cases. One test requires a missing picture helper and was skipped. I compared 96 mounted traces with the original. Only the eight false confirmations and the corresponding window reasons changed. The 28 correct ones held.
 - 2026-12-24T11:02Z blocked: Awaiting shared Linux runs on both targets and comparison with main. T1410 covers the design separately.
 - 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+- 2026-12-24T12:37Z unblocked
+- 2026-12-24T12:37Z Verified f6025c70b in the combined change 9c03aea91. Run 51579990825 passed on both Linux targets. I checked the cases and compared the entire Apps tree on main at 6f1f9640f with that build. T1426 records the jobs.
+- 2026-12-24T12:37Z checked: Reuse existing folder and transfer facilities. Keep the item check, release every handle, and leave copy and conflict behavior intact. Review a small permanent regression and the mounted comparison. Confirm the two Linux targets and compare main before landing.
+- 2026-12-24T12:37Z done
+
+## Result
+
+Files checks the destination folder and moved item before reporting success. A move whose destination changed stays unconfirmed and is not repeated. Landed in 6f1f9640f.

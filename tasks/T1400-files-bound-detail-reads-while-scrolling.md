@@ -1,12 +1,11 @@
 ---
 id: T1400
 title: Files — Bound detail reads while scrolling past a slow folder
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:21Z
-blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+updated: 2026-12-24T12:37Z
 parent: T1391
 ---
 
@@ -19,7 +18,7 @@ Keep outstanding work bounded while switching rows in one folder. A new group sh
 ## Done when
 
 - [x] Repeat the held-response trial through rapid scroll, return, a changed listing, no remaining readers and a second window. Check the maximum number of active reads and handles, delivery of the current result and no publication after departure.
-- [ ] Review the change against T1391. Verify that first names wait for no extra reads, run both Linux targets and compare with main.
+- [x] Review the change against T1391. Verify that first names wait for no extra reads, run both Linux targets and compare with main.
 
 ## Log
 
@@ -35,3 +34,11 @@ Keep outstanding work bounded while switching rows in one folder. A new group sh
 - 2026-12-24T10:48Z I repeated the scrolling and closing trials. One delayed read and one directory handle remained, down from twelve of each in T1399. The last group received its 24 results with no late callbacks. The extra handle for the final check closed.
   - The updated reader kept the advantage of short rounds during a full scan. The visible tail row took a median 0.63 ms in five trials against 149.6 ms with the entire listing requested upfront.
 - 2026-12-24T12:21Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+- 2026-12-24T12:37Z unblocked
+- 2026-12-24T12:37Z Verified 4884316f4 in the combined change 9c03aea91. Run 51579990825 passed on both Linux targets. I checked the cases and compared the entire Apps tree on main at 6f1f9640f with that build. T1426 records the jobs.
+- 2026-12-24T12:37Z checked: Review the change against T1391. Verify that first names wait for no extra reads, run both Linux targets and compare with main.
+- 2026-12-24T12:37Z done
+
+## Result
+
+Files limits simultaneous detail reads across windows. The initial names do not wait for a size or date lookup. Landed in 6f1f9640f.

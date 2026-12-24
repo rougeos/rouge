@@ -5,8 +5,8 @@ status: in-progress
 owner: Files thumbnails agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:27Z
-blocked: Reviewed. Needs the combined Linux run and comparison with main in T1435.
+updated: 2026-12-24T12:38Z
+blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.
 parent: T524
 ---
 
@@ -36,3 +36,5 @@ Use an injected temporary store only. Do not select an eviction rule or change t
 - 2026-12-24T12:26Z blocked: Prepared the focused diff on 24e6d0744 for Apps coordinator review.
 - 2026-12-24T12:27Z I replayed all six combinations on arm64 and matched the archived outputs. Signed fe7f6d037 after checking the one pending save per shared store and the recovery test. The slow read has a separate reproduction in T1442.
 - 2026-12-24T12:27Z blocked: Reviewed. Needs the combined Linux run and comparison with main in T1435.
+- 2026-12-24T12:38Z unblocked
+- 2026-12-24T12:38Z blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.

@@ -18,10 +18,11 @@ Start with the parts that other apps need to work. A risk of losing a document t
    - In T1418 an app reopened its data after reinstalling from the same source. While the app was absent the installed list was empty. Files and Settings need the retained data record from OS T770.
    - T1430 compares Settings’ app storage report with the uninstall and reinstall observations, including incomplete inventories.
    - T1443 checks the version the installed app reports before and after the old process exits during a Store update.
-   - T1445 follows an exit while the Store page stays open. Check which event lets Store read the installed versions again.
+   - The Store page rereads installed versions on return (T1375). For an exit while the page stays open (T1445), OS T1448 needs to tell Store when a new reading will reflect the change.
 3. **Make file operations recoverable.** T1405 reproduced a false move confirmation after a second window moved the containing folder. Check the progress controls and competing operations below before exposing them in the browser.
    - T1409 checks whether a completed move arrived at its original destination before reporting success. Keep an uncertain result visible without trying the move again.
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
+   - T1447 compares the copy and move speeds the queue reports with completed files on the installed system.
 4. **Finish viewing and delivery.** Quick Look comes before the separate Preview window. Open an image and a PDF from Files and prove read-only access on the installed system. Check the same launch after closing every window.
    - T1413 traces the current Preview package after the last window closes. Open one picture at a time and check the second launch.
    - T1417 prepares a read-only Preview package for an image trial without generating its entry point or choosing how concurrent documents open.
@@ -39,6 +40,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - For Storage (T802, T1129), use the account report from OS T803 through Kit T1379. Show what is available now and what apps, files and users take up. Keep incomplete figures visible. Count shared app data once and require evidence that a named app owns it (T1404). T1115 asks what an administrator can see.
   - T1398 covers one folder. The nested Large Files trial (T1407) is on hold. Check exact identities before Show in Files and wait for the actual result (Kit T1041).
 - **Task Manager (T506).** Compare live CPU and memory with session counters on the image (T961, OS T853). Decide what Quit affects for multiple launches (T1148).
+  - T1449 compares the read-only controller with observations of a generated test app on arm64. Only compare CPU over a proven time interval.
 - **Notes (T496).** Reopen the local library and preserve an edit through selection changes and rejected writes (T970, T978). The recovery-copy policy is open (T977).
 - **Onboarding (T497).** Derive progress from saved answers and explicit skips. Check a restart while an answer is being edited.
 
@@ -66,11 +68,11 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 ## Shared checks
 
-- T1373 covers Trash, Put Back, conflicting moves, window placement and removal questions (T1355, T1361, T1362, T1367, T1368).
+- T1426 landed fourteen Files, Store and Settings changes on the existing framework. T1373 still needs the Kit window interface for Preview placement (T1367).
 - T1408 is on hold. Beyond the T1367 checks, existing screens still need review for window placement and right-to-left names.
-- T1388 follows with Store returns, search and artwork (T1375, T1385, T1387), interrupted destination choices (T1381), on-demand Files details (T1391 with T1400), and independent disk and app readings (T1384, T1395). Check the destinations of completed transfers (T1409, T1411) and the new folder in Save (T1414) in the same run. Include T1384 when the Kit reader is available.
-- T1426 checks whether Files, Store and Settings can land together on the existing framework while Preview waits for the new window interface.
-- T1435 brings the folder and grouped document Open corrections together on the accepted Files revision.
+- T1388 also needs the live account storage reader (T1384, Kit T1379). Settings can calculate app totals from a separate inventory today.
+- T1435 checks Open after a directory replacement (T1427, T1432), optional thumbnail reads (T1437), pending writes (T1439) and cancellation after navigation (T1442).
+- Check T1446 on the accepted Files revision. Keep the sender’s support for deleting data separate from whether its size is known.
 - T1429 measures what completed Apps trials have left on disk and which temporary copies can go.
 - For each build read both Linux results and compare the app sources on main. Recheck [existing work](apps-review-2026-12-23.md) against [Kit changes](../kit/docs/changes.md). Repeat performance and organization reviews weekly (T717, T718). T1328 covers the 24 December report.
 

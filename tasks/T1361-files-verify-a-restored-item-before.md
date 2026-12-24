@@ -1,12 +1,11 @@
 ---
 id: T1361
 title: Files — Verify a restored item before confirming Put Back
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:20Z
-blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+updated: 2026-12-24T12:37Z
 parent: T1355
 ---
 
@@ -38,3 +37,10 @@ Keep an unconfirmed move distinct from a refusal that leaves Undo available. Cov
 - 2026-12-24T11:32Z checked: Exercise the normal and numbered cases including byte names, a refused request, and a late reply. Review both Linux targets and the integration with T1355.
 - 2026-12-24T11:32Z blocked: Both Linux checks passed. Waiting for the Kit landing in T1373 and comparison with main.
 - 2026-12-24T12:20Z blocked: T1388 passed both Linux targets. The same app changes passed arm64 on the current framework. Awaiting x86_64 and comparison on main in T1426.
+- 2026-12-24T12:37Z unblocked
+- 2026-12-24T12:37Z Verified b423c8fd1 in the combined change 9c03aea91. Run 51579990825 passed on both Linux targets. I checked the cases and compared the entire Apps tree on main at 6f1f9640f with that build. T1426 records the jobs.
+- 2026-12-24T12:37Z done
+
+## Result
+
+Put Back confirms the restored item after a move, including a numbered name. A missing or different item leaves the outcome unconfirmed. Landed in 6f1f9640f.

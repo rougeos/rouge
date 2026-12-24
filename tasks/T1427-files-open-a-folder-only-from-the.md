@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:03Z
-blocked: Reviewed. Awaiting the combined Linux checks and merger into main.
+updated: 2026-12-24T12:38Z
+blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.
 parent: T776
 ---
 
@@ -33,3 +33,5 @@ When a second browser renames the parent, a displayed folder can refer to the pr
 - 2026-12-24T12:02Z My replay failed before the correction. The same command and row callbacks now leave the old location and history alone on all six stale presses. Both unchanged and refreshed listings still open. Reviewed and signed 20a7de653 for the next combined checks. A change the cache has yet to observe is outside this guard.
 - 2026-12-24T12:02Z blocked: Reviewed. Awaiting the combined Linux checks and merger into main.
 - 2026-12-24T12:03Z I applied the four signed paths over 9c03aea91 on the current Kit. The new mounted check and all 849 other applicable tests passed on Linux arm64 in 21.8 seconds. The two no-helper cases skipped.
+- 2026-12-24T12:38Z unblocked
+- 2026-12-24T12:38Z blocked: T1435 is checking the five reviewed changes together in 51586620078 at 080c3257c. Awaiting both Linux results and comparison on main.
