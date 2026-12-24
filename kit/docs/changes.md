@@ -73,8 +73,8 @@ Each entry says what changed, and one of:
   that each is decoded once. Nothing to change where neither is used.
 
 - **Note.** Opening a file at the moment its app crashes starts the app again (T1304). `openFile`, `startApp` and a
-  second start of the app could answer that it was not started, when they came in the last moment of the crashed
-  process. Nothing to change.
+  second start of the app could answer that it was not started, or that no answer came, when they came in the last
+  moment of the crashed process. Nothing to change.
 
 - **Note. The desktop's own programs find the person's Flatpak apps** (T1284). `startApp`, `openFile`, the list of
   apps for a file and saving a default app answered `appMissing`, or left the app out, in a program that the
