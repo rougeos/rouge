@@ -4,6 +4,7 @@
 use std::sync::{Arc, LazyLock};
 
 use serde::Deserialize;
+use serde::de::value::MapDeserializer;
 
 use crate::role::Role;
 use crate::style::Style;
@@ -608,6 +609,30 @@ impl Props {
     /// create and patch (T075).
     pub fn decode(raw: &serde_json::Map<String, serde_json::Value>) -> Result<Props, String> {
         Props::deserialize(raw).map_err(|e| format!("bad props: {e}"))
+    }
+
+    /// The names of the props that are shared, not copied: a patch that changes none of them has
+    /// them from the element as it was ([`Props::decode_again`]).
+    pub const SHARED: [&str; 3] = ["tw", "style", "glyph"];
+
+    /// Decodes the props of an element that was `was`, after a patch: `is_changed` says which of
+    /// [`Props::SHARED`] it names. The others are not read again: a class list is most of what an
+    /// element is sent, and most patches change a text or a flag beside it.
+    pub fn decode_again(raw: &serde_json::Map<String, serde_json::Value>, was: &Props, is_changed: [bool; 3]) -> Result<Props, String> {
+        let is_read = |key: &str| Self::SHARED.iter().zip(is_changed).all(|(shared, is_changed)| is_changed || key != *shared);
+        let read = raw.iter().filter(|(key, _)| is_read(key)).map(|(key, value)| (key.as_str(), value));
+        let mut props = Props::deserialize(MapDeserializer::<_, serde_json::Error>::new(read)).map_err(|e| format!("bad props: {e}"))?;
+        let [tw, style, glyph] = is_changed;
+        if !tw {
+            props.tw = was.tw.clone();
+        }
+        if !style {
+            props.style = was.style.clone();
+        }
+        if !glyph {
+            props.glyph = was.glyph.clone();
+        }
+        Ok(props)
     }
 
     /// The rare props, to change one: this element's own from then on, if a list's rows shared them.
