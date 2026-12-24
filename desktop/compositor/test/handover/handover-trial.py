@@ -1,0 +1,542 @@
+#!/usr/bin/python3 -I
+"""A trial, run by hand and never in CI (T1276, step 0 of docs/proposals/lock-and-sign-in.md).
+
+Can our compositor get ready while another session is in front, and what is on the screen while
+the two change places?
+
+    python3 handover-trial.py --look     only says what this machine can show; touches nothing
+    python3 handover-trial.py            the trial, as root, over the network; about a minute
+
+WHAT IT DOES. It starts a second compositor of ours on a free virtual terminal, in a login session
+of its own, behind the one in front. It switches there and back, ten times more in a row, and kills
+the second one (never the first) at the moment of a switch. If no compositor of ours is in front, it
+starts a first one too. A keyboard made in software presses Ctrl+Alt+F-keys and nothing else.
+
+IF THE NETWORK DROPS. The trial goes on without it: it runs in a unit of its own. Until it ends the
+screen shows the session that was in front, one plain color with a pointer (the second compositor),
+or, after a kill, a text console. Then the terminal that was in front comes back by itself. That is
+done three times over: by the trial, by its unit when it ends in any way (240 s at most), and by a
+timer started before anything else (270 s). Its report stays in /run/rouge-handover/report.txt.
+
+IF THE SCREEN DOES NOT COME BACK in five minutes, the card's driver hangs. Then only a restart
+helps, by the network or by the power. Nothing is written outside /run and no unit, setting or
+account is changed, so the machine starts as it did before.
+
+WHAT IT READS. The kernel's own words, on one clock: who takes and gives up the card (the ioctl
+trace), when a frame was shown (drm_vblank_event_delivered), and what the card is set to show, about
+every 2 ms (debugfs, dri/N/state). "Neither" in the report is time in which that is the picture of
+neither compositor. "Sets the mode" means that a real screen may go black though the state shows a
+picture: only a capture of the screen tells how long.
+"""
+import argparse, ctypes, fcntl, glob, os, re, shutil, signal, struct, subprocess, sys, threading, time
+
+RUN = "/run/rouge-handover"
+REPORT, BACK, LOOP = f"{RUN}/report.txt", f"{RUN}/back.sh", f"{RUN}/handover-trial.py"
+TRIAL, TIMER, FIRST, SECOND = (f"rouge-handover-{n}" for n in ("trial", "back", "first", "second"))
+TRACE = "/sys/kernel/tracing"
+OURS = f"{TRACE}/instances/rouge-handover"
+COMPOSITOR = "/usr/libexec/rouge-compositor"
+UNIT_LIMIT, TIMER_LIMIT = 240, 270
+SET, DROP, COMMITS = 0x641E, 0x641F, (0xC03864BC, 0xC01864B0, 0xC06864A2)  # atomic, page flip, set crtc
+
+
+def text(path, default=""):
+    try:
+        with open(path, errors="replace") as f:
+            return f.read()
+    except OSError:
+        return default
+
+
+def put(path, value):
+    with open(path, "w") as f:
+        f.write(value)
+
+
+def out(*cmd, timeout=20):
+    p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
+    return p.returncode, p.stdout.strip()
+
+
+def say(line=""):
+    with open(REPORT, "a") as f:
+        f.write(line + "\n")
+
+
+def active_vt():
+    return int(re.sub(r"\D", "", text("/sys/class/tty/tty0/active")) or 0)
+
+
+def order_vt(n):
+    """Asks for terminal n and does not wait (VT_ACTIVATE); the moment of the order."""
+    fd = os.open("/dev/tty0", os.O_RDWR | os.O_NOCTTY | os.O_CLOEXEC)
+    try:
+        t = time.monotonic()
+        fcntl.ioctl(fd, 0x5606, n)
+        return t
+    finally:
+        os.close(fd)
+
+
+def free_vt(but=()):
+    fd = os.open("/dev/tty0", os.O_RDWR | os.O_NOCTTY | os.O_CLOEXEC)
+    try:
+        used = struct.unpack("HHH", fcntl.ioctl(fd, 0x5603, bytes(6)))[2]  # VT_GETSTATE
+    finally:
+        os.close(fd)
+    return next(n for n in range(9, 13) if not used >> n & 1 and n not in but)
+
+
+def until(what, limit, step=0.005):
+    end = time.monotonic() + limit
+    while time.monotonic() < end:
+        got = what()
+        if got:
+            return got
+        time.sleep(step)
+    return None
+
+
+# What the card shows.
+
+def picture(state, crtc=None):
+    """(crtc, active, sets the mode, fb, made by, refresh) of the largest plane of one CRTC."""
+    blocks, now = {}, {}
+    for line in state.splitlines():
+        m = re.match(r"(plane|crtc)\[\d+\]: (.*)", line)
+        if m:
+            now = blocks.setdefault((m[1], m[2]), {})
+        elif line[:1] not in ("\t", " "):
+            now = {}
+        elif m := re.match(r"\s+(allocated by|[a-z_-]+) ?[=:] ?(.*)", line):
+            now.setdefault(m[1], m[2].strip())
+    crtcs = {n: b for (k, n), b in blocks.items() if k == "crtc"}
+    crtc = crtc or next((n for n, b in crtcs.items() if b.get("active") == "1"), None)
+    if crtc not in crtcs:
+        return None
+    c, best, size = crtcs[crtc], {}, -1
+    for (kind, _), b in blocks.items():
+        if kind == "plane" and b.get("crtc") == crtc and b.get("fb", "0") != "0":
+            w, h = map(int, re.match(r"(\d+)x(\d+)", b.get("crtc-pos", "0x0")).groups())
+            if w * h > size:
+                best, size = b, w * h
+    mode = re.match(r'"[^"]*": (\d+)', c.get("mode", ""))
+    sets = c.get("mode_changed") == "1" or c.get("active_changed") == "1"
+    return crtc, c.get("active") == "1", sets, best.get("fb", "0"), best.get("allocated by", "nobody"), int(mode[1]) if mode else 0
+
+
+class Watch(threading.Thread):
+    """Reads the card's state about every 2 ms and keeps each change of it, and the longest gap."""
+
+    def __init__(self, path):
+        super().__init__(daemon=True)
+        self.path, self.crtc, self.seen, self.gaps, self.last = path, None, [], [], ("",)
+        first = picture(text(path))
+        self.crtc, self.refresh = (first[0], first[5]) if first else (None, 0)
+
+    def run(self):
+        before, same = time.monotonic(), None
+        while True:
+            state = text(self.path)
+            now = time.monotonic()
+            self.gaps.append((now, now - before))
+            before = now
+            if state != same:
+                same, shown = state, picture(state, self.crtc)
+                if shown and shown != self.last:
+                    self.last = shown
+                    self.seen.append((now, shown))
+            time.sleep(0.002)
+
+    def by(self, name):
+        s = self.last
+        return len(s) > 1 and s[1] and s[4] == name
+
+
+# The two compositors.
+
+class Compositor:
+    def __init__(self, name, unit, vt, pid=0):
+        self.name, self.unit, self.vt, self.pid, self.log = name, unit, vt, pid, f"{RUN}/{unit}.log"
+
+    def start(self, card, wallpaper):
+        """A login session on its terminal, without going there. As root but with no right of root's, so
+        that the card is refused to it as it is to a person's. `systemctl` is a stub for it: it would
+        put its display in the environment of root's own manager."""
+        out("systemctl", "stop", self.unit)
+        out("systemctl", "reset-failed", self.unit)
+        put(self.log, "")
+        args = f"--no-shell-folders --wallpaper {wallpaper} --socket {self.unit}" + (f" --drm-device {card}" if card else "")
+        props = ["Type=notify", "TimeoutStartSec=20", f"RuntimeMaxSec={UNIT_LIMIT}", "PAMName=login", f"TTYPath=/dev/tty{self.vt}",
+                 "StandardInput=tty-force", f"StandardOutput=append:{self.log}", f"StandardError=append:{self.log}", "TTYReset=yes",
+                 "TTYVHangup=yes", "TTYVTDisallocate=yes", "CapabilityBoundingSet=", "TimeoutStopSec=5"]
+        env = ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_CLASS=user", "LIBSEAT_BACKEND=logind", "NO_COLOR=1", "ROUGE_COMPOSITOR_LOG=info"]
+        code, said = out("systemd-run", "--quiet", "--no-block", f"--unit={self.unit}", *(f"-p{p}" for p in props), *(f"--setenv={e}" for e in env),
+                         "/bin/sh", "-c", f"PATH={RUN}/bin:$PATH; export PATH; exec {RUN}/bin/{self.name} {args}")
+        if code:
+            return f"not started: {said}"
+        until(lambda: self.show("ActiveState") not in ("activating", "inactive"), 22, 0.02)
+        self.pid = int(self.show("MainPID") or 0)
+        if self.show("ActiveState") != "active":
+            return f"NOT READY: {self.show('Result')}"
+        took = (int(self.show("ActiveEnterTimestampMonotonic")) - int(self.show("ExecMainStartTimestampMonotonic"))) / 1000
+        return f"READY {took:.0f} ms after its start"
+
+    def show(self, what):
+        return out("systemctl", "show", "--value", "-p", what, self.unit)[1]
+
+    def alive(self):
+        return bool(self.pid) and os.path.exists(f"/proc/{self.pid}/exe")
+
+    def holds(self):
+        found = {}
+        for fd in glob.glob(f"/proc/{self.pid}/fd/*"):
+            try:
+                to = os.readlink(fd)
+            except OSError:
+                continue
+            if to.startswith(("/dev/dri/", "/dev/nvidia", "/dev/input/")):
+                kind = "input devices" if "/input/" in to else to
+                found[kind] = found.get(kind, 0) + 1
+        return ", ".join(f"{k} x{n}" for k, n in sorted(found.items())) or "no device"
+
+    def lines(self, since=0):
+        keep = re.compile(r"session|screen|flip|DRM|drm|seat|input|WARN|ERROR|ready on")
+        return [x[:230] for x in text(self.log)[since:].splitlines() if keep.search(x)]
+
+
+def terminal_of(pid):
+    """The virtual terminal of a compositor's login session, found as it finds its session itself."""
+    env = dict(e.split("=", 1) for e in text(f"/proc/{pid}/environ").split("\0") if "=" in e)
+    session = env.get("XDG_SESSION_ID") or re.search(r"^DISPLAY=(.*)|$", text(f"/run/systemd/users/{os.stat(f'/proc/{pid}').st_uid}"), re.M)[1]
+    vt = re.search(r"^VTNR=(\d+)", text(f"/run/systemd/sessions/{session}"), re.M)
+    return int(vt[1]) if vt else 0
+
+
+def running():
+    """The compositor of ours that already runs, on a card and a terminal, if one does."""
+    for exe in glob.glob("/proc/[0-9]*/exe"):
+        try:
+            if os.path.basename(os.readlink(exe)) != "rouge-compositor":
+                continue
+            pid = int(exe.split("/")[2])
+            c = Compositor(text(f"/proc/{pid}/comm").strip(), "", terminal_of(pid), pid)
+            if c.vt and "/dev/dri/card" in c.holds():
+                return c
+        except OSError:
+            continue
+    return None
+
+
+class Keyboard:
+    """Made in software. Its keys go to the session in front, as a real one's do."""
+
+    def __init__(self):
+        self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        fcntl.ioctl(self.fd, 0x40045564, 1)
+        for key in range(1, 128):
+            fcntl.ioctl(self.fd, 0x40045565, key)
+        os.write(self.fd, struct.pack("80sHHHHI64i64i64i64i", b"rouge-handover-trial", 6, 1, 1, 1, 0, *[0] * 256))
+        fcntl.ioctl(self.fd, 0x5501)
+
+    def key(self, code, value):
+        for kind, c, v in ((1, code, value), (0, 0, 0)):
+            os.write(self.fd, struct.pack("llHHi", 0, 0, kind, c, v))
+        time.sleep(0.01)
+
+    def go_to(self, vt):
+        """Ctrl+Alt+F<vt>, held for 10 ms; whether the terminal came."""
+        f = 58 + vt if vt <= 10 else 76 + vt
+        for code, value in ((29, 1), (56, 1), (f, 1), (f, 0), (56, 0), (29, 0)):
+            self.key(code, value)
+        return bool(until(lambda: active_vt() == vt, 1.5))
+
+
+# The kernel's events.
+
+def trace_on():
+    os.makedirs(OURS, exist_ok=True)
+    put(f"{OURS}/trace_clock", "mono")
+    cmds = [SET, DROP, *COMMITS, *(c | 0xFFFFFFFF00000000 for c in COMMITS)]
+    put(f"{OURS}/events/syscalls/sys_enter_ioctl/filter", " || ".join(f"cmd == {c:#x}" for c in cmds))
+    for event in ("syscalls/sys_enter_ioctl", "drm/drm_vblank_event_delivered"):
+        put(f"{OURS}/events/{event}/enable", "1")
+
+
+def trace_read():
+    """(time, who, pid, kind, detail) since the last call that emptied it."""
+    found = []
+    for line in text(f"{OURS}/trace").splitlines():
+        m = re.match(r"\s*(.+)-(\d+)\s+\[\d+\]\s+\S+\s+([\d.]+): (.*)", line)
+        if not m:
+            continue
+        who, pid, at, what = m[1].strip(), int(m[2]), float(m[3]), m[4]
+        if c := re.search(r"cmd: (?:0x)?([0-9a-f]+)", what):
+            n = int(c[1], 16) & 0xFFFFFFFF
+            found.append((at, who, pid, {SET: "takes", DROP: "gives up"}.get(n, "commits"), ""))
+        elif c := re.search(r"file=(\S+), crtc=(\d+), seq=(\d+)", what):
+            found.append((at, who, pid, "shown", c[1]))
+    return found
+
+
+# The runs.
+
+class Trial:
+    def __init__(self, first, second, watch):
+        self.first, self.second, self.watch = first, second, watch
+
+    def owner(self, shown):
+        if not shown[1]:
+            return "off"
+        return {self.first.name: "first", self.second.name: "second"}.get(shown[4], f"neither ({shown[4]})")
+
+    def switch(self, to, act=None, limit=3.0, settle=0.3):
+        """One switch: what happened, each time in ms from the order. `act` runs right after the order."""
+        put(f"{OURS}/trace", "")
+        start = len(self.watch.seen)
+        before = self.watch.last
+        t0 = order_vt(to.vt)
+        if act:
+            act()
+        came = until(lambda: self.watch.by(to.name), limit, 0.001)
+        time.sleep(settle)
+        end, events = time.monotonic(), trace_read()
+        ms = lambda t: None if t is None else (t - t0) * 1000
+        first = lambda kind, ok=lambda e: True: next((e for e in events if e[3] == kind and e[0] >= t0 and ok(e)), None)
+        commit = first("commits", lambda e: e[1] == to.name)
+        shown = [e for e in events if e[3] == "shown" and commit and e[0] >= commit[0]]
+        flip = next((e for e in shown if e[4] == shown[-1][4]), None)
+        spans, at, now = [], t0, before
+        for t, s in self.watch.seen[start:] + [(end, None)]:
+            if self.owner(now) not in ("first", "second"):
+                spans.append((self.owner(now), (t - at) * 1000))
+            at, now = t, s
+        gave, took = first("gives up"), first("takes")
+        return {
+            "came": bool(came), "gave": gave and (ms(gave[0]), gave[1]), "took": took and (ms(took[0]), took[1]), "commit": commit and ms(commit[0]),
+            "shown": flip and ms(flip[0]), "neither": spans, "sets": any(s[2] for _, s in self.watch.seen[start:]),
+            "gap": max([g for t, g in self.watch.gaps if t0 <= t <= end], default=0) * 1000,
+            "raw": [f"{ms(t):8.1f}  {who}-{pid} {kind} {more}" for t, who, pid, kind, more in events if t >= t0 - 0.05]
+                 + [f"{ms(t):8.1f}  state: {self.owner(s)}, fb {s[3]}{', sets the mode' if s[2] else ''}" for t, s in self.watch.seen[start:]],
+        }
+
+    def row(self, label, r):
+        at = lambda v: "      -" if v is None else f"{v:7.1f}"
+        who = lambda v: at(v and v[0])
+        neither = sum(ms for _, ms in r["neither"])
+        what = "; ".join(f"{o} {ms:.0f} ms" for o, ms in r["neither"])
+        say(f"{label:<26}{who(r['gave'])}{who(r['took'])}{at(r['commit'])}{at(r['shown'])}{neither:9.0f}  {'yes' if r['sets'] else 'no':<4}{r['gap']:6.1f}"
+            f"  {'' if r['came'] else 'IT NEVER CAME. '}{what}")
+
+    def head(self):
+        say(f"{'ms from the order':<26}{'let go':>7}{'taken':>7}{'commit':>7}{'shown':>7}{'neither':>9}  {'sets the mode'[:4]}{'gap':>6}")
+
+
+def look(card):
+    """What this machine lacks for the trial."""
+    kernel = [f"{TRACE}/events/syscalls/sys_enter_ioctl", f"{TRACE}/events/drm/drm_vblank_event_delivered", f"/sys/kernel/debug/dri/{re.sub(r'[^0-9]', '', card)}/state"]
+    tools = [shutil.which(p) or p for p in ("systemd-run", "loginctl", "chvt")]
+    return [p for p in ["/dev/tty0", *kernel, *tools] if not os.path.exists(p)]
+
+
+def card_of(first):
+    """The card in front, else the first with a screen."""
+    for part in first.holds().split(", ") if first else []:
+        if part.startswith("/dev/dri/card"):
+            return part.split(" ")[0]
+    for status in sorted(glob.glob("/sys/class/drm/card*-*/status")):
+        if text(status).strip() == "connected":
+            return "/dev/dri/" + status.split("/")[4].split("-")[0]
+    return "/dev/dri/card0"
+
+
+def inside(opts):
+    """The trial itself, in its unit."""
+    first, back = running(), opts.back
+    card = opts.card or card_of(first)
+    n = re.sub(r"\D", "", card)
+    os.nice(-5)
+    trace_on()
+    driver = os.path.basename(os.path.realpath(f"/sys/class/drm/card{n}/device/driver"))
+    say(f"kernel {os.uname().release} {os.uname().machine}; {card}, driver {driver}; terminal {back} was in front")
+    keyboard = None
+    try:
+        keyboard = Keyboard()
+    except OSError as e:
+        say(f"no keyboard could be made in software ({e.strerror}): the keys are not tried")
+    if not first:
+        say("no compositor of ours was running: the trial starts both")
+        first = Compositor("trial-first", FIRST, free_vt())
+        order_vt(first.vt)
+        until(lambda: active_vt() == first.vt, 3)
+        say(f"the first, started in front: {first.start(card, 'gradient')}")
+        time.sleep(1)
+    if active_vt() != first.vt:
+        order_vt(first.vt)
+    front_pid = first.pid
+    watch = Watch(f"/sys/kernel/debug/dri/{n}/state")
+    watch.start()
+    if not until(lambda: watch.by(first.name), 3):
+        say(f"the first's picture is not on the card: {watch.last}. Stopped here.")
+        for line in first.lines():
+            say(f"    {line}")
+        return
+    second = Compositor("trial-second", SECOND, free_vt((first.vt,)))
+    trial = Trial(first, second, watch)
+    say(f"refresh {watch.refresh} Hz; the first on terminal {first.vt}, the second on {second.vt}")
+
+    say("\n1. The second starts while the first is in front")
+    say(f"   {second.start(card if opts.card else None, 'none')}; in front all the while: terminal {active_vt()}")
+    say(f"   the second holds: {second.holds()}")
+    say(f"   the first holds:  {first.holds()}")
+    say("   who has the card open (m: may set it):")
+    for line in text(f"/sys/kernel/debug/dri/{n}/clients").splitlines():
+        say(f"      {line}")
+    ready = second.alive() and second.show("ActiveState") == "active"
+    say("   what the second says:")
+    for line in second.lines() if ready else text(second.log).splitlines()[-25:]:
+        say(f"      {line[:230]}")
+    if not ready:
+        say(f"   it waits in: {text(f'/proc/{second.pid}/wchan') or 'nothing, it has ended'}")
+        say("   Not ready behind the first: the switches are not tried.")
+        return
+
+    say("\n2. There and back")
+    trial.head()
+    there = trial.switch(second)
+    trial.row("to the second", there)
+    held = second.holds()
+    keys = keyboard and keyboard.go_to(first.vt)
+    if keyboard:
+        time.sleep(0.5)
+        if not keys:
+            order_vt(first.vt)
+            until(lambda: watch.by(first.name), 3)
+        again = keyboard.go_to(second.vt)
+        time.sleep(0.5)
+    if active_vt() != second.vt:
+        order_vt(second.vt)
+        until(lambda: watch.by(second.name), 3)
+    home = trial.switch(first)
+    trial.row("to the first", home)
+    say(f"   the card is let go by {there['gave'] and there['gave'][1]}, and taken by {there['took'] and there['took'][1]}")
+    say(f"   the second holds, once in front: {held}")
+    if keyboard:
+        say(f"   the keyboard: Ctrl+Alt+F{first.vt} in the second {'works' if keys else 'DOES NOTHING'}; Ctrl+Alt+F{second.vt} in the first {'works' if again else 'DOES NOTHING'}")
+
+    say("\n3. Ten switches in a row")
+    trial.head()
+    for i in range(10):
+        to = first if i % 2 else second
+        trial.row(f"{i + 1}, to the {'first' if i % 2 else 'second'}", trial.switch(to, settle=0.15))
+    words = second.lines()
+
+    say("\n4. The second is killed at the moment of a switch")
+    trial.head()
+    for label, to, wait in (("to it, at the order", second, 0), ("to it, 4 ms after", second, 0.004), ("to it, 12 ms after", second, 0.012), ("away from it, at the order", first, 0)):
+        if not second.alive():
+            said = second.start(card if opts.card else None, "none")
+            if not second.alive():
+                say(f"   the second did not start again: {said}")
+                break
+        if to is first:
+            order_vt(second.vt)
+            until(lambda: watch.by(second.name), 3)
+            time.sleep(0.3)
+
+        def kill():
+            time.sleep(wait)
+            os.kill(second.pid, signal.SIGKILL)
+
+        r = trial.switch(to, act=kill, limit=1.5)
+        trial.row(label, r)
+        if to is second:
+            say(f"{'':<26}1.8 s later: terminal {active_vt()} is in front and the card shows {trial.owner(watch.last)}; nobody switched back")
+            trial.row("  then ordered back", trial.switch(first))
+        until(lambda: second.show("ActiveState") in ("failed", "inactive"), 6, 0.05)
+
+    say("\n5. After it")
+    same = first.alive() and first.pid == front_pid
+    say(f"   the first is {'the same process as before' if same else 'NOT THE SAME PROCESS ANY MORE'}, and its picture is {'on the card' if watch.by(first.name) else 'NOT ON THE CARD'}")
+    say("\nThe first switch, event by event")
+    for line in there["raw"]:
+        say(line)
+    say("\nThe first way back")
+    for line in home["raw"]:
+        say(line)
+    say("\nWhat the second said up to the end of 3, its last lines")
+    for line in words[-30:]:
+        say(f"   {line}")
+    say("\nWhat the first said, its last lines")
+    said = first.lines() if first.unit else out("journalctl", "-q", "--no-pager", "-o", "cat", f"_PID={first.pid}", "--since=-5min")[1].splitlines()
+    for line in [x for x in said if re.search(r"session|page flip|first frame", x)][-30:]:
+        say(f"   {line[:230]}")
+
+
+def begin(opts):
+    """Sets up the way back, then the trial's unit, and follows its report."""
+    back = active_vt()
+    if out("systemctl", "is-active", f"{TIMER}.timer")[0] == 0:
+        sys.exit("a trial is still running (its timer is)")
+    shutil.rmtree(RUN, ignore_errors=True)
+    os.makedirs(f"{RUN}/bin", mode=0o700)
+    put(REPORT, "")
+    loaded = os.path.exists("/sys/module/uinput")
+    put(BACK, f"""# Ends the trial and brings back what was in front. Run by the trial's unit and by the timer.
+[ "$1" != timer ] || systemctl kill -s KILL {TRIAL}.service 2>/dev/null
+timeout 10 chvt {back}
+systemctl kill -s KILL {FIRST}.service {SECOND}.service 2>/dev/null
+timeout 10 chvt {back} && echo "terminal {back} is in front again ($1)" >> {REPORT}
+sleep 0.5
+systemctl reset-failed {FIRST}.service {SECOND}.service 2>/dev/null
+[ ! -d {OURS} ] || {{ echo 0 > {OURS}/events/enable; rmdir {OURS}; }}
+{'' if loaded else 'modprobe -r uinput 2>/dev/null'}
+[ "$1" = timer ] || systemctl stop {TIMER}.timer
+""")
+    code, said = out("systemd-run", "--quiet", "--collect", f"--unit={TIMER}", f"--on-active={TIMER_LIMIT}", "--timer-property=AccuracySec=1s", "/bin/sh", BACK, "timer")
+    if code or out("systemctl", "is-active", f"{TIMER}.timer")[0]:
+        sys.exit(f"the timer that brings the screen back did not start, so nothing else does: {said}")
+    shutil.copy(os.path.realpath(__file__), LOOP)
+    for name in ("trial-first", "trial-second"):
+        os.symlink(opts.compositor, f"{RUN}/bin/{name}")
+    os.symlink(shutil.which("true"), f"{RUN}/bin/systemctl")
+    code, said = out("systemd-run", "--quiet", "--collect", f"--unit={TRIAL}", f"-pRuntimeMaxSec={UNIT_LIMIT}", f"-pExecStopPost=/bin/sh {BACK} trial",
+                     f"-pStandardOutput=append:{REPORT}", f"-pStandardError=append:{REPORT}", sys.executable, "-I", LOOP, "--inside", "--back", str(back), *(["--card", opts.card] if opts.card else []))
+    if code:
+        out("/bin/sh", BACK, "trial")
+        sys.exit(f"the trial did not start: {said}")
+    print(f"The trial runs by itself now; its report: {REPORT}", flush=True)
+    done = 0
+    while True:
+        ended = out("systemctl", "is-active", TRIAL)[1] not in ("active", "activating", "deactivating")
+        new = text(REPORT)[done:]
+        done += len(new)
+        print(new, end="", flush=True)
+        if ended:
+            break
+        time.sleep(0.5)
+
+
+def main():
+    p = argparse.ArgumentParser(description="See the head of this file.")
+    p.add_argument("--look", action="store_true", help="only say what this machine lacks for the trial")
+    p.add_argument("--card", help="the card, where the compositor's own choice is not the one meant")
+    p.add_argument("--compositor", default=COMPOSITOR)
+    p.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--back", type=int, help=argparse.SUPPRESS)
+    opts = p.parse_args()
+    if os.geteuid():
+        sys.exit("as root, please")
+    if opts.inside:
+        return inside(opts)
+    first = running()
+    card = opts.card or card_of(first)
+    lacks = look(card) + ([] if os.path.exists(opts.compositor) else [opts.compositor])
+    print(f"{card}; terminal {active_vt()} in front, {f'our compositor on {first.vt}' if first else 'no compositor of ours running'}; lacking: {', '.join(lacks) or 'nothing'}")
+    if opts.look or lacks:
+        sys.exit(1 if lacks else 0)
+    begin(opts)
+
+
+if __name__ == "__main__":
+    main()

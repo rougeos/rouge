@@ -174,6 +174,38 @@ jobs:
         RUN: ${{ steps.built.outputs.run }}
       run: os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} kit/target/compositor --run "$RUN"
 
+    # A TRIAL OF T1276, ON THIS BRANCH ONLY: it goes again with the next commit.
+    # On the runner itself, which has terminals and a login service; the container has neither.
+    - name: The handover between two sessions, on a virtual card
+      timeout-minutes: 15
+      env:
+        GH_TOKEN: ${{ github.token }}
+        COMMAND: ${{ inputs.command }}
+      run: |
+        out=$RUNNER_TEMP/kit-job; mkdir -p build/job-files
+        os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} build/trial --run 51534947132
+        os/tools/ci-apt-install --no-install-recommends libseat1 libinput10 libgbm1 libegl1 libgl1-mesa-dri libxkbcommon0 libpixman-1-0 kbd
+        sudo install -Dm755 "$(find build/trial -name rouge-compositor | head -1)" /usr/libexec/rouge-compositor
+        ldd /usr/libexec/rouge-compositor | grep 'not found' || true
+        sudo modprobe vkms create_default_dev=0 || sudo modprobe vkms
+        mountpoint -q /sys/kernel/config || sudo mount -t configfs none /sys/kernel/config
+        d=/sys/kernel/config/vkms/trial; sudo mkdir "$d"
+        sudo mkdir "$d/crtcs/c" "$d/planes/p" "$d/encoders/e" "$d/connectors/n"
+        echo 1 | sudo tee "$d/planes/p/type" >/dev/null
+        sudo ln -s "$d/crtcs/c" "$d/planes/p/possible_crtcs"; sudo ln -s "$d/crtcs/c" "$d/encoders/e/possible_crtcs"
+        sudo ln -s "$d/encoders/e" "$d/connectors/n/possible_encoders"
+        echo 1 | sudo tee "$d/enabled" >/dev/null; sleep 2
+        { ls -l /dev/dri /sys/class/drm; loginctl list-seats; loginctl seat-status seat0 | head -40; cat /sys/class/tty/tty0/active; } 2>&1 | tee "$out/host.log" || true
+        t=desktop/compositor/test/handover/handover-trial.py
+        for card in /dev/dri/card*; do
+          echo "=== $card"; sudo python3 -I "$t" --look --card "$card" || true
+          sudo timeout 300 python3 -I "$t" --card "$card" || echo "exit $?"
+          sudo cp -r /run/rouge-handover "build/job-files/$(basename "$card")" || true
+          cat /sys/class/tty/tty0/active; systemctl list-units --all --no-legend 'rouge-handover*' || true; ls /sys/kernel/tracing/instances 2>/dev/null || sudo ls /sys/kernel/tracing/instances
+        done 2>&1 | tee -a "$out/host.log"
+        sudo journalctl -b -q --no-pager -u systemd-logind | tail -40 | tee -a "$out/host.log"
+        sudo chown -R "$(id -u)" build/job-files
+
     - name: Start the container
       timeout-minutes: 25
       env:
