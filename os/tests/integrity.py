@@ -5741,6 +5741,54 @@ def t_keeper_hook():
            crit, ok, f"results: {got}\n{out}")
 
 
+def t_leave():
+    """LV1: a restart asked of the login service while a person is signed in
+    and working closes that person's folder in time, with everything written
+    up to the end (task T878, os/tests/leave-guest.sh)."""
+    guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "leave-guest.sh")
+    d = overlay("LV1")
+    with vm(d, "LV1") as v:
+        v.login(300)
+        push_file(v, guest, "/run/lv1.sh")
+        _, before = v.run("bash /run/lv1.sh before 2>&1", timeout=300)
+        mark, t0 = v.mark(), time.time()
+        v.send("\nbash /run/lv1.sh restart\n")
+        up = relogin(v, mark, timeout=600)
+        took = time.time() - t0
+        after = f"no login after the restart\n{tail(v)}"
+        if up:
+            push_file(v, guest, "/run/lv1.sh")
+            _, after = v.run("bash /run/lv1.sh after 2>&1", timeout=300)
+            v.poweroff()
+    b, a = esp_fields(before), esp_fields(after)
+
+    def num(s):
+        try:
+            return float(s)
+        except (TypeError, ValueError):
+            return None
+    asked, last, stopped = num(a.get("asked")), num((a.get("stubborn") or "").split(" ")[-1]), num(a.get("stopped"))
+    # The image's limits: 5 s for a program of the person's, 30 s for all of
+    # them (os/files/presets/50-rouge-user-stop.conf and its neighbours).
+    told = num(a.get("told"))
+    wrote_on = (last - told) / 1000 if told and last else None
+    closed_in = stopped - asked / 1000 if asked and stopped else None
+    ok = (b.get("signin") == "0" and b.get("session") == "1" and b.get("programs") == "active active" and up
+          and a.get("signin") == "0" and wrote_on is not None and 4 <= wrote_on <= 8
+          and (a.get("stubborn-lines") or "x").split(" ")[-1] == "0" and a.get("saved") == "whole" and a.get("big") == "whole"
+          and '"signed_out":["lv1"]' in (a.get("closed") or "") and '"data_may_be_lost":false' in (a.get("closed") or "")
+          and a.get("timeouts") == "0" and closed_in is not None and closed_in <= 20)
+    record("LV1", "A restart while a person is signed in closes their folder in time, with a program that ignores the order to end",
+           "A person is signed in, with a program that ignores SIGTERM and writes a line every 50 ms, one that takes 3 s to "
+           "save when it is told to end, and 150 MB just written. The login service is asked for a restart over its Varlink "
+           "socket. The first program is ended by force 4 to 8 s after it is told to end (the image's limit is 5 s), and the "
+           "account service closes the folder within 20 s of the request, says that nothing may be lost, and "
+           "does not reach its own stop limit. At the next start its lines are there without a gap up to its end, "
+           "and the saved file and the 150 MB are whole", ok,
+           f"wrote on for {wrote_on} s after it was told to end; folder closed {closed_in} s after it; login again after {took:.0f} s\n"
+           f"before:\n{before}\nafter:\n{after}")
+
+
 def t_keeper_dump():
     """MS3: a keeper of the machine's secret that crashes while it holds
     what it would answer leaves no core dump when machine-secret started it
@@ -6124,7 +6172,9 @@ def t_fonts():
     """F1 (task T373): the image's font preferences give each generic family,
     each script and each Han variant by language the family the file means;
     the file is read without a word from fontconfig; the font caches the
-    image carries are valid, so that no program builds its own."""
+    image carries are valid, so that no program builds its own; and a cache
+    made under an older image, with other fonts, hides none of this image's
+    and names none that is gone (T1147)."""
     crit = ("fc-match gives Noto Sans, Noto Serif, Noto Sans Mono and Noto Color Emoji for sans-serif, serif, "
             "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; for a Han character with "
             "the language ja, ko, zh-cn, zh-tw, zh-hk, bare zh (and zh-Hant-HK, zh-Hans), with no family, sans-serif, "
@@ -6133,12 +6183,18 @@ def t_fonts():
             "file's serif (Noto Naskh Arabic, Noto Serif Hebrew, Thai, Devanagari) with serif. "
             f"{F1_CONF} leads to {F1_FILE} and fc-conflist lists it as read; no fontconfig call writes anything on "
             "stderr; a first fontconfig call with an empty cache folder writes no cache (every cache in the image is "
-            "valid); no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
+            "valid), and the image has caches under one version's name only (T1169); with an "
+            "old cache, made under an older image with other fonts, a person's fontconfig and a "
+            "sandboxed app's give every font of this image and none that is gone; "
+            "no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
             "listed")
     d = overlay("F1")
     with vm(d, "F1") as v:
         v.login(300)
-        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts-guest.sh"), "/run/f1.sh")
+        here = os.path.dirname(os.path.abspath(__file__))
+        push_file(v, os.path.join(here, "fonts-guest.sh"), "/run/f1.sh")
+        push_file(v, os.path.join(here, "fonts-old-cache.sh"), "/run/f1-old.sh")
+        push_file(v, os.path.join(here, "..", "files", "oci", "font-dates.py"), "/run/font-dates.py")
         # The families first, for system-ui's case; the queries then go in
         # a file (one line each, through the console).
         _, fam_out = v.run("fc-list : family 2>/dev/null | tr ',' '\\n' | sort -u", timeout=60)
@@ -6150,8 +6206,9 @@ def t_fonts():
         for q in F1_RECORDED:
             v.run(f"printf '%s\\n' '{q}' >> /run/f1.q")
         _, out = v.run("bash /run/f1.sh /run/f1.q", timeout=300)
+        _, old = v.run("bash /run/f1-old.sh /run/font-dates.py 2>&1", timeout=300)
         v.poweroff()
-    ok, ev = f1_verdict(out, cases, families)
+    ok, ev = f1_verdict(out + "\n" + old, cases, families)
     record("F1", "The image's font preferences: each generic family, script and Han variant by language gives the "
            "file's family; the file is read cleanly; the font caches are valid", crit, ok, ev)
 
@@ -6163,6 +6220,8 @@ def f1_verdict(out, cases, families):
     other = {r[0] + " " + r[1]: (r[2] if len(r) > 2 else "") for r in rows if r[0] in ("cache", "stderr")}
     val = {r[0]: (r[1] if len(r) > 1 else "") for r in rows if r[0] in ("link", "journal_lines")}
     conf = [r[1] for r in rows if r[0] == "conf"]
+    # With an old cache: who asked -> (fonts found, hidden, named but gone).
+    old = {r[1]: tuple(r[2:5]) for r in rows if r[0] == "old" and len(r) == 5}
     ev, ok = [], True
     for q, want in cases:
         fam, err = got.get(q, ("(not asked)", ""))
@@ -6178,6 +6237,10 @@ def f1_verdict(out, cases, families):
         "fc-conflist lists it as read": read,
         "nothing on stderr (fc-conflist, fc-list)": not other.get("stderr fc-conflist") and not other.get("stderr fc-list"),
         "a first call wrote no cache": other.get("cache written") == "0",
+        f"the caches have one version's name only ({other.get('cache versions') or 'not read'})":
+            len((other.get("cache versions") or "").split()) == 1,
+        "an old cache hides no font and names none that is gone (a person, an app, an app with only its own caches)":
+            all(who in old and old[who][0] != "0" and old[who][1:] == ("0", "0") for who in ("person", "app", "app-own")),
         "no journal line names fontconfig": val.get("journal_lines") == "0",
     }
     for name, good in checks.items():
@@ -6185,6 +6248,8 @@ def f1_verdict(out, cases, families):
         ev.append(f"{'ok ' if good else 'BAD'} {name}")
     ev.append(f"cache files a first call wrote: {other.get('cache written')}; folders it rebuilt: "
               f"{other.get('cache rebuilt') or 'none'}")
+    ev.append("with an old cache (found, hidden, gone): " + (", ".join(f"{w} {' '.join(n)}" for w, n in old.items()) or "not read")
+              + "; the folders' dates: " + next((r[1] for r in rows if r[0] == "dates"), "not read"))
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "fonts", "52-rouge-fonts.conf")
     named = re.findall(r"<(?:family|string)>([^<]+)</(?:family|string)>", open(src).read()) if os.path.exists(src) else []
     named = sorted({n for n in named if n not in ("sans-serif", "serif", "monospace", "system-ui", "emoji")
@@ -6699,6 +6764,7 @@ TESTS["G7"] = t_play  # the play set and the painter in a session with ours (tas
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
+TESTS["LV1"] = t_leave  # a restart while a person is signed in and working (task T878)
 TESTS["MS3"] = t_keeper_dump  # a keeper that crashes leaves no core dump (task T362)
 TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its migration (task T260)
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)

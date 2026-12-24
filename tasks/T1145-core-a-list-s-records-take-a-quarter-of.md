@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T01:52Z
+updated: 2026-12-24T02:35Z
 parent: T1100
 ---
 
@@ -45,3 +45,15 @@ It starts when T650's round does not need its owner. The renderer's fork is not 
   - Files did not start in the measure, for want of its data folder; that is mended in the trial.
   - Cause: each record was read as a JSON object first and rewritten, and each field was copied to be looked at.
   - Changed: a batch's records are read straight into the kept form, and an expression points into the record. The first draft's jobs of lists and tables are stopped, as they judged code that is gone.
+- 2026-12-24T02:02Z The second form (3198b3835): the unit tests of the core and of backend-rune pass on x86_64 (gh-51486455834). With each name read one place on, 14 of them fail.
+  - Running on both architectures: before against after by turns (gh-51487686031 arm64, gh-51487699266 x86_64), and 22 parts of lists and tables (gh-51487711909 arm64, gh-51487725428 x86_64).
+- 2026-12-24T02:27Z The second form measured by turns, six rounds (gh-51487686031 arm64, gh-51487699266 x86_64). Files' 3,002 records, before and after:
+  - Held: 10.38 to 2.28 MB, on both.
+  - Read: 7.1 to 4.7 ms on arm64, 5.7 to 3.8 ms on x86_64. A row filled: 2.56 to 2.22 us, 2.05 to 1.80 us.
+  - Private memory of Files, open: 61.9 to 53.7 MB, 61.0 to 53.5 MB. Tasks: about the same.
+  - A list of 1,200 rows, all changed: the batch is applied in 0.8 ms where it took 2.3 to 2.5. Its scroll is the same.
+  - Not good yet: on arm64 a window of 3,000 plain elements is slower (a change to all applied in 2.44 ms for 2.24, the first showing in 7.70 for 7.15, its drawing about 5 percent). Not seen on x86_64.
+  - Likely cause, not shown yet: the new decoder freed each op as it went. It keeps the batch whole again, and the measure runs again with ten rounds (gh-51491633971, gh-51491646643).
+- 2026-12-24T02:35Z The 22 parts of lists and tables pass on arm64 with the second form (gh-51487711909, 3198b3835): 613 checks. Two are not judged there, as they need the compositor (lifetime.ours, patches.layer-only); the full run has it.
+  - The job reads as failed only because its script ends with a search for failures that finds none.
+- 2026-12-24T02:35Z Correction: the 22 parts hold 594 checks, not the 613 of the entry before this one. All 594 passed.

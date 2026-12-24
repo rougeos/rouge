@@ -93,6 +93,10 @@ Renaming an unrelated file should leave the selected picture visible. In the T65
 
 The listing records names and kinds. The first open establishes the file’s identity. If the file was already replaced and no notification arrived, Quick Look reads the current file at that name.
 
+**Open during the design round (T650, T102).** The comparison panel has only Close. If it keeps an Open action, that action should open the picture on screen. With the first picture still visible after two steps, opening the selected row in T1189 sent the third file. A separate action tied to the displayed picture’s ID and original row sent the first file. The displayed title can contain escapes and cannot supply the filename.
+
+The trial used real image reads and recorded the path instead of starting a viewer. Checking the original file again caught a replacement before submission. A change after submission still reached the recorder because the receiving app opens a path. T1191 covers bringing the viewer forward when an ordinary window starts it.
+
 When the person moves to another item or dismisses the panel, Kit signals Files to stop opening the old item. Files closes handles it still owns. Kit closes any file handed to it, even if it arrives after dismissal.
 
 Quick Look compares the open file’s size, modification time and metadata change time before and after decoding. If they change, keep any thumbnail while retrying once from the beginning of the same file. If the file changes again, stop loading and show the ordinary icon and unavailable message until the item changes or the panel reopens.
@@ -158,7 +162,9 @@ The T1173 trial keeps the chosen folder’s identity inside Files. Before adding
 
 In T1175, Files finished copying a subfolder and closed it. Moving that output into an unread branch of the source caused Files to copy its contents again. Checking only the folders still open missed it. The trial kept the identity of every folder it created until the walk ended, and checked each source folder before listing it. With 97 output folders it held at most five directory handles.
 
-Moving a finished subfolder into a branch already read left a gap at the destination. Checking the names and identities of the expected children again before leaving their parent caught that change. Another move can still happen after the check. The trial used generated trees, real file copies and simulated folder creation results. Kit T1164 covers creation.
+Moving a finished subfolder into a branch already read left a gap at the destination. Checking the names and identities of the expected children again before leaving their parent caught that change. Another move can still happen after the check.
+
+T1175 simulated folder creation. T1182 repeated the walk on Btrfs and ext4 with Kit’s actual directory creation and file copying operations. Keeping only the open folders’ identities copied three files from two originals. Keeping every output folder’s identity stopped the walk before it reentered the moved folder. FAT could not supply the identity and the trial stopped before writing.
 
 **Open in Q532 (T1163).** A folder could appear under its requested name as soon as copying starts, or keep an explicitly unfinished name until all its contents arrive. The latter requires a final rename that can encounter a new conflict. Either name is visible under D90. The current queue accepts regular files for copying. T1160 found that the folder needs its own progress across those files, including empty folders and files that can share storage without writing all their bytes.
 
@@ -240,6 +246,8 @@ In T1057 an isolated Quick Look trial used the same reader as Preview to decode 
 All 16 replacements under the same name produced a fresh page. None of the 48 interrupted reads or 24 delayed replies published a stale page. T1062 asks whether to include PDFs and how far to navigate them. The reader gives PDF dimensions in points. The current panel describes image dimensions in pixels.
 
 T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. After a rename moves the selected row, Up and Down continue from its new position.
+
+In T1182, another empty directory took the new folder’s name while Files refreshed the listing. T1177 highlighted the replacement. Comparing the refreshed entry with the directory still open from creation caught the swap on both Btrfs and ext4. T1187 takes that check into New Folder. The result describes the instant of the check. A later operation still has to verify what it will act on.
 
 **Decided ([D527](../decisions/D527-confirm-extension-changes.md)).** Before renaming a file to a different extension, ask for confirmation. Compare the proposed name with the complete original name, even when the list shows a shorter one. If `file.jpg` appears as `file` and the person enters `file.png`, show the change from `.jpg` to `.png`. Changing only the stem needs no such confirmation. Cancelling leaves the file untouched.
 

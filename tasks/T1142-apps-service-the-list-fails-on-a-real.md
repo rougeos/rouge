@@ -5,7 +5,7 @@ status: in-progress
 owner: t807-apps-service
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:15Z
+updated: 2026-12-24T02:53Z
 parent: T807
 ---
 
@@ -19,9 +19,9 @@ The image's tests passed all the same. So the second half of this task is a test
 
 ## Done when
 
-- [ ] List answers on a computer that was just started, where nothing was ever installed for the whole machine, and also when the folder /var/lib/flatpak is not there at all
-- [ ] A place without apps, or one that cannot be opened, never takes the account's own apps out of the answer: it is said in the log
-- [ ] A test in the image that is red without the repair; and it is written down why F14 did not see it
+- [x] List answers on a computer that was just started, where nothing was ever installed for the whole machine, and also when the folder /var/lib/flatpak is not there at all
+- [x] A place without apps, or one that cannot be opened, never takes the account's own apps out of the answer: it is said in the log
+- [x] A test in the image that is red without the repair; and it is written down why F14 did not see it
 - [ ] The Store's check passes on the lab PC with the repaired image
 
 ## Log
@@ -39,3 +39,8 @@ The image's tests passed all the same. So the second half of this task is a test
   - In a VM (aarch64, image of run 51387649102 with this program over the image's) 43 checks of F14 were reached and all held but the two about a source that does not answer: that VM has a network. Before the repair the first List fails in the same VM. F12's step passed there too, in 1 to 2 s.
   - A finding of that trial: the image's settings for every app are in /var/lib/flatpak, so the test takes away only what Flatpak puts there, and tries a missing folder apart.
 - 2026-12-24T02:15Z The full run 51485988783 is at its tests since 02:12Z: both images are built, and lint on aarch64 is green. F14, F12, F3 and F15 are in the job accounts O, read first when the run ends.
+- 2026-12-24T02:53Z Read by the coordinator: run 51485988783, 165 checks pass, 6 recorded, none failed. F14 holds with an administrator at the screen, where the list failed before.
+  - Lands on main now. Left: the App Store's own check on the x86_64 test machine, with the image that main makes of it.
+- 2026-12-24T02:53Z checked: List answers on a computer that was just started, where nothing was ever installed for the whole machine, and also when the folder /var/lib/flatpak is not there at all
+- 2026-12-24T02:53Z checked: A place without apps, or one that cannot be opened, never takes the account's own apps out of the answer: it is said in the log
+- 2026-12-24T02:53Z checked: A test in the image that is red without the repair; and it is written down why F14 did not see it

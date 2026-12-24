@@ -1,11 +1,11 @@
 ---
 id: T949
 title: Windows — Report when a chooser first appears and how it gains focus
-status: queued
+status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:58Z
+updated: 2026-12-24T02:03Z
 parent: T664
 ---
 
@@ -35,3 +35,25 @@ Two dialogs may live beside a Files browser. The browser can paint first. A call
   - both moments are kept on a clock that cannot be set.
   - Still not started: it comes after step 2b, on the coordinator's word.
 - 2026-12-23T22:58Z The coordinator agrees with the four additions to step 2b, the first two from the start. T820's step 1 is on main (d326d0cae); this task goes on waiting for step 2.
+- 2026-12-24T01:58Z started
+- 2026-12-24T01:58Z Started, on the coordinator's word: the plan first, over T820's step 2b in kit/joint-g0 (b6bda7b5b). The code follows once that tree compiles.
+- 2026-12-24T02:01Z The plan is with the coordinator, and Apps is asked whether an operation is missing. No code yet.
+  - Two things an app writes: a window's onShown, once its first frame is on the screen; and mayConfirm(), asked by the function that confirms.
+  - The backend decides, on one clock: a press counts from when the button went down, a double press from its first, a held key's repeat never confirms, and each window has its own moments.
+  - One place is not exact: Wayland does not say which press gave a window the keyboard, so a press within 30 ms of it is taken as the cause. The real distance is to be measured on both compositors.
+- 2026-12-24T02:02Z The coordinator agrees to the plan and to both names. The code starts from kit/joint-g0 once the coordinator says that it compiles.
+  - Added by the coordinator:
+  - in a development run, one log line says which window held a press back and which of the two moments it was;
+  - a button's pressed look comes and goes as always;
+  - an early press never moves the start of the 500 ms, so a person who presses Return again gets through.
+  - The difference between the compositor's time and ours for a press is measured; more than one frame on a busy machine goes on the list for a later pin.
+- 2026-12-24T02:03Z Apps: the two operations fit the Files code, nothing is missing. It would rather keep the 500 ms where the cause of the focus is unclear, and a press within 30 ms alone can be meant for the window that just closed.
+  - The rule now asks for a second fact: the pointer was in the window before the keyboard came. When one dialog closes over another, the pointer enters the lower one with the keyboard, not before it, so the second press of a double is refused.
+  - To be checked in a session: that very case, with the second press at 0 to 60 ms after the first dialog closes.
+- 2026-12-24T02:03Z The coordinator's rule for the unclear case (written before it had read the point above): whatever is unclear keeps the 500 ms.
+  - A press counts as what gave the window the keyboard only if all of this holds:
+  - it is a press of the pointer on that window, within the smallest bound that is measured;
+  - the window has been on the screen for 500 ms;
+  - the window was reading its input without a pause just before;
+  - and, from the entry above, the pointer was in the window before the keyboard came.
+  - If the measurement shows no bound that is safe on a busy machine, there is no exception, and the page says so.

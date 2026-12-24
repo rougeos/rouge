@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T02:28Z
+updated: 2026-12-24T02:55Z
 ---
 
 ## Goal
@@ -91,3 +91,20 @@ The part that only reads (what is installed, what an app would get) is being bui
   - What the second half has to be told: the whole plan of the first, with the languages that were pulled. By itself Flatpak does not see an extension that was only pulled.
   - The framework's step can be read in the metadata before anything of the app is downloaded. Kit has agreed to the form.
   - Being tried now: a cut in the first half, and what cuts leave on the disk.
+- 2026-12-24T02:34Z The trial of an install in two halves is written up for the coordinator (untracked: build/t516/halves-page.md), and the page for stage B follows it.
+  - It works for apps with extra data: two published ones and a test package, on arm64. The maker's script saw nothing of the person's and had no network.
+  - Proposed for every install, not only for those apps: one way to test, no process with a network ever puts an app in place, and Flatpak's own menu scripts run as they are.
+  - The price: the second half can read and change the person's files. It has no network and reaches no service of the session.
+  - After a cut: a half download is used by the next one. A folder left by a cut second half has to be taken away by our service, as Flatpak leaves it.
+  - Not tried: x86_64, where some makers' scripts are 32-bit programs, an image with T527, and a real power cut.
+- 2026-12-24T02:34Z The coordinator has read the trial and agrees: every install and update goes in two halves, with extra data or without.
+  - Two additions before the code: the service itself tells the session bus about a new app's services, because the second half cannot; and the first half, the only one with a network, may write only where a download goes and not into installed apps.
+- 2026-12-24T02:44Z Two halves for every install and every update: agreed by the coordinator. Two additions tried in the VM and put into the page:
+  - The first half writes only in the repository's folder, in its lock file and in a temporary folder of its own. Installed apps and their menu entries are refused to it, and installs, an update and a fresh index went on.
+  - A new account's first app: the session's bus does not list the app's name until it is told to read its files again, so the service has to do that. Calling the name works before that too, so the test has to read the list.
+- 2026-12-24T02:50Z The removal that was refused at each download is found: it was Flatpak's own lock file, repo-lock.
+  - My trial held that file with another kind of lock than Flatpak uses, so Flatpak went on to remove it, and only our rule stopped that. A flatpak started from a terminal could have removed it between two parts of an install, and the download would have failed.
+  - Held with Flatpak's own kind of lock, nothing is refused any more, and an install and a removal from a terminal in the middle left it in place. Both pages say so, with a test for it.
+- 2026-12-24T02:55Z The first half of the apps service is on main (4c9045705), after run 51485988783: 165 pass, 6 recorded, none failed.
+  - Cleaned up: the merged worktree and its local branch, the test VM's disk (13 GB) and old build folders.
+  - Now stage B, installing, updating and removing, on a new branch base/apps-install, by the two pages the coordinator read. Unit tests and the VM first; the coordinator reads the difference before the first push.

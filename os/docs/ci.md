@@ -89,9 +89,18 @@ After a base run's build, `accounts.yml` runs five jobs side by side, each booti
 | `short-1` | P-power, A, F4 (with `--short`) | 21.6 min (base run 50953214811) |
 | `short-2` | B-power, F, B-frontend | 22.7 min (base run 50960151244) |
 | `short-3` | P-kill, CDE, B-restart, SV | 24.6 min (base run 50960151244) |
-| `CT` | CT, the containers (task T215) | the part alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min) |
+| `CT` | CT, the containers (task T215); HC, the hard conditions (task T1117) | CT alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min); HC alone: 173 s, two boots included (run 51475495138) |
 
-With `mode=full`, `O` also runs F4, SV and CT. `parts=["CT"]` runs the containers alone. The verdict requires a result for each of CT1 to CT9 whenever CT ran, since CT writes no stress line.
+With `mode=full`, `O` also runs F4, SV, CT and HC. `parts=["CT"]` runs the containers and the hard conditions, `parts=["HC"]` these alone. The verdict requires a result for each of CT1 to CT9 and HC1 to HC6 whenever they ran, since they write no stress line.
+
+### No request may become slow
+
+The account service writes the time of every request to its own log. Every part of the accounts tests reads it on every machine, before each planned stop, and fails (`RT-<part>`) when the slowest request of a kind passes its limit, when a kind has no limit, when a request began and never ended, or when no time was read at all. The limits, with what was measured, are in `os/tests/request_times.py`; the summary of the run's verdict job has one table over all the jobs.
+
+- What a test did to a request itself (held it, killed the service, cut the power) is left out by name, and counted in the table.
+- A test that makes a request wait on purpose gives the condition a name (`condition` in `accounts-guest.py`), and the condition a row of its own with its reason, rather than a wider limit for all.
+- HC makes an account, signs in, changes the password, signs out and wipes it: just after another commit of the partition began, beside heavy writing, on a nearly full partition, two accounts at once, and right after a start of the machine and of the service. Each request says what shows that the condition held.
+- Not read: the sign-out of everybody at a shutdown, whose line goes with the machine.
 
 ## The integrity graphics job
 
@@ -240,7 +249,7 @@ A job that fails with "the hosted runner lost communication" has no log to read.
 
 ## Fetching an image: `os/tools/ci-get-artifact`
 
-Every image and disk that a job of the base workflows takes from a run comes through this tool (task T877). The reproducibility check (`repro.yml`) still uses the ready-made step; it changes with its next repair (T264). In a step, with the job's token, which needs `actions: read` and nothing more:
+Every image and disk that a job of the base workflows takes from a run comes through this tool (task T877). In a step, with the job's token, which needs `actions: read` and nothing more:
 
 ```yaml
     - name: Fetch image-x86_64
@@ -267,6 +276,73 @@ The reports, 14 MB at most, stay on the ready-made step, with `timeout-minutes: 
 - Parts started again: none, in 36 fetches of 101 GB. So what the tool does with a connection that stalls or trickles is shown by its self-test only, which the job `plan` runs first in every run.
 - Of a whole run: 48 to 58 minutes of runner time. The last test ends about 2 to 3 minutes sooner; that is worked out from the two earlier runs' job times, not seen, since runs differ by more than that.
 - Eight connections, measured apart on the x86_64 image (run 51363753618): over 1, 147 s; 4, 38 and 26; 8, 19 and 19; 16, 18 and 18; the ready-made step beside them, 112 and 140.
+
+## The reproducibility check: `repro.yml`
+
+Bit-for-bit identical builds are a goal (D10). Once a day this check builds again what `main` ships and compares the two (task T264).
+
+**What it does.** It takes the commit of `main`'s last green run. Each of our elements, each freedesktop-sdk element that its public cache does not serve, and the three images are built once more from that commit. The new build is compared with `main`'s own: the artifacts in GitHub's cache, and for the images the archives of that run (kept five days). The tool is `os/tools/build-again`.
+
+**What is compared.** Every file's contents and whether it is executable, every link's target, every folder. BuildStream keeps no date, owner or other mode in an artifact, so those can differ only inside an archive, as an image's layers are. When two archives differ, their entries are compared, with date, mode and owner. An image's layers are paired by their place before a file in one is named.
+
+**A verdict belongs to a key.** An element that comes out identical gets a verdict under its BuildStream key, good for 90 days, and is not built again until the key moves. All verdicts are in one small artifact, `build-again-verdicts`, which each run reads from the one before it. If it is lost, everything is built again: a cost, never a wrong answer. An element that differs gets none, so it is built again and red every day until it is mended.
+
+**When.** Every day at 18:17 UTC, on `main`, and by hand before a release: `gh workflow run repro.yml`. Never on a push. That is when the fewest `base` runs are under way: over the seven days from 2026-12-17, each hour from 18:00 to 21:59 UTC saw 1 to 6 of them in all, the busiest hours 45 to 47. So it takes no runner from a landing, and no other workflow waits for it.
+
+### What it costs
+
+Five jobs, each on a hosted runner of its own (`ubuntu-24.04`, 4 processors, 16 GB). Minutes of the whole job, measured on 2026-12-23 and 24 (run 51465304482, where nothing had a verdict yet; run 51489851023 after it, against a green run of `main` nine and a half hours younger):
+
+| Job | Builds again | Everything | The second run | Its files changed, 7 days to 2026-12-23 |
+| --- | --- | --- | --- | --- |
+| `kernel` | the kernel, its relink kit, Nvidia's modules | 105, on the slowest processor | 1.3, nothing new | in 2 commits |
+| `node` | Node | 87 on a fast processor; about 155 on the slowest (worked out) | 1.5, nothing new | in 1 commit |
+| `rust` | bootc, the framework's module and its tools | 50 | 28, the module alone | on 6 of the 7 days |
+| `fdsdk` | 185 elements of freedesktop-sdk | 156 | 1.4, nothing new | in none: when its pin moves |
+| `image` | our other elements, the three images, the planted element | 51, on the slowest processor (53 elements) | 33 (29 of 60 elements) | every day |
+| **All, runner time** | | **447** | **65** | |
+| **From start to end** | | **156** | **34** | |
+
+- **An ordinary day** takes five machines: three for a minute and a half, two for half an hour to 50 minutes. That is 65 to about 105 minutes of runner time, where one run of `main` takes 440 to 460.
+- **A day after the kernel moved** adds about 105 minutes, after Node 90 to 155, after freedesktop-sdk's pin everything: 447 and more.
+- Of a job that builds, 7 to 13 minutes go into fetching and unpacking `main`'s caches, not into building.
+- The limits are about twice the slowest time: 200, 300, 140, 330 and 140 minutes.
+
+### When a job is red
+
+1. **Which element and which file.** The run's page shows one error line for each element: its name and its first differing file. All of them are in the job's summary, and in `report.txt` of the artifact `build-again-GROUP` (14 days): `gh run download RUN -n build-again-GROUP`.
+2. **What differs.** The same artifact holds both copies of the first 25 files under 200 MB, in `differing/main/ELEMENT/PATH` and `differing/again/ELEMENT/PATH`. `diff` or `diffoscope` on the two says what it is. Usual causes: a date, a random name, the machine (its memory, its processors), the order of a folder's files.
+3. **`DIFFERENT` or `NOT COMPARED`.** The second is not a difference: something was missing, and the line says what. Usually `main`'s entry has left GitHub's cache, or its images are past their five days. The next green run of `main` brings them back.
+4. **Build that one element two times by hand**, to see the difference again or to try a repair:
+
+   ```sh
+   # On a hosted runner, from a branch or main; several names are possible.
+   gh workflow run repro.yml --ref base/<name> -f twice=kit/node-host.bst
+
+   # Or on a Linux machine with podman, as root. BST_CACHE is a folder on a local disk.
+   sudo BST_CACHE=/var/cache/bst os/tools/build-again twice out x86_64 kit/node-host.bst
+   ```
+
+   Both end with the same report; on your own machine the copies are in `out/differing`. An artifact that the cache already holds stands for the first build. On an arm64 machine, `aarch64` takes the place of `x86_64`; in a build machine on the owner's Mac, through the shared lock (`build/locks/heavy`).
+5. **Tell the OS coordinator**, with the element, the file and the cause. The repair moves the element's key, so the next daily run gives the verdict.
+
+When several differ, begin with the one that the others are built from: its difference may be theirs.
+
+### Every element is in a group
+
+`os/tools/own-elements check`, in `base.yml`'s lint job, refuses an element that is in no group, or not named there as left out, with the reason. Left out today: a hardware variant's elements, the other account service (`rouge/accounts-homed.bst`), what is in no image, and what an image is composed from (its files are compared in the image).
+
+That the check can still find a difference is shown in every run: the image job builds `test/build-again-plant.bst` two times, which differs on purpose, and fails unless every difference is named.
+
+### What it does not prove
+
+- **Nobody builds the whole chain from nothing any more.** Until 2026-12-23 two runners each built everything of ours from an empty cache. Now each element is built from what `main` made before it. If every element is green, a build from nothing gives the same image; that is reasoned, not seen.
+- The 460 or so freedesktop-sdk elements that its public cache serves are taken as they are.
+- Only x86_64 is checked every day. By hand, `-f arch=aarch64` builds the same groups; it has not been tried.
+- An element is built once more, not many times: a fault that shows once in many builds is found only by luck.
+- The sealing is no longer compared here: `integrity.yml` seals one image twice in every run and compares.
+
+**Why it was changed.** A job may have six hours, and the old check built everything in one: 301 minutes on a fast processor on 2026-12-19, about 490 on the slowest (worked out). Its last run on `main` (51354768752) ended one of its two builds after 291 minutes and lost the other at its limit of 330. The two differ because of the processor a job happens to get: the same element takes 1.25 to 2.26 times as long on an EPYC 7763 as on an EPYC 9V45.
 
 ## Fetch failures
 

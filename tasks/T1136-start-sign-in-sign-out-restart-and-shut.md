@@ -1,11 +1,11 @@
 ---
 id: T1136
 title: Start, sign-in, sign-out, restart and shut-down: none may become slow without a test failing
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1136-start-times
 area: os
 created: 2026-12-24
-updated: 2026-12-24T00:34Z
+updated: 2026-12-24T02:57Z
 parent: T1117
 ---
 
@@ -27,3 +27,12 @@ What T1117 found in the image's tests:
 - [ ] A shut-down that hangs fails the test it happens in
 - [ ] A delay put in on purpose makes each of them fail once
 - [ ] The same five are measured on the lab PC once, beside the test machine's figures
+
+## Log
+
+- 2026-12-24T02:49Z assigned: t1136-start-times
+- 2026-12-24T02:49Z started
+- 2026-12-24T02:55Z Times of today read from 4 green runs, no VM started: shut-down 1.4 to 6.6 s (96), power on to login 14.3 to 18.5 s, sign-out of a desktop 0.4 to 0.5 s; sign-in to desktop and an ordinary restart are not timed anywhere
+- 2026-12-24T02:55Z Found: two shut-downs of 6.5 s in the accounts part CT are systemd-timesyncd taking 5 s to stop
+- 2026-12-24T02:55Z Design page written (build/t1136/design.md) and sent to the OS coordinator; waiting for its word before code
+- 2026-12-24T02:57Z Coordinator accepted the design with five remarks; writing the code on base/start-times

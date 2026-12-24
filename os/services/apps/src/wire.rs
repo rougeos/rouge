@@ -1,12 +1,21 @@
 //! The calls and answers. Their names and types are those of the interface
-//! file, io.rouge.Apps.varlink, which a test below holds this code to; what
+//! file, com.rougeos.Apps.varlink, which a test below holds this code to; what
 //! they mean is in os/docs/apps-service.md. The App Store codes against both:
 //! a change here is a change there first.
 
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
-pub const INTERFACE: &str = "io.rouge.Apps";
+pub const INTERFACE: &str = "com.rougeos.Apps";
+/// Its first name, answered as well: Kit's package at the image's pin asks by
+/// it. It goes when that pin holds Kit's move (T534), and `named` with it.
+const FIRST_NAME: &str = "io.rouge.Apps";
+
+/// The name of ours that a call was made by. Its errors go back under it.
+fn named(interface: &str) -> Option<&'static str> {
+    [INTERFACE, FIRST_NAME].into_iter().find(|n| *n == interface)
+}
+
 /// The longest call, without its zero byte.
 pub const CALL_MAX: usize = 4096;
 /// The longest answer, the same way.
@@ -59,6 +68,7 @@ impl Call {
 pub enum BadCall {
     /// Not a call, or not this method's parameters.
     Malformed,
+    NoSuchInterface(String),
     NoSuchMethod,
 }
 
@@ -111,10 +121,23 @@ pub fn is_app_id(s: &str) -> bool {
     s.len() <= 255 && parts.len() >= 3 && parts.iter().enumerate().all(is_part)
 }
 
-pub fn parse(message: &[u8]) -> Result<Call, BadCall> {
-    let message = std::str::from_utf8(message).map_err(|_| BadCall::Malformed)?;
-    let frame: Frame = object(message)?;
-    let method = frame.method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.')).ok_or(BadCall::NoSuchMethod)?;
+/// The call, and the name of ours it was made by.
+pub fn parse(message: &[u8]) -> (&'static str, Result<Call, BadCall>) {
+    let frame = std::str::from_utf8(message).map_err(|_| BadCall::Malformed).and_then(object::<Frame>);
+    let frame = match frame {
+        Ok(frame) => frame,
+        Err(bad) => return (INTERFACE, Err(bad)),
+    };
+    let Some((interface, method)) = frame.method.rsplit_once('.') else {
+        return (INTERFACE, Err(BadCall::Malformed));
+    };
+    match named(interface) {
+        Some(name) => (name, call(method, &frame)),
+        None => (INTERFACE, Err(BadCall::NoSuchInterface(interface.into()))),
+    }
+}
+
+fn call(method: &str, frame: &Frame) -> Result<Call, BadCall> {
     let parameters = frame.parameters.map_or("{}", |p| p.get());
     let id = |id: String| if is_app_id(&id) { Ok(id) } else { Err(BadCall::Malformed) };
     let source = |source: String| if is_source_name(&source) { Ok(source) } else { Err(BadCall::Malformed) };
@@ -211,6 +234,8 @@ impl Serialize for SourceState {
 #[derive(Debug, PartialEq, Eq)]
 pub struct ListAnswer {
     pub apps: Vec<App>,
+    /// Whether the image's apps could be read: `known`, or `not-known`.
+    pub image_apps: &'static str,
     pub shared_disk: Or<u64>,
     pub sources: Vec<SourceState>,
 }
@@ -220,6 +245,7 @@ impl Serialize for ListAnswer {
         use serde::ser::SerializeMap;
         let mut m = s.serialize_map(None)?;
         m.serialize_entry("apps", &self.apps)?;
+        m.serialize_entry("image_apps", &self.image_apps)?;
         or_missing!(m, "shared_disk" => self.shared_disk);
         m.serialize_entry("sources", &self.sources)?;
         m.end()
@@ -315,7 +341,7 @@ pub struct LookAnswer {
     pub download: u64,
     pub disk: u64,
     pub brings: Vec<Brought>,
-    pub can: Can,
+    pub can: Or<Can>,
     pub permissions: Or<Permissions>,
 }
 
@@ -331,8 +357,7 @@ impl Serialize for LookAnswer {
         m.serialize_entry("download", &self.download)?;
         m.serialize_entry("disk", &self.disk)?;
         m.serialize_entry("brings", &self.brings)?;
-        m.serialize_entry("can", &self.can)?;
-        or_missing!(m, "permissions" => self.permissions);
+        or_missing!(m, "can" => self.can, "permissions" => self.permissions);
         m.end()
     }
 }
@@ -379,22 +404,27 @@ struct Answer<'a, T> {
 }
 
 /// An answer's bytes; `Failed` for one over the bound.
-pub fn answer<T: Serialize>(parameters: &T, continues: bool) -> Vec<u8> {
+pub fn answer<T: Serialize>(parameters: &T, continues: bool) -> Result<Vec<u8>, Reason> {
     match serde_json::to_vec(&Answer { parameters, continues }) {
-        Ok(b) if b.len() <= ANSWER_MAX => b,
+        Ok(b) if b.len() <= ANSWER_MAX => Ok(b),
         Ok(b) => {
             eprintln!("rouge-apps: an answer of {} bytes is over the bound", b.len());
-            error(Reason::Failed)
+            Err(Reason::Failed)
         }
         Err(e) => {
             eprintln!("rouge-apps: an answer could not be written: {e}");
-            error(Reason::Failed)
+            Err(Reason::Failed)
         }
     }
 }
 
-pub fn error(reason: Reason) -> Vec<u8> {
-    format!(r#"{{"error":"{INTERFACE}.{reason:?}","parameters":{{}}}}"#).into_bytes()
+/// `name`: the one the call was made by.
+pub fn error(name: &str, reason: Reason) -> Vec<u8> {
+    format!(r#"{{"error":"{name}.{reason:?}","parameters":{{}}}}"#).into_bytes()
+}
+
+pub fn no_such_interface(interface: &str) -> Vec<u8> {
+    serde_json::json!({"error": "org.varlink.service.InterfaceNotFound", "parameters": {"interface": interface}}).to_string().into_bytes()
 }
 
 pub fn no_such_method() -> Vec<u8> {
@@ -407,46 +437,89 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     fn p(s: &str) -> Result<Call, BadCall> {
-        parse(s.as_bytes())
+        parse(s.as_bytes()).1
     }
 
     #[test]
     fn calls_are_typed() {
-        assert_eq!(p(r#"{"method":"io.rouge.Apps.List"}"#), Ok(Call::List));
-        assert_eq!(p(r#"{"method":"io.rouge.Apps.List","parameters":{}}"#), Ok(Call::List));
+        assert_eq!(p(r#"{"method":"com.rougeos.Apps.List"}"#), Ok(Call::List));
+        assert_eq!(p(r#"{"method":"com.rougeos.Apps.List","parameters":{}}"#), Ok(Call::List));
         assert_eq!(
-            p(r#"{"method":"io.rouge.Apps.Look","parameters":{"id":"org.example.Editor","source":"flathub"}}"#),
+            p(r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor","source":"flathub"}}"#),
             Ok(Call::Look { id: "org.example.Editor".into(), source: "flathub".into() })
         );
-        assert_eq!(p(r#"{"method":"io.rouge.Apps.Access","parameters":{"id":"org.example.Editor"}}"#), Ok(Call::Access { id: "org.example.Editor".into() }));
+        assert_eq!(p(r#"{"method":"com.rougeos.Apps.Access","parameters":{"id":"org.example.Editor"}}"#), Ok(Call::Access { id: "org.example.Editor".into() }));
         for (more, is) in [("", false), (r#","more":true"#, true), (r#","more":false"#, false)] {
-            let call = format!(r#"{{"method":"io.rouge.Apps.Refresh","parameters":{{"source":"flathub"}}{more}}}"#);
+            let call = format!(r#"{{"method":"com.rougeos.Apps.Refresh","parameters":{{"source":"flathub"}}{more}}}"#);
             assert_eq!(p(&call), Ok(Call::Refresh { source: "flathub".into(), more: is }));
         }
         for bad in [
             "",
             "{}",
             "[]",
-            r#"["io.rouge.Apps.List"]"#,
+            r#"["com.rougeos.Apps.List"]"#,
             r#"{"method":7}"#,
-            r#"{"method":"io.rouge.Apps.List","oneway":true}"#,
-            r#"{"method":"io.rouge.Apps.List","parameters":[]}"#,
-            r#"{"method":"io.rouge.Apps.List","parameters":{"id":"a"}}"#,
-            r#"{"method":"io.rouge.Apps.List","method":"io.rouge.Apps.List"}"#,
-            r#"{"method":"io.rouge.Apps.Look","parameters":["org.example.Editor","flathub"]}"#,
-            r#"{"method":"io.rouge.Apps.Look","parameters":{"id":"org.example.Editor"}}"#,
-            r#"{"method":"io.rouge.Apps.Look","parameters":{"id":"org.example.Editor","source":"flathub","branch":"beta"}}"#,
-            r#"{"method":"io.rouge.Apps.Look","parameters":{"id":"--user","source":"flathub"}}"#,
-            r#"{"method":"io.rouge.Apps.Look","parameters":{"id":"org.example.Editor","source":"file:///tmp/x"}}"#,
-            r#"{"method":"io.rouge.Apps.Refresh","parameters":{"source":"--help"}}"#,
+            r#"{"method":"com.rougeos.Apps.List","oneway":true}"#,
+            r#"{"method":"com.rougeos.Apps.List","parameters":[]}"#,
+            r#"{"method":"com.rougeos.Apps.List","parameters":{"id":"a"}}"#,
+            r#"{"method":"com.rougeos.Apps.List","method":"com.rougeos.Apps.List"}"#,
+            r#"{"method":"com.rougeos.Apps.Look","parameters":["org.example.Editor","flathub"]}"#,
+            r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor"}}"#,
+            r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor","source":"flathub","branch":"beta"}}"#,
+            r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"--user","source":"flathub"}}"#,
+            r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor","source":"file:///tmp/x"}}"#,
+            r#"{"method":"com.rougeos.Apps.Refresh","parameters":{"source":"--help"}}"#,
         ] {
             assert_eq!(p(bad), Err(BadCall::Malformed), "{bad}");
         }
-        for none in ["io.rouge.Apps.Install", "io.rouge.Apps", "io.rouge.AppsList", "org.varlink.service.GetInfo", ""] {
-            assert_eq!(p(&format!(r#"{{"method":"{none}"}}"#)), Err(BadCall::NoSuchMethod), "{none}");
+        for no_name in ["", "List"] {
+            assert_eq!(p(&format!(r#"{{"method":"{no_name}"}}"#)), Err(BadCall::Malformed), "{no_name}");
         }
-        let deep = format!(r#"{{"method":"io.rouge.Apps.List","parameters":{}1{}}}"#, r#"{"a":"#.repeat(500), "}".repeat(500));
+        let deep = format!(r#"{{"method":"com.rougeos.Apps.List","parameters":{}1{}}}"#, r#"{"a":"#.repeat(500), "}".repeat(500));
         assert_eq!(p(&deep), Err(BadCall::Malformed));
+    }
+
+    /// The name a call is made by, and its errors.
+    fn errors_under(name: &str) {
+        let list = format!(r#"{{"method":"{name}.List"}}"#);
+        assert_eq!(parse(list.as_bytes()), (named(name).unwrap(), Ok(Call::List)));
+        let (asked, bad) = parse(format!(r#"{{"method":"{name}.Look"}}"#).as_bytes());
+        assert_eq!((asked, bad), (named(name).unwrap(), Err(BadCall::Malformed)));
+        assert_eq!(error(asked, Reason::BadRequest), format!(r#"{{"error":"{name}.BadRequest","parameters":{{}}}}"#).into_bytes());
+    }
+
+    #[test]
+    fn it_answers_its_name() {
+        errors_under("com.rougeos.Apps");
+    }
+
+    #[test]
+    fn it_answers_its_first_name_too() {
+        errors_under("io.rouge.Apps");
+    }
+
+    #[test]
+    fn a_method_it_does_not_have() {
+        for name in [INTERFACE, FIRST_NAME] {
+            for method in ["Install", "list", ""] {
+                assert_eq!(p(&format!(r#"{{"method":"{name}.{method}"}}"#)), Err(BadCall::NoSuchMethod), "{name}.{method}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_interface_it_does_not_have() {
+        for (method, interface) in [
+            ("com.rougeos.Apps", "com.rougeos"),
+            ("com.rougeos.AppsList", "com.rougeos"),
+            ("com.rougeos.Apps.List.More", "com.rougeos.Apps.List"),
+            ("org.varlink.service.GetInfo", "org.varlink.service"),
+            (r#"a\"b.List"#, "a\"b"),
+        ] {
+            assert_eq!(p(&format!(r#"{{"method":"{method}"}}"#)), Err(BadCall::NoSuchInterface(interface.into())), "{method}");
+            let answer: serde_json::Value = serde_json::from_slice(&no_such_interface(interface)).unwrap();
+            assert_eq!(answer, serde_json::json!({"error": "org.varlink.service.InterfaceNotFound", "parameters": {"interface": interface}}));
+        }
     }
 
     #[test]
@@ -480,10 +553,10 @@ mod tests {
         };
         let source = SourceState { name: "flathub".into(), title: "Flathub".into(), ours: false, is_on: true, branch: Err("not-given"), catalogue: Err("never-fetched") };
         assert_eq!(
-            text(answer(&ListAnswer { apps: vec![app], shared_disk: Ok(7), sources: vec![source] }, false)),
+            text(answer(&ListAnswer { apps: vec![app], image_apps: "known", shared_disk: Ok(7), sources: vec![source] }, false).unwrap()),
             concat!(
                 r#"{"parameters":{"apps":[{"id":"org.example.Editor","name":"Editor","version_missing":"not-given","source":"flathub","commit":"c","#,
-                r#""disk":5,"place":"account","in_image":false,"running":true,"update_missing":"never-asked"}],"shared_disk":7,"#,
+                r#""disk":5,"place":"account","in_image":false,"running":true,"update_missing":"never-asked"}],"image_apps":"known","shared_disk":7,"#,
                 r#""sources":[{"name":"flathub","title":"Flathub","ours":false,"state":"on","branch_missing":"not-given","catalogue_missing":"never-fetched"}]}}"#
             )
         );
@@ -498,11 +571,11 @@ mod tests {
             download: 1,
             disk: 2,
             brings: vec![Brought { id: "org.example.Platform".into(), branch: "1".into(), download: 3, disk: 4, partial: false }],
-            can: Can::Yes,
+            can: Ok(Can::Yes),
             permissions: Err("rules-not-readable"),
         };
         assert_eq!(
-            text(answer(&look, false)),
+            text(answer(&look, false).unwrap()),
             concat!(
                 r#"{"parameters":{"id":"org.example.Editor","source":"flathub","branch":"stable","name_missing":"no-catalogue","developer_missing":"no-catalogue","#,
                 r#""version_missing":"no-catalogue","commit":"c","download":1,"disk":2,"brings":[{"id":"org.example.Platform","branch":"1","download":3,"disk":4}],"#,
@@ -521,29 +594,29 @@ mod tests {
             access: Ok(Permissions { gets, refused: vec![Refused { what: what("all"), part: vec![what("dri")] }] }),
         };
         assert_eq!(
-            text(answer(&access, false)),
+            text(answer(&access, false).unwrap()),
             concat!(
                 r#"{"parameters":{"id":"a","place":"image","source":"s","branch":"stable","commit":"c","access":{"gets":[{"what":{"kind":"folder","name":"~/x","level":"read","#,
                 r#""only_if":["has-wayland"]},"from":"image","asked":false}],"refused":[{"what":{"kind":"device","name":"all"},"part":[{"kind":"device","name":"dri"}]}]}}}"#
             )
         );
-        assert_eq!(text(answer(&Step::Asking, true)), r#"{"parameters":{"step":"asking"},"continues":true}"#);
-        assert_eq!(text(answer(&Step::Fetching { percent: 12 }, true)), r#"{"parameters":{"step":"fetching","percent":12},"continues":true}"#);
-        assert_eq!(text(answer(&Step::Done { changed: true }, false)), r#"{"parameters":{"step":"done","changed":true}}"#);
-        assert_eq!(text(error(Reason::SourceDown)), r#"{"error":"io.rouge.Apps.SourceDown","parameters":{}}"#);
+        assert_eq!(text(answer(&Step::Asking, true).unwrap()), r#"{"parameters":{"step":"asking"},"continues":true}"#);
+        assert_eq!(text(answer(&Step::Fetching { percent: 12 }, true).unwrap()), r#"{"parameters":{"step":"fetching","percent":12},"continues":true}"#);
+        assert_eq!(text(answer(&Step::Done { changed: true }, false).unwrap()), r#"{"parameters":{"step":"done","changed":true}}"#);
+        assert_eq!(text(error(INTERFACE, Reason::SourceDown)), r#"{"error":"com.rougeos.Apps.SourceDown","parameters":{}}"#);
         assert_eq!(serde_json::to_string(&Can::OtherSource).unwrap(), r#""OtherSource""#);
     }
 
     #[test]
     fn an_answer_over_the_bound_is_an_error() {
-        assert_eq!(answer(&"x".repeat(ANSWER_MAX), false), error(Reason::Failed));
+        assert_eq!(answer(&"x".repeat(ANSWER_MAX), false), Err(Reason::Failed));
     }
 
     /// What the interface file says, read as simply as it is written: for
     /// each `type`, and each method's two halves (`List<` in, `List>` out),
     /// its fields and whether each can be left out; and the errors.
     fn interface() -> (BTreeMap<String, BTreeMap<String, bool>>, BTreeSet<String>) {
-        let file = include_str!("../io.rouge.Apps.varlink");
+        let file = include_str!("../com.rougeos.Apps.varlink");
         let bare: String = file.lines().map(|l| l.split('#').next().unwrap()).collect::<Vec<_>>().join(" ");
         // The text of the bracket that `s` starts with, and what follows it.
         fn bracket(s: &str) -> (&str, &str) {
@@ -637,7 +710,7 @@ mod tests {
             catalogue: if is_given { Ok(catalogue()) } else { Err("never-fetched") },
         };
         let brought = |partial: bool| Brought { id: "b".into(), branch: "1".into(), download: 1, disk: 1, partial };
-        let list = |is_given: bool| ListAnswer { apps: vec![], shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![] };
+        let list = |is_given: bool| ListAnswer { apps: vec![], image_apps: "known", shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![] };
         let permission = |is_full: bool| Permission {
             kind: PermissionKind::Folder,
             name: "~/x".into(),
@@ -658,7 +731,7 @@ mod tests {
             download: 1,
             disk: 1,
             brings: vec![],
-            can: Can::Yes,
+            can: if is_given { Ok(Can::Yes) } else { Err("not-known") },
             permissions: if is_given { Ok(permissions()) } else { Err("not-given") },
         };
         let access = |is_given: bool| AccessAnswer {
