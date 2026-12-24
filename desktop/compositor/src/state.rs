@@ -140,6 +140,8 @@ pub struct WinData {
     pub dialogs: Vec<Window>,
     /// The last window that it was a dialog of, by its number.
     pub belonged: Option<u64>,
+    /// What its app calls it, and what was kept of it (sessions.rs).
+    pub session: crate::sessions::InSession,
 }
 
 impl WinData {
@@ -187,7 +189,14 @@ pub fn touch(w: &Window) {
         let mut d = d.borrow_mut();
         d.touched = true;
         d.home = None;
+        d.session.is_returned = false;
     }
+}
+
+/// Whether a window stands where it was kept, and nobody has moved it since
+/// (sessions.rs).
+pub fn is_returned(w: &Window) -> bool {
+    w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().session.is_returned)
 }
 
 /// A toplevel's pending size (None: its own choice).
@@ -410,6 +419,8 @@ pub struct Comp {
     /// xdg-dialog's global, and the windows' handles (dialogs.rs, foreign.rs).
     pub dialog_state: smithay::wayland::shell::xdg::dialog::XdgDialogState,
     pub foreign: crate::foreign::Foreign,
+    /// The windows' names, and where each was (sessions.rs).
+    pub sessions: crate::sessions::Sessions,
     /// rouge_material_v1's global (material.rs), and whether materials are
     /// drawn.
     pub material_global: crate::material::MaterialGlobal,
@@ -481,6 +492,7 @@ impl Comp {
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
         let dialog_state = smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<Self>(&dh);
         let foreign = crate::foreign::Foreign::new(&dh);
+        let sessions = crate::sessions::Sessions::new(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
         let leaving = crate::leaving::Leaving::new(&dh);
         let activation = crate::activation::Activation::new(&dh, &handle)?;
@@ -611,6 +623,7 @@ impl Comp {
             shape_global,
             dialog_state,
             foreign,
+            sessions,
             material_global,
             tint: Default::default(),
             leaving,
@@ -806,17 +819,17 @@ impl Comp {
     pub fn layers_changed_with(&mut self, refit: bool) {
         self.note_layer_zones();
         let u = self.usable_rect();
-        let before = self.usable_logged;
+        let before = self.usable_logged.replace(u);
         if before != Some(u) {
-            self.usable_logged = Some(u);
             tracing::info!("the usable area is now {},{} {}x{} (the layer surfaces' exclusive zones)", u.loc.x, u.loc.y, u.size.w, u.size.h);
+            self.sessions_room_changed();
         }
         // Maximized windows fill what is left.
         self.mode_refit();
-        if refit
-            && let Some(before) = before
-            && before != u
-        {
+        // (At the first layer surface, windows may be there already: they
+        // had the whole output.)
+        let before = before.unwrap_or_else(|| self.output_rect());
+        if refit && before != u {
             self.refit_to_usable(before);
         }
         // The keyboard: an exclusive layer surface takes it; when the layer
@@ -972,6 +985,14 @@ impl Comp {
     pub(crate) fn smallest_of(window: &Window) -> Size<i32, Logical> {
         let said = window.toplevel().map_or_else(Size::default, |t| {
             with_states(t.wl_surface(), |s| s.cached_state.get::<XdgSurfaceCachedState>().current().min_size)
+        });
+        crate::shape::sane_rect(Rectangle::new(Point::default(), said)).size
+    }
+
+    /// The largest, in the same way (xdg_toplevel.set_max_size).
+    pub(crate) fn largest_of(window: &Window) -> Size<i32, Logical> {
+        let said = window.toplevel().map_or_else(Size::default, |t| {
+            with_states(t.wl_surface(), |s| s.cached_state.get::<XdgSurfaceCachedState>().current().max_size)
         });
         crate::shape::sane_rect(Rectangle::new(Point::default(), said)).size
     }
@@ -2397,13 +2418,18 @@ impl CompositorHandler for Comp {
                     self.map_if_ready(&window);
                     self.mode_commit(&window);
                     size_left(&window);
+                    self.session_commit(&window, true);
                 } else {
+                    self.session_commit(&window, false);
                     unmapped = self.unmap_window(&window);
                 }
             } else {
                 // A desynchronized subsurface's own commit changes what the
                 // window has on screen too.
                 self.mode_commit(&window);
+                if has_buffer(&root) {
+                    self.session_commit(&window, true);
+                }
             }
         }
         self.popups.commit(surface);
@@ -2452,10 +2478,13 @@ impl Comp {
         // Maximized or fullscreen before it mapped: where its mode puts it.
         // A new window is never held back (T299): one too big for the area
         // is shown at once at its top left and asked, once, for the fitted
-        // size (`first_fit`).
-        let (loc, fit) = match self.mode_place_at_map(window) {
-            Some(at) => (at, None),
-            None => (self.place(window), self.first_fit(window)),
+        // size (`first_fit`; one that comes back, by `place_returned`).
+        let (loc, fit, is_back) = match self.mode_place_at_map(window) {
+            Some(at) => (at, None, false),
+            None => match self.place_returned(window) {
+                Some(at) => (at, None, true),
+                None => (self.place(window), self.first_fit(window), false),
+            },
         };
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             let mut d = d.borrow_mut();
@@ -2493,6 +2522,9 @@ impl Comp {
             }
             crate::mode::configure(tl, false);
         }
+        if is_back && let Some(tl) = window.toplevel() {
+            crate::mode::configure(tl, true);
+        }
         // The pointer's focus now, but never into a grab (S9): then later,
         // through the guarded flag.
         if grabbed {
@@ -2506,6 +2538,12 @@ impl Comp {
     /// A null buffer committed: the window goes back to waiting for its
     /// first buffer (and its initial configure), and gives up the focus.
     fn unmap_window(&mut self, window: &Window) -> bool {
+        // One that waits for its first picture still: nothing to forget.
+        if self.space.element_location(window).is_none() {
+            return false;
+        }
+        // First, with its home and before it leaves the list of those shown.
+        self.session_window_leaves(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             // What it kept for the stuck look goes with its picture (S4);
             // its next first place is judged again.
@@ -2513,9 +2551,7 @@ impl Comp {
             d.frame.stuck_ended();
             (d.fit, d.drawing) = (None, None);
             d.home = None;
-        }
-        if self.space.element_location(window).is_none() {
-            return false;
+            d.session.is_returned = false;
         }
         self.space.unmap_elem(window);
         if let Some(t) = window.toplevel() {
@@ -2893,6 +2929,7 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         });
         // (With its client's toolkit known, toolkit.rs.)
         if !sent && state.toolkit_first(surface) {
+            state.session_returns(&window);
             let bounds = crate::app_scale::ask_within(toplevel, state.room_told(toplevel));
             toplevel.with_pending_state(|s| s.bounds = Some(bounds));
             toplevel.send_configure();
@@ -3024,7 +3061,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, waiting: Some(crate::apps::now()), step: None, radius: None, frame: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, waiting: Some(crate::apps::now()), step: None, radius: None, frame: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default() }));
         self.unmapped.push(window);
     }
 
@@ -3052,6 +3089,7 @@ impl XdgShellHandler for Comp {
         let window = self.window_for_surface(surface.wl_surface());
         self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
         let Some(window) = window else { return };
+        self.session_window_gone(&window);
         self.space.unmap_elem(&window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().mapped = false;

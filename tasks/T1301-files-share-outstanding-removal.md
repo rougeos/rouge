@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:16Z
-blocked: Waiting for the shared check after T1265 with Kit T1254 on both Linux architectures, then landing on main.
+updated: 2026-12-24T08:52Z
+blocked: Landed on main in 85473d891. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
 parent: T771
 ---
 
@@ -35,3 +35,4 @@ Start at T1265. Bind this to the Files session through the existing injected rec
 - 2026-12-24T07:16Z I replayed both failures on the earlier controller. The second window could keep an old Delete question or open a new one while the first had work outstanding.
   - The signed change 35987e5f7 follows 67126f11f. Types and structure passed. I repeated the complete Files suite on macOS with 457 passes and 89 skips. T1302 follows the exact job. No real removal is enabled.
 - 2026-12-24T07:16Z blocked: Waiting for the shared check after T1265 with Kit T1254 on both Linux architectures, then landing on main.
+- 2026-12-24T08:52Z blocked: Landed on main in 85473d891. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.

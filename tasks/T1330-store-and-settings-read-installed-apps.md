@@ -5,7 +5,7 @@ status: in-progress
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:21Z
+updated: 2026-12-24T08:26Z
 blocked: Awaiting an image with T516 and a disposable test session. Both installed targets are open.
 parent: T1274
 ---
@@ -36,3 +36,4 @@ The check is for the disposable test account only. Never start a job, change a s
   - Requested a disposable session with OS for the first image that includes 2efe2b965. This checks the app controllers outside an app sandbox. T931 stays available for the prior service.
 - 2026-12-24T08:15Z blocked: Awaiting an image with T516 and a disposable test session. Both installed targets are open.
 - 2026-12-24T08:21Z Repeated the complete check from 424c7cddf, the commit Kit pushed for both architectures. It produced the same bundle byte for byte and passed all the same controls. OS has the command and checksum.
+- 2026-12-24T08:26Z OS is taking the disposable x86_64 session under T1334 once the image from run 51541895231 is published. No installed result yet.

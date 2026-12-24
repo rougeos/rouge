@@ -113,7 +113,7 @@ def run(renderer, work):
     note.bind(ns)
     name = "kit-session"
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=ns, PATH=bindir + ":" + os.environ.get("PATH", ""),
-               ROUGE_COMPOSITOR_LOG="info")
+               XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_LOG="info")
     for k in ("WAYLAND_DISPLAY", "SWAYSOCK"):
         env.pop(k, None)
     log_path = os.path.join(rt, "compositor.log")

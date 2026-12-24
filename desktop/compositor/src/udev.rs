@@ -431,6 +431,13 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
     })
 }
 
+impl UdevOpen {
+    /// Which screen it is, by what it says of itself (its EDID).
+    pub fn screen(&self) -> crate::places::Screen {
+        crate::display_props::edid_of(&self.drm, self.connector).map(|b| crate::display_props::screen(&b)).unwrap_or_default()
+    }
+}
+
 /// What to draw with when the only EGL device is a software one (a VM).
 /// Measured in T236 (see README.md, "Software rendering").
 const SOFTWARE_DEFAULT: RendererChoice = RendererChoice::Pixman;

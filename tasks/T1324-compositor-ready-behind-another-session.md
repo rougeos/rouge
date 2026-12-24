@@ -5,7 +5,7 @@ status: in-progress
 owner: t1276-lock-signin
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T08:17Z
+updated: 2026-12-24T08:33Z
 parent: T1276
 ---
 
@@ -37,3 +37,8 @@ What has to wait for the front is the output alone. The renderer, the socket and
   - The three faults are seen: a mode set at the first frame, a black first frame, a start in front that waits.
   - One fault of ours found. The login service says that a session is in front just before it gives the card back, so a frame drawn at once can be refused; main hid that by opening the input devices first. If the other session ends at that moment, the screen stayed off. Now the compositor waits until the card is its own, and reads the screen's state again after a refused frame (5929df092). A second run checks it, with a fault build that does neither.
   - The part with the screen taken away tried the wrong card; it runs again too.
+- 2026-12-24T08:33Z Two more runs read (gh-51543975325, gh-51545685706), on two virtual cards.
+  - The repair holds: in five runs of this build the first's picture always came back when the second ended at the moment of the switch. Without the repair it stayed away in two runs of three.
+  - One frame was refused all the same, as the second ended just then. The build recovered by itself, with a mode set.
+  - With the screen taken away behind, the compositor ends 1.5 s after it comes to the front, with the reason as its last line and exit 1.
+  - The temporary step on the runner is out of the branch again. The compositor's full check runs on 771a01394.

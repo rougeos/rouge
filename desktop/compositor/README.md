@@ -984,7 +984,9 @@ shares no build with the renderer.
   and its callback does not tell how long that takes (a blur behind another's window). A surface that
   a frame uncovers gets its callback one refresh after that frame's pass began. The presentation time
   is the hardware's; where there is none (a virtual screen, the headless one) it is when the pass
-  began. What it gives, on the headless screen, with a client that draws at each callback (5 s a row,
+  began. Known limit: one card's driver was seen to answer the first flip after a pause at once, so that
+  frame's time is up to a refresh early, though marked as the hardware's; from the second frame on it is
+  the refresh's (T972). What it gives, on the headless screen, with a client that draws at each callback (5 s a row,
   60 Hz, two runs each on an arm64 build machine, a test's added time to each frame,
   `ROUGE_COMPOSITOR_TEST_DRAW_MS`):
 
@@ -1224,6 +1226,11 @@ shares no build with the renderer.
 ## Security notes
 
 What a client can and cannot do today:
+
+- **A session's id opens nothing for another app** (T423, `src/sessions.rs`): the app is part of the key, and it
+  is what the sandbox or the unit says. A program outside a sandbox can pose as any app (D183), and would find
+  that app's places if it knew a session's id: 32 letters and digits from the kernel's generator, in no line of
+  the log, and in the compositor's file and the app's own.
 
 - **Who a client is** (T609, `src/sandbox.rs`). The compositor offers `wp_security_context_manager_v1`:
   a sandbox hands it a listening socket with its own name, the app's id and the instance's, and
@@ -1553,6 +1560,30 @@ What a client can and cannot do today:
     app too.
   - A window's dialogs stay above it and come forward with it. A modal one opens over its middle and moves
     along with it.
+- **A window that is opened again is where it was** (T423, `src/sessions.rs`, `src/places.rs`, `src/record.rs`;
+  [the design](../../kit/docs/proposals/restoring-apps.md), step 1). An app names its windows with
+  `xdg-session-management` v1, every app, and restores one by its name before its first commit.
+  - **What comes back:** the size, which the window is offered with its first configure in the bounds that it
+    sets itself; the place; and whether it was maximized or full screen, with where it goes back to. What the
+    app then draws is taken as it is. A named window that its app hides and shows again comes back the same way.
+  - **In another room** (a smaller screen, another scale) it is fitted, at the same proportion of the room. The
+    place that is kept stays the old one until the person moves the window or its app gives it another size. So
+    it is where it was once the first screen is back, also if its app drew a little less than it was offered.
+  - **Until the person moves it,** a change of the room places it again. At a sign-in a window may come before
+    the shell's bar.
+  - **Whose a session is:** the app that its sandbox or its unit names. A session of another app looks like one
+    that nobody knows. Programs in no app's unit are one, and of an app that its sandbox gave no id nothing is
+    kept. A program that an app starts in its own unit counts as that app.
+  - **A dialog** has no place kept and takes none. It goes over its window.
+  - **Limits:** a name of 128 bytes, 16 sessions and 64 places for an app, 500 places for all. Where there is no
+    room, the place of the closed window used longest ago goes: of the app that filled its share, or of all. The
+    place of an open window never goes; with no closed one to make room, the new one is not kept. No app is told.
+  - **The file** is `windows.json` in the compositor's state folder ("Run"): app ids, sessions' ids,
+    names and numbers, never a title or a path. It is written aside, synced and renamed by a thread of its own,
+    at most every 2 s while something changes, and once more as the compositor ends, for 1 s at most. A write that
+    failed is made again at the next change, or at the end. One that was read and not understood is put aside as
+    `windows.json.unread` (then `-2`, to `-8`). One that could not be read at all is left alone, and nothing is
+    written that time. With no folder, places are known until the compositor ends.
 - A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
   `surface_parents`).
 - A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
@@ -1889,8 +1920,12 @@ session: `rouge-compositor`. Options:
 ```
 
 Logs go to stderr (the journal under systemd). The filter is `ROUGE_COMPOSITOR_LOG`, by default
-`warn,rouge_compositor=info`. `ROUGE_COMPOSITOR_RENDERER=gles|pixman` overrides the renderer's
-choice; it is for tests only (a drop-in's `Environment=`), and the session never sets it.
+`warn,rouge_compositor=info`. `STATE_DIRECTORY`, one folder by its whole path, is where the windows' places
+are kept, if whoever starts the compositor sets it. Else, in a session (`NOTIFY_SOCKET`), they are in its own,
+`$XDG_STATE_HOME/rouge-compositor` or `~/.local/state/rouge-compositor`, made with the rights 0700. One that is
+there with other rights, of another owner, or as a link, is not used: a line in the log, and no places are kept.
+Nested and headless, nothing is kept without `STATE_DIRECTORY`. `ROUGE_COMPOSITOR_RENDERER=gles|pixman`
+overrides the renderer's choice; it is for tests only (a drop-in's `Environment=`), and the session never sets it.
 
 On the dev image, until the element exists (as root; `dev` is signed in):
 
@@ -2563,6 +2598,13 @@ and each way it ends, what was begun before it, the keyboard, the place (with bo
 with one), and orders that nobody means. [The page](docs/proposals/foreign-dialogs.md) lists them.
 `--only dialogs_cost` measures them with 1,000 windows; it is not in the usual run. What real toolkits'
 dialogs do is `test/toolkits/dialogs.py` ([docs/toolkits.md](docs/toolkits.md)).
+
+Then windows that are opened again (task T423, `windows_return`): where each is after it was closed, hidden or
+killed, after the compositor's end and after its kill; on a smaller screen and then on the first one; before the
+bar has come; its modes, its own sizes and its bounds; dialogs; whose a session is, and one that another
+connection takes over; each error of the protocol; the shares; and the file: what is in it, that an idle window
+writes nothing, and one that cannot be read. The time between two writes is cut to 0.1 s
+(`ROUGE_COMPOSITOR_TEST_PLACES_MS`, test input only).
 
 Then what is under the pointer (task T1039, `pointer_lookup`; [the page](docs/proposals/pointer-lookup.md)): a motion
 passes over the windows that are not near it, and each window's place is kept on it (`src/placed.rs`). Over

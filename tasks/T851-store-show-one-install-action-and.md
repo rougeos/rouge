@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T08:21Z
-blocked: T516 is on main. T1254 and the Store actions are in the combined Kit run. T508 design approval and the installed Store trials are still open.
+updated: 2026-12-24T08:57Z
+blocked: Store actions landed in 175e31b88. T1320 awaits x86_64. T1349 covers the disposable installation test. T508 design and the installed window remain open.
 parent: T508
 ---
 
@@ -81,3 +81,4 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-24T08:19Z blocked: T516 is on main. T1254 and the Store actions are in the combined Kit run. T508 design approval and the installed Store trials are still open.
 - 2026-12-24T08:21Z With T1332 I verified 24 generated group and page cases. T1337 adds one owner for an explicit Update All. The choice to take over automatic work is in T1338.
   - An active service job can be shared across callers. A group can end successfully with app failures, so the individual outcomes remain visible.
+- 2026-12-24T08:57Z blocked: Store actions landed in 175e31b88. T1320 awaits x86_64. T1349 covers the disposable installation test. T508 design and the installed window remain open.

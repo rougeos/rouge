@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:48Z
-blocked: Waiting for the Kit group with T1254 after OS T516. Read both Linux results and check landing on main.
+updated: 2026-12-24T08:52Z
+blocked: Landed on main in 2d797efcf. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
 parent: T851
 ---
 
@@ -34,3 +34,4 @@ Check current local state before allowing that old offer to act. Handle the serv
 - 2026-12-24T07:47Z blocked: Awaiting Apps review and joint Kit verification on both Linux targets. No commit or push.
 - 2026-12-24T07:47Z Reviewed and signed 7f2f63d35 on the Store work branch. I reproduced six failures before the fix. Reran 98 Store checks, 21 more cross-page cases and 19 socket simulations with generated data. Both restarts sent a single new List and Access without a second Look or Install.
 - 2026-12-24T07:48Z blocked: Waiting for the Kit group with T1254 after OS T516. Read both Linux results and check landing on main.
+- 2026-12-24T08:52Z blocked: Landed on main in 2d797efcf. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:29Z
+updated: 2026-12-24T08:54Z
 parent: T1238
 ---
 
@@ -19,3 +19,9 @@ Please provide a bounded way to run the installed comparison against a disposabl
 
 - [ ] Run the real image and account copies on arm64 with disposable data. Identify the tested run and image. Report each launch, close and reopen, the shared folder observation and separation of saved windows.
 - [ ] Record a repeatable route for this comparison and its cost. Keep trial state separate from any existing VM and remove disposable data.
+
+## Log
+
+- 2026-12-24T08:54Z Apps ran 9e2b96b51 against the arm64 TEST image and matching app repository from 51523003288, 4f9997b20. All five delivery checks passed. I checked all 21 statements in DL5 and viewed Home with Documents, Downloads and Projects.
+  - Window counts for the image and trial were 0/0, 1/0, 1/1, 0/1 and 0/0. After ending both and opening in reverse order they were 0/1 then 1/1. Each saw the same Home marker. Only the intended window database changed at each step.
+  - Finished at 08:54 UTC. The test took 240 seconds. Neither disposable disk remains.
