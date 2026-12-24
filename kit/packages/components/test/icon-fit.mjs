@@ -3,7 +3,7 @@
 //
 //   node test/icon-fit.mjs <snapshot folder> <the one with KIT_ICON_FIT=0> <scale>
 //
-// At scale 1, for each size:
+// At scale 1, for 16, 14 and 12 pt:
 //   - a plus is centered: its two middle columns, and rows, have the same half tone, as without the
 //     fit, and nothing beside them; the middle of its ink is the icon's;
 //   - the sides, the bottom and the top of a calendar and a folder, outline and filled, fill whole
@@ -11,6 +11,8 @@
 //   - a server's two lights, which are dots a pixel wide, are drawn, in full ink;
 //   - an outline with no straight stem (a circle, a star, a check, an x) is drawn as without the fit,
 //     pixel for pixel.
+// At 20 pt, past the largest size that is fitted, every icon is drawn as without the fit, byte for
+// byte, light and dark.
 // At any other scale both pictures are the same, pixel for pixel, light and dark. The exit status is
 // the number of failed checks.
 import { readFileSync, readdirSync } from "node:fs";
@@ -48,6 +50,17 @@ if (scale !== 1) {
     return Array.from({ length: size }, (_, y) => Array.from({ length: size }, (_, x) => 1 - at(pic, x0 + x, y0 + y)[0] / 255));
   };
   const turned = (rows) => rows[0].map((_, x) => rows.map((row) => row[x]));
+
+  for (const mode of ["light", "dark"]) {
+    const [a, b] = [picture(dir, name, mode), picture(plainDir, plainName, mode)];
+    const larger = [...boxes].filter(([id]) => id.startsWith("fit-20-")), changed = [];
+    for (const [id, box] of larger) {
+      const [x0, y0, x1, y1] = devBox(a, box);
+      const bytes = (pic) => Array.from({ length: y1 - y0 }, (_, y) => Buffer.from(pic.px.subarray(((y0 + y) * pic.w + x0) * 4, ((y0 + y) * pic.w + x1) * 4)));
+      if (!Buffer.concat(bytes(a)).equals(Buffer.concat(bytes(b)))) changed.push(id);
+    }
+    check(`icon-fit.larger.20.${mode}`, larger.length > 20 && !changed.length, `${larger.length} icons, ${changed.length} differ from the drawing without the fit${changed.length ? `: ${changed.slice(0, 5).join(", ")}` : ""}`);
+  }
 
   for (const size of [16, 14, 12]) {
     const middle = size / 2, quarter = Math.round(size / 4);

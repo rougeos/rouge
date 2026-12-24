@@ -118,8 +118,8 @@ fn some_drawings_are_left_as_they_are() {
     // An outline over faint parts, which a fit would leave behind.
     let shaded = Glyph { v: 24, o: FOLDER.into(), f: None, faint: Some(FOLDER_FILLED.into()) };
     assert_eq!(fit(&shaded, 16.0, STROKE, false), None);
-    // Not a whole number of pixels, none, and an illustration.
-    for size in [14.5, 0.0, -16.0, f32::NAN, f32::INFINITY, 1024.0] {
+    // Larger than the owner chose from, not a whole number of pixels, and none.
+    for size in [17.0, 20.0, 24.0, 1024.0, 14.5, 0.0, -16.0, f32::NAN, f32::INFINITY] {
         assert_eq!(outline(PLUS, size), None, "{size} px");
     }
     // Data that does not read, which is an app's own.
@@ -136,7 +136,7 @@ fn path_data_is_read_as_svg_writes_it() {
     assert_eq!(outline("M3,5h14a2,2,0,012,2v10", 16.0), spaced);
     assert_eq!(outline("M3 5H17A2 2 0 0 1 19 7V17", 16.0), spaced);
     assert_eq!(outline("m3 5 14 0a2 2 0 0 1 2 2l0 10", 16.0), spaced);
-    assert_eq!(outline("M.5.5h4", 24.0), outline("M0.5 0.5H4.5", 24.0));
+    assert_eq!(outline("M.5.5h4", 16.0), outline("M0.5 0.5H4.5", 16.0));
     // A smooth curve goes on from the last one's control point.
     assert_eq!(outline("M2 4h4c2 0 4 2 4 4s2 4 4 4h2", 16.0), outline("M2 4h4c2 0 4 2 4 4c0 2 2 4 4 4h2", 16.0));
     assert_eq!(outline("M2 4h4q4 0 4 4t4 4h2", 16.0), outline("M2 4h4q4 0 4 4q0 4 4 4h2", 16.0));
