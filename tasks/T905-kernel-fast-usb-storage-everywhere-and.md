@@ -5,7 +5,7 @@ status: in-progress
 owner: t905-kernel
 area: os
 created: 2026-12-23
-updated: 2026-12-24T18:08Z
+updated: 2026-12-24T19:48Z
 parent: T325
 ---
 
@@ -44,3 +44,4 @@ A kernel option costs a full kernel build on each architecture, so this goes wit
 - 2026-12-24T18:08Z checked: USB_UAS is on in the generic kernel on both architectures, and tg3 and Aquantia on aarch64
 - 2026-12-24T18:08Z checked: The kernel check names them, so that they cannot go missing again
 - 2026-12-24T18:08Z Merged to main. Left: a USB drive that uses the fast driver on the test PC, or the word that none is there to try.
+- 2026-12-24T19:48Z Its last item waits for main's run 51640776557, which builds the new kernel; its image is expected at about 20:00Z and its tests half an hour later.

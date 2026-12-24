@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T18:49Z
+updated: 2026-12-24T19:52Z
 ---
 
 ## Goal
@@ -51,3 +51,15 @@ Already measured and waiting for it:
   - Second cut: on x86_64 about 8 minutes go into bringing the caches in before anything is built, on aarch64 about 4.
   - Third: a new desktop compiles the renderer for 12 to 18 minutes, once on the branch and again on main. Joining several builds of the desktop in one pin, as done since 12-24, is what helps.
   - Not worth anything: the products' job idles for 24 minutes beside the image's; nobody waits for it.
+- 2026-12-24T18:52Z The product, read on the test PC (image 1.20261224.4997). The machine area is not slow: the security chip answers in 0.2 s. At every start there is a stretch of about a second in which no program gets anything done, and its unit waits in it like all the others. The part of the start that is ours takes 4.1 s, so this is a quarter of it.
+  - It begins when the graphics driver begins to load, and ends when that has finished. It was there before the machine area's change as well.
+  - Loading the driver again on the running system, also with empty caches, holds up nobody: programs start, files are read and written, nothing over 40 ms. So it belongs to the start.
+  - Next: a record of the start itself, of who waits where in the kernel. A task of its own if the first look shows a cause that is ours to change.
+- 2026-12-24T18:52Z The Nvidia image carries 114 MB of firmware for the other driver of those cards, which that image never loads (its settings say so, D160). The base image needs it. To be cut from the Nvidia image alone, if its layers can still be shared.
+- 2026-12-24T19:12Z Beside the list above: a changed kernel costs every run an hour until main has built and saved it. Five runs did so at once on 12-24. Logged with its way out on T1491.
+- 2026-12-24T19:47Z The test PC's own times beside last week's (image 1.20261224.4997, today's kernel options not in it yet):
+  - Start: 16.1 s, of which the firmware takes 9.6. Ours: 6.5 s, against 5.8 on 12-17 (kernel and initramfs 1.9 against 2.4; the rest 4.1 against 2.8). The part that grew holds the stretch at the graphics driver, and the signing in of the test account.
+  - At rest with the desktop, Tasks and one more window: 1.7 GB used of 31.8. The system's services hold 63 MB of their own; 26 MB of that is the firmware updater, the next is 5.
+  - Modules 101, services running 49, none failed. 600 wake-ups a second with the desktop on and nothing done.
+  - New for the list: the firmware updater is started every hour, all day, to look for a newer catalogue, and reaches 235 MB for a moment each time. Once a day would do.
+- 2026-12-24T19:52Z The stretch in the middle of the start in which everything waits is explained as far as a running machine can show it: other kernel modules may not finish loading while the graphics driver wakes the card. The kernel has a switch for it, and with it the wait is gone in the trial. A task of its own now, with a record of a real start as its first step.
