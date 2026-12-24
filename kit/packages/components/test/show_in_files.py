@@ -14,6 +14,9 @@ session bus: the real asker (show_asker.mjs, `showInFiles`) and a stand-in for F
   meanwhile (`busy`), the first still answered; a caller in a sandbox.
 - **unconfirmed**: no proof; a handler that fails, or settles late, whose `comeForward` moves
   nothing; no handler; Files stopped (which does nothing once it runs again), or gone.
+- **unserved**: the serving thread ends under a request the app's code has: still answered.
+- **unowned**, **did-not-start**: a start without the name yet takes nothing; a Files that fails to start
+  is `DidNotStart`, not a Files without the request.
 - **not-supported**: an app that holds Files' name and does not know the request.
 - **bounds**: fields that no asker of ours sends are refused by the bus method itself.
 - **logs**: no name, path or identity in any answer or log line of all of these.
@@ -32,7 +35,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from kitapp import CLI, NODE, PAINTER_ENV, window_rect  # noqa: E402
 from compositor import wait_for  # noqa: E402
-from launches import as_bus_proxy, bus_connection, call_as, env, owner_pid, raw_call  # noqa: E402
+from launches import Manager, Wire, as_bus_proxy, bus_connection, call_as, env, marshal, owner_pid, raw_call, strings  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "showFiles.mjs")
 ASKER = os.path.join(HERE, "show_asker.mjs")
@@ -207,6 +210,68 @@ def not_running(world, one, gone):
     return files
 
 
+def body(measured):
+    """The method's arguments as they go on the bus."""
+    out = bytearray()
+    for field in wire(measured):
+        marshal(out, "ay", list(field))
+    return bytes(marshal(out, "a{sv}", []))
+
+
+def send_show(sock, dest, measured):
+    return sock.send(dest, PATH, INTERFACE, "Show", "ayayayaya{sv}", body(measured))
+
+
+def did_not_start(world, one):
+    """A Files that fails to start: what its unit runs as it stops answers the request the bus holds."""
+    services = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dbus-1", "services")
+    os.makedirs(services, exist_ok=True)
+    service = os.path.join(services, ID + ".service")
+    with open(service, "w") as f:
+        f.write(f"[D-BUS Service]\nName={ID}\nExec=/bin/sleep 60\n")
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+                    "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
+    manager, w = Manager(), Wire()
+    try:
+        asked = send_show(w, ID, one)
+        w.settled()
+        t = time.monotonic_ns() // 1000
+        manager.run = ["deactivating", "stop-post", t - 300_000, t - 400_000, t - 5_000_000, t - 290_000]
+        p = subprocess.run([NODE, CLI, "did-not-start", ID], capture_output=True, text=True, timeout=20,
+                           env={**world.env, "KIT_TEST_OWN_UNIT": "1"})
+        answer = w.reply(asked, 5)
+        check("show-in-files.did-not-start", p.returncode == 0 and answer and answer[0] == f"{INTERFACE}.Error.DidNotStart",
+              {"answer": answer, "said": p.stderr[-300:]})
+    finally:
+        os.remove(service)
+        manager.close()
+        w.s.close()
+
+
+def unowned(world, one):
+    """A start that does not have the name yet takes nothing sent to its unique name."""
+    holder = Wire()
+    holder.own(ID)
+    files = Files(world, "unowned")
+    try:
+        files.p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE], cwd=files.dir, env=env(**files.variables),
+                                   stdout=subprocess.DEVNULL, stderr=open(files.err, "a"))
+        kind, serial, fields, _ = holder.next(30)
+        while kind != 1:
+            kind, serial, fields, _ = holder.next(30)
+        # The start waits for this launch's answer, and reads its connection meanwhile.
+        answer = holder.reply(send_show(holder, fields[7], one), 5)
+        holder.answer(fields[7], serial, "", b"")
+        files.p.wait(30)
+        check("show-in-files.unowned", answer and answer[0] == f"{INTERFACE}.Error.Ending", {"answer": answer, "log": files.log()[-600:]})
+    finally:
+        holder.s.close()
+        if files.p.poll() is None:
+            files.p.kill()
+            files.p.wait()
+    return files
+
+
 def main():
     world = World()
     folder = b"kitshow-folder"
@@ -339,6 +404,24 @@ def main():
         answer = world.heard(asking)
         check("show-in-files.gone", answer == unconfirmed("noAnswer"), {"answer": answer})
         files.stop()
+
+        # The serving thread ends under a request that the app's code has: it is still answered.
+        files = Files(world, "unserved", "hold", extra={"KIT_TEST_PANIC_IN_CALL": "Activate"}).start()
+        apps.append(files)
+        caller = Wire()
+        asked = send_show(caller, ID, one)
+        wait_for(lambda: files.events("request"), 10, 0.02)
+        subprocess.run(["gdbus", "call", "--session", "--timeout", "5", "--dest", ID, "--object-path", PATH, "--method",
+                        "org.freedesktop.Application.Activate", "{}"], capture_output=True, timeout=10)
+        answer = caller.reply(asked, 10)
+        check("show-in-files.unserved", answer is not None and answer[0] == "return" and strings(answer[1]) == ["unconfirmed", "noAnswer"],
+              {"answer": str(answer)})
+        caller.s.close()
+        files.p.kill()
+        files.stop()
+
+        apps.append(unowned(world, one))
+        did_not_start(world, one)
 
         taking = subprocess.Popen(["python3", STAND_IN, "taking", ID, os.path.join(world.root, "taken")], stdout=subprocess.DEVNULL)
         try:
