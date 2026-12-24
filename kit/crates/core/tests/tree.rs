@@ -291,6 +291,34 @@ fn a_selects_list_is_a_menu_on_macos() {
 }
 
 #[test]
+fn a_list_of_the_page_is_an_outline_on_macos() {
+    use kit_core::role::Role;
+    let mut t = Tree::default();
+    // Over a template list each: a list box of the page's own, a select's (an overlay), and a list,
+    // where nothing can be chosen. And a list box with an option of its own.
+    apply(&mut t, r#"[["c",1,"view",{"role":"listbox"}],["c",2,"view",{}],["c",3,"tlist",{"template":{"kind":"view"},"key":"id"}],
+        ["c",4,"view",{"role":"listbox","overlay":{"anchor":"size"}}],["c",5,"tlist",{"template":{"kind":"view"},"key":"id"}],
+        ["c",6,"view",{"role":"list"}],["c",7,"tlist",{"template":{"kind":"view"},"key":"id"}],
+        ["c",8,"view",{"role":"listbox"}],["c",9,"view",{"role":"option"}],
+        ["a",0,1,0],["a",1,2,0],["a",2,3,0],["a",0,4,1],["a",4,5,0],["a",0,6,2],["a",6,7,0],["a",0,8,3],["a",8,9,0]]"#);
+    let told: Vec<_> = [1, 4, 6, 8, 9].map(|id| t.mac_role(id).unwrap()).into();
+    assert_eq!(told, [Role::Tree, Role::Menu, Role::List, Role::ListBox, Role::Option]);
+    let around = [3, 5, 7].map(|list| t.mac_list_around(list));
+    assert_eq!(around, [Some(Role::Tree), Some(Role::Menu), None]);
+
+    // The rows are in a tree of their own, which knows the list box by that. An outline's row says
+    // its label, so nothing inside it is told; one with no label is read by what it holds.
+    let mut rows = Tree::default();
+    apply(&mut rows, r#"[["c",1,"view",{"role":"option","label":"Ada, 2 unread"}],["c",2,"text",{}],["c",3,"view",{"role":"option"}],["c",4,"text",{}],
+        ["a",0,1,0],["a",1,2,0],["a",0,3,1],["a",3,4,0]]"#);
+    for (of, row) in around.into_iter().zip([Role::TreeItem, Role::MenuItem, Role::Option]) {
+        rows.rows_of = of;
+        assert_eq!(rows.mac_role(1), Some(row));
+        assert_eq!([1, 2, 4].map(|id| rows.is_in_mac_row(id)), [false, row == Role::TreeItem, false]);
+    }
+}
+
+#[test]
 fn the_first_focusable_in_a_node() {
     let none_hidden = |_| false;
     let mut t = Tree::default();

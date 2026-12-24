@@ -146,6 +146,10 @@ pub fn row_key(id: NodeId, k: &str) -> String {
 pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env) -> El {
     let tree = h.tree();
     let Some(data) = tree.lists.get(&id) else { return el() };
+    // The rows are in a tree of their own, where they do not see the list box they are in.
+    if cfg!(target_os = "macos") {
+        SCRATCH.with(|s| s.borrow_mut().entry(id).or_default().host.tree_mut().rows_of = tree.mac_list_around(id));
+    }
     let count = data.records.len();
     let est = tree.nodes.get(&id).and_then(|n| n.props.estimate).unwrap_or(kit_core::theme::VLIST_DEFAULT_ESTIMATE);
     let inh = inh.clone();

@@ -731,11 +731,12 @@ a key did not reach the window. About 15 s.
 
 Another, `os.mac.reader-rows` (T1084; `packages/components/test/reader_rows_mac.py`), reads a list, a table
 and a sidebar as a screen reader does (`macrows.swift`, compiled by the check): their rows are their own
-children, an arrow key tells what VoiceOver follows, and a reader's press selects a row. In a table of
-12,000 rows and a long sidebar it goes from row to row by the index each states, as VoiceOver does, to the
-last and back, with only the rows near the view told (T1121). No screen reader
-runs: what VoiceOver says was heard by hand on the macOS test VM. UNJUDGED where a press or a key did not
-reach the window, or the system does not let the check read other apps.
+children, an arrow key tells what VoiceOver follows, and a reader's press selects a row. In a list and a
+table of 12,000 rows and a long sidebar it goes from row to row by the index each states, as VoiceOver
+does, over the first 60 and the last 60 and back, with only the rows near the view told (T1121).
+`--whole` walks every row of the list, down and back, and is not run here. No screen reader runs: what
+VoiceOver says was heard by hand on the macOS test VM. UNJUDGED where a press or a key did not reach the
+window, or the system does not let the check read other apps.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
