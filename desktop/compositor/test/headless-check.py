@@ -1189,6 +1189,41 @@ def behind(renderer, target, work):
         stop(comp, log)
 
 
+def asked_unread(renderer, target, work):
+    """T1486: a client that asks and does not read is disconnected."""
+    rt = os.path.join(work, renderer + "-asked-unread")
+    os.mkdir(rt, 0o700)
+    comp, _, _, log = start(renderer, target, rt, "wayland-unread")
+    path = os.path.join(rt, "wayland-unread")
+
+    def keyboards(wire, n):
+        seat = wire.bind("wl_seat")
+        for _ in range(n):
+            wire.send(seat, 1, struct.pack("<I", wire.new_id()))
+
+    try:
+        reads, silent, other = Wire(path), Wire(path), Wire(path)
+        for _ in range(3):
+            keyboards(reads, 40)
+            check(reads.sync(), f"{renderer}: a client that reads may ask 40 times over")
+        keyboards(silent, 400)
+        other.sync()
+        silent.s.settimeout(3)
+        try:
+            while silent.s.recv(1 << 16):
+                pass
+            ended = True
+        except socket.timeout:
+            ended = False
+        except OSError:
+            ended = True
+        check(ended, f"{renderer}: a client that asks and does not read is disconnected")
+        for w in (reads, silent, other):
+            w.close()
+    finally:
+        stop(comp, log)
+
+
 def buffers_held(renderer, target, work):
     """T609: what clients' buffers hold of the compositor's descriptors
     (clients.rs, `relieve`), with a limit of 4,096: the process that holds
@@ -22902,6 +22937,7 @@ STEP_SECONDS = {
     "connections": (7, 7),
     # T1486: not yet measured on a runner.
     "behind": (25, 25),
+    "asked_unread": (2, 2),
     "buffers_held": (8, 8),
     "sandboxed": (3, 3), "copied_types": (2, 2),
     "callback_times": (4, 4),
@@ -23042,7 +23078,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

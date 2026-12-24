@@ -2392,6 +2392,9 @@ pub struct ClientState {
     /// The client has bound the painter's global, once in its life
     /// (painter.rs: a second bind is a protocol error).
     pub painter_bound: AtomicBool,
+    /// Requests answered with a descriptor since its socket was last found
+    /// to have room (clients.rs, `after_answer`).
+    pub unread: std::sync::atomic::AtomicU32,
     /// A window of its has been shown (activation.rs, `open_unasked`).
     pub has_shown: AtomicBool,
     /// The toolkits whose text was raised when it connected, and how much
@@ -3586,7 +3589,11 @@ where
         if let Some(zwlr_layer_surface_v1::Request::SetSize { .. }) = (&request as &dyn std::any::Any).downcast_ref() {
             state.size_asked.insert(resource.id());
         }
+        let answered = crate::clients::is_answered_with_a_descriptor(&request);
         data.request(state, client, resource, request, dh, init);
+        if answered {
+            crate::clients::after_answer(state, client);
+        }
         if crate::clients::leaves_descriptors(I::interface().name) {
             crate::clients::after_request(state);
         }

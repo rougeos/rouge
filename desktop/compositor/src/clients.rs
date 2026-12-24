@@ -53,9 +53,11 @@ use smithay::reexports::{
         generic::Generic,
         timer::{TimeoutAction, Timer},
     },
+    wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_v1,
     wayland_server::{
         Client, ListeningSocket, Resource,
-        backend::ObjectId, protocol::wl_buffer::WlBuffer,
+        backend::{Handle, ObjectId},
+        protocol::{wl_buffer::WlBuffer, wl_seat},
     },
 };
 use smithay::wayland::{dmabuf::get_dmabuf, shm::with_buffer_contents};
@@ -83,6 +85,10 @@ const PAUSE: Duration = Duration::from_secs(1);
 /// What a process's objects hold at the least for it to be disconnected when
 /// the reserve is reached; a sixteenth of what there is, if that is more.
 const A_LOT: usize = 1024;
+/// Requests answered with a descriptor, one after another with its socket
+/// full, after which a client is disconnected. One that has stopped reading
+/// asks for nothing.
+const UNREAD: u32 = 16;
 /// wl_display's error of that name, for a client that is disconnected.
 const NO_MEMORY: u32 = 2;
 
@@ -531,11 +537,45 @@ fn relieve(state: &mut Comp) -> bool {
         return false;
     }
     tracing::warn!("{key}: its buffers hold up to {n} descriptors, with {} in use in all: disconnected", state.peers.ceiling);
-    let why = CString::new(format!("its buffers hold up to {n} descriptors")).unwrap_or_default();
+    disconnect(&handle, displays, &format!("its buffers hold up to {n} descriptors"));
+    true
+}
+
+/// Disconnects the clients of these wl_display objects, and tells them why.
+fn disconnect(handle: &Handle, displays: Vec<ObjectId>, why: &str) {
+    let why = CString::new(why).unwrap_or_default();
     for display in displays {
         handle.post_error(display, NO_MEMORY, why.clone());
     }
-    true
+}
+
+/// Whether a request is answered with a descriptor, which is ours until the
+/// client has read it.
+pub fn is_answered_with_a_descriptor(request: &dyn Any) -> bool {
+    matches!(request.downcast_ref(), Some(wl_seat::Request::GetKeyboard { .. }))
+        || matches!(
+            request.downcast_ref(),
+            Some(zwp_linux_dmabuf_v1::Request::GetDefaultFeedback { .. } | zwp_linux_dmabuf_v1::Request::GetSurfaceFeedback { .. })
+        )
+}
+
+/// After such a request: a client that asks and does not read is
+/// disconnected.
+pub fn after_answer(state: &Comp, client: &Client) {
+    let Some(data) = client.get_data::<ClientState>() else { return };
+    let mut handle = state.dh.backend_handle();
+    if !handle.flush(Some(client.id())).is_err_and(|e| e.kind() == io::ErrorKind::WouldBlock) {
+        data.unread.store(0, Ordering::Relaxed);
+    } else if data.unread.fetch_add(1, Ordering::Relaxed) + 1 == UNREAD {
+        tracing::warn!("a client asked {UNREAD} times and read nothing: disconnected");
+        let mut displays = Vec::new();
+        let _ = handle.with_all_objects_for(client.id(), |o| {
+            if o.interface().name == "wl_display" {
+                displays.push(o);
+            }
+        });
+        disconnect(&handle, displays, "it asks and does not read");
+    }
 }
 
 /// The library clears a disconnected client away, with what it held, when
