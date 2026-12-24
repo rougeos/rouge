@@ -1,0 +1,27 @@
+---
+id: T1151
+title: Task Manager — Ask the desktop to quit the selected running copies
+status: queued
+owner: unassigned
+area: kit
+created: 2026-12-24
+updated: 2026-12-24T01:25Z
+blocked: T1148 asks how a Task Manager row should target multiple launches. T662 covers the common desktop behavior.
+parent: T506
+---
+
+## Goal
+
+Task Manager shows one total per app today (T788). A person wants to quit an app from that row (T506). Use the same desktop action as the dock and menu bar (T662). T1148 asks the owner which copies a row can target. Wait for that answer before settling the interface.
+
+Example. Two copies are running. The person picks a target, then one copy exits and a third starts while the person is reading the warning. The new copy must be left alone. The row name or a process number cannot identify the intended launches.
+
+## Done when
+
+- [ ] Offer the running copies behind the current account’s total as needed for T1148. Bind a choice to the service manager’s original launch identifiers. Recheck the chosen launches at handoff. Report a departed target without substituting another.
+- [ ] Only the trusted Task Manager may request these actions. The desktop performs them. Refuse another account, an ordinary app caller and any service outside the allowed app set.
+- [ ] Reuse T662 for a normal Quit that respects unsaved work and a separate Force Quit for the selected launch units. Apply the same confirmation decision as the desktop. Exercise restarts, refusals and a copy still doing work.
+
+## Log
+
+- 2026-12-24T01:25Z blocked: T1148 asks how a Task Manager row should target multiple launches. T662 covers the common desktop behavior.
