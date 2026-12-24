@@ -114,8 +114,9 @@ pub enum Ask {
 #[derive(Default)]
 struct WinMode {
     mode: Mode,
-    /// The place and size it had in `Normal`, written on leaving it.
-    saved: Option<Rectangle<i32, Logical>>,
+    /// The place and size it had in `Normal`, and the usable area it had them
+    /// in, written on leaving it.
+    saved: Option<(Rectangle<i32, Logical>, Rectangle<i32, Logical>)>,
     /// Back in `Normal` from another mode: the window is this size (its
     /// effective rectangle) until the client has reached the restore's
     /// configure and what it has fits it. Read only in `Normal`
@@ -235,8 +236,8 @@ fn crop_of(w: &Window) -> Option<Size<i32, Logical>> {
 }
 
 /// The place and size a window in another mode goes back to (its home at
-/// a change of scale, T361).
-pub fn saved_of(w: &Window) -> Option<Rectangle<i32, Logical>> {
+/// a change of scale, T361), and the usable area it was in.
+pub fn saved_of(w: &Window) -> Option<(Rectangle<i32, Logical>, Rectangle<i32, Logical>)> {
     with(w, |m| m.saved)
 }
 
@@ -254,7 +255,7 @@ pub fn report(w: &Window) -> serde_json::Value {
         serde_json::json!({
             "mode": m.mode.name(),
             "back_maximized": matches!(m.mode, Mode::Fullscreen { back_maximized: true }),
-            "saved": m.saved.map(|r| [r.loc.x, r.loc.y, r.size.w, r.size.h]),
+            "saved": m.saved.map(|(r, _)| [r.loc.x, r.loc.y, r.size.w, r.size.h]),
             "crop": if m.mode == Mode::Normal { m.crop.map(|c| [c.size.w, c.size.h]) } else { None },
             "taken_out": taken_out,
             "outstanding": outstanding,
@@ -851,8 +852,10 @@ impl Comp {
             with(w, |m| m.saved = None);
             return;
         };
-        let r = self.on_usable(w, Rectangle::new(loc, crate::shape::geometry(w).size));
-        with(w, |m| m.saved = Some(r));
+        let size = crate::shape::geometry(w).size;
+        crate::scale::home_left(w, size);
+        let r = self.on_usable(w, Rectangle::new(loc, size));
+        with(w, |m| m.saved = Some((r, self.usable_rect())));
     }
 
     /// Back to `Normal`: to the saved place (consumed, brought onto the
@@ -865,7 +868,7 @@ impl Comp {
         let home = self.home_restore(w);
         let r = match (home, saved) {
             (Some(r), _) => self.on_usable(w, r),
-            (None, Some(r)) => self.on_usable(w, r),
+            (None, Some((r, _))) => self.on_usable(w, r),
             // It never was Normal on the output (it mapped maximized or
             // fullscreen): two thirds of the usable area, or its client's
             // smallest size, centered.
