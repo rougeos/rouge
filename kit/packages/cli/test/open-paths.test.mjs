@@ -2,8 +2,9 @@
 // nothing folded.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { VALUE_OPTIONS, absoluteStart, openPaths, readArgs, splitStart } from "../node/open-paths.mjs";
+import { VALUE_OPTIONS, checkAppFolder, openPaths, readArgs, splitStart } from "../node/open-paths.mjs";
 
 test("an absolute path is taken as written, a relative one put after the start's folder", () => {
   assert.deepEqual(openPaths(["--open", "/a/link/../x", "--open", "/a/b/"], "/home/p"), ["/a/link/../x", "/a/b/"]);
@@ -38,29 +39,46 @@ test("--files: every argument after it is a path, none included, after the --ope
   assert.throws(() => openPaths([], "/w", ["/ok", "/a/caf\uFFFD"]), /--files: the path holds U\+FFFD/);
 });
 
-test("a start's places made absolute once, for its start again: --open, --files, --app; the rest kept", () => {
-  assert.deepEqual(absoluteStart(["--app", "../files", "--open", "x/../y", "--size", "1x1", "--", "--open", "z"], "/home/p"),
-                   ["--app", "/home/p/../files", "--open", "/home/p/x/../y", "--size", "1x1", "--", "--open", "z"]);
-  assert.deepEqual(absoluteStart(["--app", "/a", "--files", "b", "/c"], "/w"), ["--app", "/a", "--files", "/w/b", "/c"]);
-  assert.deepEqual(absoluteStart(["--files"], "/w"), ["--files"]);
-  assert.deepEqual(absoluteStart(["--windowless", "--from-bus"], "/w"), ["--windowless", "--from-bus"]);
+test("a path that is not UTF-8 is its bytes, and one with a real U+FFFD text, where the start's bytes can be read (T663)", () => {
+  const odd = Buffer.from([...Buffer.from("/a/caf"), 0xe9]);
+  const real = Buffer.from("/a/caf\uFFFD");
+  const from = (cwd, ...args) => () => ({ args: args.map((arg) => Buffer.from(arg)), cwd: Buffer.from(cwd) });
+  const text = "/a/caf\uFFFD";
+  assert.deepEqual(openPaths(["--open", text, "--open", "/b"], "/w", [], from("/w", "--open", odd, "--open", "/b")), [odd, "/b"]);
+  assert.deepEqual(openPaths(["--open", text], "/w", [], from("/w", "--open", real)), [text]);
+  // After --files, beside an --open; the others are not read again.
+  assert.deepEqual(openPaths(["--open", "x"], "/w", ["y", text], from("/other", "--open", "x", "--files", "y", odd)), ["/w/x", "/w/y", odd]);
+  // Relative, from a folder whose name is not UTF-8.
+  const folder = Buffer.from([...Buffer.from("/w/a"), 0xff]);
+  assert.deepEqual(openPaths(["--open", "Item"], "/w/a\uFFFD", [], from(folder, "--open", "Item")), [Buffer.concat([folder, Buffer.from("/Item")])]);
+  assert.deepEqual(openPaths(["--open", "caf\uFFFD"], "/", [], from("/", "--open", odd.subarray(3))), [Buffer.concat([Buffer.from("/"), odd.subarray(3)])]);
+  // Text alone never asks for the bytes.
+  assert.deepEqual(openPaths(["--open", "/a"], "/w/a\uFFFD", [], () => assert.fail("asked")), ["/a"]);
 });
 
-test("from a folder whose name holds U+FFFD, a relative path or --app folder is refused, an absolute one taken", () => {
+test("the start's own bytes are read back from the system, on Linux", () => {
+  const read = `import(${JSON.stringify(new URL("../node/open-paths.mjs", import.meta.url).href)}).then(({ startBytes }) => {
+    const [args, cwd] = [process.argv.slice(1), startBytes(process.argv.slice(1))];
+    console.log(JSON.stringify([cwd?.args.map(String), cwd?.cwd.toString(), startBytes(["other"])]), args.length);
+  })`;
+  const said = spawnSync(process.execPath, ["-e", read, "--", "start", "--open", "/a b", ""], { cwd: "/", encoding: "utf8" });
+  assert.equal(said.stdout, process.platform === "linux" ? '[["start","--open","/a b",""],"/",null] 4\n' : "[null,null,null] 4\n", said.stderr);
+});
+
+test("where its bytes cannot be read, from a folder whose name holds U+FFFD, a relative path or --app folder is refused, an absolute one taken", () => {
   assert.throws(() => openPaths(["--open", "Item"], "/w/a\uFFFD"), /--open Item: the name of the folder this start was made in may not be text/);
   assert.throws(() => openPaths([], "/w/a\uFFFD", ["Item"]), /--files Item: the name of the folder this start was made in may not be text/);
   assert.deepEqual(openPaths(["--open", "/w/b/Item"], "/w/a\uFFFD", ["/c"]), ["/w/b/Item", "/c"]);
-  assert.throws(() => absoluteStart(["--app", "app"], "/w/a\uFFFD"), /--app app: the name of the folder this start was made in may not be text/);
-  assert.deepEqual(absoluteStart(["--app", "/a"], "/w/a\uFFFD"), ["--app", "/a"]);
+  assert.throws(() => checkAppFolder(["--app", "app"], "/w/a\uFFFD"), /--app app: the name of the folder this start was made in may not be text/);
+  checkAppFolder(["--app", "/a"], "/w/a\uFFFD");
+  checkAppFolder(["--size", "1x1"], "/w/a\uFFFD");
 });
 
 test("a value is never read as an option: one table for every reader", () => {
-  // A folder named --open, given as the app's: no open, and the folder made absolute.
+  // A folder named --open, given as the app's: no open.
   assert.deepEqual(openPaths(["--app", "--open"], "/w"), []);
-  assert.deepEqual(absoluteStart(["--app", "--open"], "/w"), ["--app", "/w/--open"]);
   // A folder named --files: the start's own options do not end there.
   assert.deepEqual(splitStart(["--app", "--files", "/dir"]), { own: ["--app", "--files", "/dir"], files: [], backendArgs: [] });
-  assert.deepEqual(absoluteStart(["--app", "--files", "--open", "x"], "/w"), ["--app", "/w/--files", "--open", "/w/x"]);
   assert.deepEqual(openPaths(splitStart(["--app", "--files", "--open", "x"]).own, "/w"), ["/w/x"]);
   // A bundle named --new-instance is a bundle, and asks for no instance of its own.
   const { items } = readArgs(["--bundle", "--new-instance", "--windowless"]);
@@ -73,9 +91,9 @@ test("a value is never read as an option: one table for every reader", () => {
 });
 
 test("--app's folder holding U+FFFD is refused, as a path is", () => {
-  assert.throws(() => absoluteStart(["--app", "/tmp/app\uFFFD"], "/w"), /--app: the folder's name holds U\+FFFD/);
-  assert.throws(() => absoluteStart(["--app", "app\uFFFD"], "/tmp"), /--app: the folder's name holds U\+FFFD/);
-  assert.deepEqual(absoluteStart(["--app", "/tmp/app"], "/w"), ["--app", "/tmp/app"]);
+  assert.throws(() => checkAppFolder(["--app", "/tmp/app\uFFFD"], "/w"), /--app: the folder's name holds U\+FFFD/);
+  assert.throws(() => checkAppFolder(["--app", "app\uFFFD"], "/tmp"), /--app: the folder's name holds U\+FFFD/);
+  checkAppFolder(["--app", "/tmp/app"], "/w");
 });
 
 test("every option cli.mjs reads a value of is in the table, and no flag it reads is", () => {

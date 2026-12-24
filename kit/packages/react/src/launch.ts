@@ -4,11 +4,17 @@
 
 import { loadHost, log } from "./platform.ts";
 
-/** What a launch asks: show the app; show these files or folders (absolute paths); or run one
- *  of the actions the app's declaration exports (`kit.actions`), with its text when it takes one. */
+/** What a launch asks: show the app; show these files or folders (absolute paths); follow a link of a
+ *  scheme the app declares (`kit.links`), text that anybody may have written, a web page included; or
+ *  run one of the actions the app's declaration exports (`kit.actions`), with its text when it takes
+ *  one.
+ *
+ *  A path is a string. One that is not UTF-8, which Linux allows, is a `Buffer` of its exact bytes:
+ *  `node:fs` opens it as it is, and never make text of it to open. */
 export type Launch =
   | { readonly kind: "activate" }
-  | { readonly kind: "open"; readonly paths: readonly string[] }
+  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }
+  | { readonly kind: "link"; readonly uri: string }
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 
 /** What an app does with a launch. */
@@ -53,6 +59,18 @@ export function onLaunch(handler: LaunchHandler): () => void {
 /** The most launches that wait for a first handler: an app that never registers one (one that
  *  only ever shows its window) holds no more than these, the oldest dropped first. */
 const MAX_WAITING = 64;
+
+/** A launch as the backend sends it: a path that is not UTF-8 as its bytes in hexadecimal
+ *  (kit_core::launch::Launch). */
+export type SentLaunch =
+  | Exclude<Launch, { readonly kind: "open" }>
+  | { readonly kind: "open"; readonly paths: readonly (string | { readonly bytes: string })[] };
+
+/** `sent` as the app is given it. */
+export function readLaunch(sent: SentLaunch): Launch {
+  if (sent.kind !== "open") return sent;
+  return { kind: "open", paths: sent.paths.map(path => (typeof path === "string" ? path : Buffer.from(path.bytes, "hex"))) };
+}
 
 /** The backend's `launch`: every handler is called, or it waits for the first. */
 export function runLaunch(launch: Launch): void {

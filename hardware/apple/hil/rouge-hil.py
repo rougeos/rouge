@@ -1448,15 +1448,21 @@ def _probe_touchid_internal(env: ProbeEnv) -> ProbeOutcome:
     if not has_dev:
         return ProbeOutcome("fail", "/dev/sep-bio device missing")
 
-    rc_svc, out_svc, _ = env.run_cmd(["systemctl", "is-active", "rouge-apple-biometrics"])
+    rc_sock, out_sock, _ = env.run_cmd(["systemctl", "is-active", "rouge-apple-biometrics.socket"])
+    sock_active = rc_sock == 0 and out_sock.strip() == "active"
+    rc_svc, out_svc, _ = env.run_cmd(["systemctl", "is-active", "rouge-apple-biometrics.service"])
     svc_active = rc_svc == 0 and out_svc.strip() == "active"
-    if not svc_active:
-        rc_bus, out_bus, _ = env.run_cmd(["busctl", "--system", "list"])
-        svc_active = rc_bus == 0 and "io.rouge.Biometrics" in out_bus
+    has_sock = env.exists("/run/rouge-apple-biometrics/biometrics")
 
-    if svc_active:
-        return ProbeOutcome("pass", "/dev/sep-bio present and io.rouge.Biometrics active")
-    return ProbeOutcome("partial", "/dev/sep-bio present, io.rouge.Biometrics service inactive")
+    if sock_active or svc_active or has_sock:
+        return ProbeOutcome(
+            "pass",
+            "/dev/sep-bio present and rouge-apple-biometrics Varlink socket active",
+        )
+    return ProbeOutcome(
+        "partial",
+        "/dev/sep-bio present, rouge-apple-biometrics.socket inactive",
+    )
 
 
 def _probe_nfc(env: ProbeEnv) -> ProbeOutcome:

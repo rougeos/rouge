@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:35Z
+updated: 2026-12-24T03:17Z
 ---
 
 ## Goal
@@ -238,3 +238,97 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - at its capacity: one line however many passes, none for a folder only watched again after a restart; nothing grows while a program on it has not ended
   - Still to do before the push: the same with the re-watch's line deleted (must fail), then the whole suites, which need a heavy slot
 - 2026-12-23T13:35Z With the line that marks a re-watched folder deleted, the sign-out test fails (192 MiB of 5,159): it proves that line. The whole suites are queued for a heavy slot (the last wait was 14 minutes)
+- 2026-12-23T13:56Z base/full-mark pushed in the new form: 20a871476 (run with [accounts]). READY for your reading and both outside ones
+  - Size against main: space.rs only, 85 lines of code and 54 of comments added, 15 changed; tests 222 lines. No repair inside a shrink, a sign-in, a room request or a sign-out
+  - Fails on main's code: a refused shrink, and a sign-out refused and taken back: each 192 MiB written with 5,159 MiB in no chunk, then 'no space left'. New form: 5,344 MiB. With the re-watch's line deleted the second fails again
+  - Local: space 33/33, folder 8/8, unit 120/120, all on this code
+  - Longest under the space lock, for these growths: 15 s (one has 10 s, none begins once 5 s are spent), and once the 20 s wait for a program that does not end after its kill. Usually some hundredths of a second
+  - Seen on the way: on a loaded machine the 10 s of a take-back run out in the middle, so 'cut short' is as ordinary there as 'refused'
+- 2026-12-23T13:56Z QUESTION for the coordinator (point 5 of your first message): room and limit together do NOT promise that a person never sees 'no space left' with room free. The limit makes it worse and is to go
+  - 200 MB/s disk, the person copying at full speed when the step is told to stop: accepted meanwhile 592 to 1,000 MiB in 1.4 to 1.6 s without the limit, 1,036 to 2,720 MiB in 7.8 to 20 s with it; a step leaves 2 GiB. The CI machine refused a copy during a stop of 7.25 s, without the limit
+  - The cause is the design: while a step runs, the file system IS smaller. No number for the room is safe on a slow enough disk
+  - Proposed: the background step uses a balance of the last block instead of a shrink. The file system keeps its size, so nothing can be refused for it and no mark is left, and room, limit, watch and growth back all go. It gives back less (your X9: 2,155 MiB held against 811, from 6.5 GiB), and a balance under way at a power cut goes on at the next mount unless told not to. A trial first, before any code
+  - Otherwise: no background step for now, the sign-out's cut alone, and an emptied folder holds its space until someone needs it. Nothing is built either way until you say
+- 2026-12-23T13:57Z Decision taken: no background step. base/signout-cut becomes small: the cut always, the full shrink at a sign-out only where the room goes to someone, commits only after its own resizes. All of the branch as it was, tests and unfinished corrections too, is kept as build/t617/removed-background-step.patch
+- 2026-12-23T13:58Z Coordinator: base/full-mark read whole in its new form (20a871476): right, nothing to change. Both outside readings are going; run 51349447065 too.
+  - On the agent's question: no background step now. A step that makes the file system smaller while a person works can cause the same false 'no space left' that this fix removes (measured: 1.4 to 20 s to stop on a slow disk).
+  - base/signout-cut becomes small: the empty end is always cut; the full shrink only where the room goes to another account or a waiting update; the 5 s pass commits only after its own resizes.
+  - What is accepted with it: on a machine with one account, a folder that was filled and then emptied holds its space until the system asks for it.
+  - A trial of another way (a balance, which leaves the size alone) becomes a task of its own once this has landed.
+- 2026-12-23T14:03Z The small form is written: space.rs only, 191 lines of code apart from tests and comments (the race between 'no room' and 'busy' comes on top, about 30, in a commit of its own)
+  - The shrink at the sign-out goes to where the last chunk begins, again and again, each piece given back before the next: main's one resize gives nothing back when its 10 s end in the middle. Building now (waits for a heavy slot)
+- 2026-12-23T14:06Z The three points on base/full-mark come first (no growth below half the reserve plus a piece; each pass begins one folder further on; the registration is built with its mark), and the two comments. base/signout-cut waits meanwhile
+- 2026-12-23T14:18Z base/full-mark: the three points are in, not pushed yet. Half the reserve is kept from the repair (fails with that line taken out: the folder grows with 300 MiB free of a reserve of 768); each pass begins one folder further on; the registration is built with its mark. Both affected tests pass; the whole local suites run now, then the one push
+- 2026-12-23T14:40Z Reopened after the session was closed. Nothing missing: the worktree is byte for byte the source that was tested; no process of mine left, no lock held
+  - The space suite was cut in its last test, so it does not count. It had one failure before that: a_flush_past_the_ceiling_with_a_holder_elsewhere_takes_the_held_path, 120.7 s where 30 are allowed. Now that test alone, on the new code and on 20a871476; then the whole suite again, through the lock
+- 2026-12-23T15:04Z The space suite, whole: 32 of 33. Not a pass, so nothing is pushed yet
+  - The held sign-out of the cut-off suite passes now (17.6 s; alone 15.9 s, and 15.6 s on 20a871476): the machine was loaded then
+  - The one that failed is an_unreaped_program_holds_the_close_until_it_ends, in its setup: a device node was not there yet. /dev on the build machine is a tmpfs that udev fills afterwards (9 of 40 nodes late, up to 0.25 s); on a booted system the kernel makes them. Now that test with the kernel's own /dev, then the whole suite so
+- 2026-12-23T15:19Z Correction to my entry before this one: a test program's cleanup takes away every home-… mapping made since its test began, another program's too. So my single tests beside a running suite prove nothing; one test program at a time from now on
+  - The held sign-out failed again in a suite (59.9 s; 120.7 before; about 16 alone; 30 allowed). I stopped that suite. Now that test on main's code and on the new code in turn, with the disk's speed beside each, in one light job (the slot has a queue). Then the whole suite once more. base/full-mark is committed (c4305925f), not pushed
+- 2026-12-23T15:31Z The held sign-out's test is slow on main's own code too: alone in the slot, its sign-out had not ended 66 s after its limit when the slot's 5 minutes were over (load 21). It writes 3 GiB to a partition mounted sync, and the close waits for what is already on its way to the disk. So a busy disk fails it, not this branch
+  - The whole space suite runs once more, by itself, with device nodes made by the kernel. If it passes I push c4305925f
+- 2026-12-23T15:39Z Waiting for a heavy slot for the last suite since 15:31Z (all three are held)
+- 2026-12-23T15:51Z The last suite, still running: the held sign-out failed again (55.8 s, 30 allowed), so there is still no whole pass on c4305925f and it is not pushed
+  - My "a busy disk fails it, not this branch" of 15:31Z was said too early: it rested on one run of main's code that the slot cut off. Next, in one heavy job after this suite: that test on main's code and on the new code in turn, several rounds, with where the sign-out waits
+- 2026-12-23T16:02Z Coordinator: the held sign-out's test is judged on a hosted runner from now on, not on the owner's Mac, whose load was 33 to 87 all evening with its swap nearly full.
+  - It passed there at 20a871476 (run 51349447065). Next: main merged, one push with the accounts job alone. The limit of 30 s stays.
+- 2026-12-23T16:03Z The measuring on the Mac is stopped: the suite ended, its slot given back, nothing of mine left on the build machine. 27 of 33 tests had begun, one failure (the held sign-out, 55.8 s); the 6 not begun had passed in the earlier whole suite on the same source
+  - But the hosted run cannot be the judge as things are: run 51349447065 did not run the held sign-out. Its build log says "ignored, root, private mount namespace", with 120 passed and 48 ignored. rouge/accounts.bst runs plain cargo test, and nothing in os/ or .github/ runs the ignored ones; so there is no figure of 20a871476 to compare with, and a green run would say nothing of this test
+  - Going on: main merged in and the timing in the test. Not pushed until the coordinator has said how the test gets to a hosted runner
+- 2026-12-23T16:04Z OS coordinator, a correction to my entry before: the held sign-out's test did not pass in run 51349447065. It was skipped there, with the 47 other tests that need root. The agent found it.
+  - So these tests have only ever run on the owner's Mac. One push now carries a job that runs them on a hosted machine: that test on main's code and on the new code in turn, then the whole suite once.
+  - If it takes under about ten minutes the job stays, for every later change of the account service.
+- 2026-12-23T16:04Z The coordinator's answer: a hosted job in the same push (the held sign-out on main's code and mine in turn, two rounds, then the whole space suite once), written so that it can stay, with [accounts] beside it
+- 2026-12-23T16:09Z Pushed base/full-mark once: commit 50563eb95. Two runs: base 51377534304 ([accounts]) and accounts-root 51377534470, the new hosted job for the space manager's 33 root tests
+  - Commits: main merged in (d25e582fb); the held sign-out's test says where it waited (01d7b0285); the job, made to stay, with its entry on the CI page (662195aa9); the comparison with main's service, two rounds, to be taken out at the merge (50563eb95)
+  - Checked before the push: both test programs compile. The job itself has never run before, so its first fault may be its own. Not known until it runs: whether the runner's kernel has dm-crypt and btrfs
+- 2026-12-23T16:11Z OS coordinator: pushed once at 50563eb95, with a hosted job of its own for the tests that need root (33 of the 48 that ran only on the owner's Mac). Two runs answer the question of the slow held sign-out: main's program and the branch's, in turn, on the same machine.
+  - The 15 tests in folder.rs, session.rs and record.rs still run nowhere hosted. They follow once this job has proven itself.
+- 2026-12-23T16:24Z base/signout-cut, in the source, on the newer full-mark (not committed until that has landed; kept in build/t617)
+  - Found while joining the two: with a folder that refused and a partition nearly full, the 5 s pass committed the partition at every pass (12 commits in 10 passes), for the half-reserve check and for a plan it then did not carry out. Now it commits only when it will act: 0 in 10. The check was seen to fail first
+  - Unit 124 of 124; the three root tests this touches pass. The race commit compiles, its tests have not run yet
+  - My unit run took 292 s of the short slot's 300 (the machine was loaded): it goes on heavy or to the hosted job from now on
+- 2026-12-23T16:44Z The hosted job (run 51377534470, commit 50563eb95): it failed, 32 of 33, and not on the held sign-out
+  - The held sign-out passes on both, 30 s allowed: main 12.4 and 11.9 s, mine 11.8 and 11.7 s, 12.0 s in the suite. About 11 s of it are in dm_suspend, the retirement of the mapping, which waits for the writes already on their way; the flush 0.5 s, the shrink not run. So the failures on the Mac were its disk
+  - The one failure is a test of this branch, a_sign_out_taken_back_leaves_the_folder_writable, at its own guard ("the pass had a plan of its own: the test proves nothing"): the 5 s pass saw 831 MiB less free space on the partition than it should. Not explained yet; being tried on a scratch file system: whether the free space btrfs reports dips while it removes an empty chunk (819 MiB on 8 GiB)
+  - The suite takes 25.8 min there, over the ten allowed. Two tests take 18.5 of them: two_folders_share_and_hand_back (682 s) and a_full_partition_cannot_reach_an_open_folder (426 s). The other 31 take 7.3 min
+- 2026-12-23T16:50Z The hosted suite's one failure: the likely cause is a moment in which btrfs reports one chunk too little free space while it removes an empty one. Seen on a scratch 8 GiB file system: 832 MiB missing, one chunk; the failed pass had planned on 831. Not seen on the runner itself. The lines are main's; the test stopped at its guard, so it judged nothing
+  - Asked the coordinator: a second push with the test made to repeat when the pass had a plan of its own, and which tests stay in the hosted job
+- 2026-12-23T16:54Z Ready and committed, not pushed (base run 51377534304 still goes): the taken-back sign-out's test in up to three attempts, each printed; tried with a forced shortage: attempt 1 turned down, attempt 2 clean. The hosted job in three parts side by side: a new test falls into the part others by itself, a name that is no test fails the job; both tried
+- 2026-12-23T16:58Z Base run 51377534304 on 50563eb95 is green: the image with 121 unit tests, and the five accounts jobs
+  - Pushed base/full-mark again: 3d0e80932, with main merged in (nothing of the service changed by it), the test in up to three attempts, the hosted job in three parts, the comparison with main taken out. Runs: accounts-root 51388073962 and base 51388074141 ([accounts])
+- 2026-12-23T17:12Z accounts-root 51388073962 on 3d0e80932 is green, and it did run them: 33 of 33 root tests of the space manager passed (31 in 576 s, two_folders_share_and_hand_back 805 s, a_full_partition_cannot_reach_an_open_folder 426 s), 14 min in all. The first whole pass of the suite
+  - The held sign-out: 19.4 s this time (12.0 in the run before, 30 allowed), all but 0.5 s of it again in the close
+  - The taken-back sign-out needed its second attempt: the pass had a plan of its own in the first, 831 MiB as before (T922)
+  - Waiting for base 51388074141
+- 2026-12-23T17:51Z Base run 51388074141 on 3d0e80932 is red: accounts short-1, part F4. P-power and A in it passed, and the four other accounts jobs
+  - Not Flathub: the service refused to create the second account, "Busy: the space of the partition is being rearranged", after waiting its full 30 s for the space lock. Nobody was signed in then, so this branch's code had nothing to do (its list was empty). T216 logged the same refusal on 2026-12-18, before this branch existed
+  - Who held the lock for 30 s is not known. In that state main's 5 s pass still commits the partition under the lock; whether such a commit can stall is being tried on a scratch disk. First try: no stall in 12453 commits, with other writers beside it
+- 2026-12-23T17:55Z Found, and it is main's: the service's commit (space::commit, BTRFS_IOC_START_SYNC, there since 2026-12-16) can stall for 30 s. It only asks btrfs's own thread to commit; when another commit comes at the same moment the request can be lost, and the caller waits for that thread's next regular round
+  - Seen on a scratch disk made to race: 2 of 81 commits took 30.2 and 30.3 s, both waiting inside START_SYNC. With other writers going on all the time: none of 12453, since the next commit frees it
+  - The service holds the space lock meanwhile, and a creation or a sign-in gives up on that lock after 30 s with Busy. That this is what refused the account in F4 is inferred from the 30 s and the quiet machine; it was not recorded there
+  - Asked the coordinator what is to be done with the red run, and where the repair goes
+- 2026-12-23T23:38Z Both outside readings of the refusal repair are done and judged against the code. No fault that loses a file in ordinary use. Ten points went to the agent: seven to repair, three to check first. The first: after a restart, a folder that stays marked and cannot grow is never named in the journal.
+- 2026-12-23T23:40Z Both outside readings of the refusal repair read whole, and each point checked against the code of base/full-mark at 3d0e80932. T1107 stays first; nothing changed yet
+  - All of points 1 to 7 hold in the code as it is
+  - Point 8 is true: when the start-up cannot watch an open folder again because an operation is under way on it, nobody tries again before the person's next sign-in
+  - Point 9 is true: the sign-out's shrink does not look at the mark of a failed image sync
+  - Point 10 is not real at the start-up: the unit ends every process of its group (KillMode=control-group), and the start-up watches no open folder while its group holds another process. A comment will say so
+  - Left out by the coordinator's word, and harmless as I read them: a growth whose size cannot be read afterwards is made again (bounded by the floor), and the order of the repairs can be unfair while the list of open folders changes at every pass
+- 2026-12-23T23:57Z The repairs for the outside readings' points 1 to 9 and the comment for 10 are written on base/full-mark, not committed yet: 127 of 127 unit tests pass, six of them new; the root tests are next. T534's rename is committed there on its own (a1e2f9a7f). Nothing is pushed until T1107 has landed
+- 2026-12-24T00:22Z The review's repairs are committed locally on base/full-mark (9fe37d63e). 127 of 127 unit tests pass, and six root tests: the two new ones and four that go through the repair
+  - One root test failed at its own guard, a_sign_out_taken_back: its first attempt met the short reading of T922, and in the second the sign-out's shrink, refused six times, ran out of its 60 s on the busy Mac, which the guard did not take for a refusal. A shrink cut short leaves the same mark, so the guard now looks at the folder: asked, and its size as it was. It runs again
+- 2026-12-24T01:17Z base/full-mark, local: the corrected guard of the taken-back sign-out's test (5463f91af; it passes), and the sign-out's commit is off its shrink's time (1b878c8a3, not compiled yet). Waits for T1107's landing
+- 2026-12-24T01:37Z base/full-mark and base/commit-stall joined locally: compiled; 127 unit tests pass, and 6 root tests of both branches (50 of 50 commits asked for again, 0.6 s at most; signed in after 2.5 s beside such commits)
+- 2026-12-24T01:51Z base/signout-cut, local: merged by three-way with the sources of base/full-mark and base/commit-stall, and compiled; 131 unit tests and its 6 root tests pass. It is not on a branch yet and waits for both landings
+  - A test of it showed something about base/full-mark's repair: after a shrink the image keeps up to 63 MiB set aside beyond the folder's end, and the repair uses that first. So a folder can mostly be repaired on a full partition too, without new space
+- 2026-12-24T02:07Z base/full-mark, local at 190013715: joined with base/commit-stall it compiles; 127 unit tests and 9 root tests pass. After T1107's landing: merge main, one full run, and the hosted root tests beside it
+- 2026-12-24T02:11Z Pushed for the full run: base/full-mark at 9da02af67 (main at 553c2c044 merged in; the service's source is the one tested locally), base run 51489069716, no job named, and the hosted root tests 51489069485
+  - Correction to the last entry: the space set aside beyond a folder's end is there only when its last resize was a shrink. A folder that last grew has none: four repairs of one took 4 MiB of new space. So the wait for room on a nearly full partition stays possible, and the texts for the landing and for spec 26 say both
+- 2026-12-24T02:24Z Hosted root tests 51489069485 on 9da02af67: green, 37 of 37 in the three parts (471 s for 35 tests, 692 s, 560 s)
+  - T1107's two, started in CI for the first time: a_commit_that_was_not_heard_is_asked_for_again 2.6 s (50 of 50 asked for again, the longest commit 0.20 s; on the Mac 0.6 to 0.7 s); a_creation_and_a_sign_in_beside_a_commit_that_was_not_heard 7.1 s (signed in after 1.6 s, 8 further requests by the passes; on the Mac 2.2 to 2.5 s, 14.1 s once)
+- 2026-12-24T03:17Z Full run 51489069716 on 9da02af67: green, every job. 171 entries: 165 pass, 6 only recorded (O27, F8, T10, G4, D2, V1), as on main. F4, which was red on the last run of this branch, passes
+  - In part C, with 0 bytes free on the partition, a folder's shrink was refused; it had last grown and had no piece set aside, so its repair waited, said so once, and the sign-in 1 s later cleared it
+  - Part C took 173 s for 127 s in T1107's run: 33 s of it are the test's own 20,000 synced files in a full folder, on a slower disk. That stretch takes 38 to 85 s in main's runs
+  - Ready for the coordinator's reading. The text for spec 26 and ci.md, and the text for the landing, are with the branch's other local files

@@ -1,0 +1,5 @@
+[Context]
+shared=network;
+sockets=wayland;
+devices=dri;
+filesystems=~/user;

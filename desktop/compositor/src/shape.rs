@@ -1,10 +1,11 @@
 //! `rouge_window_shape_v1` (T120 stage 4, the compositor's half;
 //! docs/window-frames.md, section 4; the protocol in
 //! protocols/rouge-window-shape-v1.xml): a client states its window's
-//! corner radius, the region where a press moves it, and where the
-//! compositor puts its own close, minimize and zoom buttons. All of its
-//! handling is here; decorations.rs and frames.rs ask through
-//! `shape_radius`, `controls_rect` and `in_drag_region`.
+//! corner radius, the region where a press moves it, where the
+//! compositor puts its own close, minimize and zoom buttons, and whether
+//! it is drawn light or dark. All of its handling is here; decorations.rs
+//! and frames.rs ask through `shape_radius`, `controls_rect`,
+//! `in_drag_region` and `appearance`.
 //!
 //! Every client may bind it: it describes only the client's own window.
 //! - **Numbers the client chooses** are brought into ±`SANE` where they
@@ -27,15 +28,17 @@
 //!   a region's rectangles only as a copy, its count being private, so they
 //!   are counted on the copy: the client paid a request for each rectangle,
 //!   so the copy is linear in what it already made us store); a
-//!   second shape object is `already_shaped`. A window with the
-//!   compositor's server-side frame ignores its shape.
+//!   second shape object is `already_shaped`; an appearance that is neither
+//!   light nor dark is `bad_appearance`. A window with the compositor's
+//!   server-side frame ignores its shape, but for the appearance, which the
+//!   frame follows.
 
 use std::cell::RefCell;
 
 use smithay::{
     desktop::Window,
     reexports::wayland_server::{
-        Client, DataInit, DisplayHandle, New, Resource,
+        Client, DataInit, DisplayHandle, New, Resource, WEnum,
         backend::{ClientId, GlobalId},
         protocol::wl_surface::WlSurface,
     },
@@ -47,7 +50,7 @@ use smithay::{
     },
 };
 
-use crate::state::Comp;
+use crate::{painter::Appearance, state::Comp};
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
 mod proto {
@@ -80,6 +83,9 @@ pub const SANE: i64 = 65536;
 /// The controls' block: three buttons, in points (decorations.rs draws them).
 pub const CONTROLS_W: i32 = 54;
 pub const CONTROLS_H: i32 = 14;
+/// The buttons as `set_disabled_controls` has them.
+const CLOSE_BIT: u32 = shape::Control::Close as u32;
+const MINIMIZE_BIT: u32 = shape::Control::Minimize as u32;
 
 /// A rectangle of a region, normalized: inside ±SANE, not empty.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -119,6 +125,9 @@ struct Asked {
     radius: u32,
     drag: Option<Vec<Rect>>,
     controls: Option<(i64, i64)>,
+    dark: bool,
+    /// The buttons drawn disabled, bits of the protocol's `control`.
+    disabled: u32,
 }
 
 /// Kept on the toplevel's surface, cleared with the toplevel.
@@ -153,7 +162,7 @@ pub struct ShapeGlobal {
 
 impl ShapeGlobal {
     pub fn new(dh: &DisplayHandle) -> ShapeGlobal {
-        ShapeGlobal { _global: dh.create_global::<Comp, RougeWindowShapeManagerV1, _>(1, ShapeManagerGlobal) }
+        ShapeGlobal { _global: dh.create_global::<Comp, RougeWindowShapeManagerV1, _>(3, ShapeManagerGlobal) }
     }
 }
 
@@ -263,6 +272,32 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
                 d.pending.controls = Some(((x as i64).clamp(-SANE, SANE), (y as i64).clamp(-SANE, SANE)));
                 d.dirty = true;
             }),
+            // The two below are of later versions: on an older object the library ends the client itself
+            // (`invalid_method`), and they are not reached.
+            shape::Request::SetDisabledControls { controls } => {
+                if controls & !(CLOSE_BIT | MINIMIZE_BIT) != 0 {
+                    violation(res, shape::Error::BadControl as u32, "bad_control", "a control that is neither close nor minimize");
+                    return;
+                }
+                with_data(surface, |d| {
+                    d.pending.disabled = controls;
+                    d.dirty = true;
+                });
+            }
+            shape::Request::SetAppearance { appearance } => {
+                let dark = match appearance {
+                    WEnum::Value(shape::Appearance::Light) => false,
+                    WEnum::Value(shape::Appearance::Dark) => true,
+                    _ => {
+                        violation(res, shape::Error::BadAppearance as u32, "bad_appearance", "an appearance that is neither light nor dark");
+                        return;
+                    }
+                };
+                with_data(surface, |d| {
+                    d.pending.dark = dark;
+                    d.dirty = true;
+                });
+            }
         }
     }
 
@@ -278,6 +313,12 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
             });
         }
     }
+}
+
+/// The buttons the client asked to have drawn disabled, bits of the protocol's `control`: with a
+/// server frame too. For the drawing alone: no press is refused here (the protocol says why).
+fn disabled(tl: &ToplevelSurface) -> u32 {
+    with_data(tl.wl_surface(), |d| d.current.as_ref().map_or(0, |s| s.disabled))
 }
 
 /// A rectangle with every number brought into ±SANE (sizes into 0 to
@@ -300,6 +341,14 @@ pub fn geometry(w: &Window) -> Rectangle<i32, Logical> {
 fn size_of(w: &Window) -> (i64, i64) {
     let g = geometry(w);
     (g.size.w as i64, g.size.h as i64)
+}
+
+/// The appearance the window's client says it is drawn in, for every piece
+/// the compositor draws for the window; light when it has said nothing. A
+/// window with the compositor's server frame has it too.
+pub fn appearance(w: &Window) -> Appearance {
+    let dark = w.toplevel().is_some_and(|tl| with_data(tl.wl_surface(), |d| d.current.as_ref().is_some_and(|s| s.dark)));
+    if dark { Appearance::Dark } else { Appearance::Light }
 }
 
 impl Comp {
@@ -376,6 +425,17 @@ impl Comp {
         Some(Rectangle::new((x as i32, top as i32).into(), (CONTROLS_W, CONTROLS_H).into()))
     }
 
+    /// The buttons drawn disabled now, bits of the protocol's `control`: none while the client does
+    /// not answer.
+    fn disabled_now(&self, w: &Window) -> u32 {
+        w.toplevel().filter(|_| self.answering(w)).map_or(0, disabled)
+    }
+
+    /// Whether the window's close button is drawn disabled.
+    pub fn is_close_disabled(&self, w: &Window) -> bool {
+        self.disabled_now(w) & CLOSE_BIT != 0
+    }
+
     /// Whether a press at `pos` (global) is in a window's drag region:
     /// inside its window geometry as it is now, and its region; never while
     /// it is fullscreen.
@@ -407,6 +467,9 @@ impl Comp {
         // cut with, 0 where they stayed square.
         let drawn = w.user_data().get::<std::cell::RefCell<crate::state::WinData>>().map(|d| d.borrow().frame.drawn).unwrap_or(0);
         let radius_drawn = self.shape_radius(w).map(|_| drawn);
+        let bits = self.disabled_now(w);
+        let named = [(CLOSE_BIT, "close"), (MINIMIZE_BIT, "minimize")];
+        let disabled: Vec<&str> = named.into_iter().filter(|(bit, _)| bits & bit != 0).map(|(_, name)| name).collect();
         self.with_shape(w, |s| {
             let drag = s.drag.as_ref().map(|rects| {
                 rects
@@ -415,8 +478,9 @@ impl Comp {
                     .map(|r| serde_json::json!([if r.add { "add" } else { "sub" }, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0]))
                     .collect::<Vec<_>>()
             });
-            serde_json::json!({"radius": s.radius, "radius_drawn": radius_drawn, "drag": drag, "controls": controls, "recomputes": recomputes})
+            serde_json::json!({"radius": s.radius, "radius_drawn": radius_drawn, "drag": drag, "controls": controls, "dark": s.dark, "disabled": disabled, "recomputes": recomputes})
         })
-        .unwrap_or_else(|| serde_json::json!({"recomputes": recomputes}))
+        // Under our own bar only the appearance and the disabled buttons apply.
+        .unwrap_or_else(|| serde_json::json!({"dark": appearance(w) == Appearance::Dark, "disabled": disabled, "recomputes": recomputes}))
     }
 }

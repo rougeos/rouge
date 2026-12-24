@@ -4,7 +4,7 @@
 // that runs on a press or a key, never per row while scrolling.
 import { native, passKey, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { EMPTY, hold, key, press, prune, take, tell, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
+import { EMPTY, hold, isSame, key, press, prune, take, tell, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
 
 const TYPEAHEAD_MS = 1000;
 
@@ -83,8 +83,10 @@ export function useSelectable(o: SelectableOptions) {
     keepRow(k, !o.inset ? undefined : k === o.order[0] ? "start" : k === o.order[o.order.length - 1] ? "end" : undefined);
 
   const commit = (next: SelectionState) => {
-    const isSame = next.selected.size === st.selected.size && [...next.selected].every((k) => st.selected.has(k));
-    const told = isSame ? undefined : o.order.filter((k) => next.selected.has(k));
+    const keys = o.order.filter((k) => next.selected.has(k));
+    // An app that answers late still shows the selection before: it hears of a move back to it.
+    const isKnown = isSame(keys, [...st.selected]) && isSame(keys, held.told.at(-1) ?? keys);
+    const told = isKnown ? undefined : keys;
     setKept((h) => tell(h, next, o.selected ? told : undefined));
     if (told) o.onSelectionChange?.(told);
   };
@@ -130,7 +132,7 @@ export function useSelectable(o: SelectableOptions) {
     const now = Date.now();
     const before = now - typed.current.at < TYPEAHEAD_MS ? typed.current.text : "";
     if (e.key === " " && !before) {
-      passKey({ key: e.key, shift: e.shift, cmd: e.cmd, alt: e.alt, ctrl: e.ctrl, repeat: e.repeat });
+      passKey({ key: e.key, shift: e.shift, cmd: e.cmd, alt: e.alt, ctrl: e.ctrl, repeat: e.repeat }, listRef.current);
       return;
     }
     const text = before + e.key.toLowerCase();

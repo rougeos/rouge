@@ -507,9 +507,11 @@ def space(v):
     """The account service's numbers (rouge-accounts space), or {}."""
     _, out = v.run("rouge-accounts space")
     for line in reversed(out.splitlines()):
-        if line.startswith("{"):
+        # On the console, the shell's prompt can stand before the answer.
+        at = line.find('{"')
+        if at >= 0:
             try:
-                return json.loads(line)
+                return json.loads(line[at:])
             except ValueError:
                 return {}
     return {}
@@ -809,6 +811,45 @@ def t_room_full(tag):
            "\n".join(ev), **extra)
 
 
+def scrubbed(answers):
+    """(clean, why) from what one or two scrubs said, each with the kernel's
+    lines on it. Clean is `no errors found`, or, once, superblocks alone that
+    are one commit away from the one the scrub expected, and then, after a
+    commit, a clean scrub (task T1199). Two harmless cases look like that:
+    a power cut between the writes of the two copies leaves one of them a
+    commit behind until the next; and a commit writes them a moment before it
+    notes its own number as the last (fs/btrfs/transaction.c,
+    btrfs_commit_transaction), so a scrub that starts between the two finds
+    them a commit ahead."""
+    if "no errors found" in answers[0]:
+        return True, "clean"
+    said = re.search(r"Error summary:(.*)", answers[0])
+    kinds = [k.split("=")[0] for k in said.group(1).split()] if said else []
+    if kinds != ["super"]:
+        return False, f"the scrub found {', '.join(kinds) or 'no answer'}"
+    lines = [l for l in answers[0].splitlines() if "scrub: super block" in l]
+    near = [re.search(r"has bad generation (\d+) expect (\d+)", l) for l in lines]
+    if not lines or not all(m and abs(int(m.group(1)) - int(m.group(2))) == 1 for m in near):
+        return False, "a superblock is wrong"
+    if len(answers) < 2:
+        return False, "a superblock is one commit away: scrub again"
+    if "no errors found" in answers[1]:
+        return True, "clean after a commit (a superblock was one commit away at the first)"
+    return False, "the second scrub found something"
+
+
+def scrub(v, path):
+    """Scrub PATH's file system: (clean, why, all that was said)."""
+    answers = []
+    while True:
+        again = f"btrfs filesystem sync {path}; " if answers else ""
+        _, out = v.run(f"dmesg -C; {again}btrfs scrub start -B {path} 2>&1; dmesg | grep -i btrfs | tail -8", timeout=600)
+        answers.append(out)
+        clean, why = scrubbed(answers)
+        if len(answers) == 2 or not why.endswith("scrub again"):
+            return clean, why, "\n--- again:\n".join(answers)
+
+
 def t_room_cut(tag):
     """R3: a power cut while the room is being taken back from dev's folder,
     which has its data in its highest chunks so the take-back moves it."""
@@ -858,14 +899,15 @@ def t_room_cut(tag):
             v.login(300)
             ok &= signed_in(v, ev)
             v.run(INSECURE)
-            _, chk = v.run("sha256sum -c /var/lib/rouge/machine/r3.sha; btrfs scrub start -B /home/dev/user 2>&1 | tail -2; "
+            clean, why, said = scrub(v, "/home/dev/user")
+            _, chk = v.run("sha256sum -c /var/lib/rouge/machine/r3.sha; "
                            "btrfs device stats /home/dev/user | awk '$2 != 0' ; journalctl -b -u rouge-accounts --no-pager "
                            "| grep -E 'shrunk|grown|signed in' | tail -4", timeout=600)
             sp2 = space(v)
             staged = staged_image(v)
-            ev.append(f"after the restart:\n{chk}\nstaged {staged or 'nothing'}; dev's folder {dev_of(sp2).get('fs_size')}, "
+            ev.append(f"after the restart:\n{chk}\nscrub: {why}\n{said}\nstaged {staged or 'nothing'}; dev's folder {dev_of(sp2).get('fs_size')}, "
                       f"rule_gap {dev_of(sp2).get('rule_gap')}, held {sp2.get('held_for_update')}")
-            intact = chk.count(": OK") == 1 and "no errors found" in chk and "_errs" not in chk
+            intact = chk.count(": OK") == 1 and clean and "_errs" not in chk
             ok &= intact and dev_of(sp2).get("rule_gap") == 0 and sp2.get("held_for_update") == 0
             _, up = v.run(f"rouge-update --to {REGISTRY}/rouge-test:{tag} 2>&1 | tail -6; echo RC=${{PIPESTATUS[0]}}", timeout=3600)
             staged = staged_image(v)

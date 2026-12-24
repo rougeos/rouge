@@ -70,6 +70,22 @@ impl Backend {
         }
     }
 
+    /// The picture of a popup that is being destroyed, as the last frame drew it, and its place
+    /// in the pass's pixels (leaving.rs).
+    pub fn keep_popup(&mut self, last: &crate::leaving::Last<'_>) -> Result<(crate::leaving::Picture, smithay::utils::Rectangle<i32, Physical>), String> {
+        use crate::leaving::{keep_gles, keep_pixman};
+        match self {
+            Backend::Headless(h) => match &mut h.gfx {
+                HeadlessGfx::Gles { renderer, .. } => keep_gles(renderer, last, &h.shrink.blur_gles),
+                HeadlessGfx::Pixman { renderer, .. } => keep_pixman(renderer, last, &h.shrink.blur_pixman),
+            },
+            Backend::Udev(u) => match &mut u.renderer {
+                ScreenRenderer::Gles(r) => keep_gles(r, last, &u.shrink.blur_gles),
+                ScreenRenderer::Pixman(r) => keep_pixman(r, last, &u.shrink.blur_pixman),
+            },
+        }
+    }
+
     /// Whether the screen is ours (always, headless).
     pub fn is_active(&self) -> bool {
         match self {
@@ -115,18 +131,25 @@ impl Backend {
         }
     }
 
-    /// Whether windows' corners are cut in a shader: OpenGL ES, with its
-    /// program compiled (render.rs, `round_program`); never pixman.
-    pub fn round_program(&mut self) -> bool {
+    /// Compile what windows' corners are cut with (render.rs,
+    /// `round_program`): OpenGL ES only; pixman needs none. Not when the
+    /// check asks to go without (headless,
+    /// `ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM=1`).
+    pub fn round_program(&mut self) {
         match self {
-            Backend::Headless(h) => match &mut h.gfx {
-                HeadlessGfx::Gles { renderer, .. } => crate::render::round_program(renderer),
-                HeadlessGfx::Pixman { .. } => false,
-            },
-            Backend::Udev(u) => match &mut u.renderer {
-                ScreenRenderer::Gles(r) => crate::render::round_program(r),
-                ScreenRenderer::Pixman(_) => false,
-            },
+            Backend::Headless(h) => {
+                let without = std::env::var("ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM").as_deref() == Ok("1");
+                match &mut h.gfx {
+                    HeadlessGfx::Gles { .. } if without => tracing::info!("no rounding program (test): windows' corners are cut on the processor"),
+                    HeadlessGfx::Gles { renderer, .. } => crate::render::round_program(renderer),
+                    HeadlessGfx::Pixman { .. } => {}
+                }
+            }
+            Backend::Udev(u) => {
+                if let ScreenRenderer::Gles(r) = &mut u.renderer {
+                    crate::render::round_program(r);
+                }
+            }
         }
     }
 
@@ -148,6 +171,16 @@ impl Backend {
         };
         shrink.blur_gles.set_fail(fail);
         shrink.blur_pixman.set_fail(fail);
+    }
+
+    /// The check's: no fill's corner can be cut smooth, or as they can (fill.rs, `steps`).
+    pub fn set_fills_in_steps(&mut self, steps: bool) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_gles.fills.in_steps = steps;
+        shrink.blur_pixman.fills.in_steps = steps;
     }
 
     /// A move or resize by the pointer is under way (blur.rs, `Cache::held`).
@@ -200,6 +233,16 @@ impl Backend {
         shrink.blur_gles.take_refresh() | shrink.blur_pixman.take_refresh()
     }
 
+    /// The materials' fills (fill.rs): what the control socket reports, of the painter in use.
+    pub fn material_fills(&self) -> crate::fill::Stats {
+        let shrink = match self {
+            Backend::Headless(h) => &h.shrink,
+            Backend::Udev(u) => &u.shrink,
+        };
+        let (gles, pixman) = (shrink.blur_gles.fills.stats(), shrink.blur_pixman.fills.stats());
+        if pixman.renewed > 0 { pixman } else { gles }
+    }
+
     /// The materials' blurs (blur.rs): what the control socket reports.
     pub fn material_stats(&self) -> crate::blur::Stats {
         let shrink = match self {
@@ -211,6 +254,15 @@ impl Backend {
             Backend::Udev(u) if matches!(u.renderer, ScreenRenderer::Pixman(_)) => shrink.blur_pixman.stats.clone(),
             _ => shrink.blur_gles.stats.clone(),
         }
+    }
+
+    /// The wallpaper's kept picture (wallpaper.rs): what the control socket reports.
+    pub fn wallpaper_stats(&self) -> crate::wallpaper::Stats {
+        let (shrink, pixman) = match self {
+            Backend::Headless(h) => (&h.shrink, matches!(h.gfx, HeadlessGfx::Pixman { .. })),
+            Backend::Udev(u) => (&u.shrink, matches!(u.renderer, ScreenRenderer::Pixman(_))),
+        };
+        if pixman { shrink.wall_pixman.stats } else { shrink.wall_gles.stats }
     }
 
     /// The display properties of the screen's device (display_props.rs;
@@ -252,13 +304,17 @@ pub struct Headless {
     pub size: Size<i32, Physical>,
     damage: OutputDamageTracker,
     age: usize,
-    last_frame: Option<Instant>,
+    /// The refresh that shows the last frame: the next pass is not before it.
+    next_refresh: Option<Instant>,
     seq: u64,
     /// The shrink way's picture (render.rs).
     shrink: ShrinkCache,
     /// Test only (ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N, headless only): the
     /// next N renders fail, for the check that frames still come after.
     fail_renders: u32,
+    /// Test only (ROUGE_COMPOSITOR_TEST_DRAW_MS=N, headless only): each pass
+    /// takes this much longer, as one with a slow blur would.
+    draw_time: Duration,
 }
 
 impl Headless {
@@ -283,10 +339,11 @@ impl Headless {
             size,
             damage: OutputDamageTracker::from_output(output),
             age: 0,
-            last_frame: None,
+            next_refresh: None,
             seq: 0,
             shrink: ShrinkCache::default(),
             fail_renders: std::env::var("ROUGE_COMPOSITOR_TEST_FAIL_RENDERS").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
+            draw_time: Duration::from_millis(std::env::var("ROUGE_COMPOSITOR_TEST_DRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
         })
     }
 }
@@ -319,10 +376,9 @@ impl Comp {
     pub fn render_headless(&mut self) {
         let frame = self.frame_duration();
         let Backend::Headless(h) = &mut self.backend else { return };
-        // Paced at the output's refresh, as a screen would be.
-        if let Some(last) = h.last_frame
-            && let Some(wait) = frame.checked_sub(last.elapsed()).filter(|w| !w.is_zero())
-        {
+        // Paced at the output's refresh, as a screen would be: a pass begins
+        // when the last frame is shown.
+        if let Some(wait) = h.next_refresh.map(|at| at.saturating_duration_since(Instant::now())).filter(|w| !w.is_zero()) {
             if !self.render_after(wait) {
                 tracing::error!("cannot pace the next frame");
             }
@@ -330,6 +386,7 @@ impl Comp {
         }
         self.dirty = false;
         let t = Instant::now();
+        self.before_frame();
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
         let Backend::Headless(h) = &mut self.backend else { return };
@@ -370,7 +427,10 @@ impl Comp {
         // A failed pass leaves the buffer as it was: the next is drawn whole.
         h.age = if result.is_ok() { 1 } else { 0 };
         self.frames.sharp = h.shrink.sharp_seen();
-        h.last_frame = Some(Instant::now());
+        std::thread::sleep(h.draw_time);
+        // Shown at the first refresh after it is done, counted from the pass's start.
+        let refreshes = (t.elapsed().as_secs_f64() / frame.as_secs_f64()).ceil().max(1.0);
+        h.next_refresh = Some(t + frame.mul_f64(refreshes));
         if let Ok((Some(px), _)) = &result {
             h.seq += 1;
             self.frames.damaged_px += *px;
@@ -393,9 +453,11 @@ impl Comp {
                 self.update_primary_outputs(&states);
                 if drawn {
                     let mut fb = self.take_feedback(&states);
-                    fb.presented(self.clock.now(), Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
+                    fb.presented(self.pass_began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
                     let (ms, hw) = (self.ms_since_start(), self.has_window());
                     self.frames.drawn(ms, t.elapsed(), hw);
+                    self.launcher.queued(&states);
+                    self.launcher.on_screen(std::time::Duration::from(self.pass_began) + frame.mul_f64(refreshes));
                 } else {
                     self.frames.empty += 1;
                 }

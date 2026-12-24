@@ -1,0 +1,29 @@
+[package]
+name = "rouge-apps"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "What is installed, what an app of a source is, and a source's catalogue, for the App Store (os/docs/apps-service.md)"
+publish = false
+
+[[bin]]
+name = "rouge-apps"
+path = "src/main.rs"
+
+# Reads a catalogue, which strangers wrote, with nothing but its two pipes.
+[[bin]]
+name = "rouge-apps-names"
+path = "src/bin/names.rs"
+
+[dependencies]
+rouge-peer = { path = "../../peer" }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+flate2 = "1"
+quick-xml = "0.38"
+
+[profile.release]
+debug = false
+# A panic ends the process; systemd starts it again whole.
+panic = "abort"

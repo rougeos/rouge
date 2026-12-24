@@ -15,6 +15,20 @@ export function directoryDescriptor(directory: FileHandle | number, caller: stri
   return fd;
 }
 
+/** Which item is meant, where another can have come under its name. */
+export interface ItemOptions {
+  /** Its identity, as `identifyEntries` or its record in the Trash gave it. */
+  readonly item?: Uint8Array;
+}
+
+/** The identity asked for, if any; anything else would be read as none asked for. */
+export function itemBytes({ item }: ItemOptions, caller: string): Uint8Array | undefined {
+  if (item !== undefined && !types.isUint8Array(item)) {
+    throw new TypeError(`${caller}: expected item as a Uint8Array`);
+  }
+  return item;
+}
+
 /** A name's bytes; undefined for text that has none of its own (half of a surrogate pair, which
  *  the encoding would silently turn into another character). */
 export function nameBytes(name: EntryName, caller: string): Uint8Array | undefined {

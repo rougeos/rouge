@@ -292,6 +292,18 @@ export const Controls = entry("Window controls", () => (
   </Stack>
 ), { group: "Components/Window frame", size: "content", background: "sunken" });
 
+// A window that stays while it is the one place to see work under way (T858): what the person may not
+// do is grey, with no glyph and no press.
+export const ControlsDisabled = entry("Window controls disabled", () => (
+  <Stack>
+    <WindowFrame title="Stays" isClosable={false} isMinimizable={false} width={320} height={90} testID="stays" />
+    <WindowFrame title="Stays, pointer over controls" isClosable={false} isMinimizable={false} width={320} height={90} shouldShowGlyphs />
+    <WindowFrame title="Stays, can be minimized" isClosable={false} width={320} height={90} shouldShowGlyphs />
+    <WindowFrame title="Stays, inactive" isActive={false} isClosable={false} isMinimizable={false} width={320} height={90} />
+    <WindowFrame title="Stays, controls at the end" isClosable={false} isMinimizable={false} width={320} height={90} controls="end" />
+  </Stack>
+), { group: "Components/Window frame", size: "content", background: "sunken" });
+
 // The controls at the top end, as a taskbar layout puts them (the desktop prototype's compare,
 // Q149): mirrored in order too, close outermost; the title still centred on the window.
 export const ControlsAtEnd = entry("Window controls at the end", () => (

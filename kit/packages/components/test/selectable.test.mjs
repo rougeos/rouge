@@ -177,3 +177,68 @@ test("a key the app gives twice counts once", (t) => {
   l.key("ArrowDown");
   assert.deepEqual(l.said, ["c"]);
 });
+
+test("an app that answers late hears of a move back to the row it still shows", (t) => {
+  const l = controlled(t, ["c"], false);
+  l.key("ArrowDown");
+  l.key("ArrowUp");
+  assert.deepEqual(l.said, ["d", "c"]);
+  l.app(["d"]);
+  l.key("ArrowDown");
+  assert.deepEqual(l.said, ["d", "c", "d"], "from c, where the keys had gone back to");
+  l.app(["c"]);
+  l.app(["d"]);
+  l.key("ArrowDown");
+  assert.equal(l.said.at(-1), "e");
+});
+
+test("an app that refuses a row hears of it at each press", (t) => {
+  const l = controlled(t, ["a"], false);
+  l.press("c");
+  l.press("c");
+  assert.deepEqual(l.said, ["c", "c"]);
+});
+
+/** A folder of files a to e, each row named by its file's name, with c selected by a press. `rename`
+ *  gives c another name and place and selects it; `way` is what the app renders first. */
+function renamed(t, name, way) {
+  let s, setRows, setSelected, shown;
+  const Probe = () => {
+    const [rows, rowsTo] = useState(ROWS);
+    const [selected, selectedTo] = useState([]);
+    [setRows, setSelected, shown] = [rowsTo, selectedTo, selected];
+    s = m.useSelectable({
+      order: rows, disabled: new Set(), text: (k) => k, rowHeight: 24, mode: "multiple", selected, onSelectionChange: selectedTo,
+    });
+    return null;
+  };
+  let r;
+  act(() => { r = create(h(Probe)); });
+  t.after(() => act(() => r.unmount()));
+  act(() => s.live.current("c", {}));
+  const rows = () => setRows(ROWS.map((k) => (k === "c" ? name : k)).sort());
+  const selection = () => setSelected([name]);
+  const steps = { "in one render": [() => { rows(); selection(); }], "the rows first": [rows, selection], "the selection first": [selection, rows] }[way];
+  for (const step of steps) act(step);
+  return (key, mods = {}) => {
+    act(() => s.onKey({ key, shift: false, cmd: false, alt: false, ctrl: false, ...mods }));
+    return shown.join(" ");
+  };
+}
+
+// [the new name, what Up selects, what Down selects, what Shift and Down select]
+const RENAMES = {
+  "moves down": ["dd", "d", "e", "dd e"],
+  "moves up": ["aa", "a", "b", "aa b"],
+  "becomes the first": ["0", "0", "a", "0 a"],
+  "becomes the last": ["z", "e", "z", "z"],
+};
+for (const [what, [name, up, down, extended]] of Object.entries(RENAMES)) {
+  test(`a file renamed ${what}: the arrows go to its new neighbors`, (t) => {
+    for (const way of ["in one render", "the rows first", "the selection first"]) {
+      assert.equal(renamed(t, name, way)("ArrowUp"), up, `Up, ${way}`);
+      assert.equal(renamed(t, name, way)("ArrowDown"), down, `Down, ${way}`);
+      assert.equal(renamed(t, name, way)("ArrowDown", { shift: true }), extended, `Shift and Down, ${way}`);
+    }
+  });
+}

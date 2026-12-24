@@ -17,7 +17,9 @@ FIELD_LINE = float(re.search(r"regular: \{[^}]*\bline: ([\d.]+)", open(os.path.j
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, Others, bar_grab, blurred, find, centre, pointer, window_rect, send_input  # noqa: E402
-from behaviour import check, not_judged, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW, wait_for, out  # noqa: E402
+from checks import check, not_judged, failures  # noqa: E402
+from driving import key, typed, click, modclick, chord, wait_for  # noqa: E402
+from reading import node, walk, focused, in_view, bounds, item_rows, MENU_ROW, out  # noqa: E402
 import rings  # noqa: E402
 
 
@@ -2619,9 +2621,7 @@ def lock_checks(a):
         return node(a, "lock-field")
 
     def named():
-        # The group round the field says whose password it takes (the renderer's secure field
-        # does not carry its own name to the tree today: printed below, not judged).
-        return node(a, "lock-secret-group").get("label")
+        return field().get("label")
 
     def wait_label(want, tries=16):
         for _ in range(tries):
@@ -2644,7 +2644,7 @@ def lock_checks(a):
         time.sleep(0.15)
     f = field()
     print("lock: the field as the tree has it:", json.dumps(f, ensure_ascii=False)[:300], "; focused at start:", focused(a), flush=True)
-    check("lock.field-named", f.get("role") == "textbox" and named() == "Password for Ada Brennan", [f.get("role"), f.get("label"), named()])
+    check("lock.field-named", f.get("role") == "textbox" and named() == "Password for Ada Brennan", [f.get("role"), named()])
     people = {"ada": "Ada Brennan, signed in", "tomas": "Tomás Ruiz", "mei": "Mei Tanaka, signed in"}
     seen = {id: (node(a, f"lock-user-{id}").get("role"), node(a, f"lock-user-{id}").get("label")) for id in people}
     check("lock.users-are-buttons", all(seen[id] == ("button", label) for id, label in people.items()), seen)
@@ -2713,73 +2713,6 @@ def lock():
         a.inspect.idle(5)
         time.sleep(0.3)
         lock_checks(a)
-    finally:
-        a.stop()
-
-
-def lock_bar_checks(a):
-    """The lock screen's layout D (lock-screen/lockScreen.tsx, T232, a trial for T205) with eight
-    people: the chosen person alone in the middle, no row of people; one bar at the top right named
-    "System" that holds the other people, the network, the battery and the menus, and nothing at
-    the bottom; the other people are buttons named by the person, the chosen one not among them,
-    four shown and a menu named for the other three; Left and Right in the field go through
-    everyone, a press on a picture makes that person the one in the middle, and Escape goes back to
-    the first person."""
-    def named():
-        return node(a, "lock-secret-group").get("label")
-
-    def wait_label(want, tries=16):
-        for _ in range(tries):
-            if named() == want:
-                return True
-            time.sleep(0.15)
-        return False
-
-    def others():
-        g = node(a, "lock-others")
-        return [(x.get("id"), x.get("role"), x.get("label")) for x in walk(g)[1:] if x.get("role") == "button"] if g else None
-
-    for _ in range(14):
-        if "lock-field" in focused(a):
-            break
-        time.sleep(0.15)
-    check("lock-bar.field-named", wait_label("Password for Ada Brennan"), named())
-    bar = node(a, "lock-controls")
-    inside = [x.get("id") for x in walk(bar)] if bar else []
-    check("lock-bar.one-bar", bool(bar) and bar.get("role") == "toolbar" and bar.get("label") == "System"
-          and "lock-others" in inside and "lock-power" in inside and "lock-layout" in inside and "lock-accessibility" in inside
-          and not node(a, "lock-status") and not node(a, "lock-users"),
-          [bar and bar.get("role"), bar and bar.get("label"), inside, bool(node(a, "lock-status")), bool(node(a, "lock-users"))])
-    b = bounds(a, "lock-controls") or [0, 0, 0, 0]
-    check("lock-bar.top-right", b[1] < 60 and b[0] + b[2] > 1380, b)
-    g = node(a, "lock-others")
-    check("lock-bar.others-group", bool(g) and g.get("role") == "group" and g.get("label") == "Other People", [g and g.get("role"), g and g.get("label")])
-    want = [("lock-other-tomas", "button", "Tomás Ruiz"), ("lock-other-mei", "button", "Mei Tanaka, signed in"),
-            ("lock-other-olu", "button", "Olu Adeyemi"), ("lock-other-ines", "button", "Inès Laurent"),
-            ("lock-others-more", "button", "3 more people")]
-    check("lock-bar.others-named", others() == want, others())
-    # Right chooses the next person: Tomás is in the middle, Ada among the others.
-    click(a, "lock-field")
-    key("Right")
-    check("lock-bar.arrow-chooses", wait_label("Password for Tomás Ruiz") and "lock-field" in focused(a)
-          and bool(node(a, "lock-other-ada")) and not node(a, "lock-other-tomas"), [named(), focused(a), others()])
-    # A press on a picture makes that person the one in the middle.
-    click(a, "lock-other-mei")
-    check("lock-bar.press-chooses", wait_label("Password for Mei Tanaka") and not node(a, "lock-other-mei"), [named(), others()])
-    # Escape with the field empty goes back to the first person.
-    click(a, "lock-field")
-    key("Escape")
-    check("lock-bar.escape-first", wait_label("Password for Ada Brennan"), named())
-
-
-def lock_bar():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "lockBar.mjs"), size="1440x900")
-    try:
-        a.wait_first_frame()
-        a.wait_sockets()
-        a.inspect.idle(5)
-        time.sleep(0.3)
-        lock_bar_checks(a)
     finally:
         a.stop()
 
@@ -3157,7 +3090,6 @@ def main():
     appearance()
     focus_within()
     lock()
-    lock_bar()
     combined()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))

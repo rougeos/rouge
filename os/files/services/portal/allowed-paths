@@ -1,0 +1,10 @@
+# Where the elements of the service rouge-portal may install files, checked by
+# os/tools/service-check within its own outer bound. One pattern a line: `*`
+# any run of characters but `/`, `**` any run at all.
+usr/libexec/rouge-portal/rouge-portal
+usr/lib/systemd/user/rouge-portal.service
+usr/lib/systemd/user/graphical-session.target.wants/rouge-portal.service
+usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rouge.service
+usr/share/xdg-desktop-portal/portals/rouge.portal
+usr/share/xdg-desktop-portal/rouge-portals.conf
+usr/share/licenses/rouge-portal/**

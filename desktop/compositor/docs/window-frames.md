@@ -221,7 +221,9 @@ machine with stage (ii).
 - **Hello.** The painter binds and sends `hello(set)`, where `set` names its piece set (the painter
   app's version and content hash). The compositor keys every piece it keeps by set. When a new set
   arrives, it asks for the pieces now on screen. It switches to them all at once, when every one
-  has arrived, so that two sets are never mixed on screen; then it drops the old set.
+  is answered, so that two sets are never mixed on screen; then it drops the old set. A piece the
+  painter refuses, or has not painted in 5 seconds, counts as answered (T867): the fallback is drawn
+  for that one, the others come in, and a late picture is used when it comes.
 - **The compositor asks** with the event `paint(serial, kind, scale, appearance, args)`. `scale` is
   in 120ths. `appearance` is light or dark. `kind` is one of:
   - `bar` (the start, middle and end of the title bar, with active or inactive);
@@ -235,7 +237,7 @@ machine with stage (ii).
   into a picture of its own at once and releases it, so nothing on screen depends on the painter's
   memory or its life. dmabuf is not needed: the pieces are small and painted rarely.
 - **Bounds.** A piece has a fixed largest size for its kind (a title 2048 by 256 pixels, a shadow
-  512 a side: the design's reach of 59 points at scale 2 around a radius up to 68 points; T329, T155), and the right size for its request. Only so many requests are outstanding at once.
+  512 a side: the design's reach of 59 points at scale 2 around the corners of any radius a window may declare; T329, T155, T622), and the right size for its request. Only so many requests are outstanding at once.
   Late answers are not waited for: the compositor never waits on the painter.
 - **Before the first piece, and with no painter:** the compositor draws a fallback made in code: a
   plain bar in one color, three plain discs for the buttons, no title, square corners and a plain
@@ -309,14 +311,19 @@ the slices it draws, so that no two elements of a frame share a buffer.
 
 Since T377 (2026-12-21), on GLES the corners are cut in a shader instead (`src/render.rs`,
 `Rounded`; README, "Shadows and rounded corners"): every window's surfaces, whatever the buffer,
-at the design's continuous corner. The mask path above is pixman's alone; there a buffer it cannot
-read keeps square corners, and the log says so once for the window.
+at the design's continuous corner.
+
+Since T563 (2026-12-23) pixman does the same, and the mask path above is gone. That path read the
+client's buffer itself, so it refused one shown through a viewport, which is how our own apps send
+theirs at every scale but 1: their windows were square there. At a fractional scale it resampled
+its corner pieces. Now what is redrawn in a corner is drawn into a small picture at the output's
+pixels, by pixman itself, multiplied by the curve's coverage and put in place (`draw_corners`). It
+is also what OpenGL ES does if its shader does not compile.
 
 After the two outside readings of T377:
 - In a corner only the surface that is seen is cut (a surface is not drawn there under an opaque
   one of the same window), and the dark layer is applied in the program there.
 - A change of the cut damages the old and new corner squares, not the output.
-- Pixman refuses a corner that a subsurface reaches.
 - `radius_drawn` is what the last frame drew.
 
 The check's timing, six framed windows at 800x600 drawn in full, 100 frames, on the 10-core build
@@ -360,7 +367,8 @@ the check's `server_frames` step proves it on both renderers).
   corner cut through the corner mask when they are copied for the window, and the content's bottom
   corners are cut as in (ii). Maximized: square, no shadow.
 - **The fallback** is paler on an inactive window (bar f0 against d8, discs c0 against 80), so
-  that the window with the keyboard shows with no painter.
+  that the window with the keyboard shows with no painter. On a window that says it is dark it is
+  dark (T812): bar 38, inactive 26; discs 90, inactive 48.
 - **Not yet**: the hover look (the protocol has it), the title's appearance (light only, as the
   rest).
 
@@ -388,6 +396,20 @@ the decoration mode and states the client committed, never the pending ones; the
 is never larger than the surface tree's bounding box (Smithay intersects them), so nothing of the
 shape or the frame reaches past what the client has on screen; the client's surface is hit at its
 true origin, the clamp being for our own sums.
+
+Version 3 (T858) adds the buttons drawn disabled, `set_disabled_controls`, for a window that has to
+stay while it shows work under way. It is a matter of drawing only, in a server frame too:
+
+- A press on a disabled close still sends `xdg_toplevel.close`, and the client does nothing with it.
+  If the compositor kept the press, a client that hangs behind a disabled close would never be asked,
+  so never found stuck by the framework, and its window could not be closed.
+- While the client does not answer pings, its buttons are drawn live.
+- So what a hostile client gets is a dimmed button on its own window. It could always ignore a close.
+- A window with a server frame has a shape object for this alone. If it goes on to draw its own title
+  bar with that object still there, it is a shaped window that declared nothing else: square corners,
+  no buttons of ours, no drag region, and our resize band around it, which a window with no shape
+  object does not get. A client that wants none of it destroys the object. The framework never comes
+  to that: a window of its keeps the title bar it was opened with.
 
 ### Fullscreen and maximize: the window's mode (T263, design)
 

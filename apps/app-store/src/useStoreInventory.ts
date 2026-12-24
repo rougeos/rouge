@@ -1,0 +1,141 @@
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { controller } from "@rouge-kit/react";
+import {
+  appsService, callService, followService, type AppSource, type CatalogueRefresh, type InstalledApp, type InstalledApps, type ServiceResult,
+} from "@rouge-kit/system";
+import { useAppAccess, type AccessSelection, type AppAccessController } from "./useAppAccess.ts";
+
+type Selection = Pick<AccessSelection, "id" | "offer">;
+type Failure = Exclude<ServiceResult<InstalledApps>, { kind: "done" }>;
+
+interface Refresh {
+  readonly source: string;
+  readonly status:
+    | { readonly kind: "following"; readonly progress?: Exclude<CatalogueRefresh, { step: "done" }> }
+    | ServiceResult<Extract<CatalogueRefresh, { step: "done" }>>;
+}
+
+export interface StoreInventoryController {
+  /** The last list can still be shown while stale, but only a fresh one supplies reports. */
+  readonly inventory: InstalledApps | undefined;
+  readonly isLoading: boolean;
+  readonly isStale: boolean;
+  readonly failure: Failure | undefined;
+  readonly page: {
+    readonly selection: Selection;
+    /** The chosen source may be missing, turned off, or different from the installed one. */
+    readonly source: AppSource | undefined;
+    readonly installed: InstalledApp | undefined;
+    /** The source is enabled, but loading its offer would use the network. */
+    readonly isLookDeferred: boolean;
+    readonly offered: AppAccessController["offered"];
+    readonly access: AppAccessController["installed"];
+  } | undefined;
+  /** A lost reply leaves the result unknown. The service can still be working. */
+  readonly refreshState: Refresh | undefined;
+  /** Follow one source at a time. Switching stops only the previous watch. */
+  readonly refresh: (source: string) => void;
+  /** Explicitly reread the page, including the network Look if a source is selected. */
+  readonly reload: () => void;
+}
+
+interface Read {
+  readonly revision: number;
+  readonly call: typeof callService;
+  readonly inventory: InstalledApps | undefined;
+  readonly failure: Failure | undefined;
+}
+
+export const useStoreInventory = controller(function useStoreInventory(
+  selection: Selection | undefined,
+  call: typeof callService = callService,
+  follow: typeof followService = followService,
+): StoreInventoryController {
+  const [revision, advance] = useReducer((n: number) => n + 1, 0);
+  const [last, setLast] = useState<Read>();
+  useEffect(() => {
+    const reading = new AbortController();
+    void call(appsService.list, {}, { signal: reading.signal }).then(result => {
+      if (reading.signal.aborted) return;
+      if (result.kind === "done") {
+        setLast({ revision, call, inventory: result.value, failure: undefined });
+      } else {
+        setLast(previous => ({
+          revision, call, inventory: previous?.call === call ? previous.inventory : undefined, failure: result,
+        }));
+      }
+    });
+    return () => reading.abort();
+  }, [call, revision]);
+
+  const inventory = last?.call === call ? last.inventory : undefined;
+  const isLoading = last?.call !== call || last.revision !== revision;
+  const failure = isLoading ? undefined : last.failure;
+  // A menu can retain an action from an older List. Retire it before
+  // requesting another List, and before an unmounted page can issue work.
+  const currentRead = useRef<Read | undefined>(undefined);
+  useLayoutEffect(() => {
+    currentRead.current = isLoading || failure ? undefined : last;
+    return () => { currentRead.current = undefined; };
+  }, [last, isLoading, failure]);
+  const reread = () => {
+    currentRead.current = undefined;
+    advance();
+  };
+
+  const [refreshState, setRefreshState] = useState<Refresh>();
+  const watch = useRef<{ source: string; request: AbortController } | undefined>(undefined);
+  useEffect(() => () => watch.current?.request.abort(), []);
+  const isFollowing = refreshState?.status.kind === "following";
+  const isStale = inventory !== undefined && (isLoading || failure !== undefined || isFollowing);
+
+  // Look uses the network. A Refresh finishes with local reads only, until
+  // the person opens another page or explicitly asks for this one again.
+  const [isLocalOnly, setLocalOnly] = useState(false);
+  useEffect(() => setLocalOnly(false), [selection?.id, selection?.offer?.source]);
+  const reload = () => {
+    setLocalOnly(false);
+    reread();
+  };
+
+  const refresh = (source: string) => {
+    if (!last || currentRead.current !== last || watch.current?.source === source ||
+        !inventory?.sources.some(item => item.name === source && item.isOn)) return;
+
+    watch.current?.request.abort();
+    const request = new AbortController();
+    watch.current = { source, request };
+    setRefreshState({ source, status: { kind: "following" } });
+    void follow(appsService.refresh, { source }, {
+      signal: request.signal,
+      onProgress: progress => {
+        if (watch.current?.request !== request || request.signal.aborted || progress.step === "done") return;
+        setRefreshState({ source, status: { kind: "following", progress } });
+      },
+    }).then(result => {
+      if (watch.current?.request !== request || request.signal.aborted) return;
+      watch.current = undefined;
+      // Even a service error can leave a new catalog in place. The last
+      // answer must say done, even if fetching already reached 100 percent.
+      const status: Refresh["status"] = result.kind !== "done" ? result
+        : result.value.step === "done" ? { kind: "done", value: result.value }
+        : { kind: "unknown", reason: "unreadable" };
+      setRefreshState({ source, status });
+      setLocalOnly(true);
+      reread();
+    });
+  };
+
+  // Withdraw both requests on the first render of a reload. Even when List
+  // returns the same builds, the catalog or the person's grants may differ.
+  const active = inventory && !isStale ? selection : undefined;
+  const source = active && inventory?.sources.find(item => item.name === active.offer?.source);
+  const installed = active && inventory?.apps.find(app => app.id === active.id);
+  const { offered, installed: access } = useAppAccess(active && {
+    id: active.id, offer: source?.isOn && !isLocalOnly ? active.offer : undefined, installed,
+  }, call);
+  const page = selection && (active || refreshState) ? {
+    selection, source, installed, isLookDeferred: !!source?.isOn && isLocalOnly, offered, access,
+  } : undefined;
+  return { inventory, isLoading, isStale, failure, page, refreshState, refresh, reload };
+});

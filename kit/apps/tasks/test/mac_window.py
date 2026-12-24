@@ -30,7 +30,7 @@ import json, os, re, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from kitapp import line_call  # noqa: E402
+from kitapp import inspect_path, line_call  # noqa: E402
 
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 TOL = 0.5
@@ -52,7 +52,7 @@ class Win:
     """An app opened without its title bar, its inspect interface and its window on screen."""
 
     def __init__(self, work, name, bundle, size, env=None):
-        self.sock = os.path.join(work, f"{name}.sock")
+        self.sock = inspect_path(os.path.join(work, f"{name}.sock"))
         self.err = os.path.join(work, f"{name}.err")
         e = dict(os.environ, KIT_INSPECT=self.sock, RUNE_CPU_FIRST="off", **(env or {}))
         self.p = subprocess.Popen(["node", CLI, "start", "--bundle", bundle, "--size", size, "--title-bar", "hidden"],

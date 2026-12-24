@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, RUN  # noqa: E402
 from frames import Window, watch  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 
 STARTS = 12
 CORES = "0-1"

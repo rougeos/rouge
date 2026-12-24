@@ -1,11 +1,11 @@
 ---
 id: T827
 title: React: three tests wait a fixed time and fail by chance on a busy machine
-status: in-progress
+status: done
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:40Z
+updated: 2026-12-23T15:00Z
 ---
 
 ## Goal
@@ -16,8 +16,8 @@ Seen three times on 2026-12-23: twice on a branch, once in a landing's check, 1 
 
 ## Done when
 
-- [ ] Each of the three waits for the batch it expects, with a long limit, and no fixed wait is left in the package's tests
-- [ ] 100 runs in a row pass on a loaded Mac
+- [x] Each of the three waits for the batch it expects, with a long limit, and no fixed wait is left in the package's tests
+- [x] 100 runs in a row pass on a loaded Mac
 
 ## Log
 
@@ -34,3 +34,11 @@ Seen three times on 2026-12-23: twice on a branch, once in a landing's check, 1 
   - react's plain tests ran 100 times in a row on a Mac under load (one-minute load average from 35 to 211): 82 of 82 pass each time.
   - The components' plain tests, with the check that no longer reads what the tests write: 99 of 99, twice.
   - It merges cleanly with main of now. Not run on Linux. Ready for the coordinator.
+- 2026-12-23T13:54Z The joint branch keeps other tasks' versions of forget, image-bytes and release. All eight deliberate faults are still caught there, so nothing needs to be put back.
+- 2026-12-23T15:00Z checked: Each of the three waits for the batch it expects, with a long limit, and no fixed wait is left in the package's tests
+- 2026-12-23T15:00Z checked: 100 runs in a row pass on a loaded Mac
+- 2026-12-23T15:00Z done
+
+## Result
+
+On main as b7461522d. Run 51347768497, green on arm64, x86_64 and macOS, read by the coordinator; main equals the tested tree.

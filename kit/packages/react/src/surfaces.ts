@@ -1,0 +1,35 @@
+// Which of the program's surfaces a component is in. A program of the desktop's draws several
+// (`<ShellSurface>`), each on a display of its own scale, and one of them at a time has the
+// keyboard: what the backend tells of one surface names it by its element (docs/protocol.md,
+// `root`), and only the components in that one hear of it.
+import { createContext } from "react";
+
+/** A value that components render with, and those that do. */
+export interface Told<T> {
+  value: T;
+  readonly listeners: Set<() => void>;
+}
+
+/** A surface as the components in it know it. */
+export interface Surface {
+  /** The scale of the display it is on. */
+  readonly scale: Told<number>;
+}
+
+/** The surface a component is in. None: in the app's window, or in no surface of its program. */
+export const SurfaceContext = createContext<Surface | undefined>(undefined);
+
+/** The mounted surfaces by their elements' numbers. One map for the process's JavaScript thread,
+ *  whichever copy of this module reads it (as closing.ts has its handlers). */
+const surfaces: Map<number, Surface> = ((globalThis as any).__kitSurfaces ??= new Map<number, Surface>());
+
+/** The surface is mounted as element `id`. Returns what forgets it. */
+export function mountSurface(id: number, surface: Surface): () => void {
+  surfaces.set(id, surface);
+  return () => {
+    surfaces.delete(id);
+  };
+}
+
+/** The surface whose element is `id`, while it is mounted. */
+export const surfaceOf = (id: number | undefined): Surface | undefined => (id === undefined ? undefined : surfaces.get(id));

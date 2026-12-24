@@ -1,0 +1,91 @@
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { controller } from "@rouge-kit/react";
+import type { AppSource } from "@rouge-kit/system";
+import { prepareListings, prepareSearch, type CatalogEntry } from "./listings.ts";
+import type { StoreInventoryController } from "./useStoreInventory.ts";
+
+type Catalog = ReturnType<typeof prepareListings>;
+type Search = ReturnType<typeof prepareSearch>;
+type Source = { readonly source: AppSource } & (
+  | { readonly kind: "loading" | "missing" | "failed" }
+  | { readonly kind: "ready"; readonly catalog: Catalog }
+);
+
+/** Return undefined for a missing catalog. The reader owns its files. Keep
+ * icons tied to this read's directory until abort and outstanding reads drain. */
+type ReadCatalog = (
+  source: AppSource, architecture: string, signal: AbortSignal, locale?: string,
+) => Promise<readonly CatalogEntry[] | undefined>;
+
+export interface StoreCatalogsController {
+  /** Enabled sources in inventory order, including ones without local data. */
+  readonly sources: readonly Source[];
+  readonly search: Search | undefined;
+  /** Pass to useStoreIcons. The service's offer determines the exact branch. */
+  readonly pageCatalog: Catalog | undefined;
+}
+
+export const useStoreCatalogs = controller(function useStoreCatalogs(
+  store: StoreInventoryController, architecture: string, read: ReadCatalog, locale?: string,
+): StoreCatalogsController {
+  const inventory = store.isStale ? undefined : store.inventory;
+  // This array identifies a single read even on the first render after
+  // replacement. Selection and queries are independent of its lifetime.
+  const initial = useMemo(() => inventory?.sources.filter(source => source.isOn).map<Source>(source => ({
+    source, kind: source.catalogue.kind === "value" ? "loading" : "missing",
+  })) ?? [], [inventory, architecture, read, locale]);
+  const [last, setLast] = useState<{ initial: readonly Source[]; sources: readonly Source[]; search?: Search }>();
+  const queue = useRef<{ active: number; fill?: () => void }>({ active: 0 });
+
+  useLayoutEffect(() => {
+    setLast(undefined);
+    const work = queue.current;
+    const request = new AbortController();
+    const sources = initial.slice();
+    let next = 0;
+    let search: Search | undefined;
+
+    async function load(index: number) {
+      const { source } = sources[index];
+      try {
+        const entries = await read(source, architecture, request.signal, locale);
+        if (request.signal.aborted) return;
+        if (entries !== undefined) {
+          sources[index] = { source, kind: "ready", catalog: prepareListings(source, architecture, entries) };
+          search = prepareSearch(store, sources.flatMap(item => item.kind === "ready" ? [item.catalog] : []), locale);
+        } else {
+          sources[index] = { source, kind: "missing" };
+        }
+      } catch {
+        if (request.signal.aborted) return;
+        sources[index] = { source, kind: "failed" };
+      }
+      setLast({ initial, sources: sources.slice(), search });
+    }
+
+    // A retired read still occupies its slot. On settlement take the next
+    // source from the current inventory, never from an abandoned queue.
+    function fill() {
+      while (!request.signal.aborted && work.active < 2 && next < sources.length) {
+        const index = next++;
+        if (sources[index].kind !== "loading") continue;
+        work.active++;
+        void load(index).finally(() => {
+          work.active--;
+          work.fill?.();
+        });
+      }
+    }
+    work.fill = fill;
+    queueMicrotask(fill);
+    return () => {
+      work.fill = undefined;
+      request.abort();
+    };
+  }, [initial]);
+
+  const current = last?.initial === initial ? last : undefined;
+  const sources = current?.sources ?? initial;
+  const selected = sources.find(item => item.source === store.page?.source);
+  return { sources, search: current?.search, pageCatalog: selected?.kind === "ready" ? selected.catalog : undefined };
+});

@@ -19,7 +19,8 @@
 //! database's `subclasses`, and the two subclasses the database's specification makes implicit
 //! (every `text/` kind is a `text/plain`; every kind but the `inode/` ones is an
 //! `application/octet-stream`), followed to [`MAX_DEPTH`] steps, so that a loop in the file ends.
-//! `type/*` matches every kind under its type. Kinds are compared without case, after the
+//! `type/*` matches every kind under its type, but for that last step: every file is an octet stream in
+//! the end, and `application/*` is not every file ([`counts_for_type`]). Kinds are compared without case, after the
 //! database's `aliases`.
 //!
 //! The database is always the image's, `/usr/share/mime`, whatever the environment says, read once, before
@@ -34,15 +35,21 @@
 //! T630), by a word: "home", the folder the person's own files are in. A path is judged against it
 //! before its kind ([`Within`]).
 //!
+//! An app may declare schemes of links it takes as well (`kit.links`, T646; `KIT_LINKS`). An open
+//! with such a link names no file: [`launch::check_link`] is its whole check, before any of the
+//! above and with nothing read.
+//!
 //! The check is a gate on what the app is asked to do, not a guarantee about the file: the path
 //! may be replaced between the check and the app's own open, and the app handles what it finds.
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use crate::globs::{Glob, WILDCARDS};
 use crate::launch::{self, Refusal};
 use crate::stuck::{Late, Stuck};
 
@@ -93,14 +100,49 @@ pub fn parse_opens(s: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// One glob of the database.
-struct Glob {
-    weight: u32,
+/// One glob of the database: how it ranks among those that match a name (its weight, whether it is a
+/// whole name, its length, whether it keeps case), and the kind it gives.
+struct Rule {
+    rank: (u32, bool, usize, bool),
     /// An index into [`MimeDb::kinds`].
     kind: u32,
-    /// Lowercased unless `is_case_sensitive`.
-    pattern: Box<str>,
-    is_case_sensitive: bool,
+    /// Its place in the database.
+    order: u32,
+}
+
+/// Rules by what finds them, so that a name is not tried against every one of them.
+#[derive(Default)]
+struct Rules {
+    /// Those for one name (`makefile`).
+    whole: HashMap<Box<str>, Vec<Rule>>,
+    /// Those for an ending with a dot (`.tar.gz`, of `*.tar.gz`): nearly all.
+    endings: HashMap<Box<str>, Vec<Rule>>,
+    /// The rest (`*~`, `readme*`, `*.[0-9]mod`), each tried.
+    others: Vec<(Glob, Rule)>,
+}
+
+impl Rules {
+    fn add(&mut self, pattern: &str, rule: Rule) {
+        if !pattern.contains(WILDCARDS) {
+            return self.whole.entry(pattern.into()).or_default().push(rule);
+        }
+        match pattern.strip_prefix('*').filter(|end| end.starts_with('.') && !end.contains(WILDCARDS)) {
+            Some(end) => self.endings.entry(end.into()).or_default().push(rule),
+            None => self.others.push((Glob::new(pattern), rule)),
+        }
+    }
+
+    /// Gives `offer` each rule that matches `name`.
+    fn each<'a>(&'a self, name: &str, offer: &mut impl FnMut(&'a Rule)) {
+        self.whole.get(name).into_iter().flatten().for_each(&mut *offer);
+        for (at, _) in name.match_indices('.') {
+            self.endings.get(&name[at..]).into_iter().flatten().for_each(&mut *offer);
+        }
+        if !self.others.is_empty() {
+            let chars: Vec<char> = name.chars().collect();
+            self.others.iter().filter(|(glob, _)| glob.matches(&chars)).for_each(|(_, rule)| offer(rule));
+        }
+    }
 }
 
 /// The parts of the MIME database the check reads: globs, subclasses and aliases (the
@@ -108,7 +150,12 @@ struct Glob {
 #[derive(Default)]
 pub struct MimeDb {
     kinds: Vec<Box<str>>,
-    globs: Vec<Glob>,
+    /// The names of `kinds` that have capitals in the database, as they are there.
+    capitals: HashMap<Box<str>, Box<str>>,
+    /// The globs that keep case, for a name as it is.
+    as_written: Rules,
+    /// The others, lowercased, for a name lowercased.
+    any_case: Rules,
     parents: HashMap<Box<str>, Vec<Box<str>>>,
     aliases: HashMap<Box<str>, Box<str>>,
 }
@@ -120,7 +167,7 @@ impl MimeDb {
     pub fn parse(globs2: &[u8], subclasses: &[u8], aliases: &[u8]) -> MimeDb {
         let mut db = MimeDb::default();
         let mut index: HashMap<String, u32> = HashMap::new();
-        for line in text_lines(globs2) {
+        for (order, line) in text_lines(globs2).enumerate() {
             // weight:kind:glob[:flags], the glob holding no colon in practice; flags after it.
             let mut parts = line.splitn(4, ':');
             let (Some(weight), Some(kind), Some(pattern)) = (parts.next(), parts.next(), parts.next()) else { continue };
@@ -130,14 +177,19 @@ impl MimeDb {
                 continue;
             }
             let is_case_sensitive = parts.next().is_some_and(|flags| flags.split(',').any(|f| f == "cs"));
+            let written = kind;
             let kind = kind.to_ascii_lowercase();
+            if kind != written {
+                db.capitals.insert(kind.as_str().into(), written.into());
+            }
             let next = db.kinds.len() as u32;
             let i = *index.entry(kind.clone()).or_insert_with(|| {
                 db.kinds.push(kind.into());
                 next
             });
-            let pattern = if is_case_sensitive { pattern.into() } else { pattern.to_lowercase().into() };
-            db.globs.push(Glob { weight, kind: i, pattern, is_case_sensitive });
+            let (rules, pattern) = if is_case_sensitive { (&mut db.as_written, pattern.to_string()) } else { (&mut db.any_case, pattern.to_lowercase()) };
+            let rank = (weight, !pattern.contains(WILDCARDS), pattern.chars().count(), is_case_sensitive);
+            rules.add(&pattern, Rule { rank, kind: i, order: order as u32 });
         }
         for line in text_lines(subclasses) {
             if let Some((child, parent)) = line.split_once(' ') {
@@ -158,33 +210,85 @@ impl MimeDb {
         self.aliases.get(k.as_str()).map(|c| c.to_string()).unwrap_or(k)
     }
 
-    /// The kinds a file of this name may be, as the shared MIME-info specification ranks globs:
-    /// every glob competes, one that keeps case against the name as it is and the others against
-    /// it lowercased; the weightiest win, then the longest pattern among them, then, at the same
-    /// weight and length, one that keeps case (`main.C` is C++, not C). None when no glob matches.
-    pub fn kinds_of_name(&self, name: &str) -> Vec<String> {
-        let lower = name.to_lowercase();
-        let mut best: Option<(u32, usize, bool)> = None;
-        let mut found: Vec<u32> = Vec::new();
-        for g in &self.globs {
-            if !glob_matches(&g.pattern, if g.is_case_sensitive { name } else { &lower }) {
-                continue;
-            }
-            let rank = (g.weight, g.pattern.chars().count(), g.is_case_sensitive);
-            match best {
-                Some(b) if rank < b => {}
-                Some(b) if rank == b => {
-                    if !found.contains(&g.kind) {
-                        found.push(g.kind);
-                    }
-                }
-                _ => {
-                    best = Some(rank);
-                    found = vec![g.kind];
+    /// The kinds that a glob gives, past aliases. One can come more than once.
+    pub fn kinds(&self) -> impl Iterator<Item = String> {
+        self.kinds.iter().map(|kind| self.canonical(kind))
+    }
+
+    /// The file that describes `kind` (canonical, lowercased), in the database's folder.
+    pub fn file_of(&self, kind: &str) -> String {
+        format!("{}.xml", self.capitals.get(kind).map_or(kind, |written| &**written))
+    }
+
+    /// Of each kind, past aliases, the endings that give it to a file (`png`, `tar.gz`), in the database's order.
+    pub fn endings(&self) -> HashMap<String, Vec<String>> {
+        let each = [&self.any_case, &self.as_written].into_iter().flat_map(|rules| &rules.endings);
+        let mut all: Vec<(u32, &str, String)> = each.flat_map(|(ending, rules)| rules.iter().map(move |rule| (rule.order, &ending[..], self.canonical(&self.kinds[rule.kind as usize])))).collect();
+        all.sort();
+        let mut out: HashMap<String, Vec<String>> = HashMap::new();
+        for (_, ending, kind) in all {
+            // Another kind may have the ending with more weight.
+            if self.file_kinds(&format!("a{ending}")).contains(&kind) {
+                let own = out.entry(kind).or_default();
+                let ending = ending[1..].to_string();
+                if !own.contains(&ending) {
+                    own.push(ending);
                 }
             }
         }
-        found.into_iter().map(|i| self.kinds[i as usize].to_string()).collect()
+        out
+    }
+
+    /// The kinds a file of this name may be, as the shared MIME-info specification ranks globs:
+    /// every glob competes, one that keeps case against the name as it is and the others against
+    /// it lowercased; the weightiest win, then a whole name (`Makefile`) before a pattern, then the
+    /// longest pattern, then, at the same weight and length, one that keeps case (`main.C` is C++,
+    /// not C). None when no glob matches.
+    pub fn kinds_of_name(&self, name: &str) -> Vec<String> {
+        self.kind_indexes(name).into_iter().map(|i| self.kinds[i as usize].to_string()).collect()
+    }
+
+    /// [`kinds_of_name`](Self::kinds_of_name), each as a number of this database's own, for
+    /// [`lineage`](Self::lineage).
+    pub fn kind_indexes<'a>(&'a self, name: &str) -> Vec<u32> {
+        let mut best: Vec<&'a Rule> = Vec::new();
+        let mut offer = |rule: &'a Rule| {
+            match best.first().map_or(Ordering::Greater, |b| rule.rank.cmp(&b.rank)) {
+                Ordering::Less => return,
+                Ordering::Equal => {}
+                Ordering::Greater => best.clear(),
+            }
+            best.push(rule);
+        };
+        self.any_case.each(&name.to_lowercase(), &mut offer);
+        self.as_written.each(name, &mut offer);
+        best.sort_by_key(|rule| rule.order);
+        let mut found: Vec<u32> = Vec::with_capacity(best.len());
+        for rule in best {
+            if !found.contains(&rule.kind) {
+                found.push(rule.kind);
+            }
+        }
+        found
+    }
+
+    /// The kind that [`kind_indexes`](Self::kind_indexes) gave as `index`, past aliases, then every kind it is a
+    /// subclass of.
+    pub fn lineage(&self, index: u32) -> Vec<String> {
+        self.with_parents(self.canonical(&self.kinds[index as usize]))
+    }
+
+    /// The database in the folder `dir`: its globs are needed, the rest may be missing.
+    pub fn read(dir: &Path) -> std::io::Result<MimeDb> {
+        let read = |f: &str| std::fs::read(dir.join(f));
+        Ok(MimeDb::parse(&read("globs2")?, &read("subclasses").unwrap_or_default(), &read("aliases").unwrap_or_default()))
+    }
+
+    /// The kinds a regular file of this name is, past aliases: at least one, [`ANY_FILE`] when no
+    /// glob matches.
+    pub fn file_kinds(&self, name: &str) -> Vec<String> {
+        let found = self.kinds_of_name(name);
+        if found.is_empty() { vec![ANY_FILE.to_string()] } else { found.iter().map(|k| self.canonical(k)).collect() }
     }
 
     /// The kinds `kind` is a subclass of, from the database and the two implicit rules.
@@ -199,30 +303,29 @@ impl MimeDb {
         out
     }
 
-    /// Whether `kind` (canonical, lowercased) is, or is a subclass of, one that `declared`
-    /// (lowercased; `type/*` allowed) matches: the chain followed to [`MAX_DEPTH`] steps.
-    pub fn is_declared(&self, kind: &str, declared: &[String]) -> bool {
-        let declared: Vec<String> = declared.iter().map(|d| if d.ends_with("/*") { d.clone() } else { self.canonical(d) }).collect();
+    /// `kind` (canonical, lowercased), then every kind it is a subclass of: the chain followed to
+    /// [`MAX_DEPTH`] steps.
+    fn with_parents(&self, kind: String) -> Vec<String> {
         let mut seen: Vec<String> = Vec::new();
-        let mut step = vec![kind.to_string()];
+        let mut step = vec![kind];
         for _ in 0..=MAX_DEPTH {
             let mut next = Vec::new();
             for k in step {
-                if seen.contains(&k) {
-                    continue;
+                if !seen.contains(&k) {
+                    next.extend(self.parents_of(&k));
+                    seen.push(k);
                 }
-                if declared.iter().any(|d| kind_matches(d, &k)) {
-                    return true;
-                }
-                next.extend(self.parents_of(&k));
-                seen.push(k);
-            }
-            if next.is_empty() {
-                return false;
             }
             step = next;
         }
-        false
+        seen
+    }
+
+    /// Whether `kind` (canonical, lowercased) is, or is a subclass of, one that `declared`
+    /// (lowercased; `type/*` allowed) matches.
+    pub fn is_declared(&self, kind: &str, declared: &[String]) -> bool {
+        let declared: Vec<String> = declared.iter().map(|d| if d.ends_with("/*") { d.clone() } else { self.canonical(d) }).collect();
+        self.with_parents(kind.to_string()).iter().enumerate().any(|(step, k)| declared.iter().any(|d| kind_matches(d, step, k)))
     }
 }
 
@@ -234,98 +337,19 @@ fn text_lines(b: &[u8]) -> impl Iterator<Item = &str> {
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
 }
 
-/// Whether the declared `d` (lowercased) names `kind`: the same, or `type/*` of its type.
-fn kind_matches(d: &str, kind: &str) -> bool {
+/// Whether a `type/*` is asked about `kind`, which is `step` places up a file's [lineage](MimeDb::lineage), the
+/// file's own kind at 0: not about the octet stream that every file is in the end.
+pub fn counts_for_type(step: usize, kind: &str) -> bool {
+    step == 0 || kind != ANY_FILE
+}
+
+/// Whether the declared `d` (lowercased) names `kind`, `step` places up a file's lineage: the same, or `type/*`
+/// of its type.
+fn kind_matches(d: &str, step: usize, kind: &str) -> bool {
     match d.strip_suffix("/*") {
-        Some(t) => kind.split_once('/').is_some_and(|(kt, _)| kt == t),
+        Some(t) => counts_for_type(step, kind) && kind.split_once('/').is_some_and(|(kt, _)| kt == t),
         None => d == kind,
     }
-}
-
-/// A shell glob as the MIME database writes them: `*`, `?` and `[...]` (with `!` or `^` first
-/// for the classes not listed, and ranges), every other character itself. Matched against a name,
-/// never a path, so `*` matches `/` too.
-pub fn glob_matches(pattern: &str, name: &str) -> bool {
-    let p: Vec<char> = pattern.chars().collect();
-    let n: Vec<char> = name.chars().collect();
-    // The last `*` met, and where in the name it was tried from: one star backtracked is enough.
-    let (mut pi, mut ni) = (0, 0);
-    let mut star: Option<(usize, usize)> = None;
-    while ni < n.len() {
-        if pi < p.len() {
-            match p[pi] {
-                '*' => {
-                    star = Some((pi, ni));
-                    pi += 1;
-                    continue;
-                }
-                '?' => {
-                    pi += 1;
-                    ni += 1;
-                    continue;
-                }
-                '[' => {
-                    if let Some((is_in, end)) = class_matches(&p, pi, n[ni]) {
-                        if is_in {
-                            pi = end;
-                            ni += 1;
-                            continue;
-                        }
-                    } else if n[ni] == '[' {
-                        // No closing `]`: a `[` is itself.
-                        pi += 1;
-                        ni += 1;
-                        continue;
-                    }
-                }
-                c if c == n[ni] => {
-                    pi += 1;
-                    ni += 1;
-                    continue;
-                }
-                _ => {}
-            }
-        }
-        match star {
-            Some((sp, sn)) => {
-                pi = sp + 1;
-                ni = sn + 1;
-                star = Some((sp, sn + 1));
-            }
-            None => return false,
-        }
-    }
-    p[pi..].iter().all(|&c| c == '*')
-}
-
-/// A `[...]` class at `p[start]` against `c`: whether `c` is in it, and where the pattern goes on
-/// after it; None when it has no closing `]`.
-fn class_matches(p: &[char], start: usize, c: char) -> Option<(bool, usize)> {
-    let mut i = start + 1;
-    let is_negated = matches!(p.get(i), Some('!' | '^'));
-    if is_negated {
-        i += 1;
-    }
-    let mut is_in = false;
-    let mut is_first = true;
-    while i < p.len() {
-        if p[i] == ']' && !is_first {
-            return Some((is_in != is_negated, i + 1));
-        }
-        if i + 2 < p.len() && p[i + 1] == '-' && p[i + 2] != ']' {
-            if p[i] <= c && c <= p[i + 2] {
-                is_in = true;
-            }
-            i += 3;
-        } else {
-            if p[i] == c {
-                is_in = true;
-            }
-            i += 1;
-        }
-        is_first = false;
-    }
-    None
 }
 
 /// What a path is, as the check reads it.
@@ -339,7 +363,7 @@ pub enum PathKind {
 }
 
 /// What `path` is, read with `stat` (links followed); Err when it cannot be read.
-pub fn path_kind(path: &str) -> std::io::Result<PathKind> {
+pub fn kind_at(path: &Path) -> std::io::Result<PathKind> {
     let ty = std::fs::metadata(path)?.file_type();
     if ty.is_dir() {
         return Ok(PathKind::Folder);
@@ -364,11 +388,6 @@ pub fn path_kind(path: &str) -> std::io::Result<PathKind> {
         }
     }
     Ok(PathKind::Other("inode/x-unknown"))
-}
-
-/// The last part of a path as given: a file's name.
-fn name_of(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
 }
 
 /// The folder of the account that holds the person's own files, which they see as Home.
@@ -406,14 +425,14 @@ impl Within {
     /// Whether `path` (absolute) lies in the place: [`NotInHome`](Refusal::NotInHome) when not,
     /// [`Unreadable`](Refusal::Unreadable) for one written inside it that cannot be read. The
     /// place is looked at anew for each path: it may be made after the app started.
-    fn judge(&self, path: &str) -> Result<(), Refusal> {
+    fn judge(&self, path: &Path) -> Result<(), Refusal> {
         let place = self.0.as_deref().ok_or(Refusal::NotInHome)?;
         let real_place = std::fs::canonicalize(place).map_err(|_| Refusal::NotInHome)?;
-        let written = without_dots(Path::new(path));
+        let written = without_dots(path);
         if !written.starts_with(place) && !written.starts_with(&real_place) {
             return Err(Refusal::NotInHome);
         }
-        let real = std::fs::canonicalize(path).map_err(|_| Refusal::Unreadable { path: path.to_string() })?;
+        let real = std::fs::canonicalize(path).map_err(|_| Refusal::Unreadable { path: launch::shown(path) })?;
         if real.starts_with(&real_place) { Ok(()) } else { Err(Refusal::NotInHome) }
     }
 }
@@ -436,6 +455,8 @@ fn without_dots(path: &Path) -> PathBuf {
 /// What an app opens, and the database it tells files by, read when first needed.
 pub struct Opens {
     declared: Vec<String>,
+    /// The schemes of the links it takes, lowercase.
+    links: Vec<String>,
     within: Option<Within>,
     dir: PathBuf,
     db: OnceLock<Option<MimeDb>>,
@@ -444,7 +465,17 @@ pub struct Opens {
 impl Opens {
     /// The kinds `declared` (lowercased, from [`parse_opens`]), files told by the database in `dir`.
     pub fn new(declared: Vec<String>, dir: impl Into<PathBuf>) -> Opens {
-        Opens { declared, within: None, dir: dir.into(), db: OnceLock::new() }
+        Opens { declared, links: Vec::new(), within: None, dir: dir.into(), db: OnceLock::new() }
+    }
+
+    /// The same, taking links of `schemes` too. What is no scheme of links is left out, said in one line:
+    /// `file` above all, whose addresses are judged as the files they name.
+    pub fn links(self, schemes: Vec<String>) -> Opens {
+        let (links, bad): (Vec<String>, Vec<String>) = schemes.into_iter().partition(|s| launch::is_link_scheme(s));
+        for scheme in bad {
+            eprintln!("kit: KIT_LINKS: {} is not a scheme of links: left out", launch::printable(&scheme));
+        }
+        Opens { links, ..self }
     }
 
     /// The same, opening only what lies in `within`.
@@ -456,7 +487,8 @@ impl Opens {
     /// caller that sets a start's environment cannot hand it a database of its own (the unit
     /// tests give theirs to [`Opens::new`]; the behaviour checks' build, with the `test-hooks`
     /// feature, reads `KIT_TEST_MIME_DIR`). Kinds that cannot be read are said in one line, and
-    /// the app opens nothing; so is a place (`KIT_OPENS_WITHIN`) that is no word of ours.
+    /// the app opens nothing; so is a place (`KIT_OPENS_WITHIN`) that is no word of ours. A scheme
+    /// (`KIT_LINKS`) that is none is left out, said the same way.
     pub fn from_env() -> Opens {
         Opens::from_vars(|name| std::env::var_os(name))
     }
@@ -482,7 +514,9 @@ impl Opens {
         let dir = var("KIT_TEST_MIME_DIR").map_or_else(|| PathBuf::from(MIME_DIR), PathBuf::from);
         #[cfg(not(feature = "test-hooks"))]
         let dir = MIME_DIR;
-        Opens { within, ..Opens::new(declared, dir) }
+        let schemes = var("KIT_LINKS").unwrap_or_default();
+        let links = schemes.to_string_lossy().split(',').filter(|s| !s.is_empty()).map(str::to_string).collect();
+        Opens { within, ..Opens::new(declared, dir) }.links(links)
     }
 
     /// The kinds the app declares.
@@ -493,17 +527,14 @@ impl Opens {
     /// The database, read the first time; None where it is missing (said once).
     fn db(&self) -> Option<&MimeDb> {
         self.db
-            .get_or_init(|| {
-                let read = |f: &str| std::fs::read(self.dir.join(f));
-                match read("globs2") {
-                    Ok(globs) => Some(MimeDb::parse(&globs, &read("subclasses").unwrap_or_default(), &read("aliases").unwrap_or_default())),
-                    Err(e) => {
-                        eprintln!(
-                            "kit: no MIME database at {} ({e}): every file is {ANY_FILE} to the check of what this app opens",
-                            launch::printable(&self.dir.join("globs2").to_string_lossy())
-                        );
-                        None
-                    }
+            .get_or_init(|| match MimeDb::read(&self.dir) {
+                Ok(db) => Some(db),
+                Err(e) => {
+                    eprintln!(
+                        "kit: no MIME database at {} ({e}): every file is {ANY_FILE} to the check of what this app opens",
+                        launch::printable(&self.dir.join("globs2").to_string_lossy())
+                    );
+                    None
                 }
             })
             .as_ref()
@@ -517,16 +548,20 @@ impl Opens {
     /// An open that comes on the bus, its URIs as given: path by path in the order given, each its
     /// name ([`launch::check_open_each`]) and then its kind, the refusal the first path's that
     /// fails. An app that declares nothing refuses it before any path is read (`OpensNothing`,
-    /// which names no path: it is about the app).
+    /// which names no path: it is about the app). A link of a scheme the app declares comes first,
+    /// and names no path.
     ///
     /// Inline, with no bound: one that comes on the bus goes through a [`Judge`].
     pub fn check_uris(&self, uris: &[String]) -> Result<launch::Launch, Refusal> {
-        self.check_uris_with(uris, path_kind, |_| {})
+        self.check_uris_with(uris, kind_at, |_| {})
     }
 
     /// [`check_uris`](Self::check_uris), with what a path is read by `kind_of`, and `at` told
     /// each path before it is read.
-    fn check_uris_with(&self, uris: &[String], kind_of: impl Fn(&str) -> std::io::Result<PathKind>, mut at: impl FnMut(&str)) -> Result<launch::Launch, Refusal> {
+    fn check_uris_with(&self, uris: &[String], kind_of: impl Fn(&Path) -> std::io::Result<PathKind>, mut at: impl FnMut(&Path)) -> Result<launch::Launch, Refusal> {
+        if let Some(link) = launch::check_link(uris, &self.links) {
+            return link;
+        }
         if !uris.is_empty() && uris.len() <= launch::MAX_URIS {
             self.ready()?;
         }
@@ -537,23 +572,23 @@ impl Opens {
     }
 
     /// This start's own open (its command line's paths, absolute), as [`check_uris`](Self::check_uris).
-    pub fn check_own(&self, paths: &[String]) -> Result<launch::Launch, Refusal> {
+    pub fn check_own(&self, paths: &[OsString]) -> Result<launch::Launch, Refusal> {
         if !paths.is_empty() && paths.len() <= launch::MAX_URIS {
             self.ready()?;
         }
-        launch::check_own_open_each(paths, |p| self.check_one(p, path_kind))
+        launch::check_own_open_each(paths, |p| self.check_one(p, kind_at))
     }
 
     /// The check of the kinds of `paths` (absolute, names already checked): each of a kind the
     /// app declares, or the whole open refused, naming the first path refused.
-    pub fn check(&self, paths: &[String]) -> Result<(), Refusal> {
-        self.check_with(paths, path_kind)
+    pub fn check(&self, paths: &[OsString]) -> Result<(), Refusal> {
+        self.check_with(paths, kind_at)
     }
 
     /// [`check`](Self::check), with what a path is read by `kind_of` (the tests' file system).
-    pub fn check_with(&self, paths: &[String], kind_of: impl Fn(&str) -> std::io::Result<PathKind>) -> Result<(), Refusal> {
+    pub fn check_with(&self, paths: &[OsString], kind_of: impl Fn(&Path) -> std::io::Result<PathKind>) -> Result<(), Refusal> {
         self.ready()?;
-        paths.iter().try_for_each(|p| self.check_one(p, &kind_of))
+        paths.iter().try_for_each(|p| self.check_one(Path::new(p), &kind_of))
     }
 
     /// Before the first path: an app that declares nothing refuses, and the database is read when
@@ -571,22 +606,20 @@ impl Opens {
 
     /// One path against what the app declares ([`ready`](Self::ready) first): its place, then its
     /// kind.
-    fn check_one(&self, path: &str, kind_of: impl Fn(&str) -> std::io::Result<PathKind>) -> Result<(), Refusal> {
+    fn check_one(&self, path: &Path, kind_of: impl Fn(&Path) -> std::io::Result<PathKind>) -> Result<(), Refusal> {
         if let Some(within) = &self.within {
             within.judge(path)?;
         }
-        let refused = |kind: Option<String>| Refusal::KindNotOpened { path: path.to_string(), kind, opens: self.declared.clone() };
+        let refused = |kind: Option<String>| Refusal::KindNotOpened { path: launch::shown(path), kind, opens: self.declared.clone() };
         let kinds = match kind_of(path) {
-            Err(_) => return Err(Refusal::Unreadable { path: path.to_string() }),
+            Err(_) => return Err(Refusal::Unreadable { path: launch::shown(path) }),
             Ok(PathKind::Folder) => vec![FOLDER.to_string()],
             Ok(PathKind::Other(k)) => vec![k.to_string()],
             // An app that opens only folders: any file is refused, with no database read.
             Ok(PathKind::File) if !self.opens_files() => return Err(refused(None)),
+            // Only the matching of globs reads the name as text.
             Ok(PathKind::File) => match self.db() {
-                Some(db) => {
-                    let found = db.kinds_of_name(name_of(path));
-                    if found.is_empty() { vec![ANY_FILE.to_string()] } else { found.iter().map(|k| db.canonical(k)).collect() }
-                }
+                Some(db) => db.file_kinds(&path.file_name().unwrap_or_default().to_string_lossy()),
                 None => vec![ANY_FILE.to_string()],
             },
         };
@@ -628,7 +661,7 @@ pub struct Judge {
 pub struct Judging {
     running: Result<crate::stuck::Running<Result<launch::Launch, Refusal>>, Late>,
     /// The path being read, for the refusal past the bound.
-    at: Arc<Mutex<Option<String>>>,
+    at: Arc<Mutex<Option<PathBuf>>>,
     within: Duration,
 }
 
@@ -636,6 +669,17 @@ impl Judge {
     /// `stuck`: the app's count of stuck reads, shared with the reads of its callers.
     pub fn new(opens: Opens, stuck: Stuck) -> Judge {
         Judge { opens: Arc::new(opens), stuck }
+    }
+
+    /// Whether the app takes links at all.
+    pub fn takes_links(&self) -> bool {
+        !self.opens.links.is_empty()
+    }
+
+    /// The verdict on an open with a link ([`launch::check_link`]), at once: nothing is read for one. None: it
+    /// is an open of files.
+    pub fn check_link(&self, uris: &[String]) -> Option<Result<launch::Launch, Refusal>> {
+        launch::check_link(uris, &self.opens.links)
     }
 
     /// [`Opens::check_uris`] within [`JUDGE_WITHIN`].
@@ -649,16 +693,16 @@ impl Judge {
     }
 
     /// The same with the bound `within` and what a path is read by `kind_of` (the tests' slow file system).
-    fn begin_with(&self, uris: Vec<String>, within: Duration, kind_of: fn(&str) -> std::io::Result<PathKind>) -> Judging {
+    fn begin_with(&self, uris: Vec<String>, within: Duration, kind_of: fn(&Path) -> std::io::Result<PathKind>) -> Judging {
         let opens = Arc::clone(&self.opens);
-        let at: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+        let at: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
         let its_at = Arc::clone(&at);
-        let running = self.stuck.begin("kit-judge", move || opens.check_uris_with(&uris, kind_of, |p| *its_at.lock().unwrap() = Some(p.to_string())));
+        let running = self.stuck.begin("kit-judge", move || opens.check_uris_with(&uris, kind_of, |p| *its_at.lock().unwrap() = Some(p.to_path_buf())));
         Judging { running, at, within }
     }
 
     #[cfg(test)]
-    fn check_uris_with(&self, uris: Vec<String>, within: Duration, kind_of: fn(&str) -> std::io::Result<PathKind>) -> Result<launch::Launch, Refusal> {
+    fn check_uris_with(&self, uris: Vec<String>, within: Duration, kind_of: fn(&Path) -> std::io::Result<PathKind>) -> Result<launch::Launch, Refusal> {
         self.begin_with(uris, within, kind_of).verdict()
     }
 }
@@ -690,33 +734,40 @@ impl Judging {
 }
 
 /// The refusal of an open whose judging gave no verdict.
-fn stalled(late: Late, at: &Mutex<Option<String>>) -> Refusal {
+fn stalled(late: Late, at: &Mutex<Option<PathBuf>>) -> Refusal {
     match late {
         Late::Full => Refusal::Stalled { path: None },
-        Late::Past => Refusal::Stalled { path: at.lock().unwrap().clone() },
+        Late::Past => Refusal::Stalled { path: at.lock().unwrap().as_deref().map(launch::shown) },
         Late::Ended => Refusal::Failed,
     }
 }
 
-/// What a path of an open on the bus is read by: [`path_kind`], or in the behaviour checks' build
-/// (the `test-hooks` feature), with KIT_TEST_SLOW_STAT_MS, the same after that many milliseconds
-/// for a path whose last part begins with `kit-slow`: a slow disk the checks can make; and a path
-/// whose last part begins with `kit-panic` makes the judging's thread panic.
-fn kind_of() -> fn(&str) -> std::io::Result<PathKind> {
+/// In the behaviour checks' build (the `test-hooks` feature), with KIT_TEST_SLOW_STAT_MS: a slow disk
+/// that the checks can make, of files and of programs. It waits that many milliseconds for a path whose last
+/// part begins with `kit-slow`.
+#[cfg(feature = "test-hooks")]
+pub(crate) fn wait_as_a_slow_disk(path: &Path) {
+    if path.file_name().is_some_and(|name| name.as_encoded_bytes().starts_with(b"kit-slow")) {
+        let ms = std::env::var("KIT_TEST_SLOW_STAT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        std::thread::sleep(Duration::from_millis(ms));
+    }
+}
+
+/// What a path of an open on the bus is read by: [`kind_at`], or in the behaviour checks' build, with
+/// KIT_TEST_SLOW_STAT_MS, the same from a slow disk ([`wait_as_a_slow_disk`]); and a path whose last
+/// part begins with `kit-panic` makes the judging's thread panic.
+fn kind_of() -> fn(&Path) -> std::io::Result<PathKind> {
     #[cfg(feature = "test-hooks")]
     if std::env::var_os("KIT_TEST_SLOW_STAT_MS").is_some() {
         return |path| {
-            if name_of(path.trim_end_matches('/')).starts_with("kit-panic") {
+            if path.file_name().is_some_and(|name| name.as_encoded_bytes().starts_with(b"kit-panic")) {
                 panic!("a panic the checks asked for (a path named kit-panic)");
             }
-            if name_of(path.trim_end_matches('/')).starts_with("kit-slow") {
-                let ms = std::env::var("KIT_TEST_SLOW_STAT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
-                std::thread::sleep(Duration::from_millis(ms));
-            }
-            path_kind(path)
+            wait_as_a_slow_disk(path);
+            kind_at(path)
         };
     }
-    path_kind
+    kind_at
 }
 
 #[cfg(test)]
@@ -764,13 +815,14 @@ mod tests {
         o
     }
 
-    fn paths(p: &[&str]) -> Vec<String> {
-        p.iter().map(|s| s.to_string()).collect()
+    fn paths(p: &[&str]) -> Vec<OsString> {
+        p.iter().map(OsString::from).collect()
     }
 
     /// A file system of folders (ending in `/`), sockets (`.sock`) and unreadable paths
     /// (`/gone/...`); every other path a regular file.
-    fn fs(path: &str) -> std::io::Result<PathKind> {
+    fn fs(path: &Path) -> std::io::Result<PathKind> {
+        let path = &*path.to_string_lossy();
         if path.starts_with("/gone/") {
             Err(Error::from(ErrorKind::NotFound))
         } else if path.ends_with('/') || path.ends_with("/Folder") {
@@ -780,28 +832,6 @@ mod tests {
         } else {
             Ok(PathKind::File)
         }
-    }
-
-    #[test]
-    fn globs_match_as_a_shell_does() {
-        assert!(glob_matches("*.txt", "notes.txt"));
-        assert!(glob_matches("*.txt", ".txt"));
-        assert!(!glob_matches("*.txt", "notes.txt.bak"));
-        assert!(glob_matches("*.tar.gz", "a.b.tar.gz"));
-        assert!(glob_matches("readme*", "readme"));
-        assert!(glob_matches("a?c", "abc"));
-        assert!(!glob_matches("a?c", "ac"));
-        assert!(glob_matches("*.[0-9]mod", "song.4mod"));
-        assert!(!glob_matches("*.[0-9]mod", "song.xmod"));
-        assert!(glob_matches("*.[!0-9]x", "a.bx"));
-        assert!(!glob_matches("*.[!0-9]x", "a.1x"));
-        assert!(glob_matches("[]]", "]"));
-        assert!(glob_matches("a[b", "a[b"));
-        assert!(glob_matches("*", ""));
-        assert!(!glob_matches("?", ""));
-        assert!(glob_matches("*a*b*c", "xxaxxbxxc"));
-        assert!(!glob_matches("*a*b*c", "xxaxxbxx"));
-        assert!(glob_matches("*.été", "x.été"));
     }
 
     #[test]
@@ -819,6 +849,9 @@ mod tests {
         assert_eq!(db.kinds_of_name("Makefile"), ["text/x-makefile"]);
         assert_eq!(db.kinds_of_name("readme.txt"), ["text/plain"]);
         assert_eq!(db.kinds_of_name("readme"), ["text/x-readme"]);
+        // A whole name comes before a longer pattern of its weight.
+        let whole = MimeDb::parse(b"50:a/whole:build\n50:a/pattern:build*\n60:a/heavy:heavy*\n50:a/light:heavy\n", b"", b"");
+        assert_eq!((whole.kinds_of_name("build"), whole.kinds_of_name("heavy")), (vec!["a/whole".to_string()], vec!["a/heavy".to_string()]));
         // Two kinds for one name: both are kept.
         assert_eq!(db.kinds_of_name("x.amb"), ["video/x-a", "video/x-b"]);
         // Nothing matches; bad lines and __NOGLOBS__ are left out.
@@ -850,6 +883,46 @@ mod tests {
     }
 
     #[test]
+    fn the_index_finds_what_trying_every_glob_finds() {
+        use crate::globs::tests::{Numbers, plainly};
+        let mut numbers = Numbers(943);
+        let mut several = 0;
+        for _ in 0..100 {
+            // Weights, patterns and kinds from few, so that rules meet at one rank.
+            let rules: Vec<(u32, String, String, bool)> = (0..40)
+                .map(|_| {
+                    let pattern = numbers.text(&["a", "B", ".", ".a", "*", "*.", "?", "[ab]"], 4);
+                    (50 + numbers.below(2) as u32, format!("x/k{}", numbers.below(12)), pattern, numbers.below(3) == 0)
+                })
+                .filter(|(_, _, pattern, _)| !pattern.is_empty())
+                .collect();
+            let lines: String = rules.iter().map(|(w, k, p, cs)| format!("{w}:{k}:{p}{}\n", if *cs { ":cs" } else { "" })).collect();
+            let db = MimeDb::parse(lines.as_bytes(), b"", b"");
+            for _ in 0..100 {
+                let name = numbers.text(&["a", "A", "b", "B", ".", ".a"], 5);
+                let mut matching: Vec<((u32, bool, usize, bool), &String)> = Vec::new();
+                for (weight, kind, pattern, is_cs) in &rules {
+                    let (p, n) = if *is_cs { (pattern.clone(), name.clone()) } else { (pattern.to_lowercase(), name.to_lowercase()) };
+                    let p: Vec<char> = p.chars().collect();
+                    if plainly(&p, &n.chars().collect::<Vec<_>>()) {
+                        matching.push(((*weight, !pattern.contains(['*', '?', '[']), p.len(), *is_cs), kind));
+                    }
+                }
+                let best = matching.iter().map(|(rank, _)| *rank).max();
+                let mut expected: Vec<&String> = Vec::new();
+                for (_, kind) in matching.iter().filter(|(rank, _)| Some(*rank) == best) {
+                    if !expected.contains(kind) {
+                        expected.push(kind);
+                    }
+                }
+                several += usize::from(expected.len() > 1);
+                assert_eq!(db.kinds_of_name(&name).iter().collect::<Vec<_>>(), expected, "{name:?} with\n{lines}");
+            }
+        }
+        assert!(several > 30, "only {several} names had more than one kind");
+    }
+
+    #[test]
     fn subclasses_aliases_and_wildcards_are_followed() {
         let db = db();
         let d = |k: &[&str]| k.iter().map(|s| s.to_string()).collect::<Vec<_>>();
@@ -872,6 +945,13 @@ mod tests {
         assert!(!db.is_declared("image/png", &d(&["text/*", "image/jpeg"])));
         assert!(db.is_declared("text/x-csrc", &d(&["text/*"])));
         assert!(!db.is_declared("text/plain", &d(&["text/x-csrc"])));
+        // An application is not every file, though every file is an application/octet-stream in the end. A kind
+        // that the database puts under an application is one, and so is a file of no known kind.
+        assert!(db.is_declared("application/gzip", &d(&["application/*"])));
+        assert!(!db.is_declared("image/png", &d(&["application/*"])));
+        assert!(!db.is_declared("text/x-csrc", &d(&["application/*"])));
+        assert!(db.is_declared("text/x-python3", &d(&["application/*"])));
+        assert!(db.is_declared(ANY_FILE, &d(&["application/*"])));
         // A loop in the subclasses ends.
         assert!(!db.is_declared("application/x-loop-a", &d(&["image/png"])));
         assert!(db.is_declared("application/x-loop-a", &d(&["application/x-loop-b"])));
@@ -932,6 +1012,21 @@ mod tests {
         assert_eq!(images.check_with(&paths(&["/a/x.png", "/gone/y.png"]), fs), Err(Refusal::Unreadable { path: "/gone/y.png".into() }));
     }
 
+    #[test]
+    fn a_name_that_is_not_text_is_judged_as_any_other() {
+        use std::os::unix::ffi::OsStringExt;
+        let odd = |b: &[u8]| vec![OsString::from_vec(b.to_vec())];
+        let images = opens(&["image/*"]);
+        assert_eq!(images.check_with(&odd(b"/a\xff/caf\xe9.png"), fs), Ok(()));
+        // Refused with its odd bytes escaped, never as raw bytes.
+        assert_eq!(
+            images.check_with(&odd(b"/a/caf\xe9.txt"), fs),
+            Err(Refusal::KindNotOpened { path: "/a/caf\\xE9.txt".into(), kind: Some("text/plain".into()), opens: vec!["image/*".into()] })
+        );
+        let r = images.check_own(&odd(b"/none/caf\xe9.png")).unwrap_err();
+        assert_eq!(r.message(), "/none/caf\\xE9.png could not be read");
+    }
+
     /// A folder of its own under the temporary one, for a test that reads files.
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("kit-opens-{name}-{}", std::process::id()));
@@ -987,11 +1082,11 @@ mod tests {
         let folders = Opens::new(vec!["inode/directory".into()], "/nonexistent");
         let uris = |u: &[&str]| u.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         // The first path's kind is refused before the second's name is read.
-        assert!(matches!(folders.check_uris(&uris(&[&note, "file:///%FF"])), Err(Refusal::KindNotOpened { .. })));
+        assert!(matches!(folders.check_uris(&uris(&[&note, "file:///%00"])), Err(Refusal::KindNotOpened { .. })));
         // The other way round, the first path's name.
-        assert_eq!(folders.check_uris(&uris(&["file:///%FF", &note])), Err(Refusal::NotText));
+        assert_eq!(folders.check_uris(&uris(&["file:///%00", &note])), Err(Refusal::BadPath));
         // The same on the command line's route.
-        let own = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let own = paths;
         assert!(matches!(folders.check_own(&own(&[&note[7..], "relative"])), Err(Refusal::KindNotOpened { .. })));
         assert_eq!(folders.check_own(&own(&["relative", &note[7..]])), Err(Refusal::BadPath));
         // An app that declares nothing refuses before any path is read, and names none; the bound
@@ -1005,10 +1100,10 @@ mod tests {
 
     /// A file system that answers a `/slow/` path after 3 s (a disk spinning up) and never answers
     /// a `/dead/` one.
-    fn slow_fs(path: &str) -> std::io::Result<PathKind> {
-        if path.starts_with("/slow/") {
+    fn slow_fs(path: &Path) -> std::io::Result<PathKind> {
+        if path.starts_with("/slow") {
             std::thread::sleep(Duration::from_secs(3));
-        } else if path.starts_with("/dead/") {
+        } else if path.starts_with("/dead") {
             std::thread::sleep(Duration::from_secs(3600));
         }
         Ok(PathKind::Folder)
@@ -1043,9 +1138,9 @@ mod tests {
 
     #[test]
     fn a_stuck_judging_that_comes_back_frees_its_place() {
-        fn back_fs(path: &str) -> std::io::Result<PathKind> {
+        fn back_fs(path: &Path) -> std::io::Result<PathKind> {
             // Long past the four waits of 100 ms, so that all four are still stuck at the fifth.
-            if path.starts_with("/late/") {
+            if path.starts_with("/late") {
                 std::thread::sleep(Duration::from_millis(2000));
             }
             Ok(PathKind::Folder)
@@ -1064,14 +1159,14 @@ mod tests {
 
     #[test]
     fn a_judging_not_done_inline_goes_on_and_one_let_go_is_counted_until_it_ends() {
-        fn short_fs(path: &str) -> std::io::Result<PathKind> {
-            if path.starts_with("/slow/") {
+        fn short_fs(path: &Path) -> std::io::Result<PathKind> {
+            if path.starts_with("/slow") {
                 std::thread::sleep(Duration::from_millis(300));
             }
             Ok(PathKind::Folder)
         }
         let judge = Judge::new(Opens::new(vec!["inode/directory".into()], "/nonexistent"), Stuck::default());
-        let open = |p: &str| launch::Launch::Open { paths: vec![p.to_string()] };
+        let open = |p: &str| launch::Launch::Open { paths: vec![p.into()] };
         // Answered within the first wait (longer here than JUDGE_INLINE, so that a busy machine
         // does not make it flaky).
         let quick = judge.begin_with(vec!["file:///a".into()], JUDGE_WITHIN, short_fs);
@@ -1137,7 +1232,7 @@ mod tests {
         assert_eq!(any.check_with(&paths(&["/a/notes.txt"]), fs), Ok(()));
         // A missing folder reads as no database, and only once a file must be told.
         let folders = Opens::new(vec!["inode/directory".into()], "/nonexistent");
-        assert_eq!(folders.check_with(&paths(&["/a/x.txt"]).iter().map(|p| p.replace(".txt", "/")).collect::<Vec<_>>(), fs), Ok(()));
+        assert_eq!(folders.check_with(&paths(&["/a/x/"]), fs), Ok(()));
         assert!(folders.db.get().is_none());
     }
 
@@ -1146,19 +1241,19 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kit-opens-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("notes.txt"), "x").unwrap();
-        let s = |p: &str| dir.join(p).to_string_lossy().into_owned();
-        assert_eq!(path_kind(&s("sub")).unwrap(), PathKind::Folder);
-        assert_eq!(path_kind(&format!("{}/", s("sub"))).unwrap(), PathKind::Folder);
+        let s = |p: &str| dir.join(p);
+        assert_eq!(kind_at(&s("sub")).unwrap(), PathKind::Folder);
+        assert_eq!(kind_at(&s("sub/")).unwrap(), PathKind::Folder);
         // `..` is the file system's: `sub/..` is the folder itself.
-        assert_eq!(path_kind(&s("sub/..")).unwrap(), PathKind::Folder);
-        assert_eq!(path_kind(&s("notes.txt")).unwrap(), PathKind::File);
+        assert_eq!(kind_at(&s("sub/..")).unwrap(), PathKind::Folder);
+        assert_eq!(kind_at(&s("notes.txt")).unwrap(), PathKind::File);
         // A file with a slash after it is not a file: it cannot be read.
-        assert!(path_kind(&format!("{}/", s("notes.txt"))).is_err());
-        assert!(path_kind(&s("missing")).is_err());
+        assert!(kind_at(&s("notes.txt/")).is_err());
+        assert!(kind_at(&s("missing")).is_err());
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(dir.join("sub"), dir.join("link")).unwrap();
-            assert_eq!(path_kind(&s("link")).unwrap(), PathKind::Folder);
+            assert_eq!(kind_at(&s("link")).unwrap(), PathKind::Folder);
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -1175,7 +1270,7 @@ mod tests {
         for home in [None, Some(Path::new("")), Some(Path::new("a/b")), Some(Path::new("/home/a/..")), Some(Path::new("/home/../home/a"))] {
             let within = Within::parse("home", home).unwrap();
             assert_eq!(within, Within(None), "{home:?}");
-            assert_eq!(within.judge("/"), Err(Refusal::NotInHome), "{home:?}");
+            assert_eq!(within.judge("/".as_ref()), Err(Refusal::NotInHome), "{home:?}");
         }
     }
 
@@ -1186,11 +1281,11 @@ mod tests {
         let s = |p: &str| dir.join(p).to_string_lossy().into_owned();
         let within = Within::parse("home", Some(&dir)).unwrap();
         for p in ["", "other", "user"] {
-            assert_eq!(within.judge(&s(p)), Err(Refusal::NotInHome), "{p:?}");
+            assert_eq!(within.judge(s(p).as_ref()), Err(Refusal::NotInHome), "{p:?}");
         }
         std::fs::create_dir_all(dir.join("user")).unwrap();
-        assert_eq!(within.judge(&s("user")), Ok(()));
-        assert_eq!(within.judge(&s("other")), Err(Refusal::NotInHome));
+        assert_eq!(within.judge(s("user").as_ref()), Ok(()));
+        assert_eq!(within.judge(s("other").as_ref()), Err(Refusal::NotInHome));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1206,8 +1301,8 @@ mod tests {
                 _ => None,
             })
         };
-        let (account, inside) = (dir.to_string_lossy().into_owned(), [dir.join("user").to_string_lossy().into_owned()]);
-        let outside = [account.clone()];
+        let (account, inside) = (dir.to_string_lossy().into_owned(), [dir.join("user").into()]);
+        let outside = [account.clone().into()];
         assert_eq!(of(None, None).check(&outside), Ok(()));
         assert_eq!(of(Some("home"), Some(&account)).check(&inside), Ok(()));
         assert_eq!(of(Some("home"), Some(&account)).check(&outside), Err(Refusal::NotInHome));
@@ -1220,6 +1315,34 @@ mod tests {
             assert_eq!(of(Some("home"), home).check(&inside), Err(Refusal::NotInHome), "{home:?}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_app_takes_the_links_it_declares_and_no_file_for_them() {
+        let of = |links: &'static str, opens: &'static str| {
+            Opens::from_vars(move |name| match name {
+                "KIT_LINKS" => Some(links.into()),
+                "KIT_OPENS" => Some(opens.into()),
+                _ => None,
+            })
+        };
+        let open = |opens: &Opens, uri: &str| opens.check_uris_with(&[uri.to_string()], |p| panic!("{} was read", p.display()), |_| {});
+        let link = Ok(launch::Launch::Link { uri: "one:page".into() });
+        let only = of("one", "");
+        assert_eq!(open(&only, "one:page"), link);
+        assert_eq!(open(&only, "one:a b"), Err(Refusal::BadLink));
+        assert_eq!(open(&only, "two:page"), Err(Refusal::OpensNothing));
+        assert_eq!(open(&only, "file:///a"), Err(Refusal::OpensNothing));
+        // Beside the kinds of file it opens.
+        let both = of("one,two", "inode/directory");
+        assert_eq!(open(&both, "one:page"), link);
+        assert_eq!(open(&both, "three:page"), Err(Refusal::NotAFile));
+        // One that declares none is told what it was before, and what is no scheme is left out.
+        assert_eq!(open(&of("", "inode/directory"), "one:page"), Err(Refusal::NotAFile));
+        assert_eq!(open(&of("One,file,one", ""), "one:page"), link);
+        for files in [of("file", ""), Opens::new(vec![], "/nonexistent").links(vec!["file".into()])] {
+            assert_eq!(open(&files, "file:///a"), Err(Refusal::OpensNothing));
+        }
     }
 
     #[test]
@@ -1256,7 +1379,7 @@ mod tests {
         let s = |p: &str| dir.join(p).to_string_lossy().into_owned();
         let within = Within::parse("home", Some(&dir.join("account"))).unwrap();
         for p in ["account/user", "account/user/", "account/user/Work", "account/user/note.txt", "account/user/in", "account/user/Work/../../user", "account/user2/../user/Work"] {
-            assert_eq!(within.judge(&s(p)), Ok(()), "{p}");
+            assert_eq!(within.judge(s(p).as_ref()), Ok(()), "{p}");
         }
         for p in [
             // Outside, there or not: the same answer.
@@ -1266,17 +1389,17 @@ mod tests {
             // A link outside that leads into Home: not written in Home.
             "outside/back",
         ] {
-            assert_eq!(within.judge(&s(p)), Err(Refusal::NotInHome), "{p}");
+            assert_eq!(within.judge(s(p).as_ref()), Err(Refusal::NotInHome), "{p}");
         }
-        assert_eq!(within.judge("/"), Err(Refusal::NotInHome));
+        assert_eq!(within.judge("/".as_ref()), Err(Refusal::NotInHome));
         // `..` past a link is the file system's: `out/..` is the folder that holds `outside`,
         // though by its text it is Home; and what is reached from there may be in Home again.
-        assert_eq!(within.judge(&s("account/user/in/..")), Ok(()));
-        assert_eq!(within.judge(&s("account/user/out/..")), Err(Refusal::NotInHome));
-        assert_eq!(within.judge(&s("account/user/out/../account/user/Work")), Ok(()));
+        assert_eq!(within.judge(s("account/user/in/..").as_ref()), Ok(()));
+        assert_eq!(within.judge(s("account/user/out/..").as_ref()), Err(Refusal::NotInHome));
+        assert_eq!(within.judge(s("account/user/out/../account/user/Work").as_ref()), Ok(()));
         // Written in Home and not there, itself or past a link that leads out: it cannot be read.
         for p in ["account/user/none", "account/user/out/none"] {
-            assert_eq!(within.judge(&s(p)), Err(Refusal::Unreadable { path: s(p) }), "{p}");
+            assert_eq!(within.judge(s(p).as_ref()), Err(Refusal::Unreadable { path: s(p) }), "{p}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -1288,10 +1411,10 @@ mod tests {
         let s = |p: &str| dir.join(p).to_string_lossy().into_owned();
         let within = Within::parse("home", Some(&dir.join("linked"))).unwrap();
         for p in ["linked/user/Work", "account/user/Work", "linked/user", "account/user"] {
-            assert_eq!(within.judge(&s(p)), Ok(()), "{p}");
+            assert_eq!(within.judge(s(p).as_ref()), Ok(()), "{p}");
         }
         for p in ["linked", "linked/user2", "linked/user/out", "account/user2", "outside"] {
-            assert_eq!(within.judge(&s(p)), Err(Refusal::NotInHome), "{p}");
+            assert_eq!(within.judge(s(p).as_ref()), Err(Refusal::NotInHome), "{p}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -1307,9 +1430,9 @@ mod tests {
         // are all only outside, and so is a file past a link that leads out: the kind of none is
         // read.
         let read = std::cell::Cell::new(0);
-        let kind_of = |p: &str| {
+        let kind_of = |p: &Path| {
             read.set(read.get() + 1);
-            path_kind(p)
+            kind_at(p)
         };
         for p in ["outside", "outside/note.txt", "outside/none", "account/user/out/note.txt"] {
             assert_eq!(o.check_uris_with(&[uri(p)], kind_of, |_| {}).unwrap_err(), Refusal::NotInHome, "{p}");
@@ -1320,7 +1443,7 @@ mod tests {
         assert_eq!(o.check_uris(&[uri("account/user"), uri("outside")]).unwrap_err(), Refusal::NotInHome);
         assert!(matches!(o.check_uris(&[uri("account/user/note.txt")]), Err(Refusal::KindNotOpened { .. })));
         // A start's own open is judged by the same rule.
-        assert_eq!(o.check_own(&[dir.join("outside").to_string_lossy().into_owned()]).unwrap_err(), Refusal::NotInHome);
+        assert_eq!(o.check_own(&[dir.join("outside").into()]).unwrap_err(), Refusal::NotInHome);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

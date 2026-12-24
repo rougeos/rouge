@@ -92,10 +92,19 @@ config:
   # each start where that folder is in memory). Built again here against the
   # times the image keeps; integration test F1 and the lint job check that a
   # first call builds nothing.
+  # Each folder's time follows from its content (T1147): with one time for
+  # all, a cache made under an older image stayed valid after an update and
+  # hid the new image's fonts. normalize-layers, below, carries these times
+  # into the layer, where build-oci writes one time on everything.
+  # fc-cache also links each cache to the names that older versions of
+  # fontconfig look for. They go (T1169): 2.17.1, in the apps' 25.08
+  # platform, reads beyond its table of languages on such a cache and
+  # crashes. Without them an app's older fontconfig makes its own, once.
   - |
     if [ -d /layer%{datadir}/fonts ]; then
-      find /layer%{datadir}/fonts -type d -exec touch -h --date="@${SOURCE_DATE_EPOCH}" {} +
+      python3 %{libexecdir}/rouge/font-dates /layer%{datadir}/fonts
       fc-cache -rs --sysroot /layer
+      find /layer%{indep-libdir}/fontconfig/cache -type l -name '*.cache-*' -delete
     fi
   # bootc images must ship /etc only, never /usr/etc.
   - test ! -e /layer/usr/etc
@@ -118,7 +127,7 @@ config:
     OCI
   # build-oci leaves out the tar end-of-archive marker, which bootc's
   # composefs import rejects; rewrite the layer (see the script).
-  - python3 %{libexecdir}/rouge/normalize-layers "%{install-root}"
+  - python3 %{libexecdir}/rouge/normalize-layers "%{install-root}" --folder-dates /layer %{datadir}/fonts
   # The one layer cut into layers by the element that installed each file
   # (spec 29). The plan and a report go beside the layout, in layerkeep/;
   # OCI readers ignore them.

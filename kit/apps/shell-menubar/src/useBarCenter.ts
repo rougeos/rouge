@@ -8,7 +8,7 @@
 // - Another change while the pill shows: the same pill, its content changing in place (a new level
 //   moves, another kind cross-fades); the time starts again. Never two pills.
 //
-// Caps Lock is a state on the compositor's feed (shellFeed.ts), the latest only: the first state
+// Caps Lock is a state on the compositor's feed (@rouge-kit/shell-feed), the latest only: the first state
 // the bar reads is where it starts, not a change, and two presses within one of the feed's lines
 // (16 ms) are no change.
 //
@@ -41,7 +41,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import { sound, useSystemValue, useSystemWrite } from "@rouge-kit/system";
 import { OVERLAY_GROW, OVERLAY_REST_MS, VOLUME_STEPS, overlayStay, type SystemChange } from "./overlay.ts";
-import { watchCapsLock, watchSystemKeys, type SystemKey } from "./shellFeed.ts";
+import { watchCapsLock, watchSystemKeys, type SystemKey } from "@rouge-kit/shell-feed";
 
 //
 // Types.

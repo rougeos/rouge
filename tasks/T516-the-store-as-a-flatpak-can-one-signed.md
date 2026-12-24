@@ -5,9 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T12:21Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-24T03:14Z
 ---
 
 ## Goal
@@ -41,12 +39,16 @@ The part that only reads (what is installed, what an app would get) is being bui
 2. Like a), but no sheet: the store's own Install button is enough
 3. I answer point by point
 
+## Answer
+
+- 2026-12-23T14:05Z option 3: I answer point by point; a. System doesn't confirm, but we need some validation that the instructions are coming from our signed store. b. Yes. There will be settings for that, but default will be yes. Even downloading updates and staging them so that on next app restart it's the new version. c. Not yet. We'll work on that later. Other thing: I've already mentioned this, but for apps that support it we'll build a system that can snapshot their visual state, restart the app in the background, and therefore achieve a frame perfect app update.
+
 ## Done when
 
 - [ ] What the store must reach, shown with a stand-in that installs, updates and removes an app
 - [ ] The narrowest grant that allows it, as a line of the ceiling, with a test that another app id does not get it
 - [ ] What an impostor could do, tried
-- [ ] The answer put to the owner and to the apps coordinator; Q212 updated
+- [x] The answer put to the owner and to the apps coordinator; Q212 updated
 
 ## Log
 
@@ -62,3 +64,55 @@ The part that only reads (what is installed, what an app would get) is being bui
   - Open: three questions for the owner, some for the desktop and the apps, and what only a trial can show.
 - 2026-12-23T12:20Z blocked: The coordinator's answer on the stage 1 design, before the trial in a VM
 - 2026-12-23T12:21Z asked: How the App Store installs apps: three choices of yours. The design is ready. The store is an ordinary sandboxed app. It cannot install anything itself: it asks one small service of the system, and the service checks where every piece comes from. A store broken by a bad update, or fooled by a page it shows, can then only ask. a) Does the system ask you at each install? Lean: yes. A small sheet drawn by the desktop, not by the store, with the app's name, maker and size and one button. Without it, a broken store could fill your account with apps from our sources without a word. b) Do apps update by themselves, the store too? Lean: yes, in the background. An update that wants more permissions asks you, as at first start. c) May a person add another app source, or open a downloaded app file? Lean: not in the first release. Flathub's catalogue and our own source are there from the start. The command line keeps working for developers. The part that only reads (what is installed, what an app would get) is being built now and does not depend on your answer. (1: Yes to all three leans (Recommended); 2: Like a), but no sheet: the store's own Install button is enough; 3: I answer point by point)
+- 2026-12-23T14:05Z answered: option 3 (I answer point by point); a. System doesn't confirm, but we need some validation that the instructions are coming from our signed store. b. Yes. There will be settings for that, but default will be yes. Even downloading updates and staging them so that on next app restart it's the new version. c. Not yet. We'll work on that later. Other thing: I've already mentioned this, but for apps that support it we'll build a system that can snapshot their visual state, restart the app in the background, and therefore achieve a frame perfect app update.
+- 2026-12-23T14:07Z OS coordinator: the owner's answer is recorded as D410.
+  - a) No question from the system at an install; the service must know that the request comes from our signed store. So the check of the store's signature, which the design had left open, is now required.
+  - b) Apps update by themselves by default, the store too, with a setting. A new version is put beside the running one and is there at the app's next start.
+  - c) Other sources and downloaded app files come later.
+  - What the coordinator settled within it: a request from the store never erases an app's data; that is asked in Files or Settings.
+  - Next: the installing half (stage B) starts when the reading half (T807) has landed.
+- 2026-12-23T14:07Z started
+- 2026-12-23T14:07Z checked: The answer put to the owner and to the apps coordinator; Q212 updated
+- 2026-12-23T14:14Z Coordinator: the interface of the installing half is written and read, and is with the apps and desktop coordinators; no code yet.
+  - An install or update is a job of the service: it goes on when the store's window closes, and can be cancelled until the last short step.
+  - List names the installed build and each build that is open, so a screen can say that the new version waits for the next start.
+  - The service knows our store by what the kernel says is mounted as its code and runtime, not by what a file says. Because an update removes the old build's signature from the account at once, the service keeps a record of the builds it has checked.
+- 2026-12-23T15:54Z Coordinator: nobody works on this task itself now, its parts have tasks of their own. The first half of the service (T807) is being read whole, by the coordinator and by both outside harnesses. Installing and updating comes after it lands.
+  - The rules for a repeated or lost request are settled in the page: an install names the exact build the person saw, and the same request made twice is the same job.
+- 2026-12-23T21:40Z The Store needs to read the catalog and both icon sizes from one version of the local folder. T1063 showed that opening each path afresh could put a new icon beside an old description, even with path checks on both sides.
+  - Please check whether the installed Store can read descendants of a held catalog folder through refresh. The trial used descriptor-relative access on Linux. A missing file should be treated as unavailable.
+- 2026-12-24T02:16Z The page for stage B (install, update, remove) is read and agreed by the coordinator, with one change: apps with extra data (files that come from their maker's own server) must work when stage B lands. 163 of Flathub's 4,224 apps have it, Chrome, Spotify, VS Code, Slack and Zoom among them.
+  - To be tried first: an install in two halves. The first downloads and checks, and cannot see the person's files. The second puts the app in place, and has no network.
+  - Order: T1142's run and landing, this trial, the list of reserved ids after T527, then the code.
+  - Asked Kit how an app's metadata should name the step of the framework it needs.
+- 2026-12-24T02:28Z Tried in a VM (arm64, the test image of run 51387649102, Flatpak 1.18.6 with our patches): an install in two halves works, also for apps with extra data.
+  - The first half downloads and checks, and cannot read the person's files. The second has no network, and needs neither the source nor its index.
+  - The update, a script that fails, a cut in the second half and a pull that nobody uses were tried too: the app stays the build it was.
+  - What the second half has to be told: the whole plan of the first, with the languages that were pulled. By itself Flatpak does not see an extension that was only pulled.
+  - The framework's step can be read in the metadata before anything of the app is downloaded. Kit has agreed to the form.
+  - Being tried now: a cut in the first half, and what cuts leave on the disk.
+- 2026-12-24T02:34Z The trial of an install in two halves is written up for the coordinator (untracked: build/t516/halves-page.md), and the page for stage B follows it.
+  - It works for apps with extra data: two published ones and a test package, on arm64. The maker's script saw nothing of the person's and had no network.
+  - Proposed for every install, not only for those apps: one way to test, no process with a network ever puts an app in place, and Flatpak's own menu scripts run as they are.
+  - The price: the second half can read and change the person's files. It has no network and reaches no service of the session.
+  - After a cut: a half download is used by the next one. A folder left by a cut second half has to be taken away by our service, as Flatpak leaves it.
+  - Not tried: x86_64, where some makers' scripts are 32-bit programs, an image with T527, and a real power cut.
+- 2026-12-24T02:34Z The coordinator has read the trial and agrees: every install and update goes in two halves, with extra data or without.
+  - Two additions before the code: the service itself tells the session bus about a new app's services, because the second half cannot; and the first half, the only one with a network, may write only where a download goes and not into installed apps.
+- 2026-12-24T02:44Z Two halves for every install and every update: agreed by the coordinator. Two additions tried in the VM and put into the page:
+  - The first half writes only in the repository's folder, in its lock file and in a temporary folder of its own. Installed apps and their menu entries are refused to it, and installs, an update and a fresh index went on.
+  - A new account's first app: the session's bus does not list the app's name until it is told to read its files again, so the service has to do that. Calling the name works before that too, so the test has to read the list.
+- 2026-12-24T02:50Z The removal that was refused at each download is found: it was Flatpak's own lock file, repo-lock.
+  - My trial held that file with another kind of lock than Flatpak uses, so Flatpak went on to remove it, and only our rule stopped that. A flatpak started from a terminal could have removed it between two parts of an install, and the download would have failed.
+  - Held with Flatpak's own kind of lock, nothing is refused any more, and an install and a removal from a terminal in the middle left it in place. Both pages say so, with a test for it.
+- 2026-12-24T02:55Z The first half of the apps service is on main (4c9045705), after run 51485988783: 165 pass, 6 recorded, none failed.
+  - Cleaned up: the merged worktree and its local branch, the test VM's disk (13 GB) and old build folders.
+  - Now stage B, installing, updating and removing, on a new branch base/apps-install, by the two pages the coordinator read. Unit tests and the VM first; the coordinator reads the difference before the first push.
+- 2026-12-24T03:14Z Stage B's code is written on a local branch, nothing pushed. Its unit tests pass (60, on arm64): install, update, update all, remove, cancel and a cut, against a signed source on the machine itself.
+  - Not there yet: the units, the element, the guest test and the docs. Not tried yet: the VM.
+  - Two sentences of the agreed page were wrong, and the tests showed it:
+  - A build that came whole for an update stays after a cancel, and the next update uses it. Only a new app's download goes.
+  - Flatpak removes few of the unused runtimes by itself. The service now removes those that no app needs, after each job.
+  - The coordinator has the list of names and meanings that differ from the page.
+- 2026-12-24T03:14Z Coordinator: stage B's code is written and its own tests pass; 14 names and meanings that differ from the page are agreed. Added: a pulled build that nobody puts in place is let go within a day, and the small helper that speaks to the session's bus does one of three fixed errands and ends.
+  - Next: units, element, image test, documents, then the whole difference is read before the first push, by the coordinator and by both outside readers.

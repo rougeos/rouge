@@ -67,6 +67,8 @@ Ruled: the client marks where, the compositor decides how.
   client can ask for a larger, costlier blur, or for an effect of its own.
 - The tint stays the client's own pixels: the compositor draws no color of its own, so light and
   dark, and a future change of the tint, need nothing from it.
+  Since T816 a client may leave the tint to the compositor instead (`set_fill`), so that the
+  wallpaper's color can go into it without any client being told; the README has the rule.
 - What it draws is exactly D226's backdrop step: blur, then saturation, over which the client's
   pixels go. The renderer does the same inside a window, so the two meet without a seam.
 - That is checked as pictures (ruled): the same backdrop under the renderer's in-window material
@@ -180,6 +182,45 @@ Read:
   20261222-191426-5f91, a drag of 24 frames at pixman scale 2: forced live, 24 blurs (median 17.4
   ms a frame); forced frozen, 0 blurs (7.5 ms); the rule's own choice, frozen, 0 blurs (8.7 ms).
 
+**A see-through window's first frame** (T1061, 2026-12-23). Its first pass makes the blur, and the app
+is told that its frame is shown once that pass is drawn. Where the processor draws (pixman, which is
+also what the image uses when it finds no graphics card), at scale 1 on hosted runners, medians of 10
+to 12 starts, from the app's first frame sent to told shown:
+
+| | arm64, blur on | blur off | x86_64, blur on | blur off |
+| --- | --- | --- | --- | --- |
+| Tasks, 1100x720 | 32 ms | 3 ms | 34 and 51 ms (two runners) | 4 ms |
+| Files, 980x600 | 24 and 26 ms | 3 ms | 30 and 42 ms | 4 ms |
+| The template at 1100x720, not see-through | 4 ms | 4 ms | 4 ms | 4 ms |
+
+- It is drawing and not a wait: the pass begins at most about 2 ms after the frame is sent.
+- One blur is 26 ms of the 31 in Tasks on arm64 and 20 of the 24 in Files. Made again later in the same
+  window, it costs about as much.
+- The workflow's build (overflow checks) and the image's (release) are within 1.3 ms of each other.
+- The blur is made for the window's whole rectangle, which is what the window marks as its material,
+  though an opaque card covers most of it. What is in front is left in on purpose, so that moving
+  something over a material blurs nothing again (`src/blur.rs`, "Its place").
+- **Not measured:** the same with a graphics card.
+
+**The processor's blur, made by rows** (T1061, 2026-12-23). Three quarters of a blur was its last step,
+which enlarged, saturated and cut the small picture one pixel at a time. It is now made a row at a
+time, a plane a channel, and so is the first step; the picture is the same to the byte
+(`by_rows_it_is_the_same_picture`). Medians of 8 starts, before and after by turns, release builds:
+
+| | arm64, before | by rows | x86_64, before | by rows |
+| --- | --- | --- | --- | --- |
+| Tasks, scale 1: one blur | 26.2 ms | 6.6 ms | 37.3 ms | 8.6 ms |
+| its window's first pass | 31.4 ms | 11.8 ms | 42.4 ms | 13.7 ms |
+| Files, scale 1: one blur | 20.1 ms | 5.2 ms | 24.8 ms | 7.4 ms |
+| its window's first pass | 24.6 ms | 9.7 ms | 29.4 ms | 12.1 ms |
+| Tasks, scale 2: one blur | 101.6 ms | 23.8 ms | 146.1 ms | 50.5 ms |
+| Files, scale 2: one blur | 77.3 ms | 18.8 ms | 95.7 ms | 24.1 ms |
+
+- At scale 1 both windows' first pass is within a frame. At scale 2 a blur of windows this large still
+  takes more than one. It stays so: we ship to no machine that has scale 2 and no graphics card.
+- A dragged window keeps its blur live more often, since fewer blurs take more than `FREEZE_OVER_MS`.
+- pixman's figures in this section's first table and above are from before this.
+
 The match with the framework's own material (job 20261222-191426-5f91): flat blocks under a
 560x380 pt window whose whole surface is the material, against the canvas entry "Material: the
 compositor's match" (`kit/apps/prototypes/materials/compositorMatch.canvas.tsx`), both at scale 1.
@@ -210,7 +251,8 @@ slower CPU than the build machine's for pixman.
 ## 8. What a client can newly ask or learn (for the two outside readers)
 
 - **Cost.** Per surface at most 16 rectangles, each corner radius from 0 to 32 points. A
-  material not on the output, or wholly covered by one opaque rectangle in front, costs nothing.
+  material not on the output, or wholly covered by one opaque rectangle in front, costs nothing
+  (one so covered is still blurred when a material between the two that is seen reads it).
   A client can make the compositor blur again every frame only by changing what is behind its
   material, which it can do with its own other surfaces.
 - **The caps** are per output's pass and over every client together. After the readers' fourth
@@ -253,7 +295,8 @@ slower CPU than the build machine's for pixman.
     is blurred again. A frozen drag held still asks for no frame; the grab's end asks one.
   - So a hostile client costs at most about two full-output blurs a frame (on the build
     machine's software renderers at 2560x1600, extrapolated from section 7 by area: about 60 ms
-    with OpenGL ES on llvmpipe, about 100 ms on pixman; on a GPU, not measured), however many
+    with OpenGL ES on llvmpipe, about 100 ms on pixman before its blur was made by rows; on a GPU, not
+    measured), however many
     surfaces it makes. It can deny other windows behind it their blur, never their correctness.
 - **Coverage.** Where parts or the window's outline meet, each pixel is covered once: its share
   is o·(1 − Π(1 − cᵢ)): the parts' coverages joined, then cut by the outline's, on both painters

@@ -24,7 +24,9 @@ No Pillow: the pictures are read here.
              [--interface-fonts A.ttf:B.ttf] [--code-fonts C.ttf] [--only he,ar]
 
 --only draws those lines alone, so that their script's fallback is the first the app loads (with
-the whole page, an emoji line loads the symbol families, DejaVu Sans among them, first).
+the whole page, an emoji line loads the symbol families, DejaVu Sans among them, first). `forms` is
+the line of Han characters, whose regional forms are named without any candidate.
+--language gives the app a language (a BCP 47 tag) from its start.
 
 Writes DIR/report.txt (one row a line and weight), DIR/report.json, DIR/page.png (the first run's
 window) and DIR/lines/*.png (each line as first drawn). Exit status 0 when every line was named,
@@ -88,6 +90,8 @@ class App:
         env = dict(os.environ, KIT_INSPECT=self.sock, KIT_TITLE=f"font-probe {name}")
         if args.only:
             env["FONT_PROBE_ONLY"] = args.only
+        if args.language:
+            env["FONT_PROBE_LANGUAGE"] = args.language
         if args.interface_fonts:
             env["KIT_FONT_INTERFACE"] = args.interface_fonts
         if args.code_fonts:
@@ -132,11 +136,11 @@ class App:
 
 
 def han_forms(drawn):
-    """Which language's forms the Han line with no language is drawn in: the first three
-    characters of each fp-forms line (the same three, at the same place) compared pixel for
-    pixel with the line that has none."""
+    """Which languages' forms the Han line with nothing beside it is drawn in, and which it is not:
+    the first three characters of each fp-forms line (the same three, at the same place) compared
+    pixel for pixel with the line that has them alone. None when it was not drawn."""
     if "fp-forms-none" not in drawn:
-        return "Han forms: not drawn\n"
+        return None
     w, h, bpp, rows = drawn["fp-forms-none"]
     x0, x1 = w, -1
     for r in rows:
@@ -148,7 +152,14 @@ def han_forms(drawn):
     none = part(drawn["fp-forms-none"])
     same = [f["key"] for f in FORMS[1:] if f"fp-forms-{f['key']}" in drawn and part(drawn[f"fp-forms-{f['key']}"]) == none]
     other = [f["key"] for f in FORMS[1:] if f"fp-forms-{f['key']}" in drawn and f["key"] not in same]
-    return (f"Han with no language ({FORMS[0]['text']}): drawn in the forms of {', '.join(same) or 'none of ' + ', '.join(other)}"
+    return same, other
+
+
+def forms_said(forms, language):
+    if forms is None:
+        return "Han forms: not drawn\n"
+    same, other = forms
+    return (f"Han with {'the language ' + language if language else 'no language'} ({FORMS[0]['text']}): drawn in the forms of {', '.join(same) or 'none of ' + ', '.join(other)}"
             f"{'; unlike ' + ', '.join(other) if same and other else ''} (the same characters beside kana, bopomofo, Hangul)\n")
 
 
@@ -400,6 +411,7 @@ def main():
     ap.add_argument("--interface-fonts", default=None)
     ap.add_argument("--code-fonts", default=None)
     ap.add_argument("--only", default=None, help="these lines alone (keys, comma-separated): a script whose fallback is the first the app loads")
+    ap.add_argument("--language", default=None, help="the app's language (a BCP 47 tag)")
     args = ap.parse_args()
     global LINES
     if args.only:
@@ -442,7 +454,9 @@ def main():
     try:
         first.ready()
         first.call("snapshot", path=os.path.join(out, "page.png"))
-        extra = [] if args.only else [f"fp-mixed-{w}" for w in WEIGHTS] + [f"fp-forms-{f['key']}" for f in FORMS]
+        extra = [] if args.only else [f"fp-mixed-{w}" for w in WEIGHTS]
+        if not args.only or "forms" in args.only.split(","):
+            extra += [f"fp-forms-{f['key']}" for f in FORMS]
         drawn = pictures(first, ids + extra, lines_dir)
     finally:
         first.stop()
@@ -513,7 +527,7 @@ def main():
             rows.append((l["name"], str(w), drawn_in, how,
                          os.path.basename(face["file"]) + (f"#{face['index']}" if face["index"] else ""),
                          asked_family(said, l), l["intended"], is_intended))
-    forms = "" if args.only else han_forms(drawn)
+    forms = han_forms(drawn)
     head = ("line", "weight", "drawn in", "how sure", "file", "the renderer's query gets", "intended", "as intended")
     widths = [max(len(r[i]) for r in rows + [head]) for i in range(len(head))]
     text = "\n".join("  ".join(c.ljust(widths[i]) for i, c in enumerate(r)) for r in [head] + rows)
@@ -525,9 +539,9 @@ def main():
         if r:
             text += f"the renderer asks fontconfig, {l['key']} ({r['query']}): {r['family']}; faces kept: {', '.join(r['kept'])}" + (f"; cut: {', '.join(r['cut'])}" if r["cut"] else "") + "\n"
         text += f"fc-match, {l['key']} ({s['pattern'][:60]}...): {s['first']}; sorted: {', '.join(s['sorted'][:6])}\n"
-    text += forms
+    text += forms_said(forms, args.language)
     open(os.path.join(out, "report.txt"), "w").write(text)
-    json.dump({"rows": report, "faces_tried": len(candidates)}, open(os.path.join(out, "report.json"), "w"), indent=1)
+    json.dump({"rows": report, "forms": forms and dict(zip(("same", "other"), forms)), "faces_tried": len(candidates)}, open(os.path.join(out, "report.json"), "w"), indent=1)
     print(text, flush=True)
     return 0 if named == len(rows) else 1
 

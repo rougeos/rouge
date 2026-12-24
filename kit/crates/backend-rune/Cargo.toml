@@ -35,7 +35,9 @@ serde_json.workspace = true
 # ends the thread that answers a deferred open before it answers, KIT_TEST_SLOW_ROOT_MS and
 # KIT_TEST_FOREIGN_COMM make a caller's root slow to read, KIT_TEST_TAKEN_AFTER holds a call
 # between its launch given and its outcome noted, KIT_TEST_SERVING_ENDS ends the serving thread as
-# it begins, KIT_TEST_LATE_CALL lets a call in once a start's quiet time has run out,
+# it begins (`unmade`: it is never made), KIT_TEST_ANSWERS_HELD holds another thread's answers until the
+# connection closes, KIT_TEST_OWNER_UNCHECKED and KIT_TEST_UNIT_WITHIN_MS are for a start through a unit
+# that the container cannot run, KIT_TEST_LATE_CALL lets a call in once a start's quiet time has run out,
 # KIT_TEST_OWN_USERNS is the user map the app reads as its own,
 # KIT_TEST_HOLD_BEFORE_SEND_MS holds a second start between its check of the owner and its call; a reply sent
 # or dropped under a lock of ours is written to the log; and kit-core's. Never in the image's
@@ -72,7 +74,7 @@ wayland-scanner = "0.31"
 # windowing has it). Both in the lock already, MIT. `dlopen`: libwayland-client is loaded at run
 # time, as the renderer loads it, so that the module links only libc, libm and libgcc_s (until
 # T042's move the renderer's windowing turned it on for us; upstream's own Wayland code does not).
-wayland-protocols = { version = "0.32", features = ["client"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
 
 # Surfaces on macOS: IOSurface use counts and the optional per-frame copy (src/surface.rs).

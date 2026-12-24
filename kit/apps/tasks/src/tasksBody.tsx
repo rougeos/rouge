@@ -169,7 +169,12 @@ export const TasksBody: FC<TasksBodyProps> = props => {
   const details = isReports ? (
     <Main role="none">
       {s.day == null ? (
-        <Empty role="status" aria-label={t`No Reports Yet`} testID={`${testID}-no-reports`}>
+        <Empty
+          role="status"
+          aria-label={t`No Reports Yet`}
+          aria-description={t`At the end of each day, each area’s coordinator writes a report of the day in the reports folder, beside the tasks. They show here as they are written.`}
+          testID={`${testID}-no-reports`}
+        >
           <EmptyTitle><Tr>No Reports Yet</Tr></EmptyTitle>
           <EmptyText><Tr>At the end of each day, each area’s coordinator writes a report of the day in the reports folder, beside the tasks. They show here as they are written.</Tr></EmptyText>
         </Empty>
@@ -183,7 +188,12 @@ export const TasksBody: FC<TasksBodyProps> = props => {
   ) : (
     <Main role="none">
       {isEmpty ? (
-        <Empty role="status" aria-label={t`No Tasks`} testID={`${testID}-empty`}>
+        <Empty
+          role="status"
+          aria-label={t`No Tasks`}
+          aria-description={t`Task files in this folder show here as they are written.`}
+          testID={`${testID}-empty`}
+        >
           <EmptyTitle><Tr>No Tasks</Tr></EmptyTitle>
           <EmptyText><Tr>Task files in this folder show here as they are written.</Tr></EmptyText>
         </Empty>

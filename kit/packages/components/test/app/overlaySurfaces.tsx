@@ -5,8 +5,11 @@
 // For a person to try (T535's preview): a select at the bottom left, and a context menu with a
 // submenu over the space between, to open near the window's right and bottom edges. Its
 // submenu is its first item, so that the way to it crosses the rows below (the safe triangle);
-// Wider makes the submenu's labels longer a moment later, as Longer does the menu's rows.
-import { useState, type FC } from "react";
+// Wider makes the submenu's labels longer a moment later, as Longer does the menu's rows. Tick
+// counts for a few seconds: whether the window goes on while the system's own menu is open (T624).
+// Icons gives the context menu's items icons, and two destructive items after them, the second disabled.
+import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-kit/icons";
+import { useRef, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, ContextMenu, Menu, Select, type MenuEntry } from "../../src/index.ts";
@@ -28,6 +31,9 @@ const LONGER_AFTER_MS = 1500;
 // The submenu's labels change this long after the press on Wider: past a right-click the check
 // makes again (3 s) and the hover that opens the submenu.
 const WIDER_AFTER_MS = 4500;
+// Tick counts TICKS times, one every TICK_MS.
+const TICK_MS = 50;
+const TICKS = 80;
 const LONG: MenuEntry[] = [
   ...SHORT,
   { value: "foxtrot", label: "Foxtrot" },
@@ -40,6 +46,14 @@ const CLIPBOARD: MenuEntry[] = [
   { value: "cut", label: "Cut", shortcut: "Mod+X" },
   { value: "copy", label: "Copy", shortcut: "Mod+C" },
   { value: "paste", label: "Paste", shortcut: "Mod+V" },
+];
+const CLIPBOARD_ICONS: MenuEntry[] = [
+  { value: "cut", label: "Cut", icon: scissors, shortcut: "Mod+X" },
+  { value: "copy", label: "Copy", icon: copy, shortcut: "Mod+C" },
+  { value: "paste", label: "Paste", icon: clipboardPaste, shortcut: "Mod+V" },
+  { separator: true },
+  { value: "delete", label: "Delete", icon: trash2, shortcut: "Mod+Backspace", isDestructive: true },
+  { value: "delete-all", label: "Delete All", icon: trash2, isDestructive: true, isDisabled: true },
 ];
 const TRANSFORM: MenuEntry[] = [
   { value: "upper", label: "Make Upper Case" },
@@ -126,10 +140,21 @@ const App: FC = () => {
   const [presses, setPresses] = useState(0);
   const [isLong, setIsLong] = useState(false);
   const [isWide, setIsWide] = useState(false);
+  const [hasIcons, setHasIcons] = useState(false);
+  const [ticks, setTicks] = useState(0);
+  const timer = useRef<ReturnType<typeof setInterval>>(undefined);
+  const tick = () => {
+    clearInterval(timer.current);
+    let n = 0;
+    timer.current = setInterval(() => {
+      setTicks((t) => t + 1);
+      if (++n === TICKS) clearInterval(timer.current);
+    }, TICK_MS);
+  };
   const edit: MenuEntry[] = [
-    { value: "transform", label: "Transformations", submenu: isWide ? TRANSFORM_WIDE : TRANSFORM },
+    { value: "transform", label: "Transformations", icon: hasIcons ? caseSensitive : undefined, submenu: isWide ? TRANSFORM_WIDE : TRANSFORM },
     { separator: true },
-    ...CLIPBOARD,
+    ...(hasIcons ? CLIPBOARD_ICONS : CLIPBOARD),
   ];
   return (
     <Page>
@@ -140,6 +165,7 @@ const App: FC = () => {
         <Button testID="longer" onPress={() => setTimeout(() => setIsLong(!isLong), LONGER_AFTER_MS)}>Longer</Button>
         <Button testID="wider" onPress={() => setTimeout(() => setIsWide(!isWide), WIDER_AFTER_MS)}>Wider</Button>
         <Button testID="behind" onPress={() => setPresses(presses + 1)}>Behind</Button>
+        <Button testID="icons" onPress={() => setHasIcons(!hasIcons)}>Icons</Button>
         <Out id="out-picked" v={picked} />
         <Out id="out-presses" v={presses} />
       </Top>
@@ -150,6 +176,8 @@ const App: FC = () => {
       </ContextMenu>
       <Bottom>
         <Select label="Size" options={SIZES} defaultValue="medium" width={120} onChange={setPicked} testID="edge-select" />
+        <Button testID="tick" onPress={tick}>Tick</Button>
+        <Out id="out-ticks" v={ticks} />
         <Menu testID="edge" label="Edge" entries={isLong ? LONG : SHORT} onAction={setPicked} trigger={<Button>Edge</Button>} />
       </Bottom>
     </Page>

@@ -5,7 +5,7 @@ status: done
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:14Z
+updated: 2026-12-23T14:26Z
 ---
 
 ## Goal
@@ -63,6 +63,8 @@ The renderer has such a delay on its own clock. The framework does not pass it o
   - The column's change is on its own branch, not on main yet. Ready for the coordinator to close.
 - 2026-12-23T13:14Z The notification column, measured with it on the Linux build machine: its content starts 36 and 38 ms after its edge, for 40 asked; 91 and 115 ms with the timer it replaces.
 - 2026-12-23T13:14Z done
+- 2026-12-23T14:26Z The case left open is measured, by T203 on the notification column (c24093ad9): reopened partway through closing, the content goes back from where it was drawn, with no jump, and the 40 ms are not waited again.
+  - The delay as T203 reads it from drawn frames: 31 and 32 ms in one run, 36 and 38 in another, for 40 asked. It is within a frame, and early in all four. Not looked into: whether that is the frames they are read from or the delay itself.
 
 ## Result
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T12:51Z
+updated: 2026-12-23T15:51Z
 ---
 
 ## Goal
@@ -63,3 +63,7 @@ I recommend a): these players work at once, and showing the real app takes away 
 - 2026-12-23T12:13Z checked: The owner has ruled on which player names an app may use
 - 2026-12-23T12:51Z checked: The ruling is in the image's list and its decision record, with a test: a player is seen under its declared name, and an app cannot take a name it did not declare
 - 2026-12-23T12:51Z Coordinator: landed on main in 5f90945bc (D408). Left: Firefox, Chromium and mpv seen by the desktop on the lab PC with their artwork, once main's development image holds it
+- 2026-12-23T15:51Z Seen on the lab PC with main's image 1.20261223.3786: Firefox, Chromium and mpv from Flathub, playing at the same time, each on the bus under its own name, with title, artist, album and a cover.
+  - Each gives its cover in another way: mpv inside the message itself, Chromium as a file in its sandbox's /tmp, Firefox as a file in its data folder, ~/apps/org.mozilla.firefox/data. The desktop's picture reader looks in all three places (read in its source, not run here).
+  - Two of the three do not name their app id as their desktop entry ("firefox", "mpv"), so the app has to come from the process behind the name, as D408 says.
+  - Left: the same three in the menu bar itself, when the image has the reader (T882).

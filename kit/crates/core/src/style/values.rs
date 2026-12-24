@@ -287,8 +287,8 @@ pub enum AlignSelf {
     Auto,
 }
 
-/// How a text that does not fit is cut. JSON: `true` (an ellipsis), `false` (neither) or
-/// `"fade"`. Later wins, so `truncate truncate-fade` fades and `truncate-fade text-ellipsis`
+/// How a text that does not fit is cut. JSON: `true` (an ellipsis), `false` (neither), `"fade"`
+/// or `"middle"`. Later wins, so `truncate truncate-fade` fades and `truncate-fade text-ellipsis`
 /// ends with an ellipsis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Truncate {
@@ -298,6 +298,9 @@ pub enum Truncate {
     Ellipsis,
     /// One line, no ellipsis: it fades out over its last stretch, and only when it is cut.
     Fade,
+    /// One line, an ellipsis in its middle where it is cut: both ends stay (a file's name keeps
+    /// its extension).
+    Middle,
 }
 
 impl<'de> Deserialize<'de> for Truncate {
@@ -312,8 +315,9 @@ impl<'de> Deserialize<'de> for Truncate {
             Raw::Flag(true) => Ok(Truncate::Ellipsis),
             Raw::Flag(false) => Ok(Truncate::Off),
             Raw::Mode(m) if m == "fade" => Ok(Truncate::Fade),
+            Raw::Mode(m) if m == "middle" => Ok(Truncate::Middle),
             Raw::Mode(m) if m == "ellipsis" => Ok(Truncate::Ellipsis),
-            Raw::Mode(m) => Err(serde::de::Error::custom(format!("truncate {m:?} (true, false or \"fade\")"))),
+            Raw::Mode(m) => Err(serde::de::Error::custom(format!("truncate {m:?} (true, false, \"fade\" or \"middle\")"))),
         }
     }
 }
@@ -325,6 +329,7 @@ impl Truncate {
             Truncate::Off => "off",
             Truncate::Ellipsis => "ellipsis",
             Truncate::Fade => "fade",
+            Truncate::Middle => "middle",
         }
     }
 }
@@ -380,8 +385,7 @@ pub struct Tween {
 }
 
 /// A transition played when an element mounts (`enter`) or unmounts (`exit`).
-#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Transition {
     Fade,
     Scale,
@@ -398,8 +402,43 @@ pub enum Transition {
     RollUp,
     /// The same roll downward: in from above, out below.
     RollDown,
-    #[serde(other)]
+    /// [`Transition::Scale`] from (or to) this size in percent (JSON `"scale-110"`). With a
+    /// `blur_fade`, the renderer draws the element once and moves that drawing, as long as nothing
+    /// in it is frosted; so for [`Transition::Zoom`].
+    ScaleBy(u16),
+    /// In from this size in percent with no fade (JSON `"zoom-94"`): for a whole screen that
+    /// something over it uncovers. Leaving, it is [`Transition::ScaleBy`]: what leaves fades.
+    Zoom(u16),
     Unknown,
+}
+
+impl Transition {
+    /// The sizes [`Transition::ScaleBy`] and [`Transition::Zoom`] take, in percent; others are
+    /// [`Transition::Unknown`].
+    pub const SIZES: std::ops::RangeInclusive<u16> = 50..=110;
+}
+
+impl<'de> Deserialize<'de> for Transition {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(d)?;
+        Ok(match name.as_str() {
+            "fade" => Transition::Fade,
+            "scale" => Transition::Scale,
+            "slide-up" => Transition::SlideUp,
+            "slide-down" => Transition::SlideDown,
+            "slide-left" => Transition::SlideLeft,
+            "slide-right" => Transition::SlideRight,
+            "push" => Transition::Push,
+            "blur" => Transition::Blur,
+            "roll-up" => Transition::RollUp,
+            "roll-down" => Transition::RollDown,
+            sized => match sized.split_once('-').and_then(|(kind, n)| Some((kind, n.parse::<u16>().ok()?))) {
+                Some(("scale", n)) if Transition::SIZES.contains(&n) => Transition::ScaleBy(n),
+                Some(("zoom", n)) if Transition::SIZES.contains(&n) => Transition::Zoom(n),
+                _ => Transition::Unknown,
+            },
+        })
+    }
 }
 
 /// How much an element blurs while it fades in or out (`blur_fade`): fully blurred when it is

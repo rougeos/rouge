@@ -4,7 +4,7 @@
 // file names a target of a known kind, and each kind maps to one program with checked arguments,
 // run without a shell. A new kind (a video, a file under build/) is a case here and its words in
 // previewButton.tsx. No JSX: runs under plain Node for the unit tests.
-import { execFile, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { t } from "@rouge-kit/intl";
@@ -75,16 +75,40 @@ function readJson(path: string): Record<string, unknown> | undefined {
   }
 }
 
-function isAlive(pid: unknown): boolean {
-  if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 1) {
+/** When the process started, in seconds since 1970; none when there is no such process. */
+function startOf(pid: number): number | undefined {
+  try {
+    const at = execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { env: { ...process.env, LC_ALL: "C", TZ: "UTC0" }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return Date.parse(`${at.trim()} UTC`) / 1000;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The process that a record names runs. A number is given again once its process has ended: the
+ *  record's own had started when the record was written, so one that started later is another, by
+ *  dev/preview-record's rule. Asked of the system once in 10 s for each record, not at each look. */
+const known = new Map<string, { readonly isSame: boolean; readonly at: number }>();
+function isRunning(pid: unknown, since: unknown): boolean {
+  if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 1 || typeof since !== "number") {
     return false;
   }
   try {
     process.kill(pid, 0);
-    return true;
   } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "EPERM";
+    if ((e as NodeJS.ErrnoException).code !== "EPERM") {
+      return false;
+    }
   }
+  const key = `${pid} ${since}`;
+  const now = performance.now();
+  let last = known.get(key);
+  if (!last || now - last.at > 10_000) {
+    const start = startOf(pid);
+    last = { isSame: start !== undefined && start <= since + 2, at: now };
+    known.set(key, last);
+  }
+  return last.isSame;
 }
 
 /** The previews of the checkout at `root` (the main checkout: the folder that holds tasks/ and
@@ -112,11 +136,11 @@ export function previewerFor(root: string): Previewer {
         case "failed":
           return { state: "failed", reason: typeof s.reason === "string" ? s.reason : "" };
         case "building":
-          return isAlive(s.pid) ? { state: "building", since, estimate: typeof s.estimate === "number" ? s.estimate : 0 } : { state: "closed" };
+          return isRunning(s.pid, s.since) ? { state: "building", since, estimate: typeof s.estimate === "number" ? s.estimate : 0 } : { state: "closed" };
         case "starting":
-          return isAlive(s.pid) ? { state: "starting", since } : { state: "closed" };
+          return isRunning(s.pid, s.since) ? { state: "starting", since } : { state: "closed" };
         case "open":
-          return isAlive(s.pid) ? { state: "open" } : { state: "closed" };
+          return isRunning(s.pid, s.since) ? { state: "open" } : { state: "closed" };
         default:
           return { state: "closed" };
       }

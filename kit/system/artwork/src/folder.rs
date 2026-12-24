@@ -13,6 +13,10 @@ use rustix::fs::{FileType, Mode, OFlags, ResolveFlags, fstat, open as open_path,
 /// Inside the walk, in every step: nothing above, no link, no link of the kernel's (`/proc`).
 const STEP: ResolveFlags = ResolveFlags::BENEATH.union(ResolveFlags::NO_SYMLINKS).union(ResolveFlags::NO_MAGICLINKS);
 
+/// Those of an app's own folders in `~/apps/<id>` that a picture is taken from, each at the same path in
+/// its sandbox: its data, its cache, and its temporary files (its `TMPDIR`).
+const AT_HOME: [&str; 3] = ["data", "cache", "tmp"];
+
 /// The facts of a running instance, in files the app cannot reach.
 pub struct Instance {
     pub info: File,
@@ -40,8 +44,8 @@ pub fn open(id: &str, path: &[u8]) -> Option<File> {
     let (root, names, rest) = if let Some(rest) = beneath(b"", &["tmp"]) {
         // Its /tmp, kept outside under its id, for all its running instances.
         (&runtime, [".flatpak", id, "tmp"].to_vec(), rest)
-    } else if let Some(rest) = beneath(home.as_bytes(), &["apps", id, "data"]) {
-        (&home, ["apps", id, "data"].to_vec(), rest)
+    } else if let Some((name, rest)) = AT_HOME.into_iter().find_map(|name| Some((name, beneath(home.as_bytes(), &["apps", id, name])?))) {
+        (&home, ["apps", id, name].to_vec(), rest)
     } else {
         (&runtime, ["app", id].to_vec(), beneath(runtime.as_bytes(), &["app", id])?)
     };

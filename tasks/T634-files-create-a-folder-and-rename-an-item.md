@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:04Z
+updated: 2026-12-24T00:41Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t634-files-cell: New folder and rename
@@ -51,6 +51,13 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T13:04Z agent, iteration 6: Up and Down now follow the renamed row to its new position. Before, the table kept looking for the old name and jumped to an end of the list.
   - Try renaming Book list to Morning. It moves between Map.pdf and Recordings.zip. Up should select Map.pdf and Down from Morning should select Recordings.zip. Shift should extend the selection from Morning.
   - I checked the selection logic and the sorted drawing offscreen. Does that fix what you saw with the keyboard?
+- 2026-12-24T00:30Z owner: Yes, good.
+  - Also, we should plan to have a dialog that asks for confirmation when changing an extension. And also, the same dialog should be shown when adding an extension to a file where the extension was hidden. For example:
+  - Let's say I have file.jpg, we show just file. If I rename it to file.png, we should ask the user whether they want to change jpg to png.
+- 2026-12-24T00:30Z agent, state: I’ll keep the corrected keyboard behavior. The confirmation will compare the actual extensions, even when the old one was hidden. For file.jpg renamed to file.png, you’ll see both .jpg and .png before anything changes.
+- 2026-12-24T00:41Z agent, iteration 7: Select Lake at dusk, press Return and type Lake at dusk.png over the highlighted part. The list hid .jpg, so Files asks before changing it to .png. Use “.png” keeps just that extension. Keep both extensions keeps .png.jpg.
+  - For a visible extension, change Map.pdf to Map.png. Cancel returns to the draft. To try a conflict, type Map.pdf over the highlighted part of Lake at dusk.
+  - These are sample files. Does the choice between changing and keeping both extensions feel clear?
 
 ## Done when
 
@@ -115,3 +122,27 @@ The design preview must work with sample items only. The actual operations are a
   - The registered sample now uses only the two T763 selection files from 0d88c9035. The original files sent Up to Work.sample and Down to .archive after renaming Book list.txt to Morning.txt. The revised selection logic sends Up to Map.pdf and Down to Recordings.zip, the two new neighbors.
   - The shared selection functions handled 32 generated combinations of moving up or down or to either end, both sort directions, both arrows and Shift. The Files type check and offscreen drawings passed. This does not verify actual keyboard input.
 - 2026-12-23T13:04Z Generated hook comparison covered four destinations (up, down, first, last), four ways the new order and selection can arrive, both arrows and Shift. The T763 pair and the joined T102/T763 pair each kept the cursor, anchor and selected range correct in all 64 combinations. The original T754 editor lost the cursor. These checks used the selection functions without a native window or keyboard input.
+- 2026-12-23T14:27Z T854 confirmed the warning for Projects appears twelve rows below the editor. Keep the accepted inline edit and sorted selection behavior. Try the warning at the field without shifting the rows.
+- 2026-12-23T15:25Z Reviewing the duplicate-name warning in an isolated copy of iteration 6. Keeping the full name, the field and the Table selection logic intact. The registered design stays on the owner’s turn.
+- 2026-12-23T15:26Z Filed Kit T887 for feedback next to the field. The table owns the editor and scrolling. Files cannot attach the explanation using the current public interface. The registered sample remains unchanged.
+- 2026-12-23T15:28Z The iteration 6 table exposes an invalid border but no validation text. An isolated Kit design put “Name already in use.” beside Projects at 680 × 360 and 980 × 600 in light and dark. The editor remained focused and invalid, with the same row positions.
+  - The long-name example obscured Kind. With the longer message it also ran off the edge. The old footer appeared as a polite status in the accessibility tree, while the passive warning was absent. Kit T887 needs a fallback and accessible feedback.
+  - The registered preview, owner turn and arrow handling are unchanged. No keyboard input or real rename was tried.
+- 2026-12-23T15:32Z Agreed with Kit that the table takes the reason for rejecting a name. The warning will wrap below or above the focused field and the table will announce it. Remove the old footer when adopting the control so the warning is read once. T887 will have its own design round.
+- 2026-12-23T19:45Z During rename, Table ignores a pointer press but its accessible Open can still select a row and invoke it. Asked Kit to check the shared guard in T1001. Keep the in-progress edit through an unavailable action.
+- 2026-12-23T19:45Z Kit confirmed the edit guard is missing in Table and proposed fixing it there with a per-row isOpenable option. A Files-only guard would already have changed the selection.
+- 2026-12-23T20:06Z Kit T1001 now protects a cell edit from Open on every row, including actions from assistive technology. Use the shared guard when it lands. Preserve the draft, field and selection during a rename.
+- 2026-12-24T00:30Z Owner, 2026-12-24 UTC, confirming keyboard selection after rename and requesting confirmation for an extension change
+  - “Yes, good.
+  - Also, we should plan to have a dialog that asks for confirmation when changing an extension. And also, the same dialog should be shown when adding an extension to a file where the extension was hidden. For example:
+  - Let's say I have file.jpg, we show just file. If I rename it to file.png, we should ask the user whether they want to change jpg to png.”
+- 2026-12-24T00:32Z D527 and the Files specification are on main in f35c79f19. Saved the iteration 6 sample, including the Kit selection changes, before starting the next design.
+- 2026-12-24T00:33Z The saved iteration 6 files and both Table selection overlays match the active branch. Keeping the full name in the editor and comparing its final extension only after the name clears validation. The modal will pause Table editing so that a blur cannot submit twice.
+- 2026-12-24T00:37Z Updated only the Files design sample. A valid rename from Lake at dusk.jpg to Lake at dusk.png now asks the same question as changing Map.pdf to Map.png. Each explains that the contents stay in their original format.
+  - The trial also asks before removing an existing extension. It leaves folders, first extensions and changes of letter case alone. An invalid or occupied name takes priority. Cancel or Escape returns to the draft for correction.
+  - Drew the three dialog states in both appearances at 1× and 2× using the existing module. The live modal hides the snapshot reader, so only the offscreen presets use Kit Preview. Actual focus, Return and Escape remain unverified. The two selection overlays are unchanged.
+- 2026-12-24T00:39Z Typing Lake at dusk.png over the original stem leaves .jpg at the end of the field. For shortened sample names with a recognized extra suffix, I’m adding a way to choose the single or double extension and showing unavailable names. Ordinary dotted stems stay intact.
+- 2026-12-24T00:40Z The design now offers Use “.png” when typing Lake at dusk.png over the selected stem would leave Lake at dusk.png.jpg. Keep both extensions preserves the literal draft. Cancel or Escape returns to correction. Lake.v2 stays an ordinary stem.
+  - Both choices use the whole folder for conflict feedback. An unavailable single name disables that confirmation. An unavailable double name disables the checkbox. If both are occupied, the warning stays in the field.
+  - Drew both choices and each conflict separately in light and dark at 1× and 2×. Only the offscreen presets supply those starting states. Live interaction is still unverified.
+- 2026-12-24T00:41Z Reviewed the change, removal, hidden suffix and conflict drawings. Signed the sample on kit/t634-files-cell in c68be5cce. Both local Table selection changes stay as before. The sample recognizes a small set of familiar endings when interpreting an extra suffix. Layout at extreme filename lengths, real keyboard and pointer behavior and writes remain unverified.

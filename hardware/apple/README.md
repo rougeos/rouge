@@ -9,7 +9,7 @@ Apple hardware wire-protocol notes and raw bring-up observations never belong in
 | Folder | Purpose | Local tests |
 | --- | --- | --- |
 | `sep/` | Apple Secure Enclave machine-secret keeper (`rouge-machine-secret-apple`, zero external crates) | `cargo test --offline --all-targets` and `python3 -IB tests/second-implementation.py` |
-| `biometrics/` | Apple Touch ID service (`rouge-apple-biometrics`, UID/GID `851`) | `cargo test --offline --no-default-features` and `cargo test --offline --features mock` |
+| `biometrics/` | Root-only Apple Touch ID Varlink service (`com.rougeos.Biometrics`, `rouge-apple-biometrics`, UID/GID `851`) | `cargo test --frozen --offline --no-default-features --all-targets` and `cargo test --frozen --offline --features mock --all-targets` |
 | `fwextract/` | Read-only APFS per-machine vendor firmware extractor (`rouge-apple-fwextract`, UID/GID `852`) | `python3 -IB -W error -m unittest discover -s hardware/apple/fwextract` |
 | `auto-brightness/` | Session-owned ALS auto-brightness & keyboard backlight state machine and Apple curves (`T601`; hardware-agnostic core slated to relocate to session/kit host when wired) | `cargo test --offline --all-targets` |
 | `hil/` | Hardware-in-the-loop regression runner (`rouge-hil.py`), M1/M5 feature matrix, and generated `SUPPORT.md` scorecard | `python3 -IB -W error -m unittest discover -s hardware/apple/hil` |

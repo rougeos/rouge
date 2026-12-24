@@ -37,4 +37,5 @@ SystemCallErrorNumber=EPERM
 # It holds the person's secret: no core file.
 LimitCORE=0
 MemoryMax=64M
+MemorySwapMax=0
 TasksMax=16

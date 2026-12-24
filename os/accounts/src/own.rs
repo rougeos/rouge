@@ -529,13 +529,26 @@ fn readopt_after(name: &str, e: String) -> String {
 
 /// The space manager's retry of `rewatch` (no wait: it holds no lock, and
 /// takes the user's lock only if it is free).
-fn rewatch_again(name: &str) -> Res<bool> {
+fn rewatch_again(name: &str, adopting: bool) -> Res<bool> {
     let ul = user_lock(name);
     let Ok(_u) = ul.try_lock() else { return Ok(false) };
     if !mounts::is_mounted(&folder::home_of(name)) || space::is_registered(name) || folder::is_closing(name).unwrap_or(true) {
         return Ok(true);
     }
-    space::rewatch(name, svc().disk.image(name)?, std::time::Duration::ZERO)?;
+    if !adopting {
+        space::rewatch(name, svc().disk.image(name)?, std::time::Duration::ZERO)?;
+        return Ok(true);
+    }
+    // As at the start-up. Here a program of the service's own, for another
+    // request, can be in the group too: then at the next tick.
+    if !others_in_cgroup()?.is_empty() {
+        return Ok(false);
+    }
+    match adopt(name) {
+        Err(e) if space::passes(&e) => return Ok(false),
+        Err(e) => eprintln!("{name}: open, not watched for space: {e}"),
+        Ok(n) => eprintln!("{name}: open, watched for space ({} MiB allocated)", n >> 20),
+    }
     Ok(true)
 }
 
@@ -815,15 +828,27 @@ fn reconcile() -> R {
             // A program of an earlier run of the service still alive in
             // its cgroup (it should have been ended with it) could resize
             // the folder under the rule's back: not watched until it is
-            // gone (review 6, A3).
+            // gone (review 6, A3). That is the only way one could act later:
+            // systemd ends the whole group before it starts the service again
+            // (`KillMode=control-group`), a killed program makes no further
+            // call, and one whose call has not ended in the kernel stays in
+            // the group, and is seen here.
             match others_in_cgroup() {
                 Ok(v) if v.is_empty() => {}
-                Ok(v) => return done.push(format!("{name}: open, not watched for space: the service's cgroup holds other processes {v:?}")),
+                Ok(v) => {
+                    space::adopt_later(name);
+                    return done.push(format!("{name}: open, not watched for space yet: the service's cgroup holds other processes {v:?}"));
+                }
                 Err(e) => return done.push(format!("{name}: open, not watched for space: {e}")),
             }
             match adopt(name) {
                 Ok(n) => done.push(format!("{name}: open, watched for space ({} MiB allocated)", n >> 20)),
-                Err(e) => done.push(format!("{name}: open, not watched for space: {e}")),
+                Err(e) => {
+                    if space::passes(&e) {
+                        space::adopt_later(name);
+                    }
+                    done.push(format!("{name}: open, not watched for space: {e}"));
+                }
             }
         }
     };

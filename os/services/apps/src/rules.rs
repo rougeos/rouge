@@ -1,0 +1,135 @@
+//! rouge-apps-rules: the one question the service cannot answer from inside
+//! its sandbox, what an app gets on this computer.
+//!
+//! The library takes the image's rules and an app's grants only from files
+//! that are root's. A unit of a person's own that is shut in (ProtectSystem=,
+//! ProtectHome=) sees no file as root's: its user namespace knows the person
+//! and "nobody". So this question goes to a unit of its own, outside any
+//! namespace (units/rouge-apps-rules@.service). It lives for one answer, has
+//! no network, starts nothing, and before it reads the question it closes
+//! every file to itself but the rules (landlock.rs): the metadata is a
+//! stranger's, and the person's files are not for who reads it. Both ends
+//! are this program.
+
+use crate::flatpak::permissions_here;
+use crate::landlock::shut_in;
+use crate::permissions::{self, METADATA_MAX};
+use crate::wire::{is_app_id, Or, Permissions, ANSWER_MAX};
+use rouge_peer::{read_message, write_message};
+use serde::{Deserialize, Serialize};
+use std::io::ErrorKind;
+use std::os::fd::AsFd;
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::time::Duration;
+
+/// What the image gives every app: a Flatpak override.
+const EVERY: &str = "/usr/share/rouge/flatpak/overrides/global";
+const TIME: Duration = Duration::from_secs(5);
+/// The library reads files, some of them once for each thing refused.
+const WORK_TIME: Duration = Duration::from_secs(10);
+/// The metadata as JSON: six letters for one, at the worst.
+const QUESTION_MAX: usize = 6 * METADATA_MAX + 1024;
+
+#[derive(Serialize, Deserialize)]
+struct Question {
+    id: String,
+    metadata: String,
+}
+
+/// What an app of this id gets here, with this metadata.
+pub fn ask(socket: &Path, id: &str, metadata: Vec<u8>) -> Or<Permissions> {
+    if metadata.len() > METADATA_MAX {
+        return Err("too-many");
+    }
+    let metadata = String::from_utf8(metadata).map_err(|_| "not-readable")?;
+    let said = || -> Result<Result<Permissions, String>, String> {
+        let mut s = UnixStream::connect(socket).map_err(|e| e.to_string())?;
+        let question = serde_json::to_vec(&Question { id: id.into(), metadata }).map_err(|e| e.to_string())?;
+        write_message(&mut s, &question, TIME).map_err(|e| e.to_string())?;
+        let answer = read_message(&mut s, ANSWER_MAX, WORK_TIME).map_err(|e| format!("no answer ({e:?})"))?;
+        serde_json::from_slice(&answer).map_err(|e| e.to_string())
+    };
+    let word = match said() {
+        Ok(Ok(permissions)) => return Ok(permissions),
+        Ok(Err(word)) => word,
+        Err(e) => {
+            eprintln!("rouge-apps: rouge-apps-rules did not say what {id} gets: {e}");
+            String::new()
+        }
+    };
+    // This computer's fault, unless it says that it is the app's.
+    Err(["too-many", "not-readable"].into_iter().find(|w| *w == word).unwrap_or("rules-not-readable"))
+}
+
+/// With the account's own overrides, all that the library reads for this: the
+/// image's files, the grants, and the system's overrides.
+const RULES: [&str; 2] = ["/usr", "/var/lib/rouge/flatpak/grants"];
+const SYSTEM_OVERRIDES: &str = "/var/lib/flatpak/overrides";
+
+/// The other end: one caller, on the standard input.
+pub fn work(uid: u32, account: &Path) -> Result<(), String> {
+    let s = std::io::stdin().as_fd().try_clone_to_owned().map_err(|e| e.to_string())?;
+    let mut s = UnixStream::from(s);
+    let caller = rouge_peer::caller(s.as_fd()).map_err(|e| format!("caller refused: {}", e.reason()))?;
+    if !(caller.is_user_unsandboxed() && caller.uid() == uid) {
+        return Err(format!("uid {} ({}) refused", caller.uid(), caller.class()));
+    }
+    let own = account.join("overrides");
+    let overrides = [Path::new(SYSTEM_OVERRIDES), &own];
+    let readable: Vec<&Path> = RULES.iter().map(Path::new).chain(overrides).collect();
+    shut_in(&readable).map_err(|e| format!("the person's files cannot be closed: {e}"))?;
+    answer(&mut s, Path::new(EVERY), &overrides)
+}
+
+/// The library takes an override that it cannot open for one that is not
+/// there. An app's start may well open it, a link out of its folder say, so
+/// the answer would be wrong and nobody told.
+fn no_override_is_closed(folders: &[&Path], id: &str) -> Result<(), String> {
+    for file in folders.iter().flat_map(|f| [f.join("global"), f.join(id)]) {
+        match std::fs::File::open(&file) {
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(format!("{}: {e}", file.display())),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+pub fn answer(s: &mut UnixStream, every: &Path, overrides: &[&Path]) -> Result<(), String> {
+    let question = read_message(s, QUESTION_MAX, TIME).map_err(|e| format!("no question ({e:?})"))?;
+    let Question { id, metadata } = serde_json::from_slice(&question).map_err(|_| "not a question")?;
+    if !is_app_id(&id) {
+        return Err("not an app's id".into());
+    }
+    let every = std::fs::read(every).map_err(|e| format!("{}: {e}", every.display()));
+    let said = no_override_is_closed(overrides, &id).and(every).map_err(|e| {
+        eprintln!("rouge-apps: this computer's rules for apps cannot be read: {e}");
+        "rules-not-readable"
+    });
+    let said = said.and_then(|every| permissions::of(metadata.as_bytes(), &every, &|asked| permissions_here(&id, asked)));
+    let said = serde_json::to_vec(&said).map_err(|e| e.to_string())?;
+    write_message(s, &said, TIME).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_override_that_cannot_be_opened_is_not_a_missing_one() {
+        let dir = std::env::temp_dir().join(format!("rouge-apps-overrides-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let check = || no_override_is_closed(&[&dir.join("not-there"), &dir], "a.b.C").is_ok();
+        assert!(check(), "there is none");
+        std::fs::write(dir.join("a.b.C"), "").unwrap();
+        assert!(check());
+        for name in ["global", "a.b.C"] {
+            let _ = std::fs::remove_file(dir.join(name));
+            // Round in a circle: there, and not to be opened by anyone.
+            std::os::unix::fs::symlink(name, dir.join(name)).unwrap();
+            assert!(!check(), "{name}");
+            std::fs::remove_file(dir.join(name)).unwrap();
+        }
+        std::fs::remove_dir(&dir).unwrap();
+    }
+}

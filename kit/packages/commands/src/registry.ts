@@ -19,11 +19,15 @@
 // - A key: every stroke that matches the event and whose command has an enabled handler is
 //   collected first; more than one command is an error; otherwise the command runs, and the
 //   key is consumed only if it did.
+// - The mouse's back and forward buttons run Back and Forward as a key does, from outside.
 // - A handler that is there but disabled still claims its command: a role does not stand in.
-import type { KeyPress } from "@rouge-kit/react";
+// - Quit and Close Window have the platform's own action where the app has no handler at all: from a
+//   control, and from outside where the window's menu bar has the role.
+import type { KeyPress, NavigateTo, WindowActions } from "@rouge-kit/react";
 import { titleOf, type Command, type InputOf } from "./command.ts";
 import { itemAt, ROLE_COMMANDS, valueOf, type MenuBarMenu, type MenuItem, type ResolvedMenuItem } from "./menu.ts";
 import type { Keymap } from "./shortcuts.ts";
+import { Back, CloseWindow, Forward, Quit } from "./standard.ts";
 import { currentPlatform, strokeText, type Platform } from "./notation.ts";
 import { matches } from "./stroke.ts";
 
@@ -163,6 +167,7 @@ export class CommandRegistry {
   private readonly listeners = new Set<() => void>();
   private readonly errors: CommandErrorRecord[] = [];
   private modalCount = 0;
+  private actions: WindowActions | undefined;
   /** Bumped on every change, for subscribers that compare snapshots (useSyncExternalStore). */
   version = 0;
 
@@ -196,6 +201,25 @@ export class CommandRegistry {
       this.errors.shift();
     }
     this.onError(e);
+  }
+
+  /** What the platform does for the window's Quit and Close Window (CommandWindow); none for a window
+   *  that is not the app's own. */
+  setWindowActions(actions: WindowActions | undefined) {
+    if (this.actions === actions) {
+      return;
+    }
+    this.actions = actions;
+    this.changed();
+  }
+
+  /** The platform's own action for a command nothing in the app handles. */
+  private standIn(id: string): Handler | undefined {
+    const run = id === Quit.id ? this.actions?.quit : id === CloseWindow.id ? this.actions?.close : undefined;
+    if (!run || this.handlers.get(id)?.size) {
+      return undefined;
+    }
+    return { serial: 0, scope: this.root, command: id, run: () => run(), state: { isEnabled: true } };
   }
 
   /** A scope inside `parent`. It counts at once; `detach` takes it away. */
@@ -369,7 +393,8 @@ export class CommandRegistry {
     const reachable = [...(this.handlers.get(id) ?? [])].filter((h) => this.isInPlay(h.scope, top));
     const enabled = reachable.filter((h) => h.state.isEnabled);
     if (!enabled.length) {
-      return { handler: undefined, conflict: undefined, isClaimed: reachable.length > 0 };
+      const handler = this.menus.some((m) => hasRole(m.items, id)) ? this.standIn(id) : undefined;
+      return { handler, conflict: undefined, isClaimed: reachable.length > 0 };
     }
     const deepest = Math.max(...enabled.map((h) => h.scope.depth));
     const at = enabled.filter((h) => h.scope.depth === deepest);
@@ -395,7 +420,7 @@ export class CommandRegistry {
         return { handler: enabled[0], conflict: undefined, isClaimed };
       }
     }
-    return { handler: undefined, conflict: undefined, isClaimed };
+    return { handler: this.standIn(id), conflict: undefined, isClaimed };
   }
 
   private resolve(id: string, from: CommandScopeNode | undefined): Resolution {
@@ -528,6 +553,13 @@ export class CommandRegistry {
     return true;
   }
 
+  /** The mouse's back or forward button: runs the window's Back or Forward, from outside any scope,
+   *  and returns whether it ran. A window whose shortcut table has no such command does nothing. */
+  navigate(to: NavigateTo): boolean {
+    const c = this.keymap.commands.get(to === "back" ? Back.id : Forward.id);
+    return c !== undefined && this.invoke(c);
+  }
+
   /** The command a key would run here, without running it (inspect; tests). */
   commandForKey(e: KeyPress): string | undefined {
     const ids = [...this.keymap.commands.keys()].filter((id) => this.keymap.strokes(id, this.platform).some((s) => matches(s, e, this.platform)));
@@ -563,8 +595,9 @@ export class CommandRegistry {
     });
   }
 
-  /** Runs the item at `value` (from `resolveMenu`). A role's item that nothing claims runs
-   *  nothing: the platform's own action is not reachable from here yet (docs/commands.md). */
+  /** Runs the item at `value` (from `resolveMenu`). A role's item that nothing claims runs the
+   *  platform's own action for Quit and Close Window, and nothing for the others: theirs is not
+   *  reachable from here yet (docs/commands.md). */
   invokeMenuItem(items: readonly MenuItem[], value: string, from?: CommandScopeNode): boolean {
     const it = itemAt(items, value);
     if (!it || it.kind === "separator" || it.kind === "submenu") {
@@ -637,6 +670,11 @@ export interface CommandsDocument {
   }[];
   readonly menus: readonly { readonly title: string; readonly items: readonly ResolvedMenuItem[] }[];
   readonly errors: readonly CommandErrorRecord[];
+}
+
+/** Whether a menu has the role of the command `id`, in a submenu included. */
+function hasRole(items: readonly MenuItem[], id: string): boolean {
+  return items.some((it) => (it.kind === "role" ? ROLE_COMMANDS[it.role].id === id : it.kind === "submenu" && hasRole(it.items, id)));
 }
 
 function describeKey(e: KeyPress): string {

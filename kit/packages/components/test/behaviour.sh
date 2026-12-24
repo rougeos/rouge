@@ -61,6 +61,10 @@ wanted() { local p; for p in ${file_parts[$1]}; do want "$p" && return 0; done; 
 cli="$kit/packages/cli/node/cli.mjs"
 
 node "$kit/packages/cli/node/fonts.mjs" check "the behaviour tests"
+# The kernel counts a mapped file as an app's private memory until the file is on the disk: a native
+# module linked seconds ago would add its 32 MB to what lifetime and decoded-pixels read (T1011).
+module=${KIT_ADDON:-$kit/target/addon/kit_node_host.node}
+[ ! -f "$module" ] || sync "$module"
 cd "$kit/packages/components/test/app"
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry main.tsx --css app.css --out dist/app.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry menus.tsx --css app.css --out dist/menus.mjs

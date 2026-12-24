@@ -61,12 +61,17 @@ const SECTIONS = ["Types", "Constants", "Props", "Style", "Component"];
 const PREDICATE = /^(is|are|was|were|has|have|had|does|do|did|can|could|should|would|will|must|may|might|owns|needs|wants|allows|shows|keeps|uses|accepts|contains|includes)[A-Z0-9]/;
 const PASCAL = /^[A-Z](?=.*[a-z])/;
 
-/** Every `.tsx` file of kit/ outside dependencies and build output, as paths relative to kit/
- *  (with `exts`, the files with those endings instead). */
+// What the tests write (kit/.gitignore): not our sources, and another test may be deleting it
+// meanwhile (`kit-react create`'s makes whole apps there).
+const WRITTEN = [join(kit, "tests/run"), join(kit, "tests/results")];
+
+/** Every `.tsx` file of kit/ outside dependencies, build output and what the tests write, as paths
+ *  relative to kit/ (with `exts`, the files with those endings instead). */
 export function componentFiles(dir = kit, out = [], exts = [".tsx"]) {
   for (const n of readdirSync(dir).sort()) {
     if (n === "node_modules" || n === "dist" || n === "target" || n === "build" || n.startsWith(".")) continue;
     const p = join(dir, n);
+    if (WRITTEN.includes(p)) continue;
     if (statSync(p).isDirectory()) componentFiles(p, out, exts);
     else if (exts.some((e) => n.endsWith(e)) && !n.endsWith(".d.ts")) out.push(relative(kit, p));
   }

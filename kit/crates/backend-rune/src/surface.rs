@@ -62,6 +62,7 @@ pub struct FrameStats {
 }
 
 pub struct RuneSurface {
+    name: String,
     main: NativeSurface,
     popup: NativeSurface,
     state: Mutex<State>,
@@ -80,7 +81,7 @@ pub fn get(name: &str) -> Arc<RuneSurface> {
         .unwrap()
         .entry(name.to_string())
         .or_insert_with(|| {
-            let s = RuneSurface { main: NativeSurface::new(), popup: NativeSurface::new(), state: Mutex::default() };
+            let s = RuneSurface { name: name.to_string(), main: NativeSurface::new(), popup: NativeSurface::new(), state: Mutex::default() };
             // A browser engine's output, like any compositor's, is premultiplied.
             s.main.set_premultiplied(true);
             s.popup.set_premultiplied(true);
@@ -234,7 +235,9 @@ impl SurfaceHost for RuneSurface {
 
     fn focus_next(&self, forward: bool) {
         if let Some(h) = HANDLE.get() {
-            h.update_if(move |_h: &mut Host, tx: &mut Tx| {
+            let name = self.name.clone();
+            let shows = move |t: &kit_core::tree::Tree| t.nodes.iter().find(|(_, n)| n.props.source.as_deref() == Some(name.as_str())).map(|(id, _)| *id);
+            h.update_where(shows, move |_h: &mut Host, tx: &mut Tx| {
                 if forward { tx.focus_next_in("kit-root", true) } else { tx.focus_previous_in("kit-root", true) }
                 false
             });

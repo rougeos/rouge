@@ -1,7 +1,8 @@
 # The menu bar
 
-A piece of the shell (T430): the black band along the top of the screen, started by the
-compositor from its piece file (`kit/docs/shell-surfaces.md`). What it shows is in
+A part of the desktop's one program (T430; `kit/apps/shell`, T809): the black band along the top of
+the screen. The compositor starts that program from its piece file (`kit/docs/shell-surfaces.md`),
+and `src/menuBar.tsx` is what it mounts. What the bar shows is in
 `src/topBar.tsx`; the middle of the bar, the overlay of a system change, in `src/barCenter.tsx`
 (T555, the design settled in T194), with its rules in `src/useBarCenter.ts`. Its checks are
 `test/menubar.py`; its canvas entries are in `src/topBar.canvas.tsx`.

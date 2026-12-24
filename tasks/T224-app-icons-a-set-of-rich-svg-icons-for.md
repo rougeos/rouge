@@ -5,8 +5,9 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T13:40Z
-preview: page App icons: round 7
+updated: 2026-12-24T00:44Z
+waiting: the owner
+preview: page App icons: round 8
 ---
 
 ## Goal
@@ -21,33 +22,25 @@ Drawn by an outside drawing agent under the direction of one of ours, which look
 
 ## Choice
 
-Round 6 of the app icons is ready: press Open Preview. Each icon is beside what it was, and the full set is near the end.
+Round 7 of the app icons: which Photos, and is the set ready to go in? Press Open Preview.
 
-I looked at every one before sending it, and each is now measured for centering. Is the set right as recommended?
+Photos has the same drawing with four treatments: a blue sky, a pale blue sky, a blue sky in a white border, and a stronger shadow on the white sky.
 
-(a) Calendar and Notes: the medium strength, the same rule for both.
+I recommend the blue sky. It is the clearest at every size, also at 16. The stronger shadow alone changes little where the sky meets the tile.
 
-(b) Messages: the single bubble, centered.
+Everything else is as you chose. Calendar has gray days with today in red, because your white Calendar showed them that way; pink days are beside it.
 
-(c) Music: white tile, red note. Black and green are drawn too, for your easter egg.
+You have not said anything on Files (moved up a little), Passwords, Terminal and Agents. A yes covers them too.
 
-(d) Videos: the television is gone. Two outside reviewers found its stand was what looked off. A frame of film replaces it.
-
-(e) Store: the asterisk printed flat, about a quarter smaller.
-
-(f) White tiles: Calendar and Notes could join Photos and Music. The full set shows two white tiles; the section before it shows four.
-
-(g) Browser: five new versions. We recommend a globe turning from day to night, on a night-sky tile. On the light blue tile it looks a little like a beach ball.
-
-About the name Cosmos: Microsoft has a database called Cosmos DB, and there is a Linux desktop called COSMIC. We have not searched trademarks, so it needs a proper check before it is used in public.
-
-1. Yes, all as recommended, with two white tiles
-2. Yes, all as recommended, with four white tiles
+1. Yes: blue sky, and the whole set goes in
+2. Yes, with another Photos: I say which
 3. Not yet: I say what to change
+
+Lean: 1
 
 ## Answer
 
-- 2026-12-23T13:25Z option 3: Not yet: I say what to change; Calendar: Recommended (medium). Notes: Firm. Messages: Centered. Music: Red. Video: Stack of clips. Store: Flat (recommended). Cosmos: Day and night. White tiles: Calendar, Photos, Notes, Music. Not cosmos. For the photos icon: we need a bit more contrast between background and sky. Maybe blue sky? Or we need a stronger shadow. Let's see options.
+- 2026-12-24T00:38Z option 3: Not yet: I say what to change
 
 ## Thread
 
@@ -55,6 +48,15 @@ About the name Cosmos: Microsoft has a database called Cosmos DB, and there is a
   - You are right about Messages: the bubble was 22 units (of 1024) too far right. I had left a stray offset in the drawing and called it centered without measuring it. That is my mistake.
   - Every icon now goes through a centering measurement (its box and its mass), the overlap check, and a look at 256, 64, 32 and 16 on light and dark before it reaches you.
   - Next: Calendar and Notes tuned as one pair, white-tile suggestions, the three Music notes, new Video shapes after outside reviews, a flat smaller asterisk on the Store bag, and other versions of Browser.
+- 2026-12-24T00:25Z owner: Photos: Pale blue sky.
+  - Calendar: Medium, as recommended. But the two white clips at the top are not every visible at smaller size. Could we add a little outline? Or make them slightly darker?
+  - Notes: Firm, as recommended.
+  - Cosmos: when rasterized at smaller sizes, like in the dock, there's a little white fringe outline visible around the sphere. Let's fix that.
+- 2026-12-24T00:25Z agent, state: working on it: the pale sky goes in, then the Calendar's clips and the white fringe round Cosmos
+- 2026-12-24T00:44Z agent: Round 8 is ready behind Open Preview: your changes are in, and three things are yours to judge.
+  - Calendar: the two clips are now the same gray as the days. Good, or one of the two beside it (darker gray, white with an outline)?
+  - Cosmos: the white fringe is gone; a white ball lay under the blue one. Does the globe look right to you now?
+  - Files, Passwords, Terminal and Agents: you have not said anything on these. Which of them still need a change?
 
 ## Done when
 
@@ -261,3 +263,31 @@ About the name Cosmos: Microsoft has a database called Cosmos DB, and there is a
   - Calendar and Notes on white are set again at the strengths the owner chose: Calendar 1.8 (medium), Notes 2.1 (firm), at 64.
   - Checks: all fourteen of the set pass centering, no overlaps in the seven new drawings, looked at large and at 64, 32 and 16, light and dark.
 - 2026-12-23T13:40Z preview: page App icons: round 7
+- 2026-12-23T13:59Z asked: Round 7 of the app icons: which Photos, and is the set ready to go in? Press Open Preview. Photos has the same drawing with four treatments: a blue sky, a pale blue sky, a blue sky in a white border, and a stronger shadow on the white sky. I recommend the blue sky. It is the clearest at every size, also at 16. The stronger shadow alone changes little where the sky meets the tile. Everything else is as you chose. Calendar has gray days with today in red, because your white Calendar showed them that way; pink days are beside it. You have not said anything on Files (moved up a little), Passwords, Terminal and Agents. A yes covers them too. (1: Yes: blue sky, and the whole set goes in; 2: Yes, with another Photos: I say which; 3: Not yet: I say what to change)
+- 2026-12-23T14:51Z On it again after the restart. Round 7's question is still with the owner; nothing lands before the answer.
+  - Meanwhile: preparing the recommended set as files on kit/t224, named by app id, checked at 16, 32, 64 and 128 at 1x and 2x.
+- 2026-12-23T15:04Z The set is prepared as files on kit/t224 while the owner's answer is awaited; nothing is landed and nothing uses them.
+  - fourteen SVG files under kit/design/app-icons/, named by app id, and one check script beside them
+  - the check passes on all fourteen: allowed features, 16, 32, 64 and 128 at scales 1 and 2, centering, no translucent layers meeting
+  - drawn for the first time by our own renderer (the Image element, off screen, a module already built from the same Rust): all fourteen draw, light and dark, at both scales
+  - next: the same pictures against resvg in numbers, then the push
+- 2026-12-23T15:22Z The set is ready on kit/t224 (22a7b72d3, pushed, not landed): fourteen SVG files named by app id, the check beside them, the style file brought up to date.
+  - the files draw byte for byte like the drawings of round 7 (resvg, 1024 and 64 px)
+  - the check passes on all fourteen, and on the three other Photos, so any choice of the owner's can go in; it fails on five copies broken on purpose
+  - our own renderer draws all fourteen like resvg, with one difference: it does not blur a shadow whose deviation is under 0.8 pixels, so at 32 px and below shadows are harder (a thin darker line under Mail, Videos, Photos)
+  - the cause is in the renderer's SVG blur, not in the icons; the masters are not changed for it
+  - not checked: Linux, the dock and the launcher
+  - waiting for the owner's answer to round 7
+- 2026-12-24T00:25Z The owner, 2026-12-24T00:25Z, in the thread:
+  - Photos: Pale blue sky.
+  - Calendar: Medium, as recommended. But the two white clips at the top are not every visible at smaller size. Could we add a little outline? Or make them slightly darker?
+  - Notes: Firm, as recommended.
+  - Cosmos: when rasterized at smaller sizes, like in the dock, there's a little white fringe outline visible around the sphere. Let's fix that.
+  - Not said: whether the whole set goes in
+- 2026-12-24T00:38Z answered: option 3 (Not yet: I say what to change)
+- 2026-12-24T00:38Z The owner answered round 7's question at 00:38Z: "Not yet: I say what to change". The set does not go in; the changes are the ones in the thread.
+  - They are done on kit/t224 at 298fa3efe, pushed and not landed: the pale sky in Photos, the Calendar's clips in the days' gray, the browser's globe without the white ball under it.
+  - The globe's edge on its night side was up to 74 steps of 255 too light at 32 to 64 px; it is now at most 9.
+  - check.py passes on all fourteen. It now allows two pixels where a globe's meridians meet at the pole.
+  - Round 8's page is with the coordinator to publish. Not checked: Linux, and the icons in the real dock and launcher.
+- 2026-12-24T00:43Z preview: page App icons: round 8

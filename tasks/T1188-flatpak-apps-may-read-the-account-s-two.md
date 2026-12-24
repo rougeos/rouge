@@ -1,0 +1,38 @@
+---
+id: T1188
+title: Flatpak: apps may read the account's two GTK style files
+status: in-progress
+owner: t1176-app-view
+area: os
+created: 2026-12-24
+updated: 2026-12-24T03:13Z
+parent: T761
+---
+
+## Goal
+
+Every sandboxed app may read two small style files of the account, and cannot change them: gtk-4.0/gtk.css and gtk-3.0/gtk.css in the settings folder.
+
+The owner's answer to T761 (2026-12-24): option 1, "Yes to both, GTK 3 included". The files give older apps the right size of text. They say nothing about the person.
+
+This is the base's half. Until the desktop writes the files, no app changes.
+
+It goes in one build with T1176, which changes the same part of Flatpak.
+
+## Done when
+
+- [ ] The global override and the ceiling have exactly these two files, read only, and not their folders
+- [ ] The folder around such a file is made in the app's own data at its start; a link that the app put in its place is not followed
+- [ ] It works from every place an app is started: the launcher, another app, the bus
+- [ ] On the image, a new app started for the first time reads both files, cannot write them, and cannot read gtk-3.0/bookmarks
+
+## Log
+
+- 2026-12-24T02:40Z started
+- 2026-12-24T02:40Z Started on base/app-view with T1176: patches 0008 (the two style files) and 0009 (the font list). Reading first.
+- 2026-12-24T02:46Z Patches 0008 and 0009 written; apply without fuzz on main's set and after base/reserved-ids' 0007. Element, ceiling, docs and image test F19 written. Building Flatpak for aarch64.
+- 2026-12-24T03:07Z Committed on base/app-view, not pushed. Tried on an aarch64 image with the patched Flatpak laid over it: F19's and F13's verdicts all true; unit, bus and portal starts read both files.
+  - Point 3: user units, compositor, portals and the bus have the session's XDG_CONFIG_HOME; no repair needed.
+  - One matter for the coordinator in build/t1188/private.md.
+- 2026-12-24T03:13Z Coordinator's repair made (a link in the account's settings is not followed; F19 has two more verdicts). Pushed base/app-view at 41c40bf85, run 51498333371.
+- 2026-12-24T03:13Z Coordinator: the repair is read and accepted (a link in the place of a style file or its folder is not followed, at either place where the file is mounted). Full run 51498333371 on 41c40bf85 is the proof; it lands when F3, F5, F13 to F15, F19 and F20 are green.

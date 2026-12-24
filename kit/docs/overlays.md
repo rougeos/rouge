@@ -13,9 +13,13 @@ Rune, `docs/backend.md`). What is not built is listed at the end.
   alignment, a gap, kept a margin away from the window's edges, flipped or shifted when it does
   not fit, and at most as long as the room left.
 - Dismissal: a press outside or Escape asks the owner to close; an overlay never closes itself.
-  So does the window's losing the focus, for an overlay that a press outside closes (T560): a
-  menu, a popover, a select, a context menu. Only when a window that had the focus loses it,
-  never in one that never had it (a picture, an off-screen snapshot); a dialog stays. The case of
+  So does the window's being left, for an overlay that a press outside closes (T560): a menu, a
+  popover, a select, a context menu. A window is left when it stops being the active one or loses
+  the keyboard to anything but a popup of its own ([backend.md](backend.md), "The active look").
+  A shell piece that takes the keyboard, such as the launcher, closes them too, though the window
+  keeps its active look, as on macOS with Spotlight (D63).
+  Only a window that was in use can be left, never one that never was (a picture, an off-screen
+  snapshot); a dialog stays. The case of
   a window chosen by a switching key, from no focus, is unchecked until our compositor has that key.
 - Focus moved into a popup or dialog when it opens, kept inside a modal one (Tab cycles), and
   given back to where it was when it closes.
@@ -46,8 +50,9 @@ frame that draws it draws it in place.
 - `side`, `align`, `gap`: where it goes. It flips to the opposite side when the chosen side has
   no room, and shifts along the side to stay `margin` points inside the window.
 - `fit`: at most as long as the room on its side.
-- `modal`: focus moves to its first focusable node and stays inside (Tab cycles); what is below
-  cannot be pressed or focused. Escape sends `dismiss`; with `outside` (a menu), so does a press
+- `modal`: focus moves to its first focusable node and stays inside (Tab cycles). With no
+  anchor (a dialog), a field that asks for the focus is brought into view in the area that scrolls
+  around it. What is below cannot be pressed or focused. Escape sends `dismiss`; with `outside` (a menu), so does a press
   outside it. A dialog answers `dismiss` as its Cancel button.
 - `restore`: when it closes, focus goes back to the anchor (or, for a modal one, to the node
   that had it when it opened).
@@ -57,7 +62,9 @@ The overlays are drawn in the order they were added, above the content.
 
 ### The `dismiss` and `context` events
 
-- `dismiss` (bit 1024): `{"t": "dismiss", "id"}` when a modal overlay should close: Escape
+- `dismiss` (bit 1024): `{"t": "dismiss", "id"}` when an overlay should close. One that is not
+  modal (a Quick Look panel): Escape, wherever the focus is, unless a menu or a dialog over it or the
+  focused field uses it; a cancel button under it does not hear that Escape. A modal one: Escape
   while focus is inside, or (with `outside`) a press outside it, or (with `outside`, not
   `passive`) its window losing the focus it had (`overlay::window_left`, one event for each such
   overlay open, in the order of their ids). The press is not passed to what is below it. The
@@ -134,7 +141,8 @@ Overlays carry no enter or exit styles. Removal is immediate.
 - Tooltip: `{anchor, side: top, align: center, gap: 2, passive}`, opened by the component after
   700 ms of rest (at once within 400 ms of another closing). A regular control's height, corner,
   text and side padding (24 pt for one line, radius 9, 13 / 18, 8 pt); a shortcut's key caps keep
-  their 16 pt.
+  their 16 pt. The whole of a text drawn cut (`CutTextTooltip`) is `{at: the text's bottom start,
+  side: bottom, align: start, gap: 2, passive}`, after the same rest.
 - Dialog: no anchor; a full-window scrim with `{modal, outside: false}`; Return presses the
   default button (`default_action`); Escape sends `dismiss`, which the dialog answers as Cancel.
 - Menu items track the pointer and the arrow keys in React: each change is a round trip (an
@@ -191,6 +199,15 @@ Its limits today:
   drawn active until its next keyboard event. The window's look follows the keyboard's enter
   and leave, which the renderer reports, and not the toplevel's activated state, which it does
   not (a task of its own, after T535).
+
+## The system's own menus on macOS (T624)
+
+On macOS, Menu, ContextMenu and Select show the system's menu instead of drawing one (the owner's
+choice of 2026-12-23, T624): `menuList.tsx` sends its entries as data (docs/protocol.md, "A menu
+shown by the system"). Nothing changes for an app.
+
+The canvas draws ours on a Mac too, and so does any app started with `KIT_SYSTEM_MENUS=0`.
+[proposals/system-menus.md](proposals/system-menus.md) says what differs from ours.
 
 ## Not built yet
 

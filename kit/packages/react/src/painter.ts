@@ -80,7 +80,7 @@ async function answer(serial: number, request: PieceRequest, paint: Paint): Prom
     const [x, y] = request.piece === "cursor"
       ? [a.hotspot?.x ?? 0, a.hotspot?.y ?? 0]
       : [a.corner ?? 0, a.reach ?? 0];
-    host.painterAnswer!(serial, batchOf(a.element), x, y, undefined);
+    host.painterAnswer!(serial, batchOf(a.element, { scale: request.scale }), x, y, undefined);
   } catch (e) {
     host.painterAnswer!(serial, undefined, 0, 0, String((e as Error)?.stack ?? e).slice(0, 200));
   }

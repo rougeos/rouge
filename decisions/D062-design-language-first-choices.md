@@ -1,6 +1,6 @@
 ---
 id: D62
-title: The design language: first choices
+title: "The design language: first choices"
 status: decided
 date: 2026-12-15
 decided_by: owner

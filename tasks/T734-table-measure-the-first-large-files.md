@@ -5,7 +5,7 @@ status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:50Z
+updated: 2026-12-23T15:01Z
 parent: T728
 ---
 
@@ -44,6 +44,8 @@ Table slices columns on each render and that value is a dependency of the record
 - 2026-12-23T12:50Z checked: Compare a small listing and 12,000 entries with the Files columns and stable row keys. Distinguish repeated JS preparation from submission, rendering, scheduling and first presentation where possible.
 - 2026-12-23T12:50Z checked: Measure the effect of a targeted change, or explain why the extra passes are necessary. Preserve selection, cursor, focus, and a new picture on an unchanged row. Share the result with Apps.
 - 2026-12-23T12:50Z done
+- 2026-12-23T15:01Z The records test that failed once on a busy machine no longer depends on time: kit/t734-records-test, e75eca552.
+  - It waited 20 ms for a render; it now waits for the render's own effect. With slow renders the old one fails 2 of 5, the new one passes all 5.
 
 ## Result
 

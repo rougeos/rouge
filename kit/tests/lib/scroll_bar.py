@@ -11,6 +11,7 @@ from kitapp import NODE, RUN, line_call, pointer, window_rect
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ROW = 28  # the entry's row height (h-7)
+CONTENT = "bar-long-content"  # the entry's element around the long list's rows
 LEFT = 6  # reference columns pictured left of the strip
 STRIP = 14
 
@@ -52,7 +53,7 @@ class Canvas:
         self.run = run
         os.makedirs(run, exist_ok=True)
         self.sock = os.path.join(run, "inspect.sock")
-        env = dict(os.environ, KIT_CANVAS_DARK="1" if dark else "0", KIT_INSPECT=self.sock, XDG_STATE_HOME=os.path.join(run, "state"))
+        env = dict(os.environ, KIT_CANVAS_DARK="1" if dark else "0", KIT_INSPECT=self.sock, KIT_WATCH_DRAWN=CONTENT, XDG_STATE_HOME=os.path.join(run, "state"))
         self.p = subprocess.Popen([NODE, os.path.join(KIT, "packages", "canvas", "node", "cli.mjs"), "dev", KIT], cwd=KIT, env=env,
                                   stdout=open(os.path.join(run, "canvas.log"), "w"), stderr=subprocess.STDOUT, start_new_session=True)
         self.n = 0
@@ -93,7 +94,7 @@ class Canvas:
         o = window_rect(self.p.pid)
         return int(o["x"] + b[0] + x), int(o["y"] + b[1] + y)
 
-    def strip(self, b, horizontal=False, keep=None, darker_only=False):
+    def strip(self, b, horizontal=False, keep=None, darker_only=False, clock=time.monotonic):
         """A picture of the bar's strip of the list at bounds b and a few columns (rows) beside
         it for the background: (t0, t1, alpha rows, scale). Alpha is the knob's (or track's)
         coverage of each pixel against the background, black over light, white over dark. The
@@ -106,9 +107,9 @@ class Canvas:
             rect = [b[0], b[1] + b[3] - STRIP - LEFT, b[2], STRIP + LEFT]
         else:
             rect = [b[0] + b[2] - STRIP - LEFT, b[1], STRIP + LEFT, b[3]]
-        t0 = time.monotonic()
+        t0 = clock()
         self.call("snapshot", path=p, rect=rect)
-        t1 = time.monotonic()
+        t1 = clock()
         w, h, rows = read_png(p)
         if not keep:
             os.remove(p)
@@ -212,36 +213,32 @@ def glide_hold(c, b, span, calib, strength, hold, fade, flick=(-16, 6, 8)):
     """How long the long list's bar stays at full strength once a flick's glide has stopped, as far
     as readings from outside can say: {"held": [least, most], ...} in seconds.
 
-    A reading takes time, and what it says is of some moment between its start and its end. So:
-    - The content stopped after the start of the last reading before its last change, and by the
-      end of the reading that saw that change.
-    - The bar began to fade no earlier than DIMMED_AT of the fade before the start of the last
-      picture that showed it full, and no later than that before the end of the first that did not.
-    The bar's time lies between the closest and the farthest of these. The two are read one after
-    the other, not in turn, so that neither's cost is in the other's: the offset until it has
-    been still for 0.2 s, then only pictures. An offset that changed after that was no stop.
+    - The app records where each frame it draws has the list's content, and when. The content
+      stopped after the frame before its last change, and by the frame of that change (`stop`: how
+      far apart those two are).
+    - A picture takes time, and what it says is of some moment between its start and its end. The
+      bar began to fade no earlier than DIMMED_AT of the fade before the start of the last picture
+      that showed it full, and no later than that before the end of the first that did not.
+    The bar's time lies between the closest and the farthest of these. The pictures begin once the
+    content has been still for 0.1 s, so that they do not hold up its last frames.
     `late`: the app draws our pictures itself, so the fade can begin late by one of them.
     `rest` is where the content stopped: at an end of the list it sprang back, which is held for
     the plain hold and not a glide's."""
     pointer("scroll", 20000)  # to the end, the bar gone: room for the glide
     time.sleep(hold + fade + 0.5)
-    before, prev = time.monotonic(), offset(c, "bar-long", calib)
-    stop = None
+    place = lambda: c.call("drawn", id=CONTENT)["bounds"][1]
+    first = prev = place()
+    c.call("lists", record=True)
     pointer("swipe", *flick)
-    start = time.monotonic()
-    while time.monotonic() - start < 8:
-        r0 = time.monotonic()
-        off = offset(c, "bar-long", calib)
-        r1 = time.monotonic()
-        if off != prev:
-            stop, prev = (before, r1), off
-        elif stop and r0 - stop[1] >= 0.2:
-            break
-        before = r0
+    start = since = time.time()
+    while time.time() - start < 8 and (prev == first or time.time() - since < 0.1):
+        at = place()
+        if at != prev:
+            prev, since = at, time.time()
     full, faint, late = None, None, 0.0
-    start = time.monotonic()
-    while stop and time.monotonic() - start < 3:
-        t0, t1, a, s = c.strip(b)
+    start = time.time()
+    while time.time() - start < 3:
+        t0, t1, a, s = c.strip(b, clock=time.time)
         late = max(late, t1 - t0)
         kn = knob(a, s, floor=0.06)
         if kn is None or kn["alpha"] < strength - FULL:
@@ -249,12 +246,16 @@ def glide_hold(c, b, span, calib, strength, hold, fade, flick=(-16, 6, 8)):
             break
         full = t0
         time.sleep(0.01)
-    if faint is None:
-        return {"held": None, "why": "the content never stopped" if not stop else "the bar never faded", "rest": prev}
+    frames = [(f["at"] / 1000, f["nodes"][CONTENT]["rect"][1]) for f in c.call("lists", record=False)["drawn"] if CONTENT in f["nodes"]]
+    changes = [(f[0], g[0]) for f, g in zip(frames, frames[1:]) if f[1] != g[1]]
+    rest = round(offset(c, "bar-long", calib), 1)
+    if not changes or faint is None:
+        return {"held": None, "why": "the bar never faded" if changes else "no frame moved the content", "rest": rest, "frames": len(frames)}
+    stop = changes[-1]
     dimmed = DIMMED_AT * fade
     return {"held": [round(full - dimmed - stop[1], 3) if full else 0.0, round(faint - dimmed - stop[0], 3)],
-            "late": round(late, 3), "rest": round(prev, 1), "moved_on": offset(c, "bar-long", calib) != prev,
-            "at_an_end": not 1 < prev < span - 1}
+            "late": round(late, 3), "stop": round(stop[1] - stop[0], 3), "rest": rest, "moved_on": stop[1] > start,
+            "at_an_end": not 1 < rest < span - 1}
 
 
 def holds_after_glide(c, check, not_judged, b, span, calib, strength, hold, want, fade):

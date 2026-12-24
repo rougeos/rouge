@@ -5,9 +5,8 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-23T13:29Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-24T02:33Z
+blocked: Waiting for the coordinator: the branch (ddd47a8f2) is in the joint tree kit/joint-g0, whose full run and landing are theirs. The image's part then goes to the OS side.
 preview: page Thai letters: with loops or without
 ---
 
@@ -39,6 +38,10 @@ This only changes what people who read Thai see.
 2. Without loops
 
 Lean: 1
+
+## Answer
+
+- 2026-12-24T00:15Z option 2: Without loops
 
 ## Thread
 
@@ -314,3 +317,42 @@ Lean: 1
   - A fault found in them: system-ui in Japanese and Chinese gives the Korean Han forms, today and with the first patch. Corrected in the patch; its check is in the build machine's line.
 - 2026-12-23T13:28Z asked: Thai letters in our font: with loops, or without? Press Open Preview to see both, in menus, buttons and a paragraph. Many Thai letters start with a small circle, the loop. It is the shape taught at school, and it helps tell similar letters apart. - With loops: the usual choice for running text. - Without: closer to Inter, and common in headings and advertising. For long text it is disputed. We recommend with loops, because everyone reads an interface. On an ordinary display, not Retina, the loops shrink to small dots and the text looks a little softer. This only changes what people who read Thai see. (1: With loops; 2: Without loops)
 - 2026-12-23T13:29Z preview: page Thai letters: with loops or without
+- 2026-12-23T14:16Z The image's rules are checked over its full set of fonts, with the correction.
+  - system-ui and Rouge System give Inter, our Thai and Korean, then Noto. Japanese and Chinese get their own Han forms; Arabic, Hebrew and Devanagari get Noto Sans. The other families are unchanged.
+  - Checked with fontconfig 2.17.0; the image has 2.18.4. The image's own font test was not run.
+  - The patch is with the coordinator. It waits for the owner's choice of the Thai letters.
+  - With Korean on screen, the renderer still opens the system's Han fonts (38.6 MB read) though ours are drawn. It did so before this change. Proposed as a task of its own.
+- 2026-12-23T14:51Z On it again after the stop. Meanwhile: main merged into kit/t251-rouge-system, and both Thai files prepared, untracked, so that the landing is short once the owner has chosen.
+- 2026-12-23T14:59Z The landing is prepared for either answer.
+  - Main is merged into kit/t251-rouge-system (e88ddb84d, [skip ci]). One conflict, in the list of changes; both sides kept. The type check passes. The merged native code is not built yet.
+  - Each form of the Thai letters is a patch, untracked, with the font, its license text, its hash in the README, the launcher's table, the font probe's expected face and the note for app authors. Both apply to that commit.
+  - With loops: 61,600 bytes, df99e2e2cb808e5f37fa27ac6176cbe42776b740b0b14e94e4c413c1ae43bb7d. Without: 41,476 bytes, 2f846cfdd58a9f066a76889489886035fb82b650e892d767621aed83cd25ca2a; it is cut again, so that it too is named Rouge System Thai.
+  - Each was cut twice with the same bytes, and checked against the release character by character.
+  - No Thai file is committed or pushed.
+- 2026-12-23T15:01Z One hosted run started on e88ddb84d, the branch with main merged in, on the coordinator's word: the arm64 jobs and macOS (run 51362938180). It is the first build of the merge. x86_64 comes with the final head, after the owner's answer.
+- 2026-12-23T15:28Z The hosted run on e88ddb84d passed: arm64 and macOS (run 51362938180). It is the first build with main merged in.
+  - Read in its logs, not only its total: Korean is drawn in Rouge System Korean, pixel for pixel, at 400, 500 and 600, with the image's own fonts; the other scripts are in their Noto faces as before; 12 starts with Korean, none with another font first.
+  - No font check is unjudged. The four unjudged lines are about launches in a sandbox, and the one known line is T577.
+  - Both landing patches also bring the description of the font test up to date, and apply to that commit.
+  - Main has moved 53 commits since. Merging it gives one conflict again, in the list of changes; it is merged at the landing, so that the head that was tested stays.
+  - Waiting for the owner's answer on the Thai letters.
+- 2026-12-23T15:48Z T857 has a fix for the extra memory of the first Korean line, one commit on this branch's head (8497f89e3). It is not taken in yet: the Kit coordinator was asked, and I propose to take it at the landing, before the final run.
+  - Both prepared Thai files' patches apply on top of it.
+- 2026-12-23T15:53Z The Kit coordinator settled when T857's fix goes in: at the landing, in the push with the Thai file, before the last run with x86_64, with its check run for Thai too.
+- 2026-12-24T00:15Z answered: option 2 (Without loops)
+- 2026-12-24T00:16Z The owner chose the Thai letters: "Without loops" (option 2, 2026-12-24T00:15Z).
+  - Now: the branch is merged with main, takes T857's fix and the Thai file without loops, and gets its last run with x86_64.
+- 2026-12-24T00:26Z On the branch at 05868222d, pushed: main merged, T857's fix, the Thai file without loops (41,476 bytes, the hash logged before), and the check of what a script opens, for Thai too.
+  - arm64 (gh-51471761993): the first Korean line opens our own file alone in 12 of 12 starts, and in none of 12 with T857's fix taken out. start-failures, inline-text and word-breaks pass.
+  - Not judged there: the Thai check, because the runner has no Thai font, and image-fonts, because that job had not fetched the image's fonts. The next job judges both.
+- 2026-12-24T00:35Z arm64 (gh-51472930973): Thai and Korean text is drawn in our own files, pixel for pixel, at 400, 500 and 600, with the image's fonts beside them; image-fonts passes 16 of 16.
+  - The first Thai line opens our own file alone in 12 of 12 starts, and in none of 12 without T857's fix.
+  - The check skipped Thai where the machine has no Thai font, so no full run would ever have judged it. The skip was not needed and is out (ddd47a8f2).
+  - Open: with the image's fonts the check passes without the fix too, so it can't tell the two apart there. The x86_64 job (gh-51474422196) reads which files are open, to see why.
+- 2026-12-24T00:46Z x86_64 (gh-51474422196): the first Korean and the first Thai line each open our own file alone in 12 of 12 starts, and in none of 12 without T857's fix. image-fonts 16 of 16, start-failures 29 of 29, inline-text and word-breaks pass.
+  - The branch is ready to land at ddd47a8f2; it merges with main without a conflict. The image's part is a patch for the OS side, not built yet.
+- 2026-12-24T00:53Z The open point is explained (gh-51476147612, and the renderer's source): it maps a font file only from the system's own folders and reads any other into memory. The check looks at mapped files, so it can't see the image's fonts where a job unpacks them, outside those folders.
+  - On the runner's own fonts it sees them: without T857's fix the first Korean line opens 7 files of Han characters, the first Thai line 16 others, and with it none.
+  - So that pass with the image's fonts said nothing about the fault, either way. Whether the fault showed on the image itself was not tried.
+  - Nothing changes on the branch: ddd47a8f2, handed over.
+- 2026-12-24T02:33Z blocked: Waiting for the coordinator: the branch (ddd47a8f2) is in the joint tree kit/joint-g0, whose full run and landing are theirs. The image's part then goes to the OS side.

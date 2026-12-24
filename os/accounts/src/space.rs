@@ -1189,16 +1189,17 @@ pub fn resize(user: &str, dir: &File, size: u64, budget: Duration, stop: &dyn Fn
 fn btrfs(user: &str, dir: &File, args: &[&str], what: &str, budget: Duration, stop: &dyn Fn() -> bool) -> Res<()> {
     use std::io::Read;
     use std::process::{Command, Stdio};
-    quiet_at(dir, "resize")?;
+    let not_started = |e: String| format!("{NOT_STARTED}{e}");
+    quiet_at(dir, "resize").map_err(not_started)?;
     let at = format!("/proc/{}/fd/{}", std::process::id(), dir.as_raw_fd());
-    let mut child = Command::new(crate::util::program("btrfs")?)
+    let mut child = Command::new(crate::util::program("btrfs").map_err(not_started)?)
         .args(args)
         .arg(&at)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("btrfs: {e}"))?;
+        .map_err(|e| not_started(e.to_string()))?;
     let mut se = child.stderr.take();
     if let Some(p) = &se {
         // SAFETY: fcntl on the pipe this process owns.
@@ -1235,6 +1236,14 @@ fn btrfs(user: &str, dir: &File, args: &[&str], what: &str, budget: Duration, st
     Err(format!("{what}: {why}; killed, and still not ended {} s later (the storage under it has stopped?)", kill_wait().as_secs()))
 }
 
+/// How an error of `resize` begins when the program was never started: the
+/// file system was asked nothing, so it refused nothing and did not change.
+const NOT_STARTED: &str = "btrfs was not started: ";
+
+fn never_started(e: &str) -> bool {
+    e.starts_with(NOT_STARTED)
+}
+
 /// How long a killed `btrfs` program is waited for (20 s; the root tests
 /// set a shorter one).
 pub fn kill_wait() -> Duration {
@@ -1261,22 +1270,87 @@ pub fn strays(user: &str) -> usize {
 }
 
 /// Commit the running transaction of the file system `dir` is on, and wait
-/// for it (BTRFS_IOC_START_SYNC, then WAIT_SYNC): its metadata and
-/// superblocks, no file data (spec 26 section 10, "The shrink's commit").
+/// for it: its metadata and superblocks, no file data (spec 26 section 10,
+/// "The shrink's commit").
+///
+/// btrfs commits in a thread of its own. While that thread still writes the
+/// commit before, it does not hear a request, and then sleeps until its next
+/// regular round, up to 30 s later. The request waits in the kernel meanwhile,
+/// and the caller often holds the space lock (T1107). A further request wakes
+/// the thread. So each has a thread of its own here, and as long as the commit
+/// has not begun, the one under way is waited for and one more request is made.
+///
+/// A request returns once its commit has begun or failed, and all of them have
+/// when this returns: none is left behind on `dir`. One that left in the moment
+/// the commit began can have met the next transaction. It is seen to in the
+/// same way, after the caller's own commit is on the disk.
 pub fn commit(dir: &File) -> Res<()> {
+    std::thread::scope(|s| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ask = || {
+            let tx = tx.clone();
+            let thread = std::thread::Builder::new().name("commit".into());
+            usize::from(thread.spawn_scoped(s, move || tx.send(start_sync(dir))).is_ok())
+        };
+        let (mut out, mut wait, mut done) = (ask(), COMMIT_AGAIN, None);
+        while out > 0 {
+            let answer = rx.recv_timeout(wait).or_else(|_| {
+                // Its error says nothing of the caller's own commit.
+                let _ = wait_sync(dir, 0);
+                rx.try_recv()
+            });
+            match answer {
+                Ok(r) => {
+                    out -= 1;
+                    if done.is_none() {
+                        done = Some(r.and_then(|id| wait_sync(dir, id)));
+                        wait = COMMIT_AGAIN;
+                    }
+                }
+                Err(_) => {
+                    #[cfg(test)]
+                    AGAIN.set(AGAIN.get() + 1);
+                    out += ask();
+                    wait = (wait * 2).min(COMMIT_AGAIN_MOST);
+                }
+            }
+        }
+        // No thread to be had: asked for from this one.
+        done.unwrap_or_else(|| wait_sync(dir, start_sync(dir)?))
+    })
+}
+
+/// How long a commit may take to begin before it is asked for again: twice as
+/// long after each further request, up to `COMMIT_AGAIN_MOST`.
+const COMMIT_AGAIN: Duration = Duration::from_millis(200);
+const COMMIT_AGAIN_MOST: Duration = Duration::from_secs(1);
+
+// The further requests `commit` made for the callers on this thread.
+#[cfg(test)]
+thread_local!(static AGAIN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+/// Ask btrfs's thread to commit the running transaction, and wait until that
+/// has begun (BTRFS_IOC_START_SYNC). Returns the transaction's id, or the last
+/// one committed if none is running.
+fn start_sync(dir: &File) -> Res<u64> {
     const START_SYNC: libc::c_ulong = 0x8008_9418;
-    const WAIT_SYNC: libc::c_ulong = 0x4008_9416;
     let mut id: u64 = 0;
-    // SAFETY: both ioctls take one u64.
-    unsafe {
-        if libc::ioctl(dir.as_raw_fd(), START_SYNC, &mut id) != 0 {
-            return Err(format!("commit: {}", std::io::Error::last_os_error()));
-        }
-        if libc::ioctl(dir.as_raw_fd(), WAIT_SYNC, &id) != 0 {
-            return Err(format!("commit: {}", std::io::Error::last_os_error()));
-        }
+    // SAFETY: the ioctl writes one u64.
+    match unsafe { libc::ioctl(dir.as_raw_fd(), START_SYNC, &mut id) } {
+        0 => Ok(id),
+        _ => Err(format!("commit: {}", std::io::Error::last_os_error())),
     }
-    Ok(())
+}
+
+/// Wait until the transaction `id` is on the disk, or with 0 the newest one
+/// that is being committed, if there is one (BTRFS_IOC_WAIT_SYNC).
+fn wait_sync(dir: &File, id: u64) -> Res<()> {
+    const WAIT_SYNC: libc::c_ulong = 0x4008_9416;
+    // SAFETY: the ioctl reads one u64.
+    match unsafe { libc::ioctl(dir.as_raw_fd(), WAIT_SYNC, &id) } {
+        0 => Ok(()),
+        _ => Err(format!("commit: {}", std::io::Error::last_os_error())),
+    }
 }
 
 // --- the partition and the open folders --------------------------------------
@@ -1313,8 +1387,11 @@ pub struct Open {
 /// file system grows, a chunk of it is removed or it is unmounted (measured:
 /// 6 of 6, still so 10 s later). So the folder grows by one piece at the end
 /// of the space manager's next pass (`after_refusals`), and is then left alone
-/// for `ASK_AGAIN`: at most six pieces an hour, which the next shrink that
-/// works gives back.
+/// for `ASK_AGAIN`, twice as long after each further refusal, up to a day. So
+/// the passes' own asking costs eight pieces in the first day and then one a
+/// day; a sign-in or a room request that is refused costs one each time. The
+/// next shrink that works gives them back, and none is taken from the last of
+/// the partition (`may_grow`).
 #[derive(Debug, Default)]
 pub struct Refusal {
     /// btrfs may have its mark. Set by every refusal, and for a folder watched
@@ -1323,6 +1400,8 @@ pub struct Refusal {
     pub mark: bool,
     /// The last refusal seen since the folder is watched.
     pub at: Option<Instant>,
+    /// How long the passes leave the folder alone after it.
+    pub wait: Duration,
     /// The journal has its line about this mark.
     pub told: bool,
 }
@@ -1332,19 +1411,41 @@ pub struct Refusal {
 /// person saves. Someone who needs the room (a sign-in, an account's creation,
 /// a room request) asks it always.
 pub const ASK_AGAIN: Duration = Duration::from_secs(600);
+/// The longest they leave it alone, however often it refused.
+pub const ASK_AGAIN_MOST: Duration = Duration::from_secs(24 * 3600);
+
+impl Refusal {
+    /// A try of a shrink was refused or cut short; `first`: this shrink's first.
+    fn refused(&mut self, first: bool) {
+        (self.mark, self.at) = (true, Some(Instant::now()));
+        if first {
+            self.wait = (self.wait * 2).clamp(ASK_AGAIN, ASK_AGAIN_MOST);
+        }
+    }
+
+    /// The line for the journal, once for each mark. Of a folder watched again
+    /// (no refusal seen since) it is not known whether btrfs has its mark.
+    fn line(&mut self, u: &str, why: &str) -> Option<String> {
+        if !self.mark || std::mem::replace(&mut self.told, true) {
+            return None;
+        }
+        let cause = match self.at {
+            Some(_) => "btrfs refused to shrink it",
+            None => "btrfs may have refused to shrink it before it was watched again",
+        };
+        Some(format!("{u}: new files may be refused although its folder has room, until it grows or {u} signs in again: \
+                      {cause}, and it could not grow by a piece since ({why})"))
+    }
+}
 
 impl Open {
     pub fn refusal(&self) -> MutexGuard<'_, Refusal> {
         self.refusal.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn refused(&self) {
-        let mut r = self.refusal();
-        (r.mark, r.at) = (true, Some(Instant::now()));
-    }
-
     fn refused_lately(&self) -> bool {
-        self.refusal().at.is_some_and(|t| t.elapsed() < ASK_AGAIN)
+        let r = self.refusal();
+        r.at.is_some_and(|t| t.elapsed() < r.wait)
     }
 
     pub fn is_leaving(&self) -> bool {
@@ -1370,12 +1471,14 @@ struct State {
     open: BTreeMap<String, (u64, Arc<Open>)>,
     /// The last level reported per user (and "" for the machine).
     levels: BTreeMap<String, &'static str>,
-    /// Open folders to watch again, which a failed sign-out could not
-    /// register at once: retried by the space manager's loop.
-    rewatch: std::collections::BTreeSet<String>,
+    /// Open folders to watch again: those a failed sign-out could not register
+    /// at once (false), and those the start-up could not adopt because
+    /// something was still under way on them (true). Retried by the space
+    /// manager's loop.
+    rewatch: BTreeMap<String, bool>,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { open: BTreeMap::new(), levels: BTreeMap::new(), rewatch: std::collections::BTreeSet::new() });
+static STATE: Mutex<State> = Mutex::new(State { open: BTreeMap::new(), levels: BTreeMap::new(), rewatch: BTreeMap::new() });
 
 /// The space lock: every plan of the partition's free space, and every
 /// allocation from it, is made under it, so that no two plans race for the
@@ -1424,10 +1527,14 @@ fn state() -> MutexGuard<'static, State> {
 }
 
 pub fn register(user: &str, image: File, dir: File) {
+    register_as(user, image, dir, false)
+}
+
+fn register_as(user: &str, image: File, dir: File, mark: bool) {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let o = Open { image: Arc::new(image), dir, leaving: std::sync::atomic::AtomicBool::new(false), failed: std::sync::atomic::AtomicBool::new(false),
-                   refusal: Mutex::default() };
+                   refusal: Mutex::new(Refusal { mark, ..Refusal::default() }) };
     state().open.insert(user.to_string(), (id, Arc::new(o)));
 }
 
@@ -1435,10 +1542,7 @@ pub fn register(user: &str, image: File, dir: File) {
 /// the service: a shrink of it may have been refused before, so it grows by a
 /// piece at the next pass (each time: what is known of it began now).
 fn watch_again(user: &str, image: File, dir: File) {
-    register(user, image, dir);
-    if let Some((_, o)) = state().open.get(user) {
-        o.refusal().mark = true;
-    }
+    register_as(user, image, dir, true)
 }
 
 /// No longer watched: from here on the space manager neither resizes the
@@ -1595,12 +1699,15 @@ fn grow_open(user: &str, o: &Open, by: u64) -> Res<u64> {
     grow_within(user, o, by, Duration::from_secs(60))
 }
 
-/// Nothing is done while a `btrfs` program on the folder has not ended: a
-/// shrink of it may still run, and the size read now be its target.
+/// Nothing is done while a `btrfs` program on the folder has not ended, ours or
+/// another's: a shrink of it may still run, and the size read now be its
+/// target, so that the old size coming back would look like a growth, and the
+/// growth asked for would be a shrink.
 fn grow_within(user: &str, o: &Open, by: u64, budget: Duration) -> Res<u64> {
     if strays(user) > 0 {
         return Err("Busy: a btrfs program on the folder, killed, has not ended".into());
     }
+    quiet(&o.dir)?;
     let stop = || o.is_leaving() || o.has_failed();
     let (size, _) = dev_info(&o.dir)?;
     let to = size.saturating_add(by).min(max_fs(&o.image)?);
@@ -1614,15 +1721,21 @@ fn grow_within(user: &str, o: &Open, by: u64, budget: Duration) -> Res<u64> {
     }
     let r = resize(user, &o.dir, to, budget, &stop);
     let (now, _) = dev_info(&o.dir)?;
-    if now > size {
-        // Seen, also when its program was cut short after that: the kernel
-        // clears its mark as it grows.
+    if grew(size, now, &r) {
+        // The kernel clears its mark as it grows.
         let mut f = o.refusal();
         (f.mark, f.told) = (false, false);
     }
     r?;
     eprintln!("{user:?}: grown from {} to {} MiB", size >> 20, now >> 20);
     Ok(now)
+}
+
+/// Whether the resize that ended as `r` was seen to grow the file system: also
+/// when its program was cut short after that, but not when it never ran (a
+/// larger size is then another's shrink that ended).
+fn grew(before: u64, after: u64, r: &Res<()>) -> bool {
+    after > before && !r.as_ref().is_err_and(|e| never_started(e))
 }
 
 /// Have btrfs remove the chunks that deleted files left empty: a commit
@@ -1688,6 +1801,12 @@ pub fn shrink_open(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn F
     // punch beyond (review 6, item 5).
     let mut done: Option<u64> = None;
     let mut emptied = false;
+    let mut first = true;
+    let mut refused = |e: &str| {
+        if !never_started(e) {
+            o.refusal().refused(std::mem::take(&mut first));
+        }
+    };
     for k in 0..64 {
         let t = if k == 0 { to } else { round_up(to.saturating_add(CLIMB << (k - 1).min(40))) };
         if t >= size || left() < Duration::from_millis(100) || stop() {
@@ -1699,7 +1818,7 @@ pub fn shrink_open(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn F
                 break;
             }
             Err(e) => {
-                o.refused();
+                refused(&e);
                 eprintln!("{user:?}: shrink to {} MiB: {e}", t >> 20);
                 // Only a refusal for room is worth another target (the
                 // program's own message for ENOSPC); any other failure is
@@ -1726,7 +1845,7 @@ pub fn shrink_open(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn F
                     break;
                 }
                 Err(e) => {
-                    o.refused();
+                    refused(&e);
                     eprintln!("{user:?}: shrink to {} MiB after removing empty chunks: {e}", t >> 20);
                     if !e.contains("No space left on device") {
                         return Err(e);
@@ -1739,6 +1858,10 @@ pub fn shrink_open(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn F
         }
     }
     let Some(t) = done else { return Ok(size) };
+    // It gives room again: the next refusal counts as the first of a row.
+    let mut f = o.refusal();
+    f.wait = f.wait.min(if first { Duration::ZERO } else { ASK_AGAIN });
+    drop(f);
     let check = |point: &str| -> Res<()> {
         if stop() {
             return Err("stopped: the folder is being closed; nothing punched".into());
@@ -1765,8 +1888,10 @@ pub fn shrink_open(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn F
 /// Then, here only, the growth after a refused shrink: never in the middle of
 /// someone's sign-in or room request, whose time and room it would take.
 pub fn rebalance() -> Vec<String> {
-    let _g = lock();
-    let mut done = rebalance_with(0);
+    let mut done = {
+        let _g = lock();
+        rebalance_with(0)
+    };
     done.extend(after_refusals());
     done
 }
@@ -1776,41 +1901,79 @@ pub fn rebalance() -> Vec<String> {
 /// resize still under way): tried again at the next pass, which moves no data.
 /// Returns the lines for the journal: one for each folder, until it has grown.
 ///
-/// The space lock is held, which a sign-in waits for at most `FOLDER_WAIT`:
-/// one growth has 10 s (it takes some hundredths of one), and once 5 s are
-/// spent the other folders are left for the next pass. So 15 s at most, and
-/// `kill_wait` once if a program does not end after its kill.
+/// The space lock is taken for each folder alone, and left free before each
+/// for longer than those who wait for it take to ask again (`try_lock_for`);
+/// had by one of them, the rest is left for the next pass. One growth takes
+/// some hundredths of a second. It has 10 s, and `kill_wait` (20 s) once more
+/// if its program does not end after its kill; the partition's commit and the
+/// image's sync before it have no bound of their own. A sign-in that waits
+/// longer than `FOLDER_WAIT` answers Busy, to be tried again. Once 5 s are
+/// spent the other folders are left for the next pass, which begins one folder
+/// further on.
 fn after_refusals() -> Vec<String> {
+    static PASS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let t0 = Instant::now();
     let mut said = Vec::new();
-    for (u, id) in listed(None) {
+    for (u, id) in one_further(PASS.fetch_add(1, std::sync::atomic::Ordering::Relaxed), listed(None)) {
         if t0.elapsed() > Duration::from_secs(5) {
             break;
         }
-        said.extend(with_folder(&u, id, |o| after_refusal(&u, o)).flatten());
+        // Read without the folder's lock, and no clone of the registration.
+        if !state().open.get(&u).is_some_and(|(i, o)| *i == id && o.refusal().mark) {
+            continue;
+        }
+        std::thread::sleep(Duration::from_millis(30));
+        let Some(_g) = lock_within(Duration::ZERO) else { break };
+        // The partition is committed and read before the folder's lock is
+        // had: a sign-out does not wait for it.
+        let room = partition();
+        said.extend(with_folder(&u, id, |o| after_refusal(&u, o, room)).flatten());
     }
     said
 }
 
-fn after_refusal(u: &str, o: &Open) -> Option<String> {
+/// The list as the pass numbered `pass` goes through it: each pass begins one
+/// further on, so that a slow one at the start never keeps the others waiting
+/// for good.
+fn one_further<T>(pass: usize, mut list: Vec<T>) -> Vec<T> {
+    let n = pass % list.len().max(1);
+    list.rotate_left(n);
+    list
+}
+
+fn after_refusal(u: &str, o: &Open, room: Res<(u64, u64)>) -> Option<String> {
     if !o.refusal().mark || o.is_leaving() || o.has_failed() {
         return None;
     }
-    let r = grow_within(u, o, PIECE, Duration::from_secs(10));
+    let r = room.and_then(|(psize, free)| {
+        let end = DATA_OFFSET + dev_info(&o.dir)?.0;
+        let missing = decided_gap(&o.image, end, end + PIECE)?.bytes();
+        if !may_grow(reserve(psize), held(), free, missing) {
+            return Err("the partition is nearly full".into());
+        }
+        grow_within(u, o, PIECE, Duration::from_secs(10))
+    });
     if let Err(e) = &r {
         o.note(u, e);
     }
-    let mut f = o.refusal();
-    // Nothing is said of a folder that has not refused since it is watched.
-    if !f.mark || f.at.is_none() || std::mem::replace(&mut f.told, true) {
+    // A sign-out begun meanwhile stopped it: nothing is said of its folder.
+    if o.is_leaving() || o.has_failed() {
         return None;
     }
-    let why = r.err().unwrap_or_else(|| "the partition is full, or its image is".into());
-    Some(format!("{u}: new files may be refused although its folder has room, until it grows or {u} signs in again: \
-                  btrfs refused to shrink it, and it could not grow by a piece since ({why})"))
+    o.refusal().line(u, &r.err().unwrap_or_else(|| "the partition is full, or its image is".into()))
 }
 
-/// The same, if the space lock can be had within `wait`; None otherwise.
+/// Whether a folder that refused may grow by its piece, of which `missing`
+/// bytes are not set aside yet, with `free` bytes free on the partition. What
+/// is set aside already it may always use. New space comes neither out of the
+/// last half of the reserve, which is kept for setting aside what a folder
+/// holds already (`before_mount`), nor out of a floor held for an update.
+fn may_grow(reserve: u64, held: u64, free: u64, missing: u64) -> bool {
+    missing == 0 || free >= held.max(reserve / 2).saturating_add(PIECE)
+}
+
+/// The folders alone, without the growth after a refused shrink, if the space
+/// lock can be had within `wait`; None otherwise.
 pub fn rebalance_within(wait: Duration) -> Option<Vec<String>> {
     let _g = lock_within(wait)?;
     Some(rebalance_with(0))
@@ -2192,6 +2355,8 @@ pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> R
             Some("the flush did not complete")
         } else if o.is_none() {
             Some("the folder was not watched")
+        } else if o.as_ref().is_some_and(|o| o.has_failed()) {
+            Some("the storage of its image is failing")
         } else if left < Duration::from_millis(100) {
             Some("no time was left before the ceiling")
         } else {
@@ -2209,6 +2374,8 @@ pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> R
         // the next one is made.
         let r = commit(&o.dir).and_then(|_| dev_info(&o.dir)).and_then(|(size, _)| {
             let (_, free) = statfs(&o.dir)?;
+            // What the commit took is off the shrink's time.
+            let left = left.saturating_sub(t1.elapsed());
             shrink_open(user, &o, size.saturating_sub(free) + SIGNOUT_MARGIN, left, &|| false).map(|n| (size, n))
         });
         match r {
@@ -2311,7 +2478,21 @@ pub fn rewatch(user: &str, image: File, wait: Duration) -> Res<()> {
 
 /// A folder `rewatch` could not register now: retried at each tick.
 pub fn rewatch_later(user: &str) {
-    state().rewatch.insert(user.to_string());
+    state().rewatch.entry(user.to_string()).or_insert(false);
+}
+
+/// A folder `adopt` could not watch at the start-up for a reason that passes:
+/// adopted at a later tick. Without it a folder whose shrink outlived a restart
+/// in the kernel stayed unwatched until its person signed in again, whatever
+/// that shrink left behind (T617).
+pub fn adopt_later(user: &str) {
+    state().rewatch.insert(user.to_string(), true);
+}
+
+/// Whether an error of `adopt` is of the moment: a lock not had in time, or a
+/// resize or another exclusive operation under way on the folder.
+pub fn passes(e: &str) -> bool {
+    e.starts_with("Busy") || e.starts_with("an exclusive operation")
 }
 
 /// Whether the folder's mapping accepts discards: the kernel's queue
@@ -2523,22 +2704,14 @@ fn levels() {
 /// The loop that keeps the rule as conditions change: every tick, the
 /// partition's free space is compared with the reserve, and the open
 /// folders are rebalanced when it moved by more than the band.
-/// The space manager's loop. `again(user)` watches a folder of the
-/// `rewatch` list again, or says it no longer needs to be (Ok(true): done
-/// or not to be done; Ok(false) or an error: tried at the next tick).
-pub fn start_loop(again: fn(&str) -> Res<bool>) {
+/// The space manager's loop. `again(user, adopt)` watches a folder of the
+/// `rewatch` list again (`adopt`: with everything `adopt` checks), or says it no
+/// longer needs to be (Ok(true): done or not to be done; Ok(false) or an error:
+/// tried at the next tick).
+pub fn start_loop(again: fn(&str, bool) -> Res<bool>) {
     let _ = std::thread::Builder::new().name("space".into()).spawn(move || for n in 0u64.. {
         std::thread::sleep(settings().tick);
-        let pending: Vec<String> = state().rewatch.iter().cloned().collect();
-        for u in pending {
-            match again(&u) {
-                Ok(true) => {
-                    state().rewatch.remove(&u);
-                }
-                Ok(false) => {}
-                Err(e) => eprintln!("space: {u:?} not watched again yet: {e}"),
-            }
-        }
+        watch_pending(again);
         // About once a minute: has anything shared an open folder's image
         // (a snapshot of @homes, a reflink)? Then the rule no longer holds
         // for it; nothing the service can do makes it hold again while it
@@ -2553,6 +2726,19 @@ pub fn start_loop(again: fn(&str) -> Res<bool>) {
                 "result": done}).to_string());
         }
     });
+}
+
+fn watch_pending(again: impl Fn(&str, bool) -> Res<bool>) {
+    let pending = state().rewatch.clone();
+    for (u, adopt) in pending {
+        match again(&u, adopt) {
+            Ok(true) => {
+                state().rewatch.remove(&u);
+            }
+            Ok(false) => {}
+            Err(e) => eprintln!("space: {u:?} not watched again yet: {e}"),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2571,6 +2757,75 @@ mod tests {
 
     fn holds_test() -> MutexGuard<'static, ()> {
         HOLDS_TEST.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    #[test]
+    fn a_folder_that_could_not_grow_is_spoken_of_once_after_a_restart_too() {
+        assert_eq!(Refusal::default().line("u", "why"), None, "nothing to say without a mark");
+        let mut seen = Refusal::default();
+        seen.refused(true);
+        let mut again = Refusal { mark: true, ..Refusal::default() };
+        for (f, says) in [(&mut seen, "btrfs refused to shrink it, and"), (&mut again, "btrfs may have refused to shrink it before it was watched again, and")] {
+            let l = f.line("u", "why").unwrap();
+            assert!(l.contains(says) && l.contains("new files may be refused") && l.ends_with("(why)"), "{l}");
+            assert_eq!(f.line("u", "why"), None, "said twice");
+        }
+    }
+
+    #[test]
+    fn what_was_never_started_is_no_refusal() {
+        // Not a btrfs: whether something is under way on it cannot be read.
+        let e = resize("u", &File::open("/proc").unwrap(), G, Duration::from_secs(1), &|| false).unwrap_err();
+        assert!(never_started(&e), "{e}");
+        for e in ["resize to 512 MiB: ERROR: unable to resize '/x': No space left on device", "resize to 512 MiB: no answer after 10 s; killed"] {
+            assert!(!never_started(e));
+        }
+    }
+
+    #[test]
+    fn a_growth_is_seen_only_if_its_program_ran() {
+        let not_run = Err(format!("{NOT_STARTED}an exclusive operation (resize) is under way on the folder's file system"));
+        assert!(!grew(G, 2 * G, &not_run), "another's shrink that ended was taken for a growth");
+        assert!(grew(G, 2 * G, &Ok(())) && grew(G, G + PIECE, &Err("resize to 1025 MiB: no answer after 10 s; killed".into())));
+        assert!(!grew(G, G, &Ok(())) && !grew(2 * G, G, &Ok(())));
+    }
+
+    #[test]
+    fn a_folder_that_keeps_refusing_is_asked_less_and_less_often() {
+        let mut f = Refusal::default();
+        // One shrink tries many targets; it counts once.
+        let waits = [(); 10].map(|_| {
+            f.refused(true);
+            f.refused(false);
+            f.wait.as_secs() / 60
+        });
+        assert_eq!(waits, [10, 20, 40, 80, 160, 320, 640, 1280, 1440, 1440]);
+    }
+
+    #[test]
+    fn a_repair_spares_the_last_of_the_partition_and_a_floor_held() {
+        let half = 2 * G;
+        assert!(may_grow(4 * G, 0, half + PIECE, PIECE) && !may_grow(4 * G, 0, half + PIECE - 1, PIECE));
+        // An update was promised 6 GiB: not one piece of it.
+        assert!(!may_grow(4 * G, 6 * G, 6 * G, PIECE) && may_grow(4 * G, 6 * G, 6 * G + PIECE, PIECE));
+        // Set aside already, by a repair that ended there: used always.
+        assert!(may_grow(4 * G, 6 * G, 0, 0));
+        assert!(!may_grow(4 * G, 0, half, 4096));
+    }
+
+    #[test]
+    fn an_adoption_is_tried_again_only_for_what_passes() {
+        for e in ["Busy: the space lock is busy", "an exclusive operation (resize) is under way on the folder's file system"] {
+            assert!(passes(e), "{e}");
+        }
+        assert!(!passes("the open file system (900 MiB) is larger than the image: not this folder's image"));
+    }
+
+    #[test]
+    fn each_pass_begins_one_folder_further_on() {
+        let l = |pass| one_further(pass, vec!["a", "b", "c"]);
+        assert_eq!([l(0), l(1), l(2), l(3)], [["a", "b", "c"], ["b", "c", "a"], ["c", "a", "b"], ["a", "b", "c"]]);
+        assert!(one_further(7, Vec::<u8>::new()).is_empty());
     }
 
     #[test]
@@ -3321,6 +3576,80 @@ mod root {
         b.len() as u64 >= n - n % M && b.chunks(M as usize).all(|c| c == &chunk[..c.len()])
     }
 
+    /// Leaves btrfs's own thread writing a commit of the partition, with
+    /// something new to commit: a commit asked for now is not heard.
+    fn busy_committing(d: &File) {
+        // The thread sleeps by now, and hears this one request.
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::write(format!("{}/a", folder::IMAGES), "a").unwrap();
+        start_sync(d).unwrap();
+        std::fs::write(format!("{}/b", folder::IMAGES), "b").unwrap();
+    }
+
+    /// What `f` returns, and how many commits it had to ask for again.
+    fn asked_again<T>(f: impl FnOnce() -> T) -> (T, usize) {
+        let before = AGAIN.get();
+        let r = f();
+        (r, AGAIN.get() - before)
+    }
+
+    // T1107: a commit that btrfs's own thread did not hear is asked for
+    // again, and not waited for until that thread's next round (30 s).
+    #[test]
+    #[ignore = "root, private mount namespace, btrfs"]
+    fn a_commit_that_was_not_heard_is_asked_for_again() {
+        let _t = Torn(setup("commit", "2G"));
+        let d = File::open(folder::IMAGES).unwrap();
+        let (mut lost, mut longest) = (0, Duration::ZERO);
+        for _ in 0..50 {
+            busy_committing(&d);
+            let t0 = Instant::now();
+            let (r, again) = asked_again(|| commit(&d));
+            r.unwrap();
+            lost += usize::from(again > 0);
+            longest = longest.max(t0.elapsed());
+            assert!(longest < Duration::from_secs(15), "a commit took {longest:?}");
+        }
+        eprintln!("{lost} of 50 commits were asked for again; the longest took {longest:?}");
+        assert!(lost > 0, "no commit was asked for again: this test shows nothing");
+    }
+
+    // The same as the person meets it: the 5 s pass waits for such a commit
+    // with the space lock held, and an account is made and signed in to.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_creation_and_a_sign_in_beside_a_commit_that_was_not_heard() {
+        let _t = Torn(setup("commit-signin", "6G"));
+        let d = File::open(folder::IMAGES).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let lost = std::thread::scope(|s| {
+            // Ends when `tx` is dropped, by a failed assertion too.
+            let passes = s.spawn(move || {
+                let mut lost = 0;
+                while rx.recv_timeout(Duration::from_millis(100)) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+                    busy_committing(&d);
+                    // The space lock is held over all of it.
+                    lost += asked_again(rebalance).1;
+                }
+                lost
+            });
+            std::thread::sleep(Duration::from_secs(1));
+            let t0 = Instant::now();
+            let vk = create("ann", 1 << 30);
+            let made = t0.elapsed();
+            sign_in("ann", &vk).unwrap();
+            let all = t0.elapsed();
+            drop(tx);
+            let lost = passes.join().unwrap();
+            eprintln!("made in {made:?}, signed in after {all:?}; the passes beside it asked {lost} times again");
+            // One commit that is not heard takes longer than this by itself.
+            assert!(all < Duration::from_secs(30), "made in {made:?}, signed in after {all:?}");
+            lost
+        });
+        assert!(lost > 0, "no pass had to ask again: this test shows nothing");
+        plain(&sign_out("ann"));
+    }
+
     // D155, the new Part C in miniature: the partition full (data and
     // metadata) while a folder is open. A large write gets ENOSPC from
     // write(); syncfs and the sign-out succeed; nothing written is lost;
@@ -3743,6 +4072,43 @@ mod root {
         sign_out("wa");
     }
 
+    /// Runs `f` and looks ten times a second at where its thread is in the
+    /// kernel: the innermost calls down from the system call, and how often
+    /// each was seen, the most first.
+    fn waits_of<T>(f: impl FnOnce() -> T) -> (T, Vec<(String, usize)>) {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        /// Ends the looking also when `f` panics: the scope waits for it.
+        struct End<'a>(&'a AtomicBool);
+        impl Drop for End<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Relaxed);
+            }
+        }
+        // SAFETY: gettid has no preconditions.
+        let stack = format!("/proc/self/task/{}/stack", unsafe { libc::gettid() });
+        let done = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            let seen = s.spawn(|| {
+                let mut seen = std::collections::BTreeMap::<String, usize>::new();
+                while !done.load(Ordering::Relaxed) {
+                    let text = std::fs::read_to_string(&stack).unwrap_or_else(|e| format!("[<0>] unreadable: {e}"));
+                    let calls: Vec<&str> = text.lines().filter_map(|l| l.split(' ').nth(1)?.split('+').next()).collect();
+                    let end = calls.iter().position(|c| c.contains("_sys_")).map_or(calls.len(), |i| i + 1);
+                    let at = if end == 0 { "no system call".into() } else { calls[end.saturating_sub(5)..end].join(" < ") };
+                    *seen.entry(at).or_default() += 1;
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                seen
+            });
+            let end = End(&done);
+            let r = f();
+            drop(end);
+            let mut seen: Vec<_> = seen.join().unwrap().into_iter().collect();
+            seen.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+            (r, seen)
+        })
+    }
+
     // Review 6, item 3: a flush past the ceiling while another mount
     // namespace holds a copy of the folder's mount: the holder is found (by
     // its mount's source), and the close takes the held path: the key
@@ -3776,8 +4142,15 @@ mod root {
         std::thread::sleep(Duration::from_millis(200));
         folder::set_flush_ceiling(Duration::from_millis(500));
         let t0 = Instant::now();
-        let (v, c) = super::sign_out("na", Duration::from_secs(10), || Ok(()));
-        eprintln!("signed out after {:.1} s: {v}; {c:?}", t0.elapsed().as_secs_f64());
+        let ((v, c), waits) = waits_of(|| super::sign_out("na", Duration::from_secs(10), || Ok(())));
+        let all = t0.elapsed().as_secs_f64();
+        eprintln!("signed out after {all:.1} s: {v}; {c:?}");
+        let (flush, device) = c.as_ref().map_or((0.0, 0.0), |c| (c.flush_seconds, c.device_seconds));
+        let shrink = v["seconds"].as_f64().unwrap_or(0.0);
+        eprintln!("held sign-out: {all:.1} s in all: flush {flush:.1}, shrink {shrink:.1}, mapping {device:.1}, the rest of the close {:.1}", all - flush - shrink - device);
+        for (at, n) in waits {
+            eprintln!("held sign-out: about {:.1} s in {at}", n as f64 / 10.0);
+        }
         let _ = holder.kill();
         let _ = holder.wait();
         match &c {
@@ -4590,6 +4963,16 @@ mod root {
         tries
     }
 
+    /// Fills the partition but for `free` bytes, or takes that fill back.
+    fn leave_free(free: u64) {
+        let i = folder::IMAGES;
+        assert!(sh(&format!("rm -rf {i}/.fill; sync; btrfs filesystem sync {i}; sleep 1")));
+        let n = partition().unwrap().1.checked_sub(free).unwrap();
+        assert!(sh(&format!("mkdir -p {i}/.fill && fallocate -l {n} {i}/.fill/f && sync")));
+        let now = partition().unwrap().1;
+        assert!(now.abs_diff(free) < 16 * M, "{} MiB free, not {}", now >> 20, free >> 20);
+    }
+
     fn lines(f: &std::path::Path) -> usize {
         std::fs::read_to_string(f).unwrap().lines().count()
     }
@@ -4629,23 +5012,35 @@ mod root {
         let _torn = Torn(base.clone());
         let size = dev_info(&emptied_in_part("mb").dir).unwrap().0;
         let tries = refuses_to_shrink(&base, "mb", size);
-        let (v, c) = super::sign_out("mb", Duration::from_secs(60), || Err("taken back".into()));
-        let n = lines(&tries);
-        eprintln!("the sign-out: {v}; {c:?}; {n} tries");
-        assert!(c.is_err() && mounts::is_mounted(&folder::home_of("mb")));
-        assert!(n > 0 && v["from"].as_u64() == Some(size) && v["to"].as_u64() == Some(size), "not refused: the test proves nothing");
-        assert_eq!(rewatch("mb", disk().image("mb").unwrap(), FOLDER_WAIT), Ok(()));
-        let done = rebalance();
-        assert_eq!((lines(&tries), &done), (n, &Vec::<String>::new()), "the pass had a plan of its own: the test proves nothing");
+        // The pass can have a plan of its own: while btrfs removes an empty
+        // chunk of the partition, its free space reads short by that chunk
+        // for a moment. Such a pass proves nothing, and all is done again.
+        let quiet = (1..=3).any(|attempt| {
+            let (size, before) = (dev_info(&opened("mb").dir).unwrap().0, lines(&tries));
+            let (v, c) = super::sign_out("mb", Duration::from_secs(60), || Err("taken back".into()));
+            let n = lines(&tries);
+            eprintln!("the sign-out: {v}; {c:?}; {} tries", n - before);
+            assert!(c.is_err() && mounts::is_mounted(&folder::home_of("mb")));
+            // Refused at every try, or cut short at the end of its time on a
+            // slow machine: the folder may be marked either way.
+            let now = dev_info(&File::open(format!("{}/user", folder::home_of("mb"))).unwrap()).unwrap().0;
+            assert!(n > before && now == size, "not refused: the test proves nothing");
+            assert_eq!(rewatch("mb", disk().image("mb").unwrap(), FOLDER_WAIT), Ok(()));
+            let done = rebalance();
+            let own = lines(&tries) - n;
+            eprintln!("taken back, attempt {attempt} of 3: the pass did {done:?}, with {own} shrinks asked of the folder");
+            done.is_empty() && own == 0
+        });
+        assert!(quiet, "each pass had a plan of its own: the test proves nothing");
         rule_holds("mb");
         all_of_its_room_can_be_written("mb");
         sign_out("mb");
     }
 
     /// A folder over its share that can give nothing, twenty passes in a row
-    /// with nobody writing and the ten minutes over at every fifth: it is
+    /// with nobody writing and its time to be left alone over at every fifth: it is
     /// asked four times and grows by a piece each time, on the partition too;
-    /// a sign-in that needs the room asks it within the ten minutes; and its
+    /// a sign-in that needs the room asks it all the same; and its
     /// person can use all of its room.
     #[test]
     #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
@@ -4654,15 +5049,15 @@ mod root {
         let _torn = Torn(base.clone());
         let vk = create("md", 1 << 30);
         let o = emptied_in_part("mc");
-        // The partition short of its reserve, with room for many pieces.
-        let (_, pfree) = partition().unwrap();
-        assert!(sh(&format!("mkdir -p {i}/.fill && fallocate -l {} {i}/.fill/f && sync", pfree - (200 << 20), i = folder::IMAGES)));
+        // The partition short of its reserve (1 GiB), with more than half of it.
+        leave_free(700 * M);
         let (size, blocks) = (dev_info(&o.dir).unwrap().0, allocated_bytes(&o.image));
         let tries = refuses_to_shrink(&base, "mc", size);
         let (mut asked, mut said) = (0, 0);
         for pass in 0..20 {
             if pass % 5 == 0 {
-                o.refusal().at = Instant::now().checked_sub(ASK_AGAIN);
+                let wait = o.refusal().wait;
+                o.refusal().at = Instant::now().checked_sub(wait);
             }
             let (n, before) = (lines(&tries), dev_info(&o.dir).unwrap().0 >> 20);
             let done = rebalance();
@@ -4675,13 +5070,14 @@ mod root {
         let (size1, blocks1) = (dev_info(&o.dir).unwrap().0, allocated_bytes(&o.image));
         eprintln!("mc: asked {asked} times in 20 passes, {} tries, all refused; {} -> {} MiB, {} -> {} KiB allocated, {said} lines",
                   lines(&tries), size >> 20, size1 >> 20, blocks >> 10, blocks1 >> 10);
-        assert_eq!((asked, said), (4, 0));
+        assert_eq!((asked, said, o.refusal().wait), (4, 0, 8 * ASK_AGAIN));
         assert!((size..=size + asked * PIECE).contains(&size1) && blocks1 <= blocks + asked * PIECE);
         let n = lines(&tries);
         let r = sign_in("md", &vk);
         eprintln!("md's sign-in: {r:?}, {} tries", lines(&tries) - n);
         assert!(lines(&tries) > n, "the sign-in did not ask");
         assert!(o.refusal().mark, "repaired in the middle of a sign-in");
+        leave_free(700 * M);
         rebalance();
         assert!(!o.refusal().mark);
         rule_holds("mc");
@@ -4695,8 +5091,8 @@ mod root {
     }
 
     /// A folder that cannot grow after a refusal (here: as large as its image
-    /// allows) has one line in the journal, however many passes try; one that
-    /// is only watched again after a restart has none. And nothing grows, nor
+    /// allows) has one line in the journal, however many passes try, also when
+    /// it is only watched again after a restart. And nothing grows, nor
     /// is the mark taken for cleared, while a program on the folder has not
     /// ended.
     #[test]
@@ -4714,9 +5110,10 @@ mod root {
         forget("me");
         adopt("me", disk().image("me").unwrap()).unwrap();
         let o = opened("me");
-        assert!(o.refusal().mark && said() == 0 && said() == 0);
-        o.refused();
-        assert_eq!((said(), said(), said()), (1, 0, 0));
+        assert!(o.refusal().mark && o.refusal().at.is_none());
+        assert_eq!((said(), said()), (1, 0));
+        o.refusal().refused(true);
+        assert_eq!(said(), 0, "said twice for one mark");
         assert!(o.refusal().mark);
         drop(o);
         sign_out("me");
@@ -4724,7 +5121,7 @@ mod root {
         sign_in("mf", &large).unwrap();
         rebalance();
         let o = opened("mf");
-        o.refused();
+        o.refusal().refused(true);
         let size = dev_info(&o.dir).unwrap().0;
         STRAYS.lock().unwrap().push(("mf".into(), std::process::Command::new("sleep").arg("60").spawn().unwrap()));
         assert!(grow_open("mf", &o, PIECE).unwrap_err().starts_with("Busy"));
@@ -4736,8 +5133,80 @@ mod root {
         }
         assert_eq!(said(), 0);
         assert!(!o.refusal().mark && dev_info(&o.dir).unwrap().0 == size + PIECE);
+        // The reserve is 768 MiB. Not out of its last half, however often:
+        // the mark stays, and with room again the folder grows.
+        leave_free(300 * M);
+        o.refusal().refused(true);
+        let (blocks, before) = (allocated_bytes(&o.image), partition().unwrap().1);
+        assert_eq!((said(), said(), said()), (1, 0, 0));
+        assert!(o.refusal().mark && dev_info(&o.dir).unwrap().0 == size + PIECE && allocated_bytes(&o.image) == blocks);
+        assert!(partition().unwrap().1 >= before);
+        leave_free(500 * M);
+        assert_eq!(said(), 0);
+        assert!(!o.refusal().mark && dev_info(&o.dir).unwrap().0 == size + 2 * PIECE);
         rule_holds("mf");
         drop(o);
         plain(&sign_out("mf"));
+    }
+
+    /// Another operation under way on the folder: a shrink that was never
+    /// started is no refusal, and a growth that was never started clears no
+    /// mark. The piece that growth had set aside is used later, with less than
+    /// the repair's floor free. And a folder whose image failed its sync is not
+    /// shrunk at its sign-out.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn what_was_never_started_changes_nothing() {
+        let _torn = Torn(setup("t617-never", "6G"));
+        let vk = create("mg", 6 << 30);
+        sign_in("mg", &vk).unwrap();
+        rebalance();
+        let o = opened("mg");
+        let size = dev_info(&o.dir).unwrap().0;
+        fake_op_at(Some("resize"));
+        let r = shrink_open("mg", &o, 0, Duration::from_secs(5), &|| false);
+        assert!(r.is_err_and(|e| never_started(&e)) && !o.refusal().mark && !o.refused_lately());
+        o.refusal().refused(true);
+        leave_free(300 * M);
+        let r = grow_open("mg", &o, PIECE);
+        assert!(r.is_err_and(|e| never_started(&e)) && o.refusal().mark && dev_info(&o.dir).unwrap().0 == size);
+        fake_op_at(None);
+        let blocks = allocated_bytes(&o.image);
+        let said = rebalance();
+        assert!(!o.refusal().mark && dev_info(&o.dir).unwrap().0 == size + PIECE && allocated_bytes(&o.image) == blocks, "{said:?}");
+        rule_holds("mg");
+        assert!(sh(&format!("rm -rf {}/.fill", folder::IMAGES)));
+        o.failed.store(true, std::sync::atomic::Ordering::SeqCst);
+        drop(o);
+        let (v, c) = super::sign_out("mg", Duration::from_secs(10), || Ok(()));
+        plain(&c.unwrap());
+        assert!(v["skipped"].as_str().is_some_and(|w| w.contains("failing")) && v.get("to").is_none(), "{v}");
+    }
+
+    /// The service restarts while a shrink of an open folder runs on in the
+    /// kernel: the folder is adopted, marked, at the first tick after that.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_folder_busy_at_the_start_is_adopted_once_it_is_not() {
+        let _torn = Torn(setup("t617-busy", "3G"));
+        let vk = create("mh", 1 << 30);
+        sign_in("mh", &vk).unwrap();
+        drop(forget("mh"));
+        let again = |u: &str, whole: bool| {
+            assert!(whole);
+            match adopt(u, disk().image(u).unwrap()) {
+                Err(e) if passes(&e) => Ok(false),
+                r => r.map(|_| true),
+            }
+        };
+        fake_op_at(Some(""));
+        assert!(passes(&adopt("mh", disk().image("mh").unwrap()).unwrap_err()));
+        adopt_later("mh");
+        watch_pending(again);
+        assert!(!is_registered("mh") && state().rewatch.contains_key("mh"));
+        fake_op_at(None);
+        watch_pending(again);
+        assert!(state().rewatch.is_empty() && opened("mh").refusal().mark);
+        plain(&sign_out("mh"));
     }
 }

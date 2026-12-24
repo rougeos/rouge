@@ -201,6 +201,102 @@ test("shadows keep every part, inset ones included (defect 4)", () => {
   assert.deepEqual(errorsOf("ring-2"), ["ring-2"], "a ring in currentColor");
 });
 
+const RED = "#fb2c36ff", BLUE = "#2b7fffff", GREEN = "#00c950ff";
+
+test("a ring's color in a variant colors the ring of another, at its width (T679)", () => {
+  // Refused before with no word: the dark color was dropped, and the ring stayed red in dark.
+  assert.deepEqual(resolve("ring-2 ring-red-500 dark:ring-blue-500"), { style: { ring: [2, 0, RED], dark: { ring: [2, 0, BLUE] } }, issues: [] });
+  // The width where a state draws it, the color where the appearance gives it.
+  assert.deepEqual(resolve("focus-visible:ring-2 ring-red-500 dark:ring-blue-500"), {
+    style: { focus_visible: { ring: [2, 0, RED] }, dark: { focus_visible: { ring: [2, 0, BLUE] } } }, issues: [],
+  });
+  assert.deepEqual(resolve("ring-2 ring-red-500 dark:ring-blue-500 focus:ring-4").style.dark, { ring: [2, 0, BLUE], focus: { ring: [4, 0, BLUE] } });
+  assert.deepEqual(resolve("ring-red-500 dark:ring-blue-500 dark:focus:ring-2").style, { dark: { focus: { ring: [2, 0, BLUE] } } });
+  assert.deepEqual(resolve("ring-2 ring-red-500 dark:ring-inset").style.dark, { ring: [2, -2, RED] });
+  // No ring where one was.
+  assert.deepEqual(resolve("ring-2 ring-red-500 dark:ring-0").style.dark, { ring: [0, 0, "#00000000"] });
+  // A whole ring under the variant says nothing more than it did.
+  assert.deepEqual(resolve("ring-2 ring-red-500 dark:ring-1 dark:ring-blue-500").style, { ring: [2, 0, RED], dark: { ring: [1, 0, BLUE] } });
+});
+
+test("a ring's color with no ring to color is an error that says why (T679)", () => {
+  const why = (s) => resolve(s).issues.map((i) => `${i.cls}: ${i.message}`);
+  // Painted without a rebuild, a hovered element cannot change its ring.
+  assert.match(why("ring-2 ring-red-500 hover:ring-blue-500").join(), /^hover:ring-blue-500: "ring" cannot change on hover/);
+  // Two interaction states at once are not a part of a style: the ring they would make together is refused.
+  assert.match(why("ring-red-500 focus:ring-2 focus-visible:ring-blue-500").join(), /^focus-visible:ring-blue-500: .*focus_visible and focus at once/);
+  assert.deepEqual(why("focus:ring-2 focus:ring-red-500 focus-visible:ring-1 focus-visible:ring-blue-500"), [], "each whole: nothing is made of both");
+});
+
+test("two component states written together are one part, whatever the order (T971)", () => {
+  const both = { selected: { open: { fill: "#000000ff" } } };
+  for (const s of ["open:selected:bg-black", "selected:open:bg-black"]) assert.deepEqual(resolve(s), { style: both, issues: [] });
+  assert.deepEqual(resolve("dark:open:selected:bg-black").style, { dark: both });
+  // Written before or after the single states, it is the same style: the core lays the pair over both.
+  const one = { open: { fill: "#ffffffff" }, selected: { fill: RED, open: { fill: "#000000ff" } } };
+  for (const s of ["open:selected:bg-black open:bg-white selected:bg-red-500", "selected:bg-red-500 open:bg-white open:selected:bg-black"]) assert.deepEqual(resolve(s).style, one);
+  // And two under a state each make one thing where both hold.
+  assert.deepEqual(resolve("ring-red-500 open:ring-2 selected:ring-blue-500").style, { open: { ring: [2, 0, RED] }, selected: { open: { ring: [2, 0, BLUE] } } });
+});
+
+test("a shadow's color in a variant colors the shadow of another", () => {
+  const { style, issues } = resolve("shadow-sm shadow-black/20 dark:shadow-red-500 md:shadow-lg");
+  assert.deepEqual(issues, []);
+  assert.deepEqual(style.dark.shadow.map((s) => s[4]), [RED, RED]);
+  assert.deepEqual(style.dark.md.shadow.map((s) => [s[1], s[4]]), [[10, RED], [4, RED]], "md's shadow, dark's color");
+  assert.deepEqual(resolve("shadow-sm dark:shadow-none").style.dark, { shadow: [] });
+});
+
+test("a gradient's stops and its direction may be under different variants (T700)", () => {
+  const base = "bg-linear-to-b from-red-500 via-green-500 to-blue-500";
+  const grad = (from, via, to, a = 180) => ({ a, s: [[from, RED], [via, GREEN], [to, BLUE]] });
+  for (const [cls, g] of [["from-10%", grad(0.1, 0.5, 1)], ["via-45%", grad(0, 0.45, 1)], ["to-90%", grad(0, 0.5, 0.9)]]) {
+    // The position under a variant, the direction and the colors at rest.
+    assert.deepEqual(resolve(`${base} dark:${cls}`), { style: { grad: grad(0, 0.5, 1), dark: { grad: g } }, issues: [] }, cls);
+    assert.deepEqual(resolve(`${base} md:${cls}`).style.md, { grad: g }, cls);
+    // The direction under one, the position under another.
+    assert.deepEqual(resolve(`${base} dark:bg-linear-to-t md:${cls}`).style.dark.md, { grad: { ...g, a: 0 } }, cls);
+    // The position at rest, the whole gradient under a variant: as it was.
+    assert.deepEqual(resolve(`${cls} ${base.split(" ").map((c) => "dark:" + c).join(" ")}`).style, { dark: { grad: g } }, cls);
+  }
+  assert.deepEqual(resolve(`${base} dark:from-blue-500`).style.dark.grad.s[0], [0, BLUE], "a color as a position");
+  assert.deepEqual(resolve(`${base} dark:bg-none md:from-10%`).style.dark, { grad: { a: 180, s: [] } }, "none is none, whatever its stops");
+});
+
+test("a class under one variant has its value from every variant that applies with it", () => {
+  // Where the window is not the active one in dark, dark is on top of inactive (the core's order).
+  assert.deepEqual(resolve("ring-2 ring-red-500 inactive:ring-green-500 dark:ring-blue-500").style.dark, { ring: [2, 0, BLUE] });
+  assert.deepEqual(resolve("translate-x-2 dark:translate-x-4 active:translate-y-1").style, {
+    off: [8, 0], press: { off: [8, 4] }, dark: { off: [16, 0], press: { off: [16, 4] } },
+  });
+  assert.deepEqual(resolve("inactive:dark:bg-black dark:bg-white").style, { dark: { fill: "#ffffffff", inactive: { fill: "#000000ff" } } }, "the written order of two variants says nothing");
+});
+
+test("a spring wins over a transition beside it, whatever the order (T614)", () => {
+  const smooth = { d: 0.5, b: 0 };
+  for (const s of ["transition spring-smooth", "spring-smooth transition", "transition-all spring-smooth"]) assert.deepEqual(resolve(s), { style: { motion: smooth }, issues: [] }, s);
+  assert.deepEqual(resolve("transition motion-move").style.motion, { d: 0.4, b: 0 }, "a purpose's class is a spring");
+  // Under a variant as at rest.
+  assert.deepEqual(resolve("spring-smooth dark:transition").style, { motion: smooth });
+  assert.deepEqual(resolve("transition dark:spring-smooth").style, { motion: { d: 0.15, b: 0 }, dark: { motion: smooth } });
+  // No motion is a motion too: of it and a spring, the later one.
+  assert.deepEqual(resolve("spring-smooth transition-none").style.motion, { d: 0, b: 0 });
+  assert.deepEqual(resolve("transition-none spring-smooth").style.motion, smooth);
+  // A time or a curve beside a spring would do nothing: it is refused, by name.
+  assert.deepEqual(errorsOf("transition spring-smooth duration-300 ease-out"), ["duration-300", "ease-out"]);
+  assert.deepEqual(errorsOf("spring-smooth md:duration-300"), ["md:duration-300"]);
+  assert.match(resolve("spring-smooth duration-300").issues[0].message, /does nothing beside a spring/);
+  // But where it times the entrance and the exit alone, which are not the spring's.
+  assert.deepEqual(resolve("spring-smooth enter-fade exit-fade duration-200 ease-in"), {
+    style: { motion: smooth, enter: "fade", exit: "fade", presence: { d: 0.2, e: [0.4, 0, 1, 1] } }, issues: [],
+  });
+});
+
+test("a duration under a variant keeps the curve at rest, and a curve the duration", () => {
+  assert.deepEqual(design.resolveClasses(["transition", "ease-overshoot", "md:duration-300"]).style.md.motion, { d: 0.3, e: [0.34, 1.4, 0.64, 1] });
+  assert.deepEqual(design.resolveClasses(["transition", "duration-300", "md:ease-overshoot"]).style.md.motion, { d: 0.3, e: [0.34, 1.4, 0.64, 1] });
+});
+
 test("borders: sides, hairlines, dashes; continuous corners", () => {
   assert.deepEqual(resolve("border-y-[0.5px]").style, { bws: [0.5, 0, 0.5, 0] });
   assert.deepEqual(resolve("border-b").style, { bws: [0, 0, 1, 0] });

@@ -123,6 +123,9 @@ forkbomb)
   done
   echo "bomb_tasks_peak=$peak"
   echo "bomb_tasks_max=$(US show -P TasksMax app-test-bomb.scope)"
+  # An app that runs as a service has the same limit (app-service.conf).
+  R --unit=app-test-service@1 --slice=app.slice sleep 30
+  echo "service_tasks_max=$(US show -P TasksMax app-test-service@1.service)"
   echo "bomb_scope=$(US show -P ActiveState app-test-bomb.scope) $(US show -P Result app-test-bomb.scope)"
   # Can the user's session still start a process?
   if R --wait --slice=session.slice true; then echo "session_can_start=yes"; else echo "session_can_start=no"; fi

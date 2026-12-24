@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T13:21Z
+updated: 2026-12-24T00:39Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -70,3 +70,7 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Ten quick returns ignored retired lines and exits. Only a current exit restarted after one second. The final input closed. Current values distinguished no service, no battery, unknown, partial readings and level changes including zero.
   - Missing presence is unknown at the T793 helper boundary, confirmed by reading the Rust code and injecting that message. A malformed value line lacking isPresent still reads as no battery, outside the helper contract. No helper, hardware or desktop ran. Logs are in build/t498-subscriptions/.
 - 2026-12-23T13:21Z blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
+- 2026-12-23T22:02Z After Kit T1037 lands, import key and wait_for from driving on the next edit to the provider checks. The existing imports remain supported.
+- 2026-12-24T00:38Z Owner, T601, 2026-12-24 UTC
+  - “Also, we’ll have a setting to disable automatic brightness. Also: we’ll remember keyboard brightness per user.”
+- 2026-12-24T00:39Z Use the shared setting requested in Kit T1137. Where T601 offers automatic adjustment, the switch covers the display and keyboard together. Keep the last manual keyboard level in the service for use without a sensor or when automatic adjustment is off. Dimming and manual keys remain available.

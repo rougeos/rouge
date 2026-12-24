@@ -1,0 +1,51 @@
+---
+id: T1041
+title: Settings and Files — Return the outcome of showing one measured entry
+status: in-progress
+owner: coordinator
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T22:44Z
+blocked: Building waits for OS's answer on T803: whether a storage reading can give the exact names and both identities of the live folder. The page is accepted, at 584212927.
+parent: T802
+---
+
+## Goal
+
+Storage wants to show a large personal file in Files. A folder launch alone cannot say whether the file was selected. A generated example in Apps T1040 opened a different folder when using the displayed name.
+
+Check the smallest request that can reach Files with the exact entry under Home and return its outcome to Settings. Keep the design open while T802 is under review. Coordinate how to refer to a measurement with OS T803 and Apps before building a new interface.
+
+## Done when
+
+- [x] Review the existing launch path with Apps. Distinguish delivery, a confirmed selection, a refused request and an unconfirmed or missing item. Preserve ordinary Open and the D504 refusal before disturbing Files.
+- [x] Propose a test for starting Files and for an existing browser. Cover two identical display labels, replacement after measurement and a refusal. Keep current access limits and keep paths out of error messages.
+
+## Log
+
+- 2026-12-23T21:06Z started
+- 2026-12-23T21:06Z Started a one-page proposal, no code, on kit/t1041-show-item from the joint tree.
+  - A request of its own, answered by Files; ordinary Open unchanged. Only apps outside a sandbox may ask, as with openFile (the kit coordinator).
+  - Asking OS (T803) and Apps (T1040, T1042) first how the measured folder and item are proved.
+- 2026-12-23T21:06Z Suggested Settings behavior for review. If Files shows and selects the file, let the revealed row speak for itself. Show no extra message.
+  - Refused — “Files can’t show this item here.”
+  - Missing or replaced — “This file is no longer at that location. Refresh Storage to see the latest files.”
+  - Unconfirmed — “Files didn’t confirm whether it showed this item.” Do not repeat the request automatically.
+  - A same-name replacement and a changed parent both count as missing the measured item. A fresh size alone says nothing about replacement. Use the result of a presented selection if Kit can report it.
+- 2026-12-23T21:07Z The proposal is on kit/t1041-show-item at 9682f01ad: kit/docs/proposals/show-in-files.md. Nothing is built or run.
+  - A request of its own that Files answers: shown, refused, changed, or unconfirmed. The window comes forward only once Files has matched the folder and the item.
+  - Files says shown after a frame with the row selected and in view was presented, as Apps asked. Settings' wording is Apps' own.
+  - Open: what a storage reading can give (T803). A reading from a snapshot gives other identities, so every item would answer changed.
+- 2026-12-23T21:08Z Took in the result of T1042 at 9c9a904b8: Files saves the matched identity with the selection in one write, and looks only once.
+  - Before it says shown, it checks that the visit and the listing are still current. One more test case for a replacement between the match and the frame.
+- 2026-12-23T21:08Z Three points from Apps' reading are in, at dadde3317: zero bytes for an item directly in Home, one valid name, and a visit overtaken before its frame answers noAnswer and never comes forward.
+  - The page says that the late second look of T1042 was held back on purpose.
+- 2026-12-23T21:08Z checked: Review the existing launch path with Apps. Distinguish delivery, a confirmed selection, a refused request and an unconfirmed or missing item. Preserve ordinary Open and the D504 refusal before disturbing Files.
+- 2026-12-23T21:08Z checked: Propose a test for starting Files and for an existing browser. Cover two identical display labels, replacement after measurement and a refusal. Keep current access limits and keep paths out of error messages.
+- 2026-12-23T21:08Z Apps read the page and agrees: the four outcomes, the match saved in one write, and the condition for shown. Both items are ticked.
+  - Waits for the kit coordinator's reading and for OS's answers on T803.
+- 2026-12-23T21:09Z T1042's comparison is done: only a pause before the second look began let a replacement through. Pauses inside the real identify step did not, so no race was seen in an ordinary run.
+  - The page says this already, at dadde3317, and does not change. The single write also covers a quit between two writes.
+- 2026-12-23T21:16Z Accepted by the kit coordinator, with one change, in at 584212927: a refusal carries its reason (notInHome, notAllowed, busy, notSupported). Settings disables the button while a request is under way.
+- 2026-12-23T21:16Z blocked: Building waits for OS's answer on T803: whether a storage reading can give the exact names and both identities of the live folder. The page is accepted, at 584212927.
+- 2026-12-23T22:44Z The proposal is on main in 7851b3417.

@@ -14,6 +14,11 @@
 # Existing users of ours: none (the account service runs as root; people's
 # accounts are 1000 and up, from the service's records).
 #
+# A service that runs only as the signed-in person, in their own service
+# manager, has no user: the word `person` stands in the number's place, and
+# service-check then fails it for a system unit, a sysusers.d file, or a user
+# or group of its name in the image.
+#
 # A hardware variant's own service (os/docs/hardware-variant.md): its user is
 # rouge-<variant>-<service> and its element is the variant's,
 # variants/<variant>/<service>.bst.
@@ -23,6 +28,8 @@ rouge-example            850     services/example/example.bst
 rouge-apple-biometrics   851     variants/apple/biometrics.bst
 rouge-apple-fwextract    852     variants/apple/fwextract.bst
 rouge-audio-dsp          853     services/audio-dsp/audio-dsp.bst
+rouge-apps               person   services/apps/apps.bst
+rouge-portal             person   services/portal/portal.bst
 
 # Names the base already uses (its own units, programs and folders): no
 # service may take one, or the start of one (rouge-machine would cover

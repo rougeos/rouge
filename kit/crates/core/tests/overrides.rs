@@ -20,7 +20,7 @@ fn tree() -> Tree {
     t
 }
 
-const ENV: Env = Env { dark: false, inactive: false, translucent: false, width: 800.0, height: 600.0 };
+const ENV: Env = Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 800.0, height: 600.0 };
 
 fn tried(v: serde_json::Value, replace: bool) -> StyleOverride {
     StyleOverride { style: serde_json::from_value::<Style>(v.clone()).unwrap(), raw: v, replace, label: Some("px-2.5".into()) }

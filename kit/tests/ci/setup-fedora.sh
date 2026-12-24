@@ -30,7 +30,7 @@ pkgs=(sway wtype grim at-spi2-core dbus-daemon glib2 mesa-dri-drivers mesa-vulka
   python3 python3-pillow fontconfig dejavu-sans-fonts google-noto-sans-fonts google-noto-color-emoji-fonts
   google-noto-sans-cjk-fonts google-noto-sans-arabic-fonts google-noto-sans-hebrew-fonts
   git jq procps-ng util-linux-core findutils coreutils gawk sed diffutils xz tar gzip zstd which time
-  rsync curl ca-certificates sudo shadow-utils libatomic libstdc++)
+  rsync curl ca-certificates shadow-utils libatomic libstdc++)
 # What the renderer's build needs (the same -devel packages as the build machine).
 [ -n "$rust" ] && pkgs+=(gcc gcc-c++ clang make perl rustup fontconfig-devel freetype-devel
   libxkbcommon-devel wayland-devel openssl-devel)
@@ -84,7 +84,6 @@ fi
 if [ -n "$user" ]; then
   getent group "$HOST_GID" >/dev/null || groupadd -g "$HOST_GID" ci
   useradd -m -u "$HOST_UID" -g "$HOST_GID" ci
-  echo 'ci ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/ci
   cat /etc/fedora-release; sway --version; /opt/node/bin/node --version
   if [ -x /opt/cargo/bin/rustup ] && [ -f /src/kit/rust-toolchain.toml ]; then
     su - ci -c 'cd /src/kit && cargo --version && rustc --version'

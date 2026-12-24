@@ -20,6 +20,8 @@
 //! `KIT_RUNS_WITHOUT_WINDOW=1` keeps the process when its window closes, and with it
 //! `KIT_WINDOWLESS=1` starts it with none (kit_core::backend::WindowSpec).
 
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,8 +31,16 @@ use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
+/// A line goes to the log in one write (kit_core::lines).
+macro_rules! eprintln {
+    ($($part:tt)*) => { ::kit_core::lines::say(::std::format_args!($($part)*)) };
+}
+
 #[cfg(feature = "web")]
 mod web;
+mod apps;
+mod file_requests;
+mod filters;
 #[cfg(feature = "test-hooks")]
 mod test_surface;
 mod here;
@@ -308,7 +318,7 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
 }
 
 /// Main thread, before the app's code runs (docs/app-structure.md, "Launches"): `paths`, this
-/// start's own open (made absolute by the launcher, nothing folded; none: activate);
+/// start's own open (made absolute by the launcher, nothing folded, each its bytes; none: activate);
 /// `windowless`, a start with no launch of its own; `is_single`, the app is its id's one process
 /// (not a second instance for tests, nor macOS yet). Answers "first" (go on), "forwarded" (the
 /// running app has the launch: exit 0), "yielded" (the app's own unit found its name held by
@@ -319,7 +329,7 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
 /// nothing (T558). `from_bus`: started by the session's bus for a call it holds (`--from-bus`):
 /// the call is the launch, and "answered" (exit 0, nothing shown) when it was refused.
 #[napi]
-pub fn claim_instance(id: Option<String>, paths: Vec<String>, windowless: bool, is_single: bool, from_bus: Option<bool>) -> Result<String> {
+pub fn claim_instance(id: Option<String>, paths: Vec<Uint8Array>, windowless: bool, is_single: bool, from_bus: Option<bool>) -> Result<String> {
     if from_bus == Some(true) {
         if !paths.is_empty() {
             return Err(Error::from_reason("--from-bus takes its launch from the bus's call, not from --open"));
@@ -333,10 +343,35 @@ pub fn claim_instance(id: Option<String>, paths: Vec<String>, windowless: bool, 
         (false, true) => Some(kit_core::launch::Launch::Activate),
         (false, false) => {
             let refused = |r: kit_core::launch::Refusal| Error::from_reason(format!("--open: {}", r.message()));
+            let paths: Vec<OsString> = paths.iter().map(|p| OsString::from_vec(p.to_vec())).collect();
             Some(kit_core::opens::Opens::from_env().check_own(&paths).map_err(refused)?)
         }
     };
     answer(backend().claim(id.as_deref(), kit_core::backend::Start::Own(own), is_single))
+}
+
+/// The thread that loads the app's code, once it has (`true`) or once it has failed to (`false`,
+/// before `exitNow`): the launches the bus handed this start meanwhile are answered (T714).
+#[napi]
+pub fn app_loaded(is_loaded: bool) {
+    backend().app_loaded(is_loaded)
+}
+
+/// The app's thread, once an error that nothing caught has taken its whole tree down (a built app):
+/// with no window of it on screen the process ends with status 1, saying `error`; with one, this
+/// returns and nothing changes (T306).
+#[napi]
+pub fn app_failed(error: String, has_drawn: bool) {
+    backend().app_failed(&error, has_drawn)
+}
+
+/// Main thread, in the process an app's unit runs as it stops (`kit-react did-not-start`; T714):
+/// answers what the session's bus holds for `id` when the unit's last run was not seen to start.
+/// Throws with the reason when it could not. The caller then ends the process at once with
+/// `exitNow`, and writes nothing before: the name may be held until it ends.
+#[napi]
+pub fn did_not_start(id: String) -> Result<()> {
+    backend().did_not_start(&id).map_err(Error::from_reason)
 }
 
 fn answer(claim: kit_core::backend::Claim) -> Result<String> {

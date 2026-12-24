@@ -365,7 +365,7 @@ The KVM's keyboard has stayed up across every restart that our OS started. Acros
 2. **Finishing milestone 5 on the lab machine.** It needs a site visit: someone at the machine's own keyboard for about a minute after the append. The firmware's Security Manager screens do not read the KVM's keyboard (section 9.3).
 3. **The TPM lockout counter and power cuts** (section 8). Is a count of one per power cut acceptable? Or should systemd's NvPCRs, the only objects that are not `noda`, be avoided or changed?
 4. **pcrlock's state** (section 8). Where should it live: in memory (today), on the ESP, or in the machine area? Or should pcrlock be left off until spec 21's key list is built? Today each boot from a new disk leaks a TPM NV index.
-5. **Wi-Fi.** Which tool should join a network (iwd or NetworkManager), and when? The driver and firmware already work.
+5. **Wi-Fi.** Which tool should join a network (iwd or NetworkManager)? Asked as Q400 (T197). The driver and firmware already work.
 6. **The serial console in the product's command line.** `console=ttyS0` is harmless here only because the TEST image now skips the login. Should the product image name it at all?
 7. **The 512 KiB kernel log buffer** (section 10). Keep it on `main`, or drop it after the test?
 

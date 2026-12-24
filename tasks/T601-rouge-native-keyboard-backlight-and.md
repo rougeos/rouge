@@ -5,20 +5,44 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T13:50Z
+updated: 2026-12-24T03:09Z
 ---
 
 ## Goal
 
-Build Rouge's own hardware-agnostic keyboard backlight and ambient-light auto-brightness service (taking design inspiration from aurora-silicon/kbd-light rather than shipping it verbatim), with declarative Apple Silicon hardware profiles.
+Build Rouge's own hardware-agnostic session power/lighting service (`os/services/power`, program `rouge-power`, Varlink interface `io.rouge.Power`), taking design inspiration from `aurora-silicon/kbd-light`, with declarative Apple Silicon hardware profiles under `hardware/apple/`.
 
-Drives keyboard backlight and optional display auto-brightness from the ambient light sensor (ALS), wakes the keyboard backlight on trackpad/keyboard/mouse activity, exposes clean Settings ownership, and meets Rouge's strict service hardening rules (dedicated UID, zero capabilities, systemd-analyze security <= 1.0).
+Stage 1 drives keyboard backlight and optional display auto-brightness from the ambient light sensor (`iio-sensor-proxy`), dims and wakes via compositor idle notifications (`ext_idle_notifier_v1` v2, started from `shell.d`), writes backlights through `systemd-logind` `Session.SetBrightness`, and runs unprivileged as the session user (`$XDG_RUNTIME_DIR/rouge-power/power`, `rouge-peer`) with no dedicated system UID or root privileges.
+
+## Choice
+
+Defaults for automatic brightness and keyboard dimming (rouge-power, Stage 1).
+
+Our session power service will be the single writer for the display and keyboard backlights. On machines without a working ambient light sensor, automatic mode is simply not offered and manual brightness plus keyboard idle dimming still work.
+
+Note: on the M1 laptop today, the ambient light sensor needs its calibration file captured at install time (T474), so automatic brightness will not be seen on the M1 until T474 lands. Stage 1 delivers manual brightness, Settings control, and keyboard idle dimming right away, and automatic brightness activates once calibration is present.
+
+Which defaults should we ship (and build for brightness-key behavior — we will build only the one you pick, not a setting for both)?
+
+- Automatic brightness on first sign-in (when the sensor gives readings): both display and keyboard automatic (like a Mac).
+- Pressing a brightness key while automatic is on: your chosen level wins until the ambient light shifts significantly, then automatic gently resumes.
+- Keyboard backlight idle timeout: dim to off after 30 seconds of no input, wake immediately on the first key or touch.
+
+1. Ship all three defaults above: display + keyboard auto ON (when sensor works), key press holds until ambient light shifts significantly, 30 s keyboard idle timeout (Recommended)
+2. Same as option 1, except a brightness key applies a lasting bias on top of the automatic curve instead of a temporary hold
+3. Keep display automatic OFF by default (keyboard auto ON only), key press holds until ambient light shifts significantly, 30 s keyboard idle timeout
+
+Lean: 1
+
+## Answer
+
+- 2026-12-24T00:37Z option 1: Ship all three defaults above: display + keyboard auto ON (when sensor works), key press holds until ambient light shifts significantly, 30 s keyboard idle timeout (Recommended); Also, we'll have a setting to disable automatic brightness. Also: we'll remember keyboard brightness per user.
 
 ## Done when
 
-- [ ] Service design, Settings/D-Bus ownership, and security threat list aligned with os-coordinator and apps-coordinator
-- [ ] Hardware-agnostic service + Apple Silicon profile pass unit tests, outside security reading, and CI
-- [ ] Bare-metal M1 verifies smooth ALS-driven keyboard backlight and activity wake/idle dimming
+- [x] 1-page design (interface, inputs/precedence, defaults) and owner choice on user-visible defaults aligned with os-coordinator, kit-coordinator, and apps-coordinator
+- [ ] os/services/power (rouge-power) + Apple Silicon profile pass unit tests, both outside security readings, and CI
+- [ ] Bare-metal M1 verifies smooth ALS-driven keyboard backlight and compositor-idle wake/dimming
 
 ## Log
 
@@ -55,3 +79,70 @@ Drives keyboard backlight and optional display auto-brightness from the ambient 
   - /sys/bus/iio/devices/iio:device0 (aop-sensors-als) probes cleanly, but returns ENODATA on all channels until apple/aop-als-cal.bin is present.
   - Next: plan install-time calibration capture alongside T474, and proceed with the hardware-agnostic dimming/backlight shell piece once T764 (ext-idle-notify-v1) lands.
 - 2026-12-23T13:50Z kit-coordinator (#6227) confirmed T764 landed on main (b5d602660aa8): ext_idle_notifier_v1 v2 is now in the compositor for session programs (any timeout, immediate input resume, boolean wake-inhibit). Next laptop trial with the updated desktop image will verify power-button wake and confirm lid/ALS events do not falsely reset user idle.
+- 2026-12-23T13:54Z kit-coordinator (#6253) settled T601 architecture and host placement (pending os-coordinator nod on os/services/ name):
+  - Hardware-agnostic single-writer Rust service under os/services/ (not inside D236's drawing shell, so dimming/brightness survive shell restarts), with per-maker profiles (j313.toml) staying under hardware/apple/.
+  - Started by the compositor via a one-line shell.d entry to receive ext_idle_notifier_v1 v2 (zero privileges, zero /dev/input).
+  - Exposes a clean session Varlink/bus interface for kit's typed system helper (overlay & Settings).
+- 2026-12-23T13:56Z OS coordinator: where this lives is settled with the kit and Mac coordinators. One program of ours, os/services/power (rouge-power, io.rouge.Power), is the only one that writes a light.
+  - It runs as the signed-in person, with no rights of its own: the login service already lets the session's owner set the screen's and the keyboard's light, and iio-sensor-proxy hands out the light sensor. To check on the M1 before anything is built on it.
+  - First stage: the lights. Later in the same program: screen off, lock and sleep when nobody is there (T090, rule 2).
+  - Next: a page with the interface and who wins when two inputs disagree; the defaults go to the owner with it.
+- 2026-12-23T13:58Z os-coordinator (#6266) ruled T601 architecture and verified live on bare-metal M1 (7.4.0-rouge-apple rev2):
+  - Service name: os/services/power, program rouge-power, Varlink interface io.rouge.Power (/rouge-power/power, 0700/0600, rouge-peer, started via shell.d); Stage 1 covers lights only; unprivileged session process (no system UID, no root, no direct /sys writes).
+  - Live bare-metal M1 check:
+  - iio-sensor-proxy sees the light sensor (it reads nothing until the sensor's calibration is there), and only the active session may ask for it.
+  - The login service's SetBrightness moves both the screen's and the keyboard's light.
+  - Next (after T477 and T600): write 1-page design doc + combined owner question on visible defaults, then both outside readings.
+- 2026-12-23T14:49Z OS coordinator: the design page is accepted with six changes: one behavior for a key press instead of a setting, the lid read from the login service, what happens for a person not in front, which program restores the light at a start, and lights only in stage 1.
+  - The question for the owner goes on this task. Code that no answer changes may start on a branch.
+- 2026-12-23T14:50Z Updated Stage 1 design page (build/t601/power-design.md) per os-coordinator (#6457) and verified live on the M1:
+  - systemd-backlight@.service runs once at early boot over empty tmpfs /var/lib/systemd/backlight and never writes after sign-in, leaving rouge-power the sole writer once signed in.
+  - Verified org.freedesktop.login1.Manager.LidClosed (false) and inactive session SetBrightness refusal ('Session is not in foreground, refusing.') + Session.Active property.
+  - Dropped manual_mode/offset_bps (building only the single behavior the owner picks), tightened rouge-peer rootless-container wording, and posted the combined defaults question to the owner's inbox.
+- 2026-12-23T14:50Z asked: Defaults for automatic brightness and keyboard dimming (rouge-power, Stage 1). Our session power service will be the single writer for the display and keyboard backlights. On machines without a working ambient light sensor, automatic mode is simply not offered and manual brightness plus keyboard idle dimming still work. Which defaults should we ship (and build for brightness-key behavior — we will build only the one you pick, not a setting for both)? - Automatic brightness on first sign-in (when the sensor gives readings): both display and keyboard automatic (like a Mac). - Pressing a brightness key while automatic is on: your chosen level wins until the ambient light shifts significantly, then automatic gently resumes. - Keyboard backlight idle timeout: dim to off after 30 seconds of no input, wake immediately on the first key or touch. (1: Ship all three defaults above: display + keyboard auto ON (when sensor works), key press holds until ambient light shifts significantly, 30 s keyboard idle timeout (Recommended); 2: Same as option 1, except a brightness key applies a lasting bias on top of the automatic curve instead of a temporary hold; 3: Keep display automatic OFF by default (keyboard auto ON only), key press holds until ambient light shifts significantly, 30 s keyboard idle timeout)
+- 2026-12-23T14:53Z OS coordinator: the light sensor's calibration does not come through the firmware reader. It has to be captured when the system is installed (T474).
+  - Until then a Mac offers no automatic brightness. The keys, the idle dimming and the lid work without it.
+- 2026-12-23T14:53Z reworded: Defaults for automatic brightness and keyboard dimming (rouge-power, Stage 1). Our session power service will be the single writer for the display and keyboard backlights. On machines without a working ambient light sensor, automatic mode is simply not offered and manual brightness plus keyboard idle dimming still work. Note: on the M1 laptop today, the ambient light sensor needs its calibration file captured at install time (T474), so automatic brightness will not be seen on the M1 until T474 lands. Stage 1 delivers manual brightness, Settings control, and keyboard idle dimming right away, and automatic brightness activates once calibration is present. Which defaults should we ship (and build for brightness-key behavior — we will build only the one you pick, not a setting for both)? - Automatic brightness on first sign-in (when the sensor gives readings): both display and keyboard automatic (like a Mac). - Pressing a brightness key while automatic is on: your chosen level wins until the ambient light shifts significantly, then automatic gently resumes. - Keyboard backlight idle timeout: dim to off after 30 seconds of no input, wake immediately on the first key or touch. (1: Ship all three defaults above: display + keyboard auto ON (when sensor works), key press holds until ambient light shifts significantly, 30 s keyboard idle timeout (Recommended); 2: Same as option 1, except a brightness key applies a lasting bias on top of the automatic curve instead of a temporary hold; 3: Keep display automatic OFF by default (keyboard auto ON only), key press holds until ambient light shifts significantly, 30 s keyboard idle timeout)
+- 2026-12-23T15:59Z Built answer-independent Stage 1 core of os/services/power (rouge-power, io.rouge.Power) on local unpushed branch mac/t601-rouge-power (bcc6a9ce67):
+  - Standalone MIT crate (#![forbid(unsafe_code)], panic=abort, 1.9 MiB stripped release binary, links only libc/libm/libgcc_s, 96 permissively licensed crates)
+  - Implemented pure-integer curves/EMA/hysteresis/fade engine, strict precedence (inactive > lid > input-idle > manual > ALS), strict rouge_peer::state persistence (max 4 KiB), read-only sysfs discovery, zbus-on-Tokio logind and non-blocking SensorProxy (3 s timeout -> ReleaseLight) clients, pure-Rust ext_idle_notifier_v1 v2 Wayland client, and rouge-peer guarded Varlink server (0700/0600, Slots, Subscribe coalescing)
+  - Isolated the pending T601 defaults and manual-override choice in src/policy.rs
+  - Verified in rouge-base: 15/15 tests PASS (including live rouge-peer socket allow/refuse, mock logind zero-retry inactive session, mock SensorProxy 3 s ReleaseLight), cargo clippy --all-targets -- -D warnings clean (0 warnings)
+- 2026-12-24T00:37Z answered: option 1 (Ship all three defaults above: display + keyboard auto ON (when sensor works), key press holds until ambient light shifts significantly, 30 s keyboard idle timeout (Recommended)); Also, we'll have a setting to disable automatic brightness. Also: we'll remember keyboard brightness per user.
+- 2026-12-24T00:44Z checked: 1-page design (interface, inputs/precedence, defaults) and owner choice on user-visible defaults aligned with os-coordinator, kit-coordinator, and apps-coordinator
+- 2026-12-24T00:44Z Finalized Stage 1 os/services/power (rouge-power, com.rougeos.Power) per D300 on local branch mac/t601-rouge-power (05b9a4f1f895) and recorded D300 on main:
+  - Renamed Varlink interface from io.rouge.Power to com.rougeos.Power (T534).
+  - Collapsed display_auto and keyboard_auto into one auto_brightness switch (default true) governing display and keyboard together; manual brightness keys hold until ambient light shifts (>= 50% and >= 15 lux) while persisting per-user keyboard_manual_bps and display_manual_bps for when auto is off or no working sensor is present (first sign-in initializes from sysfs or 50% fallback).
+  - Updated os/services/power/README.md and verified 15/15 Stage 1 tests PASS and cargo clippy --all-targets -- -D warnings clean (0 warnings) in rouge-base.
+  - Handed 05b9a4f1f895 to os-coordinator for reading and both outside readings, and shared the finalized com.rougeos.Power contract with kit-coordinator (T1137), apps-coordinator (T498), and t372-settings (T372).
+- 2026-12-24T00:49Z The OS coordinator read the power service whole. It goes back with six points to repair and five smaller ones; the two outside readings follow on the repaired version.
+  - The one that weighs most: on a computer with no light sensor it kept one processor core busy all the time (measured on a build machine). It has never been in an image.
+  - Others: a brightness key must not wait for the disk; the screen has a lowest level that is not black; a settings file that cannot be read must not leave the keys dead.
+  - It gets a test that starts the real program and judges its processor time at rest.
+- 2026-12-24T01:16Z Repaired all 11 findings from os-coordinator (#8879) and deleted 705-line src/toml.rs on mac/t601-rouge-power (58986831d3db, unpushed):
+  - Replaced custom TOML parser with strict whole-number JSON profiles (*.json, millilux / basis points) via existing serde_json.
+  - Fixed closed-channel busy-spin (real binary 0 ms CPU in 5 s vs 2020 ms/2 s before), D-Bus GetNameOwner/NameOwnerChanged sender verification (rejects broadcast + unicast spoofs), 1 s debounced non-blocking brightness saves (20 steps < 500 ms with 3 s save), display minimum floor (never black screen), subscriber EOF cleanup + cap at 8, unreadable state.json rename recovery, SensorProxy restart reclaim, narrow AccessDenied check, Wayland idle timeout Resumed emission, startup auto-brightness sysfs hold, and backlight type priority (firmware > platform > raw).
+  - Verified in rouge-base: 24/24 tests PASS, 0 clippy warnings, 1.9 MB release binary linking only libc/libm/libgcc_s; handed 58986831d3db with red-before-fix proof to os-coordinator for re-read and both outside readings.
+- 2026-12-24T01:23Z The OS coordinator read the repairs (05b9a4f1f..58986831d): all eleven points are as asked. Both outside readings are running on 58986831d.
+- 2026-12-24T01:30Z Both outside readings of the brightness service are in, and the coordinator checked them in the code. It does not land yet; one more round, with a simpler shape.
+  - The main loop must wait for nothing: a key stood still while a setting was saved or the login service was slow.
+  - A panel with few steps could still be set to 0. A sign-in in a dark room ended automatic brightness for the whole session.
+  - A change of light within 1.2 s of the last one could be lost for good.
+  - 27 points went to the Mac's coordinator, with the ones that are not taken and why.
+- 2026-12-24T01:56Z Reshaped os/services/power (rouge-power, com.rougeos.Power) on mac/t601-rouge-power at 16b72fbda0a7 (unpushed) into an event-only loop with dedicated logind writer, plain-thread disk saver, single-instance lock before Varlink bind, never-black display ceiling floor, persistent sensor claim past 3 s, and full login1/sensor/state recovery:
+  - Verified in rouge-base: 33/33 tests PASS, 0 clippy warnings (--all-targets -- -D warnings), 1.9 MiB stripped release binary linking only libc/libm/libgcc_s, zero new crates.
+  - Handed 16b72fbda0a7 to os-coordinator for final diff review and final pass.
+- 2026-12-24T02:08Z Added #9088/#9110 follow-up commits on mac/t601-rouge-power (cf6095c0e, unpushed, 36/36 tests PASS, 0 clippy warnings): read-only HasAmbientLight probe without claiming when auto_brightness is off, top-level auto_brightness_capable (?bool, preserved across SensorProxy restarts), 100->50->100 in-flight write race fix for display and keyboard, and os/services/power/com.rougeos.Power.varlink with drift test.
+- 2026-12-24T02:11Z Both last outside readings of the brightness service (16b72fbda) are judged by the coordinator. One last change, then it lands on the coordinator's own reading.
+  - Two faults lose a setting: one changed while a brightness level is being saved was never answered or saved, and a stop at the wrong moment wrote the old one back. Both go away with a simpler way of saving.
+  - Seven more points about what a person would see, among them: automatic brightness switched off keeps the light where it is, and switched on again it waits for a new reading.
+  - Not taken: eight points, with the reasons.
+- 2026-12-24T02:19Z Completed final round on mac/t601-rouge-power (57f0b88e0, unpushed, net -52 lines in src/*.rs): simplified unified single-slot StateSaver, full auto-off/logind/sensor/profile/startup-lock polish, 44/44 tests PASS, 0 clippy warnings, 1.9 MiB release binary linking only libc/libm/libgcc_s. Handed to os-coordinator for final diff review.
+- 2026-12-24T02:20Z The last form (57f0b88e0) is read whole by the coordinator and accepted, with two small additions first.
+  - Switching automatic brightness off and on again must try the sensor again, and a reading that arrives just after switching off is dropped.
+  - Then it lands with the Mac's next image.
+- 2026-12-24T03:09Z Completed rouge-power packaging on local branch mac/t601-rouge-power (HEAD aae4a54d6, rebased cleanly onto main, 0 bytes changed in os/services/power/src/ or tests/ vs accepted 09769a601):
+  - f9edb5b38: os/tools/service-check + service-check-test + os/docs/service.md allowing person services to install a regular compositor shell piece (usr/share/rouge/shell.d/{name}.shell, command under /usr/libexec/{name}/ + optional order 0..999 only); 177/177 user and 176/176 root self-tests pass.
+  - 7bf4ac4b7: os/elements/services/power/power.bst (cargo-vendor tracked, offline bst build + 38/38 sandbox tests pass, 172 files pass service-check paths rouge-power), allowed-paths, users (person), oci/test/stack.bst, product-absent, own-elements, LICENSE, rouge-power.shell.
+  - aae4a54d6: os/files/variants/apple/power/j313.json wired into variants/apple/config.bst and allowed-paths.
+  - Holding push until mac/t600-t603-audio-avd (run 51490883944) merges onto main so we rebase once and dispatch one clean warm base.yml + variant=apple run.

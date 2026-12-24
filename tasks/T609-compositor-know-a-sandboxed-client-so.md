@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:18Z
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -62,10 +62,10 @@ Lean: 1
 
 ## Done when
 
-- [ ] A short design read by the coordinator: the protocol, the table of globals with each one's rule, and what the base system's sandbox must do
-- [ ] A client connected through a sandbox is known as sandboxed, with its app id; a check with a stand-in sandbox
-- [ ] Each global of ours follows its rule; a check that a sandboxed client does not see a global kept from it
-- [ ] Both outside readers have read it
+- [x] A short design read by the coordinator: the protocol, the table of globals with each one's rule, and what the base system's sandbox must do
+- [x] A client connected through a sandbox is known as sandboxed, with its app id; a check with a stand-in sandbox
+- [x] Each global of ours follows its rule; a check that a sandboxed client does not see a global kept from it
+- [x] Both outside readers have read it
 - [ ] The base system's side is asked as a task in area os, and checked in the image
 
 ## Log
@@ -147,3 +147,15 @@ Lean: 1
   - Checked: the steps layer_first, callback_times, stage1, scrolling and sandboxed on both renderers, 0 failed; unit tests 178 of 178; clippy clean.
   - Not checked: our own apps with the earlier callback. Only the workflow does that, and it needs the coordinator's word.
 - 2026-12-23T13:18Z Merged T511's first step (5c45b4de0) into kit/t609-callbacks: both changes kept in the four files they share. The whole headless check runs on it now; it is pushed when that is read.
+- 2026-12-23T13:54Z The owner's rulings on (b) to (f) are D240 on main, with those on the blur and on coming forward. (a) stays open as T781.
+- 2026-12-23T13:58Z Main merged into kit/t609-callbacks, with T511's first step and T764's idle notice; pushed as 8ea98a42b.
+  - Clippy, 200 unit tests and the six steps the changes share pass on both renderers (arm64).
+  - The whole check ran before T764 was in: all of pixman, and gles up to focus_after_menu. Eight lines failed on a busy machine: six frame times, the spinner's rate, and a painter restart given 0.3 s.
+  - The hosted desktop run judges those and the rest of gles.
+- 2026-12-23T14:12Z Joined with T683 (its timer for the frame callbacks): kit/t609-callbacks is at 5920ca965, one comment away from 8ea98a42b.
+  - Desktop run 51350387350 on 8ea98a42b: 3,061 lines passed, none failed or unjudged, on both renderers. The eight lines that had failed on a busy machine pass there.
+  - T683's lines and the steps around them pass on the joined tree (arm64).
+- 2026-12-23T16:32Z checked: A short design read by the coordinator: the protocol, the table of globals with each one's rule, and what the base system's sandbox must do
+- 2026-12-23T16:32Z checked: A client connected through a sandbox is known as sandboxed, with its app id; a check with a stand-in sandbox
+- 2026-12-23T16:32Z checked: Each global of ours follows its rule; a check that a sandboxed client does not see a global kept from it
+- 2026-12-23T16:32Z checked: Both outside readers have read it

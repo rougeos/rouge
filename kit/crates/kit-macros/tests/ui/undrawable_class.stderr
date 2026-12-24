@@ -16,7 +16,7 @@ error: `ease-in`: not supported: the curve cubic-bezier(0.4, 0, 1, 1) ends at sp
 5 |     Card = view "p-2 cursor-pointer focus-within:ring-2 transition ease-in" {
   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-error: `shadow-red-200`: has no effect: alone and with this component's other classes it sets nothing (a colour without its shadow, ring or gradient, or the reverse) (character 1 of the string)
+error: `shadow-red-200`: has no effect: alone and with the classes it is compiled with it sets nothing (a color, a width or a position whose shadow, ring or gradient is missing, or is written in another variant or another string: write them together) (character 1 of the string)
  --> tests/ui/undrawable_class.rs:6:17
   |
 6 |         urgent: "shadow-red-200",

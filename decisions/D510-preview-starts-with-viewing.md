@@ -1,12 +1,12 @@
 ---
 id: D510
 title: Preview starts with viewing images and PDFs
-status: decided
+status: refined
 date: 2026-12-23
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D522]
 refines: [D168]
 specs:
   - specs/17-first-party-apps.md
