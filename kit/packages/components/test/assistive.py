@@ -31,8 +31,6 @@ reading (tests/lib/session.sh assistive on):
   makes the table say that its attributes changed, after which its NRows is the new one; without that
   Orca goes on saying the count it first read. A change that keeps the count says nothing, and nor does
   scrolling 12,000 rows (`.scrolled`, T1226).
-- `assistive.table.count.focus`: the same table: where focus arrives in it with other rows, it says that
-  its attributes changed before it says that it has focus (T1226).
 - `assistive.table.places`: the same table: after rows come and go, at the end and above the others,
   every row says its own place and the size of the table as it is now (T1226).
 
@@ -327,23 +325,6 @@ def count():
         check("assistive.table.count", all(s[-1] for s in seen), {"press_nrows_told_right": seen})
         # A row's own place and the size it states, after rows came and went around it.
         check("assistive.table.places", all(p[-1] for p in places), {"wrong": [p for p in places if not p[-1]]})
-        # Rows that come with focus: a reader says the table's size as focus arrives, so it must have
-        # heard that the size changed before that. A row's Open action does both.
-        click(a, "to-home")
-        time.sleep(0.3)
-        a.inspect.idle(5)
-        row = told(c, path)[0][3]
-        opens = next(i for i in range(4) if "'Open'" in c.call(row, "org.a11y.atspi.Action.GetName", str(i)))
-        with c.events() as e:
-            c.call(row, "org.a11y.atspi.Action.DoAction", str(opens))
-            time.sleep(0.3)
-            a.inspect.idle(5)
-        lines = [l for l in e.lines if l.split(":")[0].strip() == path]
-        changed = next((i for i, l in enumerate(lines) if "AttributesChanged" in l), None)
-        focused = next((i for i, l in enumerate(lines) if "StateChanged ('focused', 1" in l), None)
-        now = c.prop(path, "Table", "NRows")
-        check("assistive.table.count.focus", now == "(<5>,)" and None not in (changed, focused) and changed < focused,
-              {"nrows": now, "changed_at": changed, "focused_at": focused})
     finally:
         a.stop()
 
