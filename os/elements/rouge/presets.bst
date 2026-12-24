@@ -38,10 +38,10 @@
 # initrd has no systemd-sysext (dracut-rouge.conf), and nothing copies them
 # past it. Integrity test PE plants them.
 #
-# And a bound on how long BlueZ's mpris-proxy may hold the end of a session:
-# it can ignore SIGTERM when stopped just after it started, and waited out
-# its 90 s stop timeout twice on the test runners (T213); it keeps no
-# state, so it is killed after 3 s. It stays enabled (the user preset).
+# And BlueZ's mpris-proxy ended at once when its session ends: it does not
+# always end on SIGTERM, and held the end of a session for its stop timeout
+# (T213, T1518); it keeps no state, so it is killed with SIGKILL, which is
+# named as a success. It stays enabled (the user preset).
 #
 # And a temporary folder of its own, named in TMPDIR, for every app that runs
 # as a service of a user's manager (app-*.service, T657).
