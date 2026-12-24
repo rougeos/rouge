@@ -1,11 +1,11 @@
 ---
 id: T896
 title: Bluetooth pairings survive a restart, and one writer for the keyboard's light
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T17:48Z
+updated: 2026-12-23T23:33Z
 parent: T197
 ---
 
@@ -52,3 +52,6 @@ UPower lets any program of anyone set the keyboard's light. The power service (T
 - 2026-12-23T17:48Z The full run 51388156982 at bdadb64cf is green, every job: 50 integrity tests pass and 4 are recorded.
   - BT1 (the pairing after a restart, with nobody signed in), BT3 (Bluetooth with an area that does not open) and G12 (the keyboard's light) are what the three items above rest on.
   - main has moved since, by no file of the base. The head is with the coordinator.
+- 2026-12-23T23:27Z On main in 0e66f5d6d, read whole by the coordinator. Its test is G13 there, G12 is the desktop's.
+- 2026-12-23T23:27Z done
+- 2026-12-23T23:33Z Landed on main by the coordinator. Its trial VM, its worktree and its local branch are removed; the remote branch is the coordinator's to delete.

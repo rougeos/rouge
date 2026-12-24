@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T17:03Z
+updated: 2026-12-23T23:47Z
 ---
 
 ## Goal
@@ -60,3 +60,6 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
   - The image check holds for both outcomes of a very large answer: the program refuses it, or the run ends. The evidence says which of the two it was.
   - The pages say it in one sentence.
   - Waiting for the coordinator's word on the order of landing.
+- 2026-12-23T23:38Z Four changes before the desktop's next pin, from the coordinator: no core file from a crash, the song's digest over five keys, 60 starts in a first minute, and main merged now. All local.
+- 2026-12-23T23:47Z Merged main on the work branch, locally, with its five conflicts resolved. The check (G14) follows the program that is on main now: the song's number over five keys, with both of Kit's examples as unit tests, and the app's cache and TMPDIR as places of a picture.
+  - First try in a container against the new program: 47 of 56 checks. The nine that failed are all bounds in seconds, on a Mac with a load of 40. That run was not started through the shared lock, as it should have been; the next ones are.

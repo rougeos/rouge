@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T23:12Z
+updated: 2026-12-23T23:47Z
 ---
 
 ## Goal
@@ -31,3 +31,23 @@ The first step is to find where the two clocks differ (our core or the renderer)
 
 - 2026-12-23T23:11Z assigned: t291-motion-round
 - 2026-12-23T23:12Z started
+- 2026-12-23T23:17Z Started on the first item: where the time is counted. Read in the renderer's source (the files are the same at main's pin): every motion runs on one clock, stepped once a frame by the time since the frame before; what a frame starts is then held back by how late that frame reached the screen.
+  - The demonstration is on kit/t442-stall (a measurement, never lands): the drawing thread is held 150 ms at one chosen place (between two frames, inside a frame before its change, inside a frame before it is handed over), and every frame's motion is read back in milliseconds. A hosted job plays it.
+- 2026-12-23T23:36Z First item, answer: an entering and a leaving element already run on the same clock across a stall. The blank digit comes from a third rule: the renderer removes a leaving element at once if the last drawn frame showed no ink of it.
+  - Where time is counted. Our core counts none: it only plans each motion (kit/crates/core/src/motion.rs) and the backend hands the plan over. The renderer has one clock, stepped once a frame by the time since the frame before, 250 ms at most (frame/clock.rs, runtime_pods.rs).
+  - A frame reads its time when it begins. If the stall falls inside a frame, that frame shows everything as it was before the stall, late, and the next frame charges the whole stall to everything. The captures' "entering at 30%, leaving at 0.64" is that late frame: both are about 60 ms into the roll.
+  - The clock differs in one case only: what starts in the late frame itself is not charged for the stall, what was already running is. Entering or leaving makes no difference to it.
+  - Why the place goes blank. An entering digit has no ink for its first 30%, about 60 ms. The number's queue counts 120 ms of wall time, so after a long stall it replaces that digit in the first frame that has caught up. By the clock the digit is then nearly whole, but its last drawn frame had no ink, so it is removed at once (end_unseen_exits in motion/unseen_presence.rs). The old digit has reached its end and the newest has no ink yet.
+  - Measured with the drawing thread held on purpose, every frame read (hosted jobs gh-51461834393 and gh-51463349596, arm64; branch kit/t442-stall, never lands):
+  - Stall of 150 ms with one square leaving, one entering and one already running: all three +151 ms in the same frame, whether the stall is between two frames or inside one.
+  - Stall of 150 ms in the frame where the second square starts: that one +0 ms, the two already running +151 ms.
+  - Number changed twice, 150 ms stall, entering digit not yet inked in the last drawn frame: blank in every repetition, 5 or 6 frames, about 82 ms.
+  - The same stall one frame later, the digit drawn once with 0.06 ink: no blank in any repetition; the digit leaves normally.
+  - By length, held after the fourth frame: no blank at 40, 50, 60, 70 and 80 ms (4 of 4 each), blank at 100 ms (4 of 4). From about 100 ms on, the queue's replacement falls in the first frame after the stall.
+  - Not verified: the removal rule was read in the source and fits every case, but no trace line was printed from it. One of the 40 short repetitions could not be read. Nothing was measured on x86_64 or on a real display.
+  - Way 1, my pick: in the renderer, a leaving element is removed as unseen only if it also has no ink at the pose it leaves from. The digit then leaves from where the clock has it, as in the case one frame later. A small patch on our fork; the look without a stall stays the same but for an element replaced in the very frame its ink begins.
+  - Way 2: charge at most a frame or two for any stall. Nothing jumps, but every motion in the system ends later by the stall, the queue still counts wall time and the unseen digit is still removed. By my arithmetic about 3 thin frames remain.
+  - Way 3: the number's queue waits until the entering digit has been drawn with ink. It needs a new report from the core to the app, and repairs this control only.
+  - The waiting branches: way 1 touches no file of T760's branch or of T338's patch, and could share T338's pin move. Way 2 would change the timing of both after a stall, so their checks would be run again. Way 3 touches neither.
+  - No repair has been started.
+- 2026-12-23T23:47Z The coordinator chose the first way: a leaving element is removed as unseen only if it also has no ink at the pose it leaves from. The check comes first, seen to fail on today's pin.

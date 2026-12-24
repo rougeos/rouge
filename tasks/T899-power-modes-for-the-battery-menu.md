@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T17:31Z
+updated: 2026-12-23T23:49Z
 parent: T197
 ---
 
@@ -38,3 +38,13 @@ The battery menu's power modes: a service of the image that sets the processor's
   - In a local commit, pushed with the next run: the test is G15 (G14 is T882's), and the page says what the daemon costs a start: about 80 ms, 100 ms with nothing in the caches, beside the machine area's 296 ms that a sign-in waits for anyway.
 - 2026-12-23T17:31Z The selective run 51388618222 is green: the power modes' test passes all its checks in the TEST image on x86_64, in 10 s, and so does the rest of G7's session. (That run still calls it G14.)
   - Next, once T896 is on main: merge main, then the full run.
+- 2026-12-23T23:33Z main is merged into the branch (T896, the desktop's pin and the two services are in it). Three files had lines added by both sides; both are kept, and this test is G15.
+  - Checked before the push: every element is in a list, every test has its group, and only the TEST image's stack holds the element, not the product's.
+  - The full run, all jobs, is 51464263824 at 9aeacc387.
+- 2026-12-23T23:43Z Both outside readings are done and judged against the sources. The promise on who may change the mode holds. To repair before the merge:
+  - a daemon that hangs can hold a sign-in for longer than the 5 s we say
+  - a daemon that keeps hanging is started again for ever
+  - one setting we do not offer can still be changed by the person in front
+  - a check in the test passes for the wrong reason, and two comments are wrong
+- 2026-12-23T23:49Z The coordinator has read the merge; two outside reviews are done. Their repairs are being written, each to be tried in a VM: how long a daemon that hangs can hold a sign-in, when it stops being tried, what the unit may write and see, one setting that Rouge does not offer, and a stricter check in the test.
+  - Run 51464263824 goes on and is read first. The repairs come with one more full run.

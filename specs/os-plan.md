@@ -107,6 +107,12 @@ The store's catalogue entry and icons, written when an app is published, are T66
 
 Landed on `main` on 2026-12-23, together: a Flatpak app that gets no scope of its own does not start (T686, a gap in how our services recognize a sandboxed app); no entry in the apps menu that starts nothing (T694); and a media player is seen under the names its package declares (T680, D408). Left of T680: Firefox, Chromium and mpv looked at on the test machine, with their artwork.
 
+At the front of the account's work since 2026-12-23 (owner: "34s to create an account is never acceptable. We need to make sure we don't regress."), in this order:
+
+1. The repair of the stall itself, with two tests that make it happen on purpose (T1107, `base/commit-stall`).
+2. The net under everything else (T1117): every request of every accounts test is judged against a limit, by the slowest one, also under heavy writing, on a nearly full partition, with two accounts at once and right after a start.
+3. Then the "full" mark below.
+
 Before more of the account's sign-out work (T617), because it can tell a person that no space is left while there is room: a folder that could not be made smaller once keeps the file system's "full" mark after the size came back. The fix is on its own branch, `base/full-mark`, and lands first. Both outside readings of its first form found faults that came from taking a piece of the folder off and putting it back, so the form was changed: the folder grows by one small piece and keeps it, and a folder that refused is left alone for ten minutes.
 
 On `main` since 2026-12-23 (T704): the desktop's work of that day, its own packaging command in the place of our stand-in, no folder at all for the apps we make ourselves (T701: such an app is given each file by the person's act of opening it), and a temporary folder of its own for the image's own apps where that does not break a program they start (T657). Files' first frame is 1.26 times the older image's on a machine with no graphics card: the desktop now blurs what lies behind a window, and there the processor does it. Accepted with that known; the desktop's faster blur (T1061) comes with the next pin, and the measure is taken again then, with a graphics card too.
@@ -130,7 +136,7 @@ What the menu bar's status items and Settings need from the base (T197, designed
 1. Bluetooth pairings survive a restart, and only the login service sets the keyboard's light (T896, on `main` since 2026-12-23). No answer is needed for it. After it, behind the bricks: a limit for each service's folder in the machine area, so that none can crowd out the accounts' files (T916).
 2. NetworkManager takes the place of systemd-networkd, with its saved networks in the machine's area (T897). It is prepared on a branch and does not land before the owner has said which network software we ship (Q400).
 3. A small service of ours, through which any signed-in person saves and forgets a network and which never gives a password back (T898). The first run's network step (T863) needs it.
-4. Power modes for the battery menu (T899). Sign-in pages (T751) and location come later, each with a question to the owner.
+4. Power modes for the battery menu (T899). Sign-in pages (T751) and location come later, each with a question to the owner. VPN apps in the sandbox (T1114, D412) come after the network service, which is where their tunnels would be made.
 
 The folders of the image's own apps, the second half of T756 (since 2026-12-23): Files and our other apps get `data`, `cache` and `tmp` of their own from the launcher that starts them, as Flatpaks have since that day. Files waits for it (T891). It lands after the desktop's pin (T704), whose opener gives an opened app the person's own folders back.
 

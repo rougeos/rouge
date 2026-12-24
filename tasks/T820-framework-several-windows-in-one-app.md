@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:13Z
+updated: 2026-12-23T23:41Z
 ---
 
 ## Goal
@@ -99,3 +99,26 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
   - The checks put each window in a place of its own.
   - Also in 2a now: each window's commands are kept by themselves (asked for by T741). The second run is going: gh-51461068081, with our compositor.
   - Written on top, not compiled yet: 2b (what a window tells of itself), 2c (one that makes way for another), 2d (which window a launch brings forward, and bringForward).
+- 2026-12-23T23:16Z While step 2a's second hosted run goes: 2a's repairs are in the branches of 2b, 2c and 2d, and all four are pushed (kit/t820-signals, kit/t820-closing, kit/t820-launches).
+  - The compositor's rule for 2d is written on kit/t820-forward, on top of T455 as the coordinator asked: an app that has the keyboard may bring another of its open windows forward.
+  - Its checks: two windows both ways, a client without the keyboard, a menu, a held button, another app's dialog over the target, a dialog of another app's window, an app's opening, a prompt.
+  - None of 2b, 2c, 2d or that rule is compiled yet. One hosted job for the top of the chain is ready and starts when 2a's run ends.
+- 2026-12-23T23:19Z The macOS step is written on kit/t820-macos (1b8c93a07, on top of 2d), not compiled yet.
+  - Each window's close and minimize buttons are now its own, not those of the first window that AppKit lists.
+  - Its check, os.mac.several, is a new step of the workflow's macOS job: two windows, one with its close button off, which is in front, and the app's first closed before the other.
+  - main (60e66636a) merges into 2a and into the top of the chain with no conflict, tried without writing it. 2a takes it once, before its last run.
+  - Waiting on 2a's hosted run gh-51461068081, started about 23:13Z; the one before took 23 minutes.
+- 2026-12-23T23:34Z 2a's second hosted run (gh-51461068081, arm64, with our compositor, at 0329b33e5): 544 checks pass, 6 fail; the backend's own tests 53 of 53.
+  - Every second and further window opens, closes, and keeps its own size, title, keys, menus, frames and commands, on sway and under our compositor.
+  - The six, each explained:
+  - os.window.opens, .escape and .longer: 2a lost the overlay trace of a window with no popup host, which these time by. Only the trace; menus opened. Repaired in the code.
+  - several.sway.own-first.reader: the check had not said that a reader is there before the app started.
+  - several.ours.field: the windows lay one over the other, and the click for the one behind went to the one in front.
+  - several.ours.resized: the drag was one request, press to release, so the app never heard that its edge was held. Now in steps.
+  - The repairs are pushed on kit/t820-several and not run yet.
+  - A further window has its first frame in 25 ms and takes 1 to 11 MB, by the kind of app (kit/docs/ci.md).
+  - Now going: gh-51464015636, the first compile of 2b, 2c, 2d and the compositor's rule, on kit/t820-macos at 1b8c93a07.
+- 2026-12-23T23:36Z The first compile of 2b, 2c and 2d (gh-51464015636) stopped on 12 type errors with three causes, all in 2c. Repaired and carried up; not compiled again yet.
+  - 2a has main now (5b0a95ede; merge 683adecbc). Against main it changes the same 71 files as before, and the local checks pass (165 and 41 tests, types, the interface's list).
+  - Going: gh-51464962198, 2a at that head: the backend's tests, and the parts several-windows, overlay-surfaces, shell-menus, launches and closing, with our compositor. When it is green, 2a is ready for the coordinator's full run.
+- 2026-12-23T23:41Z 2a's run gh-51464962198 did not compile: one line of my repair of the overlay trace. Fixed (kit/t820-several, pushed); the same parts go again in gh-51465698745.
