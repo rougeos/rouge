@@ -34,6 +34,9 @@ Each entry says what changed, and one of:
   maximized, over a restart too. An app with one window has it with nothing to write.
   - **Act, in an app of several windows:** each `<Window>` has its `id` from its first render on, the same one the
     next time, and random: never a path or a title, which the desktop would then have in a file.
+  - **Act, if such an app drops a window's row as it closes:** the next window has a new `id` then, and is placed
+    as new. The desktop keeps the place of a closed window too, so let the first window that opens while none is
+    there have the `id` of the one closed last. Files does not do so yet (T1490).
   - **Act:** a window that belongs to a moment (a chooser, a Quick Look, a transfer) says
     `isRestorable={false}`, new. It then opens as a new one each time. One with a `parent` always does.
   - The size it had goes over `initialSize`, so an app that keeps a size (`onResizeEnd`) changes nothing: on a
