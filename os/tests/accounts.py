@@ -634,7 +634,7 @@ def part_o():
     good = b.ag("pam", "u1", u1["pw"])["result"]
     gate = b.ag("pam-closing", "u1", timeout=600)["result"]
     b.ag("prep", "u1", "out")
-    record("O12", "No session begins in a folder that is closing",
+    record("O31", "No session begins in a folder that is closing",
            "the account step of PAM passes while the folder is open, is refused while a sign-out is held before the "
            "unmount and once the folder is closed, and the sign-out then ends well",
            gate.get("open") == 0 and gate.get("held") is True and gate.get("closing") not in (0, None)

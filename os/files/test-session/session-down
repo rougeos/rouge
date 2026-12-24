@@ -11,6 +11,11 @@ rm -f "/run/rouge-session/$1.permit"
 # EXIT_CODE says it has ended, and ExecStopPost= does it all, once. After a crash
 # it is not run.
 [ "${2:-}" != stop ] || [ -z "${EXIT_CODE:-}" ] || exit 0
+# Left by ExecStop= when its wait ran out, for the ExecStopPost= that follows:
+# a target that will not end is waited for once, not twice.
+stuck="/run/rouge-session-stuck.$1"
+waited=
+[ "${2:-}" = stop ] || { [ ! -e "$stuck" ] || waited=1; rm -f "$stuck"; }
 user=$1
 uid=$(id -u "$user") && gid=$(id -g "$user") || exit 1
 # The person's service manager may be gone, or going (a sign-out, a shutdown):
@@ -25,8 +30,10 @@ as_user() {
     env -i PATH=/usr/bin XDG_RUNTIME_DIR="/run/user/$uid" "$@" >/dev/null 2>&1
 }
 # Down, and waited for, before a restart: what hangs off it (PartOf=) stops.
-as_user 7 systemctl --user stop graphical-session.target ||
+[ -n "$waited" ] || as_user 7 systemctl --user stop graphical-session.target || {
   echo "session-down: graphical-session.target was not stopped"
+  [ "${2:-}" != stop ] || : >"$stuck"
+}
 [ "${2:-}" != stop ] || exit 0
 # The socket a killed compositor left, and the session's variables.
 as_user 1 /usr/libexec/rouge-test/session/compositor-stopped ||
