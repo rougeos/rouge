@@ -1,0 +1,47 @@
+# The text size of GTK apps, which the compositor scales (desktop/portal/docs/gtk-style.md).
+[Unit]
+Description=Text size of GTK apps
+# The session's apps start after this target. The compositor is ready before it and does not wait.
+Before=graphical-session.target
+
+[Service]
+Type=oneshot
+# Once a session: a compositor that starts again finds it done.
+RemainAfterExit=yes
+# "off" takes our part out of the files and leaves no switch. It stays so until sandboxed apps are given
+# the two files (T1188): "on" before that would shrink their text.
+ExecStart=/usr/libexec/rouge-portal/rouge-gtk-style off
+# The session's apps do not wait longer for it. A file is whole at every moment, so it may be ended
+# anywhere.
+TimeoutStartSec=5
+Slice=session.slice
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+# The account's settings, for gtk-3.0 and gtk-4.0, and the session's runtime folder, for the switch.
+# The first is what the session gives as XDG_CONFIG_HOME. (Not %E: the service manager itself is not
+# given that, on purpose, and takes ~/.config, which an account does not have.)
+ReadWritePaths=-%h/config/xdg/config %t
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=none
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+MemoryMax=32M
+MemorySwapMax=0
+TasksMax=4
+
+[Install]
+WantedBy=graphical-session.target

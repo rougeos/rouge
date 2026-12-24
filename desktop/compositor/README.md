@@ -28,11 +28,29 @@ shares no build with the renderer.
     While a piece has the launcher, Command-Space shows its panel and reaches no client (T972).
   - A pause of the session (a switch to another virtual terminal, a sleep) gives the screen and
     input back. A frame in flight is dropped with it. At the return (T443), the compositor takes
-    input and the screen back and draws every buffer again. It writes one line saying so, which
-    also says whether the kernel's state of the screen still matches ours (else the first frame
-    sets the mode). Then one line when the first frame is queued and one when it is on the screen,
-    with the time since the return. A first frame whose page flip never completes is given up
-    after a second ("page flip lost"), like any frame, and drawn again.
+    the screen back, draws a whole frame at once, and then opens the input devices, which can take
+    longer than many frames. It writes one line when the screen is taken back, which also says
+    whether the kernel's state of the screen still matches ours (else the first frame sets the
+    mode). Then one line once the first frame is on the screen, with the time since the return and
+    the steps before it: the card taken, the frame queued, the input devices opened. A first frame
+    whose page flip never completes is given up after a second ("page flip lost"), like any frame,
+    and drawn again.
+  - The login service says that a session is in front just before it gives the card back, and the
+    card refuses what is asked of it in between. So the compositor first asks the card whether it is
+    its own, every millisecond, for up to 200 ms. When a frame is refused all the same, the kernel's
+    state is read again: the other session may have ended meanwhile, which turns the screen off, and
+    only a full commit turns it on again (T1324).
+  - Started behind another session (T1324), it gets ready there. It opens the card, makes its
+    renderer, reads the connector and its mode, and says `READY=1` as usual. The output's buffers
+    and the first test of its setting wait until the session comes to the front: a card may refuse
+    them to a session that is behind. So do the input devices: one opened behind is dead. The
+    scene is the picture of the output's first commit, so there is no black in between.
+    - A setup that fails then is tried four times in 1.4 s. After that the compositor ends with the
+      reason as its error, and exit 1.
+    - Started in front, a card that refuses ends it at once. It waits only if the login service's
+      record says that the session went behind meanwhile.
+    - The check is a trial run by hand (`test/handover/handover-trial.py`): it needs two sessions
+      and a card, which the headless check has not.
   - Scrolling (D200, T369; `src/scroll.rs`): every scroll goes through one function, and a
     client is sent `wl_pointer.axis` in surface points. A finger's movement on a trackpad is
     multiplied by `gain * v / (v + v_half) * (1 + (top - 1) * v² / (v² + v_grow²))`, where `v`
@@ -67,14 +85,20 @@ shares no build with the renderer.
     | --- | --- | --- |
     | `libgtk-4.so*` | GTK 4 | 2.5 |
     | `libgtk-3.so*` | GTK 3 | the window's height to the power 2/3, over 10; from 3.4 to 7.9 |
-    | `libQt6Widgets.so*` | Qt Widgets | 6 (a list, which moves by whole rows, then goes 15% less far) |
-    | `libQt6Quick.so*` | Qt Quick | 1 (it drops the first three frames of each stroke, so 100 points move it 88) |
+    | `libQt6Widgets.so*`, with or without `libQt6Quick.so*` | Qt Widgets | 6 (a list, which moves by whole rows, then goes 15% less far) |
+    | `libQt6Quick.so*` without Widgets | Qt Quick | 1 (it drops the first three frames of each stroke, so 100 points move it 88) |
     | `libxul.so` | Firefox | 4 |
     | `chrome_100_percent.pak` | Chromium, Electron | 12 |
-    | both Qt libraries, `libcef.so` (our own web views), or none of these | unknown | 1: nothing is changed |
+    | both Qt libraries and `libQt6QuickControls2.so*` or `libQt6WebEngineCore.so*`; `libcef.so` (our own web views); or none of these | unknown | 1: nothing is changed |
 
     - The mark is the file's name, never its folder or the app's name. A browser that also maps GTK
       is the browser.
+    - KDE's style for widgets, Breeze, asks for Quick's library, so KDE's apps of widgets map both.
+      Quick's controls tell a program written in QML from them, and the web engine's library one that
+      shows web pages. Some of these apps move their content by a multiple of their own: with the 6,
+      Kate goes 0.7 of the distance, Dolphin 1.4, Okular and Gwenview twice it (4, 8, 12 and 13 times
+      without). A QML app of KDE's and Qt's web pages stay unknown and go 6 times as far
+      ([docs/toolkits.md](docs/toolkits.md), "KDE's apps").
     - GTK 3 does not count beside `libdecor*` or `libSDL*`: libdecor maps it to draw a title bar for a
       program that draws its own content (SDL's do). That program is unknown.
     - It is read from `/proc/PID/maps` once for a client, before its first window's first configure,
@@ -296,9 +320,11 @@ shares no build with the renderer.
     A window the person moved stays where they put it, even behind the strip (whether it should
     move too is the owner's question), and a window still inside gets nothing. Nothing moves back
     when a zone shrinks or goes.
-- **An app drawn smaller, a trial** (T761, decision D235; `src/app_scale.rs`; what it showed is in
-  [the report](../docs/proposals/gtk-three-quarters.md)). Off: nothing is scaled
-  unless `--trial-app-scale APPID=F` names an app (F from 0.5 to 1; the decision's is 0.75).
+- **GTK's apps drawn smaller** (T761, decision D235; `src/app_scale.rs`; what the trial showed is in
+  [the report](../docs/proposals/gtk-three-quarters.md)): F, three quarters, of their size.
+  - Which: those whose toolkit is GTK 4 or GTK 3 (T755's answer), if the session's switch names that
+    version, the file `rouge-gtk-style` in `XDG_RUNTIME_DIR`. It is there once these apps' text was
+    raised for it ([gtk-style.md](../portal/docs/gtk-style.md)). No switch: nothing is scaled, as now.
   - The app keeps its own points: it opens at the size it wants and is told a scale of F times the
     screen's. Its window is that many times smaller in ours. A buffer drawn at the scale told covers
     its pixels one for one, so an app that draws at any scale (GTK 4) is as sharp as by itself. One
@@ -310,15 +336,16 @@ shares no build with the renderer.
     distances (a wheel's steps are left as they are) and gestures. Inside the compositor a window is
     in our points as any other. Smithay's client scale (`set_client_scale`) is not used: it leaves
     out xdg-shell and the fractional scale, and rounds a surface to whole points of ours.
-  - The factor belongs to the client: every window and popup of a named app's connection has it. It is
-    taken when the app id is set, before the first configure.
+  - The factor belongs to the client: every window and popup of its connection has it. It is set when
+    its toolkit is known, before the first configure, and by the switch as it was when it connected.
+    An app whose toolkit is known too late is not scaled.
   - Filling windows (maximized, fullscreen) are asked for a size rounded up; what is over, less
     than a point, is cut at the area's edge.
   - `windows` on the control socket gives `factor`, and `own`: the size in the app's points.
   - Not done: a touch screen and text input (the compositor has neither yet; each needs its places
     converted with the factor, at the same edge), pointer constraints (not offered), the corners of
     a scaled window with a server frame on the software renderer (not looked at since they are cut
-    another way there, T563), and which apps are to be scaled (a rule shared with T755).
+    another way there, T563).
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
@@ -497,6 +524,9 @@ shares no build with the renderer.
       feed which apps keep the screen on, and can stop one there (below, "Keeping the screen on").
       One piece has it, the first that asks: the menu bar, once it shows it (T868). While none has
       it, no app keeps the screen on.
+    - `apps` (optional, `yes` or `no`, default `no`; needs `feed = yes`): the piece is told on its feed
+      how each app is, and may have one asked whether it answers, or a program ended, there (below, "How
+      each app is"). One piece has it, the first that asks: the desktop's one program (T662).
     - `launcher` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's
       that is the launcher's panel, `com.example.Shell.launcher` say (letters, digits, `.`, `-` and
       `_`, at most 128). It is kept off the screen and shown at the launcher's key (below, "The
@@ -619,7 +649,12 @@ shares no build with the renderer.
   a key to it, a move or resize request, a close), at most once a second a client (`PING_EVERY`),
   one ping at a time. No pong within 3 s (`PING_DELAY`, a default awaiting the owner) marks the
   client *not answering*, in the log and in the control socket's `windows` (`answering`); its
-  pong unmarks it. Its look and its input are in "A window handled without its app" above; Force
+  pong unmarks it. If the compositor itself looks for the pong more than 0.5 s late
+  (`OWN_LATENESS`), the client has the time once more, and no third time, as what held us up may have held it
+  up too. A client that destroys the `xdg_wm_base` it was asked through has answered: it runs, and no pong can
+  come there any more.
+  An app is also pinged at a launch that names it and at the shell's word ("How each app is",
+  below). Its look and its input are in "A window handled without its app" above; Force
   Quit is stage 5.
 - **The painter** (task T120, stage 2 (i); the protocol in
   [protocols/rouge-painter-v1.xml](protocols/rouge-painter-v1.xml), all of its handling in
@@ -967,7 +1002,9 @@ shares no build with the renderer.
   and its callback does not tell how long that takes (a blur behind another's window). A surface that
   a frame uncovers gets its callback one refresh after that frame's pass began. The presentation time
   is the hardware's; where there is none (a virtual screen, the headless one) it is when the pass
-  began. What it gives, on the headless screen, with a client that draws at each callback (5 s a row,
+  began. Known limit: one card's driver was seen to answer the first flip after a pause at once, so that
+  frame's time is up to a refresh early, though marked as the hardware's; from the second frame on it is
+  the refresh's (T972). What it gives, on the headless screen, with a client that draws at each callback (5 s a row,
   60 Hz, two runs each on an arm64 build machine, a test's added time to each frame,
   `ROUGE_COMPOSITOR_TEST_DRAW_MS`):
 
@@ -998,7 +1035,8 @@ shares no build with the renderer.
   - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
     the compositor first listens on its socket. Then it runs `systemctl --user set-environment
     WAYLAND_DISPLAY=wayland-N`, which has 5 s to answer, and starts the shell's processes (the
-    pieces from folders and `--shell`).
+    pieces from folders and `--shell`). On a screen `XDG_SESSION_ID` goes with it: the person's
+    manager outlives a session, and the next one has another id (T1324).
   - It sends `READY=1` once every shell process is in, or 2 s after its start (`READY_BOUND` in
     `src/shell.rs`), whichever comes first (task T351). Why: `READY=1` is what lets
     `graphical-session.target` start, and with it the units that open the session's first
@@ -1040,6 +1078,8 @@ shares no build with the renderer.
   - On SIGTERM (or SIGINT) it leaves its loop and exits 0, so `rouge-session stop` leaves the unit
     inactive, not failed; a crash or a kill still shows as a failure. Clients are disconnected,
     the seat is released, and the Wayland socket, its lock and the control socket are removed.
+    In a session SIGHUP is taken and dropped: a session's end sends it beside SIGTERM (T1324).
+    Headless, it ends the compositor as it ends any program.
   - After a kill, `wayland-N` and its lock stay behind. At start the compositor says so in its log
     and takes the same name back, since no one holds the lock.
   - The control socket's file goes on every way out but SIGKILL: at a clean exit, at a panic's
@@ -1099,15 +1139,55 @@ shares no build with the renderer.
   - The piece's state line carries `"awake":[{"id":"org.example.Video","stopped":false}]`: each app whose
     request holds now, or would if it were not stopped. It is the whole list at each change.
   - The piece says back, one line each, `{"awake":"stop","id":"…"}` or `{"awake":"allow","id":"…"}`. There is
-    no answer but the next state line. A stop for an app that asks for nothing now does nothing. An app
-    that is stopped can be allowed at any time.
+    no answer but the next state line. A stop for an app that asks for nothing now, or has just gone, does
+    nothing. An app that is stopped can be allowed at any time.
   - A stop is for the app, not for a window: it holds for all of its windows and connections, until the
     person allows the app again or the last connection of the app to the desktop has gone. Nothing else
     is looked at: an app that closes everything and comes back has quit, for the person, and if it asks
     again it is in the list again. A new connection that is taken before the end of the old one is seen
     keeps the stop, one taken after it does not. A stop outlives a restart of the piece.
   - One app has 64 surfaces that ask, at most; one more is not counted.
+  - **An app that asks through the portal** (T1119) names no surface. The portal's service says which app
+    it is, over `rouge_awake_v1` ([protocols/rouge-awake-v1.xml](protocols/rouge-awake-v1.xml)), and it
+    counts while the last frame showed any window of that app. The rest is the same: one line in the
+    list for both ways of asking, and one stop.
+    - The service gets no answer, and what it said ends with its connection.
+    - 1,024 such requests at once from one client; one more, and an id that is no app's, count for
+      nothing. An app in a sandbox is not offered this.
   - It is about the screen only. A closed lid and the person's own Sleep win, whatever an app asked.
+- **How each app is** (T662, `src/apps.rs`; the design is
+  [app-states.md](../../kit/docs/proposals/app-states.md)), for the piece with `apps = yes`:
+  - Its state line carries `"apps":[{"id":"org.example.Mail","windows":2,"answers":true}]`: every app with a
+    connection here, whether it has a window or not. Which app it is, is found as above.
+  - What is in no app's unit is a program by itself, one for each process, and is in a second list while it
+    has a window: `"programs":[{"program":3,"app_id":"…","title":"…","windows":1,"answers":true}]`. The number
+    is ours and never given again; the two strings are what its window in front claims. So is a program outside a
+    sandbox whose windows all claim another app id than its unit's: a copy started in a terminal is not the
+    terminal. At most 64 are told, the oldest first, and the focused one with them.
+  - The focus says which of them it is: `"id"` or `"program"` beside the claims.
+  - An app whose sandbox gave it no id, or one that is none, is in neither list, and its window has neither word.
+  - **An app that opens** has `"opening":{"since":8123456,"late":false}`, with or without a connection. It
+    begins with a token that opens something (`docs/activation.md`) and names the app
+    (`xdg_activation_token_v1.set_app_id`), if the app has no window. `since` is in milliseconds of
+    `CLOCK_MONOTONIC`. It ends as a window of the app shows, or one that took the token. After 10 s it ends
+    by itself, or is `late` if such a window was made since it began and still waits to be shown.
+  - One more token for that app gives it its 10 s anew, with a new `since`. If programs of the app connected
+    since it began and the last has gone, it ends 1 s later, unless one connects again: some programs look at
+    the display once, from a connection or a process of its own, before they really start.
+  - A token of an app in a sandbox names nobody. 64 launches are known at once, and one of the shell's
+    never goes for another's.
+  - **Whether it answers** is the ping's word (above, "A window whose app is not answering"). An app is also
+    asked as a token names it, and when the piece says so: `{"apps":"ask","id":"…"}` at a press on its icon or its
+    menu, `{"apps":"ask"}` once a second while a list of the apps is open. The compositor has no timer of its own
+    for it.
+  - One with windows is asked, and judged, through the connections that have one, and each has to answer. One with
+    none is asked through all of them, and one that answers is enough: there may be another that nobody reads.
+  - A connection that only opens is not asked: it came less than 10 s ago, or has a window that never showed, made
+    less than 10 s ago or since a launch that still goes on.
+  - **A program is ended** with `{"apps":"end","program":3}`: SIGTERM, and SIGKILL 2 s later if it still runs,
+    through the kernel's descriptor of the process, taken when it connected. It is the program that opened the
+    connection: one that hands it to another is ended in its place. No app is ended here: those go through the
+    person's service manager.
 - **The control socket** is a development and test tool, off unless `--control` is given. It is
   `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control`, made with mode 0600 (a `--control-path` outside
   `XDG_RUNTIME_DIR` is refused), and its start is logged as a warning:
@@ -1125,7 +1205,7 @@ shares no build with the renderer.
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
-  `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs`) and
+  `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs` and `src/apps.rs`) and
   `test_lookup` (what is under the pointer, found the quick way and the long one, over the whole output) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`. `test_token` (an activation
   token for a press made there, so that a check's window opens in front) answers on every headless one.
@@ -1167,6 +1247,11 @@ shares no build with the renderer.
 ## Security notes
 
 What a client can and cannot do today:
+
+- **A session's id opens nothing for another app** (T423, `src/sessions.rs`): the app is part of the key, and it
+  is what the sandbox or the unit says. A program outside a sandbox can pose as any app (D183), and would find
+  that app's places if it knew a session's id: 32 letters and digits from the kernel's generator, in no line of
+  the log, and in the compositor's file and the app's own.
 
 - **Who a client is** (T609, `src/sandbox.rs`). The compositor offers `wp_security_context_manager_v1`:
   a sandbox hands it a listening socket with its own name, the app's id and the instance's, and
@@ -1220,6 +1305,17 @@ What a client can and cannot do today:
     in one turn of the loop at most.
   - A unit's name is read from the kernel for the process that connected, held by a descriptor
     meanwhile (`SO_PEERPIDFD`), so a process number used again names nobody.
+- **How each app is** (T662, `src/apps.rs`) is told to one piece of the shell, by its file, and to no app: which
+  apps run, and what a window claims, is private.
+  - That piece may write three words on its feed, under the rules above. Two have an app asked whether it
+    answers, at most once a second each, whoever asks. The third ends a program that the piece is told of: one in
+    no app's unit, by our number, never by its own. It gives that piece no new power, as it runs as the person.
+    The signal goes through a descriptor of the process, so never to another that has its number since. An app
+    in a sandbox and one with a unit cannot be ended so.
+  - A program outside a sandbox can name any app in its token. That app is then told as opening for 10 s, if
+    it has no window, and is asked once whether it answers. Nothing is ended for it.
+  - A program outside a sandbox can put itself in a unit named after any app (D183), and is then told as that
+    one. What its windows claim can only take it out of its unit's app, into a program by itself.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
   a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
   touchpad without moving, whether one or two, and when they lift or start to move (the event
@@ -1269,8 +1365,8 @@ What a client can and cannot do today:
     Wayland request is at most 4096 bytes, so a title is, and finding the focus scans the mapped
     windows. The control socket's `built` counts the sends prepared from the idle, not the line
     of an attach.
-  - A piece cannot write to it (its side is shut for writing, but for the one with `awake = yes`,
-    above) and cannot hold the compositor:
+  - A piece cannot write to it (its side is shut for writing, but for those with `awake = yes`,
+    `apps = yes` or a `launcher`, above) and cannot hold the compositor:
     nothing is written blocking, and a write never raises SIGPIPE (`send` with `MSG_NOSIGNAL`).
     The compositor's own queue for a piece is at most the rest of the line being sent (at the
     start, the version line) and the latest state not yet started; a newer one replaces it, and
@@ -1485,6 +1581,30 @@ What a client can and cannot do today:
     app too.
   - A window's dialogs stay above it and come forward with it. A modal one opens over its middle and moves
     along with it.
+- **A window that is opened again is where it was** (T423, `src/sessions.rs`, `src/places.rs`, `src/record.rs`;
+  [the design](../../kit/docs/proposals/restoring-apps.md), step 1). An app names its windows with
+  `xdg-session-management` v1, every app, and restores one by its name before its first commit.
+  - **What comes back:** the size, which the window is offered with its first configure in the bounds that it
+    sets itself; the place; and whether it was maximized or full screen, with where it goes back to. What the
+    app then draws is taken as it is. A named window that its app hides and shows again comes back the same way.
+  - **In another room** (a smaller screen, another scale) it is fitted, at the same proportion of the room. The
+    place that is kept stays the old one until the person moves the window or its app gives it another size. So
+    it is where it was once the first screen is back, also if its app drew a little less than it was offered.
+  - **Until the person moves it,** a change of the room places it again. At a sign-in a window may come before
+    the shell's bar.
+  - **Whose a session is:** the app that its sandbox or its unit names. A session of another app looks like one
+    that nobody knows. Programs in no app's unit are one, and of an app that its sandbox gave no id nothing is
+    kept. A program that an app starts in its own unit counts as that app.
+  - **A dialog** has no place kept and takes none. It goes over its window.
+  - **Limits:** a name of 128 bytes, 16 sessions and 64 places for an app, 500 places for all. Where there is no
+    room, the place of the closed window used longest ago goes: of the app that filled its share, or of all. The
+    place of an open window never goes; with no closed one to make room, the new one is not kept. No app is told.
+  - **The file** is `windows.json` in the compositor's state folder ("Run"): app ids, sessions' ids,
+    names and numbers, never a title or a path. It is written aside, synced and renamed by a thread of its own,
+    at most every 2 s while something changes, and once more as the compositor ends, for 1 s at most. A write that
+    failed is made again at the next change, or at the end. One that was read and not understood is put aside as
+    `windows.json.unread` (then `-2`, to `-8`). One that could not be read at all is left alone, and nothing is
+    written that time. With no folder, places are known until the compositor ends.
 - A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
   `surface_parents`).
 - A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
@@ -1817,13 +1937,16 @@ session: `rouge-compositor`. Options:
 --no-shell-folders                read no folder of shell pieces
 --shell-folders DIR[:DIR...]      read these folders of shell pieces instead, lowest first
 --drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
---trial-app-scale APPID=F         a trial (T761): the app with this id drawn at F of its size (0.5 to 1; repeatable)
 --wallpaper gradient|none         what is behind everything (default gradient; none: a plain color, for checks)
 ```
 
 Logs go to stderr (the journal under systemd). The filter is `ROUGE_COMPOSITOR_LOG`, by default
-`warn,rouge_compositor=info`. `ROUGE_COMPOSITOR_RENDERER=gles|pixman` overrides the renderer's
-choice; it is for tests only (a drop-in's `Environment=`), and the session never sets it.
+`warn,rouge_compositor=info`. `STATE_DIRECTORY`, one folder by its whole path, is where the windows' places
+are kept, if whoever starts the compositor sets it. Else, in a session (`NOTIFY_SOCKET`), they are in its own,
+`$XDG_STATE_HOME/rouge-compositor` or `~/.local/state/rouge-compositor`, made with the rights 0700. One that is
+there with other rights, of another owner, or as a link, is not used: a line in the log, and no places are kept.
+Nested and headless, nothing is kept without `STATE_DIRECTORY`. `ROUGE_COMPOSITOR_RENDERER=gles|pixman`
+overrides the renderer's choice; it is for tests only (a drop-in's `Environment=`), and the session never sets it.
 
 On the dev image, until the element exists (as root; `dev` is signed in):
 
@@ -2325,8 +2448,9 @@ gets anything of it; of two touchpads the latest wins. `glides` has a pinch endi
 Then one scroll distance in every app (T755, `toolkits`), with probes that map a file named as a
 toolkit's (`PROBE_MAPS`), each in a folder no system has: each is known as that toolkit, 60 points
 of a finger move its content by 60 once multiplied by its factor, as do 20 made of steps of a tenth
-of a point, down and across; a wheel's click and a continuous source are untouched; the mixed and
-the unmarked ones are unknown, and sent what they were before. Then with each read held for a second
+of a point, down and across; a wheel's click and a continuous source are untouched; widgets beside
+Quick's library are Qt Widgets, but not with its controls or the web engine; the mixed and the
+unmarked ones are unknown, and sent what they were before. Then with each read held for a second
 (`ROUGE_COMPOSITOR_TEST_TOOLKIT_MS`, test input only): the window waits its 100 ms and no longer,
 the control socket answers meanwhile, the client stays unknown once the answer is in, and 40 such
 clients at once all get their window.
@@ -2497,6 +2621,13 @@ and each way it ends, what was begun before it, the keyboard, the place (with bo
 with one), and orders that nobody means. [The page](docs/proposals/foreign-dialogs.md) lists them.
 `--only dialogs_cost` measures them with 1,000 windows; it is not in the usual run. What real toolkits'
 dialogs do is `test/toolkits/dialogs.py` ([docs/toolkits.md](docs/toolkits.md)).
+
+Then windows that are opened again (task T423, `windows_return`): where each is after it was closed, hidden or
+killed, after the compositor's end and after its kill; on a smaller screen and then on the first one; before the
+bar has come; its modes, its own sizes and its bounds; dialogs; whose a session is, and one that another
+connection takes over; each error of the protocol; the shares; and the file: what is in it, that an idle window
+writes nothing, and one that cannot be read. The time between two writes is cut to 0.1 s
+(`ROUGE_COMPOSITOR_TEST_PLACES_MS`, test input only).
 
 Then what is under the pointer (task T1039, `pointer_lookup`; [the page](docs/proposals/pointer-lookup.md)): a motion
 passes over the windows that are not near it, and each window's place is kept on it (`src/placed.rs`). Over

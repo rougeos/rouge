@@ -5,7 +5,7 @@ status: in-progress
 owner: t783-home-trash
 area: os
 created: 2026-12-23
-updated: 2026-12-24T07:25Z
+updated: 2026-12-24T10:08Z
 parent: T723
 ---
 
@@ -63,3 +63,7 @@ Keep payloads and their original locations inaccessible through an app’s gener
 - 2026-12-24T06:50Z main merged (T617 in). The second mount is now set aside before the sign-out's resizes and put back if the close stops. GB covers both layouts and a poweroff during a give-back (GB6). Unit 135 and space root 40 pass here; the two longest run in CI. Pushed for the full run.
 - 2026-12-24T07:25Z The coordinator read the last merge's own changes: the Trash's mount set aside during a sign-out's resizes, and GB6. Accepted.
   - At the landing GB6 announces its order to switch off, so that the time limits of T1136 judge it too.
+- 2026-12-24T08:21Z Full run on the merge is green: base 51530095286 and accounts-root 51530092618 (758fe1294). GB1 to GB6 (both layouts), TR1 to TR3 and F21 pass on x86_64. With the coordinator for landing.
+- 2026-12-24T08:21Z Read by the coordinator: 199 of 199, with the six known ones recorded; TR1 to TR3, F21 and GB1 to GB6 pass, and the machine was off 2 s after a shutdown in the middle of a give-back. First half merged to main with D415; no account changes yet.
+  - Left: the second half, once a published version has the first. Then new accounts get the Trash, the others are moved, and Files follows (T1222).
+- 2026-12-24T10:08Z The first half is on main and its full run there is green (51550102608: 231 pass, 6 recorded, none failed). The second half, which makes new accounts the new way and moves the others, comes once a published version with the first half is the one to go back to.

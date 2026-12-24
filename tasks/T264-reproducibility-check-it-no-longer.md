@@ -2,10 +2,10 @@
 id: T264
 title: Reproducibility check: it no longer finishes within a job's time limit
 status: in-progress
-owner: coordinator
+owner: t264-repro
 area: os
 created: 2026-12-21
-updated: 2026-12-24T06:39Z
+updated: 2026-12-24T10:08Z
 ---
 
 ## Goal
@@ -91,3 +91,17 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 - 2026-12-24T06:39Z Run 51524230431 (by hand, main's artifacts of 3be34aea2): the job for freedesktop-sdk's own elements stopped before it compared anything.
   - os/tools/own-cache export-keys copies the artifacts it is given and died on an object that is named and not in the cache (FileNotFoundError). The same job passed in 51489855353.
   - The other four jobs are still building. What to do about it is decided when they have ended.
+- 2026-12-24T08:07Z Run 51524230431 has ended: image, rust, kernel and node are green, each built twice and identical. With them the framework's module is identical for the first time.
+  - The job for freedesktop-sdk's part stopped on one incomplete artifact in the restored cache, before it compared anything. An agent repairs it: the element is named, the others are compared, and it is found out how a cache entry can hold half an artifact.
+- 2026-12-24T08:08Z assigned: t264-repro
+- 2026-12-24T08:08Z Started on the fdsdk job's FileNotFoundError (run 51524230431); worktree base/repro-missing.
+- 2026-12-24T08:11Z Cause found in the code, being confirmed: own-cache.py traverses only the first ref of a strong key and copies every ref of it; two elements with one key (cryptsetup and cryptsetup-lvm2-stage1) then leave the second's log out of the saved entry.
+  - Repair pushed to base/repro-missing; a temporary diagnostic run on it: 51542837041 (restores main's two fdsdk entries, builds only test/cargo-vendor).
+- 2026-12-24T08:22Z Confirmed on main's own entries (run 51543068334): in the fdsdk-cache entry (run-51227671453) cryptsetup-lvm2-stage1's refs lack their high diversity meta (2f54e9e5) and build log; the fdsdk-all entry is whole (934 of 934).
+  - BuildStream 2.8.2 shows that element as buildable, not cached, so an image build pulls or builds it and is not misled.
+- 2026-12-24T08:29Z Repair proven on main's own entries (run 51544748560, green): main's own-cache dies on object 2f54e9e5 again; the repaired one copies 184 artifacts and leaves out and names cryptsetup-lvm2-stage1 (high diversity meta, build log); test/cargo-vendor built twice goes through the whole comparison, identical.
+  - Ready on base/repro-missing (repro.yml unchanged in the net diff; the temporary diagnosis commits are in its history). Left for the coordinator: base.yml's 'cp -an fdsdk-new' keeps a restored broken ref over a rebuilt one.
+- 2026-12-24T08:30Z The repair is read and on main: an artifact that lacks a piece is left out and named, and the others are compared. Elements with one and the same key are told apart.
+  - A saved entry with a missing piece is mended when the element is built again; before, the old one was kept.
+  - Until then the daily check names one element as not compared.
+- 2026-12-24T10:08Z On main's full run 51550102608 the change of the cache tool behaves: every image job green. Left: one daily check on main that is green with Node and the module in it.

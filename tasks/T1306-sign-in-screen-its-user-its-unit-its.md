@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:37Z
+updated: 2026-12-24T09:33Z
 parent: T1276
 ---
 
@@ -37,3 +37,15 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It fol
   - One helper that stays and takes one sign-in at a time. Limits: 10 s from the folder being open to ready, 3 s from the switch to the first shown frame; past either it ends the session, brings the greeter to the front and says which step failed.
   - Terminals: one of a small fixed set from 8 on, brought forward through logind by the session's id. The greeter stays on 1, and restarts with pauses that grow to 10 s.
 - 2026-12-24T07:37Z The compositor's folder for the windows' places (T426 step 1, StateDirectory= in its unit) is made by the leader once the leader starts the compositor: private to the person, in the account's state folder.
+- 2026-12-24T07:48Z Simpler form chosen for the leader (T1317), if a trial on the test PC holds: the session's own system unit runs the compositor itself, with no program of ours in between. The compositor is then the session's leader; it opens the connection to the account service, and gets the permission to open as a file from systemd at the first start only. The sign-in screen is the same unit with another user.
+- 2026-12-24T07:52Z The trial of two compositors changing places (T1276, step 0) ran on the test PC. The change is clean once both are ready. It waits for a change in the compositor: it sets up the screen only when it first comes to the front. Whoever ends a session has to bring the sign-in screen forward, since nothing switches back by itself.
+- 2026-12-24T09:05Z The desktop's half works on the test PC's real card (T1324, build a84738fc3, two runs): a second compositor gets ready behind the first, and its picture is on the screen right after a switch, with no moment of nobody's picture in 24.
+  - A few switches took longer. T1324's log says why: the input devices of the switch before were still being closed.
+  - The keyboard answers after the picture. The desktop's side has a proposal for that.
+  - This task follows when T1324 is in a pin and T1317's unit is on main.
+- 2026-12-24T09:22Z From the reading of T1317, for this task:
+  - Whoever writes the permission file removes it when the session's unit never started.
+  - The unit brings terminal 8 forward at its first start only, and terminal 1 comes forward only when the session's own terminal was in front, once two sessions can exist.
+  - The keyboard answering with the first picture is a task of Kit's, after this one.
+- 2026-12-24T09:29Z The permission to open reaches the compositor as the credential "permit" of its unit (T1317), and is the word "none" at every later start. The writer puts the file at /run/rouge-session/NAME.permit, root's, before the unit's start.
+- 2026-12-24T09:33Z Agreed with t1276-lock-signin: the permission is the word "none", or one decimal number, the moment until which it is good in microseconds of CLOCK_BOOTTIME (now + 15 s, written once the folder is open). From the pin with step 1b on, the test image's own start line needs `--start open`, in the same change as that pin.

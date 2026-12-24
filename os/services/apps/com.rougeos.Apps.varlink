@@ -1,5 +1,5 @@
-# What is installed in an account, what an app of a source is, and a source's
-# catalogue. This file is the truth for names and types; os/docs/apps-service.md
+# What is installed in an account, what an app of a source is, a source's
+# catalogue, and installing, updating and removing apps. This file is the truth for names and types; os/docs/apps-service.md
 # explains them. The service's tests hold its code to this file.
 #
 # A field with `?` can be left out. If it has a `<field>_missing` beside it,
@@ -8,10 +8,43 @@
 # New fields, and new words, may come.
 #
 # Sizes are bytes. Dates are seconds since 1970.
+#
+# What changes an app is a job. Its call answers at once with the job's id, and
+# the job goes on when the caller leaves. One runs at a time, in the order they
+# were asked for, the service's own updates last; Watch tells of them. The same call again, while its job waits
+# or runs, gives the same job: so after an answer that was lost, make the call
+# again.
 interface com.rougeos.Apps
 
 # The copy that runs: the account's, or the one that comes with the system.
 type Place (account, image)
+
+# Another branch of an app, in the account. All branches share the app's data.
+type Other (
+  branch: string,
+  source: string,
+  # As in App.
+  installation: ?string,
+  # not-recorded
+  installation_missing: ?string
+)
+
+# A build of an app that is open.
+type Open (
+  commit: ?string,
+  # not-known
+  commit_missing: ?string,
+  # As the build's own files say.
+  version: ?string,
+  # not-known
+  version_missing: ?string,
+  # When it was made.
+  date: ?int,
+  # not-known
+  date_missing: ?string,
+  # How many times it is open.
+  count: int
+)
 
 type App (
   id: string,
@@ -36,7 +69,64 @@ type App (
   # app with in_image, a newer one.
   update: ?bool,
   # never-asked, not-offered, unknown-source, source-off, not-known
-  update_missing: ?string
+  update_missing: ?string,
+  # When the installed build was made.
+  date: ?int,
+  # not-given; not-known for a copy that comes with the system
+  date_missing: ?string,
+  # This install of this branch, told from any other: made at the install, kept
+  # through updates, another one after a reinstall. Also another one when the
+  # account was restored or copied to another disk. For Update and Remove.
+  installation: ?string,
+  # not-recorded: there is none for a copy that comes with the system
+  installation_missing: ?string,
+  # When it was installed.
+  installed: ?int,
+  # not-recorded
+  installed_missing: ?string,
+  # The app's other branches in the account. Empty for nearly every app.
+  others: []Other,
+  # The builds that are open, the newest first. Empty when `running` is false.
+  open: []Open,
+  # One of them is not the installed build: the next start uses the new one.
+  restart: ?bool,
+  # not-known
+  restart_missing: ?string
+)
+
+# A change to an app.
+type Job (
+  # Never comes back, also after a restart.
+  job: string,
+  kind: (install, update, update_all, remove),
+  # The app.
+  id: ?string,
+  # many: UpdateAll. shared: an update of what several apps need
+  id_missing: ?string,
+  # There when the job is about one app. For Update and Remove, where the app
+  # came from.
+  source: ?string,
+  # person: a program of theirs asked. itself: the service's own updates. More
+  # values may come: read one that you do not know as person.
+  by: (person, itself),
+  # The last three are ends. An ended job stays in the list for ten minutes; a
+  # part of an UpdateAll that still runs, as long as that one. One of the
+  # service's own goes from preparing or downloading back to waiting when the
+  # person asks for something, and begins again after it.
+  step: (waiting, preparing, downloading, installing, removing, done, failed, cancelled),
+  # 0 to 100, never less than before unless the job waited again in between.
+  # There with `downloading`, and only then.
+  percent: ?int,
+  # There with `done`, and only then: something is different now.
+  changed: ?bool,
+  # There with `done`, and only then: the app is open with the build from
+  # before.
+  restart: ?bool,
+  # There with `failed`, and only then: one of the errors below, by its name
+  # alone.
+  error: ?string,
+  # There with the error NoFramework, and only then.
+  too_old: ?(app, framework)
 )
 
 type Catalogue (
@@ -174,7 +264,8 @@ method Look(id: string, source: string) -> (
   brings: []Brought,
   # Whether an install would be taken, or why not. Left out for an app that
   # the account does not have while the system's own cannot be read: it may be
-  # one of them.
+  # one of them. The same when the list of the ids that are kept for the system
+  # cannot be read.
   can: ?(yes, AlreadyInstalled, OtherSource, Reserved, NoRuntime),
   # not-known
   can_missing: ?string,
@@ -208,6 +299,55 @@ method Refresh(source: string) -> (
   changed: ?bool
 )
 
+# Installs an app, the build that Look showed, with what it needs. The job ends
+# with Changed when the source has another build by then.
+method Install(id: string, source: string, commit: string) -> (job: string)
+
+# Puts the source's newest build in place, for every branch that is installed.
+# With `installations`, only if those of List are still the installed ones:
+# the app's `installation` and those of all its `others`.
+method Update(id: string, installations: ?[]string) -> (job: string)
+
+# Asks every source, then makes a job for each app that has something newer.
+# Ends when they have ended; an app that fails does not stop the others. It
+# fails when none of them is done and one or more failed: with the first of
+# their errors, or with Offline if that is one of them.
+method UpdateAll() -> (job: string)
+
+# Removes an app from the account, every branch of it, and never its data.
+# `installations` is the whole set, as for Update.
+method Remove(id: string, installations: []string) -> (job: string)
+
+# Stops a job that waits or downloads. TooLate from `installing` on.
+method Cancel(job: string) -> ()
+
+# With `more`, the whole list at once, again at each change, and at least every
+# 10 seconds; without it, once. An answer is the whole state, so one that was
+# missed loses nothing. At most eight callers at once: Busy.
+method Watch() -> (
+  # The newest first.
+  jobs: []Job,
+  # Whether the service makes updates by itself.
+  updates: ?(on, off),
+  # not-readable: what was saved cannot be read, and no updates are made until
+  # it is set again
+  updates_missing: ?string
+)
+
+method Settings() -> (
+  updates: ?(on, off),
+  # not-readable
+  updates_missing: ?string
+)
+
+# Answers with what was saved, read back. Off cancels the service's own jobs, but
+# for one that is being put in place.
+method SetUpdates(on: bool) -> (
+  updates: ?(on, off),
+  # not-readable
+  updates_missing: ?string
+)
+
 # Not the person's own program.
 error NotAllowed ()
 
@@ -229,10 +369,12 @@ error UnknownSource ()
 # Turned off or removed in this account.
 error SourceOff ()
 
-# Look: the source has no such app for this machine. Access: not installed.
+# Look, Install: the source has no such app for this machine. Access: not
+# installed.
 error UnknownApp ()
 
-# Look: the system carries the app, whichever copy runs.
+# Look, Install: the system carries the app, whichever copy runs. Update,
+# Remove: it is the system's copy, and the account has none.
 error InImage ()
 
 # Refresh: the source publishes no catalogue.
@@ -240,6 +382,42 @@ error NoCatalogue ()
 
 # The disk is full.
 error NoRoom ()
+
+# Install: the id is kept for the system's own apps, whatever the source.
+error Reserved ()
+
+# Install: installed, from this source.
+error AlreadyInstalled ()
+
+# Install: installed, from another source. Remove it first.
+error OtherSource ()
+
+# Update, Remove: not installed.
+error NotInstalled ()
+
+# Install: the source has another build now. Update, Remove: what is installed
+# is not what `installations` says. Look again.
+error Changed ()
+
+# Another job is there for this app, or too many wait; Watch: too many callers.
+error Busy ()
+
+# Cancel: no such job.
+error UnknownJob ()
+
+# Cancel: the job is over, or puts the app in place.
+error TooLate ()
+
+# The end of a job: no source has the runtime that the app needs.
+error NoRuntime ()
+
+# The end of a job: the app and the framework that would be there do not fit.
+# `too_old` says which of the two has to be made anew.
+error NoFramework ()
+
+# The end of a job: the service or the computer stopped before it was done. The
+# app is the old build or the new one, never half of one. Ask again.
+error Interrupted ()
 
 # Anything else. The journal says what.
 error Failed ()

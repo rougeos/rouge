@@ -24,6 +24,7 @@ import { GRID_KEYS, PER_PAGE, moveInGrid, pageCount, type GridKey } from "./grid
 import { LauncherField } from "./launcherField.tsx";
 import { PageDots } from "./pageDots.tsx";
 import { foldApps, rankApps } from "./rankApps.ts";
+import { useIconsAhead } from "./useIconsAhead.ts";
 import { useLauncherApps, type LauncherApp } from "./useLauncherApps.ts";
 
 //
@@ -135,6 +136,7 @@ const EmptyText = tiwi.text`
 export const LauncherPanel: FC<LauncherPanelProps> = props => {
   const { closings, testID, onClose } = props;
   const { apps: installed, failed, start } = useLauncherApps();
+  useIconsAhead(installed);
   const [state, setState] = useState(START);
 
   useLayoutEffect(() => setState(START), [closings]);

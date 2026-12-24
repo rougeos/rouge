@@ -23,6 +23,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use kit_core::apps::UnderWay;
 use kit_core::backend::CLOSING_BOUND;
 use kit_core::protocol::{ClosingReason, Event, Hold};
 use rune::{CloseResponse, QuitCleanup, Tx};
@@ -34,9 +35,15 @@ use crate::windows;
 /// before its first render; T569), before its own bound starts: past it, the process ends
 /// without telling the app, said in one line. The window is hidden meanwhile.
 const CONNECT_BOUND: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long from `closing` a quit waits for the app's own requests to open or start another app
+/// ([`UnderWay`]), its window hidden and its name gone. All of the closing is within it, the waits
+/// above too; under its unit the manager kills the app 5 s after it asked it to stop. A signal's
+/// ending (sign-out, restart, an update) does not wait for them.
+const LET_GO_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
 /// The renderer's own wait for the quit-cleanup hook's token, a backstop behind ours: the
-/// longest ours may take, and a margin.
-pub(crate) const CLEANUP_WITHIN: std::time::Duration = CONNECT_BOUND.saturating_add(CLOSING_BOUND).saturating_add(std::time::Duration::from_millis(100));
+/// longest ours may take ([`LET_GO_WITHIN`], past [`CONNECT_BOUND`] and [`CLOSING_BOUND`]), and a
+/// margin.
+pub(crate) const CLEANUP_WITHIN: std::time::Duration = LET_GO_WITHIN.saturating_add(std::time::Duration::from_millis(100));
 /// How long past the bound the process may still take to end before it is ended from the bound's
 /// thread: the renderer's own last steps, about 190 ms on macOS (measured on the test machine,
 /// T432) and a few milliseconds on Linux.
@@ -44,6 +51,8 @@ const HELD_MARGIN: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// The renderer's token while the app has not answered, and when `closing` was sent.
 static PENDING: Mutex<Option<(QuitCleanup, Instant)>> = Mutex::new(None);
+/// The app has answered `closing`.
+static ANSWERED: AtomicBool = AtomicBool::new(false);
 /// The person asked a window to close (its close button, the window menu, a shortcut).
 static CLOSE_ASKED: AtomicBool = AtomicBool::new(false);
 /// A signal asked the app to end.
@@ -267,15 +276,32 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
                 drop(token);
             }
         } else {
-            std::thread::sleep(CLOSING_BOUND);
+            let bound = Instant::now() + CLOSING_BOUND;
+            while !ANSWERED.load(Ordering::SeqCst) && Instant::now() < bound {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
         }
-        if let Some((token, sent)) = PENDING.lock().unwrap().take() {
+        if !ANSWERED.load(Ordering::SeqCst)
+            && let Some((_, sent)) = PENDING.lock().unwrap().as_ref()
+        {
             crate::trace_window("closing-bound", &format!(r#""after_ms":{}"#, sent.elapsed().as_millis()));
             eprintln!(
                 "kit: the app did not finish closing within {} ms (its onClosing handlers had not settled {} ms after `closing`), so the process ends now",
                 CLOSING_BOUND.as_millis(),
                 sent.elapsed().as_millis()
             );
+        }
+        while is_held_by_requests() && asked.elapsed() < LET_GO_WITHIN {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        if is_held_by_requests() {
+            eprintln!(
+                "kit: {} request(s) to open or start another app had not ended {} s after the quit, so the process ends now",
+                UnderWay::count(),
+                LET_GO_WITHIN.as_secs()
+            );
+        }
+        if let Some((token, _)) = PENDING.lock().unwrap().take() {
             drop(token);
         }
         std::thread::sleep(HELD_MARGIN);
@@ -303,10 +329,20 @@ pub(crate) fn ending_unseen() {
 
 /// The app has finished closing: the wait ends, and with it the process.
 pub(crate) fn done() {
+    ANSWERED.store(true, Ordering::SeqCst);
+    // With requests of its own still out, the closing's thread ends the wait.
+    if is_held_by_requests() {
+        return;
+    }
     if let Some((token, sent)) = PENDING.lock().unwrap().take() {
         crate::trace_window("closing-answered", &format!(r#""after_ms":{}"#, sent.elapsed().as_millis()));
         token.finish();
     }
+}
+
+/// Whether the quit still waits for a request of the app's ([`LET_GO_WITHIN`]).
+fn is_held_by_requests() -> bool {
+    !ENDED.load(Ordering::Relaxed) && UnderWay::count() > 0
 }
 
 /// Catches the termination, hang-up and interrupt signals once each, for the life of the

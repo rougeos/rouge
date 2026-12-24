@@ -5,9 +5,11 @@ its part, and nothing is left out silently. Run with
 machine."""
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -25,7 +27,8 @@ def log(*requests):
         lines.append({"t": str(t), "event": "start", "op": op, "user": user})
         if seconds is not None:
             lines.append({"t": str(t + int(seconds * 1e9)), "started": str(t), "event": "end", "op": op, "user": user,
-                          "ok": True, "seconds": seconds})
+                          "ok": True, "seconds": seconds, "limit": request_times.limit(op) if op in KINDS else None,
+                          "steps": {"committing": round(seconds * 0.9, 3), "sync": 0.01}})
     return "".join(json.dumps(x) + "\n" for x in lines)
 
 
@@ -43,7 +46,7 @@ class Machine(unittest.TestCase):
             f.write(text)
 
     def read(self):
-        self.box.add(json.loads(json.dumps(guest.cmd_requests(self.box.next))))
+        self.box.add({**json.loads(json.dumps(guest.cmd_requests(self.box.next))), "unsaid": []})
 
     def judged(self):
         self.box.end()
@@ -63,6 +66,54 @@ class Machine(unittest.TestCase):
                             for i, s in enumerate([limit / 2] * 20 + [limit + 0.1])]
                 self.assertEqual(request_times.judge(requests[:-1])[0], [])
                 self.assertEqual(len(request_times.judge(requests)[0]), 1)
+
+    def test_the_service_has_the_same_limits(self):
+        # os/accounts/src/slow.rs: its journal names what fails here.
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../accounts/src/slow.rs")) as f:
+            text = f.read()
+        table = re.search(r"const LIMITS: .*?\n\];", text, re.S)[0]
+        self.assertEqual(dict(re.findall(r'\("([a-z-]+)", (\d+)\)', table)),
+                         {kind: str(s) for (kind, condition), (s, _) in request_times.LIMITS.items() if not condition})
+        self.assertEqual(re.search(r"const GIVEN: u64 = (\d+);", text)[1], str(request_times.LIMITS["signout", request_times.GIVEN][0]))
+
+    def test_a_slow_request_is_named_with_its_longest_step(self):
+        self.write(log((1, "signin", "u1", 40.0)))
+        self.read()
+        self.assertIn("36.0 s of it committing", self.judged()[0])
+
+    def test_the_journal_says_which_requests_were_slow_and_no_others(self):
+        ops = log((1, "signin", "u1", 1.1), (2, "create", "u2", 34.12), (3, "signout", "u1", 5.04), (4, "signout", "u1", 0.1))
+        create = '"create" "u2": slow, 34.1 s (limit 7 s): waiting for the space lock 30.6 s, other 3.5 s'
+        signout = '"signout" "u1": slow, 5.0 s (limit 5 s): ending the programs 5.0 s, other 0.0 s'
+        self.assertEqual(guest.differ(ops, [create, signout]), [])
+        self.assertEqual(guest.differ(ops, [create]), ['not in the journal: "signout" "u1": slow, 5.0 s (limit 5 s)'])
+        self.assertEqual(guest.differ(ops, [create, signout, signout]), ['in the journal only: "signout" "u1": slow, 5.0 s (limit 5 s)'])
+
+    def test_a_request_that_ends_between_the_two_readings_is_no_fault(self):
+        self.write(log((1, "create", "u2", 34.12), (2, "signin", "u1", 40.0))[:-1])  # the last line is still being written
+        said = ['"create" "u2": slow, 34.1 s (limit 7 s): other 34.1 s']
+        missing = ['not in the journal: "create" "u2": slow, 34.1 s (limit 7 s)']
+        for readings, result in ([said], []), ([[], [], [], said], []), ([[]] * 4, missing):
+            with self.subTest(readings), mock.patch.object(guest.time, "sleep"), \
+                    mock.patch.object(guest, "journal_of_slow", side_effect=readings) as journal:
+                self.assertEqual(guest.unsaid(), result)
+                self.assertEqual(journal.call_count, len(readings))
+
+    def test_a_journal_that_cannot_be_read_is_not_an_empty_one(self):
+        d = os.path.dirname(guest.OPS_LOG)
+        with open(f"{d}/journalctl", "w") as f:
+            f.write("#!/bin/sh\n[ $1 = --sync ] || { echo no journal >&2; exit 1; }\n")
+        os.chmod(f"{d}/journalctl", 0o755)
+        with mock.patch.object(guest.time, "sleep"), mock.patch.dict(os.environ, PATH=f"{d}:{os.environ['PATH']}"):
+            wrong = guest.unsaid()
+        self.assertEqual(len(wrong), 1)
+        self.assertIn("no journal", wrong[0])
+
+    def test_what_the_journal_does_not_say_fails(self):
+        self.write(log((1, "signin", "u1", 1.1)))
+        self.read()
+        self.box.unsaid = ["not in the journal: x"]
+        self.assertEqual(self.judged(), ["boot 1: not in the journal: x"])
 
     def test_a_refused_request_is_judged_too(self):
         # T1107: a sign-in refused with Busy, after half a minute.

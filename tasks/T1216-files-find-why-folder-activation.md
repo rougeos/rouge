@@ -1,12 +1,11 @@
 ---
 id: T1216
 title: Files — Find why folder activation sometimes stalls in Open or Save
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:19Z
-blocked: Awaiting the next shared Kit run on both Linux architectures and landing. Workflow 51506102329 predates this patch.
+updated: 2026-12-24T08:14Z
 parent: T1179
 ---
 
@@ -20,7 +19,7 @@ Use the shared Files sources with the explicit launch answer. Keep the shared bu
 
 - [x] Capture the order of listing and user action with generated folders and the actual handlers. Reproduce before applying a correction. Distinguish any limitations of the Mac test from Linux.
 - [x] Fix the cause, check the failed order and repeat. Keep the current timeout, live watchers and all destination checks in ordinary use. Do not touch the visual design.
-- [ ] Coordinator reviews the patch and verifies the applicable Linux checks before landing.
+- [x] Coordinator reviews the patch and verifies the applicable Linux checks before landing.
 
 ## Log
 
@@ -42,3 +41,11 @@ Use the shared Files sources with the explicit launch answer. Keep the shared bu
   - Linux arm64 passed 528 Files checks. Only the case for an absent helper skipped because it was installed. Signed 1c040cbc1 after T1214 on kit/t1216-enter. Kit has the change for its next tree.
 - 2026-12-24T04:16Z blocked: Awaiting the next shared Kit run on both Linux architectures and landing. Workflow 51506102329 predates this patch.
 - 2026-12-24T04:19Z Kit accepted 1c040cbc1 immediately after T1214 in the next shared tree.
+- 2026-12-24T08:14Z I checked the reviewed code against 39eec92f5 and the landing at 6dd6c9db3. Run 51534947132 passed 656 app tests and 65 Files window checks on each Linux target. Two decoder-absence cases skipped on each.
+  - Kit merged after arm64 passed. The x86_64 result came after the merge. I verified it before closing this task. T1246 records the job details.
+- 2026-12-24T08:14Z checked: Coordinator reviews the patch and verifies the applicable Linux checks before landing.
+- 2026-12-24T08:14Z done
+
+## Result
+
+Files keeps folder activation working while a listing is busy. The existing timeout is unchanged.

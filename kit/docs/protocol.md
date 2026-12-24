@@ -207,7 +207,9 @@ definition travels in the same batch as the first element that uses it, ahead of
 update still reaches the screen in one pass.
 
 The core replaces each `tws` by the style it names while it decodes the batch: no element holds
-an id, so nothing already drawn depends on the table. An id names one content for the interface
+an id, so nothing already drawn depends on the table. Elements with the same style point to one copy
+of it, as sent and as read, which is never changed: an element whose style changes points to another
+(T1100). An id names one content for the interface
 that defined it: a style whose content changes (a theme saved, a hot update) gets a new id, and a
 definition always replaces what its id held. The table lives as long as the interface (for
 React, its JavaScript thread); a `tws` that names no defined style refuses the batch. Templates
@@ -517,21 +519,21 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 
 | Event | Fields |
 | --- | --- |
-| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval |
-| `dpress` | `id` |
-| `longpress` | `id`, and `shift`, `cmd`, `alt` as for `press`: the pointer held still on the node for half a second, sent while it is still down. No `press` follows when it lifts. A scroll under it, or a move off the node, sends neither. Never from a key or assistive technology |
-| `action` | `id`, `n`: assistive technology asked for the node's action at place `n` of its `actions` |
-| `input`, `submit` | `id`, `v` (text), `seq` |
+| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval; `early` ("An input that came too early") |
+| `dpress` | `id`, `early` |
+| `longpress` | `id`, and `shift`, `cmd`, `alt`, `early` as for `press`: the pointer held still on the node for half a second, sent while it is still down. No `press` follows when it lifts. A scroll under it, or a move off the node, sends neither. Never from a key or assistive technology |
+| `action` | `id`, `n`, `early`: assistive technology asked for the node's action at place `n` of its `actions` |
+| `input`, `submit` | `id`, `v` (text), `seq`; `submit` has `early` too |
 | `focus`, `hover` | `id`, `on` |
 | `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only); a `multiline` input's too, as its text scrolls |
 | `selection` | `id`, `start`, `end`: an input's caret moved (`start` equal to `end`) or its selection changed, however it did: typing, a key, a press, undo, a text the client gave. In the units of `initial_selection`, the ends in order. At most once a frame, after the `input` of the same edit; not as the input appears, and never for a `secure` one (with the selection bit only) |
 | `edits` | `id`, `can`: the input with the focus and the edits it can do now, by the names of `ed`, sent when either changes; `id` is absent when no input has the focus, and `can` when it can do none. A menu that opens over the input takes the focus and leaves this as it is. `root`, in an app of shell surfaces: the element of the one it is about. Sent to every client, asked for or not (`addFieldListener`; T1094) |
-| `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`, `repeat` (held, and come again by itself): a key named in the node's `keys` |
+| `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`, `early`, `repeat` (held, and come again by itself): a key named in the node's `keys` |
 | `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` or a `tlist` shows; for a `vlist` the client renders children with `index` props for them, for a `tlist` it is for the app alone (a table's `onRowsInView`). Worked out from the rows' estimate, without a padding above the rows. Sent when they change, never again for the same rows; `first <= last <= count`, at the end the last rows a viewport holds, and empty only for an empty list (T471) |
 | `rows` | `id`, `first`, `last` (exclusive), `req`: a frame is waiting for these rows of a `vlist`; the client renders them ahead of other work and marks the batch that brings them `answers: req` ([lists.md](lists.md)) |
-| `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count` as for `press`: the handler numbered `action` in a `tlist`'s template (of a press, a held press or a named action) fired for the record `key` |
-| `key` | `key`, `shift`, `cmd`, `alt`, `ctrl`, `repeat`: a key no focused element used (a window-level shortcut); `key` is the character typed (lower case with a command modifier held) or a named key, as for `keydown`. `root`: the node of the shell surface, or of the window, that has the keyboard; absent when the window has none |
+| `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count`, `early` as for `press`: the handler numbered `action` in a `tlist`'s template (of a press, a held press or a named action) fired for the record `key` |
+| `key` | `key`, `shift`, `cmd`, `alt`, `ctrl`, `repeat`, `early`: a key no focused element used (a window-level shortcut); `key` is the character typed (lower case with a command modifier held) or a named key, as for `keydown`. `root`: the node of the shell surface, or of the window, that has the keyboard; absent when the window has none |
 | `navigate` | `to` (`back` or `forward`): the mouse's back or forward button went down in the window (its release sends nothing). `root`: that window's node, absent when it has none. Not sent while another button's press is held, nor with a menu or a popover open; from a dialog it is. On macOS the system's own swipe between pages, where the person has turned it on for three fingers, comes as the button and so sends it too. The React client's `addNavigateListener`, which `CommandWindow` gives to the Back and Forward commands ([commands.md](commands.md)) |
 | `zoom` | `id`, `scale` (multiplies the zoom; above 1 zooms in), `x`, `y` (in the node's points), `phase` (`begin`, `change`, `end`; a wheel step is a lone `change`), `wheel` (from Control with the wheel, not a pinch); with the zoom bit only |
 | `dismiss` | `id`: an overlay should close (Escape, or for a modal one with `outside` a press outside it); with the dismiss bit only |
@@ -540,7 +542,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `context` | `id`, `x`, `y` (window points): a secondary press on the node; with the context bit only |
 | `adjust` | `id` and one of `step` (a number of steps: the arrow keys 1, the Page keys 10, up toward the end of the reading direction; assistive technology's increment and decrement 1), `limit` (`min` or `max`: Home and End) or `value` (set by assistive technology). The node is focusable and a slider unless it has another role; the client moves, snaps and clamps its value. With the adjust bit only |
 | `pointer` | `id`, `x`, `y` (window points): the pointer moved over the node; with the pointer bit only |
-| `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `dx`, `dy` (the pointer's travel since the press in window points, toward the end edge for `dx`, whatever the node does meanwhile: a node that moves under its own drag places itself at its place at the press plus the travel), `canceled` (on `up`: the gesture was taken away, put back what it moved), `input` (the window's number for this pointer input, named back by the batch the app makes after handling it: "Drag delay"): a primary press on the node followed until release; with the track bit only |
+| `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `dx`, `dy` (the pointer's travel since the press in window points, toward the end edge for `dx`, whatever the node does meanwhile: a node that moves under its own drag places itself at its place at the press plus the travel), `early` (on `up` alone), `canceled` (on `up`: the gesture was taken away, put back what it moved), `input` (the window's number for this pointer input, named back by the batch the app makes after handling it: "Drag delay"): a primary press on the node followed until release; with the track bit only |
 | `windowresized` | `width`, `height`, in points: the person resized the window by an edge or a corner, and has let go. Sent once a drag, and only when the size changed; never for a size the app, the framework or the display server chose, nor for a window that is maximized, tiled or full screen. `root`: the window's node, absent when it has none. `<Window onResizeEnd>` |
 | `windowshown` | `root`, `ms`, `shown`: the first frame with the content of a window's node is on the screen, since `ms` on the wall clock. Once for each node, however long its window was held for its content; its loading state counts. `shown`: `display`, the time is the display's own; `sent`, the display gives none, and `ms` is when this was said. A frame that never reached the screen is not told: the next one is (but on a Mac whose display gives no times, where the two cannot be told apart: `sent`) |
 | `windowfocus` | `root`, `on`, `ms`: the window of the node has the keyboard (`on`), or has it no more, since `ms` on the wall clock. A menu of the window's own that takes the keyboard changes nothing. A node hears nothing until its window has it, and at once when it takes over a window that does |
@@ -555,11 +557,32 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `closed` | |
 | `windowclosed` | The person closed a window, and the process goes on, with no `closing`: another is open, or the app runs without one (`kit.runsWithoutWindow`; docs/app-structure.md). The window is gone, and its node, which the app takes away now, is given no other. `root`: that node, absent for a window that has none. Not sent for the last window of any other app, which ends it. While the app has work under way (T858) it comes with `hold: "asked"` and the window is still there: the app answers with the batch that takes the node away, and one that puts another in its place has that drawn in the same window (for a window with no node it answers with `{"op":"window"}`). Without an answer in 500 ms the window goes, and `hold: "over"` says so |
 | `quitrequest` | The person asked the app to quit while it has work under way (`{"op":"unfinished"}`): the app goes on, and ends when it asks (`{"op":"quit"}`). Again for each Quit |
-| `system-menu-closed` | `id`, `value`: the menu shown by the system that was asked for as `id` is gone, with the chosen item's value, or `null` when nothing was chosen; once for each ("A menu shown by the system") |
+| `system-menu-closed` | `id`, `value`, `early`: the menu shown by the system that was asked for as `id` is gone, with the chosen item's value, or `null` when nothing was chosen; once for each ("A menu shown by the system") |
 | `launch` | A launch reached the app (docs/app-structure.md, "Launches"): its start's own, or one handed to it on the session bus, checked first by `kit_core::launch`. `kind` is `activate`; `open` with `paths`, absolute and as given: each a string, or `{"bytes":"2f61ff"}`, its bytes in hexadecimal, when it is not UTF-8 (T663), which the React client makes a `Buffer`; `link` with `uri`, one link of a scheme the app declares, as it came (T646); or `action` with `name` and, for an action that takes one, `input`. The React client gives it to `onLaunch`, holding those that come before the first handler. With `ask`, a number (every one but `activate`), the client says which window comes forward for it (`{"op":"launched"}`); after 500 ms without an answer the one used last does (T820) |
-| `activationtoken` | `req`, and `token` unless the desktop gives none: the answer to the request of the same number (`{"op":"activationToken"}`). A secret for a few seconds: never written to a log |
+| `activationtoken` | `req` and `environment`, the variables that the started program is given, by name (none where the desktop gives no token): the answer to the request of the same number (`{"op":"activationToken"}`). A secret for a few seconds: never written to a log |
 | `cuttext` | `req`, and `text` (the whole of it) and `rect` (`[x, y, w, h]` in window points) unless no text is drawn cut there: the answer to the request of the same number (`{"op":"cutText"}`) |
 | `closing` | `reason` (`closed`, `quit`, `ended`): the process is about to end; answer with `closingDone()` when the app's handlers have settled, or it ends at the bound (200 ms; docs/app-structure.md, "When the process ends") |
+
+### An input that came too early
+
+A press or a key can be meant for what was there a moment before: a dialog opens over the window the person is
+typing in. `early` says so of each input that can confirm something (T949; `signals.rs`). The input does all
+it did; `mayConfirm()` of the React client answers by it. It is absent for an input that did not come too
+early, and in a window that has no node or a shell surface, where nothing is judged.
+
+| `early` | The input began |
+| --- | --- |
+| `shown` | less than 500 ms after the first frame with the content of the window's node was on the screen, or before |
+| `focus` | less than 500 ms after the window got the keyboard |
+| `pointer` | as a press in a window without the keyboard, less than 500 ms after the pointer came into it |
+| `repeat` | as a held key's repeat |
+
+- A press begins as the button goes down, a double press with its first, and one that follows quickly on
+  another with that one. A key begins as it goes down, and assistive technology's press as it arrives.
+- **Without the keyboard.** Our compositor sends a first click to the app, and gives the window the keyboard
+  after it. A desktop that does it the other way round gives nothing to tell that click by, and it is `focus`.
+  So is a click that is let go before the app has answered the input before it: the keyboard is there by then.
+- The times are the renderer's: on Linux when the window read the input, on macOS when it was made.
 
 ### Merged events
 
@@ -607,7 +630,7 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"system-menu","id":N,…}` | Opens one. Returns `true`; an error where the system shows none. |
 | `{"op":"launched","ask":N}` | The answer to the `launch` of that number, after the batches sent before it: with `"root":N` the window with that node comes forward, with the keyboard; with `"window":"ID"` the one of that `id`, once a batch opens it; with `"refused":true` none; with nothing more the one used last. The launch's activation token is spent on that window alone. A window that opens while no other is open takes it at once. |
 | `{"op":"bringForward","root":N}` | The open window with that node comes to the front, with the keyboard, by the person's last press if that was in the app, or because another window of the app has the keyboard; else it asks for attention. Nothing for the one that has the keyboard. `bringForward()` in the React client. |
-| `{"op":"activationToken","req":N}` | Asks for what lets a program the app starts now bring its window forward, for the press the app is answering (T511; desktop/compositor/docs/activation.md). Returns `true`; the answer is one `activationtoken` event with the same number, with no token from an ordinary window or where the desktop has none. `launchEnvironment()` in the React client. |
+| `{"op":"activationToken","req":N}` | Asks for what lets a program the app starts now bring its window forward, for the press the app is answering (T511; desktop/compositor/docs/activation.md). Returns `true`; the answer is one `activationtoken` event with the same number, with no variable where the desktop has no token. `launchEnvironment()` in the React client. |
 | `{"op":"cutText","req":N,"id":N,"at":[x,y]}` | Asks whether the text under a point (window points), inside the node `id`, is drawn cut: an ellipsis, a fade, or a clamp that does not hold every line (T861). Returns `true`; the answer is one `cuttext` event with the same number, read from the last frame. For a pointer at rest, not for every move. Nothing is found in a popup drawn on a surface of its own. `native.cutText` in the React client. |
 
 ### A menu shown by the system

@@ -317,6 +317,15 @@ test("borders: sides, hairlines, dashes; continuous corners", () => {
   assert.deepEqual(errorsOf("border-dotted"), ["border-dotted"]);
 });
 
+test("borders and corners take start and end, as padding does; the renderer mirrors them", () => {
+  assert.deepEqual(resolve("border-s").style, { bws: [0, 0, 0, 1] });
+  assert.deepEqual(resolve("border-e-2").style, { bws: [0, 2, 0, 0] });
+  assert.deepEqual(resolve("rounded-s-xl").style, resolve("rounded-l-xl").style);
+  assert.deepEqual(resolve("rounded-e-xl").style, resolve("rounded-r-xl").style);
+  const corners = { ss: [4, 0, 0, 0], se: [0, 4, 0, 0], ee: [0, 0, 4, 0], es: [0, 0, 0, 4] };
+  for (const [name, want] of Object.entries(corners)) assert.deepEqual(resolve(`rounded-${name}-[4px]`).style.corners, want, name);
+});
+
 test("truncate is one clipped line with an ellipsis", () => {
   assert.deepEqual(resolve("truncate").style, { clip: true, truncate: true });
 });

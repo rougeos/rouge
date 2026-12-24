@@ -1,11 +1,11 @@
 ---
 id: T468
 title: Commands: Messages, the desktop prototype's menus and the Tasks app moved onto the command system
-status: in-progress
+status: done
 owner: t468-commands
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T05:20Z
+updated: 2026-12-24T07:44Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ Until they move, a shortcut or a menu item in them is declared twice, and the me
 
 - [x] Messages, the desktop prototype's own menus and the Tasks app declare their actions as commands; their keys, buttons and menus come from the declarations; no key handler written by hand is left for an action a command covers.
 - [x] A behaviour check for each: a shortcut and its menu item run the same handler, and the menu item is disabled exactly when the command is.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -38,3 +38,9 @@ Until they move, a shortcut or a menu item in them is declared twice, and the me
 - 2026-12-24T05:16Z checked: Messages, the desktop prototype's own menus and the Tasks app declare their actions as commands; their keys, buttons and menus come from the declarations; no key handler written by hand is left for an action a command covers.
 - 2026-12-24T05:16Z checked: A behaviour check for each: a shortcut and its menu item run the same handler, and the menu item is disabled exactly when the command is.
 - 2026-12-24T05:20Z Accepted at c3bf7fe0e and merged into the next tree. gh-51515675839 read: the desktop's checks 20 pass, none fails; with the desktop's own registry put back both new checks fail, as they should.
+- 2026-12-24T07:44Z checked: Checked by the coordinator and on main.
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in c0b419189; kit run 51534947132 and desktop run 51534951840, read job by job.

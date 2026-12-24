@@ -275,10 +275,6 @@ the unified layout.
 - Icons are imported by name from a module of 2,197 exports; the editor finds them, but a
   developer must know Lucide's names. Filled twins are typed (`filled` on an icon without one is a
   type error), which is good.
-- A divider at the end of a pane is `border-r`: `border-e` (the start/end form the design asks
-  for where direction matters) is refused by the class compiler ("logical borders follow the
-  reading direction, which is not mapped"), while padding and margin have `ps-`/`pe-`. The small
-  app's list pane hit it.
 - `testID` (React Native's spelling) names an element for tests, agents and, through the popover's
   `anchor`, for behavior.
 

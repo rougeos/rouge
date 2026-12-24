@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T06:45Z
+updated: 2026-12-24T09:47Z
 blocked: Waits on the coordinator's next tree (kit/t820-own) and on an image with the seventh tree for the reading on the test PC. No work of mine is under way. The two checks of a window's spelling and drag run on Linux only; the macOS check has no line for either yet.
 ---
 
@@ -209,3 +209,6 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
 - 2026-12-24T05:05Z checked: Green on arm64, x86_64 and macOS; the apps coordinator has the interface before the design round closes
 - 2026-12-24T05:05Z On main in 2c4119415, b17703059, 2608f5a04 and db58d87fb; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS). Left: the two checks of a window's own parts, on macOS as well, come with the next tree; the bench on the test PC.
 - 2026-12-24T06:45Z blocked: Waits on the coordinator's next tree (kit/t820-own) and on an image with the seventh tree for the reading on the test PC. No work of mine is under way. The two checks of a window's spelling and drag run on Linux only; the macOS check has no line for either yet.
+- 2026-12-24T07:44Z The checks of a window's own parts are on main in d2b499819; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the bench on the test PC.
+- 2026-12-24T09:47Z The bench of a second and a third window is packed for the test PC, at the commit of the image that is on it (3687a4105, the seventh tree); the base system's coordinator runs it.
+  - It reads the first window's frames beside a second and a third, the time to a window's first frame, and the memory of the program and of the card. Three runs, under two minutes.

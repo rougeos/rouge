@@ -93,7 +93,7 @@ Do not edit manually.
 | Battery Telemetry & Charging | `battery` | `battery` | PASS | UNTESTED (T605) |
 | MagSafe 3 Charging & Status LED | `magsafe` | `magsafe` | N/A | UNTESTED (T597) |
 | SMC Sensors & Thermal Telemetry | `smc` | `smc` | PASS | UNTESTED (T605) |
-| Power Profiles & Thermal Policy | `power-profiles` | `power_profiles` | PARTIAL (T597) | UNTESTED (T597) |
+| Power Profiles & Thermal Policy | `power-profiles` | `power_profiles` | PARTIAL (T1186) | UNTESTED (T1186) |
 | AOP Ambient Light & Inertial Sensors | `sensors-aop` | `sensors_aop` | PARTIAL (T601) | UNTESTED (T601) |
 | Idle Power Telemetry & SoC Low-Power States | `idle-power` | `idle_power` | PASS | UNTESTED (T597) |
 | Suspend-to-Idle (s2idle) | `s2idle` | `s2idle` | PARTIAL (T597) | UNTESTED (T597) |
@@ -166,7 +166,7 @@ Do not edit manually.
 | `ext-display` | UNTESTED | — | 2 external DRM connector(s) present, none currently connected |
 | `hibernation` | FAIL | T597 | disk hibernation not advertised in /sys/power/state (freeze mem) |
 | `mic-lid-disconnect` | UNTESTED | — | Pending manual lid-close microphone check. |
-| `power-profiles` | PARTIAL | T597 | cpufreq governors only (ondemand, userspace, performance, schedutil), no profile daemon |
+| `power-profiles` | PARTIAL | T1186 | cpufreq governors only (ondemand, userspace, performance, schedutil), no profile daemon |
 | `rouge-only-install` | UNTESTED | T474 | Pending manual standalone Rouge-only install and firmware update check. |
 | `s2idle` | PARTIAL | T597 | mem_sleep=s2idle [deep], suspend_success=0 — advertised in mem_sleep, no verified wake cycle on this boot |
 | `sensors-aop` | PARTIAL | T601 | iio device present (aop-sensors-als) but channels unreadable/ENODATA — calibration missing |
@@ -224,7 +224,7 @@ Do not edit manually.
 | `nvme` | UNTESTED | T605 | Pending M5 bare-metal bring-up sweep. |
 | `nvram` | UNTESTED | T605 | Pending M5 bare-metal bring-up sweep. |
 | `perf-pmu` | UNTESTED | T605 | Pending M5 bare-metal bring-up sweep. |
-| `power-profiles` | UNTESTED | T597 | Pending M5 bare-metal bring-up sweep. |
+| `power-profiles` | UNTESTED | T1186 | Pending M5 bare-metal bring-up sweep. |
 | `prores` | UNTESTED | T603 | Pending M5 bare-metal bring-up sweep. |
 | `reboot` | UNTESTED | T605 | Pending M5 bare-metal bring-up sweep. |
 | `rouge-only-install` | UNTESTED | T474 | Pending M5 bare-metal bring-up sweep. |

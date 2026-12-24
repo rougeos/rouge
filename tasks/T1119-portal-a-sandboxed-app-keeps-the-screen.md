@@ -1,12 +1,11 @@
 ---
 id: T1119
 title: Portal: a sandboxed app keeps the screen on through the portal's Inhibit
-status: in-progress
+status: done
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T04:34Z
-blocked: The coordinator reads the design page before any code is written
+updated: 2026-12-24T07:44Z
 parent: T340
 ---
 
@@ -23,13 +22,13 @@ The rule is the owner's (D241): "Yes, while the app's window can be seen. The me
 
 ## Done when
 
-- [ ] A page of one or two screens in desktop/portal/docs, read by the kit coordinator before the code
-- [ ] The request holds only while a window of that app is seen, and ends with the request, the app's connection and its last visible window
-- [ ] The menu bar's list names the right app, and stopping it there holds for the portal's request too
-- [ ] The bounds: how many at once for one app, and a request that never closes
-- [ ] Sign-out and switching user are answered as not held, and the page says so
-- [ ] Measured: what browsers and a video player really send, the older screen saver name included
-- [ ] Both outside readers on the code before it lands
+- [x] A page of one or two screens in desktop/portal/docs, read by the kit coordinator before the code
+- [x] The request holds only while a window of that app is seen, and ends with the request, the app's connection and its last visible window
+- [x] The menu bar's list names the right app, and stopping it there holds for the portal's request too
+- [x] The bounds: how many at once for one app, and a request that never closes
+- [x] Sign-out and switching user are answered as not held, and the page says so
+- [x] Measured: what browsers and a video player really send, the older screen saver name included
+- [x] Both outside readers on the code before it lands
 
 ## Log
 
@@ -106,3 +105,15 @@ The rule is the owner's (D241): "Yes, while the app's window can be seen. The me
   - The full run 51507553460, with T761 on top, is under way: its portal job runs the checks with the real front end.
 - 2026-12-24T04:34Z The full run 51507553460 has this head in it, under T761: 5,615 pass, 0 fail, 0 unjudged.
   - Its portal job runs the real front end: 57 unit tests, `awake.py` 91, `check.py` 88 and `dialogs.py` 236, no failure.
+- 2026-12-24T07:44Z checked: A page of one or two screens in desktop/portal/docs, read by the kit coordinator before the code
+- 2026-12-24T07:44Z checked: The request holds only while a window of that app is seen, and ends with the request, the app's connection and its last visible window
+- 2026-12-24T07:44Z checked: The menu bar's list names the right app, and stopping it there holds for the portal's request too
+- 2026-12-24T07:44Z checked: The bounds: how many at once for one app, and a request that never closes
+- 2026-12-24T07:44Z checked: Sign-out and switching user are answered as not held, and the page says so
+- 2026-12-24T07:44Z checked: Measured: what browsers and a video player really send, the older screen saver name included
+- 2026-12-24T07:44Z checked: Both outside readers on the code before it lands
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in 2089fa39b: a sandboxed app that asks through the portal keeps the screen on while its window can be seen; the menu bar names it and can stop it. Both outside readers before it landed; kit run 51534947132 and desktop run 51534951840, read job by job. On an image, the compositor's pin goes before the service's or with it.

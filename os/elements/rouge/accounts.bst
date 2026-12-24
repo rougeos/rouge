@@ -35,7 +35,7 @@ config:
   - ROUGE_NEED_CRYPTSETUP=1 cargo test --release --frozen --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 target/release/rouge-accounts "%{install-root}%{bindir}/rouge-accounts"
-  - install -Dm644 -t "%{install-root}%{unitdir}" own/rouge-accounts.service
+  - install -Dm644 -t "%{install-root}%{unitdir}" own/rouge-accounts.service own/rouge-accounts-ending@.service
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-accounts.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-accounts.service"
   - install -Dm644 own/rouge-signin "%{install-root}%{sysconfdir}/pam.d/rouge-signin"

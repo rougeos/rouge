@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T07:35Z
-blocked: Waiting for T508 design approval, T807 Stage B service calls and matching Kit support before checking the installed Store on main.
+updated: 2026-12-24T09:54Z
+blocked: The controllers passed the Apps checks on both Linux targets. OS T1335 and Apps T1349 still need the disposable image run. The T508 design and installed window checks remain open.
 parent: T508
 ---
 
@@ -78,3 +78,9 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-24T07:22Z OS confirmed that SourceDown on a job or a lookup may name no specific supplier. Do not use the app’s source title to identify which one failed. The service notes will reflect this.
 - 2026-12-24T07:35Z T1310 passed nine controlled cases. The waiting job stayed cancellable after navigating back to the original offer, including while its lookup was pending. Only a fresh press after a new inventory and offer could retry. The service outcome takes precedence over an unanswered or late Cancel.
   - The action controller remembers the app across sources. Use the source-specific job list for the page. A source failure still does not identify the supplier. T1316 checks reopening during work.
+- 2026-12-24T08:19Z blocked: T516 is on main. T1254 and the Store actions are in the combined Kit run. T508 design approval and the installed Store trials are still open.
+- 2026-12-24T08:21Z With T1332 I verified 24 generated group and page cases. T1337 adds one owner for an explicit Update All. The choice to take over automatic work is in T1338.
+  - An active service job can be shared across callers. A group can end successfully with app failures, so the individual outcomes remain visible.
+- 2026-12-24T08:57Z blocked: Store actions landed in 175e31b88. T1320 awaits x86_64. T1349 covers the disposable installation test. T508 design and the installed window remain open.
+- 2026-12-24T09:09Z blocked: The controllers passed the Apps checks on both Linux targets. OS T1335 and Apps T1349 still need the disposable image run. The T508 design and installed window checks remain open.
+- 2026-12-24T09:54Z T1372 showed that a terminal job can correctly record a restart was needed when the newer inventory would no longer ask for it. T1375 refreshes the local reading on return to that page. For a page left open, keep the last checked value distinct from the job result and retain the local check.

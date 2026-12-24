@@ -617,7 +617,7 @@ export class FolderCache {
   // separate bind of files/, so both ends of a rename must use the mount.
   // The caller closes directory when finished. Never create a substitute.
   async openHomeTrash(
-    volume = process.platform === "linux" && process.getuid ? `/run/rouge/volume/${process.getuid()}` : undefined,
+    volume = process.platform === "linux" && process.getuid ? `/home/.volume/${process.getuid()}` : undefined,
     fs: HomeTrash["fs"] = { identifyEntries, moveToTrash, putBack, readTrashRecord },
   ): Promise<HomeTrash | undefined> {
     if (!volume || !isAbsolute(volume) || this.closed) return;
@@ -662,7 +662,9 @@ export class FolderCache {
 
   // Pin the listed directory before asking Kit about this one item. A
   // changed listing must not transfer a selection to its replacement.
-  async moveToTrash(trash: HomeTrash, path: string, listing: FolderSnapshot, name: string): Promise<
+  async moveToTrash(
+    trash: HomeTrash, path: string, listing: FolderSnapshot, name: string, isCurrent?: () => boolean,
+  ): Promise<
     Exclude<TrashResult, { kind: "trashed" }> | { kind: "trashed"; undo: TrashItem }
   > {
     const original = originalPath(path, name);
@@ -685,7 +687,7 @@ export class FolderCache {
         || item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
 
       if (await this.currentStamp(path, parent) !== stamp || this.folders.get(path) !== folder
-        || folder.isStale || folder.snapshot !== listing || folder.stamp !== stamp) throw staleEntry();
+        || folder.isStale || folder.snapshot !== listing || folder.stamp !== stamp || isCurrent?.() === false) throw staleEntry();
 
       // Kit compares this identity before the no-replace move. The
       // comparison and the move are separate system calls in both directions.
@@ -703,7 +705,7 @@ export class FolderCache {
 
   // Undo and Put Back both re-read the record. Never let a new item in
   // the Trash inherit the original destination of an older one.
-  async putBack(trash: HomeTrash, target: TrashItem): Promise<
+  async putBack(trash: HomeTrash, target: TrashItem, isCurrent?: () => boolean): Promise<
     PutBackResult | { kind: "otherParent" | "noRecord" }
   > {
     if (this.closed) throw staleEntry();
@@ -728,7 +730,7 @@ export class FolderCache {
         || !await this.currentStamp(path, destination)) {
         return { kind: "otherParent" };
       }
-      if (this.closed) throw staleEntry();
+      if (this.closed || isCurrent?.() === false) throw staleEntry();
       const result = await trash.fs.putBack(
         trash.directory, entryBytes(key), { directory: destination, name: entryBytes(name) }, { item },
       );

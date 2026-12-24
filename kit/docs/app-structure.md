@@ -311,6 +311,10 @@ effect, so that a component that goes away takes its handler with it:
   termination, hang-up or interrupt signal, as at the end of a session, an update restarting it,
   a terminal closed or Ctrl-C). D501 tells the first from the other two: an explicit close
   retires the window from the open set, a quit or a restart keeps it.
+- **What the app has asked of another goes out first.** A `startApp`, `openFile` or other request
+  of `@rouge-kit/apps` that opens or starts an app, still under way, is waited for, with the window
+  gone: **3 s** from the event at most, the handlers' time within it, and one line in the log if it
+  was not enough. A quit with none under way takes no longer. `"ended"` waits for none.
 - **The event is the process's, not a window's.** An app has one window per process today. When
   it has several, closing one of them while others stay open gives nothing from this: that is the
   window's own close, for the window's component to handle. An app that runs without a window
@@ -428,6 +432,12 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
 - **`summary` is the line the desktop reads before the session ends** (Linux). While it is set, the
   framework keeps it in the login service's list, for the question the desktop is to ask before a
   sign-out, a restart or a shutdown. The app does nothing for it.
+  - The line is asked for once the work has lasted 100 ms without a break, so a save that takes a few
+    ms costs the login service nothing. Work in its first 100 ms is therefore not on the list: a
+    sign-out chosen in that moment does not ask. A Quit of the app is decided at once all the same, so
+    set it around each save.
+  - Work that stays set, such as a draft whose save failed or a long copy, is on the list from then on
+    until it is cleared.
   - A new summary reaches the list within a second, so a count may change as often as it likes.
   - The line goes with the work, and with the app if it ends or crashes. It holds nothing up by itself.
   - A sandboxed app has no line yet; its quit is asked about all the same.
@@ -484,12 +494,58 @@ ordinary window for each, over the window that asked:
   a desktop that cannot do it, the window is an ordinary one and holds nothing, and a line in the log says
   which. On a Mac both are left alone.
 - The app's other windows go on as they were, and none of them is held. A launch brings forward one of
-  those, never a dialog: with only dialogs open, the app is launched as if it had no window.
+  those, never a dialog, unless `onLaunch` answers with the dialog's `id`: with only dialogs open, the app
+  is launched as if it had no window.
 - The window has a size of its own and content like any other: it is not a `<Dialog>`, which is for a
   question. Give the focus to the list (`shouldAutoFocus`), and make Cancel a `<Button isCancel>`: Escape
   goes to what is open in the window first, a Quick Look panel or a menu, and to Cancel after that.
 
 A whole one, with a list and Quick Look, is `packages/components/test/app/fileDialog.tsx`.
+
+## A press that confirms
+
+A person types a message and presses Return. In that moment a dialog opens over it, and the Return saves,
+replaces or allows something that they never read. So what confirms asks first (T949):
+
+```tsx
+const save = () => {
+  if (!mayConfirm()) return;
+  dialog.save(name);
+};
+```
+
+- **`mayConfirm()` is on the first line of the function that confirms**: a dialog's Save, Open, Replace,
+  Delete or Allow, a double press on a row that opens a document, a field's Return. One line serves the
+  default button, the keyboard, the pointer, a menu's choice and assistive technology.
+- **Cancel does not ask.** It is taken at once, and so is Escape.
+- **When it is false.** The press or the key began in the first half second of one of these:
+  - the window's content is on the screen, also for a `<Window>` that took over an open one;
+  - the window has the keyboard;
+  - the pointer is in the window, for a press in one that does not have the keyboard. The first click on
+    an inactive window acts (D213), but not when what covered that window has only just gone.
+    A Linux desktop other than ours may give the keyboard before the click: there it takes a second one.
+- And it is false for a held key that comes again.
+- **The person presses again, and that press is judged by itself.** An early one moves nothing. The button
+  is pressed on the screen as always, and nothing else is shown.
+- **A press counts from the button's going down**, and a double press from its first. A Return that was
+  pressed early and is held confirms nothing.
+- **Ask before anything is awaited.** Outside of a press or a key there is nothing to judge, and the answer
+  is false. So it is in no `<Window>`, a shell surface included.
+- **In development the log says why**: `mayConfirm() is false: of an input in the window "save": it began less
+  than 500 ms after the window got the keyboard`.
+- **A test that presses a dialog as it opens** waits half a second first, as a person does.
+- **On the canvas nothing is in a `<Window>`**, so the answer is false there. Asked in the controller that
+  saves, it is out of the way with the controller's fake.
+
+It is for a window. A `<Dialog>` that opens inside a window the person is using is not covered.
+
+**What it does not see.** On Linux a press is timed when the window reads it, and not when the person made it. A
+window that is stuck as the dialog opens reads the press late, and one made too early can then count as made in
+time. On a busy machine a key was read 7 ms after it was sent at the latest, of 60 (a hosted arm64 runner, two
+busy loops a processor, the app drawing all the time). A slow script of the app's adds nothing to it, as it runs
+in a thread of its own ([threads.md](threads.md)); a slow frame does.
+
+A whole one is `packages/components/test/app/severalWindows.tsx` (`Question`).
 
 ## The window's first size and its title bar
 
@@ -605,6 +661,10 @@ content already in it ([proposals/first-content.md](proposals/first-content.md),
   a title, a sidebar, a placeholder. An element that draws nothing counts as content, so an app
   that mounts an empty root first gets a blank window.
 - `isLoading` is for the first showing only. A window that is on screen is never hidden by it.
+- **`onShown` says when it is there** (T949): called once, as the first frame with this `<Window>`'s
+  content is on the screen, its loading state included. For what counts from there: a request that now
+  waits for the person. A `<Window>` that takes over an open one hears it for its own content, so give each
+  request a `key` of its own. What may be pressed needs none of it ("A press that confirms").
 - On X11 the window is on screen from its making, and on Windows nothing is held yet.
 
 ## A window that stays
@@ -923,7 +983,7 @@ type Launch =
 
   - An app with one window has nothing to answer: it comes forward as the handler returns.
   - An app of several returns the `id`. Without it, a window that opens meanwhile for something else may
-    be taken for the answer.
+    be taken for the answer; one with a `parent` never is.
   - After half a second without an answer the window used last comes forward, so that a launch into a busy
     app never looks lost. A window that the app opens after that still opens in front.
 - **The launches before the first handler** (the start's own, a call the bus held while the app
@@ -959,8 +1019,9 @@ type Launch =
     app may open is ignored: the app does not hear of it and does not come forward.
   - It is text that anybody may have written. Settings reads it with `readSettingsLink` of
     `@rouge-kit/apps`, never shows it, and only goes to the page. No link carries a secret.
-  - The desktop entry lists the scheme as `x-scheme-handler/rouge-settings`. A link comes by the bus
-    alone: started by its Exec line, the app opens without one.
+  - The desktop entry lists the scheme as `x-scheme-handler/rouge-settings`, and its Exec ends with
+    `--uris %U` in place of `--files %F`, so that a standard launcher hands the link over too
+    (`kit-react start --uris URI-OR-PATH...`; T1315).
 - **Where the app opens them** may be declared beside it, by a word (T630,
   [the rule](proposals/opens.md#the-place)): `"opensWithin": "home"` for an app that opens only what
   is in the person's Home (`$HOME/user`). A path outside, or one that a link leads out of it, is
@@ -985,8 +1046,10 @@ type Launch =
   window it brings forward or opens within ten seconds; the app never sees it, in its environment
   either. A launch without a good one does not bring an open window forward: the window asks for
   attention instead.
-- **A piece of the shell that starts a program** passes `await launchEnvironment()` on in the
-  program's environment, asked first thing in the press's handler.
+- **A window or a piece of the shell that starts a program** passes `await launchEnvironment()` on
+  in the program's environment, whole and as it is, asked first thing in the press's handler. It holds
+  one token under two names, as toolkits differ in which they read (T1296). `startApp`, `openFile`,
+  `openFileWith`, `openFiles` and `openSettings` (@rouge-kit/apps) do this themselves.
 - **macOS: not yet.** Nothing of this runs there: an app is not single-instance on macOS yet, and a
   second start starts a second process.
 - **For tests:** `--new-instance` (or `KIT_NEW_INSTANCE=1`) starts a second process of the app

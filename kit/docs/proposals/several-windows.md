@@ -75,8 +75,9 @@ const open = (path: string) => {
   once there are two.
 - **`bringForward` shows a minimized window again.**
 - **Which window was used last** the app keeps itself, from each window's own focus event. That event, with
-  what caused it, and the one for a window's first frame on the screen are T949's: their public form is
-  written there. Both name their window.
+  what caused it, and the one for a window's first frame on the screen were T949's to give a public form. It
+  is `<Window onShown>` and `mayConfirm()` ([app-structure.md](../app-structure.md), "A press that
+  confirms"); the focus event itself stays inside the framework.
 - **Where a window goes on the screen** stays the desktop's to say.
 
 ## 2. Moving a view into a window of its own
@@ -328,6 +329,8 @@ Under our compositor and on macOS, each seen to fail on today's code first:
 - two launches at once, the first one answered last, and one refused;
 - a menu open in one closes at a press on another;
 - text typed in one stays, with its caret, while others come and go;
+- a word marked or corrected, and an element dragged, are of their own window where both have a field and an
+  element of the same name; the correcting and the drag go on when the other window closes (on Linux);
 - `bringForward`, and each kind of launch, with the right window in front and the keyboard in it; one that
   the app answers late, and one it never answers;
 - the last window replaced by another in one commit: something is on the screen at every moment, and the

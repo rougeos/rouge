@@ -383,11 +383,13 @@ pub trait Backend: Sync {
         &crate::apps::Nowhere
     }
 
-    /// Asks for the token of the press that the app is answering, which lets another app's window come
-    /// forward with the keyboard (desktop/compositor/docs/activation.md). `answer` is called once, on
-    /// any thread, with none where there is no press or no such thing. On the JavaScript thread.
-    fn press_token(&self, answer: Box<dyn FnOnce(Option<String>) + Send>) {
-        answer(None);
+    /// Takes the press that the app is answering, to ask for its token with, which lets another app's
+    /// window come forward with the keyboard (desktop/compositor/docs/activation.md). The token comes
+    /// through what [`crate::apps::PressAsk`] returns, and none where there is no press or no such
+    /// thing. `app`: the one that the caller names, if it names one; a window asks once the app is
+    /// found, and names that one. On the JavaScript thread.
+    fn press_token(&self, _app: Option<&str>) -> crate::apps::PressAsk {
+        Box::new(|_| std::sync::mpsc::channel().1)
     }
 
     /// Before any of the app's code runs (docs/app-structure.md, "Launches"): with `is_single`,

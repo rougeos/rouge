@@ -1,11 +1,11 @@
 ---
 id: T1230
 title: Launches: a start asked just before the app ends is lost
-status: in-progress
+status: done
 owner: t1191-launch-token
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T06:50Z
+updated: 2026-12-24T07:44Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Until it is repaired, the docs of startApp say to wait for its answer before qui
 
 - [x] Where the ending app drops the request is known, and said in the log
 - [x] A start asked just before the app ends goes out, with a bound on how long the end waits; a check that fails without the repair
-- [ ] On main
+- [x] On main
 
 ## Log
 
@@ -36,3 +36,9 @@ Until it is repaired, the docs of startApp say to wait for its answer before qui
   - gh-51521443618 (same product code): 20 quits median 17.1 ms before and after; lifetime, closing, launch-token 0 failures; kit-core 382/0; interface and apps tests ok.
   - Not checked: macOS not compiled.
 - 2026-12-24T06:50Z Accepted at 4e91ec572 and in the next tree (4ec556bb3). Read by the coordinator: a request counts until it returns, as agreed; 3 s in all from the quit; a signal's end waits for none. Its first build on macOS is the tree's next full run.
+- 2026-12-24T07:44Z checked: On main
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in f5b696c0b; kit run 51534947132 and desktop run 51534951840, read job by job, compiled on macOS for the first time there.

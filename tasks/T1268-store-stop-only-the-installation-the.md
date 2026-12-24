@@ -1,12 +1,11 @@
 ---
 id: T1268
 title: Store — Stop only the installation the person chose
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:10Z
-blocked: Waiting for the shared Linux run with T516, Kit T1254, T1261 and T1264 before landing.
+updated: 2026-12-24T09:09Z
 parent: T851
 ---
 
@@ -37,3 +36,12 @@ Keep this to one installation and generated Kit replies. No live request, design
 - 2026-12-24T06:10Z Reviewed and signed 06d2a5e6b on the local work branch. All 69 Store checks passed again with types and structure.
   - A separate generated local socket received List, Watch, Look, one Install, one Cancel and a local List. Losing the Cancel reply left the job pending until Watch reported cancellation. Repeated and stale presses sent no more writes. All connections closed.
 - 2026-12-24T06:10Z blocked: Waiting for the shared Linux run with T516, Kit T1254, T1261 and T1264 before landing.
+- 2026-12-24T08:52Z blocked: Landed on main in 6610a34b8. The arm64 checks passed. Waiting for the x86_64 half of 51544126181.
+- 2026-12-24T09:09Z unblocked
+- 2026-12-24T09:09Z Checked the change on main at 6610a34b8. The Apps tree matches 424c7cddf. Arm64 passed first and x86_64 verification finished after Kit landed the batch.
+  - T1320 records the passing app and Files window checks on both targets. T1351 tracks the separate Kit name reader failure.
+- 2026-12-24T09:09Z done
+
+## Result
+
+The Store only cancels the acknowledged installation while that job can still stop. Landed in 6610a34b8.
