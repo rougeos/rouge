@@ -214,6 +214,8 @@ class Compositor:
         out("systemctl", "reset-failed", self.unit)
         put(self.log, "")
         args = f"--no-shell-folders --wallpaper {wallpaper} --socket {self.unit}" + (f" --drm-device {card}" if card else "")
+        # One that knows the lock (T1360) starts locked, all covers alike: here each has its own color.
+        args += " --start open" if "--start " in out(f"{RUN}/bin/{self.name}", "--help")[1] else ""
         props = ["Type=notify", "TimeoutStartSec=20", f"RuntimeMaxSec={UNIT_LIMIT}", "User=root", "PAMName=login", f"TTYPath=/dev/tty{self.vt}",
                  "StandardInput=tty-force", f"StandardOutput=append:{self.log}", f"StandardError=append:{self.log}", "TTYReset=yes",
                  "TTYVHangup=yes", "TTYVTDisallocate=yes", "CapabilityBoundingSet=", "TimeoutStopSec=5", "SendSIGHUP=yes"]

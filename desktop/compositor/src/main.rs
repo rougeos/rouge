@@ -45,6 +45,7 @@ mod sessions;
 mod blur;
 mod fill;
 mod leaving;
+mod lock;
 mod align;
 mod material;
 mod shape;
@@ -97,6 +98,8 @@ struct Args {
     /// told so and draw their opaque form.
     material: bool,
     wallpaper: wallpaper::Source,
+    /// None: locked on a screen, open without one (lock.rs).
+    start: Option<lock::Start>,
 }
 
 fn usage() -> ! {
@@ -107,7 +110,7 @@ fn usage() -> ! {
          \x20                       [--shell CMD]... [--shell-reserving CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
          \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR] [--material on|off]\n\
-         \x20                       [--wallpaper gradient|none]\n\
+         \x20                       [--wallpaper gradient|none] [--start locked|open]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID); behind another session it gets ready and waits for its turn.\n\
          Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY (and on a screen XDG_SESSION_ID) is\n\
@@ -116,6 +119,9 @@ fn usage() -> ! {
          a layer surface holding its exclusive zone), at most 2 s from the start.\n\
          Each --shell command is started as one of the shell's processes, on a\n\
          connection of its own; --shell-reserving, one that keeps space from windows.\n\
+         --start: on a screen, locked is the default: it opens by the permission of the\n\
+         session's first start alone (the file `permit` in $CREDENTIALS_DIRECTORY); open: it\n\
+         is locked by the control socket's order alone, and opened by it. Headless: open.\n\
          --cursor-theme: our cursor theme's folder; a client's cursor that is one of its\n\
          pictures is drawn as our cursor of that kind ({}=off: never).",
         recognize::SWITCH
@@ -147,6 +153,7 @@ fn parse_args() -> Args {
         cursor_theme: None,
         material: true,
         wallpaper: wallpaper::Source::Gradient,
+        start: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -204,6 +211,7 @@ fn parse_args() -> Args {
                 }
             }
             "--wallpaper" => a.wallpaper = wallpaper::Source::parse(&val()).unwrap_or_else(|| usage()),
+            "--start" => a.start = Some(lock::Start::parse(&val()).unwrap_or_else(|| usage())),
             _ => usage(),
         }
     }
@@ -215,6 +223,7 @@ fn main() {
     // Before any thread exists: the notify socket is ours alone, and the
     // seat comes from logind only (there is no seatd; spec 34, T140).
     let notify = session::take_notify_socket();
+    let credentials = session::take_credentials();
     if std::env::var_os("LIBSEAT_BACKEND").is_none() {
         // SAFETY: still single-threaded.
         unsafe { std::env::set_var("LIBSEAT_BACKEND", "logind") };
@@ -222,7 +231,7 @@ fn main() {
     let filter = tracing_subscriber::EnvFilter::try_from_env("ROUGE_COMPOSITOR_LOG")
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn,rouge_compositor=info"));
     tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).with_ansi(false).init();
-    if let Err(Failure { code, msg }) = run(parse_args(), start, notify) {
+    if let Err(Failure { code, msg }) = run(parse_args(), start, notify, credentials) {
         tracing::error!("{msg}");
         std::process::exit(code);
     }
@@ -250,7 +259,7 @@ impl From<&str> for Failure {
     }
 }
 
-fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure> {
+fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<PathBuf>) -> Result<(), Failure> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).ok_or("XDG_RUNTIME_DIR is not set")?;
     // A refusal first, before anything that can take time or block (the
     // renderer's start, the seat, the socket): a control path outside
@@ -463,6 +472,19 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {
             state.activation.life = std::time::Duration::from_millis(ms);
         }
+    }
+    // Locked from here on, or open: before any client is let in, and before the
+    // first frame. Behind another session, its turn settles it (udev.rs).
+    let start_as = args.start.unwrap_or(if args.headless { lock::Start::Open } else { lock::Start::Locked });
+    let permit = credentials.as_deref().filter(|_| start_as == lock::Start::Locked).and_then(lock::permit_in);
+    tracing::info!("the lock: starts {}", match (start_as, permit) {
+        (lock::Start::Open, _) => "open, and locks by an order alone",
+        (lock::Start::Locked, Some(_)) => "locked, with a permission to open once",
+        (lock::Start::Locked, None) => "locked",
+    });
+    state.lock = lock::Lock::new(start_as, permit);
+    if state.is_in_front() {
+        state.lock_on(lock::Event::Front, "the session is in front");
     }
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
