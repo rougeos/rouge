@@ -91,11 +91,20 @@ pub trait Peer {
 pub fn caller(peer: &dyn Peer, account: &dyn Fn(u32) -> Option<String>) -> Option<(String, Session)> {
     let uid = peer.uid()?;
     let name = account(uid)?;
+    Some((name, leader(peer, PAM_SERVICE, uid)?))
+}
+
+/// The session of the PAM service `service`, of the user `uid`, that the
+/// caller leads.
+pub fn leader(peer: &dyn Peer, service: &str, uid: u32) -> Option<Session> {
+    if peer.uid()? != uid {
+        return None;
+    }
     let pid = peer.pid()?;
     let s = peer.session()?;
-    let leads = s.service == PAM_SERVICE && s.uid == uid && s.leader == pid && matches!(s.state.as_str(), "active" | "online");
+    let leads = s.service == service && s.uid == uid && s.leader == pid && matches!(s.state.as_str(), "active" | "online");
     // Still the same living process: the number it was compared by was its own.
-    (leads && peer.pid() == Some(pid)).then_some((name, s))
+    (leads && peer.pid() == Some(pid)).then_some(s)
 }
 
 /// The connections held, at most one a session, and the threads that serve
@@ -142,7 +151,7 @@ impl Drop for Place {
 }
 
 /// The peer of an accepted connection, asked of the kernel and libsystemd.
-struct Real {
+pub(crate) struct Real {
     uid: Option<u32>,
     pidfd: Option<OwnedFd>,
 }
@@ -157,7 +166,7 @@ fn peer_option<T>(s: &UnixStream, option: libc::c_int, into: &mut T) -> bool {
 }
 
 impl Real {
-    fn of(s: &UnixStream) -> Real {
+    pub(crate) fn of(s: &UnixStream) -> Real {
         // SAFETY: an all-zero ucred is valid.
         let mut c: libc::ucred = unsafe { std::mem::zeroed() };
         let uid = peer_option(s, libc::SO_PEERCRED, &mut c).then_some(c.uid);

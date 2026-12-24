@@ -50,6 +50,8 @@ Virtual terminal 8: above logind's automatic gettys (1 to 6) and the graphics te
 
 One script, `rouge-screen`, holds the rules, as three units: at the announcement of a graphics card (a udev rule; once a start), 10 s after the start (a timer), and when a person's session leaves (`rouge-screen@USER.service`). It never comes over the session of another person, a text login included. It starts `rouge-greeter.service` (the sign-in screen, terminal 1) and brings it forward; where none is wanted, or it is not up after 20 s, the text login of terminal 1, which otherwise does not start. With no card after 10 s it first loads `simpledrm`, which the kernel does not load by itself, so that a computer whose card has no driver gets a screen. Where `/run/rouge-greeter.off` is there, no sign-in screen is wanted.
 
+The sign-in screen's compositor speaks to a helper of its own (`rouge-accounts greet`, `rouge-greet.socket`; `os/accounts/src/greet.rs` says the words), which answers that one process: it asks the account service to open the folder, starts the session behind the sign-in screen, brings it forward and stops the sign-in screen once the session has shown a frame, and undoes what the try did when it does not come to that.
+
 
 ## 3. The compositor: the contract
 

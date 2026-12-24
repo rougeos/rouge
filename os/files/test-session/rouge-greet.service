@@ -1,0 +1,29 @@
+# TEST IMAGE ONLY (task T1306): the sign-in screen's helper. It asks the
+# account service, systemd and the login service; it needs no capability and
+# writes only the permission files of the sessions.
+[Unit]
+Description=Sign-in screen's helper
+Requires=rouge-greet.socket
+After=rouge-greet.socket rouge-accounts.service
+
+[Service]
+ExecStart=/usr/bin/rouge-accounts greet
+Restart=on-failure
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RuntimeDirectory=rouge-session
+RuntimeDirectoryMode=0755
+# A permission outlives a restart of the helper.
+RuntimeDirectoryPreserve=yes
+# It holds passwords.
+LimitCORE=0
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

@@ -44,6 +44,9 @@ config:
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-greeter.service rouge-screen.service rouge-screen@.service rouge-screen-late.service rouge-screen.timer
   - install -d "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants"
   - ln -s ../rouge-screen.timer "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants/rouge-screen.timer"
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-greet.socket rouge-greet.service
+  - install -d "%{install-root}%{indep-libdir}/systemd/system/sockets.target.wants"
+  - ln -s ../rouge-greet.socket "%{install-root}%{indep-libdir}/systemd/system/sockets.target.wants/rouge-greet.socket"
   - install -Dm644 50-rouge-screen.conf "%{install-root}%{indep-libdir}/systemd/system/getty@tty1.service.d/50-rouge-screen.conf"
   - install -Dm644 70-rouge-screen.rules "%{install-root}%{indep-libdir}/udev/rules.d/70-rouge-screen.rules"
   - install -Dm644 rouge-greeter.pam "%{install-root}%{sysconfdir}/pam.d/rouge-greeter"
