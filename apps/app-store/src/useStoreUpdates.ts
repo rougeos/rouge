@@ -44,21 +44,30 @@ export const useStoreUpdates = controller(function useStoreUpdates(
 
   // A completion can precede its receipt, or be entirely automatic.
   // One local read covers all new ends and any concurrent reconnect.
+  const verifying = useRef<AbortController | undefined>(undefined);
   const ends = useRef(new Set<string>());
   const interruptions = useRef(0);
-  const refreshed = useRef<typeof snapshot | undefined>(undefined);
+  const hasRefreshed = useRef(false);
   useLayoutEffect(() => {
     if (!jobs) return;
     const next = jobs.filter(row => row.kind === "updateAll" && finished(row)).map(row => row.job);
     if (interruptions.current !== source.interruptions || next.some(id => !ends.current.has(id))) {
-      refreshed.current = snapshot;
+      // A still outstanding check can have sampled the group before it
+      // finished. Let the new inventory start a fresh check in its place.
+      if (request?.reply.kind === "unknown") {
+        verifying.current?.abort();
+        verifying.current = undefined;
+      }
+      hasRefreshed.current = true;
       rereadLocal();
     }
+    // Changes to another app or the automatic setting do not invalidate
+    // the List we just requested. Another active group does.
+    if (isBusy) hasRefreshed.current = false;
     interruptions.current = source.interruptions;
     ends.current = new Set(next);
-  }, [source, jobs, snapshot, rereadLocal]);
+  }, [source, jobs, isBusy, rereadLocal, request]);
 
-  const verifying = useRef<AbortController | undefined>(undefined);
   useEffect(() => {
     if (isBusy || job) {
       verifying.current?.abort();
@@ -82,7 +91,7 @@ export const useStoreUpdates = controller(function useStoreUpdates(
       const live = current(source);
       if (live.kind !== "value" || busy(live.value.jobs)) return;
       setRequest({ ...request, isPending: false });
-      if (refreshed.current !== live) rereadLocal();
+      if (!hasRefreshed.current) rereadLocal();
     });
   }, [request, receipt, job, isBusy, reading, source, call, rereadLocal]);
 
@@ -107,7 +116,7 @@ export const useStoreUpdates = controller(function useStoreUpdates(
   const updateAll = isBusy || request?.isPending ? undefined : () => {
     const signal = take();
     if (!signal) return;
-    refreshed.current = undefined;
+    hasRefreshed.current = false;
     setRequest({ reply: { kind: "sending" }, isPending: true, reading });
     void call(appsService.updateAll, {}, { signal }).then(reply => {
       if (!signal.aborted) setRequest({ reply, isPending: reply.kind === "done" || reply.kind === "unknown", reading });
