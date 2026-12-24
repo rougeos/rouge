@@ -13197,6 +13197,7 @@ def toolkits(renderer, target, work):
 
     def app(cenv, *files):
         # Each in a folder of its own, none where a system has it.
+        cenv = dict(cenv, PROBE_V120="1")
         maps = []
         for f in files:
             at = os.path.join(rt, f"some where {len(probes)}", f)
@@ -13217,7 +13218,7 @@ def toolkits(renderer, target, work):
     def got(p):
         r = p("scrolled").split()
         p("scrolled-reset")
-        return {"h": float(r[1]), "v": float(r[2]), "stops": int(r[4]), "sources": r[9]}
+        return {"h": float(r[1]), "v": float(r[2]), "stops": int(r[4]), "sources": r[9], "v120": (int(r[11]), int(r[12]))}
 
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
     try:
@@ -13227,7 +13228,10 @@ def toolkits(renderer, target, work):
                                        (("libgtk-3.so.0", "libxul.so"), "firefox", 4), (("libgtk-3.so.0", "chrome_100_percent.pak"), "chromium", 12),
                                        (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickWidgets.so.6"), "qt-widgets", 6),
                                        (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickControls2.so.6"), "unknown", 1),
-                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6WebEngineCore.so.6"), "unknown", 1), (("chrome_100_percent.pak", "libcef.so"), "unknown", 1)):
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6WebEngineCore.so.6"), "qt-widgets", 6),
+                                       (("libQt6Widgets.so.6", "libQt6QuickControls2.so.6", "libQt6Quick.so.6", "libQt6WebEngineCore.so.6"), "qt-widgets", 6), (("chrome_100_percent.pak", "libcef.so"), "unknown", 1),
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6", "libQt6QuickControls2.so.6", "libqqc2desktopstyleplugin.so"), "qt-kde", 1),
+                                       (("libQt6Widgets.so.6", "libQt6WebEngineCore.so.6", "libqqc2desktopstyleplugin.so"), "qt-kde", 1)):
             p = app(cenv, *files)
             p("toplevel 300 300 3355aa")
             w = window(ctl)
@@ -13241,8 +13245,15 @@ def toolkits(renderer, target, work):
             stroke(ctl, 0.1, 200, dx=0.05)
             s = got(p)
             # (With nothing divided each step is cut to the protocol's, as before T755.)
-            down, across = (20, 10) if factor != 1 else (200 * int(0.1 * 256) / 256, 200 * int(0.05 * 256) / 256)
-            check(abs(g["v"] * factor - 60) < 0.06 and g["stops"] == 1 and abs(s["v"] * factor - down) < 0.1 and abs(s["h"] * factor - across) < 0.1,
+            down, across = (20, 10) if factor != 1 or toolkit == "qt-kde" else (200 * int(0.1 * 256) / 256, 200 * int(0.05 * 256) / 256)
+            # KDE's desktop style gets the wheel's angle beside the distance, 2 units a point, in steps
+            # of half a point; nothing else gets one.
+            angle = 2 if toolkit == "qt-kde" else 0
+            near = 0.6 if angle else 0.1
+            check(g["v120"] == (0, 60 * angle) and abs(s["v120"][0] - 10 * angle) <= 1 and abs(s["v120"][1] - 20 * angle) <= 1
+                  and (not angle or (s["v"] * 2, s["h"] * 2) == (s["v120"][1], s["v120"][0])),
+                  f"{name}: {toolkit}: the wheel's angle beside the distance: {g} {s}")
+            check(abs(g["v"] * factor - 60) < 0.06 and g["stops"] == 1 and abs(s["v"] * factor - down) < near and abs(s["h"] * factor - across) < near,
                   f"{name}: {toolkit}: 60 points of a finger move its content by {g['v'] * factor:.2f}, 20 slow ones by {s['v'] * factor:.2f} "
                   f"and 10 across by {s['h'] * factor:.2f}: {g} {s}")
             ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
@@ -13352,6 +13363,24 @@ def glides(renderer, target, work):
         with open(path) as f:
             return lift, [json.loads(l) for l in f][1:]
 
+    def slowed(events):
+        """A log of a client of KDE's desktop style without what goes before
+        each of its stops: eight frames of half a point, forward and back in
+        turn, 16 ms apart, the stop
+        16 ms after the last. The stop is given the first one's time, so that
+        what follows reads as for any app; a stop without them keeps its own."""
+        out = []
+        for e in events:
+            if e["k"] == "scroll" and "stop" in e:
+                before = [x for x in out if x["k"] == "scroll"][-8:]
+                times = [x["t"] for x in before] + [e["t"]]
+                moved = [x.get("dy", 0) for x in before]
+                if len(before) == 8 and abs(moved[0]) == 0.5 and moved == [moved[0], -moved[0]] * 4 and all(15000 <= b - a <= 17000 for a, b in zip(times, times[1:])):
+                    out = [x for x in out if not any(x is y for y in before)]
+                    e = dict(e, t=times[0], slowed=True)
+            out.append(e)
+        return out
+
     def after(events, lift):
         """The glide of a log: its steps (seconds after the lift, content's
         points so far) and the times of its stops."""
@@ -13377,10 +13406,16 @@ def glides(renderer, target, work):
     try:
         ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
         for mark, factor, rests in ((None, 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
-                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True)):
+                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True), ("libqqc2desktopstyleplugin.so", 1, True)):
             p, w = app(mark)
             who = w["toolkit"]
-            lift, ev = rec(p, lambda lift: None)
+
+            def read(what):
+                lift, ev = rec(p, what)
+                return lift, slowed(ev) if who == "qt-kde" else ev
+            lift, ev = read(lambda lift: None)
+            if who == "qt-kde":
+                check(sum("slowed" in e for e in ev) == 1, f"{name}: {who}: four pairs of slow frames go before the stop: {[e for e in ev if e['k'] == 'scroll'][-9:]}")
             steps, stops = after(ev, lift)
             if not mark:
                 check(steps == [] and len(stops) == 1 and stops[0] <= 0.002, f"{name}: {who}: its stop at the lift and nothing after it: {steps[:3]} {stops}")
@@ -13401,7 +13436,9 @@ def glides(renderer, target, work):
                 ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
                 until(lift, 0.8)
                 ask(ctl, {"cmd": "test_hold", "phase": "end"})
-            lift, ev = rec(p, touch)
+            lift, ev = read(touch)
+            if who == "qt-kde":
+                check(sum("slowed" in e for e in ev) == 1, f"{name}: {who}: and before the stop of fingers put down")
             steps, stops = after(ev, lift)
             hold = next(((e["t"] - lift) / 1e6 for e in ev if e["k"] == "hold"), 9.0)
             far = steps[-1][1] * factor
@@ -13417,6 +13454,25 @@ def glides(renderer, target, work):
                 steps, stops = after(ev, lift)
                 check(steps[-1][0] < 0.35 and stops == [] and not any(e["k"] == "hold" for e in ev),
                       f"{name}: {who}: the pointer leaves the window: it stands from {steps[-1][0] * 1000:.0f} ms, stops {stops}")
+                point(w)
+            if who == "qt-kde":
+                # Fingers that came to rest, then lifted: what goes before the
+                # stop moves the content by nothing.
+                p("scrolled-reset")
+                t = int(time.monotonic() * 1e6)
+                for i in range(5):
+                    ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 8, "time_us": t + i * 8000})
+                time.sleep(0.45)
+                ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": 0, "time_us": t + 440_000})
+                time.sleep(0.3)
+                got = p("scrolled").split()
+                check(abs(float(got[2]) - 40) < 0.01 and int(got[4]) == 1,
+                      f"{name}: {who}: a lift of fingers at rest adds nothing to the 40 points they moved: {got}")
+                lift, ev = read(lambda lift: (until(lift, 0.2), point(w, -40, 100)))
+                steps, stops = after(ev, lift)
+                order = [k for k in kinds(ev, lift) if k != "scroll-change"]
+                check(sum("slowed" in e for e in ev) == 1 and order[:2] == ["scroll-end", "hold-begin"] and len(stops) == 1,
+                      f"{name}: {who}: the pointer leaves the window: the slow frames and the stop before it has gone: {order}")
                 point(w)
             p.close()
             wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
