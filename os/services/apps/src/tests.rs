@@ -76,6 +76,22 @@ fn sh(dir: &Path, script: &str) {
     assert!(out.status.success(), "{script}\n{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
 }
 
+// What a test starts has all the files of this process open for a moment, until
+// it is its own program: those of the other tests too, with their locks. The
+// next two are for that.
+
+/// Makes a script that a test starts as a program. A process of its own writes
+/// it: one that somebody has open for writing cannot be started.
+pub fn program(path: &Path, script: &str) {
+    let write = r#"printf '#!/bin/bash\n%s\n' "$1" > "$0"; chmod 755 "$0""#;
+    assert!(Command::new("bash").args(["-euc", write]).arg(path).arg(script).status().unwrap().success());
+}
+
+/// Takes a lock that no test holds.
+pub fn lock(path: &Path, is_alone: bool) -> std::fs::File {
+    crate::lock::take(path, is_alone, Duration::from_secs(10)).unwrap()
+}
+
 /// The source as it is first published: a runtime with three extensions, and
 /// apps for it. Copied by each test that changes it.
 fn base() -> &'static Path {
@@ -1046,6 +1062,12 @@ fn what_a_cut_left_goes() {
     assert!(halves::place(&apps, &newer).is_err());
     assert_eq!(apps.list().unwrap().apps[0].version, Ok("2".into()));
     let kept = |commit: &str| apps.account.join("repo/objects").join(&commit[..2]).join(format!("{}.commit", &commit[2..])).exists();
+    // Flatpak leaves the files where they are while somebody holds the lock,
+    // which can be what another test starts: the next cleaning takes them.
+    let end = Instant::now() + Duration::from_secs(10);
+    while kept(&newer[0].commit) && Instant::now() < end {
+        halves::clean(&apps, false).unwrap();
+    }
     assert_eq!((kept(&apps.list().unwrap().apps[0].commit), kept(&newer[0].commit), kept(&new[0].commit)), (true, false, false));
     change(&apps, &update);
     assert_eq!(apps.list().unwrap().apps[0].version, Ok("3".into()));
@@ -1064,7 +1086,7 @@ flatpak build-export --runtime --files=files repo org.example.Next 1; app org.ex
     let theirs = pull(&apps, &update).unwrap();
     make();
     for file in ["lock", "repo-lock"] {
-        let held = crate::lock::take(&apps.account.join(file), false, Duration::ZERO).unwrap();
+        let held = lock(&apps.account.join(file), false);
         assert_eq!(halves::clean(&apps, false), Err((Reason::Failed, None)));
         assert_eq!((there(), kept(&theirs[0].commit)), ([true, true], true), "{file}");
         drop(held);
@@ -1321,10 +1343,7 @@ fn played(state: PathBuf) -> Played {
 fn played_with(state: PathBuf, newer: &[&str], kept: Duration) -> Played {
     let newer = Value::from_iter(newer.iter().map(|id| json!([format!("org.example.{id}"), SOURCE])));
     let program = fresh("worker").join("worker");
-    std::fs::write(&program, format!(r#"#!/bin/bash
-if grep -q Newer; then sleep 1; echo '{{"Newer":{{"apps":{newer},"is_shared":false}}}}'; else echo '{{"May":"shop"}}'; fi
-"#)).unwrap();
-    std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    self::program(&program, &format!(r#"if grep -q Newer; then sleep 1; echo '{{"Newer":{{"apps":{newer},"is_shared":false}}}}'; else echo '{{"May":"shop"}}'; fi"#));
     let (say, words) = mpsc::channel::<Word>();
     let (words, tasks) = (Arc::new(Mutex::new(words)), Arc::new(Mutex::new(Vec::new())));
     let noted = tasks.clone();
