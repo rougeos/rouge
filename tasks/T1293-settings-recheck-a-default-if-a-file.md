@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T06:56Z
+updated: 2026-12-24T07:00Z
 blocked: Awaiting both Linux results and landing with Kit.
 parent: T645
 ---
@@ -33,3 +33,4 @@ Reconcile this discrepancy in the existing controller without making a preferenc
 - 2026-12-24T06:56Z Reviewed and signed 85c443638. Matched the patch and verified its signature. Reran the 38 Settings tests, types, controller structure and PNG trace. The old name disappeared before another press and a PDF selection made while waiting was preserved.
   - Kit has the change for a shared Linux run. A replacement after the latest read still needs T1290.
 - 2026-12-24T06:56Z blocked: Awaiting both Linux results and landing with Kit.
+- 2026-12-24T07:00Z Kit included the change as 652c5b255 for the next shared run. Both changed files and the patch match the reviewed commit. Kit also reports all 38 tests passed. Both hosted results are still pending.

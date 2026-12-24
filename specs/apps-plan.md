@@ -88,6 +88,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1242 uses one queue entry for the T1236 folder walk. Check that a real full disk leaves a visible error and a later Retry accounts for the remaining files before reporting success.
    - In T1244 keep the conflict name, sizes and Keep Both action together on the same child file. T1242 showed a child's sizes under the name of the whole folder.
    - T1294 checks Stop between files, while a conflict waits and while Files verifies the finished folder. Keep other copies and their speeds independent.
+   - In T1298 keep the bytes of files that arrived before Stop. T1294 found that both views dropped the count to zero when the first file was already in place.
    - T1167 compares the folder meter with real copy callbacks. A short file can finish before the first timer tick, and a shared copy can finish without writing any data.
    - In T1168 carry the chosen folder from a Copy To or Move To dialog into the transfer queue. If a different folder now has that name, stop before changing anything.
    - In T1212 check a watcher read between the removal and replacement of a transfer destination. Keep the check that Files refuses the new folder for the old choice.
@@ -98,6 +99,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T927 found that the first copy could change the destination before the rest were checked. In T930 validate the original selection together, then queue one job per file before dispatch.
    - For same-volume moves (T932), check all selected files before the first rename changes either folder. Reuse the copy queue and report each move independently.
    - In T1295 check what a copy between volumes preserves before deciding how Files should handle the original. Keep the current move refusal and every source intact.
+   - T1297 asks what Move should do with the original in Home once Files has verified a copy on another disk.
    - In T953 four views of 1,000 short transfers spent 506 ms rebuilding the list over the batch. In T955 reuse unchanged rows. Keep speed readings current and actions available as soon as the queue changes.
    - T799 keeps transfers in Files. In T856 restore a dedicated window for collapsed work when the last browser closes and offer to finish or stop safely on explicit Quit. T881 asks what Files should retain for reporting an interruption after a crash. Never replay a transfer automatically.
    - In T1209 check how Files answers a request to open a folder while a transfer or Save dialog is in front. Keep a refused visit from bringing the wrong window forward.
@@ -177,6 +179,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1258 binds the removal choice to every installed branch. If one changes before Files gets the answer, ask again. Keep erasure off until OS T770.
    - In T1263 match the selected desktop app to the account inventory before asking about removal. Check that an outdated answer or a second app with the same name cannot open the question.
    - T1265 retires a removal question as soon as the selected app disappears, even if it returns before the next render. Ignore replies from the previous selection.
+   - T1299 follows Remove App Only from the Files confirmation through the job result. Check a reinstall before the job runs, a second window and a lost reply without removing a real app.
    - In T1152 check which app data Files can list after confirmation, including saved data kept after removing the program. Compare the current inventory with the folders the platform provides.
    - T1154 checks what happens if the app is reinstalled during a copy from its saved data. Find when a change can still stop a copy without touching a file that is already visible.
    - T1155 asks whether removing or reinstalling an app should interrupt a recovery copy that has already started (Q531). Coordinate any change to the copy operation with Kit and OS.
