@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:07Z
+updated: 2026-12-24T07:08Z
 parent: T644
 ---
 
@@ -23,3 +23,4 @@ Review the existing one-file, many-file and installed app controllers with priva
 ## Log
 
 - 2026-12-24T07:07Z started
+- 2026-12-24T07:08Z 6783556a2 contains Kit T1230 and Files T1266. The current Files table enables Open only for folders. I will mount the existing document, group and installed-app controllers against real Kit JavaScript with recorded replies. Native code counts Open and Start through return, while viewer lookup and saving a default use separate threads outside that hold.
