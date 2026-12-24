@@ -27,6 +27,16 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-24
+
+- **Note. A full run of the checks answers in about 19 minutes instead of 32** (T1127;
+  [ci.md](ci.md), "The behaviour shards").
+  - The behavior checks run in five shards. `unit-pictures` is now two jobs, `unit` and `pictures`: those are the
+    names in `ci status` and of the logs to download.
+  - A branch that adds a part to the behavior checks merges `main` first. A part may be in any shard, also one
+    that needs our compositor.
+  - `kit/tests/tools/ci wait` ends at the first red job and says what still runs. `ci wait --rest` reads the others.
+
 ## 2026-12-23
 
 - **Note. `readPicture` and `readPixels` are ready for an app in a Flatpak** (T1016;
