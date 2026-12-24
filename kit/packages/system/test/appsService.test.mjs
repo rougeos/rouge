@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { appsService, appsServiceError } from "../src/appsService.ts";
 import { callService, followService } from "../src/serviceCall.ts";
-import { startFakeService } from "../src/testing.ts";
+import { startFakeService, unreadableImage } from "../src/testing.ts";
 
 const APP = {
   id: "org.gnome.Maps", name: "Maps", version: "49.2", source: "flathub", commit: "5c1f", disk: 12582912,
@@ -25,7 +25,7 @@ async function answering(t, onCall) {
 }
 
 test("List: the page's example", async (t) => {
-  const fake = await answering(t, (call) => call.answer({ apps: [APP], shared_disk: 2469606195, sources: [SOURCE] }));
+  const fake = await answering(t, (call) => call.answer({ apps: [APP], image_apps: "known", shared_disk: 2469606195, sources: [SOURCE] }));
   const { kind, value } = await callService(fake.at(appsService.list), {});
   assert.equal(kind, "done");
   assert.deepEqual(value, {
@@ -33,6 +33,7 @@ test("List: the page's example", async (t) => {
       id: "org.gnome.Maps", name: { kind: "value", value: "Maps" }, version: { kind: "value", value: "49.2" }, source: "flathub", commit: "5c1f",
       disk: 12582912, place: "account", isInImage: false, isRunning: true, hasUpdate: { kind: "value", value: true },
     }],
+    imageApps: "known",
     sharedDisk: { kind: "value", value: 2469606195 },
     sources: [{
       name: "flathub", title: "Flathub", isOurs: false, isOn: true, branch: { kind: "value", value: "stable" },
@@ -44,8 +45,8 @@ test("List: the page's example", async (t) => {
 
 test("List: no apps is an empty list, and what is left out says why", () => {
   const { read } = appsService.list;
-  assert.deepEqual(read({ apps: [], shared_disk_missing: "not-measured", sources: [] }),
-    { apps: [], sharedDisk: { kind: "missing", reason: "not-measured" }, sources: [] });
+  assert.deepEqual(read({ apps: [], image_apps: "known", shared_disk_missing: "not-measured", sources: [] }),
+    { apps: [], imageApps: "known", sharedDisk: { kind: "missing", reason: "not-measured" }, sources: [] });
   const { name, version, update, ...rest } = APP;
   const [app] = read({ apps: [{ ...rest, name_missing: "not-given", version_missing: "a later reason", update_missing: "never-asked", new_field: 1 }], sources: [] }).apps;
   assert.deepEqual([app.name, app.version, app.hasUpdate], [
@@ -56,9 +57,71 @@ test("List: no apps is an empty list, and what is left out says why", () => {
     { name: "flathub", title: "Flathub", isOurs: false, isOn: false, branch: { kind: "missing", reason: "not-given" }, catalogue: { kind: "missing", reason: "never-fetched" } });
 });
 
+test("the apps that come with the system: read, none, not readable, and an older service", async (t) => {
+  const BOTH = { ...APP, id: "org.example.Both", in_image: true };
+  const { can, ...offer } = {
+    id: APP.id, source: "flathub", branch: "stable", name: "Maps", developer_missing: "not-listed", version_missing: "not-given",
+    commit: "9e02", download: 1, disk: 2, brings: [], permissions_missing: "not-given",
+  };
+  let list, look;
+  const fake = await answering(t, (call) => {
+    const answer = call.method === "List" ? list : look;
+    return answer ? call.answer(answer) : call.fail("Failed");
+  });
+  const read = async () => {
+    const { value } = await callService(fake.at(appsService.list), {});
+    return [value.imageApps, value.apps.map((app) => app.isInImage)];
+  };
+  const canInstall = async () => (await callService(fake.at(appsService.look), { id: APP.id, source: "flathub" })).value.can;
+
+  list = { apps: [APP, BOTH], image_apps: "known", sources: [SOURCE] };
+  assert.deepEqual(await read(), ["known", [false, true]]);
+  list = { apps: [], image_apps: "known", sources: [] };
+  assert.deepEqual(await read(), ["known", []]);
+
+  // The account's apps are still there. A no is not known; a yes was seen.
+  list = { ...unreadableImage.List, apps: [APP, ...unreadableImage.List.apps.map((app) => ({ ...app, id: "org.example.Unsure" })), BOTH] };
+  assert.deepEqual(await read(), ["not-known", [undefined, undefined, true]]);
+  const { value } = await callService(fake.at(appsService.list), {});
+  assert.deepEqual(value.apps[1].hasUpdate, { kind: "missing", reason: "not-known" });
+  assert.deepEqual(value.apps[0].hasUpdate, { kind: "value", value: true }, "the service's word stands");
+  // None found, and not a person without apps.
+  list = { apps: [], image_apps: "not-known", sources: [] };
+  assert.deepEqual(await read(), ["not-known", []]);
+
+  // A service without the field, and one with a word of tomorrow.
+  for (const image_apps of [undefined, "half"]) {
+    list = { apps: [APP, BOTH], image_apps, sources: [SOURCE] };
+    assert.deepEqual(await read(), ["not-known", [undefined, true]]);
+  }
+
+  // Look is asked by itself, and its answer may come after a change.
+  look = unreadableImage.Look;
+  assert.equal(await canInstall(), "not-known");
+  look = offer;
+  assert.equal(await canInstall(), "not-known", "left out with no word");
+  look = { ...offer, can: "yes" };
+  assert.equal(await canInstall(), "yes");
+  assert.throws(() => appsService.look.read({ ...offer, can: "yes", can_missing: "not-known" }), "a yes, and a reason for none");
+
+  // A call that failed is no list: neither known nor empty.
+  list = undefined;
+  assert.deepEqual(await callService(fake.at(appsService.list), {}).then(({ kind, value }) => [kind, value]), ["failed", undefined]);
+});
+
+test("List: an id twice is one row, the first, and is said once", (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const answer = { apps: [APP, { ...APP, id: "org.example.Other" }, { ...APP, place: "image", in_image: true }], image_apps: "known", sources: [] };
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(appsService.list.read(answer).apps.map(({ id, place }) => [id, place]), [[APP.id, "account"], ["org.example.Other", "account"]]);
+  }
+  assert.equal(warn.mock.callCount(), 1);
+  assert.ok(!warn.mock.calls[0].arguments.join(" ").includes(APP.id));
+});
+
 test("List: an answer without what the page promises is no answer", () => {
   const { read } = appsService.list;
-  for (const bad of [null, [], {}, { apps: [] }, { apps: [{ ...APP, id: undefined }], sources: [] }, { apps: [{ ...APP, place: "moon" }], sources: [] }, { apps: [{ ...APP, disk: "12" }], sources: [] }]) {
+  for (const bad of [null, [], {}, { apps: [] }, { apps: [{ ...APP, id: undefined }], sources: [] }, { apps: [{ ...APP, place: "moon" }], sources: [] }, { apps: [{ ...APP, disk: "12" }], sources: [] }, { apps: [{ ...APP, in_image: undefined }], sources: [] }]) {
     assert.throws(() => read(bad));
   }
 });
@@ -265,6 +328,14 @@ function readInterface(text) {
 test("the readers and the interface file name the same fields, words and errors", () => {
   assert.ok(FILE, "the service's interface file has neither of its names");
   const { name, types, methods, errors } = readInterface(readFileSync(FILE, "utf8"));
+  // Agreed for T1158 and read already: the reader works with a service from before it too. These lines
+  // go once the file has the two fields.
+  const { List: { answer: { fields: list } }, Look: { answer: { fields: look } } } = methods;
+  list.image_apps ??= { name: "string", above: "known, not-known" };
+  if (!look.can_missing) {
+    look.can = { optional: look.can, above: look.can.above };
+    look.can_missing = { optional: { name: "string" }, above: "not-known" };
+  }
   const read = new Set(), declared = new Set();
 
   /** An answer of `type`, that notes in `read` each field looked at. `pick` chooses the word of the
@@ -284,6 +355,7 @@ test("the readers and the interface file name the same fields, words and errors"
       }
       return new Proxy(o, { get: (_, key) => { if (typeof key === "string") read.add(`${path}.${key}`); return o[key]; } });
     }
+    if (path === "List.image_apps") return pick.words[path] ?? "known";
     return { string: "text", int: 7, bool: true, object: {} }[type.name] ?? make(types[type.name], path, pick);
   };
   const enumerations = (type, path) => type.optional || type.list ? enumerations(type.optional ?? type.list, path)
@@ -309,6 +381,9 @@ test("the readers and the interface file name the same fields, words and errors"
     }
     // Refresh's optional fields go by its step, not by a reason.
     if (method === appsService.refresh) continue;
+    if (method === appsService.list) {
+      for (const word of ["known", "not-known"]) assert.equal(ask({ words: { "List.image_apps": word } }).imageApps, word);
+    }
     const all = reasons(answer, method.method);
     assert.ok(all.length > 0);
     for (const [path, words] of all) {
