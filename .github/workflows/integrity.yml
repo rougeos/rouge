@@ -142,7 +142,7 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: os/tools/ci-get-artifact image-nvidia-x86_64 in --run "$RUN_ID"
-    # The repository of delivery/repo.bst, for DL1 to DL3 (task T245).
+    # The repository of delivery/repo.bst, for DL1 to DL4 (task T245).
     - name: Fetch app-repo-x86_64
       if: contains(format(' {0} ', matrix.needs), ' apprepo ')
       env:

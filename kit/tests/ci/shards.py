@@ -41,7 +41,8 @@ TOOK = re.compile(r"^behaviour\.sh: part (.+) took (\d+) s$", re.M)
 # While the shards were even the longest took 1.12 times the median at most (39 runs), and from the
 # day they were not, 1.36 times at least (188 runs; T1127).
 UNEVEN = 1.25
-LINE = re.compile(r"^(PASS|FAIL|KNOWN|FIXED|UNJUDGED)\b")
+COUNTED = ("PASS", "FAIL", "KNOWN", "FIXED", "UNJUDGED", "WAIT")
+LINE = re.compile(rf"^({'|'.join(COUNTED)})\b")
 
 
 def read(path):
@@ -161,8 +162,8 @@ def even(count, folders, write):
 
 
 def check_logs(shards, logs, title, bad):
-    bad, rows, fails, took = list(bad), [], [], {}
-    total = dict.fromkeys(("PASS", "FAIL", "KNOWN", "FIXED", "UNJUDGED"), 0)
+    bad, rows, fails, waits, took = list(bad), [], [], [], {}
+    total = dict.fromkeys(COUNTED, 0)
     for name, parts in shards.items():
         found = glob.glob(os.path.join(logs, f"kit-logs-behaviour-{name}-*"))
         if len(found) != 1:
@@ -194,6 +195,8 @@ def check_logs(shards, logs, title, bad):
                         counts[m.group(1)] += 1
                         if m.group(1) == "FAIL":
                             fails.append(f"[{name}/{s}] {line.rstrip()}")
+                        if m.group(1) == "WAIT":
+                            waits.append(f"[{name}/{s}] {line.rstrip()[:600]}")
             for k in total:
                 total[k] += counts[k]
             if code != 0:
@@ -210,6 +213,8 @@ def check_logs(shards, logs, title, bad):
            "| --- | --- | --- | --- | " + " | ".join("---" for _ in total) + " |"] + rows
     if bad or fails:
         out += ["", "FAIL lines:", "", "```"] + bad + fails + ["```"]
+    if waits:
+        out += ["", "Waits that ran out (none on main; kit/docs/ci.md):", "", "```"] + waits + ["```"]
     text = "\n".join(out) + "\n"
     dest = os.environ.get("GITHUB_STEP_SUMMARY")
     if dest:

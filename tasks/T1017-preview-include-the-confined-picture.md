@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T20:13Z
+updated: 2026-12-23T23:45Z
 parent: T245
 ---
 
@@ -19,3 +19,12 @@ Start with images. Keep the PDF programs a separate decision as recorded in T701
 
 - [ ] Agree on a fixed path with Kit and verify that the shared extension carries the helper and its image decoders on both architectures. Record the added size.
 - [ ] Check a confined read from a generated image on the full platform with Kit. Record what was tested in T701, separately from a disposable runtime and the document access trial.
+
+## Log
+
+- 2026-12-23T22:30Z From T1016: Kit's one call for pictures is the only thing that starts the extension's helper, at /app/lib/kit/libexec/rouge/picture-helper with its decoders beside it. Nothing else is needed from the extension for pictures.
+- 2026-12-23T23:45Z Written on base/desktop-pin5 (T1110), not pushed and not run on an image yet.
+  - The extension carries the helper and its decoders at the agreed path, the image's own files. The PDF decoder is left out until Poppler's two programs come (T701).
+  - The build stops if a decoder links a library that is neither in the stock platform's list nor brought by one that is. It prints the added size.
+  - DL1 starts it from inside the TEST app with the framework's own command: a JPEG, a PNG, and a refusal without a sandbox of its own. The platform there is a stand-in, with the stock platform's own flatpak-spawn.
+  - The image test runs on x86_64 alone; on aarch64 the build is what is checked.

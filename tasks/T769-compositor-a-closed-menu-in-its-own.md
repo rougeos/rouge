@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:13Z
+updated: 2026-12-24T00:11Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -101,3 +101,4 @@ Lean: 1
 - 2026-12-23T17:00Z The compositor's half passes its steps on tonight's main, on both painters (gh-51387350143, 75043154d). It is ready for the coordinator's next joint tree, whose run checks the rest.
 - 2026-12-23T18:03Z The compositor's half is on main (171946f81). The framework's half has that main and T760's newest head in it: kit/t769-framework, 5e57e3204, its own change the same line for line. It is being checked (gh-51401734372).
 - 2026-12-23T18:13Z Checked with T760 on tonight's main (gh-51401734372, arm64): it compiles, the types are clean, no plain test fails, the popups' 48 checks and the menus' 22 pass. Ready to land after T760.
+- 2026-12-24T00:11Z The framework's half is ready for the seventh tree: kit/t769-framework 5eb6dc32d, on T760's head, with main and the sixth tree in it. The popups' check passes whole (65 checks, os.surface.exit and os.surface.sandboxed among them; gh-51467110663, arm64).

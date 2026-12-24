@@ -13,6 +13,9 @@ After=rouge-example.socket
 Requires=rouge-machine-area.service
 After=rouge-machine-area.service
 AssertPathIsMountPoint=/var/lib/rouge/area
+# Without it, five quick failures leave the service and its socket down until
+# the next start of the machine. RestartSec= is the pause between two starts.
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/libexec/rouge-example/rouge-example

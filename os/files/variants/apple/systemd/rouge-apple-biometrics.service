@@ -11,6 +11,7 @@ Requires=rouge-apple-biometrics.socket
 After=rouge-apple-fwextract.service rouge-apple-biometrics.socket
 Conflicts=sleep.target
 Before=sleep.target
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/libexec/rouge/variants/apple/biometrics
@@ -59,6 +60,7 @@ LimitCORE=0
 # Bounds: 1 accept thread + 1 signal watcher + 1 capture worker + 16 serving
 # threads (Slots::new(8, 8)) = 19 threads.
 MemoryMax=64M
+MemorySwapMax=0
 TasksMax=24
 TimeoutStopSec=12s
 Restart=on-failure

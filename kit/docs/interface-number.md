@@ -157,8 +157,10 @@ Read in Flatpak's source by the Flatpak coordinator, not run yet:
 a new number, builds the bundle kept there. It is a step of publishing the framework, never of a
 change, and wants a clean checkout.
 
-A raised number leaves the old branch on people's machines for as long as one app names it, with
-its own Node. How long that branch is kept and repaired is the base system's to say, and is open.
+A raised number leaves the old branch on people's machines for as long as one app names it, with its
+own Node. How long that branch is kept and repaired is open: it is a promise to app developers, so
+the owner decides it. Until then the base system builds on at least one old number beside the new
+one.
 
 A plain `flatpak update` in a terminal goes on past a failed extension. There the line at start is
 what remains.

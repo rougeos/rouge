@@ -1,7 +1,8 @@
 # The framework's JavaScript side on the image (task T257, stage 3; kit's
 # docs/proposals/framework-on-the-image.md, sections 2 to 4): the launcher
-# that starts an app of ours, the background as the first installed app, and
-# the menu bar (T430).
+# that starts an app of ours, and the desktop's one program (T809), whose
+# first part is the menu bar (T430). The wallpaper has no
+# program: the compositor draws it (T810, desktop/compositor/README.md).
 # TEST and dev images only: os/files/product-absent names this element.
 #
 # Built from our repository at a pinned commit of main with no network: the
@@ -13,15 +14,11 @@
 #
 #   /usr/bin/kit-react                    starts an installed app (os/files/kit-launcher/kit-react)
 #   /usr/lib/rouge/kit/kit-react.mjs      kit's command line, bundled into one file
-#   /usr/lib/rouge/apps/background/       the background app: package.json (its declaration) and dist/app.mjs
-#   /usr/share/rouge/shell.d/background.shell
-#                                         the background as a piece of the shell (stage 4): the
+#   /usr/lib/rouge/apps/shell/            the desktop's program: package.json (its declaration) and dist/app.mjs
+#   /usr/share/rouge/shell.d/shell.shell  the program as a piece of the shell, its bar at the top: the
 #                                         compositor starts it (desktop/compositor/README.md,
-#                                         "The shell's pieces from folders")
-#   /usr/lib/rouge/apps/menu-bar/         the menu bar (T430): package.json and dist/app.mjs
-#   /usr/share/rouge/shell.d/menu-bar.shell
-#                                         the menu bar as a piece of the shell, at the top: it
-#                                         reserves its space and reads the focused window's feed
+#                                         "The shell's pieces from folders"), it reserves its
+#                                         space and reads the focused window's feed
 #   /usr/share/licenses/rouge-kit/        the licences of what the bundles hold
 #
 # The native module and the fonts it uses are kit/node-host.bst's, under
@@ -32,7 +29,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 96c357391872812f7f0b0e98b432d77d0bd8a704
+  ref: 829a6291cf6df1b547cb9c9f98ebeb938e86a4fc
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -96,59 +93,44 @@ config:
       const ext = out.imports.filter(i => i.external && !i.path.startsWith("node:") && i.path !== "./build.mjs");
       if (bad.length || ext.length) { console.error("launcher holds", bad, ext); process.exit(1); }
       console.log(`kit-react.mjs: ${Object.keys(m.inputs).length} files of kit, ${out.bytes} bytes`);'
-  - |
-    cd kit/apps/shell-background
-    node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
-  # The background's piece, made from its own declaration (package.json:
-  # kit.hasWindow false) by kit's command, for where it is installed. The
-  # compositor runs the command with no shell; kit-react takes a bundle
-  # named in full when it is inside the app's folder.
-  - |
-    set -eu
-    cd kit/apps/shell-background
-    node ../../packages/cli/node/cli.mjs shell-piece --name background --installed "%{appsdir}/background" \
-      --order 10 --out ../../../background.shell
-    cat ../../../background.shell
-    want="command = %{bindir}/kit-react start --app %{appsdir}/background --bundle %{appsdir}/background/dist/app.mjs"
-    while IFS= read -r line; do [ "$line" = "$want" ] && exit 0; done < ../../../background.shell
-    echo "background.shell: no line '$want'"; exit 1
-  # The menu bar (T430), after the background (order 20). Its declaration
+  # The desktop's program (kit/apps/shell, T809, order 20): its parts in one
+  # process, the menu bar the first. Its piece is made from its own declaration
+  # by kit's command, for where it is installed; the compositor runs the
+  # piece's command with no shell, and kit-react takes a bundle named in full
+  # when it is inside the app's folder. The declaration
   # (package.json: kit.hasWindow false, kit.readsShellFeed true,
   # kit.takesSystemKeys true) gives the piece its `feed = yes` and its
   # `keys = system` (T555: the compositor tells it of the system keys and Caps
   # Lock, which no app then gets); `--reserves` its `reserves = yes`, the bar
   # keeping its band from windows. The four lines are checked.
   - |
-    cd kit/apps/shell-menubar
+    cd kit/apps/shell
     node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
   - |
     set -eu
-    cd kit/apps/shell-menubar
-    node ../../packages/cli/node/cli.mjs shell-piece --name menu-bar --installed "%{appsdir}/menu-bar" \
-      --order 20 --reserves --out ../../../menu-bar.shell
-    cat ../../../menu-bar.shell
-    for want in "command = %{bindir}/kit-react start --app %{appsdir}/menu-bar --bundle %{appsdir}/menu-bar/dist/app.mjs" \
+    cd kit/apps/shell
+    node ../../packages/cli/node/cli.mjs shell-piece --name shell --installed "%{appsdir}/shell" \
+      --order 20 --reserves --out ../../../shell.shell
+    cat ../../../shell.shell
+    for want in "command = %{bindir}/kit-react start --app %{appsdir}/shell --bundle %{appsdir}/shell/dist/app.mjs" \
                 "reserves = yes" "feed = yes" "keys = system"; do
       found=no
-      while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../menu-bar.shell
-      [ "$found" = yes ] || { echo "menu-bar.shell: no line '$want'"; exit 1; }
+      while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../shell.shell
+      [ "$found" = yes ] || { echo "shell.shell: no line '$want'"; exit 1; }
     done
 
   install-commands:
   - install -Dm755 os-launcher/kit-react "%{install-root}%{bindir}/kit-react"
   - install -Dm644 kit-react.mjs "%{install-root}%{kitdir}/kit-react.mjs"
-  - install -Dm644 kit/apps/shell-background/package.json "%{install-root}%{appsdir}/background/package.json"
-  - install -Dm644 kit/apps/shell-background/dist/app.mjs "%{install-root}%{appsdir}/background/dist/app.mjs"
+  - install -Dm644 kit/apps/shell/package.json "%{install-root}%{appsdir}/shell/package.json"
+  - install -Dm644 kit/apps/shell/dist/app.mjs "%{install-root}%{appsdir}/shell/dist/app.mjs"
   # Root's and mode 0644, as the compositor requires of a piece (files in an
   # artifact are root's).
-  - install -Dm644 background.shell "%{install-root}%{datadir}/rouge/shell.d/background.shell"
-  - install -Dm644 kit/apps/shell-menubar/package.json "%{install-root}%{appsdir}/menu-bar/package.json"
-  - install -Dm644 kit/apps/shell-menubar/dist/app.mjs "%{install-root}%{appsdir}/menu-bar/dist/app.mjs"
-  - install -Dm644 menu-bar.shell "%{install-root}%{datadir}/rouge/shell.d/menu-bar.shell"
+  - install -Dm644 shell.shell "%{install-root}%{datadir}/rouge/shell.d/shell.shell"
   # React, the reconciler and the scheduler are inside every bundle, and the
   # vendored tiwi inside every app's styles (read from esbuild's metafile of
-  # the background's bundle: nothing else from outside our tree is there),
-  # and the menu bar's bundle holds Lucide's icons (kit/packages/icons; also
+  # a bundle of ours: nothing else from outside our tree is there), and the
+  # desktop program's bundle holds Lucide's icons (kit/packages/icons; also
   # the play set's, kit/play.bst, which installs no copy of its own).
   # Our own LICENSE is kit/node-host.bst's, in the same folder.
   - |

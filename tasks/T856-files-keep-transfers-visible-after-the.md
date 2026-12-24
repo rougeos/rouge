@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:06Z
+updated: 2026-12-23T23:30Z
 blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
 parent: T797
 ---
@@ -105,3 +105,4 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T21:42Z T1064 reproduced failures that stayed in the queue but lost their visible home after the last browser closed. The affected results include a committed move whose destination changed or could not be checked.
   - Keep these results separate from work that still needs to finish. They must not hold Quit or offer to repeat a committed move. The visible handoff remains with T797.
 - 2026-12-23T23:06Z T1096 passed with no extra subscriber watching all jobs. Mount the restored group with the same set of exclusions. A pending name conflict kept the work visible after all copies finished. Resolving it cleared the reason for a dedicated window.
+- 2026-12-23T23:30Z T1103 now has the reviewed session binding ready for joint checks. Real transfer commands still require a reachable Quit question even with all browser windows closed. Host and window timing in the trials were controlled.

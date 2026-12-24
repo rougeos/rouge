@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:07Z
+updated: 2026-12-24T00:47Z
 blocked: The coordinator's reading, and the word that the desktop's pin is on main
 parent: T682
 ---
@@ -95,3 +95,17 @@ Apply this to image apps and Flatpaks. Coordinate with T657 on private temporary
 - 2026-12-23T15:57Z blocked: The coordinator's reading, and the word that the desktop's pin is on main
 - 2026-12-23T15:58Z Coordinator: the second half is read whole and accepted (9868dbc58). It waits for the desktop's pin, whose opener gives an opened app the person's own folders back; then one full run.
 - 2026-12-23T16:07Z T255's image test (F16) is on the same branch, 8bc7b002f: it goes with this task's push
+- 2026-12-23T23:26Z The pin is on main: merging main into base/image-app-folders
+- 2026-12-23T23:35Z Main merged (the desktop's pin 829a6291c is in it) and pushed once: base/image-app-folders at 61b12794c, base run 51464638652, with the accounts tests and the graphics group only. A merge still needs a full run.
+  - The pin's opener gives an opened app what it gave at the pin I tested: the code that sets its variables is the same. It fits what the launcher sets.
+  - Tried on the merge, on a build machine: all 17 checks of the launcher, and 6 of the 8 of the running apps. The two others need the opener, which the module at hand does not have; the run judges them.
+  - Found while reading: each app of the image will keep the graphics driver's compiled programs in its own cache, no longer in one that all share. So its first start in a new account, or after a driver update, compiles its own. Not measured.
+- 2026-12-23T23:42Z The full run that the merge needs is base run 51465745011, on base/image-app-folders at 03b1436ba. It replaces the partial one (51464638652), which it cancelled.
+  - An empty commit started no run, since the workflow runs only when files under its paths change; so the head is a one-line comment in the branch's trigger.
+- 2026-12-24T00:45Z Base run 51465745011 is green: a full run of base/image-app-folders at 03b1436ba, 63 minutes, every job that a branch runs.
+  - G8's 25 checks of the folders all pass on the image, in 3.0 s and 4.3 s. Among them the two that need the opener: a folder opened by Files' own variables goes to the program the person chose, with the session's folders, no HOST_ names and a TMPDIR of its own; and a sandboxed app that this program starts is told the session's folders.
+  - One recorded figure of mine is wrong: the launcher's time reads 15.5 ms with and without the folders, because Python looks for a program's end only at 7.5 and 15.5 ms when a limit is set. It says only that the folders cost less than 8 ms there.
+  - Corrected in a commit that is not pushed. On the build machine, 40 starts each: 4.0 ms with the folders and 3.1 without, at the median.
+  - Files' first frame is 1.27 times the older image's (156.6 against 123.5 ms). The pin alone gave 1.26 (T704), so it is not from this change.
+  - The first start with an empty cache is not in this run: Files had already run in that account.
+- 2026-12-24T00:47Z Both halves are on main at 87eb2f712: the image's own apps have their folders, and Kit, Apps and Mac were told. Left: what a history snapshot and a backup omit (third item), and the first start with an empty cache on a real card (T1046).

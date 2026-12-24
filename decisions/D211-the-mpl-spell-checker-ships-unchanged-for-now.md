@@ -1,6 +1,6 @@
 ---
 id: D211
-title: The spell checker under MPL-2.0 ships unchanged for now, and is replaced by our own later
+title: The spell checker under MPL-2.0 ships unchanged in the framework's module for now, and is replaced by our own later
 status: decided
 date: 2026-12-21
 decided_by: owner, choosing the desktop coordinator's recommended option

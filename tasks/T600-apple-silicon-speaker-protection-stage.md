@@ -5,9 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T15:03Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-24T02:24Z
 ---
 
 ## Goal
@@ -44,6 +42,10 @@ Nothing stays on the laptop.
 1. Yes, with me next to it: I say in the thread when I am ready (Recommended)
 2. Yes, run it without me, and leave the headphones for later
 3. Not yet
+
+## Answer
+
+- 2026-12-24T02:14Z option 2: Yes, run it without me, and leave the headphones for later
 
 ## Thread
 
@@ -236,3 +238,24 @@ Nothing stays on the laptop.
 - 2026-12-23T15:03Z OS coordinator: the final program is read (one piece of code for the real start and the silent check, 216 lines fewer), and the short test on the lab PC passed: 9 of 9, and the four new checks for a sound card in a wrong state.
   - 60 s of steady sound with no gap, 200 freezes at random moments with no old sound played after, nothing above the limit.
   - A new question is in the owner's inbox. Nothing is granted on the laptop before the answer.
+- 2026-12-23T23:20Z Owner approved G3 speaker test in chat (2026-12-23T23:20Z):
+  - "Yes, go. Run as many tests as you need as long as it's not long nor full volume."
+  - Starting Step 1 (pre-play silent --check + 3 s soft tone at -30 dB via build/t600/run-g3-m1.sh --approved-by-t600 tone) on approved commit 20e1ac25e9d1.
+- 2026-12-23T23:47Z Step 1 outcome on M1 (2026-12-23T23:21Z, commit 20e1ac25e9d1, ceiling -30.00 dB):
+  - Pre-play F10 permissions PASS; mandatory silent --check PASS (profile=j313, 0 differences, 38 ms, 4 MiB peak, 0B swap).
+  - First lease grant hit -EBUSY once (route-moved after WirePlumber UCM startup write); engine waited 1 s, re-verified route, and obtained Speaker protection granted at 23:21:16Z.
+  - Streamed ~2 s of soft 440 Hz tone (-6 dBFS input, -36 dBFS output through -30.00 dB ceiling) with 0 underruns/stalls; ended cleanly at 23:21:18Z (Speaker protection withdrawn: released by the owner, exit 0).
+  - Step 2 was halted before any lease grant or audio playback (seat timer had expired so 0 sound played) to get the owner's word on how Step 1 sounded first.
+- 2026-12-24T02:14Z answered: option 2 (Yes, run it without me, and leave the headphones for later)
+- 2026-12-24T02:16Z G3 Step 2 (20 s -30.00 dB pink-noise soak + SIGTERM + SIGKILL + full cleanup) PASSED live on bare-metal M1 (commit 20e1ac25e9d1, 2026-12-24T02:15Z, per owner answer option 2; headphones left for later):
+  - 20 s stereo pink-noise soak at -30.00 dB ceiling: Speaker protection granted (61274.691 s) -> streamed 19.88 s with 0 underruns, 0 stalls, 0 errors -> Speaker protection withdrawn: released by the owner (61294.576 s).
+  - SIGTERM mid-playback: Speaker protection granted (61296.195 s) -> withdrawn: released by the owner (61297.103 s), unit exited cleanly (result=success, status=0).
+  - SIGKILL mid-playback: Speaker protection granted (61300.814 s) -> withdrawn: owner gone (61301.708 s), immediate kernel mute on SIGKILL.
+  - Full cleanup completed on laptop; zero volatile staging or transient units left behind.
+  - Reported pass to os-coordinator for rebase onto main and variant=apple CI landing.
+- 2026-12-24T02:16Z OS coordinator: the last test on the laptop passed, by the owner's answer of 02:14Z: 20 s of steady sound, and two cuts that ended at once. The headphones are left for later, as the owner chose.
+  - It may land: rebased onto main, in one push with T603's first stage, switched on only for the model that was tried, with the ceiling as it is.
+  - A louder level is a new question to the owner.
+- 2026-12-24T02:23Z Rebased onto main (06c1e2028), gated udev snd-aloop/service start strictly to AppleJ313 (-30.00 dB, 0 bytes changed in src/ vs 20e1ac25e9d1), documented untested headphones and jack path, and dispatched full base.yml run 51490883944 with variant=apple on mac/t600-t603-audio-avd (d967175e8).
+- 2026-12-24T02:24Z The branch for the image (d967175e8) is read by the coordinator and accepted. The program is the one that ran on the laptop, and the speakers come on only for that model.
+  - It lands when its run is green, together with T603's first stage.

@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:20Z
-blocked: Waiting for the joint Kit checks on both Linux architectures and coordinator landing.
+updated: 2026-12-24T02:26Z
+blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
 parent: T659
 ---
 
@@ -41,3 +41,5 @@ Connect the real chooser controllers so the table, folder actions and picture re
   - The signatures of the commit and its parent verified with the configured public key. The committed diff matches the reviewed patch byte for byte, all three source hashes match and the worktree is clean. No push.
 - 2026-12-23T22:19Z blocked: Waiting for the joint Kit checks on both Linux architectures and coordinator landing.
 - 2026-12-23T22:20Z Kit confirmed 6ab033e20 is queued for the next combined run. The current build continues separately.
+- 2026-12-24T02:26Z Kit landed 50b7ee925 in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
+- 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.

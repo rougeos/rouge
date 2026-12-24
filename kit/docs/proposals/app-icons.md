@@ -1,8 +1,10 @@
 # An installed app's icon, beside its name (T869)
 
-**Status: a design note, with the kit coordinator's rulings of 2026-12-23 (section 9). Nothing of it is
-built.** It adds to
-[app-names.md](app-names.md) (T613), whose reader it uses. Three pieces wait for it: the menu bar's
+**State: built** (T869, 2026-12-23). How it works now is in
+[system/README.md](../../system/README.md), "`apps`".
+
+The kit coordinator's rulings of 2026-12-23 are in section 9. It adds to
+[app-names.md](app-names.md) (T613), whose reader it uses. Three pieces need it: the menu bar's
 sign for an app that keeps the screen on (T868), the launcher (T204) and the dock (T780).
 
 **How claims are marked.**

@@ -4,7 +4,7 @@ Task T373. Which fonts each image carries, where the preferences that choose amo
 
 ## What is where
 
-- **The fonts** are freedesktop-sdk's, unchanged. Every image has those of freedesktop-sdk's platform (DejaVu, Liberation, GNU FreeFont and TeX Gyre among them; the lint job records how many each image has). The TEST/dev image adds Noto, Noto CJK and Noto Color Emoji (`oci/test/stack.bst`, T231); the product images do not carry them yet.
+- **The fonts** are freedesktop-sdk's, unchanged. Every image has those of freedesktop-sdk's platform (DejaVu, Liberation, GNU FreeFont and TeX Gyre among them; the lint job records how many each image has). The TEST/dev image adds Noto, Noto CJK and Noto Color Emoji (`oci/test/stack.bst`, T231), and the desktop's own two, Inter and Fira Code, in `/usr/share/fonts/rouge` (`rouge/desktop-fonts.bst`, T341), from the repository's one copy in `kit/fonts/files`; the product images do not carry them yet. A sandboxed app is shown `/usr/share/fonts`, so it has them too.
 - **The preferences** are one fontconfig file of ours, `os/files/fonts/52-rouge-fonts.conf`, written by the desktop side (T251) and installed by `rouge/fonts.bst` in every image. It gives Noto for sans-serif, serif, monospace and emoji, Noto for Arabic, Hebrew, Thai and Devanagari, and the Noto CJK variant of the text's language for Han (Japanese, Korean, Simplified, Traditional, Hong Kong; Simplified for bare `zh`). A family that an image lacks is passed over, so in the product images the platform's fonts still answer.
 - **In the image** the file is `/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf`, under `/usr` so that it is verified with the rest of the system. The link `/etc/fonts/conf.d/52-rouge-fonts.conf` points at it; fontconfig reads that folder. `/etc` is made again from the image at every start, so an update brings the link with it.
 - **Its number**, 52, puts it after `50-user.conf` and `51-local.conf`: a person's own preferences (`fontconfig/fonts.conf` in their configuration folder) and the machine's `/etc/fonts/local.conf` come before ours, as long as they bind their families as strongly as ours does (`binding="same"` or `"strong"`). A plain `<alias><prefer>` binds weakly and loses to ours.
@@ -30,5 +30,5 @@ Integration test F1 (`os/tests/integrity.py`, memory group; its guest side is `o
 
 - Han text with no language at all, in a pattern with no family, gets the Korean variant: fontconfig's own `65-nonlatin.conf` puts it before the file's Simplified floor (F1 records the case; T251).
 - An emoji with no family is drawn by DejaVu Sans, which has monochrome emoji, before Noto Color Emoji (F1 records it).
-- Inter, the desktop's interface font, is not in a folder fontconfig reads, so `system-ui` gives Noto Sans. Which family `system-ui` gives first is the owner's choice (T251).
+- `system-ui` gives Inter where the image carries it (the TEST/dev image) and Noto Sans elsewhere. Which family it gives first is the owner's choice (T251).
 - Apps on the app framework choose their fallback fonts through their renderer, not through this file (the desktop's T371).

@@ -382,9 +382,9 @@ So the two lines go into the image in the same change as a Files that serves the
 Then with `FileChooser` named in both, and a stand-in for Files that chooses:
 
 - Text Editor and KWrite open the chosen file and save in Documents. The lines through `GtkFileChooserNative` are given both files.
-- **gedit still shows its own dialog, and what it saves is still lost.** It never asks the portal, so serving the dialogs does not repair such an app. What the system does with a file that an app writes in its sandbox's home is open, and is the base system's. How many published apps do as gedit does was not counted.
+- **gedit still shows its own dialog, and what it saves is still lost.** It never asks the portal, so serving the dialogs does not repair such an app. A clean exit loses the file as a forced stop does: closed by its own button, gedit ended with code 0, and the file was neither in the home folder nor in a new start of the app (three times each). What the system does with a file that an app writes in its sandbox's home is open, and is the base system's. How many published apps do as gedit does was not counted.
 
-Not covered by this trial: the image, whose Flatpak has patches of ours and a permission ceiling; our compositor (it ran in another one); x86_64; the real Files. The apps were ended with `flatpak kill`, not from their own menu.
+Not covered by this trial: the image, whose Flatpak has patches of ours and a permission ceiling; our compositor (it ran in another one); x86_64; the real Files. Text Editor and KWrite were ended with `flatpak kill` alone.
 
 **Only the image can show:** Flatpak's own proxy and the permission ceiling in between (the ceiling of the TEST image lists `FileChooser` already), this service within its unit, and Files started by its own.
 

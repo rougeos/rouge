@@ -1,11 +1,11 @@
 ---
 id: T522
 title: Every app of ours holds about 50 MB less with the allocator's pools limited to two: measure, then set it for all
-status: in-progress
+status: done
 owner: t102-quick-look
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T22:05Z
+updated: 2026-12-24T02:26Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ To settle first, by measurement: the saving for an ordinary app with its window 
 
 ## Done when
 
-- [ ] Measured: private memory with and without the limit for three ordinary apps, window open, with frame and start times beside them
-- [ ] If it holds: set for every app of ours where it costs no start time (the session's environment or the app's unit, agreed with the base system's coordinator), with a memory bound in a check
-- [ ] kit/docs/changes.md says so; read on a run; on main
+- [x] Measured: private memory with and without the limit for three ordinary apps, window open, with frame and start times beside them
+- [x] If it holds: set for every app of ours where it costs no start time (the session's environment or the app's unit, agreed with the base system's coordinator), with a memory bound in a check
+- [x] kit/docs/changes.md says so; read on a run; on main
 
 ## Log
 
@@ -87,3 +87,14 @@ To settle first, by measurement: the saving for an ordinary app with its window 
   - Not judged there: four cases of launches that need rights the runner lacks, and lifetime with our compositor.
   - Files itself, opened on a folder whose name is not text, is not tried yet: my script gave it a home it does not take. Running again.
 - 2026-12-23T22:05Z Files itself opens a folder whose name is not text, and shows what is in it, as it does for a plain name (hosted run 51447806939, x86_64, at 32a1f7440). Its first start with the folder on the command line; while it runs was not tried with Files, only with the test's own kept app.
+- 2026-12-23T23:24Z The OS coordinator agrees to the two lines in the launcher scripts (#8597): nothing of the base reads them, and they land with the framework's next tree. The head to land is unchanged, 32a1f7440 of kit/t522-pools; its full run is the tree's.
+- 2026-12-23T23:29Z Made again as one commit on today's main, because the old branch conflicted with it in 56 files: a28d07db8 of kit/t522-landing takes the place of 32a1f7440. Types and plain tests pass; this head has not run on Linux itself.
+- 2026-12-24T01:09Z No work left here: the change is in the sixth joint tree (compared line by line, nothing missing) and waits for that tree's run and landing.
+- 2026-12-24T02:26Z checked: Measured: private memory with and without the limit for three ordinary apps, window open, with frame and start times beside them
+- 2026-12-24T02:26Z checked: If it holds: set for every app of ours where it costs no start time (the session's environment or the app's unit, agreed with the base system's coordinator), with a memory bound in a check
+- 2026-12-24T02:26Z checked: kit/docs/changes.md says so; read on a run; on main
+- 2026-12-24T02:26Z done
+
+## Result
+
+On main in 593652fd5: two memory pools for every installed app, 34 to 42 MB less private memory for an app on arm64 and 1 to 3 on x86_64, no slower to start; kit run 51486420154 and desktop run 51480052883, read job by job (Linux arm64 and macOS). Whether huge pages should be asked for always is in the week's performance review.

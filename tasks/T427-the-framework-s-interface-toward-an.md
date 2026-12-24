@@ -5,7 +5,7 @@ status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T22:44Z
+updated: 2026-12-24T02:32Z
 ---
 
 ## Goal
@@ -83,6 +83,14 @@ So until this is done, every framework release is its own branch and every app i
 - 2026-12-23T22:29Z The third item's words are put right by the coordinator: it asked for a bundle from an earlier tagged commit, and no such tag exists yet. The check that runs is an app built the way the first interface was published: 17 of 17 in the fifth tree's run on arm64.
 - 2026-12-23T22:44Z checked: Checked by the coordinator and on main.
 - 2026-12-23T22:44Z done
+- 2026-12-24T02:17Z The apps service's agent proposes the step as a key in Flatpak's metadata, so that an app is refused before anything is downloaded (T807): needs=1.4 in the app's, serves=1.0-1.7 in the framework's, in a group [Rouge Framework].
+  - Agreed from this side, with additions: whole numbers are compared, the branch the app declares is the one that counts, and installed apps are held to a framework that changes under them.
+  - Nothing is built yet: it waits for the coordinator's word and for the trial with two test packages.
+- 2026-12-24T02:23Z The coordinator agrees (02:22Z). Order: first the trial with two small packages by the apps service's agent; then this side builds its half on the joint tree's next head.
+- 2026-12-24T02:32Z This side's half is written: kit/t427-step-in-metadata 2e8acedff, on the joint tree's head b6bda7b5b.
+  - kit-react package writes needs from the bundle it built, and its check refuses a difference; interface/serves.mjs prints what the framework serves. The page has the rules, and says that both sides read 1.0 until the first publication.
+  - Passed on arm64 and x86_64 (gh-51492061595, gh-51492086743): the command line's 84 tests, types, and Files packaged with needs=1.0 like its bundle's first line.
+  - Not seen yet: a package that went through the base system's elements.
 
 ## Result
 

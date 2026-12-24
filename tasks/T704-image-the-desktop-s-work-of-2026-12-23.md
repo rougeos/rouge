@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:54Z
+updated: 2026-12-24T01:13Z
 ---
 
 ## Goal
@@ -16,10 +16,10 @@ What it brings: no window is shown before its first content (T590), the blur beh
 
 ## Done when
 
-- [ ] The eight refs of the desktop's elements are at 4b175fa05 or later, and the image's checks that look at an app window's color or first frame pass on the new behaviour
-- [ ] The TEST app is packaged by kit-react package; our stand-in and its files are gone
-- [ ] An app of ours that needs no folder does not get ~/user on the TEST image, though every other app does (T701), shown with the TEST app
-- [ ] Each app of the image has a /tmp of its own (T657): Files starts, takes a launch and a second start, opens a Flatpak app and a file, and a program in no scope calling it is refused; or it is written why not
+- [x] The eight refs of the desktop's elements are at 4b175fa05 or later, and the image's checks that look at an app window's color or first frame pass on the new behaviour
+- [x] The TEST app is packaged by kit-react package; our stand-in and its files are gone
+- [x] An app of ours that needs no folder does not get ~/user on the TEST image, though every other app does (T701), shown with the TEST app
+- [x] Each app of the image has a /tmp of its own (T657): Files starts, takes a launch and a second start, opens a Flatpak app and a file, and a program in no scope calling it is refused; or it is written why not
 - [ ] Files' first frame is not later than before by more than 10 percent, measured in the image test
 
 ## Log
@@ -195,3 +195,29 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - A green run at a870cf48 does not cover that compositor, and main has no kit or desktop run on these commits.
 - 2026-12-23T16:54Z The desktop's commit is on main: 829a6291. The pin moves to it now, with the desktop's one program (T809) in the same push.
   - Run 51379389958 is given up for it. Of its jobs, the aarch64 image and its lint had ended, both green; the x86_64 images were still building, so there is no G3, G7, N1 or first-frame figure from it.
+- 2026-12-23T16:58Z Pushed: 32f4563fc on base/desktop-pin4, a full run with no job words, 51388144426. It cancelled 51379389958, whose x86_64 images were still building: no integrity job of it ever ran.
+  - The eight references are at main's 829a6291, in one commit; the desktop's one program (T809) is the commit before it; main is merged.
+  - Lock files: the renderer's and the compositor's did not change. kit/system's has one line more, inside a package of ours. Its digest was computed again and is the same; the counts stay 58 built and 23 not built.
+  - Run without a build, at the new commit: the own steps of the five script elements and the licence steps of the three crate elements, all pass. The harness tests: 50 pass.
+  - Tests that read a color: one reads the bare wallpaper (G3's corners), and the wallpaper's colors did not change. None reads a plain color behind a window, so no --wallpaper none.
+  - New to the image and only judged by this run: the tint of a window's chrome (T815), which keeps the lightness that G7 reads.
+- 2026-12-23T18:00Z Run 51388144426 (32f4563fc): graphics and memory are green: G1 to G12, N1, M1, D1, D3, F1, DL1 to DL4. The rest is still going.
+  - FINDING, no red check: Files' first frame is 1.26 times main's, over the limit of 1.10. 40 starts a side, taking turns on one runner: median 197.7 ms at 829a6291, 157.2 ms at main's 96c35739.
+  - Where: up to the first commit 127.6 against 123.2 ms. From there to the first frame 70.1 against 34.0 ms. Processor time 580.0 against 566.6 ms, so mostly waiting.
+  - Which change does it is not known. a870cf48 had 1.05 in a VM on the Mac, which is another machine and architecture, so that does not prove it came after a870cf48.
+- 2026-12-23T18:10Z Run 51388144426 (32f4563fc) has ended: every job is green. No test failed or is unjudged; those marked recorded (O27, F8, T10, G4, D2, V1) never are judged.
+  - What is open is the first frame, 1.26 times main's. The image was slower in 38 of the 40 turns, so it is steady.
+  - Main is 50 commits ahead and merges with no conflict. The branch has one commit more, Markdown only: the comparison takes 84 s on a runner.
+- 2026-12-23T22:59Z Apps T1093 found a median paired slowdown of 35.25 ms, with 19 of 20 slower in each order. Both clients use the same compositor. Only the newer unified window requests material.
+  - T1061 is a lead. On the existing test image, compare the same candidate for 12 alternating pairs with material on and off. Keep per-start commit, release, frame and blur counts. Preserve the official comparison and first useful rows.
+- 2026-12-23T23:01Z Kit confirmed the material comparison in T1061 already covers this question. Next compare G8 on the sixth Kit pin with faster blur. Skip the suggested extra toggle trial.
+  - A 17 ms reduction in a different environment would still leave the measured 197.7 ms near 180 ms, above 172.92 ms. Only the image comparison can settle this.
+- 2026-12-23T23:27Z checked: The eight refs of the desktop's elements are at 4b175fa05 or later, and the image's checks that look at an app window's color or first frame pass on the new behaviour
+- 2026-12-23T23:27Z checked: The TEST app is packaged by kit-react package; our stand-in and its files are gone
+- 2026-12-23T23:27Z checked: An app of ours that needs no folder does not get ~/user on the TEST image, though every other app does (T701), shown with the TEST app
+- 2026-12-23T23:27Z checked: Each app of the image has a /tmp of its own (T657): Files starts, takes a launch and a second start, opens a Flatpak app and a file, and a program in no scope calling it is refused; or it is written why not
+- 2026-12-23T23:27Z On main in 1976231e3 with the framework at 829a6291c.
+  - The first frame's item stays open: 1.26 times the older image's on a machine with no graphics card. The desktop found the cause and made it faster (T1061); it is measured again with the next pin, and on the test PC with its card.
+- 2026-12-24T01:12Z On the test PC with its graphics card: Files' first frame takes 95.0 ms, and 89.9 ms with the older image's Files, median of 40 starts a side in turns.
+  - That is 1.06 times, against 1.26 on a machine with no graphics card.
+- 2026-12-24T01:13Z On the test PC with its card: Files' first frame 95.0 ms at the median against 89.9 for the image before, 40 starts a side by turns: 1.06 times, not 1.26. The larger figure came from a machine without a card.

@@ -35,6 +35,7 @@ Behaviour we work around without changing the project's source. Each could be re
 | --- | --- | --- |
 | xdg-desktop-portal | It translates an app's `/var/data` and `/var/config` to `~/.var/app/<id>`, a path written into it (`src/xdp-app-info-flatpak.c`), whatever Flatpak's data directory is. With ours that path does not exist. | Nothing. It matters only to an app that hands a portal one of those two paths; the paths in its variables are right. |
 | bootc (1.17.6), composefs backend | Its check of free space before an update asks for the sum of the compressed sizes of all the target's layers (2.1 GB on 2026-12-21), whatever the update will fetch or write: an update that fetched 214 MB and wrote 485 MB was held to 2.1 GB, and one that changed most of the image wrote 4.4 GB after passing the same check. The number is too large for a small update and too small for a large one. | `rouge-update` asks the account service for the room before it starts the updater (task T262; `specs/31-folders-and-free-space.md`). |
+| ICU4X, `icu_experimental` (0.7.0) | It writes a percent in Arabic and Persian digits with the sign `%`, where Unicode's data has `٪` for those digits. | Nothing: the percent is readable. `kit-intl` shows it so (`kit/crates/intl/README.md`, "The checks"; task T171). |
 
 ## Ours to carry
 

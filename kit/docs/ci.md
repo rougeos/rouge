@@ -182,6 +182,35 @@ lines are REPORT lines and carry the ratio beside their figures.
   show, and a slow runner can leave one sample changing late, as one did on arm64 that day); it
   is not under this rule yet.
 
+## A wait that runs out says so
+
+A poll that gives up and goes on without a word keeps every check green while something is wrong:
+the canvas's stage did not take its size for a day, and the only sign was 33 s more a run (T410;
+the review that found it: [perf-review/2026-12-22.md](perf-review/2026-12-22.md)). So a wait in a
+check or in the canvas's control server that runs out does one of two things (T419):
+
+- **It fails**, where nothing that follows could be right: the stage's window at its size and its
+  device scale (an error in the request's answer), an app's sockets (`App.wait_sockets`).
+- **It prints `WAIT <name> <ms> ms: <why>`** at the start of a line and goes on. The job's summary
+  has a WAIT column and lists the lines, the behaviour shards' sum too. **On `main` the count is
+  zero**: a line there is a fault to look into, though nothing failed.
+
+A new wait uses the helper there is:
+
+| Where | Helper |
+| --- | --- |
+| a check in Python | `tests/lib/waits.py`: `wait_until(name, holds, timeout, every, why)`, and `at_rest(name, idle)` for the inspect interface's `idle` |
+| the control server | `packages/canvas/node/control/waits.mjs`, on the server's context: `waitUntil(name, holds, { ms, every, why, isFault })` and `atRest(name, ins, seconds)` |
+| a check in JavaScript | the same two: `const { waitUntil, atRest } = waits()`, from `@rouge-kit/canvas/control` |
+
+The control server's lines go to the canvas's log and into the request's answer (`waits`), and the
+client prints them on stderr, so an agent at the command line sees them too. A check that keeps a
+program's stderr to itself passes the `WAIT` lines on (`tests/conformance/canvas_checks.py`).
+
+A wait whose outcome the next line judges needs none of this (`wait_for` in `tests/lib/driving.py`),
+and one that may run out with nothing wrong says so in a comment and prints nothing (the bench that
+switches through every entry, some of which move for ever: `tests/bench/switch.py`).
+
 ## What runs where
 
 | Run | arm64 | macOS | x86_64 |
@@ -363,7 +392,12 @@ kit/tests/ci/shards.py even 5 build/even/* --write   # puts the new numbers in t
 It takes the median of the runs, and moves one file's parts at a time from the longest shard to the
 shortest for as long as that helps, so that few parts move. `tasks` and `worker` count and stay.
 
-EVENED
+Last done on 2026-12-24 (T1127), with the times of runs 51480052907 and 51486420154, when the fifth
+shard was made and the unit tests left the pictures' job. Nine moves: `prototypes`, `lists`,
+`lifetime`, `launches` and `scroll-place` to shard 5, `compositor-gone` and `radio-tab` to 1,
+`images` to 2, `overlay-surfaces` to 3. The parts' seconds went from 744, 1536, 1050 and 851 to 836
+in each of the five. A sixth shard would have made it about 700, 2.3 minutes less for one more
+runner in each run and architecture.
 
 The numbers of shards in what follows are those of the day it was written; a part's shard is the
 one its file names.
@@ -434,6 +468,7 @@ seconds either way; x86_64 gives the same order):
 | `prototype-windows`, `blur`, `inline-text`, `truncate-fade`, `edge-fade` | 8, 8, 4, 4, 2 | 3 |
 | `assistive`, `images`, `pictures`, `dialogs`, `spelling`, `patches` | 1 or 2 each | 3, except `patches` (2) |
 | `template` (the template app, then an app made from it by `kit-react create`, built and checked; T244, added after the measure) | about 15 on the remote machine | 3 |
+| `launcher-pools` (the two scripts that start an installed app limit its memory pools to two, and no program it starts is handed the limit; T522, added after the measure) | about 30, most of it one build of its own app | 4 |
 | `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure; an app that fails around its first frame, T306) | about 12 on the remote machine (5 of them working starts left running); 15 on a hosted arm64 runner with T306's cases (6 of them one that must go on) | 4 |
 | `initial-selection` (a text field that opens with part of its text selected, typed into; T639, added after the measure) | 9 on the remote machine | 3 |
 | `given-selection` (the arrows in a list whose selection its app gives; T763, added after the measure) | 9 on the remote machine | 3 |
@@ -619,6 +654,10 @@ compositor) took 26 s on a hosted arm64 runner (gh-51405107778). It is in shard 
 compositor. `surface-gap` (T808: what the launcher and the lock screen do to the
 bar's animation in the same program) took 19 s there; it needs no compositor and is in shard 3.
 
+`launcher` (T972: the desktop's program with the bar and the launcher under our compositor, then the same
+with a launcher that fails) took 44 s on a hosted arm64 runner (gh-51432755619). It is in shard 2, for
+the compositor.
+
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
 the compositor and is in shard 2.
@@ -645,6 +684,12 @@ compositor and is in shard 4.
 frame, the field's dots until the answer, and signing in and locking again in the canvas's live
 entry) took 35 s in behaviour-3 (arm64) of run 51369085283, its three test apps built with it. It
 needs no compositor and is in shard 3. There is no GPU there, so it sees the gold's plain form.
+
+`window-parent` (T1070: a window over another program's, on both painters under our compositor: its
+first frame, a stuck app, an app or a window that goes, a desktop without the protocol, and a file
+dialog used with real keys) took 44 s with a session of its own on a hosted arm64 runner (job
+gh-51457878021). About 19 s of it are an app that answers nothing for 6 s, three times. It needs the
+compositor and is in shard 2.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
