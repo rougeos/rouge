@@ -1,12 +1,11 @@
 ---
 id: T251
 title: Fonts on our image: fallback in kit apps for every script, and the fontconfig defaults the image ships
-status: in-progress
+status: done
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-24T07:33Z
-blocked: One thing is left: a picture taken on the image itself, with a line in each script. The OS coordinator takes it with the next desktop pin.
+updated: 2026-12-24T09:29Z
 preview: page Thai letters: with loops or without
 ---
 
@@ -158,7 +157,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] Written down with evidence: how a kit app picks fallback fonts on Linux today, and a picture from our image of a line in Japanese, Simplified and Traditional Chinese, Korean, Arabic, Hebrew, Thai, Devanagari and emoji drawn by a kit app, each in the intended font.
+- [x] Written down with evidence: how a kit app picks fallback fonts on Linux today, and a picture from our image of a line in Japanese, Simplified and Traditional Chinese, Korean, Arabic, Hebrew, Thai, Devanagari and emoji drawn by a kit app, each in the intended font.
 - [x] A fontconfig defaults file agreed with the base system's coordinator and installed by its element;
   - fc-match gives the intended family for sans-serif, serif, monospace, system-ui, emoji and each language above.
 - [x] Open choices put to the owner if any (the Han variant when no language is known; the emoji set, which has its own task).
@@ -365,3 +364,19 @@ Lean: 1
 - 2026-12-24T07:33Z checked: A fontconfig defaults file agreed with the base system's coordinator and installed by its element;
 - 2026-12-24T07:33Z checked: Open choices put to the owner if any (the Han variant when no language is known; the emoji set, which has its own task).
 - 2026-12-24T07:33Z blocked: One thing is left: a picture taken on the image itself, with a line in each script. The OS coordinator takes it with the next desktop pin.
+- 2026-12-24T09:27Z Looked at on the test PC (image 1.20261224.4875), in Files: names in 15 scripts and emoji are all drawn, no empty box, Japanese and Chinese forms each in their own names.
+  - One finding for the table's side: an Arabic or Hebrew name stands at the right end of its column, far from its icon. Kit and Apps have it.
+- 2026-12-24T09:28Z checked: Written down with evidence: how a kit app picks fallback fonts on Linux today, and a picture from our image of a line in Japanese, Simplified and Traditional Chinese, Korean, Arabic, Hebrew, Thai, Devanagari and emoji drawn by a kit app, each in the intended font.
+- 2026-12-24T09:28Z The picture from our image is taken: the OS side photographed the test PC (image 1.20261224.4875) with Files showing names in every script of the goal, and I looked at it.
+  - Thai is drawn without loops, with its marks in place; Korean, Japanese, both kinds of Chinese, Arabic, Hebrew, Devanagari and emoji are all drawn, with no empty box. Item 1 is checked.
+  - Which font draws each one is read from the check image-fonts, pixel by pixel, not from this picture.
+  - Seen beside it, and not a matter of fonts: a name that begins in Arabic or Hebrew stands at the far end of the Name column, away from its icon. The OS side asked Kit for a task.
+- 2026-12-24T09:29Z done
+
+## Result
+
+On main and in the image. Our apps draw Japanese, both kinds of Chinese, Korean, Arabic, Hebrew, Thai, Devanagari and emoji, each in the intended font, with no empty box.
+
+- Thai is without loops and Korean is Pretendard's, both cut and renamed, as the owner chose.
+- The OS side took the picture on the test PC, and I looked at it. The check image-fonts compares the letters pixel by pixel on both processor types.
+- Two things go on in tasks of their own: a name in Arabic or Hebrew stands at the wrong end of its row, and a check of the two files on a Mac.

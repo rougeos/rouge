@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-24T09:52Z
+updated: 2026-12-24T18:25Z
 parent: T114
 ---
 
@@ -40,3 +40,16 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - 2026-12-24T09:34Z Freeze works (5-90 ms, password check 4.6-5.0 s passes, latency under 80 ms). Found: after the pause, oomd's 90% swap rule still ends a paused app during the password check. Testing with the rule moved later.
 - 2026-12-24T09:39Z Serious: after app.slice stayed frozen with a service launch into it, the user manager stopped answering and the session ended. Checking this on purpose next.
 - 2026-12-24T09:52Z Confirmed: with app.slice frozen, one service start there leaves the person's manager stuck in clone (state D) until thawed. The guard cannot freeze the slice as a whole.
+- 2026-12-24T09:59Z Freeze per unit through the manager is safe (stop/restart/reload on it are refused, no hang); by file write they hang the manager. Restarting the VM at 8 GiB for the second round.
+- 2026-12-24T10:10Z 8 GiB: the stall rule alone pauses a healthy load and pauses early; tightened to 'stall only when room is under 2 GiB'. After a pause little memory is free, one password check took 36 s; now trying the guard pushing paused apps' memory out itself (memory.reclaim).
+- 2026-12-24T10:22Z 8 GiB round done. A frozen window is disconnected by the compositor after a few hundred pointer moves (app lost on thaw). Waiting for T1321's VM to end for a last 4 GiB round of the full design.
+- 2026-12-24T18:09Z Back after the usage limit. Finishing: the lock screen measurement in a 4 GiB VM and the page.
+- 2026-12-24T18:21Z Design page done: build/t1308/design.md. Lock screen: the check answered at 44-180 MiB MemAvailable (idle apps 3.8 s), so T1305's look should be at room, not MemAvailable; reclaim pieces do not pay. VM stopped.
+- 2026-12-24T18:22Z The design page is done and accepted. What was measured in a 4 GiB machine:
+  - With everything at once paused, one by one and never as a group, a password is checked in 0.9 to 1.2 s and nothing is ended.
+  - Today, with no guard, a healthy load of 1.4 times the memory already gets an app ended.
+  - The rule looks at room: what is free plus what the compressed memory can still take. The lock screen's check looks at the same (T1305): it answers in under 4 s beside idle apps, where the old look would have refused the right person.
+  - Decided from rules that stand (D197, D225): a person cannot end another person's app, and a locked screen offers no such thing to someone who has not signed in.
+  - For the owner later, with the dialog to look at: a 4 GiB computer would pause and ask at about 1.2 to 1.4 times its memory.
+  - Next: the service is built with pausing switched off, so that it only writes down when it would pause. It is switched on when the desktop has the dialog.
+- 2026-12-24T18:25Z Build started (t1308-build): rouge-memory on base/memory-guard. Part A first: the rule, watch only.

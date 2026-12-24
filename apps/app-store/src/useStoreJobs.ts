@@ -1,5 +1,6 @@
 import { controller } from "@rouge-kit/react";
 import { appsService, followService, useSystemValue, type AppJob, type AppJobs, type OwnSource, type SystemValue } from "@rouge-kit/system";
+import { storeRequests } from "./useStoreActions.ts";
 
 export interface StoreJobsController {
   /** One reply for jobs and automatic updates. Only on or off confirms
@@ -10,15 +11,20 @@ export interface StoreJobsController {
 }
 
 export interface StoreJobsSource extends OwnSource<AppJobs> {
+  readonly requests: ReturnType<typeof storeRequests>;
   /** An unanswered first Watch and a dropped one both read as unknown. */
   readonly interruptions: number;
 }
 
-// One source per Store process. Kit starts it for the first reader and stops it
-// after the last. Only the read is repeated when the connection is lost.
+/** Create once per Store process and pass the same instance to every window.
+ *  Kit shares the Watch by family and name, but only this instance owns the
+ *  app requests and their cleanup when the last reader leaves. Reconnecting
+ *  repeats only the read. */
 export function storeJobs(follow = followService): StoreJobsSource {
   let interruptions = 0;
+  const requests = storeRequests();
   return {
+    requests,
     family: "store.jobs",
     name: "store.jobs",
     get interruptions() { return interruptions; },
@@ -56,6 +62,7 @@ export function storeJobs(follow = followService): StoreJobsSource {
 
       void connect();
       return () => {
+        requests.close();
         clearTimeout(retry);
         current.abort();
       };

@@ -1,12 +1,11 @@
 ---
 id: T1345
 title: Files — Retire an app removal question when its browser closes
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:03Z
-blocked: Awaiting the two Linux runs and landing by Kit. This checks controller callbacks only.
+updated: 2026-12-24T10:26Z
 parent: T771
 ---
 
@@ -19,7 +18,7 @@ Check whether a delayed answer or an old confirmation can submit a new request i
 ## Done when
 
 - [x] Check the actual window owner and the app list, with two browsers. Include close, quit, failed row deletion and reopening before the reply. Distinguish a retained handler called by the test from a native press.
-- [ ] Count starts, cancellations, inventory reads and removal submissions before and after closing. Keep other windows usable. Preserve accepted requests and refuse stale ones. Verify any code change with types, structure and both Linux runs.
+- [x] Count starts, cancellations, inventory reads and removal submissions before and after closing. Keep other windows usable. Preserve accepted requests and refuse stale ones. Verify any code change with types, structure and both Linux runs.
 
 ## Log
 
@@ -33,3 +32,11 @@ Check whether a delayed answer or an old confirmation can submit a new request i
   - Signed d7ea8942f after c1cc6dbac and sent both to Kit.
 - 2026-12-24T08:57Z blocked: Awaiting the two Linux runs and landing by Kit. This checks controller callbacks only.
 - 2026-12-24T09:03Z Local Linux arm64 at d7ea8942f passed all five new cases and all 396 applicable checks. This uses generated app replies and includes the case in which deleting the old browser row failed.
+- 2026-12-24T10:26Z unblocked
+- 2026-12-24T10:26Z Verified 647099259 on main at 076c9059f. The Apps tree matches de37be97c. The x86_64 checks finished after landing. T1354 records the jobs and Files window checks on both Linux targets.
+- 2026-12-24T10:26Z checked: Count starts, cancellations, inventory reads and removal submissions before and after closing. Keep other windows usable. Preserve accepted requests and refuse stale ones. Verify any code change with types, structure and both Linux runs.
+- 2026-12-24T10:26Z done
+
+## Result
+
+Files withdraws a pending app question when the browser closes. A submitted app removal still belongs to the service. Landed in 647099259.

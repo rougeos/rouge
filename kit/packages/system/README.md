@@ -1,7 +1,8 @@
 # @rouge-kit/system
 
 System values for a TSX app: the battery, the sound output, automatic brightness, the media player shown, the
-person's Documents, Downloads and Projects folders, the apps that run, and how each of their starts ended. Each is
+person's Documents, Downloads and Projects folders, the apps that run, how each of their starts ended, and
+where the disk's space is. Each is
 a typed source, read with
 `useSystemValue` (and the output and the player set with `useSystemWrite`) in a controller hook of
 the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a canvas entry
@@ -340,6 +341,42 @@ export const useAutomaticBrightness = controller(function useAutomaticBrightness
 In a test, `startFakePower` of `@rouge-kit/system/testing` is a stand-in for the service: `set` is a change
 made elsewhere, `canSave: false` refuses the app's, `end` and `start` are the service going and coming back.
 Start the app under test with its `folder` as `XDG_RUNTIME_DIR`. A canvas entry fakes the controller.
+
+### `storage.report`
+
+Where the disk's space is, for the person signed in (`StorageReport`), as the system's account
+service measures it (T803). `noService` means **no reading**, whatever the cause: no report was
+ever there (a Mac, a Linux without the service, a sandbox), it is gone (the service stopped), it is
+too old (over 30 s, also just after the computer wakes), or it is not understood. There is no last
+known report: drop what was shown.
+
+| Field | |
+| --- | --- |
+| `view` | `"own"`, or `"admin"` for an administrator |
+| `capacity` | the disk's size |
+| `used` | the person's own |
+| `free` | what the person can write now |
+| `shared` | unused space open to everyone signed in: an upper bound and no promise |
+| `others` | the other accounts together |
+| `system`, `kept` | the system; what is kept for updates |
+| `accounts` | for an administrator only: each other account's `key`, `user` (undefined for a folder with no account) and what it `holds`. Undefined also where the list could not be read |
+
+Each figure (`StorageFigure`) is `whole` (`bytes`; only here does 0 mean nothing), `partial` (at
+least `bytes`, which may be 0, and a `reason`) or `missing` (a `reason`). A reason is `busy`,
+`not-read` or `not-known` (one this package does not have yet). "Up to" `free` plus `shared` is
+said only when both are whole. Nothing is filled in: an app draws what is not measured as that,
+never as free or system.
+
+A report replaces the one before it whole. Keep nothing of an earlier one, in state or in a cache:
+when the view goes from `admin` to `own`, no line of an account may stay on screen. A report that
+the service writes again unchanged gives no new value.
+
+```ts
+const report = useSystemValue(storage.report);
+if (report.kind === "value" && report.value.used.kind === "whole") {
+  report.value.used.bytes;
+}
+```
 
 ## The app's own folders
 

@@ -51,6 +51,11 @@
 //! file than `/a/x`). One that is not UTF-8 is passed on as its bytes, which the app cannot take
 //! for text ([`Launch::Open`], T663). Nothing on disk is read here.
 //!
+//! So an installed app's desktop entry does not say `DBusActivatable` (T1315): a launcher that
+//! calls the bus and ends at once cannot be identified, and rule 1 stays strict. Such a launcher
+//! runs the entry's `Exec`, our own start, which waits for its answer. An app with
+//! `kit.opensWithin` says it all the same, so that its caller hears a refusal (D504).
+//!
 //! Identity only ever restricts here: it grants no permission. A launch does act on the running
 //! app (its window, its live state), which a start of a process of its own would not reach: what
 //! it may ask is what these rules and the app's exported actions bound. What these rules need of
@@ -347,24 +352,54 @@ impl Caller {
     }
 }
 
+/// The kernel's `PF_SIGNALED`, "killed by a signal" (`include/linux/sched.h`): a bit of a thread's flags in
+/// `/proc/PID/task/TID/stat`. proc(5) says that what those bits mean depends on the kernel's version; a test
+/// below asks the running kernel, so that one that moves it is seen there.
+const PF_SIGNALED: u32 = 0x400;
+
+/// Whether the flags in the text of a thread's `stat` have [`PF_SIGNALED`]. They are the seventh word after
+/// the thread's name, which is in brackets and can itself hold spaces and brackets. No, where the text is short.
+fn is_signaled(stat: &str) -> bool {
+    let flags = stat.rsplit_once(')').and_then(|(_, rest)| rest.split_ascii_whitespace().nth(6));
+    flags.and_then(|flags| flags.parse::<u32>().ok()).is_some_and(|flags| flags & PF_SIGNALED != 0)
+}
+
 /// Whether a process runs none of its code any more, though it is still there and holds its connections
-/// and its names on the bus (T693). `threads`: the text of each of its `/proc/PID/task/*/status`, the
-/// first thread's first. With none it is not known, and it is not said to be dying.
+/// and its names on the bus (T693). `statuses` and `stats`: the text of each of its
+/// `/proc/PID/task/*/status`, the first thread's first, and of each `stat`. With none it is not known, and it
+/// is not said to be dying.
+///
+/// - A thread that a signal killed ([`PF_SIGNALED`]) says it of all: such a signal ends the whole process.
+///   This holds where the rest does not yet: between the end of a crash's writing and the first thread
+///   letting its memory go, the process reads like one that runs.
 ///
 /// - A program that crashed is kept until its memory is written out, a second or more for an app
 ///   (`CoreDumping: 1`). The kernel stops all its threads before that begins.
 /// - Then its memory is let go, or at once for one that was killed: no thread has the lines of its memory
 ///   any more. One thread without them says nothing: it can have ended alone while the others run.
+/// - In between, the first thread has let its memory go and another still has it, with nothing more being
+///   written. What `/proc` tells of a process is told by its first thread, so from then on it cannot be read:
+///   `is_unreadable` says that reading it failed, and it is then dying too. A live program whose first thread
+///   ended alone looks the same, and could be sent nothing either way.
 ///
-/// What is sent to it now is never read: the bus answers for it once it is gone.
-pub fn is_dying(threads: impl IntoIterator<Item = String>) -> bool {
+/// What is sent to it now is never read: the bus answers for it once it is gone. This says what is so at the
+/// look: one that crashes after it can have the launch, and its caller hears that no answer came
+/// ([`AfterCall::Unknown`]).
+pub fn is_dying(statuses: impl IntoIterator<Item = String>, stats: impl IntoIterator<Item = String>, is_unreadable: bool) -> bool {
+    if stats.into_iter().any(|stat| is_signaled(&stat)) {
+        return true;
+    }
     let mut is_there = false;
-    for status in threads {
+    for status in statuses {
+        let is_first = !is_there;
         is_there = true;
         let line = |name: &str| status.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix(':')).map(str::trim);
         // The memory is one for all of them, and so is what is being done with it.
         if line("VmSize").is_some() {
             return line("CoreDumping") == Some("1");
+        }
+        if is_first && is_unreadable {
+            return true;
         }
     }
     is_there
@@ -1866,13 +1901,62 @@ mod tests {
         };
         let (runs, sleeps) = (thread("R (running)", Some(0)), thread("S (sleeping)", Some(0)));
         let (dumped, freed, ended) = (thread("D (disk sleep)", Some(1)), thread("R (running)", None), thread("Z (zombie)", None));
-        assert!(!is_dying([runs.clone(), sleeps.clone()]));
-        assert!(is_dying([dumped.clone(), dumped.clone()]), "its memory is being written out");
-        assert!(is_dying([freed.clone()]), "its memory is being let go");
-        assert!(is_dying([ended.clone(), freed]), "the same, its first thread gone before");
-        assert!(!is_dying([ended.clone(), sleeps]), "its first thread ended alone");
-        assert!(is_dying([ended, dumped]));
-        assert!(!is_dying([]), "nothing was read");
+        assert!(!is_dying([runs.clone(), sleeps.clone()], [], false));
+        assert!(is_dying([dumped.clone(), dumped.clone()], [], false), "its memory is being written out");
+        assert!(is_dying([freed.clone()], [], false), "its memory is being let go");
+        assert!(is_dying([ended.clone(), freed], [], false), "the same, its first thread gone before");
+        assert!(!is_dying([ended.clone(), sleeps.clone()], [], false), "its first thread ended alone");
+        assert!(is_dying([ended.clone(), sleeps.clone()], [], true), "it cannot be read, its first thread's memory gone");
+        assert!(!is_dying([sleeps, ended.clone()], [], true), "it cannot be read, and its first thread has its memory");
+        assert!(is_dying([ended, dumped], [], false));
+        assert!(!is_dying([], [], false) && !is_dying([], [], true), "nothing was read");
+    }
+
+    /// The flags by the text of `stat`: what a name holds does not move them, and a short line says nothing.
+    #[test]
+    fn a_thread_that_a_signal_killed_is_dying() {
+        let runs = || ["VmSize:\t  800 kB\nCoreDumping:\t0\n".to_string()];
+        let stat = |flags: u32| [format!("7 (a) name (x) R 1 7 7 0 -1 {flags} 12 0")];
+        assert!(is_dying(runs(), stat(0x40_0400), false));
+        assert!(!is_dying(runs(), stat(0x40_0040), false));
+        assert!(!is_dying(runs(), ["7 (short) R 1 7".to_string(), String::new()], false));
+    }
+
+    /// Asked of the running kernel: many threads that run, then a program that a real crash has ended and that
+    /// nothing has waited for yet. It is asked with the status of one that runs, so the flag alone says it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_kernel_says_which_process_a_signal_killed() {
+        use std::os::unix::process::ExitStatusExt;
+        let (end, until) = std::sync::mpsc::channel::<()>();
+        let until = std::sync::Arc::new(std::sync::Mutex::new(until));
+        let threads: Vec<_> = (0..12)
+            .map(|_| {
+                let until = std::sync::Arc::clone(&until);
+                std::thread::spawn(move || _ = until.lock().map(|until| until.recv()))
+            })
+            .collect();
+        let read = |name: &str| -> Vec<String> {
+            let threads = std::fs::read_dir("/proc/self/task").expect("our threads");
+            threads.filter_map(|thread| std::fs::read_to_string(thread.ok()?.path().join(name)).ok()).collect()
+        };
+        let stats = read("stat");
+        assert!(stats.len() > 12 && !is_dying(read("status"), stats, false), "a process that runs");
+        drop(end);
+        threads.into_iter().for_each(|thread| thread.join().expect("a thread"));
+
+        let mut child = std::process::Command::new("sleep").arg("60").current_dir(std::env::temp_dir()).spawn().expect("sleep");
+        let pid = child.id();
+        // SAFETY: `pid` is our child's, not waited for yet, so the number is its own. WNOWAIT leaves it so.
+        unsafe {
+            assert_eq!(libc::kill(pid as libc::pid_t, libc::SIGSEGV), 0);
+            let mut how: libc::siginfo_t = std::mem::zeroed();
+            assert_eq!(libc::waitid(libc::P_PID, pid, &mut how, libc::WEXITED | libc::WNOWAIT), 0);
+        }
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).expect("it is not waited for");
+        assert_eq!(child.wait().expect("our child").signal(), Some(libc::SIGSEGV));
+        let as_if_running = "VmSize:\t  800 kB\nCoreDumping:\t0\n".to_string();
+        assert!(is_dying([as_if_running], [stat.clone()], false), "killed by a signal: {stat}");
     }
 
     #[test]

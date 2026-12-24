@@ -1,11 +1,11 @@
 ---
 id: T1324
 title: Compositor: ready behind another session, the screen set up at the first switch
-status: in-progress
+status: done
 owner: t1276-lock-signin
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T08:33Z
+updated: 2026-12-24T10:03Z
 parent: T1276
 ---
 
@@ -19,12 +19,12 @@ What has to wait for the front is the output alone. The renderer, the socket and
 
 ## Done when
 
-- [ ] Started behind another session, it says it is ready, and it stays
-- [ ] At the switch its first frame is shown with no mode set and no refresh with neither picture, on a virtual card; the trial's file is the check
-- [ ] Started in front, nothing changes: the first frame is as early as before
-- [ ] A card that is missing or fails at the switch ends in words and not in a black screen
-- [ ] A session's end (SIGHUP beside SIGTERM) leaves as SIGTERM does, and the session's id is told to the person's service manager
-- [ ] Run once on the test PC, by the OS coordinator
+- [x] Started behind another session, it says it is ready, and it stays
+- [x] At the switch its first frame is shown with no mode set and no refresh with neither picture, on a virtual card; the trial's file is the check
+- [x] Started in front, nothing changes: the first frame is as early as before
+- [x] A card that is missing or fails at the switch ends in words and not in a black screen
+- [x] A session's end (SIGHUP beside SIGTERM) leaves as SIGTERM does, and the session's id is told to the person's service manager
+- [x] Run once on the test PC, by the OS coordinator
 
 ## Log
 
@@ -42,3 +42,23 @@ What has to wait for the front is the output alone. The renderer, the socket and
   - One frame was refused all the same, as the second ended just then. The build recovered by itself, with a mode set.
   - With the screen taken away behind, the compositor ends 1.5 s after it comes to the front, with the reason as its last line and exit 1.
   - The temporary step on the runner is out of the branch again. The compositor's full check runs on 771a01394.
+- 2026-12-24T09:00Z checked: Started behind another session, it says it is ready, and it stays
+- 2026-12-24T09:00Z checked: At the switch its first frame is shown with no mode set and no refresh with neither picture, on a virtual card; the trial's file is the check
+- 2026-12-24T09:00Z checked: Started in front, nothing changes: the first frame is as early as before
+- 2026-12-24T09:00Z checked: A card that is missing or fails at the switch ends in words and not in a black screen
+- 2026-12-24T09:00Z checked: A session's end (SIGHUP beside SIGTERM) leaves as SIGTERM does, and the session's id is told to the person's service manager
+- 2026-12-24T09:00Z First form ready for the test PC: a84738fc3 on kit/t1324-ready-behind. The compositor's full check is green on both architectures (run 51548338933), after one Clippy point. Both coordinators have the branch, how to run it and what to read. Left: the run on a real card, which also shows whether opening the input devices is what delays the first frame there.
+- 2026-12-24T09:07Z checked: Run once on the test PC, by the OS coordinator
+- 2026-12-24T09:07Z Run twice on a real card by the OS coordinator (a84738fc3), and it holds.
+  - Behind, the renderer is made on the card itself, and READY comes. No refused frame. In all 24 switches no mode set and no refresh with neither picture.
+  - The late first frame is found: it was the input devices, which were opened before the first commit. Now the picture comes first.
+  - Some switches are still later. By the journal's times that is the closing of the input devices after leaving: a switch back before it has ended waits for it.
+  - The keyboard answers when all the devices are open, which is after the picture. That is no later than before.
+  - Main is merged in, with one conflict in main.rs. The full check runs on the merge.
+- 2026-12-24T09:20Z Taken into the tenth build (kit/joint-j0, be8139882). The compositor's full check is green there on both processors (run 51551023742: 5,429 checks each, none failed); its desktop folder is the one of 1c8b81191. Main is reached when the kit run is read too.
+- 2026-12-24T10:03Z done
+
+## Result
+
+On main in 3d03be394: a session's compositor gets ready while another session is in front, sets the screen as it comes to the front with the desktop as the first picture, and only then takes the keyboard and the pointer; kit run 51558020255 (arm64 and macOS) and desktop run 51554354837 (both processors), read job by job. The OS side ran it twice on a real card: it holds.
+T1306 and step 1b of the lock (T1360) can build on it.

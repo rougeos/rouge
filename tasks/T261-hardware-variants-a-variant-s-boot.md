@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T04:01Z
+updated: 2026-12-24T18:26Z
 ---
 
 ## Goal
@@ -152,3 +152,15 @@ Lean: 1
   - a hang is counted through its loader's boot watchdog, stated as following from the watchdog case;
   - a power cut during a first try is expected to count and is not yet measured (its next hands-on pass, M5).
   - Enough to build our side on: the selector skips a pending bundle once the count is 1 or more, and our OS retries a skipped bundle once before giving it up. Stage 2 still waits for T270
+- 2026-12-24T10:25Z Taken up again. It waited for T270, which has been on main since 2026-12-21; nobody had told this task.
+  - Stage 1 and stage 2 are built on base/esp-pieces and not merged. Loose files of T270's trials are in its folder, and their final form is on main.
+  - The Mac coordinator is asked whether the agreed form still stands, what a Mac lacks without it, and how urgent it is. Then it is placed in the plan.
+- 2026-12-24T10:27Z The Mac coordinator's answer: the agreed form stands. The folder's name on the EFI partition is to be declared by the variant, not fixed, so that newer Macs fit too.
+  - Without it a Mac gets no newer second-stage loader and no newer device tree with an image update.
+  - Nothing of the Mac's is held up by it in the next two days; it is needed before the first Mac that installs to its own disk and updates from there (T474).
+  - Placed in the plan after T905. An agent starts on it when T905 or T1178 has landed.
+- 2026-12-24T18:12Z started
+- 2026-12-24T18:12Z Branch base/boot-pieces (from main): stages 1 and 2 brought over as two cherry-picks, conflicts with today's main resolved; 27 boot-piece and 24 variant-check unit tests pass on the Mac. Not pushed. Writing the stage 3 design page.
+- 2026-12-24T18:13Z Stage 3 design page sent to the coordinator (build/t261/design.md); waiting for its answer before building.
+- 2026-12-24T18:18Z The Mac coordinator's rules for its selector are agreed and go into the variant guide: which bundle it starts, what it reports as skipped, and that a retry is really started. The design page is accepted; stage 3 is being built.
+- 2026-12-24T18:26Z Stage 3 built as agreed and pushed to base/boot-pieces: create-and-delete bundles, confirm at boot-complete.target, one retry, rollback follows the image, room reckoned first, element rouge/esp-pieces.bst; 41 unit tests and the updater's self-test pass on the Mac. base.yml carries the branch trigger line. Waiting for the full run.

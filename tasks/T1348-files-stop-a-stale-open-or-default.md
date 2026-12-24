@@ -1,12 +1,11 @@
 ---
 id: T1348
 title: Files — Stop a stale Open or default choice when its browser closes
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:04Z
-blocked: Awaiting the two Linux results and Kit landing. The native press and real viewer are separate.
+updated: 2026-12-24T10:26Z
 parent: T644
 ---
 
@@ -19,7 +18,7 @@ Use that lifetime for documents, groups and viewer choices. Leave any request al
 ## Done when
 
 - [x] Replay the close gap with an actual FilesWindows instance before and after the change. Cover a suspended selection, one document, a group, viewer lookup, saving a default, cancellation and a replacement window. Check failed deletion and Quit. No new calls or missing-window exception from a closed browser.
-- [ ] Keep submitted launches independent of closing. Count press use, exact names, group order, default writes and effects on another window. Verify types, structure and applicable checks on both Linux architectures. Separate forced callbacks from native input.
+- [x] Keep submitted launches independent of closing. Count press use, exact names, group order, default writes and effects on another window. Verify types, structure and applicable checks on both Linux architectures. Separate forced callbacks from native input.
 
 ## Log
 
@@ -35,3 +34,11 @@ Use that lifetime for documents, groups and viewer choices. Leave any request al
   - Signed 00bc55df4 after T1345 and sent to Kit. The read-only table still opens only folders.
 - 2026-12-24T09:03Z blocked: Awaiting the two Linux results and Kit landing. The native press and real viewer are separate.
 - 2026-12-24T09:04Z The signed combined change passed an additional 178 out of 178 checks on local Linux arm64. That includes the six new regressions and T1345 in the same run, strict types and the 43 Files sources. The Kit workflow and native input checks are separate.
+- 2026-12-24T10:26Z unblocked
+- 2026-12-24T10:26Z Verified 03ad46320 on main at 076c9059f. The Apps tree matches de37be97c. The x86_64 checks finished after landing. T1354 records the jobs and Files window checks on both Linux targets.
+- 2026-12-24T10:26Z checked: Keep submitted launches independent of closing. Count press use, exact names, group order, default writes and effects on another window. Verify types, structure and applicable checks on both Linux architectures. Separate forced callbacks from native input.
+- 2026-12-24T10:26Z done
+
+## Result
+
+Files retires unsubmitted Open and default choices on close. Work already handed to Kit remains independent. Landed in 03ad46320.

@@ -343,7 +343,9 @@ pub fn claim_instance(id: Option<String>, paths: Vec<Uint8Array>, windowless: bo
         (true, false) => return Err(Error::from_reason("--open names what to show, and --windowless shows nothing")),
         (false, true) => Some(kit_core::launch::Launch::Activate),
         (false, false) => {
-            let refused = |r: kit_core::launch::Refusal| Error::from_reason(format!("--open: {}", r.message()));
+            // A path is absolute by now; what is not came after `--uris`, as written.
+            let flag = if paths.iter().all(|p| p.starts_with(b"/")) { "--open" } else { "--uris" };
+            let refused = |r: kit_core::launch::Refusal| Error::from_reason(format!("{flag}: {}", r.message()));
             let paths: Vec<OsString> = paths.iter().map(|p| OsString::from_vec(p.to_vec())).collect();
             Some(kit_core::opens::Opens::from_env().check_own(&paths).map_err(refused)?)
         }

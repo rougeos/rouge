@@ -5,7 +5,7 @@ status: in-progress
 owner: t1335-pin
 area: os
 created: 2026-12-24
-updated: 2026-12-24T09:22Z
+updated: 2026-12-24T18:08Z
 ---
 
 ## Goal
@@ -16,9 +16,9 @@ It brings the Store's and Settings' first real installs and removals (T1254, T12
 
 ## Done when
 
-- [ ] The image is built at the commit Kit landed, with all suites green
-- [ ] The Store installs, opens and removes a test app in the image's own test, through the apps service
-- [ ] The compositor's folder for its state exists with mode 0700 and nothing else of a person is written there
+- [x] The image is built at the commit Kit landed, with all suites green
+- [x] The Store installs, opens and removes a test app in the image's own test, through the apps service
+- [x] The compositor's folder for its state exists with mode 0700 and nothing else of a person is written there
 - [ ] Apps and Kit are told, with what an app's author notices
 
 ## Log
@@ -58,3 +58,9 @@ It brings the Store's and Settings' first real installs and removals (T1254, T12
 - 2026-12-24T09:02Z (d) prepared in a commit of its own on base/desktop-pin8, not pushed: kit/play.bst bundles apps/app-store/test/installed.mjs into the TEST image (same sources and packages, no 13th ref), F14 runs it (check 61). That commit builds only from a pin that holds the script. Waiting for the coordinator's word.
 - 2026-12-24T09:10Z The App Store's test script is on main: 246585f2b, the only change since 175e31b88 besides a task file, nothing of kit/ or desktop/ in it. So this pin moves to 246585f2b and the prepared check of the App Store (F14) goes with it, in the same push, once T1321 is on main.
 - 2026-12-24T09:22Z For the pin AFTER this one (Kit's tenth joint tree): the row X-Rouge-OnBus in os/tools/desktop-entries-check and one row of os/docs/apps.md go in the same change as that pin. Kit's patch: build/t1315/os.patch in its agent's folder (T1315).
+- 2026-12-24T10:04Z The pin goes straight to the desktop's tenth build, 076c9059f, with the ninth inside it: one image and one full run instead of two. Our apps' entries say X-Rouge-OnBus from then on (T1315), and the check of the entries learns it in the same change.
+- 2026-12-24T10:07Z New plan, the coordinator's: straight to Kit's tenth build, 076c9059f, in place of 246585f2b. Committed locally, not pushed: the 12 refs, T1315's row X-Rouge-OnBus (desktop-entries-check, os/docs/apps.md), files.bst checks both keys (only Files says DBusActivatable), and G8 gets T1326's mixed Open. The Store's check needs no change: its script passes Apps' 25 offline cases bundled from 076c9059f. Local checks pass. Waits for T1321 on main.
+- 2026-12-24T10:20Z T1321 is on main: main merged, the branch added to base.yml's trigger, pushed at 0f501fc3e. Full run 51564225700, no job words.
+- 2026-12-24T18:08Z checked: The image is built at the commit Kit landed, with all suites green
+- 2026-12-24T18:08Z checked: The Store installs, opens and removes a test app in the image's own test, through the apps service
+- 2026-12-24T18:08Z checked: The compositor's folder for its state exists with mode 0700 and nothing else of a person is written there

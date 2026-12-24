@@ -187,6 +187,7 @@
 //!                                                done, for MS ms: "done N"
 //!   layer-destroy NAME [menu]                    destroy it (menu: the open popup first, in one batch)
 //!   keys                                         "keys K enter E releases R": key presses, keyboard enters and key releases seen
+//!   mods                                         "mods M": the modifiers held, as the keyboard last told (1: Shift)
 //!   pings                                        "pings N closes C": pings and close requests seen
 //!   freeze / thaw                                stop reading the Wayland connection (a client that
 //!                                                has stopped answering) / read it again
@@ -579,6 +580,8 @@ struct State {
     key_releases: u32,
     /// The keys the last keyboard enter said were held (T555).
     enter_held: Vec<u32>,
+    /// The modifiers held, as last told.
+    mods_held: u32,
     /// Drags this client started that were cancelled (`drag`).
     drag_cancelled: u32,
     /// The surface the keyboard is on (its last enter, none after a leave).
@@ -899,6 +902,11 @@ impl Sessions {
                 win.toplevel.destroy();
                 win.xdg.destroy();
                 win.surface.destroy();
+                Self::told(cx)
+            }
+            // Its session object goes, and it stays.
+            ["unname", w] => {
+                self.windows.get_mut(*w).unwrap().1.take().unwrap().destroy();
                 Self::told(cx)
             }
             ["rename", w, name] => {
@@ -3586,6 +3594,10 @@ fn main() {
                 format!("keys {} enter {} releases {}", cx.state.keys, cx.state.kb_enters, cx.state.key_releases)
             }
             // The keys the last keyboard enter listed as held, as evdev codes.
+            ["mods"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("mods {}", cx.state.mods_held)
+            }
             ["enter-keys"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let held: Vec<String> = cx.state.enter_held.iter().map(u32::to_string).collect();
@@ -4296,6 +4308,7 @@ impl Dispatch<WlKeyboard, ()> for State {
                 st.kb_on = None;
                 st.note("kleave");
             }
+            wl_keyboard::Event::Modifiers { mods_depressed, .. } => st.mods_held = mods_depressed,
             _ => {}
         }
     }

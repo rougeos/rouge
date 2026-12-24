@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T08:49Z
+updated: 2026-12-24T18:35Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -186,3 +186,31 @@ Lean: 1
   - Two new checks (names.while-it-goes, names.another-in-it), with a fault for each. Not run yet.
 - 2026-12-24T08:49Z Step 1 is on main in 5d97a4e88: the compositor keeps where each window was, and gives it back to an app that asks by a name; kit run 51544126181 (arm64 and macOS) and desktop run 51544130785 (both processors), read job by job.
   - Next: step 2, the names in the framework, which needs a change in the renderer first.
+- 2026-12-24T08:57Z Step 2: hosted job gh-51547895271 on f6b55f435. names.at-once passes, names.another-in-it passes, names.while-it-goes fails; all else as before.
+  - Cause: a window that stays on the screen for another still draws what it had, so it counted as in use again and kept its name. Repaired in 83be48a71: only an open window is said to be there. The whole job and the two new faults run again on that head.
+- 2026-12-24T09:04Z Step 2: faults on f6b55f435, hosted job gh-51547921579. Now caught by a named check: a first commit that does not wait, the session's id not kept, a name that stays its window's until the toplevel goes, a broken id file taken as it is, and the old name kept for what is shown next in a window.
+  - A window that was left and keeps its name is tried again on 83be48a71, as its check failed on f6b55f435 without any fault.
+- 2026-12-24T09:11Z A correction to the log of step 1: windows_return is 76 checks on each of the two painters, 152 in all, not 153 on each. None failed (gh-51540250786).
+- 2026-12-24T09:12Z Step 2: hosted job gh-51550431634 on 83be48a71 passed: windows_return 78 (pixman), window-names 21 checks, 6 node tests, 649 unit tests. The two new faults are caught there too (gh-51550452103).
+  - Main is merged with step 1 as it landed: 5d01dc6e1. Hosted job gh-51552896936 runs on it with every behaviour part about windows, against the renderer with the proposed patch, before the report.
+- 2026-12-24T09:43Z For step 3, from the OS coordinator (on main at 803a3742d and 4f060e410): at a sign-out the account service calls Ending() on the compositor's session socket before it ends the first program. The compositor has 0.8 s to answer with an empty reply, once the record is written; after that the sign-out goes on. At a restart the login service gives that word, not the account service.
+- 2026-12-24T09:45Z Step 2: hosted job gh-51552896936 on 5d01dc6e1, 21 behaviour parts about windows: 687 checks passed, 30 failed, 1 not judged. The failures are in launches, lifetime and quit-start; launches was also stopped by its timeout.
+  - The job had built the module without the checks' hooks and had not built kit-system, which is my mistake. Several of the failures name the missing hooks themselves; for the rest it is not shown yet.
+  - The three parts run again with both, on the same head: gh-51558487415. The renderer's pin waits for that result.
+- 2026-12-24T10:00Z Step 2: hosted job gh-51558487415 passed on 5d01dc6e1: launches, lifetime and quit-start with the checks' hooks and kit-system, 298 checks passed, none failed, 4 not judged (the runner refuses the namespace they need).
+  - All 27 checks that were red in gh-51552896936 pass now, so those failures came from how that job was built.
+  - Reported to the kit coordinator, who has the code in the next tree and moves the renderer's pin.
+  - Not covered yet: x86_64, and the rest of the kit workflow with the patched renderer.
+- 2026-12-24T10:06Z Step 3, first the two trials that were asked for: the delay line at the login service from outside the login session, and Shift held since before the keyboard was opened, read from the kernel. A script and a small program for them are with the OS coordinator, who runs them on the test PC. The program is built (gh-51561608547) and not tried on a keyboard yet.
+- 2026-12-24T10:06Z Step 3 begun, as the kit coordinator asked: branch kit/t426-entries, from main with step 2 merged in. Order: the entries and their states in the record, the guard, the words at the end (Ending() on the session's socket, the login service's line, our own SIGTERM), then the question that an app asks. The reading of Shift stays behind one function until the trial on the test PC has answered.
+- 2026-12-24T10:07Z The two assumptions of step 3, tried on the test PC: a program of the person's may hold up a shut-down from their user manager and from the session's unit; and a program that opens the keyboard late is still told that Shift is down. Both hold.
+- 2026-12-24T10:08Z Step 3: both trials on the test PC hold, run by the OS coordinator. The login service gives the person a delay line for shutdown from their user manager and from a system unit that runs as them; all lines together have 5 s. The kernel says that Shift is down to a program that opens the keyboard afterwards; a machine can list several keyboards, so every one is asked and any counts.
+  - Shift counts at a real sign-in only: the permit of the session's unit says which start that is, and every other start reads the word none (T1306, T1317).
+- 2026-12-24T10:09Z Step 2 is in the eleventh build (kit/joint-k0) with the renderer's pin that has its patch. One older test of windows opened with --size expected the old words and was brought up to date there. Step 3 begins.
+- 2026-12-24T18:03Z Step 3, after the pause of the day: the whole of it compiles, and the compositor's 363 unit tests pass (hosted job gh-51565622694, arm64).
+  - The job ended red for two mistakes of the new check, not of the code: its units had names that systemd never gives, so no program counted as an app, and one expectation knew nothing of the guard's file. Both are corrected; the next job runs.
+- 2026-12-24T18:27Z Step 2 is on main in 39e005800: an app's window that is opened again is where it was; kit run 51562471688 and desktop run 51562476324, both processors and macOS, and kit run 51640088752 on the tree that landed, read job by job.
+  - Step 3 (the apps opened again after a restart) is being built.
+- 2026-12-24T18:35Z Step 3 works on the trial branch: the new check `windows_come_back` passes with its 56 cases, four times in a row (gh-51643615200, arm64), with the 363 unit tests, `windows_return` (79) and the linter.
+  - The check found one fault of the code: a program started from a terminal counted as the terminal as its first window showed. Repaired.
+  - Now each of 55 pieces of the code is taken away once, to see that the check catches it (three hosted jobs). Then the clean commits, the desktop workflow and the report.

@@ -569,6 +569,9 @@ pub struct Job {
     pub source: Option<String>,
     pub by: By,
     pub step: JobStep,
+    /// While it prepares: a source other than the app's own that is asked for
+    /// the runtime.
+    pub waits_for: Option<String>,
 }
 
 impl Serialize for Job {
@@ -593,6 +596,9 @@ impl Serialize for Job {
             JobStep::Cancelled => "cancelled",
         };
         m.serialize_entry("step", step)?;
+        if let Some(waits_for) = &self.waits_for {
+            m.serialize_entry("waits_for", waits_for)?;
+        }
         match self.step {
             JobStep::Downloading { percent } => m.serialize_entry("percent", &percent)?,
             JobStep::Done { changed, restart } => {
@@ -893,7 +899,7 @@ mod tests {
         assert_eq!(text(answer(&Step::Fetching { percent: 12 }, true).unwrap()), r#"{"parameters":{"step":"fetching","percent":12},"continues":true}"#);
         assert_eq!(text(answer(&Step::Done { changed: true }, false).unwrap()), r#"{"parameters":{"step":"done","changed":true}}"#);
         assert_eq!(text(error(INTERFACE, Reason::SourceDown)), r#"{"error":"com.rougeos.Apps.SourceDown","parameters":{}}"#);
-        let job = |step| Job { job: "17".into(), kind: JobKind::Install, id: Ok("a.b.C".into()), source: Some("s".into()), by: By::Person, step };
+        let job = |step| Job { job: "17".into(), kind: JobKind::Install, id: Ok("a.b.C".into()), source: Some("s".into()), by: By::Person, step, waits_for: None };
         let shared = Job { kind: JobKind::UpdateAll, id: Err("many"), source: None, by: By::Itself, ..job(JobStep::Done { changed: true, restart: false }) };
         let jobs = vec![job(JobStep::Downloading { percent: 41 }), job(JobStep::Failed { error: Reason::NoFramework, too_old: Some(TooOld::App) }), shared];
         assert_eq!(
@@ -1013,9 +1019,10 @@ mod tests {
             let given = |text: &str| if is_given { Ok(text.to_string()) } else { Err("not-known") };
             Open { commit: given("c"), version: given("1"), date: if is_given { Ok(1) } else { Err("not-known") }, count: 1 }
         };
-        let job = |id: Or<String>, source: Option<String>, step| Job { job: "1".into(), kind: JobKind::Update, id, source, by: By::Itself, step };
+        let job = |id: Or<String>, source: Option<String>, step| Job { job: "1".into(), kind: JobKind::Update, id, source, by: By::Itself, step, waits_for: None };
         let jobs = [
             job(Ok("a".into()), Some("s".into()), JobStep::Downloading { percent: 1 }),
+            Job { waits_for: Some("t".into()), ..job(Ok("a".into()), Some("s".into()), JobStep::Preparing) },
             job(Err("shared"), None, JobStep::Done { changed: true, restart: false }),
             job(Err("many"), None, JobStep::Failed { error: Reason::NoFramework, too_old: Some(TooOld::Framework) }),
         ];

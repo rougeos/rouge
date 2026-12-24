@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T03:45Z
+updated: 2026-12-24T13:15Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-compare: Quick Look Inset; Quick Look
@@ -282,3 +282,4 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-24T03:10Z If Open stays, it needs both the currently displayed item from T102 and the handling of later input in T1198. A check that the file still matches can finish after the person starts typing in another Files window.
 - 2026-12-24T03:45Z T1204 found that Kit can retain an image it decodes itself. Files supplies decoded pixels. Keep the previous picture and its name together in the comparison until the next result arrives.
   - The integration branch still switches immediately by item. T1189 covers the identity needed by Open if that button stays.
+- 2026-12-24T13:15Z On T1463 the arm64 Files and Kit controllers followed the exact selected file into the installed decoder. JPEG, PNG and JPEG again reached a usable resource in 22.52, 9.41 and 7.99 ms. The diagnostic process used a warm guest and an explicit exit after all three files and resources were released. Actual presentation and physical input remain unmeasured.

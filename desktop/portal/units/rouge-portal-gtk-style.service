@@ -8,9 +8,8 @@ Before=graphical-session.target
 Type=oneshot
 # Once a session: a compositor that starts again finds it done.
 RemainAfterExit=yes
-# "off" takes our part out of the files and leaves no switch. It stays so until sandboxed apps are given
-# the two files (T1188): "on" before that would shrink their text.
-ExecStart=/usr/libexec/rouge-portal/rouge-gtk-style off
+# "off" here takes our part out of the files and leaves no switch: GTK apps then have their own size.
+ExecStart=/usr/libexec/rouge-portal/rouge-gtk-style on
 # The session's apps do not wait longer for it. A file is whole at every moment, so it may be ended
 # anywhere.
 TimeoutStartSec=5

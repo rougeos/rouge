@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:45Z
+updated: 2026-12-24T11:46Z
 parent: T245
 ---
 
@@ -28,3 +28,5 @@ Start with images. Keep the PDF programs a separate decision as recorded in T701
   - The build stops if a decoder links a library that is neither in the stock platform's list nor brought by one that is. It prints the added size.
   - DL1 starts it from inside the TEST app with the framework's own command: a JPEG, a PNG, and a refusal without a sandbox of its own. The platform there is a stand-in, with the stock platform's own flatpak-spawn.
   - The image test runs on x86_64 alone; on aarch64 the build is what is checked.
+- 2026-12-24T11:46Z Apps T1419 decoded a real JPEG and PNG with the saved Preview bundle, image helper and native module in a fresh arm64 TEST account on 51564225700. Pixel hashes matched and each image was released.
+  - This headless process used the image directly, outside Flatpak. A confined read through /app/lib/kit/libexec/rouge/picture-helper and flatpak-spawn on the stock Platform still needs verification. T1422 prepares Preview for the matching extension.

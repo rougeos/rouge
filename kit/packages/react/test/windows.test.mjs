@@ -520,7 +520,7 @@ test("a start's own --size is of the window that opens alone, for as long as it 
   await show(kit, window("a"));
   await show(kit, [window("a", "A"), window("b", "B")]);
   assert.deepEqual(top.map((n) => props.get(n).window), [
-    { id: "a", title: "A" },
+    { id: "a", title: "A", restorable: false },
     { id: "b", title: "B", content_size: size, tells_late_size: true },
-  ]);
+  ], "the desktop has no say in the size of that one either, and it has in the other's");
 });

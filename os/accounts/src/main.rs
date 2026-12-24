@@ -48,6 +48,8 @@ mod subid;
 #[cfg(not(feature = "homed"))]
 mod sys;
 #[cfg(not(feature = "homed"))]
+mod turns;
+#[cfg(not(feature = "homed"))]
 mod userdb;
 #[cfg(not(feature = "homed"))]
 mod volume;

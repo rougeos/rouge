@@ -16,6 +16,10 @@ launch to the running app and ends.
   passed on, as a terminal does with a command typed in it: the command asks the compositor for a
   token itself, and the app's window comes to the front with the keyboard. The app has the token the
   command asked for.
+- `launch-token.gio`, `.gio-first`, `.gio-link`: `gio launch` of the entry `kit-react
+  service-files` writes, in a shell of its own as a terminal has one (T1315): gio ends at once, and
+  the window comes to the front with the keyboard. Of an app that runs; of one that does not, which
+  its unit starts (launches.py's stand-in for the user manager); and with a link to Settings.
 - `launch-token.command-late`: the same, but the person clicks the other window while the command is
   on its way (held LATE_S): as `bare`. COMMANDS times, since the command and its connection end as
   the app uses what it was handed.
@@ -72,13 +76,18 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from kitapp import App, CLI, NODE, PAINTER_ENV, find  # noqa: E402
 from lifetime import BUNDLE, Early, bus_owner, folder  # noqa: E402
+from launches import Manager  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 
 SHELL = os.path.join(HERE, "app", "dist", "shell.mjs")
 STARTER = os.path.join(HERE, "app", "dist", "starter.mjs")
+# Settings by its id, which alone takes links.
+SETTINGS = {"id": "com.rougeos.Settings", "links": ["rouge-settings"]}
 APP, HELD, FIRST, HERE_TOO, LINE, HELD_TOO, FIRST_TOO = (
     {"id": f"com.rougeos.test.Launch{n}"} for n in ("Token", "Held", "First", "Interface", "Line", "HeldToo", "FirstToo"))
+# One that nothing has started when `gio launch` is run of its entry.
+COLD = {"id": "com.rougeos.test.LaunchGio"}
 # The keys, as the input device numbers them, and the secondary button.
 RETURN, KEY_A, BTN_RIGHT = 28, 30, 0x111
 NAME = "kit-launch-token"
@@ -117,8 +126,12 @@ def main():
     # The second start, as a dock makes it: a script, so that it can be held and can note what it
     # was given (read by this check alone).
     script = os.path.join(work, "start.sh")
+    by_gio = os.path.join(work, "by-gio")
     with open(script, "w") as f:
+        # With the file `by-gio`, what it says is run instead, from a shell that leads a session, as
+        # a terminal's does.
         f.write(f"""#!/bin/sh
+if mv {shlex.quote(by_gio)} {shlex.quote(by_gio + '.sh')} 2>/dev/null; then exec setsid -w sh {shlex.quote(by_gio + '.sh')}; fi
 {SAYS_TOKEN} >> {shlex.quote(given)}
 sleep "$(cat {shlex.quote(work)}/late 2>/dev/null || echo 0)"
 cd "$(cat {shlex.quote(work)}/where 2>/dev/null || pwd)" || exit 1
@@ -292,6 +305,44 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         before = named()
         arrived, s = launch(command())
         check("launch-token.command", ready and arrived and s == came and named() == before + 1,
+              {"arrived": arrived, "state": s, "wanted": came, "good_tokens": [before, named()]})
+
+        units = os.path.join(work, "units")
+        os.makedirs(units)
+
+        def installed(into, kit):
+            """The entry of the app in `into`, as the image has it: its Exec and its unit from
+            service-files. The unit's file is where the start looks for one."""
+            sets = f"export KIT_TEST_IMAGE_UNITS={shlex.quote(units)} KIT_TEST_OWNER_UNCHECKED=1\nunset KIT_NEW_INSTANCE\n"
+            launcher, unit_script, made = (os.path.join(into, n) for n in ("kit-react", "unit.sh", "made"))
+            with open(launcher, "w") as f:
+                f.write(f"#!/bin/sh\n{sets}exec {shlex.quote(NODE)} {shlex.quote(CLI)} \"$@\" 2>>{shlex.quote(into)}/start.err\n")
+            os.chmod(launcher, 0o755)
+            subprocess.run([NODE, CLI, "service-files", "--installed", into, "--bundle", BUNDLE, "--launcher", launcher, "--out", made], cwd=into, check=True, capture_output=True)
+            unit = f"app-{kit['id']}.service"
+            with open(os.path.join(made, "systemd", "user", unit)) as f:
+                exec_start = next(l for l in f.read().splitlines() if l.startswith("ExecStart=")).split("=", 1)[1]
+            app_env = {**PAINTER_ENV["cpu"], **ours, "LIFETIME_OUT": f"{into}/events.jsonl", "LIFETIME_SOCK": f"{into}/unit.sock",
+                       "LIFETIME_KEY": f"{into}/unit.key", "LIFETIME_HOLD_MS": "0", "KIT_TEST_OWN_UNIT": "1"}
+            with open(unit_script, "w") as f:
+                f.write("#!/bin/sh\n" + "".join(f"export {k}={shlex.quote(v)}\n" for k, v in app_env.items()) + sets
+                        + f"cd {shlex.quote(into)} || exit 1\nexec {exec_start}\n")
+            os.chmod(unit_script, 0o755)
+            open(os.path.join(units, unit), "w").close()
+            return os.path.join(made, "applications", kit["id"] + ".desktop"), unit_script
+
+        def by_gio_launch(*args):
+            """Has the button in the other window run `gio launch` with `args`, and ends."""
+            with open(by_gio, "w") as f:
+                # The shell stays a moment, as a terminal's stays.
+                f.write(f"gio launch {shlex.join(args)}\nsleep 5\n")
+            return command()
+
+        entry, unit_script = installed(app.dir, APP)
+        ready = person_in_other()
+        before = named()
+        arrived, s = launch(by_gio_launch(entry))
+        check("launch-token.gio", ready and arrived and s == came and named() == before + 1,
               {"arrived": arrived, "state": s, "wanted": came, "good_tokens": [before, named()]})
 
         def launch_in(directory):
@@ -558,6 +609,45 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
             os.kill(by_line, signal.SIGTERM)
             wait_for(lambda: not window_of(LINE["id"]), 10)
             by_line = None
+
+        # The entry's Exec, to an app that does not run: the start goes through the unit, which no
+        # program the press started runs, so the window comes forward by the token it hands on.
+        manager = Manager()
+        units_run = []
+        try:
+            manager.on_start = lambda n: units_run.append(subprocess.Popen([unit_script], stdout=subprocess.DEVNULL))
+            cold_entry, unit_script = installed(folder(work, "gio", COLD), COLD)
+            ready, before = person_in_other(), named()
+            click(*by_gio_launch(cold_entry))
+            w = wait_for(lambda: window_of(COLD["id"]), 30, 0.02)
+            time.sleep(STILL_S)
+            w, pid = window_of(COLD["id"]), bus_owner(COLD["id"])
+            check("launch-token.gio-first", ready and manager.owns and w and w["focused"] and windows()[-1]["id"] == w["id"] and named() == before + 1
+                  and [u.pid for u in units_run] == [pid], {"window": w, "good_tokens": [before, named()], "owner": pid, "units": [u.pid for u in units_run]})
+            for u in units_run:
+                u.terminate()
+            wait_for(lambda: not window_of(COLD["id"]), 10)
+            manager.on_start = lambda n: None
+
+            # A link, to Settings as it runs behind the other window.
+            linked = Early(work, "settings", SETTINGS, {**ours, "LIFETIME_HOLD_MS": "0"}, by_bus=False)
+            try:
+                mine_too = wait_for(lambda: window_of(SETTINGS["id"]), 30, 0.02)
+                settings_entry, _ = installed(linked.dir, SETTINGS)
+                ready, before = person_in_other(), len(linked.events("launch"))
+                click(*by_gio_launch(settings_entry, "rouge-settings:apps.defaults"))
+                arrived = wait_for(lambda: len(linked.events("launch")) > before, 30, 0.02)
+                time.sleep(STILL_S)
+                w = window_of(SETTINGS["id"])
+                got = [e.get("launch") for e in linked.events("launch")[before:]]
+                check("launch-token.gio-link", ready and mine_too and arrived and w and w["focused"] and windows()[-1]["id"] == w["id"]
+                      and got == [{"kind": "link", "uri": "rouge-settings:apps.defaults"}], {"got": got, "window": w})
+            finally:
+                linked.stop()
+        finally:
+            manager.close()
+            for u in units_run:
+                u.terminate()
 
         # Last of the window's cases: the other app ends with it. Its window going would bring the one
         # under it forward by itself, so the token is looked for too.
