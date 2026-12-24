@@ -1371,8 +1371,9 @@ HC_CONDITIONS = {
             "(before T1107, a creation then took 34 s)"),
     "HC2": ("writing", "another account is signed in and writes and flushes without a pause, at least 8 MiB during each request, "
             "or in the second it began in"),
-    "HC3": ("full", "another account is signed in with all the free space in its folder, and the partition is filled to 256 MiB "
-            "above the system's reserve; at each request it has at most 512 MiB there"),
+    "HC3": ("full", "another account is signed in, whose folder has been given all the free space above the system's reserve and is "
+            "filled again before each request; at most 1 GiB is then free in it and on the partition together, so the new "
+            "folder's first space comes from it or from the reserve"),
     "HC4": ("two", "two accounts make each request at the same moment, and both are at work at once"),
     "HC5": ("restart", "each request is made within 3 s of a start of the service: after a restart, or for the sign-out after a "
             "kill, which leaves the folder open"),

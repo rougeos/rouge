@@ -123,6 +123,17 @@ class Machine(unittest.TestCase):
         self.assertEqual(len(bad), 1)
         self.assertIn("boot 1", bad[0])
 
+    def test_two_entries_written_at_once_are_both_read(self):
+        a, b = log((1, "signin", "u1", 40.0)).splitlines(), log((2, "create", "u2", 41.0)).splitlines()
+        self.write(f"{a[0]}{b[0]}\n\n{b[1]}\n{a[1]}\n")
+        self.read()
+        self.assertEqual(len(self.judged()), 2)
+
+    def test_a_line_that_cannot_be_read_fails(self):
+        self.write(log((1, "signin", "u1", 1.0)) + '{"event": "end", "op": "cre\n')
+        self.read()
+        self.assertEqual(self.judged(), ["a line that cannot be read: a kind of request with no limit"])
+
     def test_a_request_that_ends_after_a_reading(self):
         self.write(log((1, "signin", "u1", 1.0), (2, "create", "u2", None)))
         self.read()

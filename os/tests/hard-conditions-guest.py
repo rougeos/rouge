@@ -173,24 +173,31 @@ def writing():
 
 # --- a nearly full partition -------------------------------------------------------
 
-LEFT_MIB = 256
+LEFT_MIB = 512
 
 
 def full():
-    """Someone is signed in, whose folder has all the free space there is,
-    and the partition has LEFT_MIB above the system's reserve: a new account
-    has to be given its first space from the other's folder."""
-    room = lambda: ag.svc_space()["free_above_reserve"] >> 20
+    """Someone is signed in, whose folder has been given all the free space
+    there is above the system's reserve, and who fills it, before each
+    request, but for LEFT_MIB: a new account's first space has to be taken
+    from that folder."""
+    free = lambda: (lambda st: st.f_bavail * st.f_frsize >> 20)(os.statvfs("/home/hc-other"))
+
+    def before(op):
+        end = time.time() + 60
+        with open(f"/home/hc-other/user/fill-{op}", "wb") as f:
+            size = 0
+            while free() >= LEFT_MIB + 16 and time.time() < end:
+                piece = min(free() - LEFT_MIB, 256) << 20
+                try:
+                    os.posix_fallocate(f.fileno(), size, piece)
+                    size += piece
+                except OSError:  # the service has just taken space back
+                    time.sleep(1)
+        return free() + (ag.svc_space()["free_above_reserve"] >> 20)
+
     with signed_in("hc-other"):
-        reserve = ag.svc_space()["reserve"] >> 20
-        filled = ag.fill(f"{ag.IMAGES}/.ag-fill", reserve_mib=reserve + LEFT_MIB)
-        try:
-            time.sleep(6)  # the service's next look at the partition
-            out = life("hc-full", lambda _: room(), lambda r: {"shown": r <= 2 * LEFT_MIB, "MiB free above the reserve": r})
-            out[0]["fill"] = {k: filled[k] for k in ("free_before", "free_after")}
-            return out
-        finally:
-            ag.unfill(f"{ag.IMAGES}/.ag-fill")
+        return life("hc-full", before, lambda n: {"shown": n <= 2 * LEFT_MIB, "MiB free in the folder and on the partition": n})
 
 
 # --- two accounts at once ----------------------------------------------------------
