@@ -50,6 +50,19 @@ def on(a, tool, pointer, record):
     settle()
     s = told()
     check("zoom.mac.opens", len(s) == 1 and s[0]["zoom"] == "fit" and abs(s[0]["scale"] - 0.75) < 2e-3, s)
+    asked = subprocess.run(["defaults", "read", "com.apple.universalaccess", "reduceMotion"], capture_output=True, text=True)
+    print("NOTE zoom.mac: the system's reduceMotion is", asked.stdout.strip() or asked.stderr.strip()[-120:], flush=True)
+
+    def scales(k):
+        i = len(rec())
+        press(k); settle()
+        return sorted({round(at(f["view"])[0], 3) for f in rec()[i:]})
+
+    a.inspect.call("reduced_motion", on=True)
+    was = scales("m")
+    a.inspect.call("reduced_motion", on=False)
+    moves = scales("f")
+    check("zoom.mac.reduced-motion", set(was) <= {0.75, 1.5} and len(moves) > 5, {"asked for": was, "not asked for": moves})
     for name, k, want in (("in", "m", 1.5), ("back-to-fit", "f", 0.75), ("in-again", "m", 1.5)):
         n, i = len(told()), len(rec())
         press(k); settle()

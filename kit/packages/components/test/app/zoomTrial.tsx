@@ -9,6 +9,7 @@ const W = 864, H = 540;
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#204060"/><circle cx="200" cy="200" r="60" fill="#80c080"/></svg>`;
 const source = { bytes: new TextEncoder().encode(svg) };
 const Page = tiwi(Column)`w-full h-full bg-surface-1`;
+const Frame = tiwi.view`h-[450px]`;
 const Bar = tiwi(Row)`h-[50px] gap-2 p-2`;
 const Content = tiwi.view`w-full h-full`;
 const Picture = tiwi(Image)`w-full h-full`;
@@ -33,13 +34,13 @@ const App: FC = () => {
   };
   return (
     <Page focusable autoFocus keys={["f", "1", "m", "=", "-", "p"]} onKeyDown={e => key(e.key)}>
-      <ZoomView ref={view} contentSize={{ width: W, height: H }} zoom={zoom} minZoom={0.1} maxZoom={3} testID="zoom"
+      <Frame><ZoomView ref={view} contentSize={{ width: W, height: H }} zoom={zoom} minZoom={0.1} maxZoom={3} testID="zoom"
         onSettled={s => { say({ settled: s }); setZoom(s.zoom); }}>
         <Content>
           <Picture source={source} isDecorative />
           <Mark testID="mark" />
         </Content>
-      </ZoomView>
+      </ZoomView></Frame>
       <Bar>
         {["f", "1", "m", "=", "-"].map(k => <Button key={k} testID={`key-${k}`} onPress={() => key(k)}>{t.string`${k}`}</Button>)}
       </Bar>
