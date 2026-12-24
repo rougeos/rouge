@@ -5,8 +5,9 @@ by who holds it, then the cuts this shows, with what each saves and costs.
 
 **In short.** A heavy app (Tasks) holds about 110 MB of its own. More than half of that is JavaScript
 memory, and most of the JavaScript memory is empty: V8 holds 55 MB for objects that take 18. One
-collection once the app is at rest gives 41 to 43 MB back. An ordinary app (Files) holds 45 MB. A piece
-of the desktop holds 78 to 100 MB on a machine with no graphics card, most of it for the software GPU.
+collection once the app is at rest gives about 40 MB back, and since T1086 every app gets one after 15 s of
+rest ([below](#the-collection-at-rest-as-built)). An ordinary app (Files) holds 45 MB. A piece of the
+desktop holds 78 to 100 MB on a machine with no graphics card, most of it for the software GPU.
 
 - **Its own** is the memory only this program holds: what one more copy of it costs.
 - **With its share** adds its part of what programs share: Node, the native module, the graphics
@@ -58,6 +59,9 @@ Each cut below, tried on the same image. Its own memory, in all:
 | two pools and one collection at rest | 68.7 | 66.4 | 41.9 | 40.6 | 97.6 | 74.7 |
 | all three | not tried | 65.5 | not tried | 40.6 | not tried | 75.2 |
 
+Files had no folder to show here: it opens `~/user`, which a Rouge home has and the runners have not, so
+its window said that it could not open it. With the folder there the same build holds 2.6 MB less (T1086, below).
+
 The menu bar takes 22 MB more on arm64 because the C library asks for its pools in pieces of 2 MB
 there, so the software GPU's scattered blocks keep more of them.
 
@@ -105,7 +109,7 @@ What the lines mean:
 
 | | Saves, of its own | Costs | Proposed |
 | --- | --- | --- | --- |
-| **One collection when an app has been at rest for a while**, with its window open | Tasks 41 to 43, Files 4, menu bar 2 to 3 | the app's JavaScript stops once for 9 to 19 ms (27 in the canvas, 54 at worst), while drawing goes on; the first change after it takes 2 ms more at the median, and one in ten 5 ms more or longer | build it first |
+| **One collection when an app has been at rest for a while**, with its window open | Tasks 41 to 43, Files 4, menu bar 2 to 3 | the app's JavaScript stops once for 9 to 19 ms (27 in the canvas, 54 at worst), while drawing goes on; the first change after it takes 2 ms more at the median, and one in ten 5 ms more or longer | built (T1086), [below](#the-collection-at-rest-as-built) |
 | **The desktop's surfaces drawn on the processor where there is no card** | about 60 in the desktop's program | 500 to 700 lines in the renderer, to keep at each rebase | leave: it helps only where there is no card, which is mostly virtual machines |
 | **V8's space for new objects held to 4 MB** | Tasks 22 to 25, the others nothing; with a collection at rest, 1 more in Tasks | every change of screen takes 4 to 5% longer | leave: the collection gives more back, and its cost comes once after a rest and not at every change |
 | **Two pools for the C library** (T522) | on arm64 Tasks 12, menu bar 10, Messages 39; on x86_64 3 or less (Messages from T522) | none found (T522) | being landed |
@@ -118,12 +122,8 @@ No cut made the first frame later. With the 4 MB space Tasks showed it sooner, 2
 arm64 and 302 against 328 on x86_64; the arms were not taken in turn there, so that is a hint only.
 
 **Why the collection comes first.** It gives back the most, and the code exists: an app kept without a
-window already asks for one as its window closes (T541, `packages/react/src/release.ts`). What is new is
-when. With a window open:
-
-- The app must have been at rest for some time, so that few presses meet the pause or the slower change
-  after it. How long is to be chosen with a trial; half a minute is a start.
-- It runs once, and not again until the app has worked since.
+window already asks for one as its window closes (T541, `packages/react/src/release.ts`). What was new is
+when, with a window open; what was chosen is [below](#the-collection-at-rest-as-built).
 
 **How the costs were read.** The canvas switched between all its screens, 171 switches a round, eight
 rounds with each setting and eight without, taken in turn on the same runner (arm64, two pools). How
@@ -139,11 +139,64 @@ much longer a switch took, from the press to the frame:
 The third line is the price of the first change after a rest, paid here at every switch on purpose.
 Held to 2 MB, Tasks is 3 MB smaller than at 4 MB.
 
+## The collection at rest, as built
+
+T1086. An app that has been at rest for 15 s is collected once, and not again until it has worked and its
+heap has grown by 4 MB. What counts as rest is in [app-structure.md](../app-structure.md), "Its memory at
+rest".
+
+**What it gives back.** Its own memory, 24 s after the start and left alone, the median of three starts,
+with two pools. Files has a small home to show here.
+
+| | Never collected | As it ships | Given back |
+| --- | --- | --- | --- |
+| Tasks, arm64 | 115.3 | 76.7 | 38.6 |
+| Tasks, x86_64 | 113.2 | 73.9 | 39.3 |
+| Files, arm64 | 44.6 | 39.7 | 4.9 |
+| Files, x86_64 | 43.1 | 38.6 | 4.5 |
+| The desktop's program, arm64 | 97.0 | 93.6 | 3.4 |
+| The desktop's program, x86_64 | 75.7 | 72.4 | 3.3 |
+
+Later collections, in Tasks windows in use, gave back 17 to 18 MB each.
+
+**What it costs, and why 15 s.** Two copies of Tasks for each length, one collected and one never, each left
+alone for that long and then pressed. The time from the press to its frame, in ms at the median. The number
+of rests is in brackets:
+
+| Rest | arm64, collected | arm64, never | x86_64, collected | x86_64, never |
+| --- | --- | --- | --- | --- |
+| 15 s | 34.2 (71) | 31.4 (72) | 37.5 (44) | 35.7 (58) |
+| 30 s | 34.7 (41) | 32.5 (40) | 38.9 (34) | 36.0 (34) |
+| 60 s | 35.0 (21) | 31.9 (21) | 40.0 (18) | 36.8 (18) |
+
+- **The first change after a rest takes 2 to 3 ms longer, however long the rest was.** So a longer rest does
+  not make that change cheaper, only rarer. The coordinator accepted this price.
+- **Each view pays a little the first time it is shown again.** Most pay under 3 ms. The Reports list pays the
+  most, about 5 ms on arm64 and 8 to 9 on x86_64. Six changes in a row took 11 to 17 ms more together.
+- **15 s lets the apps we have be collected.** Tasks moves its clock every 20 s and the bar once a minute. With
+  30 s Tasks would never be collected, and with 60 s neither would.
+- The cost was read in Tasks only, the heaviest. Its slow timers were stopped for this trial, or 30 and 60 s
+  could not have been compared.
+
+**Limits, known.**
+
+- On x86_64, 15 of 59 rests of 15 s were first judged busy: the end of the last change's own work was still
+  counted. Such an app is judged again 15 s later.
+- An app that draws more often than every 15 s, one that shows the seconds for example, is never at rest. It
+  gets nothing and keeps the size its busiest moment gave it.
+
+Two apps never rested when this was built. Tasks looked at every file of its folder every 2 s, and now does so
+once a minute. Files drew the same error every 2 s while its folder could not be read (T1134).
+
 ## Measuring it again
 
 `kit/tests/bench/memory.py`, in the session of the checks. Its head says how to read the image's build
-(`--node`, `--cli`, `--installed`) and how to ask who holds what (`--heap`).
+(`--node`, `--cli`, `--installed`) and how to ask who holds what (`--heap`). `--settle` leaves an app alone
+past its rest, `--env KIT_REST_MS=0` turns the collection off, and `--env KIT_TRACE=1` prints what each rest
+came to. `kit/tests/bench/rest.py` compares the lengths.
 
 The runs behind this page: the image on arm64 (gh-51440016460) and on x86_64 (gh-51449377715), who holds
 what and the smaller space (gh-51442321425), the collection's cost (gh-51450733256). The last two hold
-their trials' scripts in their commands.
+their trials' scripts in their commands. For the collection as built: the lengths on arm64
+(gh-51463507145), the memory on arm64 (gh-51469318931), both on x86_64 (gh-51469343776), and Files over a
+home with files (gh-51472183866 on arm64, gh-51473208068 on x86_64).

@@ -43,8 +43,9 @@ import { log } from "./platform.ts";
 export const RELEASE_AFTER_MS = 50;
 
 /** An app is at rest once it has had no work for this long, and nobody was at its windows and nothing
- *  moved there for as long (T1086). `KIT_REST_MS` sets another for a check or a measurement, 0 for
- *  none. */
+ *  moved there for as long (T1086). The first change afterwards takes 2 to 3 ms longer after 15, 30
+ *  or 60 s alike, and 15 s fits between two moves of our apps' clocks (docs/records/app-memory.md).
+ *  `KIT_REST_MS` sets another for a check or a measurement, 0 for none. */
 export const REST_MS = restLength(process.env.KIT_REST_MS);
 
 function restLength(set: string | undefined): number {
