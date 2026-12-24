@@ -84,6 +84,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T799 keeps transfers in Files. In T856 restore a dedicated window for collapsed work when the last browser closes and offer to finish or stop safely on explicit Quit. T881 asks what Files should retain for reporting an interruption after a crash. Never replay a transfer automatically.
    - In T1209 check how Files answers a request to open a folder while a transfer or Save dialog is in front. Keep a refused visit from bringing the wrong window forward.
    - T1227 measures how long a second folder waits behind a large one before Files names a window. Kit waits up to half a second for each answer.
+   - T1231 compares the Linux launch times with the Mac, where closing watches on large folders delayed the next request.
    - In T1211 keep the browser and outstanding requests alive if Files cannot save a visit to a folder another app asked it to open.
    - T1215 checks local folder visits, selection and history while the window database is full or another writer holds it. Check what stays open and whether the next action works.
    - In T1218 check that Search shows the text that filtered the list even after the database refused to clear a selection.
