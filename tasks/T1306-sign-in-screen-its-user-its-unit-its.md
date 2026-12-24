@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:21Z
+updated: 2026-12-24T07:37Z
 parent: T1276
 ---
 
@@ -28,3 +28,12 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It fol
 - [ ] The list of accounts says who signed in last and what a sign-out could not save
 - [ ] The time to the screen has a limit in the image's tests (T1136); a sign-out keeps its own
 - [ ] Spec 34 section 6 says what is built; both outside harnesses have read it
+
+## Log
+
+- 2026-12-24T07:36Z After the outside readings of T1276's page, settled with the kit coordinator:
+  - The session's leader, a small program of ours in place of the test script, starts the compositor as its child in the session's scope, and again after a crash (three in a minute, as now). It brings graphical-session.target up and down. A unit of the person's manager can be changed by the person's programs, so nothing secret may pass through it. Spec 34 section 3 changes with this.
+  - At the first start only, the leader hands over a permission to open: used once, good for a short time, gone at a sleep or a lock.
+  - One helper that stays and takes one sign-in at a time. Limits: 10 s from the folder being open to ready, 3 s from the switch to the first shown frame; past either it ends the session, brings the greeter to the front and says which step failed.
+  - Terminals: one of a small fixed set from 8 on, brought forward through logind by the session's id. The greeter stays on 1, and restarts with pauses that grow to 10 s.
+- 2026-12-24T07:37Z The compositor's folder for the windows' places (T426 step 1, StateDirectory= in its unit) is made by the leader once the leader starts the compositor: private to the person, in the account's state folder.

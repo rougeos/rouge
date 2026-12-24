@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:21Z
+updated: 2026-12-24T07:36Z
 parent: T1276
 ---
 
@@ -31,3 +31,11 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, sections 5 and 6.
 - [ ] A password typed with a composed or a separate accent opens the same account, after creation, a change and a repair
 - [ ] With less than a check's memory free, the answer says so and no program is ended
 - [ ] Spec 26 section 18.4 says what is built; both outside harnesses have read it
+
+## Log
+
+- 2026-12-24T07:36Z After the outside readings of T1276's page, settled with the kit coordinator:
+  - No socket that every program may open. The session's leader opens the connection and hands it to the compositor; the service accepts one connection a session, only from a process in a logind session's scope, for that session's account.
+  - One count for signing in and unlocking. Only the count is stored, on the disk before the answer; waits run on the clock since start-up, sleep included, and begin again after a restart. A count that cannot be written does not keep the right password out.
+  - At most one check waiting per account, in the order they came, with a test.
+  - The password follows the call's line as plain bytes, its length in the line, 1 KiB at most, into one locked buffer that is emptied. The one form (NFC, plain spaces) is made in that buffer.

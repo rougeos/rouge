@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:30Z
+updated: 2026-12-24T07:31Z
 ---
 
 ## Goal
@@ -74,3 +74,5 @@ What stays out: the look of GTK apps (T761). Its service comes with the eighth t
 - 2026-12-24T07:30Z checked: One full run on the branch is read job by job, and Files' first frame beside main's is told to the coordinator
 - 2026-12-24T07:30Z On main. DL5 passes in run 51531681500 with all seven steps: Files under a trial id and the image's Files each open, close and come back with their own data only. The full run 51523003288 passed otherwise; both are read by the coordinator.
   - Files' first frame, no graphics card: 150.4 ms beside main's 147.1. The product images do not change; the TEST image is 11.9 MB larger, unpacked.
+- 2026-12-24T07:31Z DL5 passes in run 51531681500 on d788c08dd, all seven steps, and so does the rest of the memory group. It adds 49 s to the group.
+  - With the full run 51523003288, red in DL5 alone, every test has passed. The branch is ready for the coordinator to land; main is not merged in, as asked.
