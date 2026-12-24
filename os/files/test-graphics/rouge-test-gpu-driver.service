@@ -15,3 +15,6 @@ Before=systemd-udev-trigger.service systemd-modules-load.service sysinit.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/rouge-test/graphics/gpu-driver
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

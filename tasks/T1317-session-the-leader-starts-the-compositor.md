@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:35Z
+updated: 2026-12-24T09:30Z
 parent: T1306
 ---
 
@@ -62,3 +62,16 @@ What the desktop sees stays the same but for one thing: after a crash the login 
   - Making a VM on the Mac from the last green image, to try it before the push.
 - 2026-12-24T08:35Z T1223 (base/signout-word) changes the sign-out here: in own.rs signout_locked, tell_compositor(uid) runs just before procs::end_programs.
   - It starts rouge-accounts-ending@UID.service (1 s at most, only if the compositor's socket is there) and never stops the sign-out; the reply gains told_seconds and end_programs_seconds.
+- 2026-12-24T09:01Z Two points from others, for whoever lands second.
+  - ExecStopPost also takes XDG_SESSION_ID out of the person's manager's environment, beside WAYLAND_DISPLAY: the compositor of T1324 puts it there.
+  - T1335's new test G19 (os/tests/compositor-guest.py) reads the compositor's pid and StateDirectory from the person's unit rouge-compositor.service. With this task's system unit it must read rouge-session@USER.service instead.
+- 2026-12-24T09:07Z Tried in a VM on the Mac (last green image, the branch's files over it), then pushed base/session-unit for one full run.
+  - Checked: start, new session id after a crash, a person's own service lives on, the manager survives a 13 s gap, the third death and three failed or hanging starts (53 s) end at the limit, the permission file is gone, anvil through the tool.
+  - Times, unit against today, on the VM: start 2.6-2.7 s against 2.9-3.8 s; crash to ready 3.3 s against 3.3-3.5 s; stop 1.7 s against 2.0 s; sign-out 0.3 s against 0.4-0.5 s.
+  - One change from the decisions: the sign-out orders the unit's stop and does not wait for it. Waited for, it cost 1.5 s more, the compositor's own wait for the desktop's parts.
+  - The compositor of T1324 needs nothing more: the end hook already takes XDG_SESSION_ID out of the manager.
+- 2026-12-24T09:10Z The change is read by the coordinator (unit, hooks, session tool, account service, tests) and is as agreed. Both outside readings are running, since a sign-out changes in the account service. It lands on its run and on those two.
+- 2026-12-24T09:22Z Both outside readings are done and judged by the coordinator. Eleven small points go in with the next push: the start limit's length, the time limits of the two hooks, two lines of the account service. The form stays as it is.
+- 2026-12-24T09:28Z Both readings' points are made locally and tried in the VM (not pushed).
+  - Found while trying: the permission file does not reach the compositor in the pushed unit, because OpenFile= does not expand the user's name in its path. The choice of fix is with the coordinator.
+- 2026-12-24T09:30Z The permission to open is now the unit's credential 'permit', 'none' when there is no file: tried in the VM (first start, after a kill, a start with no file). Waiting for run 51552035649 to end, then one push.

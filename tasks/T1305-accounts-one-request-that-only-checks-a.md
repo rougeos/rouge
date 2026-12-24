@@ -1,11 +1,11 @@
 ---
 id: T1305
 title: Accounts: one request that only checks a password, for the lock screen
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1305-check
 area: os
 created: 2026-12-24
-updated: 2026-12-24T07:36Z
+updated: 2026-12-24T09:51Z
 parent: T1276
 ---
 
@@ -39,3 +39,12 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, sections 5 and 6.
   - One count for signing in and unlocking. Only the count is stored, on the disk before the answer; waits run on the clock since start-up, sleep included, and begin again after a restart. A count that cannot be written does not keep the right password out.
   - At most one check waiting per account, in the order they came, with a test.
   - The password follows the call's line as plain bytes, its length in the line, 1 KiB at most, into one locked buffer that is emptied. The one form (NFC, plain spaces) is made in that buffer.
+- 2026-12-24T09:46Z assigned: t1305-check
+- 2026-12-24T09:46Z Begins now, on top of T1178's pushed branch. Written and tried without a push first; its full run follows once T1178 is on main.
+  - Test numbers LK1 to LK6 are this task's.
+  - The counts and the waits (T1307) come after it; the answer has room for them.
+- 2026-12-24T09:49Z started
+- 2026-12-24T09:51Z Short design written and sent to the screens' agent; the form of the line is settled with it.
+  - The socket is /run/rouge/accounts-check: beside the service's folder, which stays root's alone.
+  - Only the leader of a session of our sign-in is answered; one limit of 10 s for a check's waiting.
+  - The code is written; unit tests next.

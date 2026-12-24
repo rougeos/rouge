@@ -5,7 +5,7 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T08:57Z
+updated: 2026-12-24T09:43Z
 blocked: The confirmed setting controller is on main at 911b4bab1. Waiting for T372 design review and installed checks. T1330 covers reading the setting separately.
 parent: T498
 ---
@@ -44,3 +44,4 @@ Use sample data to design the pending and unavailable states. Keep a missing rea
   - Supply one appUpdates(appsService) at the Settings root. Keep generated or unavailable values in previews. Kit has the integration notes for T372.
 - 2026-12-24T08:19Z blocked: T516 is on main. Awaiting T372 design review, the combined Kit build and installed checks on both targets. T1330 covers reads separately.
 - 2026-12-24T08:57Z blocked: The confirmed setting controller is on main at 911b4bab1. Waiting for T372 design review and installed checks. T1330 covers reading the setting separately.
+- 2026-12-24T09:43Z T1366 compared Settings and Store across closing and reopening during a save. Each deliberate press submitted one request. A save already admitted can complete after the page closes. A new Watch reads the result before a second choice. Keep the checking state on reopen.
