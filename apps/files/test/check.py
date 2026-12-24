@@ -12,9 +12,10 @@ from PIL import Image, ImageStat
 APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
 sys.path.insert(0, str(KIT / "tests/lib"))
-sys.path.insert(0, str(KIT / "packages/components/test"))
 from kitapp import App, centre, pointer, window_rect
-from behaviour import check, click, failures, node, typed, wait_for, walk
+from checks import check, failures
+from driving import click, typed, wait_for
+from reading import node, walk
 
 
 MANIFEST = json.loads((APP / "package.json").read_text())
