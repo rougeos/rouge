@@ -288,6 +288,9 @@ impl Comp {
     /// A scroll from the seat, sent to the client under the pointer as one
     /// axis frame.
     pub fn scroll_input(&mut self, mut s: Scroll) {
+        if self.lock.is_shut() {
+            return;
+        }
         let finger = matches!(s.source, AxisSource::Finger | AxisSource::Continuous);
         // An old button's grab keeps the focus in a window that a dialog holds
         // by now (dialogs.rs). Of a scroll only its end goes in, the fingers'
@@ -356,6 +359,11 @@ impl Comp {
     /// A touchpad's hold or pinch, from the seat or the check's test input:
     /// sent to the pointer's focus (Smithay keeps it to that surface's client).
     pub fn gesture_input(&mut self, device: &str, kind: Kind, step: Step, time: InputTime) {
+        // What was in progress ended with the lock, and its end, when it comes,
+        // ends nothing.
+        if self.lock.is_shut() {
+            return;
+        }
         // A client's menu keeps the pointer's focus where it was when it
         // opened (from the keyboard, another client's surface): a gesture
         // begun then is not that other client's to have.

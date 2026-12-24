@@ -375,6 +375,14 @@ fn pixman_gfx(size: Size<i32, Physical>) -> Result<HeadlessGfx, String> {
 }
 
 impl Comp {
+    /// Whether the screen is ours now: always, with none.
+    pub fn is_in_front(&self) -> bool {
+        match &self.backend {
+            Backend::Headless(_) => true,
+            Backend::Udev(u) => u.active,
+        }
+    }
+
     pub fn render_headless(&mut self) {
         let frame = self.frame_duration();
         let Backend::Headless(h) = &mut self.backend else { return };
@@ -460,6 +468,8 @@ impl Comp {
                     self.frames.drawn(ms, t.elapsed(), hw);
                     self.launcher.queued(&states);
                     self.launcher.on_screen(std::time::Duration::from(self.pass_began) + frame.mul_f64(refreshes));
+                    self.lock.queued();
+                    self.lock.on_screen();
                 } else {
                     self.frames.empty += 1;
                 }
