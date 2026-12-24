@@ -517,7 +517,9 @@ def run_test(tid, memory, **disks):
     import tempfile
     import types
     import integrity
+    import person_times
     import vmtest
+    person_times.install(vmtest)  # as integrity.py's own start does
     out = os.path.join(D, f"test-{tid.lower()}" if tid != "G1" else "test-graphics")
     work = os.path.join(out, "work")
     shutil.rmtree(out, ignore_errors=True)
