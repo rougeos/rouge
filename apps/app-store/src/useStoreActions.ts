@@ -109,10 +109,10 @@ export function storeRequests() {
 export const useStoreActions = controller(function useStoreActions(
   store: StoreInventoryController, source: StoreJobsSource, call: typeof callService,
 ): StoreActionsController {
-  const { inventory, page, rereadLocal } = store;
+  const { inventory, page, restartCheckId, rereadLocal } = store;
   const snapshot = useSystemValue(source);
   const jobs = snapshot.kind === "value" ? snapshot.value.jobs : undefined;
-  const id = page?.selection.id;
+  const id = page?.selection.id ?? restartCheckId;
   const isCurrent = page?.isCurrent;
   const { requests } = source;
   const affected = useRef<Set<string> | { except?: string }>(new Set());
@@ -157,14 +157,18 @@ export const useStoreActions = controller(function useStoreActions(
     }
     ended.current = next;
     const needsCheck = id && (pending instanceof Set ? pending.has(id) : pending.except !== id);
-    if ((didReconnect && !id) || (needsCheck && !request?.isPending && isCurrent?.())) {
+    const shouldRead = needsCheck && (!!restartCheckId || isCurrent?.());
+    if (shouldRead && request?.isPending && job && finished(job)) {
+      requests.revise(request, { isPending: false });
+      reconcile();
+    } else if ((didReconnect && !id) || (shouldRead && !request?.isPending)) {
       reconcile();
     } else if (pending instanceof Set && pending.size > (inventory?.apps.length ?? jobs.length)) {
       // New installs need not be in our inventory. Bound the set by that
       // inventory, keeping only an unaffected current page on overflow.
       affected.current = { except: needsCheck ? undefined : id };
     }
-  }, [source, jobs, id, inventory, request, isCurrent, reconcile, requests]);
+  }, [source, jobs, id, inventory, request, job, restartCheckId, isCurrent, reconcile, requests]);
 
   // A missing row is normal just after acceptance. Check again if it
   // disappears or the page, inventory or connection is renewed.
@@ -229,7 +233,7 @@ export const useStoreActions = controller(function useStoreActions(
   const hasChanged = access?.kind === "changed" || page?.offered?.kind === "changed" ||
     (access?.kind === "failed" && appsServiceError(access.error) === "UnknownApp");
   const installations = canStart && !hasChanged && copy?.place === "account" && copy.source && copy.commit &&
-    (!page.selection.offer || page.selection.offer.source === copy.source) &&
+    (!page?.selection.offer || page.selection.offer.source === copy.source) &&
     (!offer || offer.can === "AlreadyInstalled" || offer.can === "not-known") ? installationsOf(copy) : undefined;
   const remove = copy && installations ? () => start(copy, { kind: "remove", installations }) : undefined;
 
