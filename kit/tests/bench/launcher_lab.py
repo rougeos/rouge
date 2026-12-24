@@ -8,9 +8,11 @@ root, under three minutes:
 Signed in, the display on, no app open, and nobody at the keyboard. The compositor's control socket must
 be on, as in the test image. It prints one table:
 
-- from the key to the refresh that shows the panel, by the compositor's own clock;
-- from a letter to the last refresh it changed, so with its results in it: the refreshes are counted every
-  2 ms or so, and the time is that much too long at the most;
+- from the key to the refresh that shows the panel, by the compositor's own clock. Where the screen's driver
+  answers sooner than a refresh can come, it says so: that is no time on the screen;
+- from a letter to the last refresh it changed: the refreshes are counted every 2 ms or so, and the time is
+  that much too long at the most. The words are typed twice. The first time the apps they find have icons that
+  no list has shown yet, so the last change is the last icon's; the second time it is the results';
 - the memory of the desktop's program at rest, shared out.
 
 It needs root for one thing, a keyboard of its own (/dev/uinput), and is the session's user from then on. It
@@ -328,7 +330,8 @@ class Launcher:
         return png
 
     def times(self):
-        """From the key; what the compositor draws a frame in; from a first letter; from a later one."""
+        """From the key; what the compositor draws a frame in; from a first letter and from a later one, with the
+        icons there; the same with icons still to come."""
         shown = []
         for _ in range(OPENINGS):
             time.sleep(random.uniform(0.1, 0.15))  # anywhere in a frame, and after the closing's
@@ -336,16 +339,19 @@ class Launcher:
             time.sleep(0.15)
             self.close()
         drawn = [us / 1000 for _, us in self.control.ask("frames")["frames"]["recent"]]
-        first, later = [], []
-        for word in WORDS:
-            time.sleep(0.1)
-            self.open()
-            time.sleep(0.3)
-            took = [self.type(c) for c in word.lower()]
-            first += took[:1]
-            later += took[1:]
-            self.close()
-        return shown, drawn, first, later
+        letters = []
+        for _ in range(2):
+            first, later = [], []
+            for word in WORDS:
+                time.sleep(0.1)
+                self.open()
+                time.sleep(0.3)
+                took = [self.type(c) for c in word.lower()]
+                first += took[:1]
+                later += took[1:]
+                self.close()
+            letters = [first, later, *letters]
+        return shown, drawn, *letters
 
 
 def at_rest(pid):
@@ -382,19 +388,23 @@ def measure(launcher, apps, pid):
     with_none = launcher.results()
     if launcher.results() != with_none:
         raise Stop("two pictures of the same results differ: something draws over the panel")
-    columns = []
+    columns, frame, is_early = [], 1e6 / launcher.output["refresh_mhz"], False
     for n in APPS:
         apps.install(n)
         at_rest(pid)
         if launcher.results() == with_none:
             raise Stop(f"the launcher does not list the {n} apps")
-        shown, drawn, first, later = launcher.times()
+        times = launcher.times()
         at_rest(pid)
-        columns.append([spread(shown), spread(drawn), spread(first), spread(later), f"{memory(pid):.0f} MB"])
+        columns.append([*map(spread, times), f"{memory(pid):.0f} MB"])
+        # The key comes at any moment of a refresh, so half of the openings wait for more than half of one.
+        is_early |= statistics.median(times[0]) < frame / 2
     apps.close()
     at_rest(pid)
     if launcher.results() != with_none:
         raise Stop("the apps are removed, and the launcher still lists them")
+    if is_early:
+        notes.append("THIS SCREEN'S DRIVER ANSWERS SOONER THAN A REFRESH CAN COME, so these times, the letters' too, are to its answer and not to the screen.")
     notes.append("The apps are gone again, from the disk and from the launcher.")
     return columns, notes
 
@@ -434,7 +444,8 @@ def main():
         print(f"The launcher's times (T972), {time.strftime('%Y-%m-%d %H:%M')}, {launcher.backend}")
         print(f"{w} x {h} at scale {launcher.output['scale']:g}, {hz:.1f} Hz: one frame is {1000 / hz:.1f} ms. The median / the 95th percentile / the most.\n")
         rows = [f"From the key to the refresh that shows the panel, {OPENINGS} times", "The compositor draws one frame, the last 64",
-                f"From the first letter to its results, {len(WORDS)} times", f"From a later letter to its results, {sum(map(len, WORDS)) - len(WORDS)} times",
+                *(f"From a {which} letter to its {what}, {n} times" for what in ("results", "last icon, the first time those apps are found")
+                  for which, n in (("first", len(WORDS)), ("later", sum(map(len, WORDS)) - len(WORDS)))),
                 "The desktop's program at rest"]
         print("| | " + " | ".join(f"{n} apps" for n in APPS) + " |\n|" + " --- |" * (len(APPS) + 1))
         for row, cells in zip(rows, zip(*columns)):
