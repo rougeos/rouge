@@ -1,7 +1,9 @@
 # Overlays in a surface of their own (T535)
 
-Status: the proposal, kept for its reasons. It is built behind a switch (`KIT_OVERLAY_SURFACES=1`):
-how it works is in [overlays.md](../overlays.md). What is the owner's to decide is listed at the end
+**State: built**, behind a switch (T535; `KIT_OVERLAY_SURFACES=1`). How it works now is in
+[overlays.md](../overlays.md).
+
+Kept for its reasons. What is the owner's to decide is listed at the end
 (section 14).
 
 The owner, 2026-12-22: "I don't think it should be a requirement that menus are drawn within

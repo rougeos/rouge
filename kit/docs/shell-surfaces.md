@@ -271,8 +271,41 @@ on), and each system key is a line of its own, `{"key":"volumeUp","repeat":false
 `volumeUp`, `volumeDown`, `mute`, `micMute`, `brightnessUp`, `brightnessDown`,
 `keyboardLightUp`, `keyboardLightDown`, `play`, `next` and `previous`; a key line is an event,
 not a state, so every one comes, in order, and a held level repeats from the compositor
-(`"repeat":true`). While a piece takes them, no app gets those keys. The menu bar reads them in
-`apps/shell-menubar/src/shellFeed.ts`.
+(`"repeat":true`). While a piece takes them, no app gets those keys.
+
+The parts of the desktop's one program (`apps/shell`) read the feed through one package,
+`@rouge-kit/shell-feed` (`apps/shell-feed`), which opens it once for the process: `watchFocus`,
+`watchCapsLock`, `watchSystemKeys` and `watchLauncher`. A part watches there in a controller, and
+never opens the descriptor itself.
+
+## The launcher's panel
+
+One shell surface of one piece is shown by the compositor itself, at the launcher's key (T972;
+the reasons are in [proposals/launcher.md](proposals/launcher.md), what the compositor does in
+desktop/compositor/README.md, "The launcher's panel"). The piece declares `launcherSurface`, the
+surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
+
+- The surface is mounted and drawn from the program's start, and stays so. The compositor keeps it
+  off the screen, and puts it there at the key without asking the app. So it is there at the next
+  refresh, and the app must already have drawn what it shows.
+- `keyboard="whileShown"` says that the panel is ready to be shown. The app closes it with
+  `keyboard="never"`, and says `whileShown` again once it is ready for the next time.
+- It stands in the middle of the display. `edge` and `align="center"` only make it its content's
+  size.
+- `watchLauncher` tells what became of it, each once done: `"opened"`, `"closed"`, and `"wanted"`
+  when the key was pressed and no panel was ready. `"closed"` comes once at the start too. `now` is how
+  the panel stands, `"opened"` or `"closed"`. A panel that came and went faster than the feed's lines
+  still gives both words.
+- Under another compositor nothing says `"closed"`, and nothing keeps the panel off the screen. So
+  the app mounts it only once `now` is there, or a first event comes.
+- `askForLauncher(opening)` asks for the panel back, to say that an app started from it did not open.
+  `opening` is what `launcherOpening()` gave as the app was started. The compositor shows the panel only
+  for the last app started, while nobody has the keyboard for it and nothing was typed meanwhile
+  (desktop/compositor/README.md, "Nobody has the keyboard while an app opens"). Ask only after
+  `"closed"`: before, it is refused, and not remembered.
+- A launcher that fails is a `<Part>` that comes back when it is asked for:
+  `comesBackOn={comeBack => …}` is called as the program starts, and `comeBack` mounts the part at
+  once if it is away or left out (`apps/shell/src/onLauncherWanted.ts`).
 
 ## What a piece hands its children
 
@@ -375,6 +408,9 @@ Declared once, in the `kit` section of the app's `package.json`:
   and of Caps Lock on that feed (the menu bar; above). `kit-react shell-piece` writes
   `keys = system`. The first piece in start order that asks has them; another starts without
   them. The default is `false`.
+- **`launcherSurface`**: with `readsShellFeed` and an `id`, the name of the piece's surface that is
+  the launcher's panel (above). `kit-react shell-piece` writes `launcher = <id>.<name>`. The first
+  piece in start order that asks has it. There is none by default.
 - **`hasSurfaces`**: with `hasWindow` false, `false` for a piece that draws nothing on screen (the
   desktop's painter, [painter.md](painter.md)): `kit-react start` runs its script with no drawing
   loop, so that the connection the shell hands it stays the script's own. The default is `true`.

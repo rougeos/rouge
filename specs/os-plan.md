@@ -107,13 +107,18 @@ The store's catalogue entry and icons, written when an app is published, are T66
 
 Landed on `main` on 2026-12-23, together: a Flatpak app that gets no scope of its own does not start (T686, a gap in how our services recognize a sandboxed app); no entry in the apps menu that starts nothing (T694); and a media player is seen under the names its package declares (T680, D408). Left of T680: Firefox, Chromium and mpv looked at on the test machine, with their artwork.
 
+Nothing runs outside the sandbox but the system's own programs (D413, the owner, 2026-12-23; T276). It is a security foundation that others already count on, and today's image does not enforce it. First what is there is measured and the kernel's ways are tried, with what each breaks: Flatpak's own apps, containers, the development image. Then one page for the owner. It starts now, beside the landings, because it needs nobody else's work.
+
+Fonts after an update, since 2026-12-23: a new image's fonts are hidden by each account's old list of them (T1147), and an app on an older platform may crash on the image's own list, seen with Firefox on aarch64 (T1169). One branch, `base/font-dates`, repairs both. The same crash can come from the person's own font list, which Flatpak shows to every app (T1176): it follows with the next change to Flatpak's patches.
+
 At the front of the account's work since 2026-12-23 (owner: "34s to create an account is never acceptable. We need to make sure we don't regress."), in this order:
 
-1. The repair of the stall itself, with two tests that make it happen on purpose (T1107, `base/commit-stall`).
+1. The repair of the stall itself (T1107): on `main` since 2026-12-23, with two tests that make it happen on purpose. In them an account takes 3.3 s to create, where it took 34. They need root, so the hosted run of the "full" mark below is the first in CI that starts them.
 2. The net under everything else (T1117): every request of every accounts test is judged against a limit, by the slowest one, also under heavy writing, on a nearly full partition, with two accounts at once and right after a start.
-3. A new account and a password change in about half the time on a real computer (T1135): the machine is measured anew at every password, 2.7 s of the 5 s on a hosted runner and 4.7 s on the x86_64 test machine. One number takes its place, 12 passes on every computer; the test machine chooses 11 by itself, so nothing gets weaker.
+3. A new account and a password change in about half the time on a real computer (T1135): the machine is measured anew at every password, 2.7 s of the 5 s on a hosted runner and 4.7 s on the x86_64 test machine. One number takes its place, 12 passes on every computer; the test machine chooses 11 by itself, so nothing gets weaker. The new folder's header was measured for once more, for another second; that goes too.
 4. Then the "full" mark below.
-5. The same net for the start, the sign-in to the desktop, the sign-out, the restart and the shut-down (T1136), once T878's limits have landed. Today a shut-down that hangs passes every test.
+5. A limit for how many passwords are checked at the same time (T1178), before there is a sign-in screen: each check takes 512 MB of memory for a moment.
+6. The same net for the start, the sign-in to the desktop, the sign-out, the restart and the shut-down (T1136), once T878's limits have landed. Today a shut-down that hangs passes every test.
 
 Before more of the account's sign-out work (T617), because it can tell a person that no space is left while there is room: a folder that could not be made smaller once keeps the file system's "full" mark after the size came back. The fix is on its own branch, `base/full-mark`, and lands first. Both outside readings of its first form found faults that came from taking a piece of the folder off and putting it back, so the form was changed: the folder grows by one small piece and keeps it, and a folder that refused is left alone for ten minutes.
 

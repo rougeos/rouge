@@ -295,7 +295,7 @@ try {
     // element is sampled only if it is drawn when sampling starts.)
     // The opening is held at its very start (the window drawn, invisible), then let go.
     await c.knobs({ slow: 10, turnBack: true, shown: true, holdSide: "open", hold: 0 });
-    const turn = await c.drawn("#wa-zoom", { for: 4500, during: { op: "knobs", set: { hold: null } } });
+    const turn = await c.drawn("#wa-zoom", { for: 4500, rest: 10, during: { op: "knobs", set: { hold: null } } });
     // Judged by speed, not by step, so that a slow runner sampling less often is judged alike:
     // at ten times slower the zoom changes at most about 0.001 a millisecond and the place about
     // 0.5 pt; a jump back to a start or an end is many times that.
@@ -386,7 +386,7 @@ try {
       const fade = { hidden: 0.2, delay: 0.1, duration: 0.2, curve: "linear", points: [0.25, 0.1, 0.25, 1] };
       // Held at the opening's start (drawn, so that it is sampled), then let go.
       await c.knobs({ kind: "fade", from: "dock", open: null, close: null, openFade: fade, closeFade: null, slow: 10, shown: true, holdSide: "open", hold: 0 });
-      const run = await c.drawn("#wa-fade", { for: 3600, during: { op: "knobs", set: { hold: null } } });
+      const run = await c.drawn("#wa-fade", { for: 3600, rest: 10, during: { op: "knobs", set: { hold: null } } });
       const seen = run.samples.filter((x) => x.opacity != null);
       const t0 = seen[0]?.t ?? 0;
       const early = seen.filter((x) => x.t - t0 < 800);
@@ -403,7 +403,7 @@ try {
       const openFade = { hidden: 0, delay: 0.05, duration: 0.3, curve: "linear", points: [0.25, 0.1, 0.25, 1] };
       const closeFade = { hidden: 0, delay: 0, duration: 0.25, curve: "easeIn", points: [0.25, 0.1, 0.25, 1] };
       await c.knobs({ kind: "top", open: null, close: null, openFade, closeFade, slow: 10, turnBack: true, shown: true, holdSide: "open", hold: 0 });
-      const turn = await c.drawn("#wa-fade", { for: 4500, during: { op: "knobs", set: { hold: null } } });
+      const turn = await c.drawn("#wa-fade", { for: 4500, rest: 10, during: { op: "knobs", set: { hold: null } } });
       const seen = turn.samples.filter((x) => x.opacity != null);
       let rate = 0, peak = 0;
       for (let i = 0, j = 0; i < seen.length; i++) {

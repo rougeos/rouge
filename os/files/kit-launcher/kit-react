@@ -178,4 +178,10 @@ id=""
 [ ! -e "$real/app-id" ] || read -r id < "$real/app-id" || :
 [ -z "$id" ] || own_folders "$id"
 
+# At most two of the C library's memory pools, where it would keep one for each thread: 34 to 42 MB
+# less an app on arm64 and 1 to 4 on x86_64, with frames as quick (T522; kit/docs/environment.md). The
+# library reads it as Node starts, so it is set here, and the launcher takes it from the app's
+# environment, so that no program the app starts has it. A value someone has set stays.
+[ -n "${MALLOC_ARENA_MAX+set}" ] || export MALLOC_ARENA_MAX=2
+
 exec /usr/bin/node "$KIT/kit-react.mjs" "$@"

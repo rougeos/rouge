@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T01:54Z
-blocked: Awaiting the two Linux results on 584242e90 in 51486420154 with the revised memory check.
+updated: 2026-12-24T02:26Z
+blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
 parent: T856
 ---
 
@@ -61,3 +61,7 @@ This prepares the existing nonvisual session for T856. Keep transfer commands, t
 - 2026-12-24T01:54Z Kit compared 30 samples on each revision. Both used 0.33 to 0.44 MiB. The process reading could jump by a whole 2 MiB page retained by a memory pool.
   - The corrected check measures memory in use against 1 MiB. The shared build is running again at 584242e90 in 51486420154.
 - 2026-12-24T01:54Z blocked: Awaiting the two Linux results on 584242e90 in 51486420154 with the revised memory check.
+- 2026-12-24T02:25Z The revised memory check and all four arm64 groups passed in 51486420154. The longest group took 26 minutes 48 seconds. The x86_64 build had started by 02:25 UTC.
+- 2026-12-24T02:25Z blocked: Awaiting x86_64 in run 51486420154 on 584242e90. All arm64 checks have passed.
+- 2026-12-24T02:26Z Kit landed bb303d555 in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
+- 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.

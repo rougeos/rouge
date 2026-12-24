@@ -14,13 +14,16 @@ T997 checks the existing previews and open work against Kit’s new style checks
 
 T1018 follows the next Kit changes through the existing screens. Check scrolling around long text, Back and Forward commands, window sizing and how Files shows variable copy speeds.
 
+T1180 checks existing windows and design previews against the new Kit window rules. Start with Quick Look, its shadow and how Escape reaches it in a file dialog.
+
 In T1134 keep looking for an unreadable folder while letting the window rest between changes. T1086 found that repeating the same error every two seconds kept Files from releasing idle memory.
 
 With Kit in T1132, check the published Apps decisions against the index. Keep refinements such as the limits on who sees account totals linked in both directions.
 
 1. **Files first, including Quick Look (T118, T117).** Opening a folder and opening a new window should feel instant. The owner put Quick Look ahead of the standalone Preview app on 2026-12-23.
    - **First in Files now, Open and Save for other apps (T659).** T1069 connects the public Kit requests to the Files chooser. Enable the desktop route only with a working responder.
-   - Protect documents saved through an app’s own dialog (T1082). In the hosted trial (T935) and on the arm64 test image (T1071), gedit lost documents saved to its temporary Home even on normal exit. On the image, saving under `user/Documents` kept the document. OS is measuring storage and app compatibility while the choice is open.
+   - T1179 follows two waits that stopped the combined dialog tests. Reproduce the order of events and fix the cause before the next shared build.
+   - Protect documents saved through an app’s own dialog (T1082). On the arm64 image, gedit, KWrite and LibreOffice lost documents saved to a temporary Home even on normal exit. OS tried a private Home on disk in T1071. If the owner chooses it, include those files in storage totals (T802) and let people inspect and copy them out before erasing app data (T771).
    - In T1091 rebuild Files and check the other existing app bundles against the framework interface Kit now requires at launch (T427).
    - T704 measured a 26% increase in the time to the first frame of Files on the image. In T1093 compare the two sets of 40 launches, locate the delay and check which launch changes the measurement covers.
 2. **Build the first read-only Files window in `apps/files/`.** Kit landed the root workspace and [generator](../kit/docs/making-an-app.md) in T244. Review the existing design with the owner before visual verification.
@@ -41,6 +44,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1030 checks how much memory published thumbnails use during a long scroll in Files. Keep Quick Look open when the selected row moves out of view. Check whether a fresh selection still gets its picture.
    - In T1149 follow the selected file when the folder changes order while Quick Look loads a picture. Separate a change of order from a change to the selected file itself.
    - T1161 combines the Open and Save request adapter with Quick Look in two dialogs on the same folder. Cancel one caller while a picture is loading. Check the other caller’s selection, Save draft and picture.
+   - In T1174 move a picture while Quick Look reads it in a browser and a dialog. Check the delayed result, a different picture given the same name and an ordinary copy that leaves the original available.
    - T1010 follows the first page of a PDF through the same Files path. Check a switch between documents and a replacement under the same name while a page is loading.
    - T1057 showed that Quick Look can read the first PDF page through Preview’s reader. T1062 asks which PDF controls belong in Quick Look (Q163). Keep the image motion review independent.
    - **Copy and move progress (T797).** Show speeds. Compare a collapsed summary, a shared window and separate transfer windows. Measure per-transfer and combined rates in T798. T814 keeps one queue across these views. In T846 pass the original item to Kit T834 before each queued move and report any refusal without copying or deleting the source. In T848 bind a transfer to the selected entry and both displayed folders before adding it to the queue. Kit T800 covers copy progress and cancellation alongside the existing T726 same-volume move.
@@ -53,6 +57,8 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1163 asks when a folder copy should take its final name (Q532). Kit T1164 checks how to create and open each directory, including empty ones, and refuse a destination inside the source.
    - T1165 follows the speed of a whole folder copy across small files, empty folders and files that share storage. A single file finishing must leave the rest of the transfer active.
    - T1166 measures how soon Quick Look can open another file while Files counts a large folder. Check cancellation and how many directories stay open.
+   - T1175 checks that Files stops before copying its own output. The destination or one of its children can move into the source after the first check. Include a child that Files has already finished and closed.
+   - T1182 repeats that trial on disk with Kit’s T1164 operation. Check whether the open directory it returns can also prevent selecting a different folder after New Folder in T1177.
    - T1167 compares the folder meter with real copy callbacks. A short file can finish before the first timer tick, and a shared copy can finish without writing any data.
    - In T1168 carry the chosen folder from a Copy To or Move To dialog into the transfer queue. If a different folder now has that name, stop before changing anything.
    - T1173 connects the local folder choice to the queue. Check the open destination against the folder chosen in its parent before accepting any jobs. T1168 showed that using a path alone delivered both files to a replacement folder.
@@ -112,6 +118,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - Keep the approved keyboard behavior after a rename changes the order. In T634 try confirmation before changing the extension, including when the old extension was hidden (D527).
    - In T1143 check what happens if another file takes the original name while a rename awaits confirmation. Keep the request tied to the item the person chose.
    - T1144 uses the same identity checks as a local move for a delayed rename. Refuse a changed selection before the write. Keep a completed rename final even if the new entry cannot be confirmed.
+   - T1177 carries the original location through the New Folder prompt. Check that a late name cannot create a folder in a different window visit, even after going back to the same path.
    - **Apps in Files (T771).** Moving a removable app to Trash must offer a choice of app only or app and data (T770). In T836 use the T818 trial to keep that choice tied to the installation the person confirmed. A reinstall cancels the choice even if the name and publisher stay the same. Try an Apps location with localized names and icons. Double-clicking an installed app would start it. Try dimming removed apps with retained data below the installed ones (Kit T772). Review the entry point, access to data, removal choices and resetting a built-in app. Coordinate the installed list and launching with Kit, and storage and removal with OS T756 and T770. Keep outside requests limited to Home.
    - Show the confirmation warning in T771 and keep app data read-only by default (T778, D525). Resolve the administrator setting’s scope in T1115 with Settings and OS. Keep the read-only view independent of that answer.
    - In T1152 check which app data Files can list after confirmation, including saved data kept after removing the program. Compare the current inventory with the folders the platform provides.
@@ -129,6 +136,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - **Large folders (T717, T728).** The first frame showed the expected names on all 72 opens, changes and reopens. On the shared host, 12,000 entries added a median 241 ms over two entries on cold open in 12 paired trials. A separate measurement found 23 passes preparing table records in eight cold starts. Kit T734 traces the time from the first pass to presentation and checks why rows were prepared again.
    - T594 settled feedback for folders outside Home ([D504](../decisions/D504-files-refused-folder-requests.md)). Have Kit return a refusal to the caller (T630), declare the scope in Files (T632) and check the installed result with OS (T631). Keep the existing view intact.
    - **Choosing an app to open a file ([D506](../decisions/D506-choosing-default-apps.md)).** Connect Files (T644) and Settings (T645) to Kit’s chooser (T625). In T713 open the selected document once, preserve its exact name and avoid sending a second request when delivery is uncertain. Keep one-time opening separate from changing a default. Support invitations to a particular setting (T646).
+   - Carry [D413](../decisions/D413-nothing-runs-outside-the-sandbox-but-our-own.md) into Files (T644) and the Store (T508). Explain why a downloaded program cannot start. OS tracks enforcement in T276.
    - In T998 let Settings follow an invitation to Default Apps or to one known choice on that page. Opening an invitation never sets a preference. Keep first launch and later requests consistent. Kit T999 covers reading the choices for a file or link type without a document.
    - T1004 filters the choices from one read by extension, local name or file type. Keep a missing saved app visible and keep the selected type when the list refreshes.
    - T1006 keeps an invited file type available even if it has no installed viewer and is absent from the list. Follow the current choice when the list changes. A late invitation must leave a newer selection alone.

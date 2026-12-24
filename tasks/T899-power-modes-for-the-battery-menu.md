@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T01:21Z
+updated: 2026-12-24T01:23Z
 parent: T197
 ---
 
@@ -61,3 +61,5 @@ The battery menu's power modes: a service of the image that sets the processor's
   - The integrity tests: 53 pass on the TEST image and 8 on the product images; T10, V1, G4 and D2 only record, as before. The accounts and update tests all pass (O27 and F8 only record). Both lints are green.
   - Not shown: a real processor, which the coordinator tries on the lab machine after the landing.
 - 2026-12-24T01:21Z checked: A person in the background is refused
+- 2026-12-24T01:22Z Landed on main at 745cde586. Left: the real processor, on the lab machine, when it runs an image that has it.
+- 2026-12-24T01:23Z Landed by the coordinator at 745cde586. The worktree, its local branch and the trial VM (5.4 GB) are removed.

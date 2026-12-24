@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:03Z
-blocked: Waiting for joint Kit checks on both Linux targets and landing of the nonvisual change.
+updated: 2026-12-24T02:26Z
+blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
 parent: T1002
 ---
 
@@ -47,3 +47,5 @@ If a person sets a default for one file and quickly invokes another row, the new
   - Sent the controller to Kit for the next joint checks. T644 still owns the appearance and actual table wiring.
 - 2026-12-23T23:02Z blocked: Waiting for joint Kit checks on both Linux targets and landing of the nonvisual change.
 - 2026-12-23T23:03Z Kit confirmed the controller is in the sixth tree on top of T1050. Files type checks and 404 tests passed there. No document action is exposed in the browser.
+- 2026-12-24T02:26Z Kit landed cc7ecc8ab in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
+- 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.

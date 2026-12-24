@@ -30,7 +30,8 @@ PARTS = os.path.join(KIT, "packages", "components", "test", "parts")
 # The stages of their own (tests/ci/suite.sh), and their shards.
 STANDALONE = {"tasks": "3", "worker": "1"}
 DECLARE = re.compile(r"^part\s+(\S+)\s+(\S+)\s*$")
-LINE = re.compile(r"^(PASS|FAIL|KNOWN|FIXED|UNJUDGED)\b")
+COUNTED = ("PASS", "FAIL", "KNOWN", "FIXED", "UNJUDGED", "WAIT")
+LINE = re.compile(rf"^({'|'.join(COUNTED)})\b")
 
 
 def declarations():
@@ -81,8 +82,8 @@ def expected_stages(parts):
 
 
 def check_logs(shards, logs, title, bad):
-    bad, rows, fails = list(bad), [], []
-    total = dict.fromkeys(("PASS", "FAIL", "KNOWN", "FIXED", "UNJUDGED"), 0)
+    bad, rows, fails, waits = list(bad), [], [], []
+    total = dict.fromkeys(COUNTED, 0)
     for name, parts in shards.items():
         found = glob.glob(os.path.join(logs, f"kit-logs-behaviour-{name}-*"))
         if len(found) != 1:
@@ -113,6 +114,8 @@ def check_logs(shards, logs, title, bad):
                         counts[m.group(1)] += 1
                         if m.group(1) == "FAIL":
                             fails.append(f"[{name}/{s}] {line.rstrip()}")
+                        if m.group(1) == "WAIT":
+                            waits.append(f"[{name}/{s}] {line.rstrip()[:600]}")
             for k in total:
                 total[k] += counts[k]
             if code != 0:
@@ -125,6 +128,8 @@ def check_logs(shards, logs, title, bad):
            "| --- | --- | --- | --- | " + " | ".join("---" for _ in total) + " |"] + rows
     if bad or fails:
         out += ["", "FAIL lines:", "", "```"] + bad + fails + ["```"]
+    if waits:
+        out += ["", "Waits that ran out (none on main; kit/docs/ci.md):", "", "```"] + waits + ["```"]
     text = "\n".join(out) + "\n"
     dest = os.environ.get("GITHUB_STEP_SUMMARY")
     if dest:
