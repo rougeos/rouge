@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:56Z
+updated: 2026-12-24T01:37Z
 ---
 
 ## Goal
@@ -109,3 +109,4 @@ Heard on the macOS test VM on 2026-12-23, beside the Mac's own table, which says
   - A result chosen under a search field is not said while the focus is in the field.
 - 2026-12-23T23:55Z Read by the coordinator with the patch, and accepted. It lands with the renderer's next pin, in the seventh tree.
 - 2026-12-23T23:56Z Read and accepted by the kit coordinator. The patch goes into the renderer's next pin, and the branch lands with it. The older faults go on as T1121 (rows out of view) and T1122 (the header in the count; a result under a search field).
+- 2026-12-24T01:37Z Nothing is left to do on this side: accepted by the kit coordinator, and waiting for the renderer's next pin, with which the branch lands.

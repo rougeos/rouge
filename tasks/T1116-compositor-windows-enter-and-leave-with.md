@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:13Z
+updated: 2026-12-24T01:43Z
 waiting: the owner
 preview: canvas kit/t1116-window-motion: Prototypes/Windows/Windows: opening and closing (try)
 ---
@@ -79,3 +79,15 @@ First a design on a page, with the check of T620 in it. The look and its values 
   - At once: a full-screen window, one the last frame did not show, one whose app was killed, and what is past the bounds (4 pictures and one screen's pixels in a quarter of a second).
   - In software drawing a large picture is first scaled, then faded.
   - A new check, window_exit, on both painters. The first hosted run is gh-51470815450: build, clippy, unit tests, the exits, then every other step, to find the checks that a fading window disturbs.
+- 2026-12-24T01:01Z First hosted run of the window's fade, gh-51470815450 (arm64): clippy and the unit tests ran, and the pictures are right on both painters.
+  - The check's four failures were its own: it asked the plain window to differ more from the background than the color I had chosen does. The pictures themselves were 0 apart.
+  - Every other step that ran before the job's limit of 45 minutes passed unchanged, 155 of them. The rest of them are for the workflow's run.
+  - A cost too high in software drawing: 7.4 ms a frame for 700 by 500. Likely the pictures' byte order, which pixman has no fast scaling for. Changed in 76bde3810.
+  - Now running, gh-51478388519: the corrected check, the cost again, and 16 faults put in one at a time.
+- 2026-12-24T01:29Z Second hosted run of the window's fade, gh-51478388519 (arm64): clippy, 301 unit tests and the exits all pass on both painters.
+  - Software drawing, a window of 700 by 500 partway: 1.5 ms a frame more than without it, from 7.4 ms before the change of byte order; 1.2 ms where the target has the screen's order. The picture itself takes 0.2 ms to make.
+  - Of 16 faults put in, 14 were caught. The two missed were holes in the check: its popup asked for no exit of its own, and passes that draw nothing were not counted. Closed in bff9cc193; gh-51482761919 puts those two in again.
+  - Then the whole desktop workflow, so that a green run is ready for the owner's word on the look.
+- 2026-12-24T01:43Z The window's fade, kit/t1116-leaving 4c0cb1dbc: the exits pass on both painters, and all 16 faults put in are caught (gh-51478388519, gh-51482761919, gh-51483858322).
+  - The last one needed the probe to destroy a window and its popup in one batch.
+  - The whole desktop workflow now runs on that head, arm64 and x86_64.

@@ -28,6 +28,7 @@ pub(crate) fn activated(h: &mut Host, active: bool, tx: &mut Tx) {
     } else {
         left(h);
     }
+    crate::signals::focus(h);
     look(h, !active, tx);
 }
 
@@ -52,6 +53,7 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
         None if to_popup => h.window_inactive,
         None => !focused,
     };
+    crate::signals::focus(h);
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::parent_focus(h.slot, focused);
     look(h, inactive, tx);
@@ -66,6 +68,7 @@ pub(crate) fn left_from_popup(h: &mut Host) {
     h.window_in_use = false;
     h.window_inactive = !crate::shell::active();
     crate::overlay::window_left(h);
+    crate::signals::focus(h);
     crate::trace_window("look", &format!(r#""inactive":{}"#, h.window_inactive));
 }
 
@@ -75,6 +78,7 @@ pub(crate) fn opened(h: &mut Host) {
     h.window_activated = None;
     h.window_in_use = false;
     h.window_inactive = false;
+    crate::signals::focus(h);
 }
 
 /// The window was left: what a press outside closes is asked to close, in popups and in the

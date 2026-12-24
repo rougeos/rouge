@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-23T15:46Z
+updated: 2026-12-24T02:15Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -71,3 +71,6 @@ I recommend NetworkManager, since you asked for sign-in pages like on macOS. Unt
 - 2026-12-23T15:44Z Sizes: NetworkManager with its two libraries adds 10 MB (freedesktop-sdk's own build), iwd 2 MB, a power-mode service 0.2 MB, geoclue 0.5 MB without its modem parts and 16 MB with them (the last three from Fedora's packages).
 - 2026-12-23T15:44Z The design page is written and ready for the coordinator's review: one line per item, the network stacks compared, the order of work with a test for each step, four questions for the owner.
 - 2026-12-23T15:46Z asked: Which network software do we ship? Today nobody can join a Wi-Fi network on our image: only an administrator may, and there is nothing to ask them with. A cable works. The network menu, Settings and the first run all wait for this. NetworkManager is what most Linux desktops use. VPNs that belong to one person, work and school networks, and the sign-in pages of hotels come with it. It adds about 10 MB. One thing has to be ours: a small service that saves networks, because NetworkManager would otherwise show a saved Wi-Fi password to anyone who may add a network. iwd is a smaller Wi-Fi service, about 2 MB, beside what we already have. It never shows a password. Home networks would work, but we would write VPNs, work networks and sign-in pages ourselves. I recommend NetworkManager, since you asked for sign-in pages like on macOS. Until you answer I prepare it on a branch and land nothing. (1: NetworkManager, with a small service of ours for the passwords (Recommended); 2: iwd beside what we have: smaller, and VPNs, work networks and sign-in pages come much later)
+- 2026-12-24T02:15Z Figures for the question on the network software, from run 51482816710 (x86_64), today's image against the one with NetworkManager.
+  - Memory of the programs at rest: 40.0 MB against 41.0. An ordinary start: 3.71 s against 3.73. The image: about 4 MB more to download.
+  - The first start of a new disk: 5.0 s against 5.6, one reading each.

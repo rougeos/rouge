@@ -19,7 +19,8 @@ use std::time::{Duration, Instant};
 use kit_core::protocol::Event;
 use rune::{QuitResponse, Tx};
 
-use crate::host::Host;
+use crate::host::{Host, Slot};
+use crate::windows;
 
 /// How long the app may take to reach the question. A quit asked again after that ends an app that
 /// has not: it is stuck, and could never answer.
@@ -33,17 +34,19 @@ struct Asked {
 
 struct Work {
     summary: Option<String>,
+    /// The `id` of the window it is in, when the app says that it is one's.
+    window: Option<String>,
     asked: Option<Asked>,
     /// A quit the person asked for was accepted. Nothing takes it back.
     is_quitting: bool,
 }
 
-static WORK: Mutex<Work> = Mutex::new(Work { summary: None, asked: None, is_quitting: false });
+static WORK: Mutex<Work> = Mutex::new(Work { summary: None, window: None, asked: None, is_quitting: false });
 
 /// The app's word: what it is doing, or nothing any more. A new JavaScript thread has none, nor has
 /// one that has ended. Whether the app may start it: false once the app is ending, and then what was
 /// set stays as it was.
-pub(crate) fn set(summary: Option<String>) -> bool {
+pub(crate) fn set(summary: Option<String>, window: Option<String>) -> bool {
     let mut w = WORK.lock().unwrap();
     if summary.is_some() && (w.is_quitting || crate::closing::ending()) {
         crate::trace_window("work-refused", "");
@@ -54,13 +57,20 @@ pub(crate) fn set(summary: Option<String>) -> bool {
     if summary.is_none() {
         w.asked = None;
     }
-    w.summary = summary;
+    (w.summary, w.window) = (summary, window);
     true
 }
 
 /// The app has work under way, and is there to answer for it.
 pub(crate) fn is_under_way() -> bool {
     !crate::busy::gone() && WORK.lock().unwrap().summary.is_some()
+}
+
+/// Whether the close of this window waits for the app's answer: it has work under way, and has not said
+/// that it is another window's, or this is the last one.
+pub(crate) fn is_under_way_in(slot: Slot) -> bool {
+    let window = WORK.lock().unwrap().window.clone();
+    is_under_way() && (window.is_none_or(|id| windows::is_called(slot, &id)) || !windows::is_another_open(slot))
 }
 
 /// The renderer's hook for a quit the person asks for: the app's Quit command, a Mac's Quit, its

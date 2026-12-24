@@ -1476,7 +1476,9 @@ fn windows(state: &Comp) -> Vec<Value> {
                 (d.app_id.clone().unwrap_or_default(), d.title.clone().unwrap_or_default())
             });
             let loc = state.space.element_location(w);
-            let size = w.geometry().size;
+            let size = crate::shape::own(w).size;
+            // An app drawn smaller: its factor, and its size in its own points (app_scale.rs).
+            let (factor, own) = (crate::app_scale::of_window(w), w.geometry().size);
             // The opaque region its surface committed (what the scene takes as hiding what is
             // behind it): ["add" or "sub", x, y, width, height] in surface points; null: none.
             let opaque = with_states(tl.wl_surface(), |s| {
@@ -1500,6 +1502,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "mapped": mapped,
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
+                "factor": factor, "own": [own.w, own.h],
                 "focused": focus.as_ref() == Some(tl.wl_surface()),
                 // Drawn as the active one: also while a layer surface has the keyboard.
                 "active": tl.with_pending_state(|s| s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Activated)),

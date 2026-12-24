@@ -17,6 +17,7 @@ await build({
   stdin: {
     contents: `
       export { appsService } from "@rouge-kit/system";
+      export { unreadableImage } from "@rouge-kit/system/testing";
       export { prepareListings, prepareSearch } from "./src/listings.ts";
       export { useAppAccess } from "./src/useAppAccess.ts";
       export { useStoreIcons } from "./src/useStoreIcons.ts";
@@ -32,7 +33,7 @@ await build({
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
-const { appsService, prepareListings, prepareSearch, useAppAccess, useStoreCatalogs, useStoreIcons, useStoreInventory } = await import(pathToFileURL(bundle).href);
+const { appsService, prepareListings, prepareSearch, unreadableImage, useAppAccess, useStoreCatalogs, useStoreIcons, useStoreInventory } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = "org.example.Studio";
@@ -233,6 +234,75 @@ const active = { id, source: "previous", commit: "old", place: "account", disk: 
 const inventory = { apps: [active], sources: [source], shared_disk_missing: "not-measured" };
 const page = { id, offer };
 const offline = { kind: "failed", error: "io.rouge.Apps.Offline", parameters: {} };
+
+test("an empty inventory distinguishes known absence, incomplete coverage and a failed reread", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.select({ id });
+  await s.calls[0].answer({ apps: [], sources: [], image_apps: "known" });
+  assert.equal(s.current.inventory.imageApps, "known");
+  assert.deepEqual(s.current.inventory.apps, []);
+  await act(() => s.current.reload());
+  await s.calls[1].answer({ apps: [], sources: [], image_apps: "not-known" });
+  const partial = s.current.inventory;
+  assert.equal(partial.imageApps, "not-known");
+  assert.deepEqual(partial.apps, []);
+  assert.equal(s.current.isStale, false);
+  assert.equal(s.current.page.access, undefined);
+  await act(() => s.current.reload());
+  await s.calls[2].finish(offline);
+  assert.equal(s.current.inventory, partial);
+  assert.equal(s.current.isStale, true);
+  assert.equal(s.current.failure, offline);
+  assert.equal(s.current.page, undefined);
+});
+
+test("partial coverage keeps account access, retires both older reports and leaves an uncertain offer unknown", async t => {
+  const s = await session(t, useStoreInventory);
+  const { List, Look } = unreadableImage;
+  const [app] = List.apps;
+  const offer = { source: app.source };
+  const account = { ...app, branch: "stable", access: empty };
+  await s.select({ id: app.id, offer });
+  await s.calls[0].answer({ ...List, image_apps: "known", apps: [{ ...app, in_image: true }] });
+  assert.equal(s.current.page.installed.isInImage, true);
+  await act(() => s.current.refresh(app.source));
+  assert.ok(s.calls[1].signal.aborted && s.calls[2].signal.aborted);
+  await s.calls[3].answer({ step: "done", changed: false });
+  await s.calls[4].answer(List);
+  assert.equal(s.current.inventory.imageApps, "not-known");
+  assert.equal(s.current.isStale, false);
+  assert.equal(s.current.page.installed.isInImage, undefined);
+  assert.deepEqual(s.current.page.installed.hasUpdate, { kind: "missing", reason: "not-known" });
+  assert.equal(s.current.page.isLookDeferred, true);
+  await s.calls[2].answer({ ...account, access: { gets: given(network), refused: [] } });
+  assert.equal(s.current.page.access.kind, "loading");
+  await s.calls[5].answer(account);
+  assert.equal(s.current.page.access.value.hasRequests, false);
+  await s.select({ id: Look.id, offer });
+  assert.equal(s.current.page.installed, undefined);
+  await s.calls[6].answer(Look);
+  await s.calls[1].answer({ ...Look, id: app.id, can: "yes", can_missing: undefined });
+  assert.equal(s.current.page.offered.value.can, "not-known");
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Look", "Access", "Refresh", "List", "Access", "Look"]);
+});
+
+test("an older list preserves explicit answers without claiming complete coverage", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.select(page);
+  const account = { ...active, in_image: false, update_missing: undefined, update: true };
+  const image = { ...active, place: "image", source: "image" };
+  await s.calls[0].answer({ ...inventory, apps: [account, image] });
+  assert.equal(s.current.inventory.imageApps, "not-known");
+  // The Kit reader keeps the first row of a repeated ID. Access must still match.
+  assert.equal(s.current.inventory.apps.length, 1);
+  assert.equal(s.current.page.installed.place, "account");
+  assert.equal(s.current.page.installed.isInImage, undefined);
+  assert.deepEqual(s.current.page.installed.hasUpdate, { kind: "value", value: true });
+  await s.calls[1].answer({ ...listing, can: "yes" });
+  await s.calls[2].answer({ ...installed, place: "image", access: empty });
+  assert.equal(s.current.page.offered.value.can, "yes");
+  assert.equal(s.current.page.access.kind, "changed");
+});
 
 test("one List for thousands of apps, then one chosen offer and one active copy", async t => {
   const s = await session(t, useStoreInventory);
@@ -1075,6 +1145,36 @@ test("complete sources appear as they finish in List order, including empty, mis
   assert.equal(rows[1], second);
   assert.equal(c.calls.length, 5);
   assert.ok(c.calls.every((call, i) => call.origin === store.inventory.sources[i] && call.locale === "fr"));
+});
+
+test("late catalogs match a full sort and preserve every earlier result", async t => {
+  const c = catalogSession(t);
+  const sources = ["first", "middle", "empty", "broken", "last"].map(name => ({ ...source, name }));
+  const store = { inventory: appsService.list.read({ apps: [], sources }), isStale: false };
+  await c.show(store);
+  const batch = ["Sketch 10", "Éditeur", "Sketch 2", "E\u0301diteur", "Sketch 02", "Sketch 2"].map((name, index) => ({
+    ...entry("stable", "editor", id + index), name,
+  }));
+  const snapshots = [];
+  const read = search => [
+    search.allFor(store),
+    ...["", "éditeur", "sketch 2", "editor"].map(query => search.matchesFor(store, query)),
+  ];
+  for (const index of [1, 2, 3, 4, 0]) {
+    if (index === 3) await c.calls[index].fail();
+    else await c.calls[index].answer(index === 2 ? [] : batch);
+    const catalogs = c.current.sources.flatMap(item => item.kind === "ready" ? [item.catalog] : []);
+    snapshots.push([c.current.search, read(prepareSearch(store, catalogs, "fr"))]);
+    for (const [published, expected] of snapshots) {
+      const actual = read(published);
+      expected.forEach((rows, i) => {
+        assert.equal(actual[i].length, rows.length);
+        rows.forEach((row, j) => assert.equal(actual[i][j], row));
+      });
+    }
+  }
+  assert.deepEqual(c.current.search.matchesFor(store, "éditeur").map(row => row.source),
+    ["first", "first", "middle", "middle", "last", "last"]);
 });
 
 test("page and icon use the offered branch while query and selection changes reuse the catalogs", async t => {

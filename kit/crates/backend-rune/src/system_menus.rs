@@ -20,6 +20,7 @@ use rune::{Label, PopupAnchor, PopupItem, PopupMenu, Shortcut};
 
 use crate::icons;
 use crate::view::Host;
+use crate::windows;
 
 pub(crate) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -52,6 +53,7 @@ pub(crate) fn open(id: u64, menu: SystemMenu) -> Result<(), String> {
         MenuPlace::Element(key) => Some(key.clone()),
         MenuPlace::Point(..) => None,
     };
+    let named = menu.root.and_then(windows::slot_with).and_then(windows::of_slot);
     let opens = move |_: &mut Host, tx: &mut rune::Tx| {
         let (shown, values) = build(&menu);
         let anchor = match menu.place {
@@ -64,10 +66,13 @@ pub(crate) fn open(id: u64, menu: SystemMenu) -> Result<(), String> {
         });
         false
     };
-    // In the window of its element, or for a point in the one the person used last.
-    match (from, crate::windows::used_last()) {
-        (None, Some((_, window))) => window.update_if(opens),
-        (from, _) => h.update_where(move |t| t.find_key(&from?), opens),
+    // In the window that asked: a press with the secondary button does not make it the active one, and
+    // another may have an element of the same key. With none named, in the window of its element, or for
+    // a point in the one the person used last.
+    match (named, from) {
+        (Some(window), _) => window.update_if(opens),
+        (None, Some(key)) => h.update_where(move |t| t.find_key(&key), opens),
+        (None, None) => windows::used_last().map_or(h.app.clone(), |(_, window)| window).update_if(opens),
     }
     Ok(())
 }
@@ -129,7 +134,7 @@ mod tests {
     }
 
     fn below(key: &str, entries: Vec<MenuEntry>) -> SystemMenu {
-        SystemMenu { place: MenuPlace::Element(key.into()), entries, selected: None, min_width: 160.0, gap: 2.0, icon_size: 14.0, icon_stroke: 1.75 }
+        SystemMenu { place: MenuPlace::Element(key.into()), root: None, entries, selected: None, min_width: 160.0, gap: 2.0, icon_size: 14.0, icon_stroke: 1.75 }
     }
 
     fn items(m: &PopupMenu) -> Vec<&PopupItem> {
