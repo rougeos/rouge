@@ -18516,10 +18516,10 @@ def system_keys(renderer, target, work):
               f"{renderer}: Shift+Play is the bar's, by the key's first symbol: {got}, the window's keys {before} then {window_keys(o)} (Shift only) (T555 keys, reading 4)")
 
         # 1. A kept key gives the focused client no serial of input: a popup
-        # grab with any serial from its own last key to the kept key's release
-        # is refused.
+        # grab with any serial after its own last key's release (which it may
+        # ask with, T1484) to the kept key's release is refused.
         ask(ctl, {"cmd": "test_key", "code": 30})
-        s0 = int(o("serial").split()[-1])
+        s0 = int(o("serial release").split()[-1])
         ask(ctl, {"cmd": "test_key", "code": 115})
         taken = []
         for sv in range(s0 + 1, s0 + 5):
