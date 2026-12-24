@@ -2783,6 +2783,12 @@ const ROOM_WANTED_FOR: Duration = Duration::from_secs(12 * 3600);
 /// files deleted just before left empty (none: no wait).
 const EMPTY_WAIT: Duration = Duration::from_secs(1);
 
+/// The most time each folder has to give room back when everyone is signed out
+/// at once, at a shut-down or a restart, where a person waits for the machine:
+/// each move is given back as it ends, so what is not reached waits for the
+/// next sign-out, and nothing is lost.
+pub const SIGNOUT_ALL_BUDGET: Duration = Duration::from_secs(2);
+
 /// Kept free in a folder cut at sign-out, above what it uses, at least.
 pub const SIGNOUT_MARGIN: u64 = 128 << 20;
 
