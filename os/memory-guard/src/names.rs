@@ -24,9 +24,17 @@ impl Kind {
 /// The name of a .scope or .service that systemd would take: its own set of
 /// characters, so that it needs no quoting anywhere.
 pub fn is_unit(name: &str) -> bool {
-    name.len() <= 255
-        && (name.ends_with(".scope") || name.ends_with(".service"))
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b":_.\\@-".contains(&b))
+    (name.ends_with(".scope") || name.ends_with(".service")) && is_plain(name)
+}
+
+/// The name of a .slice, by the same measure: it is part of a unit's path,
+/// which is written into the list.
+pub fn is_slice(name: &str) -> bool {
+    name.ends_with(".slice") && is_plain(name)
+}
+
+fn is_plain(name: &str) -> bool {
+    name.len() <= 255 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b":_.\\@-".contains(&b))
 }
 
 /// The app id in `app-<launcher>-<id>-<n>.scope`, `app-<launcher>-<id>@<n>.service`
@@ -99,5 +107,8 @@ mod tests {
         assert!(!is_unit("x y.service"));
         assert!(!is_unit("x\n.service"));
         assert!(!is_unit("x/y.scope"));
+        assert!(is_slice("app-x.slice"));
+        assert!(!is_slice("x\t1.slice"));
+        assert!(!is_slice("x\n.slice"));
     }
 }

@@ -34,6 +34,14 @@ pub const RATIO_MOST: f64 = 3.0;
 pub const GO_ROOM: u64 = 2048 * MIB;
 pub const GO_STALL: f64 = 0.10;
 pub const GO_AFTER: Duration = Duration::from_secs(5);
+/// After the person said "go on", the limits are halved this long, so that
+/// they have time to close things themselves.
+pub const COOL: Duration = Duration::from_secs(60);
+/// After an order nothing is judged on what was read before it: the next
+/// look is this far off.
+const AFTER_ORDER: Duration = Duration::from_millis(100);
+/// The next look after one that failed.
+const AFTER_FAILURE: Duration = Duration::from_secs(10);
 
 /// What one look at the kernel gives.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -45,12 +53,16 @@ pub struct Reading {
     /// What zram holds and what that costs (mm_stat's orig_data_size and
     /// mem_used_total); None without swap, or with a swap that is not zram.
     pub zram: Option<(u64, u64)>,
-    /// The machine's full memory stall since its start, in microseconds.
-    pub full_us: u64,
+    /// Active and inactive anonymous memory: all that swap could take.
+    pub anon: u64,
+    /// The machine's full memory stall since its start, in microseconds;
+    /// None when it could not be read.
+    pub full_us: Option<u64>,
 }
 
 /// What can still be had: what is available, and what moving memory into
-/// zram would give back.
+/// zram would give back. Free swap that there is no memory to move into
+/// (the rest is a driver's, the kernel's or locked) is not room.
 pub fn room(r: &Reading) -> u64 {
     let Some((orig, used)) = r.zram else { return r.available };
     let ratio = if orig >= RATIO_FROM && used > 0 {
@@ -58,7 +70,7 @@ pub fn room(r: &Reading) -> u64 {
     } else {
         RATIO_UNKNOWN
     };
-    let usable = r.swap_free.saturating_sub((r.swap_total as f64 * SWAP_KEPT) as u64);
+    let usable = r.swap_free.saturating_sub((r.swap_total as f64 * SWAP_KEPT) as u64).min(r.anon);
     r.available + (usable as f64 * (1.0 - 1.0 / ratio)) as u64
 }
 
@@ -115,6 +127,56 @@ pub fn judge(room: u64, stall: f64, halved: bool) -> Option<Why> {
 pub enum Event {
     Short(Why),
     Over,
+}
+
+/// The rule's memory between looks: the stall's window, the minute after
+/// "go on", and when the next look is due.
+#[derive(Default)]
+pub struct Judge {
+    stall: Stall,
+    cool_until: Duration,
+    next: Duration,
+}
+
+impl Judge {
+    /// Whether to look now: the interval is over, or the kernel's trigger
+    /// fired. Anything else that wakes the loop is no reason.
+    pub fn due(&self, at: Duration, fired: bool) -> bool {
+        fired || at >= self.next
+    }
+
+    pub fn wait(&self, at: Duration) -> Duration {
+        self.next.saturating_sub(at)
+    }
+
+    /// The room and the stall's share of a reading; without one, or without
+    /// pressure figures, nothing that could pause on what is missing.
+    pub fn look(&mut self, at: Duration, reading: Option<&Reading>) -> (u64, f64) {
+        let Some(r) = reading else {
+            self.next = at + AFTER_FAILURE;
+            return (u64::MAX, 0.0);
+        };
+        let room = room(r);
+        self.next = at + interval(room);
+        (room, r.full_us.map_or(0.0, |total| self.stall.share(at, total)))
+    }
+
+    pub fn why(&self, at: Duration, room: u64, stall: f64) -> Option<Why> {
+        judge(room, stall, at < self.cool_until)
+    }
+
+    /// An order changed what is paused.
+    pub fn ordered(&mut self, at: Duration) {
+        self.next = at + AFTER_ORDER;
+    }
+
+    /// The person's order ended the pause: the limits are halved for a
+    /// while, and the stall from before it is not held against what follows.
+    pub fn went_on(&mut self, at: Duration) {
+        self.cool_until = at + COOL;
+        self.stall = Stall::default();
+        self.ordered(at);
+    }
 }
 
 /// The rule over time: says once that memory is short and once that it is

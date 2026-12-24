@@ -17,14 +17,15 @@ fn calls() {
 fn others_are_one_line_without_names() {
     let unit = |uid, id, path: &str, bytes| Unit { uid, id, path: path.into(), bytes };
     let units = [
-        unit(1001, 5, "app.slice/app-x-com.their.app-1.scope", 30),
-        unit(1000, 6, "app.slice/app-x-com.my.app-1.scope", 10),
-        unit(1001, 7, "app.slice/secret.service", 12),
+        unit(1001, 5, "app.slice/app-x-com.their.app-1.scope", 30 * MIB + 5),
+        unit(1000, 6, "app.slice/app-x-com.my.app-1.scope", 10 * MIB + 4095),
+        unit(1001, 7, "app.slice/secret.service", 12 * MIB),
     ];
     let s = state(true, &units, 1000);
     assert_eq!(s["units"].as_array().unwrap().len(), 2);
     assert_eq!(s["units"][0]["app"], "com.my.app");
-    assert_eq!(s["units"][1], json!({"id": 0, "app": null, "name": null, "kind": "others", "bytes": 42, "yours": false}));
+    assert_eq!(s["units"][1], json!({"id": 0, "app": null, "name": null, "kind": "others", "bytes": 42 * MIB, "yours": false}));
+    assert_eq!(s["units"][0]["bytes"], 10 * MIB);
     let text = s.to_string();
     assert!(!text.contains("their") && !text.contains("secret"));
     assert_eq!(state(false, &[], 1000), json!({"paused": false, "units": []}));
@@ -69,4 +70,32 @@ fn a_watcher_is_told_at_each_change_and_a_slow_call_is_dropped() {
     s.serve(Duration::from_secs(12), person);
     s.serve(Duration::from_secs(12), person);
     assert_eq!(s.connections.len(), 1);
+}
+
+#[test]
+fn a_session_that_closed_a_connection_has_room_for_the_next() {
+    let (mut s, path) = server();
+    let _watch = UnixStream::connect(&path).unwrap();
+    let order = UnixStream::connect(&path).unwrap();
+    s.serve(Duration::ZERO, person);
+    drop(order);
+    let mut next = UnixStream::connect(&path).unwrap();
+    next.write_all(b"{\"method\":\"com.rougeos.MemoryGuard.Resume\"}\0").unwrap();
+    assert_eq!(s.serve(Duration::ZERO, person).len(), 1);
+}
+
+#[test]
+fn the_account_service_is_let_in_when_all_places_are_taken() {
+    let (mut s, path) = server();
+    let mut all = Vec::new();
+    for n in 0..MOST {
+        all.push(UnixStream::connect(&path).unwrap());
+        s.serve(Duration::ZERO, |_| Some(Who::Person { uid: 1000, session: n.to_string() }));
+    }
+    let _one_more = UnixStream::connect(&path).unwrap();
+    s.serve(Duration::ZERO, person);
+    assert_eq!(s.connections.len(), MOST);
+    let _accounts = UnixStream::connect(&path).unwrap();
+    s.serve(Duration::ZERO, |_| Some(Who::Accounts));
+    assert_eq!(s.connections.len(), MOST + 1);
 }

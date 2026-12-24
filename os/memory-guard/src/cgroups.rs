@@ -37,7 +37,7 @@ impl Unit {
 }
 
 /// `openat2` below `dir`: no link, no mount, never upwards.
-fn open_at(dir: &impl AsRawFd, path: &str, flags: i32) -> io::Result<OwnedFd> {
+pub(crate) fn open_at(dir: &impl AsRawFd, path: &str, flags: i32) -> io::Result<OwnedFd> {
     #[repr(C)]
     struct How {
         flags: u64,
@@ -117,7 +117,7 @@ impl Tree {
                     return out;
                 }
                 let below = format!("{path}/{name}");
-                if name.ends_with(".slice") {
+                if names::is_slice(&name) {
                     if depth < DEEPEST {
                         todo.push((below, depth + 1));
                     }

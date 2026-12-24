@@ -8,16 +8,20 @@ When memory runs out, apps are paused and the person chooses what to end (spec 3
 
 `src/rule.rs` holds the rule, as pure functions, and every number with its reason.
 
-- Room is MemAvailable, plus what zram can still take: `(SwapFree - 10 % of SwapTotal) x (1 - 1/ratio)`. Without swap, or with a swap that is not zram, MemAvailable alone.
+- Room is MemAvailable, plus what zram can still take: `(SwapFree - 10 % of SwapTotal) x (1 - 1/ratio)`, and no more of that free swap than there is anonymous memory to move into it. Without swap, or with a swap that is not zram, MemAvailable alone.
 - Memory is short when room is under 1 GiB, or when all work has waited for memory more than 25 % of the last 20 s and room is under 2 GiB.
+
+A pressure file that cannot be read gives no sample. An order from the person (go on, end) is never followed by a judgement on the figures from before it; one that ends the pause also starts the stall's window afresh.
 
 The traces in `src/rule/` are readings recorded in trials; the unit tests replay them.
 
 ## Pausing
 
-Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and `background.slice` of every signed-in person is frozen, largest first: by its `cgroup.freeze`, then through the person's service manager (`FreezeUnit`). Never a slice. Units that appear while paused are frozen the same way. Their memory is then pushed into zram until 1 GiB is available.
+Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and `background.slice` of every signed-in person is frozen, largest first: by its `cgroup.freeze`, then through the person's service manager (`FreezeUnit`). Never a slice. Units that appear while paused are frozen the same way. Their memory is then pushed into zram until 1 GiB is available, or free swap is down to the tenth the rule does not count.
 
-The list of what is paused is written to `/run/rouge-memory/frozen` before anything is frozen. It is thawed on "go on", when the service stops (`ExecStopPost=`, after a crash too), at its next start, and for one person before their sign-out.
+The list of what is paused is written to `/run/rouge-memory/frozen` before anything is frozen. It is thawed on "go on", when the service stops (`ExecStopPost=`, after a crash too), at its next start, and for one person before their sign-out. One that could not be thawed stays in the list and is tried again.
+
+Each person's manager is told on a thread of its own, the last word for each unit only, with 20 s for a batch.
 
 ## Switching it on
 
@@ -26,6 +30,12 @@ The files are in `pausing/`, installed under `/usr/share/rouge/memory-pausing/` 
 - the word `pause` in the unit's start line, the socket and the rights below;
 - `MemoryMin=700M` for `session.slice` and the groups above it;
 - later limits for `systemd-oomd`, which stays behind the guard.
+
+Still to be settled when it is switched on:
+
+- the 700 MB follow `session.slice`, while the compositor sits in the login session's scope (T1317);
+- what `session.slice` does not use of them goes to its neighbours, apps among them;
+- two people share one such amount.
 
 ## The socket
 
@@ -45,14 +55,14 @@ The service runs as root. With pausing off it has no capability, writes nothing 
 | It keeps | Why |
 | --- | --- |
 | `CAP_DAC_OVERRIDE` | `cgroup.freeze`, `cgroup.kill` and `memory.reclaim` of a person's units are that person's files |
-| `CAP_SETUID` | A person's bus takes the person alone: one thread takes their effective user ID while it connects |
+| `CAP_SETUID` | A person's bus takes the person alone: a thread takes their effective user ID while it connects. The socket is opened first, following no link and crossing no mount |
 
 Who can reach the socket: every local process may connect; a sandboxed app does not see `/run/rouge`. Everyone but a session's leader and the account service is closed before anything is read. Refusals are logged once in a hundred. A program that connects without end costs the service processor time, as it would cost any service.
 
 | From | To it | Through it |
 | --- | --- | --- |
 | A hostile app (sandboxed) | Nothing: no socket. It can use memory until the guard pauses, as any app can | Nothing |
-| A hostile program of the person | It can fill its own control groups with units and links. Paths are opened from the person's manager's folder downwards with `openat2`, following no link and crossing no mount; a unit is acted on only while its control group is the one that was listed; the walk is bounded in depth and in number. A unit's name is data: an argument of a D-Bus call, never part of a command line, and only an app's id from it goes to the journal. A bus that does not answer delays the telling of others, not the freezing | By D183 it is the person: it can thaw its own units, and it can act as the session's leader only by being it |
+| A hostile program of the person | It can fill its own control groups with units and links. Paths are opened from the person's manager's folder downwards with `openat2`, following no link and crossing no mount; a unit is acted on only while its control group is the one that was listed; the walk is bounded in depth and in number. A unit's name is data: an argument of a D-Bus call, never part of a command line, and only an app's id from it goes to the journal. A bus that does not answer delays the telling of its own person only, and delays no freezing | By D183 it is the person: it can thaw its own units, and it can act as the session's leader only by being it |
 | Another person's program | Their connections are their own session's | It sees one line with a size for other people, never a name. `End` refuses a unit that is not the caller's. `Resume` thaws everybody's: that is the one thing it can do to another person, and it pauses again if memory stays short |
 
 When it cannot tell, it refuses the caller and pauses nothing: a reading that fails is not a shortage, and a list that cannot be written freezes nothing.

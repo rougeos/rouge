@@ -2,7 +2,7 @@
 //! in /run that says what to thaw after a crash.
 
 use crate::cgroups::{is_gone, Tree, Unit};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -42,11 +42,18 @@ pub struct Guard<M> {
     frozen: BTreeMap<(u32, String), Unit>,
     paused: bool,
     leaving: BTreeMap<u32, Duration>,
+    /// Ended by their owner and perhaps still on their way out: not frozen
+    /// again.
+    ended: BTreeSet<(u32, u64)>,
+    /// Units whose thaw failed: still in the list, tried again at each look.
+    owed: BTreeMap<(u32, String), Unit>,
+    /// That the list cannot be written was said.
+    unwritable: bool,
 }
 
 impl<M: Manager> Guard<M> {
     pub fn new(tree: Tree, manager: M, list: PathBuf) -> Self {
-        Guard { tree, manager, list, frozen: BTreeMap::new(), paused: false, leaving: BTreeMap::new() }
+        Guard { tree, manager, list, frozen: BTreeMap::new(), paused: false, leaving: BTreeMap::new(), ended: BTreeSet::new(), owed: BTreeMap::new(), unwritable: false }
     }
 
     pub fn paused(&self) -> bool {
@@ -62,16 +69,44 @@ impl<M: Manager> Guard<M> {
 
     /// Pause every app. False if there was none to pause.
     pub fn pause(&mut self, at: Duration) -> bool {
+        self.tick(at);
+        // One that could not be thawed is still this service's, and frozen.
+        let ours: Vec<(u32, String)> = self.owed.keys().filter(|(uid, _)| !self.leaving.contains_key(uid)).cloned().collect();
+        for k in ours {
+            if let Some(u) = self.owed.remove(&k) {
+                self.manager.tell(u.uid, Verb::Freeze, vec![u.name().to_string()]);
+                self.frozen.insert(k, u);
+            }
+        }
         self.paused = true;
         self.sweep(at);
         self.paused
     }
 
-    /// Forget who is signing out once their slice is gone, or too long ago.
-    /// Run at every look, paused or not.
+    /// Forget who is signing out once their slice is gone, or too long ago,
+    /// and try again what could not be thawed. Run at every look, paused or
+    /// not.
     pub fn tick(&mut self, at: Duration) {
         let tree = &self.tree;
         self.leaving.retain(|uid, until| *until > at && tree.has_slice(*uid));
+        if self.owed.is_empty() {
+            return;
+        }
+        let before = self.owed.len();
+        let mut told: BTreeMap<u32, Vec<String>> = BTreeMap::new();
+        self.owed.retain(|_, u| match tree.freeze(u.uid, &u.path, u.id, false) {
+            Ok(()) => {
+                told.entry(u.uid).or_default().push(u.name().to_string());
+                false
+            }
+            Err(e) => !is_gone(&e),
+        });
+        for (uid, names) in told {
+            self.manager.tell(uid, Verb::Thaw, names);
+        }
+        if self.owed.len() != before {
+            self.save_or_say();
+        }
     }
 
     /// While paused: freeze what appeared since, forget what is gone, and
@@ -110,7 +145,7 @@ impl<M: Manager> Guard<M> {
             }
             for u in self.tree.units(uid) {
                 // One that is frozen already is someone else's to thaw.
-                if !self.frozen.contains_key(&(uid, u.path.clone())) && self.tree.is_frozen(uid, &u.path, u.id).is_ok_and(|f| !f) {
+                if !self.ended.contains(&(uid, u.id)) && !self.frozen.contains_key(&(uid, u.path.clone())) && self.tree.is_frozen(uid, &u.path, u.id).is_ok_and(|f| !f) {
                     new.push(u);
                 }
             }
@@ -123,11 +158,15 @@ impl<M: Manager> Guard<M> {
             // Written before anything is frozen, so that a crash at any
             // point leaves nothing frozen that the list does not hold.
             if let Err(e) = self.save() {
-                eprintln!("the list of paused units cannot be written, so nothing more is paused: {e}");
+                // Once, not at every look for as long as memory is short.
+                if !std::mem::replace(&mut self.unwritable, true) {
+                    eprintln!("the list of paused units cannot be written, so nothing more is paused: {e}");
+                }
                 for u in &new {
                     self.frozen.remove(&(u.uid, u.path.clone()));
                 }
             } else {
+                self.unwritable = false;
                 let mut tell: BTreeMap<u32, Vec<String>> = BTreeMap::new();
                 for u in &new {
                     if self.tree.freeze(u.uid, &u.path, u.id, true).is_ok() {
@@ -152,7 +191,19 @@ impl<M: Manager> Guard<M> {
     fn thaw_where(&mut self, which: impl Fn(&Unit) -> bool) {
         let keys: Vec<(u32, String)> = self.frozen.iter().filter(|(_, u)| which(u)).map(|(k, _)| k.clone()).collect();
         let thawed: Vec<Unit> = keys.iter().filter_map(|k| self.frozen.remove(k)).collect();
-        thaw(&self.tree, &mut self.manager, &thawed);
+        let failed = thaw(&self.tree, &mut self.manager, &thawed);
+        self.owe(failed);
+        self.save_or_say();
+    }
+
+    /// Keep what could not be thawed.
+    pub fn owe(&mut self, units: Vec<Unit>) {
+        for u in units {
+            self.owed.insert((u.uid, u.path.clone()), u);
+        }
+    }
+
+    fn save_or_say(&self) {
         if let Err(e) = self.save() {
             eprintln!("the list of paused units cannot be written: {e}");
         }
@@ -171,6 +222,7 @@ impl<M: Manager> Guard<M> {
             return Err(Refusal::NotYours);
         }
         self.tree.kill(u.uid, &u.path, u.id).map_err(|_| Refusal::Failed)?;
+        self.ended.insert((u.uid, u.id));
         // Thawed too: the manager refuses to stop a unit it holds frozen.
         self.thaw_where(|x| x.id == id);
         if self.frozen.is_empty() {
@@ -190,17 +242,27 @@ impl<M: Manager> Guard<M> {
 
     fn save(&self) -> io::Result<()> {
         let mut text = String::new();
-        for u in self.frozen.values() {
-            text.push_str(&format!("{}\t{}\t{}\n", u.uid, u.id, u.path));
+        for u in self.frozen.values().chain(self.owed.values()) {
+            text.push_str(&line(u));
         }
-        let tmp = self.list.with_extension("new");
-        fs::write(&tmp, text)?;
-        fs::rename(tmp, &self.list)
+        write_list(&self.list, &text)
     }
 }
 
-fn thaw(tree: &Tree, manager: &mut impl Manager, units: &[Unit]) {
+fn line(u: &Unit) -> String {
+    format!("{}\t{}\t{}\n", u.uid, u.id, u.path)
+}
+
+fn write_list(list: &Path, text: &str) -> io::Result<()> {
+    let tmp = list.with_extension("new");
+    fs::write(&tmp, text)?;
+    fs::rename(tmp, list)
+}
+
+/// Thaw them; those that could not be, though they are still there.
+fn thaw(tree: &Tree, manager: &mut impl Manager, units: &[Unit]) -> Vec<Unit> {
     let mut tell: BTreeMap<u32, Vec<String>> = BTreeMap::new();
+    let mut failed = Vec::new();
     for u in units {
         // The file first: it works with a manager that does not answer.
         let mut tries = 0;
@@ -209,6 +271,7 @@ fn thaw(tree: &Tree, manager: &mut impl Manager, units: &[Unit]) {
             if is_gone(&e) || tries == 3 {
                 if !is_gone(&e) {
                     eprintln!("uid {}: a unit could not be thawed: {e}", u.uid);
+                    failed.push(u.clone());
                 }
                 break;
             }
@@ -219,12 +282,13 @@ fn thaw(tree: &Tree, manager: &mut impl Manager, units: &[Unit]) {
     for (uid, names) in tell {
         manager.tell(uid, Verb::Thaw, names);
     }
+    failed
 }
 
 /// Thaw what a list left behind holds: after a crash, and when the service
-/// has stopped.
-pub fn recover(tree: &Tree, manager: &mut impl Manager, list: &Path) {
-    let Ok(text) = fs::read_to_string(list) else { return };
+/// has stopped. What could not be thawed stays in the list, and is returned.
+pub fn recover(tree: &Tree, manager: &mut impl Manager, list: &Path) -> Vec<Unit> {
+    let Ok(text) = fs::read_to_string(list) else { return Vec::new() };
     let units: Vec<Unit> = text
         .lines()
         .filter_map(|l| {
@@ -237,8 +301,13 @@ pub fn recover(tree: &Tree, manager: &mut impl Manager, list: &Path) {
     if !units.is_empty() {
         eprintln!("thawing {} units that were left paused", units.len());
     }
-    thaw(tree, manager, &units);
-    let _ = fs::remove_file(list);
+    let failed = thaw(tree, manager, &units);
+    if failed.is_empty() {
+        let _ = fs::remove_file(list);
+    } else if let Err(e) = write_list(list, &failed.iter().map(line).collect::<String>()) {
+        eprintln!("the list of paused units cannot be written: {e}");
+    }
+    failed
 }
 
 #[cfg(test)]

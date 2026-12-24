@@ -40,7 +40,8 @@ def send(s, method, parameters=None, more=False):
 
 def leader(where):
     """Writes each state it is told to where/state, and makes the calls it
-    finds in where/order, the answer to where/answer."""
+    finds in where/order, the answer to where/answer. While where/hold is
+    there it stays away from the socket."""
 
     def put(name, text):
         with open(f"{where}/{name}.new", "w") as f:
@@ -50,6 +51,13 @@ def leader(where):
     watch, buf = None, b""
     while True:
         try:
+            if os.path.exists(f"{where}/hold"):
+                if watch is not None:
+                    watch.close()
+                    watch = None
+                put("state", "null")
+                time.sleep(0.2)
+                continue
             if watch is None:
                 watch = connect()
                 send(watch, "Watch", more=True)
@@ -130,6 +138,22 @@ class Test:
         except OSError:
             return ""
 
+    def freezer(self, unit):
+        return self.user("show", "-P", "FreezerState", unit, timeout=10)[1]
+
+    def freezer_becomes(self, unit, state):
+        return self.wait(lambda: self.freezer(unit) == state, 20)
+
+    def hold(self, on):
+        """Whether the leader stays away from the socket, whose first caller
+        would start the service."""
+        path = f"{DIR}/{USER}/hold"
+        if on:
+            open(path, "w").close()
+            self.wait(lambda: not self.state(), 10)
+        else:
+            os.unlink(path)
+
     def app(self, name, *cmd):
         """CMD in a scope of app.slice, started as a launcher starts an app."""
         unit = f"app-test-com.rougeos.{name}-1.scope"
@@ -181,6 +205,12 @@ class Test:
         except (OSError, ValueError):
             return {"error": "no answer"}
 
+    def end(self, unit):
+        """End it over the socket, and wait until it is gone."""
+        got = self.paused_with(unit) or {"id": 0}
+        self.order("End", {"id": got["id"]})
+        self.wait(lambda: "populated 1" not in self.of(unit, "cgroup.events"), 30)
+
     def sign_in(self):
         rc, out = run("rouge-accounts", "signin", USER, env=dict(os.environ, PASSWORD=PASSWORD), timeout=120)
         self.check("signed-in", rc == 0, out[-200:])
@@ -230,15 +260,19 @@ class Test:
         watching = self.wait(lambda: self.state().get("paused") is False, 20)
         self.check("leader-answered", watching, str(self.state()))
         with connect() as s:
-            send(s, "Resume")
-            said = s.recv(4096)
+            # Nothing is sent: it is closed before anything is read.
+            try:
+                said = s.recv(4096)
+            except ConnectionResetError:
+                said = b""
         self.check("root-refused", said == b"", repr(said))
 
         self.part("a load of the machine's memory")
         each = str(meminfo("MemTotal") * 30 // 100)
         fine = [self.app(f"Fine{i}", LOAD, "fill", each, "--rate", "400", "--seed", str(i + 2)) for i in range(3)]
         time.sleep(30)
-        self.check("healthy-load-not-paused", self.state().get("paused") is False and not self.frozen(),
+        alive = [u for u in fine if "populated 1" in self.of(u, "cgroup.events")]
+        self.check("healthy-load-not-paused", len(alive) == 3 and self.state().get("paused") is False and not self.frozen(),
                    f"{self.state().get('paused')} available {meminfo('MemAvailable')} MiB")
         self.stop(fine[1], fine[2])
 
@@ -253,9 +287,11 @@ class Test:
         self.check("frozen-not-ended", self.of(hog, "cgroup.freeze") == "1" and "populated 1" in self.of(hog, "cgroup.events"),
                    self.of(hog, "cgroup.events"))
         self.check("says-pausing", "pausing apps" in journal(since), journal(since)[-300:])
+        # The manager is told after the freeze, on a thread of its own.
+        told = self.freezer_becomes(hog, "frozen")
         t = time.monotonic()
-        rc, out = self.user("show", "-P", "FreezerState", hog, timeout=10)
-        self.check("manager-answers", rc == 0 and out == "frozen" and time.monotonic() - t < 5, f"{out} in {time.monotonic() - t:.1f} s")
+        out = self.freezer(hog)
+        self.check("manager-answers", told and out == "frozen" and time.monotonic() - t < 5, f"{out} in {time.monotonic() - t:.1f} s")
         rc, out = self.user("stop", hog, timeout=10)
         self.check("manager-refuses-a-stop", rc > 0, out[-200:])
         image = f"/var/lib/rouge/homes/{USER}.home"
@@ -277,23 +313,49 @@ class Test:
                    f"{said}; {got['bytes'] // 2**20} MiB ended, free {before} to {meminfo('MemAvailable') + meminfo('SwapFree')} MiB")
         said = self.order("Resume")
         thawed = self.wait(lambda: not self.frozen() and self.state().get("paused") is False, 20)
-        self.check("go-on-thaws", thawed and self.of(fine[0], "cgroup.freeze") == "0" and self.user("show", "-P", "FreezerState", fine[0])[1] == "running",
+        self.check("go-on-thaws", thawed and self.of(fine[0], "cgroup.freeze") == "0" and self.freezer_becomes(fine[0], "running"),
                    f"{said} {self.frozen()} {self.state()}")
 
-        self.part("the service stops while paused")
-        rc, _ = run("systemctl", "restart", "rouge-memory")
+        # While the guard is away nothing may still be filling the machine:
+        # each hog is ended while paused, and what stays paused is Fine0.
+        self.part("the service is killed while paused")
+        run("systemctl", "restart", "rouge-memory")
         hog = self.app("Hog2", LOAD, "fill", "100000", "--rate", "500", "--seed", "9")
         self.check("paused-again", self.wait(lambda: self.paused_with(hog), 90), str(self.state()))
+        self.end(hog)
+        away = "/run/systemd/system/rouge-memory.service.d"
+        os.makedirs(away, exist_ok=True)
+        with open(f"{away}/90-mg1.conf", "w") as f:
+            f.write("[Service]\nRestartSec=300\n")
+        run("systemctl", "daemon-reload")
+        self.hold(True)
+        held = self.frozen() and self.freezer_becomes(fine[0], "frozen")
+        since = int(time.time())
         run("systemctl", "kill", "--signal=SIGKILL", "--kill-whom=main", "rouge-memory")
-        # Its next run pauses again at once: the thaw is read from the journal.
-        said = self.wait(lambda: "thawing" in journal(since) and journal(since), 30)
-        self.check("killed-then-thawed", said, str(said)[-300:])
+        thawed = self.wait(lambda: not self.frozen(), 30)
+        self.check("killed-then-thawed", held and thawed and self.freezer_becomes(fine[0], "running") and "thawing" in journal(since),
+                   f"{self.frozen()} {self.freezer(fine[0])} {journal(since)[-300:]}")
+        os.unlink(f"{away}/90-mg1.conf")
+        run("systemctl", "daemon-reload")
+        run("systemctl", "restart", "rouge-memory")
+        self.hold(False)
+
+        self.part("the service is stopped while paused")
+        hog = self.app("Hog3", LOAD, "fill", "100000", "--rate", "500", "--seed", "11")
+        self.wait(lambda: self.paused_with(hog), 90)
+        self.end(hog)
+        self.hold(True)
+        held = self.frozen() and self.freezer_becomes(fine[0], "frozen")
         run("systemctl", "stop", "rouge-memory", "rouge-memory.socket")
-        self.check("stopped-leaves-nothing-frozen", not self.frozen(), str(self.frozen()))
+        self.check("stopped-leaves-nothing-frozen", held and not self.frozen() and self.freezer_becomes(fine[0], "running"),
+                   f"{self.frozen()} {self.freezer(fine[0])}")
         run("systemctl", "start", "rouge-memory")
+        self.hold(False)
 
         self.part("a sign-out while paused")
+        hog = self.app("Hog4", LOAD, "fill", "100000", "--rate", "500", "--seed", "13")
         self.check("paused-before-sign-out", self.wait(lambda: self.paused_with(hog), 90), str(self.state()))
+        print("the guard's memory:", run("sh", "-c", "grep -E '^(Vm(RSS|Lck)|Threads)' /proc/$(systemctl show -P MainPID rouge-memory)/status")[1])
         t = time.monotonic()
         rc, out = run("rouge-accounts", "signout", USER, timeout=60)
         took = time.monotonic() - t

@@ -5,11 +5,11 @@ use std::io::{self, Write};
 use std::os::fd::{AsRawFd, RawFd};
 use std::time::Duration;
 
-/// Keep the service's pages in memory: it has to run when there is none.
-/// Only pages it touches (MCL_ONFAULT), not all it maps.
+/// Keep all of the service's memory resident: when it pauses there is none
+/// to read its own pages back with. Called once its libraries are loaded.
 pub fn lock_memory() {
     // SAFETY: no pointers.
-    if unsafe { libc::mlockall(libc::MCL_CURRENT | libc::MCL_FUTURE | libc::MCL_ONFAULT) } != 0 {
+    if unsafe { libc::mlockall(libc::MCL_CURRENT | libc::MCL_FUTURE) } != 0 {
         eprintln!("the service's memory could not be locked: {}", io::Error::last_os_error());
     }
 }

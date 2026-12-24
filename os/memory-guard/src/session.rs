@@ -136,6 +136,12 @@ fn logind() -> Option<&'static Logind> {
     .as_ref()
 }
 
+/// Load the library now, not at the first caller: its pages are then there
+/// to be locked.
+pub fn load() {
+    logind();
+}
+
 /// A string that sd-login allocated.
 ///
 /// # Safety

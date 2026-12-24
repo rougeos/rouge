@@ -9,6 +9,7 @@
 
 use crate::cgroups::Unit;
 use crate::names;
+use crate::rule::MIB;
 use crate::session::{self, Who};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
@@ -48,6 +49,12 @@ pub fn parse(message: &[u8]) -> Option<Call> {
     }
 }
 
+/// Sizes are told in whole MiB, so that a watcher is not woken for a few
+/// pages.
+fn whole_mib(bytes: u64) -> u64 {
+    bytes / MIB * MIB
+}
+
 /// What `uid` is told: its own paused units, largest first, and everybody
 /// else's as one line with a size.
 pub fn state(paused: bool, units: &[Unit], uid: u32) -> Value {
@@ -56,12 +63,12 @@ pub fn state(paused: bool, units: &[Unit], uid: u32) -> Value {
         .filter(|u| u.uid == uid)
         .map(|u| {
             let name = u.name();
-            json!({"id": u.id, "app": names::app_id(name), "name": name, "kind": names::kind(name).word(), "bytes": u.bytes, "yours": true})
+            json!({"id": u.id, "app": names::app_id(name), "name": name, "kind": names::kind(name).word(), "bytes": whole_mib(u.bytes), "yours": true})
         })
         .collect();
     let others: u64 = units.iter().filter(|u| u.uid != uid).map(|u| u.bytes).sum();
     if units.iter().any(|u| u.uid != uid) {
-        list.push(json!({"id": 0, "app": null, "name": null, "kind": "others", "bytes": others, "yours": false}));
+        list.push(json!({"id": 0, "app": null, "name": null, "kind": "others", "bytes": whole_mib(others), "yours": false}));
     }
     json!({"paused": paused, "units": list})
 }
@@ -144,7 +151,7 @@ impl Server {
 
     pub fn poll_fds(&self, fds: &mut Vec<libc::pollfd>) {
         fds.push(crate::sys::pollfd(&self.listener, libc::POLLIN));
-        for c in &self.connections {
+        for c in self.connections.iter().filter(|c| !c.dead) {
             let out = if c.output.is_empty() { 0 } else { libc::POLLOUT };
             fds.push(libc::pollfd { fd: c.stream.as_raw_fd(), events: libc::POLLIN | out, revents: 0 });
         }
@@ -154,13 +161,23 @@ impl Server {
     /// index of its connection.
     pub fn serve(&mut self, at: Duration, who: impl Fn(&UnixStream) -> Option<Who>) -> Vec<(usize, Option<Call>)> {
         self.connections.retain(|c| !c.dead);
+        let mut calls = Vec::new();
+        // What is there is read first: a session that closed a connection
+        // and opened another has room for it.
+        let old = self.connections.len();
+        self.take(0, at, &mut calls);
         // A few at a time: the loop has other things to do.
         for _ in 0..8 {
             let Ok((stream, _)) = self.listener.accept() else { break };
             self.add(stream, &who);
         }
-        let mut calls = Vec::new();
-        for (i, c) in self.connections.iter_mut().enumerate() {
+        self.take(old, at, &mut calls);
+        calls
+    }
+
+    /// Read and write the connections from `from` on.
+    fn take(&mut self, from: usize, at: Duration, calls: &mut Vec<(usize, Option<Call>)>) {
+        for (i, c) in self.connections.iter_mut().enumerate().skip(from) {
             c.flush();
             c.read(at);
             while let Some(message) = c.next(at) {
@@ -174,7 +191,6 @@ impl Server {
             }
             c.dead |= !c.input.is_empty() && at.saturating_sub(c.since) > ARRIVE;
         }
-        calls
     }
 
     fn add(&mut self, stream: UnixStream, who: &impl Fn(&UnixStream) -> Option<Who>) {
@@ -186,8 +202,11 @@ impl Server {
             self.refused += 1;
             return;
         };
-        let same = self.connections.iter().filter(|c| c.who == who).count();
-        if same >= PER_SESSION || self.connections.len() >= MOST || stream.set_nonblocking(true).is_err() {
+        let open = self.connections.iter().filter(|c| !c.dead);
+        let same = open.clone().filter(|c| c.who == who).count();
+        // The account service is let in however many sessions are connected.
+        let full = who != Who::Accounts && open.count() >= MOST;
+        if same >= PER_SESSION || full || stream.set_nonblocking(true).is_err() {
             return;
         }
         self.connections.push(Connection { stream, who, watching: false, sent: None, input: Vec::new(), since: Duration::ZERO, output: Vec::new(), dead: false });

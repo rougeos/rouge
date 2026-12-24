@@ -12,7 +12,9 @@ fn replay(text: &str, halved: bool) -> Option<(f64, Why)> {
             swap_total: total * MIB,
             swap_free: free * MIB,
             zram: Some((orig, (orig as f64 / ratio) as u64)),
-            full_us: 0,
+            // Not recorded: the trials' loads were anonymous memory.
+            anon: u64::MAX,
+            full_us: None,
         };
         judge(room(&r), stall, halved).map(|w| (f[0], w))
     })
@@ -50,7 +52,8 @@ fn machine(gib: u64, available: u64, used: u64) -> Reading {
         swap_total: total,
         swap_free: total - used,
         zram: Some((used, (used as f64 / 2.5) as u64)),
-        full_us: 0,
+        anon: u64::MAX,
+        full_us: None,
     }
 }
 
@@ -130,4 +133,34 @@ fn says_once_and_goes_on_only_when_calm() {
     assert_eq!(w.step(s(13), GO_ROOM, 0.0), None);
     assert_eq!(w.step(s(14), GO_ROOM, 0.0), Some(Event::Over));
     assert_eq!(w.step(s(15), GO_ROOM, 0.0), None);
+}
+
+#[test]
+fn free_swap_that_nothing_can_move_into_is_not_room() {
+    // A driver's or the kernel's memory fills the machine, and zram is empty.
+    let mut r = machine(8, 50, 0);
+    r.anon = 100 * MIB;
+    assert_eq!(room(&r), 100 * MIB);
+    assert_eq!(judge(room(&r), 0.0, false), Some(Why::Room));
+}
+
+#[test]
+fn after_an_order_that_ends_the_pause() {
+    let ms = Duration::from_millis;
+    let mut j = Judge::default();
+    let mut r = machine(8, 1500, 7500);
+    for t in 0..25 {
+        r.full_us = Some(t * 900_000);
+        j.look(ms(t * 1000), Some(&r));
+    }
+    let (_, stalled) = j.look(ms(25_000), Some(&r));
+    assert!(stalled > STALL_SHARE, "{stalled}");
+    j.went_on(ms(25_000));
+    assert!(!j.due(ms(25_000), false));
+    assert!(j.due(ms(25_100), false));
+    r.full_us = Some(25_000_000);
+    assert_eq!(j.look(ms(25_100), Some(&r)).1, 0.0, "the stall from before");
+    assert_eq!(j.why(ms(25_100), PAUSE_ROOM / 2, 0.0), None);
+    assert_eq!(j.why(ms(25_100), PAUSE_ROOM / 2 - 1, 0.0), Some(Why::Room));
+    assert_eq!(j.why(ms(25_000) + COOL, PAUSE_ROOM - 1, 0.0), Some(Why::Room));
 }

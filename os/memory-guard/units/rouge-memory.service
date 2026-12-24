@@ -25,13 +25,15 @@ RuntimeDirectory=rouge-memory
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
 # It has to run when there is no memory: the kernel's last resort takes it
-# late, and the pages it uses stay in memory.
+# late, and with pausing on all of its memory is locked.
 OOMScoreAdjust=-900
 LimitMEMLOCK=infinity
 MemoryMax=64M
 MemorySwapMax=0
-# The service is three threads at most.
-TasksMax=8
+# Its loop, the thread that pushes memory out, and one for each person whose
+# manager has something to be told (so that one that does not answer holds up
+# that person only): room for many people signed in at once.
+TasksMax=64
 UMask=0077
 CapabilityBoundingSet=
 AmbientCapabilities=

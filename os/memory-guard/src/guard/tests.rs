@@ -161,3 +161,29 @@ fn after_a_crash_the_list_is_thawed() {
     assert!(!list.exists());
     recover(&tree, &mut told, &list);
 }
+
+#[test]
+fn a_thaw_that_failed_stays_listed_and_is_tried_again() {
+    let mut g = guard("owed");
+    g.pause(s(1));
+    let f = fake::dir(&g.tree, 1000, A).join("cgroup.freeze");
+    fs::remove_file(&f).unwrap();
+    // Not "gone": a folder where the file was cannot be written.
+    fs::create_dir(&f).unwrap();
+    g.resume();
+    assert!(fs::read_to_string(&g.list).unwrap().contains(A));
+    g.tick(s(2));
+    assert!(fs::read_to_string(&g.list).unwrap().contains(A));
+    // A stop of the service leaves it in the list for the next.
+    let tree = Tree { root: g.tree.root.clone() };
+    let left = recover(&tree, &mut Told::default(), &g.list);
+    assert_eq!(left.len(), 1);
+    assert!(fs::read_to_string(&g.list).unwrap().contains(A));
+    fs::remove_dir(&f).unwrap();
+    fs::write(&f, "1").unwrap();
+    g.manager.0.clear();
+    g.tick(s(3));
+    assert_eq!(file(&g.tree, 1000, A, "cgroup.freeze"), "0");
+    assert_eq!(g.manager.0, [(1000, Verb::Thaw, vec!["a.scope".into()])]);
+    assert_eq!(fs::read_to_string(&g.list).unwrap(), "");
+}

@@ -1,6 +1,6 @@
 //! What goes to the journal when the rule acts, with a limit on how often.
 
-use crate::cgroups::{Tree, Unit};
+use crate::cgroups::Unit;
 use crate::names;
 use crate::read::mib;
 use crate::rule::{Event, Why};
@@ -52,9 +52,9 @@ impl Journal {
     }
 }
 
-/// The three largest units of anybody, by app id or kind.
-pub fn largest(tree: &Tree) -> String {
-    let mut all: Vec<Unit> = tree.people().into_iter().flat_map(|u| tree.units(u)).collect();
+/// The three largest of these units, by app id or kind.
+pub fn largest(units: &[Unit]) -> String {
+    let mut all: Vec<&Unit> = units.iter().collect();
     all.sort_by_key(|u| std::cmp::Reverse(u.bytes));
     if all.is_empty() {
         return "no app".into();
@@ -86,6 +86,6 @@ mod tests {
         fake::unit(&t, 1000, "app.slice/secret-letter.service", 300);
         fake::unit(&t, 1000, "app.slice/c.scope", 1);
         fake::unit(&t, 1000, "app.slice/d.scope", 0);
-        assert_eq!(largest(&t), "a service 300 MiB, com.a.b 100 MiB, a scope 1 MiB");
+        assert_eq!(largest(&t.units(1000)), "a service 300 MiB, com.a.b 100 MiB, a scope 1 MiB");
     }
 }
