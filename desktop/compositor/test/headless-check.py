@@ -15738,6 +15738,7 @@ def dialogs(renderer, target, work):
         now = lambda *whose: (k.keyboard(), k.order(), *(k.win(w)["attention"] for w in whose))
         k.click(k.corner(ia))
         a("d open second 200 120 66aa22")
+        k.drag(k.mid("second"), (690, 540))  # Beside the other, for the presses in it below.
         s = [now()]
         a(f"activate {no_press(a)}")
         s.append(now(ia))
@@ -15766,7 +15767,8 @@ def dialogs(renderer, target, work):
         a("popup-destroy")
         time.sleep(0.1)
         t = now("second")
-        expect(menu == "ok done 0" and s == t == (ia, ["second", ib, ia], True), f"nor while a menu of its own is open, and not as it closes either: {menu}, {s}, {t} (T820)")
+        # The menu has the keyboard, which is no window; then its window again.
+        expect(menu == "ok done 0" and (s, t) == ((None, ["second", ib, ia], True), (ia, ["second", ib, ia], True)), f"nor while a menu of its own is open, and not as it closes either: {menu}, {s}, {t} (T820)")
         k.button(k.corner(ia), "press")
         a(f"d activate second {no_press(a)}")
         s = now("second")
@@ -15778,12 +15780,12 @@ def dialogs(renderer, target, work):
         # Another app's dialog holds the one, and the other has the keyboard.
         f = k.files()
         f(f"d import i {export(a)}")
-        k.click(k.mid("second"))
         f("d open ask 200 120 aa5533 modal via=i")
+        k.click(k.corner("second"))
         s = now("ask"), k.held_by(ia)
         a(f"activate {no_press(a)}")
         t = now("ask"), a("kfocus")
-        expect(s == (("second", [ib, ia, "ask", "second"], True), "ask") and t == (("ask", [ib, "second", ia, "ask"], False), "kfocus none"),
+        expect(s == (("second", [ib, ia, "ask", "second"], False), "ask") and t == (("ask", [ib, "second", ia, "ask"], False), "kfocus none"),
                f"one that another app's dialog holds comes forward with that dialog, which has the keyboard: {s}, {t} (T820)")
         # That dialog's own app has another window, with the keyboard.
         f("d open files 100 80 cccc33 later")
