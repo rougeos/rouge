@@ -23749,10 +23749,11 @@ STEP_SECONDS = {
     # T609: not yet measured on a runner; 6 s, 9 s and 4 s on an
     # arm64 build machine.
     "connections": (7, 7),
-    # T1486: 22 s with each renderer on a hosted arm64 runner (gh-51656341039's
-    # run), most of it some 25,000 requests one at a time.
-    "behind": (22, 22),
-    "asked_unread": (2, 2),
+    # T1486: 23 s and 5 s with each renderer on a hosted arm64 runner
+    # (gh-51674969000 and gh-51671584449); of the first most is some 25,000
+    # requests one at a time, of the second a fixed wait.
+    "behind": (23, 23),
+    "asked_unread": (5, 5),
     "buffers_held": (8, 8),
     "sandboxed": (3, 3), "copied_types": (2, 2),
     # T1393: 39.7 s with each renderer on a hosted arm64 runner (gh-51649061251), 36 s on x86_64.
