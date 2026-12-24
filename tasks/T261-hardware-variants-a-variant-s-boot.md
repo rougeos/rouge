@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-24T20:26Z
+updated: 2026-12-24T21:05Z
 ---
 
 ## Goal
@@ -177,3 +177,6 @@ Lean: 1
   - round 2 is not pushed yet: told the coordinator the expected time of part E first
 - 2026-12-24T20:25Z Run 51643604558 is green: 241 tests pass, 6 recorded as always, none failed. The new part E takes 14 minutes with its preparation, less than the other groups, so it stays one part. The second round is read by the OS coordinator and accepted; it goes up next with one full run. The merge waits for T1487.
 - 2026-12-24T20:26Z Round 2 pushed (37dd54795), full run 51661288065 started.
+- 2026-12-24T21:05Z Run 51661288065: part E is red in E4 and E7 to E10; E1 to E3, E5, E6 and the power cuts pass. With its agent.
+- 2026-12-24T21:05Z Run 51661288065 part E red. E4 is the test (the stand-in selector was not seen by rouge-update's call), fixed locally. E7 to E10 are one fault of the program: a start deletes the bundle it started on, then refuses every write until the next restart.
+  - rule sent to the coordinator; nothing pushed

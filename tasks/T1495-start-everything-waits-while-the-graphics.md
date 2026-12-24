@@ -1,11 +1,11 @@
 ---
 id: T1495
 title: Start: everything waits while the graphics driver wakes the card
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T19:54Z
+updated: 2026-12-24T20:38Z
 parent: T1342
 ---
 
@@ -40,3 +40,5 @@ Not known yet: which module the service manager itself waits for, since the bus 
   - Programs, files, mounts and the disk are not held up. So whatever waits, waits for a module.
   - Not known yet: which module the service manager itself waits for, since the bus waits as well and loads none.
 - 2026-12-24T19:54Z reworded item 2 of 'Done when'; it was: The start on the test PC is shorter by that stretch, read in three starts before and three after
+- 2026-12-24T20:38Z started
+- 2026-12-24T20:38Z The recorder is on base/start-second, and run 51663091605 makes the test PC's image from it (started by hand, without the long tests). Then: three starts as they are and three with the kernel's switch, each recorded, and the smallest change that ends the wait.
