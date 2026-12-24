@@ -18,6 +18,8 @@
 //!   (a stage that prefixes the ids of what it shows), the element whose key ends with it is used.
 //! - `{"k":"keys", "t", "found": {key: element key or null}}`: which recorded areas are on
 //!   screen, whenever that changes, so a recording without offsets says why.
+//! - `{"k":"zoom", "t", "enc", "view"}`: a drawn frame, with each zoomable area's content as it
+//!   was drawn (zoom_view.rs, `recorded`).
 //! - `{"k":"vis", "t", "shown"}`, `{"k":"focus", "t", "focused"}`: the window went off screen or
 //!   came back (nothing is drawn, so nothing is recorded, while it is off screen: minimised,
 //!   hidden, or covered whole by other windows), and it took or lost the keyboard.
@@ -172,6 +174,9 @@ thread_local! {
 /// A drawn frame: the offsets of the recorded scroll areas, when one of them moved.
 pub(crate) fn frame(rt: &Runtime<Host>) {
     let Some(r) = rec() else { return };
+    for view in crate::zoom_view::recorded() {
+        let _ = r.out.send(serde_json::json!({ "k": "zoom", "t": t(r), "enc": SEQ.get(), "view": view }).to_string());
+    }
     let found: Vec<Option<String>> = r.keys.iter().map(|k| resolve(rt, k)).collect();
     // Each area's (x, y), flattened: x then y per key.
     let now: Vec<f64> = found

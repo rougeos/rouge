@@ -1,0 +1,137 @@
+// ZoomView: a view that zooms and pans what is in it: a picture, a page, a map (T1118; the owner,
+// 2026-12-23, about Preview: "let's animate the zoom in/out. And make sure we properly support 2
+// finger zoom and 2 finger pans in the zoomed image. These should be kit primitives.").
+//
+// Two kinds of motion. The fingers are followed directly: a pinch about the point under them, a
+// little past the limits and back; a pan in any direction, with the glide and the bounce of every
+// scroll area. A command runs on the standard's Resize. The app is not asked while anything moves:
+// the renderer scales what is already drawn, and `onSettled` comes once all of it is at rest, for
+// sharper pixels.
+//
+// The child is laid out once, at `contentSize`, whatever the zoom. A side of it shorter than the
+// view is centered and does not pan.
+import { useImperativeHandle, useRef, type FC, type ReactNode, type Ref } from "react";
+import { native, type HostNode, type Zoom } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+
+//
+// Types.
+//
+
+/** What a view shows, to give back as its `initialPlace`. */
+export interface ZoomViewPlace {
+  readonly zoom: Zoom;
+  /** The content's point in the middle of the view, in points at 100%. */
+  readonly center: { readonly x: number; readonly y: number };
+}
+
+export interface ZoomViewState extends ZoomViewPlace {
+  /** Points of the view for one of the content's: what "fit" came to, or the zoom. */
+  readonly scale: number;
+  /** The part of the content in view, in points at 100%. */
+  readonly visible: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+}
+
+export interface ZoomViewHandle {
+  /** Zooms, animated, about a point of the view (`at`) or its middle. */
+  readonly zoomTo: (zoom: Zoom, options?: { readonly at?: { readonly x: number; readonly y: number } }) => void;
+  /** Where the view is going, or stands: what a step counts from, also while a key repeats. */
+  readonly target: () => { readonly zoom: Zoom; readonly scale: number };
+}
+
+//
+// Props.
+//
+
+export interface ZoomViewProps {
+  /** What is zoomed: one element, which fills `contentSize`. */
+  readonly children: ReactNode;
+  /** The content's size at 100%, in points. */
+  readonly contentSize: { readonly width: number; readonly height: number };
+  /** All of the content in view (`"fit"`, whatever that comes to), or a scale. Another value than
+   *  the view has is a command; giving back what `onSettled` told moves nothing. */
+  readonly zoom: Zoom;
+  /** The limits of a pinch and of a command. Fit can be reached outside them. */
+  readonly minZoom: number;
+  readonly maxZoom: number;
+  /** Room kept around the content at every zoom, in points of the view. */
+  readonly insets?: number;
+  /** Where content taller than the view begins: at its center, unless said otherwise. */
+  readonly startsAt?: "center" | "top";
+  /** Where the view opens, instead of at `zoom`: what an earlier one told. */
+  readonly initialPlace?: ZoomViewPlace;
+  /** One adjustment from the caller, such as a size. */
+  readonly className?: string;
+  readonly testID?: string;
+  readonly ref?: Ref<ZoomViewHandle>;
+  /** All of it is at rest and shows something new: once at the first layout, then after a zoom, a
+   *  pan or a change of the view's size. */
+  readonly onSettled?: (state: ZoomViewState) => void;
+}
+
+//
+// Style.
+//
+
+const Viewport = tiwi.scroll`
+  w-full
+  h-full
+  min-w-0
+`;
+
+//
+// Component.
+//
+
+export const ZoomView: FC<ZoomViewProps> = props => {
+  const { children, contentSize, zoom, minZoom, maxZoom, insets = 0, startsAt = "center", initialPlace, className, testID, ref, onSettled } = props;
+  const viewport = useRef<HostNode>(null);
+  // Commands sent, and the last of them: one that the view has not taken up yet is where it is going.
+  const sent = useRef<{ count: number; zoom: Zoom }>({ count: 0, zoom });
+  const opensAt = useRef(initialPlace);
+
+  useImperativeHandle(ref, () => ({
+    zoomTo: (next, options) => {
+      if (!viewport.current) return;
+      sent.current = { count: sent.current.count + 1, zoom: next };
+      native.zoomTo(viewport.current, next, options?.at && [options.at.x, options.at.y]);
+    },
+    target: () => {
+      const now = viewport.current && native.zoom(viewport.current);
+      const asked = sent.current.zoom;
+      if (!now) return { zoom, scale: zoom === "fit" ? 1 : zoom };
+      if (now.commands >= sent.current.count) return { zoom: now.zoom, scale: now.scale };
+      const scale = asked === "fit" ? now.fit : Math.min(Math.max(asked, Math.min(minZoom, now.fit)), Math.max(maxZoom, now.fit));
+      return { zoom: asked === "fit" ? asked : scale, scale };
+    },
+  }), [zoom, minZoom, maxZoom]);
+
+  const place = opensAt.current;
+  return (
+    <Viewport
+      ref={viewport}
+      className={className}
+      testID={testID}
+      horizontal
+      vertical
+      panning="free"
+      zoomable={{
+        size: [contentSize.width, contentSize.height],
+        zoom,
+        min: minZoom,
+        max: maxZoom,
+        inset: insets,
+        starts: startsAt,
+        place: place && { zoom: place.zoom, center: [place.center.x, place.center.y] },
+      }}
+      onZoomSettled={({ zoom, scale, visible: [x, y, width, height], center }) => onSettled?.({
+        zoom,
+        scale,
+        visible: { x, y, width, height },
+        center: { x: center[0], y: center[1] },
+      })}
+    >
+      {children}
+    </Viewport>
+  );
+};

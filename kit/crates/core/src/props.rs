@@ -439,6 +439,8 @@ pub struct Props {
     pub vertical: bool,
     /// How a trackpad gesture moves a scroll area that scrolls both ways ([`Panning`]).
     pub panning: Panning,
+    /// A scroll area that zooms and pans what is in it ([`crate::zoom_view`]).
+    pub zoomable: Option<crate::zoom_view::Zoomable>,
     /// Draw no scroll bar on this scroll area or list (`scrollBar={false}`); every scrolling
     /// element draws one by default ([`crate::theme::scroll_bar`]).
     pub no_scroll_bar: bool,

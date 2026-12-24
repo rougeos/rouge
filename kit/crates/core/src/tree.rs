@@ -67,6 +67,8 @@ pub enum Effect {
     Show(String, NodeId, crate::props::ScrollPlace),
     /// Insert this text at an input's caret, over its selection.
     InsertText(NodeId, String),
+    /// Zoom this zoomable scroll area, about a place of it or its middle.
+    ZoomTo(NodeId, crate::zoom_view::Zoom, Option<[f32; 2]>),
     /// Bring the node with this key into view, by the smallest move on each axis.
     Reveal(String),
     /// Focus this node or the first thing in it that can take the focus, bring the node into
@@ -459,6 +461,17 @@ impl Tree {
                     }
                 }
                 Ok(takes)
+            }
+            Op::ZoomTo { id, zoom, about } => {
+                let is_zoomable = self.nodes.get(&id).is_some_and(|n| n.props.zoomable.is_some());
+                if is_zoomable {
+                    self.ask(id, Effect::ZoomTo(id, zoom, about));
+                    // What is scrolled is laid out again.
+                    if let Some(top) = self.top_of(id) {
+                        self.touch(top);
+                    }
+                }
+                Ok(is_zoomable)
             }
             Op::Show { id, place } => {
                 if let Some(n) = self.nodes.get(&id) {

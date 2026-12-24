@@ -427,6 +427,37 @@ export interface FocusPlace {
   readonly visible: readonly [number, number, number, number];
 }
 
+/** What a zoomable area is zoomed to: all of its content in view, or points of the area for one of
+ *  the content's. */
+export type Zoom = "fit" | number;
+
+/** The `zoomable` prop of a scroll area (docs/protocol.md). Its content is laid out once, at `size`. */
+export interface Zoomable {
+  readonly size: readonly [width: number, height: number];
+  readonly zoom: Zoom;
+  readonly min: number;
+  readonly max: number;
+  readonly inset: number;
+  readonly starts: "center" | "top";
+  readonly place?: { readonly zoom: Zoom; readonly center: readonly [x: number, y: number] };
+}
+
+/** What a zoomable area shows, at rest. Places are the content's own points. */
+export interface ZoomShown {
+  readonly zoom: Zoom;
+  readonly scale: number;
+  readonly visible: readonly [x: number, y: number, width: number, height: number];
+  readonly center: readonly [x: number, y: number];
+}
+
+/** Where a zoomable area is going, or stands (`native.zoom`). */
+export interface ZoomTarget {
+  readonly zoom: Zoom;
+  readonly scale: number;
+  readonly fit: number;
+  readonly commands: number;
+}
+
 export interface ScrollProps extends BaseProps {
   /** Scrolls horizontally; with `vertical` too, both ways (alone, a scroll area scrolls vertically). */
   horizontal?: boolean;
@@ -437,6 +468,10 @@ export interface ScrollProps extends BaseProps {
    *  the fingers in any direction (`"free"`: a canvas, a map, a large image). A mouse wheel and
    *  the keyboard are the same either way. */
   panning?: "locked" | "free";
+  /** It zooms and pans what is in it: the library's `ZoomView`. */
+  zoomable?: Zoomable;
+  /** A `zoomable` area came to rest and shows something else than last told. */
+  onZoomSettled?: (shown: ZoomShown) => void;
   /** Where it shows from when it is built, before its first frame is drawn. */
   initialScroll?: ScrollPlace;
 
