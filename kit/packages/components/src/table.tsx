@@ -56,7 +56,7 @@
 // On a selected row: on the accent (with the focus) the icon takes the selection's ink, as the
 // text; on the tint the primary ink, as the text; on a gray fill (the fill look, the accent
 // without the focus, any look in an inactive window) it keeps its own tone, as a gray selection
-// changes no ink (test/table-icon-ink.mjs holds the three).
+// changes no ink (test/row-icon-ink.mjs holds the three).
 //
 // Every cell's text is in the primary ink (owner, 2026-12-22, T484, T523: "Let's have the table
 // content text be white, not grey (change base component)."), which ends the lighter columns the
