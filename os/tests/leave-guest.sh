@@ -22,7 +22,9 @@ before)
     cat > /run/stubborn <<'E2'
 #!/bin/bash
 trap 'date +%s%3N >> "$1/stubborn.told"' TERM HUP INT
-n=0; while :; do n=$((n + 1)); echo "$n $(date +%s%3N)" >> "$1/stubborn"; sleep 0.05; done
+# The time is bash's own: the order to end goes to every process of the unit, and
+# a `date` ended by it leaves a line without its time.
+n=0; while :; do n=$((n + 1)); t=${EPOCHREALTIME/[.,]/}; echo "$n ${t%???}" >> "$1/stubborn"; sleep 0.05; done
 E2
     cat > /run/saver <<'E2'
 #!/bin/bash
