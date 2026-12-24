@@ -129,8 +129,11 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
     for kit, way in ((APP, "DBusActivatable=true"), (LINE, f"Exec={line} %f\nMimeType=text/plain;")):
         with open(os.path.join(entries, kit["id"] + ".desktop"), "w") as f:
             f.write(f"[Desktop Entry]\nType=Application\nName={kit['id']}\n{way}\n")
-    # The file the window opens, and that its kind is LINE's.
-    text_file = os.path.join(work, "a.txt")
+    # The file the window opens, and that its kind is LINE's. Not under /tmp: a file of a temporary
+    # folder is given to no app.
+    saved = os.path.join(KIT, "tests", "results", "launch-token")
+    os.makedirs(saved, exist_ok=True)
+    text_file = os.path.join(saved, "a.txt")
     with open(text_file, "w") as f:
         f.write("a\n")
     with open(named_file, "w") as f:
@@ -487,7 +490,7 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         with open(named_app, "w") as f:
             f.write(APP["id"])
         click(*in_other("sw-leaves"))
-        gone = wait_for(lambda: all(w.get("app_id") == APP["id"] for w in windows()), 10, 0.02)
+        gone = wait_for(lambda: all(w["id"] != theirs["id"] for w in windows()), 10, 0.02)
         wait_for(lambda: state()["front"] == "app" and state()["keyboard"] == ["app"], 10, 0.02)
         time.sleep(STILL_S)
         check("launch-token.window-last", ready and gone and state() == came, {"gone": gone, "state": state(), "wanted": came})
@@ -514,8 +517,6 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
             comp.wait(10)
         except subprocess.TimeoutExpired:
             comp.kill()
-        saved = os.path.join(KIT, "tests", "results", "launch-token")
-        os.makedirs(saved, exist_ok=True)
         shutil.copy(log_path, os.path.join(saved, "compositor.log"))
         shutil.rmtree(work, ignore_errors=True)
     print(f"{len(failures)} failures", flush=True)
