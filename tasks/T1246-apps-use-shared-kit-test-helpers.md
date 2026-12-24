@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T07:29Z
+updated: 2026-12-24T07:44Z
 blocked: Hosted Settings passed. Files awaits the next combined Kit run on both Linux targets and landing.
 parent: T118
 ---
@@ -39,3 +39,5 @@ Two existing checks still load Kit’s entire component test to read the shared 
 - 2026-12-24T06:53Z The first joint run exposed an import missed in my review. Files reopening relied on the component folder that check.py used to add. The first two checks did not exercise it.
   - Reproduced the missing launches module before 08c464afc in a private Linux environment. After the Kit correction, launches, painter and lifetime all came from the component tests, bench came from the benchmarks and kitapp came from the shared helpers. No full component suite was loaded. The joint run still needs to pass.
 - 2026-12-24T07:29Z I applied the thirteen reviewed patches for twelve Apps tasks to an isolated index from main. The result matches all 24 changed paths under apps in 39eec92f5, including the corrected reopening imports. The two Linux results from run 51534947132 remain pending.
+- 2026-12-24T07:42Z Read arm64 job 159272097583 at 39eec92f5. Passed 656 app checks, including all 22 new test headings. Two cases for an unavailable decoder skipped. Files window checks and x86_64 are still pending.
+- 2026-12-24T07:44Z Kit landed the reviewed Apps tree in 6dd6c9db3. I compared it to 39eec92f5. All 65 arm64 Files window checks passed in 159272097603, including reopening. The three first listings were correct with no empty or old rows. The x86_64 build has started. I am keeping the tasks open until I read its output.
