@@ -102,6 +102,13 @@ impl Host {
         self.field_edits.focused = focused;
     }
 
+    /// Whether the element keyed `key` is one that a press opens a menu from.
+    #[cfg(feature = "overlay-surfaces")]
+    pub(crate) fn opens_menu(&self, key: &str) -> bool {
+        let tree = self.tree();
+        tree.find_key(key).and_then(|id| tree.nodes.get(&id)).is_some_and(|n| n.props.popup.as_deref() == Some("menu"))
+    }
+
     /// The key of the field that menu `id` opened over; None for a submenu, whose menu is still open.
     pub(crate) fn field_under(&self, id: NodeId) -> Option<String> {
         let (field, _) = self.field_edits.told.get()?;

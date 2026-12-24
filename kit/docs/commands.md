@@ -264,12 +264,12 @@ are the field's, from a menu as from their keys (T1094). An app registers nothin
   menu's scope comes to the field just before the window's own scope. A list's context menu copies the
   list's rows; a menu in a toolbar edits the field.
 - **Enabled** when the field can do it: Undo and Redo with a step to take back or to do again, Cut and
-  Copy with something selected and never in a secure field, Select All with some text, Paste always,
-  whatever the clipboard holds. When the field cannot, the item is disabled: the app's own handler does
-  not run in its place.
+  Copy with something selected, Select All with some text, Paste always, whatever the clipboard holds.
+  A secure field gives no Copy and no Cut, and keeps no step to undo. When the field cannot, the item
+  is disabled: the app's own handler does not run in its place.
 - **The focus.** A menu has it while it is open, and the field the menu opened over keeps its edits.
   The field has the focus again when the menu closes, with its caret and its selection, unless the
-  command moved the focus. A press on what opens a menu does not take the focus from the field.
+  command moved the focus. A press on what opens a menu, or in a submenu, does not take the focus.
 - **The caret.** After an edit a multi-line field scrolls to its caret, as after a key. A page around
   the field is not scrolled, which a key does too.
 - **Not from a button.** `CommandButton`, `CommandIconButton` and `useCommand` run the app's handlers

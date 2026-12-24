@@ -3,7 +3,8 @@
 the focus"), in test/app/editMenu.tsx, with real presses and keys. What a menu can do is read from its
 rows, as the person sees them.
 
-- `no-field`: with nothing focused, every edit is disabled;
+- `no-field`: with nothing focused, every edit is disabled, and what opened the menu has the focus once
+  it has closed;
 - `typed`: after typing, Undo, Paste and Select All can be done, and nothing else;
 - `undo-redo`: they do what their keys do, and the field has the focus after each;
 - `escape`: a menu closed without a choice gives the focus back, and typing goes on at the caret;
@@ -11,7 +12,7 @@ rows, as the person sees them.
 - `cut`: Cut takes the selection out, and Undo gives it back;
 - `another-title`: the pointer goes to another title of the menu bar and back: the field keeps its edits;
 - `submenu`, `button`, `context-menu`: the edits from a submenu, a button's menu and a context menu;
-- `secure`: a secure field takes a Paste and gives no Copy and no Cut;
+- `secure`: a secure field takes a Paste, gives no Copy and no Cut, and keeps no step to undo;
 - `list`: with the focus in a list that copies in its own way, Copy is the list's;
 - `copy-key`: the Copy key in a field with nothing selected is not the list's Copy;
 - `long`: Undo and Paste in a long text that is scrolled away from its caret bring the caret into view;
@@ -31,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from kitapp import App, find, window_rect  # noqa: E402
+from kitapp import App, find, send_input, window_rect  # noqa: E402
 from reading import focused, out  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "editMenu.mjs")
@@ -66,7 +67,9 @@ class LinuxHand:
         self.driving.typed(text)
 
     def escape(self):
-        self.driving.key("Escape")
+        # Of the session's one keyboard: with a new one (wtype), sway takes the keyboard from an open
+        # popup and gives it back, and the key is lost between.
+        send_input("key 1 down\nkey 1 up\n")
 
     def copy_key(self):
         self.driving.key("ctrl+c")
@@ -191,9 +194,10 @@ def steps(p, judge):
     hand = p.hand
 
     menu = p.open("bar-edit")
-    got = p.can(menu, "")
+    got = [p.can(menu, "")]
     p.leave(menu)
-    judge("no-field", got, "")
+    got.append(p.until(lambda: focused(p.app), ["bar-edit"]))
+    judge("no-field", got, ["", ["bar-edit"]])
 
     p.focus("first")
     hand.type("one")
@@ -267,10 +271,10 @@ def steps(p, judge):
     p.until(lambda: out(p.app, "secret"), "2")
     p.edit("selectAll")
     menu = p.open("bar-edit")
-    got = [p.can(menu, "undo paste selectAll")]
+    got = [p.can(menu, "paste selectAll")]
     p.pick(menu, "paste")
     got += [p.until(lambda: out(p.app, "secret"), "5"), focused(p.app)]
-    judge("secure", got, ["undo paste selectAll", "5", ["secret"]])
+    judge("secure", got, ["paste selectAll", "5", ["secret"]])
 
     p.focus("rows-r1")
     menu = p.open("bar-edit")

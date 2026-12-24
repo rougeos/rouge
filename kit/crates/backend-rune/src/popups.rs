@@ -412,7 +412,13 @@ pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: 
     watch.inert().on_layout_any(move |_r, tx: &mut Tx| {
         // Where the anchor is, after this layout: in the window, or in the parent's popup. The
         // popup opens, or moves, from here: the view does not run again for a layout.
-        tx.read_layout(key.clone(), move |_h: &mut Host, rect: Option<[f32; 4]>, tx: &mut Tx| {
+        let anchor = key.clone();
+        tx.read_layout(key.clone(), move |h: &mut Host, rect: Option<[f32; 4]>, tx: &mut Tx| {
+            // A press on what opens a menu leaves the focus where it is (view.rs). With the focus
+            // nowhere, that element takes it, to have it once the menu has closed.
+            if tx.focused().is_none() && h.opens_menu(&anchor) {
+                tx.focus(anchor.clone(), false);
+            }
             // Followed at the window's next poll, not here: a popup opened from inside the
             // window's layout was asked for only after the next input arrived, seconds later, and
             // the display server then refused its grab (T535, run 20261222-224936-4987).

@@ -659,6 +659,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let is_dialog = p.overlay.as_ref().is_some_and(|o| o.modal && o.anchor.is_none() && o.at.is_none());
     let listens_within = p.listens(listen::FOCUS_WITHIN);
     let is_menu = crate::field_edits::takes_focus(p);
+    if is_menu {
+        // The first menu has the focus for its submenus, which take none: a press in one leaves it there.
+        e = e.preserve_focus_on_press(true);
+    }
     if listens_within || is_dialog || is_menu {
         e = e.on_focus_within_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
             if is_menu {
