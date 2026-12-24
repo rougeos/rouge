@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:32Z
+updated: 2026-12-24T01:20Z
 waiting: the owner
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
@@ -79,3 +79,11 @@ What exists: the launch knows when it was asked and when the first window came, 
 - 2026-12-24T00:32Z Step 1 on arm64 (hosted job, at f43b764f1): the backend's own tests 53 of 53. answering, lifetime, several-windows, shape, closing, first-content, compositor-gone, held-bar and launches: 479 checks pass, none fails, 4 of launches are unjudged on that runner, as before. The busy group of the conformance suite passes.
   - The ninth check of answering was seen to fail too, with the ping lost in an app whose JavaScript is on the interface thread.
   - Going: the type check and the unit stage.
+- 2026-12-24T00:48Z Step 1 is ready to be read. For landing it stands on the later steps of several windows (T820): kit/t662-on-later, 3a32b7977. The code is line for line what was checked on kit/t662-ping (5e41a4140); a job repeats the checks there (gh-51476436186).
+  - The type check and the unit stage: one failure is not this step's, the structure of a test app of T820's, told to its agent. Four tests of Files need a built module, which that runner had not.
+  - Not checked: the macOS build, and an app with no window, which no compositor asks before step 2.
+- 2026-12-24T01:08Z Step 2 (the compositor) is begun, on kit/t662-apps, from step 1's head 3a32b7977. First the interface: the apps on the shell's feed, the words back, a launch's app from its token, the lateness rule. Then the code and its checks.
+- 2026-12-24T01:11Z Step 1 read again on the head for landing, 3a32b7977 (gh-51476436186): builds, backend 57/57, stuck and shapes 159, parts 495 pass and 4 unjudged.
+  - One fails, several.ours.signals.focus: T820's own check (a window that lies under the other is pressed), told to its agent.
+- 2026-12-24T01:20Z Step 2 written on kit/t662-apps (2738717a1), first compile and checks in gh-51481454336.
+  - The interface: a piece whose file says `apps = yes` has two lists in its state line, `apps` (id, windows, answers, opening since when and whether late) and `programs` (what is in no app's unit), and three words back: ask an app, ask all, end a program.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:40Z
+updated: 2026-12-24T00:59Z
 ---
 
 ## Goal
@@ -34,3 +34,8 @@ After T566, on what it leaves.
   - Canvas: 6.5 MB held becomes 4.9 after 41 entries; all batches, 111 ms becomes 88.
   - Files: 11.0 MB held becomes 10.9. Its 3,000 records alone are about 10 MB, 243 bytes each as sent and about 3.5 KB as held.
   - Next, once the arm64 job ends: what the records and the other sent props would weigh in a closer form.
+- 2026-12-24T00:48Z Weighed piece by piece (gh-51475305515, arm64): the records of a list are the larger weight.
+  - Files, 3,000 files: 10.1 MB of records held, 2.8 MB if objects of one shape share their names. That is 7.3 MB, and it grows with the folder.
+  - Tasks: the sent props are 1.9 MB, of which class lists 1.1 MB. In the closer form, without class lists, 0.25 MB.
+  - The page comes after the Quick Look round (T650), which the coordinator put first.
+- 2026-12-24T00:59Z The page is kit/docs/proposals/kept-props.md at d962e4277 on kit/t1100-equal-lists. It recommends a list's records first (7.1 MB off Files at 3,000 files), then equal class lists (1.7 MB off Tasks, a quarter less time for a first batch).

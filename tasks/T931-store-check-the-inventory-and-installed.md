@@ -5,8 +5,8 @@ status: in-progress
 owner: Store delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:56Z
-blocked: Waiting for OS T807 in a development image. OS will run the local read check as the signed-in test account.
+updated: 2026-12-24T01:38Z
+blocked: OS T1142 will repeat the read-only Store check on the lab PC with the repaired image.
 parent: T913
 ---
 
@@ -35,3 +35,6 @@ The OS coordinator owns the physical machine and runs the command once the servi
 - 2026-12-23T17:12Z blocked: Waiting for OS T807 in a development image. OS will run the local read check as the signed-in test account.
 - 2026-12-23T17:14Z OS accepted the bounded read check. The lab account has four installed apps, so a populated result is expected once T807 reaches the image.
 - 2026-12-23T23:56Z The existing probe uses the original Kit name. OS will accept both service names during the transition. Keep the reviewed probe unchanged for its current pin and regenerate it if Kit moves before the image check.
+- 2026-12-24T01:38Z On the lab PC the first List failed for a signed-in account. OS traced the difference from the image test to a cache folder that the service could not create. Its temporary cache trial passed the Store check.
+  - OS T1142 reproduced the failure and repair in a guest. We still need the result from the repaired image on the lab PC.
+- 2026-12-24T01:38Z blocked: OS T1142 will repeat the read-only Store check on the lab PC with the repaired image.

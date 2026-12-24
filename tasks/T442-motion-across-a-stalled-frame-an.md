@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T00:44Z
+updated: 2026-12-24T01:24Z
 ---
 
 ## Goal
@@ -62,3 +62,12 @@ The first step is to find where the two clocks differ (our core or the renderer)
   - The patch is written again so that both places ask one question (shows_by_now). The next job writes down which place lets each element go.
   - That job also stopped at its limit of 45 minutes, in lock-screen; the next one is split.
 - 2026-12-24T00:44Z The second version of the patch is pushed (dd1a7e133). Hosted job gh-51475802540 builds it (arm64), runs the new check twice and once with a fault, writes down which place lets each element go, then plays the animated number quiet and loaded. I am waiting for it, 45 minutes at most.
+- 2026-12-24T01:04Z The second version of the patch repairs the fault (dd1a7e133, arm64, gh-51475802540).
+  - With a hold of 152 ms the place is never blank, in 6 of 6 repetitions, and the digit leaves from 0.97 of its ink. The trace names the commit as the place that decides.
+  - The animated number on a loaded machine: never blank in both streams, twice, with the screen standing still for up to 427 ms. On a quiet one: 44 passed, twice.
+  - Not shown yet: that the case for an element with no ink yet (.early) can fail. With the fault in both places it still passes. Read, not seen: the scene has a rule of its own under this one. The next job looks at that path and switches it off too.
+  - Seen beside it, not from this change: animated-number.exit-window says FAIL on a loaded machine when no frame was drawn in the stretch it judges (3 of 4 loaded runs).
+  - Two jobs are started for the other parts with the same patch. I am waiting for them, 45 minutes at most.
+- 2026-12-24T01:15Z The first of the two jobs (gh-51478868883) stopped on a mistake in my script, before the faults and the parts were run; it says nothing about the patch. Started again as gh-51480695588, 45 minutes at most. The second, gh-51478895280, goes on.
+- 2026-12-24T01:23Z animated-number.exit-window is mended, as the coordinator asked: UNJUDGED when no frame of the leaving digit was drawn in the stretch it judges and the two around it are over 30 ms apart. Tried on eight rolls outside the app, one of them recorded on a loaded machine: a fade that comes too early, a digit that goes too early and ink that stays too long still FAIL. Not run in the app yet, and not pushed while the jobs run.
+- 2026-12-24T01:24Z The second job is green with the patch (gh-51478895280, dd1a7e133, arm64), nothing failed and nothing unjudged: prototypes 288, prototypes-settled 19, canvas-reload 16, live-query 4, table-edit 28, lists 115, list-ends 40, list-top 8, lock-screen 41. The first (gh-51480695588, with the faults) is still running.

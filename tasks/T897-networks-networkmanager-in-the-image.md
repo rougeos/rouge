@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T17:02Z
+updated: 2026-12-24T01:06Z
 parent: T197
 ---
 
@@ -36,3 +36,16 @@ The lab machine and every dev image are reached over the network, so a start wit
   - The checks: NW1 to NW3 (a cable by itself, Wi-Fi over a restart with two virtual radios, no machine area) and G13 (a signed-in person cannot read a saved password).
   - To know before it lands: a router sees another client. networkd names itself by the machine ID, NetworkManager by the card. So the lab machine may get another address at the switch.
 - 2026-12-23T17:02Z Still parked, for Q400. Local only: its test in G7's session is G16 (G13 was needed elsewhere), and NW1 to NW3 have their group (machine). Nothing pushed, built or tried.
+- 2026-12-24T00:51Z Taken up again, while T899's full run goes. main is merged in, and the change was tried in a VM (aarch64), its files laid over a start of main's image. Not pushed.
+  - A cable has its address 0.28 s after the service starts, with its way out and name server, and nothing saved.
+  - A Wi-Fi network between two virtual radios is joined, is one file in the machine area, and is joined again by itself after the service, its memory and the radios were gone. A real restart is the run's to show.
+  - With the machine area closed the cable works, and a network saved then stays in memory.
+  - G16's checks pass. With a rule that lets everyone change the computer's networks they fail, as they should.
+  - Added: the clock is set within about 10 s of the network, not 30 (the time client hears of a network from systemd-networkd only). It costs about 0.1 s of processor a minute while there is no network.
+  - Added: a network service that hangs holds a sign-in for 30 s, not 10 minutes.
+  - Two faults of the tests are repaired: the first look at the network would have waited for ever, and G16 asked in a way that no app does.
+  - Size, for aarch64: 22 MB unpacked, of which 11 MB are translations, and about 5 MB packed. Memory at rest is left to the run, before and after.
+- 2026-12-24T01:06Z The coordinator agrees to one narrowed run of this branch (the groups boot, machine, graphics and memory), after T899's run has ended and been read. It still does not land before the owner's answer to Q400.
+  - The size limit means what an update downloads: about 5 MB, inside it. The translations of NetworkManager's own programs, 11 MB unpacked, are now left out when the image is composed.
+  - The clock: with no network the time client would try again for as long as the computer runs, whatever the wait is set to. So its wait is now 5 minutes, and NetworkManager's event for going online starts its try. In a local commit; its trial in the VM waits for a free slot.
+  - The run also records memory at rest on main's image and on this one, in the same machine (U3).

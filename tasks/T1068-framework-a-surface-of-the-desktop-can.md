@@ -5,7 +5,8 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T00:28Z
+updated: 2026-12-24T01:13Z
+blocked: The coordinator's commit: kit/t820-on-f goes into the seventh tree first, then this is carried onto it.
 ---
 
 ## Goal
@@ -75,3 +76,23 @@ The blur's own cost is part of it: the launcher must stay on the screen one refr
   - Not run: the whole headless check, a graphics card, scale 2 for the times.
   - To land it: the proposed renderer patch has to be on the fork and the pin moved first, as the framework does not compile without it.
   - Open under Done when: the test PC's list, which is the OS coordinator's.
+- 2026-12-24T00:48Z The plan for carrying this onto kit/t820-on-f, once that is in the seventh tree (asked for by the coordinator; read against b9a3c246a). Nothing is started.
+  - 1. One table: `MADE: PerWindow<Made>` holds a surface's material, a shell surface's too. `OURS` in `mod wl`, and my `SURFACES` and `PARTS` with `Part::slot`, go.
+  - 2. The kind is asked of the program, `shell::active()`, as drawers.rs does: a program has windows or shell surfaces, never both. No rule asks whether there is a slot.
+  - 3. A window only: the outline's corners (radius 0), the ground beside the material, the opaque region, and the frame between opaque and translucent. A shell surface only: its own corners, or the opaque form and one line.
+  - 4. `Link` once for the program: the connection, the manager, the reading thread, the compositor's answer, and "gave up". `Told` in each `Made`: the rectangles, the background, `late`. A window has its opaque region and the form last handed to its view beside it.
+  - 5. The answer changes: every drawer with a marked element draws again, by `drawers::of_slot`, in place of one slot per thread.
+  - 6. Which surface: a window's from `windows::native`, let go by the `released` hook as there; a shell surface's from the renderer with its number, asked before every use, as it has no such hook. Both behind one function.
+  - 7. `before_build` goes into `is_translucent` and `ground`, which view.rs already calls. A shell surface that closes is forgotten as a window is.
+  - 8. material/shell.rs goes: what is left of it is points 3 and 6. The words on `is_window_material` go where T566 has the property.
+  - 9. Checks: `material`, `surface-material` (renumbered: 557 is window-parent's there), `several-windows`, `launcher`, and the four faults again.
+  - 10. New in the check: two windows of one app with the material, the blur off and on in both, one closed and the other still told, one `kit-material` thread. Its fault: the answer handed to one window only.
+- 2026-12-24T00:49Z Answers to the plan: neither T1070 (t641-rename) nor T820's later steps (t258-painter) speak against one connection, one reading thread and one remembered refusal for the program. Two things from t258-painter go into the port:
+  - A window the app took away may stay on the screen for up to 500 ms, and is released only when it goes. So the compositor's answer goes to every slot that has our objects, never to the list of open windows (point 5), and the material lives until `released`.
+  - An app that runs without a window may have none for hours. Then nothing of a window's may be left but the thread and the connection: the check of point 10 also closes the last window and reads that.
+- 2026-12-24T00:49Z blocked: The coordinator's commit: kit/t820-on-f goes into the seventh tree first, then this is carried onto it.
+- 2026-12-24T01:00Z started
+- 2026-12-24T01:00Z The seventh tree is there (kit/joint-g0, 9afc139f0): the port begins, on kit/t1068-on-g, by the ten points.
+- 2026-12-24T01:13Z The port onto the seventh tree is written (kit/t1068-on-g, on the coordinator's 2b8fae0a8), by the ten points: one table for windows and shell surfaces, one connection and one reading thread for the program, the kind asked of the program.
+  - A new series in the check several-windows: two windows with the material, the blur off and on in both, one closed, then the other, then one opened again.
+  - One hosted job compiles it and runs its parts.

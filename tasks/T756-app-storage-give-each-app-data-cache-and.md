@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:45Z
+updated: 2026-12-24T00:47Z
 blocked: The coordinator's reading, and the word that the desktop's pin is on main
 parent: T682
 ---
@@ -108,3 +108,4 @@ Apply this to image apps and Flatpaks. Coordinate with T657 on private temporary
   - Corrected in a commit that is not pushed. On the build machine, 40 starts each: 4.0 ms with the folders and 3.1 without, at the median.
   - Files' first frame is 1.27 times the older image's (156.6 against 123.5 ms). The pin alone gave 1.26 (T704), so it is not from this change.
   - The first start with an empty cache is not in this run: Files had already run in that account.
+- 2026-12-24T00:47Z Both halves are on main at 87eb2f712: the image's own apps have their folders, and Kit, Apps and Mac were told. Left: what a history snapshot and a backup omit (third item), and the first start with an empty cache on a real card (T1046).
