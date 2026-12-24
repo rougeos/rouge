@@ -2186,6 +2186,13 @@ def cmd_gb_after(user):
     return res
 
 
+def cmd_gb_wipe(user):
+    """USER, signed in, wiped with another account on the machine."""
+    res = {"open": is_open(user), "accounts": sorted(n for n in os.listdir(IMAGES) if n.endswith(".home"))}
+    ok, reply, secs = fe("wipe", user)
+    return {**res, "ok": ok, "client_seconds": round(secs, 2), "error": reply.get("error"), "shrink": reply.get("shrink")}
+
+
 def cmd_imagesize():
     """What one OS image takes on the partition (to size the system reserve,
     spec 26 section 10): the users' partition's use, and the stores that
@@ -3451,7 +3458,8 @@ def main():
     elif cmd == "largedisk":
         res = cmd_largedisk(args[0])
     elif cmd.startswith("gb-"):
-        res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-ready": cmd_gb_ready, "gb-cut": cmd_gb_cut, "gb-after": cmd_gb_after}[cmd](*args)
+        res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-ready": cmd_gb_ready, "gb-cut": cmd_gb_cut, "gb-after": cmd_gb_after,
+               "gb-wipe": cmd_gb_wipe}[cmd](*args)
     elif cmd == "homed-ran":
         res = cmd_homed_ran()
     elif cmd == "crossuser":

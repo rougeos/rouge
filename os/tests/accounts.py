@@ -1687,8 +1687,14 @@ def gb_after_ok(r):
     return gb_in(r.get("signin") or {}) and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
 
 
+def gb_wipe_ok(r):
+    s = r.get("shrink") or {}
+    return r.get("open") is True and len(r.get("accounts", [])) > 1 and r.get("ok") is True \
+        and bool(s.get("skipped")) and "cut" not in s and "moved" not in s
+
+
 def part_gb():
-    """GB1 to GB5: what a sign-out gives back of an emptied folder (T617,
+    """GB1 to GB6: what a sign-out gives back of an emptied folder (T617,
     D404; spec 31 section 5b). A machine of its own, its disk made 20 GiB so
     that a folder of 4 GiB can be emptied beside the reserve."""
     b = Box("GB")
@@ -1728,6 +1734,10 @@ def part_gb():
            "three cuts while a resize runs: at the next start the sign-in works, every file has its checksum, the folder's space is set aside, a scrub of its file system "
            "finds nothing, and the kernel reports no error",
            landed >= 3 and all(gb_after_ok(c["after"]) for c in cuts), json.dumps(cuts, indent=1))
+    r = b.ag("gb-wipe", "g1", timeout=300)["result"]
+    record("GB6", "A wipe of a signed-in person gives nothing back first",
+           "with another account on the machine: the wipe succeeds, and its sign-out cuts and moves nothing of the folder that is removed next",
+           gb_wipe_ok(r), json.dumps(r, indent=1))
     b.crashscan("0")
     crashes = b.crash_hits + b.console_crashes()
     evs = [e for e in b.events() if e["kind"] not in INFO_EVENTS]

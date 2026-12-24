@@ -2570,11 +2570,12 @@ fn check_rule(user: &str, image: &File, size: u64) -> Res<()> {
 ///    fails (`folder::OWN_STEP`) and nothing is unmounted;
 /// 3. the close (`folder::close_with`, the one close protocol): its flush,
 ///    bounded by the same ceiling;
-/// 4. only if the flush completed, the folder was watched and the ceiling
-///    has not passed: what the folder holds is given back (`give_back`: the
-///    punch only after a shrink of its own that succeeded, its commit, the
-///    size read back, and no exclusive operation under way), through the
-///    folder's own descriptor; no trim (rule 1);
+/// 4. only if the flush completed, the folder was watched and there is time
+///    (`budget`, none for a wipe, and what is left of the ceiling): what the
+///    folder holds is given back (`give_back`: the punch only after a shrink
+///    of its own that succeeded, its commit, the size read back, and no
+///    exclusive operation under way), through the folder's own descriptor; no
+///    trim (rule 1);
 /// 5. that descriptor is dropped: nothing of the service is on the mount;
 /// 6. `before_unmount` (the test hook; it never fails otherwise: if it
 ///    does, the close stops before anything is unmounted), then the rest of
@@ -2602,7 +2603,7 @@ pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> R
         } else if o.as_ref().is_some_and(|o| o.has_failed()) {
             Some("the storage of its image is failing")
         } else if left < Duration::from_millis(100) {
-            Some("no time was left before the ceiling")
+            Some("there was no time for it")
         } else {
             None
         };

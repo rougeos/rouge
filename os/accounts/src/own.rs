@@ -440,7 +440,8 @@ fn folder_copy(top: &Path, rec: &Record) -> Option<String> {
     None
 }
 
-fn signout_locked(name: &str) -> R {
+/// `budget`: the time for what the folder gives back (`space::sign_out`).
+fn signout_locked(name: &str, budget: std::time::Duration) -> R {
     let t0 = Instant::now();
     if !folder::is_open(name)? {
         return Ok(json!({"already": true}));
@@ -467,7 +468,7 @@ fn signout_locked(name: &str) -> R {
     // error is returned (review 6, item 4).
     let ts = Instant::now();
     let (shrink, closed) = slow::timed("closing the folder", || {
-        space::sign_out(name, space::settings().shrink_budget, || HOOK.at("signout-space", name, 1))
+        space::sign_out(name, budget, || HOOK.at("signout-space", name, 1))
     });
     let t1 = Instant::now();
     let closed = closed.and_then(|c| match folder::is_open(name) {
@@ -581,7 +582,7 @@ fn adopt(name: &str) -> Res<u64> {
 
 fn op_signout(req: &Value) -> R {
     let name = user_of(req)?;
-    with_user_as(name, true, || signout_locked(name))
+    with_user_as(name, true, || signout_locked(name, space::settings().shrink_budget))
 }
 
 fn op_signout_all(_req: &Value) -> R {
@@ -606,7 +607,7 @@ fn op_signout_all(_req: &Value) -> R {
             .map(|u| {
                 // Despite NeedsRepair: such a user may be signed in with the
                 // recovery key (crash re-check, finding 4).
-                let job = move || (with_user_as(u, true, || signout_locked(u)), slow::taken());
+                let job = move || (with_user_as(u, true, || signout_locked(u, space::settings().shrink_budget)), slow::taken());
                 (u.clone(), std::thread::Builder::new().spawn_scoped(sc, job))
             })
             .collect();
@@ -615,7 +616,7 @@ fn op_signout_all(_req: &Value) -> R {
                 let (r, steps) = match h {
                     Ok(h) => h.join().unwrap_or_else(|_| (Err("the sign-out panicked".into()), vec![])),
                     // No thread: done here, in turn.
-                    Err(_) => (with_user_as(&u, true, || signout_locked(&u)), vec![]),
+                    Err(_) => (with_user_as(&u, true, || signout_locked(&u, space::settings().shrink_budget)), vec![]),
                 };
                 ((u, r), steps)
             })
@@ -724,8 +725,10 @@ fn op_wipe(req: &Value) -> R {
             }
         }
         let t0 = Instant::now();
+        let mut shrink = Value::Null;
         if folder::is_open(name)? {
-            signout_locked(name)?;
+            // No time to give anything back: the image goes next.
+            shrink = signout_locked(name, std::time::Duration::ZERO)?["shrink"].take();
         }
         let erased = slow::timed("removing the folder", || steps::wipe(&ctx(), name))?;
         let mut left: Vec<String> = [format!("{AREA}/users/{name}.json")].into_iter().filter(|p| Path::new(p).exists()).collect();
@@ -740,7 +743,7 @@ fn op_wipe(req: &Value) -> R {
         if !left.is_empty() {
             return Err(format!("{name}: still present after removal: {left:?}"));
         }
-        Ok(json!({"erased_keyslots": erased, "seconds": t0.elapsed().as_secs_f64()}))
+        Ok(json!({"erased_keyslots": erased, "shrink": shrink, "seconds": t0.elapsed().as_secs_f64()}))
     })
 }
 
