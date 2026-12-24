@@ -886,11 +886,16 @@ def spelling(work, side):
     at = f"several.{side.name}.spelling"
     s = Several(work, side, "spelling", env={**SPELLING, "SEVERAL_OWN": "1"})
 
-    def types(id, field, text):
+    def types(id, field, text, every=0):
         s.focus(id)
         s.click(id, field)
         for c in text:
             s.side.key(c)
+            time.sleep(every)
+
+    # As a person types: the lists are loaded from the first focus of a field that corrects, and a word that
+    # ends before they are there stays as it is (autocorrect.rs).
+    slips = lambda id: types(id, "prose", "becasue ", every=0.06)
 
     marks = lambda id: [w for n in walk(find(s.tree(id), "field") or {}) for w in n.get("misspelled", [])]
     marked = lambda want: bool(wait_for(lambda: {i: marks(i) for i in want} == want, 10, 0.05))
@@ -918,16 +923,16 @@ def spelling(work, side):
         drawn = {i: s.frames(i) - before[i] for i in "ab"}
         judge(f"{at}.frames", both and drawn["a"] == 0 and drawn["b"] > 0, {"drawn": drawn, "marked": marks("b")}, s)
 
-        types("b", "prose", "becasue ")
+        slips("b")
         in_b = wait_for(lambda: s.said("b", "prose") == "because ", 3, 0.05)
         after_b = texts()
-        types("a", "prose", "becasue ")
+        slips("a")
         in_a = wait_for(lambda: s.said("a", "prose") == "because ", 3, 0.05)
         judge(f"{at}.corrects", in_b and in_a and after_b["a"][1] != "because " and texts()["b"][1] == "because ", {"after b": after_b, "after a": texts()}, s)
 
         side.close(s.window("b"))
         s.opened("a")
-        types("a", "prose", "becasue ")
+        slips("a")
         types("a", "field", "wrnog ")
         goes_on = marked({"a": ["wrnog"]})
         judge(f"{at}.other-closed", goes_on and s.said("a", "prose") == "because because ", {"prose": s.said("a", "prose"), "marked": marks("a")}, s)
@@ -943,7 +948,7 @@ def drags(work, side):
     s = Several(work, side, "drag", env={"SEVERAL_OWN": "1"})
     knob = lambda id: s.a.inspect.drawn("knob", surface=id)
     left = lambda id: round(knob(id)["bounds"][0])
-    held = lambda id: knob(id)["dragging"]["held"]
+    held = lambda id: knob(id).get("dragging", {}).get("held")
 
     def takes(id):
         """Holds the knob of that window; what moves it on by so many points, and what lets it go."""
