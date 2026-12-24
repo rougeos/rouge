@@ -12,7 +12,7 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15 and F19, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19 and F20, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
@@ -1807,6 +1807,17 @@ def judge_styles(st):
     return res
 
 
+def judge_font_list(fl):
+    """F20's verdicts, by name, from what flatpak-guest.py font_list() saw."""
+    rc, out = fl.get("inside") or [1, ""]
+    seen = kv_lines(out) if rc == 0 and "ran=yes" in out.splitlines() else {}
+    return {
+        "the person's cache is not shown": seen.get("cache") == [""],
+        "an empty folder in its place, not writable": seen.get("dir") == ["yes"] and "wrote" not in seen,
+        "the person's fonts are shown": "fg-font" in (seen.get("fonts") or [""])[0].split(),
+    }
+
+
 def judge_folders(fo, h):
     """F12's verdicts, by name, from what flatpak-guest.py folders() saw."""
     def out(k):
@@ -2272,6 +2283,15 @@ def part_fp():
            "left out with a line that says so, and nothing is made where the link leads. The person's own gtk.css as a "
            "link, or its folder as a link, is given at neither path, said once, and the other file is read",
            all(f19.values()), ", ".join(f"{k} {v}" for k, v in f19.items()) + "\n" + json.dumps(st, indent=1)[:9000])
+
+    # F20: an app makes its own list of the person's fonts (patch 0009, T1176).
+    fl = r.get("font_list", {})
+    f20 = judge_font_list(fl)
+    record("F20", "A sandboxed app is shown the person's fonts and not the person's cache of them",
+           "with a font and a font cache in the person's folders, /run/host/user-fonts holds the font and "
+           "/run/host/user-fonts-cache is an empty folder that cannot be written: a cache written by a newer "
+           "fontconfig is not read by an older one in an app's runtime",
+           all(f20.values()), ", ".join(f"{k} {v}" for k, v in f20.items()) + "\n" + json.dumps(fl, indent=1)[:3000])
 
     # F12: each app's folders (patch 0005).
     fo = r.get("folders", {})

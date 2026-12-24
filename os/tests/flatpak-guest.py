@@ -1631,6 +1631,39 @@ def styles(user):
     return res
 
 
+# --- F20: the person's font cache is not shown (T1176, patch 0009) -------------
+
+# Inside an app: what is in the two places Flatpak gives the person's fonts
+# and their cache.
+FONTS = r"""
+shopt -s nullglob dotglob
+cache=(/run/host/user-fonts-cache/*) fonts=(/run/host/user-fonts/*)
+echo "cache=${cache[*]##*/}"
+echo "fonts=${fonts[*]##*/}"
+if [ -d /run/host/user-fonts-cache ]; then echo dir=yes; fi
+if { echo x > /run/host/user-fonts-cache/x; } 2>/dev/null; then echo wrote=yes; fi
+echo ran=yes
+"""
+
+
+def font_list(user):
+    """What an app is shown of a person who has fonts of their own and a
+    cache of them."""
+    home = f"/home/{user}"
+    fonts, cache = f"{home}/config/xdg/data/fonts", f"{home}/config/cache/fontconfig"
+    with open(f"{WORK}/fonts.sh", "w") as f:
+        f.write(FONTS)
+    os.chmod(f"{WORK}/fonts.sh", 0o644)
+    res = {"set_up": as_user(user, f"mkdir -p {fonts} {cache} && echo x > {fonts}/fg-font && echo x > {cache}/fg-cache")}
+    res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test org.rouge.Test.Ask.None",
+                             timeout=300)
+    res["inside"] = as_user(user, f"flatpak run --command=bash org.rouge.Test.Ask.None -c \"$(cat {WORK}/fonts.sh)\"",
+                            timeout=120)
+    as_user(user, f"rm -f {fonts}/fg-font {cache}/fg-cache; rmdir {fonts}; "
+                  f"flatpak uninstall --user -y --noninteractive --delete-data org.rouge.Test.Ask.None")
+    return res
+
+
 def renamed(user):
     """org.rouge.Test.Old, ended in favour of org.rouge.Test.New."""
     home = f"/home/{user}"
@@ -1922,6 +1955,7 @@ def main():
     step("kinds", lambda: kinds(user))
     step("session_places", lambda: session_places(user))
     step("styles", lambda: styles(user))
+    step("font_list", lambda: font_list(user))
     # After leaks: both write under /var/lib (the grants), and the ceiling
     # mounts over /usr/share.
     step("scope", lambda: scope(user))

@@ -11,7 +11,8 @@
 # would get here, told before it is installed (os/docs/flatpak-ceiling.md,
 # task T782); 0008, the folder around a single file of the config directory
 # made in the app's own, so that the two GTK style files reach a new app
-# (os/docs/flatpak-ceiling.md, task T1188). Replaces
+# (os/docs/flatpak-ceiling.md, task T1188); 0009, an app is not shown the
+# person's own font cache and makes its own (task T1176). Replaces
 # freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or
 # of the image's other freedesktop-sdk elements depends on that one (its
 # portal frontend comes from rouge/xdg-desktop-portal.bst).
