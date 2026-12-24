@@ -451,8 +451,8 @@ fn signout_locked(name: &str) -> R {
     let signalled = procs::end_programs(procs::Ids { uid, sub: subid::range(uid) })?;
     let ended = t0.elapsed().as_secs_f64();
     // Space and close, in the order of `space::sign_out` (spec 26 sections
-    // 6.6 and 10): forgotten; the folder's lock; the flush; the shrink and
-    // only if all that was clean; the service's descriptor dropped;
+    // 6.6 and 10): forgotten; the folder's lock; the flush; what the folder
+    // gives back, only if all that was clean; the service's descriptor dropped;
     // then the unmount. If that fails with the folder still mounted here
     // and no close begun, it is registered again as it was before the
     // error is returned (review 6, item 4).
