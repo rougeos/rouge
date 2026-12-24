@@ -2,7 +2,8 @@
 """Where the memory of a program of ours goes (T421): a real app, the smallest one, and the desktop's
 own program, started in the headless session and read once at rest.
 
-    python3 tests/bench/memory.py [--apps demo,tasks,shell] [--painter shipped,cpu] [--rounds 3] [--heap] [--stacks N]
+    python3 tests/bench/memory.py [--apps demo,tasks,files,shell] [--painter shipped,cpu] [--rounds 3] [--heap] [--stacks N]
+                                  [--settle SECONDS]
                                   [--node PROGRAM --cli FILE --installed FOLDER] [--out FOLDER]
 
 Two readings, each its own start:
@@ -15,6 +16,9 @@ Two readings, each its own start:
   and our module with its symbols (KIT_ADDON; the shipped one has none):
       cargo rustc --release -p kit-node-host -- -C strip=none
   The sampler adds about 1 MB of its own to the pools, so the totals are the first reading's.
+
+--settle is how long a program is left alone before the reading. V8 collects by itself, for the first time
+some 20 to 30 s after the start: alone.py reads what a program holds over minutes (T1086).
 
 --node, --cli and --installed measure another build, as the image's: its Node, its launcher and the
 folder of its apps, each in NAME/dist/app.mjs (KIT_ADDON and the fonts' variables name the rest).
@@ -36,6 +40,7 @@ SETTLE_S = 6
 APPS = {
     "demo": (f"{KIT}/apps/demo", "src/main.tsx", "src/app.css", True),
     "tasks": (f"{KIT}/apps/tasks", "src/main.tsx", "src/app.css", True),
+    "files": (f"{REPO}/apps/files", "src/main.tsx", "src/app.css", True),
     "shell": (f"{KIT}/apps/shell", "src/main.tsx", "src/app.css", False),
 }
 DRIVER = r"^lib(GL|EGL|GLX|GLES|OpenGL|gbm|drm|glapi|LLVM|vulkan|VkLayer|nvidia|cuda|gallium|spirv|SPIRV|sensors|elf)|vulkan|nvidia|gallium|mesa|_dri\.so"
@@ -252,12 +257,17 @@ def by_holder(pid, path, stacks):
     return {f"{w}: {h}": kb for (w, h), kb in told.items()}
 
 
-def start(name, painter, work, heap, more, added):
+def start(name, painter, work, heap, more, added, settle, n=0):
     folder, _, _, _ = APPS[name]
     bundle = f"{folder}/dist/app.mjs"
     env = {"KIT_SYSTEM_HELPER": "/nonexistent"} if name in ("shell", "menu-bar") else {}
     if name == "tasks":
         env |= {"TASKS_DIR": os.path.join(REPO, "tasks"), "TASK_TOOL": os.path.join(REPO, "tools", "task")}
+    if name == "files":
+        # Its launcher gives it a folder of its own, and it does not start without one (T891).
+        app_id = json.load(open(f"{folder}/package.json"))["kit"]["id"]
+        env["XDG_DATA_HOME"] = os.path.join(work, app_id, "data")
+        os.makedirs(env["XDG_DATA_HOME"], mode=0o700, exist_ok=True)
     if heap:
         env |= {"LD_PRELOAD": heap, "KIT_HEAP": os.path.join(work, "heap"), "KIT_HEAP_V8": os.path.join(work, "v8")}
     if added:
@@ -265,7 +275,7 @@ def start(name, painter, work, heap, more, added):
         with open(f"{folder}/dist/memory.mjs", "w") as f:
             f.write("\n".join(open(p).read() for p in (bundle, *added)))
         bundle = f"{folder}/dist/memory.mjs"
-    a = App(bundle=bundle, cwd=folder, size="1000x700" if APPS[name][3] else None, painter=painter, env=env | more)
+    a = App(bundle=bundle, cwd=folder, size="1000x700" if APPS[name][3] else None, n=n, painter=painter, env=env | more)
     try:
         if APPS[name][3]:
             a.wait_first_frame(60)
@@ -280,7 +290,7 @@ def start(name, painter, work, heap, more, added):
             if a.p.poll() is not None or time.time() > end:
                 raise SystemExit(f"{name}: nothing on the screen\n" + open(a.err_path, errors="replace").read()[-3000:])
             time.sleep(0.1)
-        time.sleep(SETTLE_S)
+        time.sleep(settle)
         return a
     except BaseException:
         a.stop()
@@ -299,6 +309,7 @@ def main():
     ap.add_argument("--installed")
     ap.add_argument("--add", action="append", default=[], help="a file of JavaScript to run at the end of the app's bundle: a trial too")
     ap.add_argument("--env", action="append", default=[], help="KEY=VALUE for the program: a trial of a setting")
+    ap.add_argument("--settle", type=float, default=SETTLE_S)
     ap.add_argument("--out", default=os.environ.get("KIT_JOB_FILES") or RESULTS)
     args = ap.parse_args()
     more = dict(e.split("=", 1) for e in args.env)
@@ -323,7 +334,7 @@ def main():
         for r in range(args.rounds):
             for name in names:
                 for painter in painters:
-                    a = start(name, painter, work, heap, more, added)
+                    a = start(name, painter, work, heap, more, added, args.settle)
                     try:
                         one = {"app": name, "painter": painter, "first_ms": round(a.first["ms"] - a.spawn_ms) if a.first else None, "threads": len(os.listdir(f"/proc/{a.p.pid}/task")), "maps": by_mapping(smaps(a.p.pid)),
                                "kit": a.inspect.call("memory")}
