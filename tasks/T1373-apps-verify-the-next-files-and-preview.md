@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:32Z
+updated: 2026-12-24T10:45Z
 blocked: Awaiting Kit jobs on 1bd7fb761 and comparison with main. Desktop check 10:26 UTC, framework check 11:04 UTC.
 parent: T118
 ---
@@ -40,3 +40,4 @@ Check for changes to the tested sources as Kit brings them together. Keep the re
   - The longest x86_64 job began 13 seconds after dispatch and spent 138 seconds installing packages. The extra time was inside the job. Use 14 minutes plus ten for the next desktop follow-up. Kit has the timings.
 - 2026-12-24T10:30Z Kit accepted the timing evidence for the next weekly review. The revised estimate is fourteen minutes before the ten-minute allowance.
 - 2026-12-24T10:32Z Read arm64 unit job 159365726283 at 1bd7fb761. All 808 applicable app tests passed including 21 new ones and the prior 51. Two checks that need a missing decoder skipped. The final name in a directory of 69,579 entries arrived after 2.2 seconds. Waiting for the window checks and x86_64.
+- 2026-12-24T10:45Z The Files guide changed in 0ff6925d3 after the build started. Compare that exact documentation change separately if main includes it. No application code changed in it.
