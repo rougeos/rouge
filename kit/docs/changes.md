@@ -52,8 +52,6 @@ Each entry says what changed, and one of:
   each: a menu or a dialog over the panel, the panel, Cancel. `onClose` comes once for a panel, however
   fast Escape is pressed.
 - **Note. The type `WindowParent` is `@rouge-kit/react`'s** (T1070): `@rouge-kit/apps` still exports it.
-
-
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of
