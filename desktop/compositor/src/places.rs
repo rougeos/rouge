@@ -287,6 +287,7 @@ mod tests {
         let long = "x".repeat(NAME_MAX + 1);
         assert!(p.rename(&a, "s", "two", &long) && !p.rename(&a, "s", "two", "two"));
         assert_eq!((p.get(&a, "s", "two"), p.get(&a, "s", &long)), (None, None));
+        closed(&mut p, &a, "s", "four", 4);
         assert!(p.forget(&a, "s", "three") && !p.forget(&a, "s", "three"));
         assert!(p.forget_session(&a, "s") && !p.knows(&a, "s"));
         assert_eq!(p.get(&a, "t", "one"), Some(&at(9)));

@@ -860,6 +860,8 @@ impl Sessions {
             ["show", w] => {
                 (cx.state.configured, cx.state.size) = (false, (0, 0));
                 let win = &mut self.windows.get_mut(*w).unwrap().0;
+                // (Hidden, it is as it was made: all that was said of it is said again.)
+                win.toplevel.set_title(format!("title of {w}"));
                 let asked = Self::asked(cx, win, false);
                 Self::drawn(cx, win);
                 format!("{asked} {}", Self::told(cx)).trim_end().into()
