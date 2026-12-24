@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import native from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { link, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { moveWithoutReplacing } from "@rouge-kit/fs";
 import { addonPath } from "@rouge-kit/react/addon";
 import { build } from "esbuild";
 import { createElement } from "react";
@@ -545,15 +548,20 @@ test("only the requesting window follows an edit, preserving its latest sort acr
   first.update(original);
   other.update(original);
   await settled();
-  const rename = t.mock.fn(async () => { at = name; });
-  const pending = first.edit({ rename }, { kind: "rename", key: source, name });
+  const rename = t.mock.fn(async next => { at = next; return "confirmed"; });
+  const cache = { prepareRename: t.mock.fn(async () => rename) };
+  const editor = first.beginRename(cache, {}, source);
+  await editor.ready;
+  const pending = editor.confirm(name);
   first.update({ direction: "descending" });
   assert.equal(await pending, "selected");
-  assert.deepEqual(rename.mock.calls[0].arguments, ["work", source, name]);
+  assert.deepEqual(cache.prepareRename.mock.calls[0].arguments.slice(0, 2), ["work", source]);
+  assert.deepEqual(rename.mock.calls[0].arguments, [name]);
   const expected = { path: "work", selected: [name], direction: "descending" };
   assert.deepEqual(first.get(), expected);
   assert.deepEqual(other.get(), original);
-  await assert.rejects(first.edit({ rename }, { kind: "rename", key: source, name }), { code: "ESTALE" });
+  assert.throws(() => first.beginRename(cache, {}, source), { code: "ESTALE" });
+  await assert.rejects(editor.confirm(name), { code: "ESTALE" });
   assert.equal(rename.mock.callCount(), 1);
   await settled();
   assert.deepEqual(JSON.parse(proof(db, first.key)).names, [name]);
@@ -604,8 +612,8 @@ test("a superseded edit and its late evidence cannot replace a newer proven choi
   await restored.restored;
   assert.deepEqual(restored.get().selected, ["chosen"]);
   const stale = Object.assign(new Error(), { code: "ESTALE" });
-  const edit = { kind: "rename", key: "chosen", name: "lost" };
-  await assert.rejects(restored.edit({ rename: async () => { throw stale; } }, edit), { code: "ESTALE" });
+  const editor = restored.beginRename({ prepareRename: async () => async () => { throw stale; } }, {}, "chosen");
+  await assert.rejects(editor.confirm("lost"), { code: "ESTALE" });
   assert.equal(proof(db, view.key), kept);
   assert.deepEqual(restored.get().selected, ["chosen"]);
   restored.finish("quit");
@@ -642,6 +650,101 @@ test("a later selection or visit wins even after returning to the same folder an
   view.finish("closed");
 });
 
+// Hold back watcher callbacks so these changes arrive before the cache
+// hears about them, including on a host that batches earlier notifications.
+function delayWatches(t) {
+  const watch = t.mock.method(native, "watch", () => { throw new Error("no watch"); });
+  syncBuiltinESMExports();
+  t.after(() => { watch.mock.restore(); syncBuiltinESMExports(); });
+}
+
+test("a delayed rename belongs to one visit, including cancellation during preparation or the final check", async t => {
+  delayWatches(t);
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const view = windows.open();
+  view.update(right);
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const pins = [];
+  const home = await mkdtemp(join(dir, "visit-"));
+  await mkdir(join(home, "work"));
+  await writeFile(join(home, "work", "second"), "chosen");
+  const identity = { kind: "identified", identity: token(1) };
+  const identify = async (directory, names) => {
+    pins.push(directory);
+    if (!names.length) {
+      started.resolve();
+      await resume.promise;
+    }
+    return { directory: identity, entries: names.map(() => identity) };
+  };
+  const cache = new FolderCache(home, identify, undefined, () => assert.fail("stale move"));
+  t.after(() => cache.close());
+  await cache.preload("work");
+  const begin = () => view.beginRename(cache, cache.get("work"), "second");
+  const stale = { code: "ESTALE" };
+  const early = begin();
+  early.cancel();
+  await assert.rejects(early.ready, stale);
+  for (const change of [{ selected: ["other"] }, { ...right, path: "elsewhere" }]) {
+    const editor = begin();
+    await editor.ready;
+    assert.ok(pins.every(pin => pin.fd === -1));
+    view.update(change);
+    view.update(right);
+    await assert.rejects(editor.confirm("late"), stale);
+  }
+  const previous = begin();
+  await previous.ready;
+  const dismissed = begin();
+  await dismissed.ready;
+  previous.cancel();
+  await assert.rejects(previous.confirm("late"), stale);
+  const pending = dismissed.confirm("late");
+  await started.promise;
+  dismissed.cancel();
+  resume.resolve();
+  await assert.rejects(pending, stale);
+  assert.ok(pins.every(pin => pin.fd === -1));
+  const closing = begin();
+  await closing.ready;
+  view.finish("quit");
+  await assert.rejects(closing.confirm("late"), stale);
+  assert.deepEqual(windows.get(view.key), right);
+});
+
+test("an unconfirmed committed rename cannot be repeated or select a different file", async t => {
+  delayWatches(t);
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const view = new FilesWindows(db).open();
+  const home = await mkdtemp(join(dir, "committed-"));
+  await writeFile(join(home, "old"), "chosen");
+  view.update({ selected: ["old"] });
+  const original = { kind: "identified", identity: token(1) };
+  const other = { kind: "identified", identity: token(2) };
+  for (const status of ["changed", "unverified"]) {
+    const identify = async (_, names) => {
+      if (names[0] === "new" && status === "unverified") throw new Error("destination unavailable");
+      return { directory: original, entries: names.map(name => name === "new" ? other : original) };
+    };
+    const move = t.mock.fn(async () => ({ kind: "moved" }));
+    const cache = new FolderCache(home, identify, undefined, move);
+    await cache.preload("");
+    const editor = view.beginRename(cache, cache.get(""), "old");
+    const result = editor.confirm("new");
+    await assert.rejects(editor.confirm("again"), { code: "ESTALE" });
+    assert.equal(await result, status);
+    await assert.rejects(editor.confirm("again"), { code: "ESTALE" });
+    assert.deepEqual(view.get().selected, ["old"]);
+    assert.equal(move.mock.callCount(), 1);
+    cache.close();
+  }
+  view.finish("quit");
+});
+
 test("an unreadable visit supersedes a pending rename even after the original row returns", async t => {
   const path = join(dir, "unreadable-visit.db");
   const db = await LiveDb.open(path);
@@ -653,7 +756,10 @@ test("an unreadable visit supersedes a pending rename even after the original ro
   view.update(right);
   const gate = Promise.withResolvers();
   const rename = t.mock.fn(() => gate.promise);
-  const result = view.edit({ rename }, { kind: "rename", key: "second", name: "renamed" });
+  const editor = view.beginRename({ prepareRename: async () => rename }, {}, "second");
+  await editor.ready;
+  const result = editor.confirm("renamed");
+  await settled();
   const report = t.mock.method(console, "error", () => {});
   const told = t.mock.fn();
   view.subscribe(() => view.get());
@@ -669,7 +775,7 @@ test("an unreadable visit supersedes a pending rename even after the original ro
   other.save(view.key, right);
   db.watchExternal(path)();
   assert.deepEqual(view.get(), right);
-  gate.resolve();
+  gate.resolve("confirmed");
   const outcome = await result;
   assert.deepEqual({ first, outcome }, { first: 1, outcome: "superseded" });
   assert.equal(told.mock.callCount(), 2);
@@ -808,6 +914,75 @@ if (!nativeEdit.skip && !process.env.CI) {
   }
 }
 
+// The app enables the writer on Linux. On macOS the same Kit calls can
+// exercise delayed edits in disposable folders with an existing module.
+let nativeMove = nativeEdit;
+if (process.platform === "darwin") {
+  try {
+    addonPath();
+    nativeMove = {};
+  } catch { /* Source-only checkout. */ }
+}
+
+test("a corrected rename still targets the original item and parent after a conflict", nativeMove, async t => {
+  delayWatches(t);
+  const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "conflict-"));
+  const work = join(home, "work");
+  await mkdir(work);
+  const source = join(work, "second");
+  await writeFile(source, "chosen");
+  const cache = new FolderCache(home, undefined, undefined, moveWithoutReplacing);
+  const db = await LiveDb.open(":memory:");
+  const view = new FilesWindows(db).open();
+  t.after(async () => {
+    view.finish("quit");
+    db.raw.close();
+    cache.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  view.update(right);
+  const begin = async () => {
+    await cache.prepareForOpen("work");
+    const editor = view.beginRename(cache, cache.get("work"), "second");
+    await editor.ready;
+    return editor;
+  };
+  const editor = await begin();
+  await writeFile(join(work, "taken"), "competitor", { flag: "wx" });
+  await assert.rejects(editor.confirm("taken"), { code: "EEXIST" });
+  await rename(source, join(work, "previous"));
+  await writeFile(source, "replacement");
+  await cache.prepareForOpen("work");
+  await assert.rejects(editor.confirm("free"), { code: "ESTALE" });
+  assert.equal(await readFile(join(work, "taken"), "utf8"), "competitor");
+  assert.equal(await readFile(source, "utf8"), "replacement");
+  assert.deepEqual(view.get(), right);
+
+  const unseen = await begin();
+  await rename(source, join(work, "displaced"));
+  await writeFile(source, "unseen");
+  await assert.rejects(unseen.confirm("free"), { code: "ESTALE" });
+  assert.equal(await readFile(source, "utf8"), "unseen");
+
+  const another = await begin();
+  await rename(work, join(home, "old"));
+  await mkdir(work);
+  // A hard link in a different parent would pass the item check.
+  await link(join(home, "old", "second"), source);
+  await assert.rejects(another.confirm("free"), { code: "ESTALE" });
+  assert.deepEqual(await readdir(work), ["second"]);
+  const current = await begin();
+  await writeFile(join(work, "claimed"), "competitor", { flag: "wx" });
+  await assert.rejects(current.confirm("claimed"), { code: "EEXIST" });
+  await rename(source, join(work, "temporary"));
+  await rename(join(work, "temporary"), source);
+  await writeFile(source, "edited in place");
+  view.update({ direction: "descending" });
+  assert.equal(await current.confirm("free"), "selected");
+  assert.equal(await readFile(join(work, "free"), "utf8"), "edited in place");
+  assert.deepEqual(view.get(), { ...right, selected: ["free"], direction: "descending" });
+});
+
 test("a native rename follows the byte key and preserves the literal escape beside it", nativeEdit, async t => {
   const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "rename-"));
   const cache = new FolderCache(home);
@@ -825,10 +1000,11 @@ test("a native rename follows the byte key and preserves the literal escape besi
   await writeFile(join(home, literal), "literal");
   await cache.preload("");
   view.update({ selected: [key] });
-  await assert.rejects(view.edit(cache, { kind: "rename", key, name: literal }), { code: "EEXIST" });
+  const editor = view.beginRename(cache, cache.get(""), key);
+  await assert.rejects(editor.confirm(literal), { code: "EEXIST" });
   assert.deepEqual(view.get().selected, [key]);
   const name = "Report.txt";
-  assert.equal(await view.edit(cache, { kind: "rename", key, name }), "selected");
+  assert.equal(await editor.confirm(name), "selected");
   assert.equal(await readFile(join(home, name), "utf8"), "byte");
   assert.equal(await readFile(join(home, literal), "utf8"), "literal");
   view.finish("quit");

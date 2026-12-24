@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { tellReaders, type LiveDb } from "@rouge-kit/live-query";
 import type { ClosingReason, WindowSize } from "@rouge-kit/react";
 import { isNameKey } from "./byteNames.ts";
-import type { FolderCache } from "./folderCache.ts";
+import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
 import { confirmedSelection, selectionProof, type ObserveSelection } from "./selectionProof.ts";
 
 export interface WindowState {
@@ -10,10 +10,6 @@ export interface WindowState {
   readonly selected: readonly string[];
   readonly direction: "ascending" | "descending";
 }
-
-type FileEdit =
-  | { readonly kind: "createFolder"; readonly name: string }
-  | { readonly kind: "rename"; readonly key: string; readonly name: string };
 
 interface WindowRow {
   readonly path: string;
@@ -155,7 +151,12 @@ export class FilesWindows {
     let revision = 0;
     // A visit away and back can leave identical values in SQLite. Observe
     // each committed change while following the result of a file operation.
-    let following: { readonly row: WindowRow } | undefined;
+    let following: { readonly row: WindowRow; readonly controller: AbortController } | undefined;
+    const stopFollowing = () => {
+      const previous = following;
+      following = undefined;
+      previous?.controller.abort();
+    };
     const stop = this.db.subscribe(entry, () => {
       revision++;
       try {
@@ -163,10 +164,11 @@ export class FilesWindows {
           // A failed read may hide a visit away. Keep following only after
           // confirming that the path and selection still match.
           const operation = following;
-          following = undefined;
-          const row = this.db.current(entry)[0];
-          if (row?.path === operation.row.path && row.selected === operation.row.selected) {
-            following = operation;
+          let row;
+          try {
+            row = this.db.current(entry)[0];
+          } finally {
+            if (row?.path !== operation.row.path || row.selected !== operation.row.selected) stopFollowing();
           }
         }
       } finally {
@@ -220,7 +222,7 @@ export class FilesWindows {
         }
         return;
       }
-      following = undefined;
+      stopFollowing();
       const beforeWrite = revision;
       const before = get();
       const next = { ...before, ...change };
@@ -255,6 +257,27 @@ export class FilesWindows {
       };
       void remember().catch(() => { /* Keeping the marker cannot restore a selection. */ });
     };
+    const beginEdit = () => {
+      if (finished) throw new Error("Files window no longer open");
+      stopFollowing();
+      const operation = { row: this.db.current(entry)[0], controller: new AbortController() };
+      following = operation;
+      const cancel = () => {
+        if (following === operation) stopFollowing();
+      };
+      // Once the edit succeeds, a selection write failure must never
+      // invite repeating the operation.
+      const select = (name: string): "selected" | "superseded" | "notSaved" => {
+        if (following !== operation) return "superseded";
+        try {
+          update({ selected: [name] });
+          return "selected";
+        } catch {
+          return "notSaved";
+        }
+      };
+      return { signal: operation.controller.signal, cancel, select };
+    };
     return {
       restored: restore(pending.signal),
       key,
@@ -287,48 +310,60 @@ export class FilesWindows {
             [hidden, key, hidden]);
         },
       },
-      // Keep file errors intact. Once the change succeeds, a
-      // selection write failure must never invite repeating the operation.
-      edit: async (
-        cache: Pick<FolderCache, "createFolder" | "rename">, change: FileEdit,
-      ): Promise<"selected" | "superseded" | "notSaved"> => {
-        if (finished) {
-          throw new Error("Files window no longer open");
+      edit: async (cache: Pick<FolderCache, "createFolder">, change: { kind: "createFolder"; name: string }) => {
+        if (change.kind !== "createFolder") throw new TypeError("Expected a folder creation");
+        const { name } = change;
+        const operation = beginEdit();
+        try {
+          await cache.createFolder(get().path, name);
+          return operation.select(name);
+        } finally {
+          operation.cancel();
         }
+      },
+      // Start when editing begins, before any confirmation or naming prompt.
+      // The editor calls cancel on dismissal, even during the identity read.
+      beginRename: (cache: Pick<FolderCache, "prepareRename">, shown: FolderSnapshot, key: string) => {
         const { path, selected } = get();
-        if (change.kind === "rename" && (selected.length !== 1 || selected[0] !== change.key)) {
+        if (selected.length !== 1 || selected[0] !== key) {
           throw Object.assign(new Error("Selection changed"), { code: "ESTALE" });
         }
-        const { name } = change;
-        const operation = { row: this.db.current(entry)[0] };
-        following = operation;
-        try {
-          if (change.kind === "rename") {
-            await cache.rename(path, change.key, name);
-          } else {
-            await cache.createFolder(path, name);
-          }
-          if (following !== operation) {
-            return "superseded";
-          }
-          try {
-            update({ selected: [name] });
-            return "selected";
-          } catch {
-            return "notSaved";
-          }
-        } finally {
-          if (following === operation) {
-            following = undefined;
-          }
-        }
+        const { signal, cancel, select } = beginEdit();
+        const prepared = cache.prepareRename(path, key, shown, signal);
+        const ready = prepared.then(() => {});
+        // The editor can close without awaiting the initial read.
+        void ready.catch(cancel);
+        let submitting = false;
+        return {
+          ready,
+          cancel,
+          // Only a rejection means nothing moved. A changed or unverified
+          // destination is final and must not receive a new selection.
+          async confirm(name: string) {
+            if (submitting) throw Object.assign(new Error(), { code: "ESTALE" });
+            submitting = true;
+            try {
+              const rename = await prepared;
+              if (signal.aborted) throw Object.assign(new Error(), { code: "ESTALE" });
+              const status = await rename(name);
+              return status === "confirmed" ? select(name) : status;
+            } catch (error) {
+              // A corrected name uses the original capture, never a new one.
+              const code = (error as NodeJS.ErrnoException).code;
+              if (code === "EEXIST" || code === "EINVAL" || code === "ENAMETOOLONG") submitting = false;
+              throw error;
+            } finally {
+              if (submitting) cancel();
+            }
+          },
+        };
       },
       finish: (reason: ClosingReason) => {
         if (finished) {
           return;
         }
         finished = true;
-        following = undefined;
+        stopFollowing();
         pending.abort();
         stop();
         stopSidebar();
