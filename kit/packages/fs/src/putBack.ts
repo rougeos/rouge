@@ -35,7 +35,8 @@ export type PutBackResult =
 /**
  * Moves the item `name` of the open Trash folder `trash` to `to`, only if the destination has no
  * entry of that name, and removes its record. Given `item`, from the record, another item of that
- * name is not moved.
+ * name is not moved, unless it came in the very short time between the comparison and the move:
+ * `restored` does not prove which one it was (README.md, "What the two moves promise").
  *
  * Both directories may be closed as soon as this returns its promise. Rejects only for a mistake in
  * the caller's code (an argument of another type) or a native module that is missing or older than

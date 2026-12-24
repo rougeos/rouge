@@ -179,11 +179,8 @@ NOT_IN_UNITS = ("Alias", "Also", "RequiredBy")
 # `~@aio`, or, in a unit whose program needs the older calls of that group,
 # these three by name.
 URING = frozenset(("io_uring_setup", "io_uring_enter", "io_uring_register"))
-# The desktop's own units. rouge-portal.service is among them for the image's sake: it is built from
-# the desktop's pin (os/elements/services/portal/portal.bst), not from this tree. It goes out of this
-# list with the next desktop pin (T1321).
-NOT_HELD = ("rouge-session@.service", "rouge-dev-apps.service",
-            "rouge-portal.service")
+# The desktop's own units: a filter there reaches every program that the desktop starts.
+NOT_HELD = ("rouge-session@.service", "rouge-dev-apps.service")
 
 
 def pattern(p, name):

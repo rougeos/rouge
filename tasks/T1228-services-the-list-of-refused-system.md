@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T09:43Z
+updated: 2026-12-24T10:18Z
 ---
 
 ## Goal
@@ -38,3 +38,5 @@ The check in the build (os/tools/service-check) already asks each unit for a set
 - 2026-12-24T09:43Z checked: The page for services (os/docs/service.md) and the example units have it, so a new service starts with it
 - 2026-12-24T09:43Z checked: The image tests of each service that changed are green in a full run
 - 2026-12-24T09:43Z On main with T1223. Left: the Apple variant's four units have the line, and its next image build shows it; the desktop's units go out of the checker's list with T1321.
+- 2026-12-24T10:17Z checked: Every unit of ours passes it, in the generic image and in the Apple variant
+- 2026-12-24T10:18Z unchecked: Every unit of ours passes it, in the generic image and in the Apple variant

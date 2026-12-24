@@ -1911,6 +1911,19 @@ jobs:
           fi
           echo "fonts_$v: $fonts" | tee -a out/image-${{ matrix.arch }}.txt
         done
+    # What our user space needs from a kernel, asked of the configuration our
+    # kernel was built with (os/tools/kernel-check over
+    # kernel-required-options). freedesktop-sdk's kernel (by hand only) is
+    # not held to the list.
+    - name: Kernel options of each image
+      if: env.KERNEL == 'rouge'
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          sudo podman run --rm --network none -v "$PWD/os/tools:/tmp/os-tools:ro" \
+            localhost/$v:${{ matrix.arch }} sh -c '/usr/bin/python3 -I /tmp/os-tools/kernel-check /usr/lib/modules/*/config' \
+            2>&1 | sed "s/^/kernel_$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its kernel lacks an option the image needs" >&2; exit 1; }
+        done
     # The desktop entries' MIME cache (task T564, os/docs/desktop-entries.md)
     # in every image: update-desktop-database runs; the cache built when the
     # image was composed is what the tool gives over the image's entries;

@@ -5,7 +5,8 @@ status: in-progress
 owner: t1277-artwork-home
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T07:44Z
+updated: 2026-12-24T09:29Z
+blocked: On main. Its test in the image waits for the image that takes the eighth desktop build (T1321).
 parent: T882
 ---
 
@@ -42,3 +43,4 @@ The start may be root's or the account's; each folder below it stays the account
 - 2026-12-24T06:40Z Accepted at 5337de23b and merged into the next tree (d801d0ff5). Read by the coordinator: only the home folder's own start may be root's; the runtime folder and every step below stay the account's alone.
   - The last item is the image's test of the three pictures, once the pin has this tree.
 - 2026-12-24T07:44Z On main in 5b137ca60; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the image's test shows the three pictures, with the pin that brings it.
+- 2026-12-24T09:29Z blocked: On main. Its test in the image waits for the image that takes the eighth desktop build (T1321).

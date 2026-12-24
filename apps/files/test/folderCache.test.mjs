@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { addonPath } from "@rouge-kit/react/addon";
+import { folderWriter } from "./folderWriter.mjs";
 import { FolderCache } from "../src/folderCache.ts";
 
 async function fixture(t, identify, moveWithoutReplacing) {
@@ -536,6 +537,234 @@ test("an unreadable request is refused even when the directory exists", async t 
 
 const linux = { skip: process.platform !== "linux" };
 
+function detailReads(t, read) {
+  const original = fs.lstat;
+  t.mock.method(fs, "lstat", async (path, options) => {
+    const info = await original(path, options);
+    return Buffer.isBuffer(path) ? read(path, info) : info;
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+}
+
+function holdDetailRead(t) {
+  const gate = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  detailReads(t, async (_, info) => {
+    started.resolve();
+    await gate.promise;
+    return info;
+  });
+  return { gate, started };
+}
+
+test("entry details only read requested names and distinguish zero, unavailable, directory and link", async t => {
+  disableWatches(t);
+  const { root, cache } = await fixture(t);
+  await writeFile(join(root, "empty"), "");
+  await writeFile(join(root, "hidden"), "unknown");
+  await writeFile(join(root, "other"), "not requested");
+  await mkdir(join(root, "folder"));
+  await symlink("other", join(root, "link"));
+  const reads = [];
+  detailReads(t, (path, info) => {
+    const name = path.toString().split("/").at(-1);
+    reads.push(name);
+    if (name === "hidden") throw Object.assign(new Error(), { code: "EACCES" });
+    return info;
+  });
+  await cache.preload("");
+  const shown = cache.get("");
+  assert.deepEqual(reads, []);
+  const answers = new Map();
+  const empty = shown.entries.find(entry => entry.name === "empty");
+  cache.observeDetails("", shown, { ...empty }, info => answers.set("forged", info));
+  for (const entry of shown.entries.filter(item => item.name !== "other")) {
+    cache.observeDetails("", shown, entry, info => answers.set(entry.name, info));
+  }
+  const other = [];
+  const leave = cache.observeDetails("", shown, empty, info => other.push(info));
+  await eventually(() => answers.size === 5 && other.length);
+  leave();
+  assert.deepEqual(reads.sort(), ["empty", "folder", "hidden", "link"]);
+  assert.equal(answers.get("forged"), undefined);
+  assert.equal(answers.get("hidden"), undefined);
+  assert.equal(answers.get("empty").size, 0n);
+  assert.equal(other[0], answers.get("empty"));
+  for (const name of ["empty", "folder", "link"]) {
+    const info = await fs.lstat(join(root, name), { bigint: true });
+    assert.equal(answers.get(name).mtimeNs, info.mtimeNs);
+    if (name !== "empty") assert.equal(answers.get(name).size, undefined);
+  }
+});
+
+test("entry details follow edits on the same listing and discard an earlier read after leaving", async t => {
+  const { root, cache } = await fixture(t);
+  const path = join(root, "note.txt");
+  await writeFile(path, "old");
+  const { gate, started } = holdDetailRead(t);
+  await cache.preload("");
+  const shown = cache.get("");
+  const seen = [];
+  const left = [];
+  const leave = cache.observeDetails("", shown, shown.entries[0], info => left.push(info));
+  cache.observeDetails("", shown, shown.entries[0], info => seen.push(info));
+  try {
+    await started.promise;
+    leave();
+    left.length = 0;
+    seen.length = 0;
+    await writeFile(path, "edited");
+    await eventually(() => seen.length && !seen.at(-1) && cache.get("") === shown);
+  } finally {
+    gate.resolve();
+  }
+  await eventually(() => seen.at(-1)?.size === 6n);
+  assert.ok(!seen.some(value => value?.size === 3n));
+  assert.deepEqual(left, []);
+  await fs.utimes(path, 5, 5);
+  await eventually(() => seen.at(-1)?.mtimeNs === 5_000_000_000n);
+  assert.equal(cache.get(""), shown);
+});
+
+for (const delivery of ["real watch", "fresh visit before the watch"]) {
+  test(`entry details retire on same-name replacement with a ${delivery}`, async t => {
+    const { root, cache } = await fixture(t);
+    if (delivery !== "real watch") {
+      const watch = native.watch;
+      t.mock.method(native, "watch", (path, options) => watch(path, options, () => {}));
+      syncBuiltinESMExports();
+      t.after(() => {
+        t.mock.restoreAll();
+        syncBuiltinESMExports();
+      });
+    }
+    await mkdir(join(root, "work"));
+    const path = join(root, "work/note");
+    await writeFile(path, "first");
+    await writeFile(join(root, "replacement"), "next");
+    await fs.utimes(join(root, "work"), 1, 1);
+    await cache.preload("work");
+    const before = cache.get("work");
+    const first = [];
+    const leave = cache.observeDetails("work", before, before.entries[0], info => first.push(info));
+    await eventually(() => first.at(-1)?.size === 5n);
+    await rename(join(root, "replacement"), path);
+    if (delivery !== "real watch") await cache.prepareForOpen("work");
+    await eventually(() => cache.get("work") && cache.get("work") !== before);
+    const after = cache.get("work");
+    assert.equal(after.entries[0], before.entries[0]);
+    assert.equal(first.at(-1), undefined);
+    const next = [];
+    cache.observeDetails("work", after, after.entries[0], info => next.push(info));
+    leave();
+    await eventually(() => next.at(-1)?.size === 4n);
+    assert.ok(!first.some(value => value?.size === 4n));
+  });
+}
+
+test("entry details use exact Linux bytes even beside the literal escape", linux, async t => {
+  disableWatches(t);
+  const { root, cache } = await fixture(t);
+  await writeFile(Buffer.concat([Buffer.from(root + "/"), Buffer.from([255])]), "raw");
+  await writeFile(join(root, "\\xFF"), "text");
+  await cache.preload("");
+  const shown = cache.get("");
+  const sizes = new Map();
+  for (const entry of shown.entries) {
+    cache.observeDetails("", shown, entry, info => sizes.set(entry.name, info?.size));
+  }
+  await eventually(() => sizes.size === 2);
+  assert.deepEqual(sizes, new Map([["\0ff", 3n], ["\\xFF", 4n]]));
+});
+
+test("entry details check the parent again when a watch misses a replacement", async t => {
+  disableWatches(t);
+  const { root, cache } = await fixture(t);
+  await mkdir(join(root, "work"));
+  await writeFile(join(root, "work/note"), "old");
+  const { gate, started } = holdDetailRead(t);
+  await cache.preload("work");
+  const shown = cache.get("work");
+  const seen = [];
+  cache.observeDetails("work", shown, shown.entries[0], info => seen.push(info));
+  try {
+    await started.promise;
+    await rename(join(root, "work"), join(root, "away"));
+    await mkdir(join(root, "work"));
+    await writeFile(join(root, "work/note"), "next");
+  } finally {
+    gate.resolve();
+  }
+  await eventually(() => seen.length);
+  assert.deepEqual(seen, [undefined]);
+});
+
+test("entry details keep one outstanding lookup across disjoint readers", async t => {
+  disableWatches(t);
+  const { root, cache } = await fixture(t);
+  for (let i = 0; i < 12; i++) {
+    await writeFile(join(root, String(i)), "x".repeat(i));
+  }
+  await cache.preload("");
+  const shown = cache.get("");
+  const opened = t.mock.method(fs, "open");
+  const { gate, started } = holdDetailRead(t);
+  const retired = [];
+  const current = [];
+  let pending;
+  try {
+    for (const entry of shown.entries) {
+      const leave = cache.observeDetails("", shown, entry, info => retired.push(info));
+      if (entry === shown.entries[0]) {
+        await started.promise;
+      }
+      await new Promise(resolve => setImmediate(resolve));
+      leave();
+    }
+    cache.observeDetails("", shown, shown.entries.at(-1), info => current.push(info?.size));
+    await new Promise(resolve => setImmediate(resolve));
+    pending = opened.mock.callCount();
+  } finally {
+    gate.resolve();
+  }
+  await eventually(() => current.length);
+  assert.deepEqual(retired, []);
+  assert.deepEqual(current, [BigInt(shown.entries.at(-1).name)]);
+  assert.equal(pending, 1);
+  // One retired pin, then the active pin and its final path check.
+  assert.equal(opened.mock.callCount(), 3);
+});
+
+test("entry details let a fresh reader replace one leaving mid-read", async t => {
+  disableWatches(t);
+  const { root, cache } = await fixture(t);
+  const file = join(root, "note");
+  await writeFile(file, "one");
+  const { gate, started } = holdDetailRead(t);
+  await cache.preload("");
+  const shown = cache.get("");
+  const entry = shown.entries[0];
+  const remaining = [];
+  const joined = [];
+  const leave = cache.observeDetails("", shown, entry, () => assert.fail("retired reader"));
+  cache.observeDetails("", shown, entry, info => remaining.push(info?.size));
+  try {
+    await started.promise;
+    leave();
+    await writeFile(file, "revised");
+    cache.observeDetails("", shown, entry, info => joined.push(info?.size));
+  } finally {
+    gate.resolve();
+  }
+  await eventually(() => joined.length);
+  assert.deepEqual(remaining, [7n]);
+  assert.deepEqual(joined, [7n]);
+});
+
 test("creation requires one literal name and a current listing", async t => {
   const { root, cache } = await fixture(t);
   await mkdir(join(root, "current"));
@@ -558,6 +787,7 @@ test("creation requires one literal name and a current listing", async t => {
 
 test("creation refreshes a byte-named parent without a watch and preserves exact text", linux, async t => {
   const { root, cache } = await fixture(t);
+  folderWriter(t, cache);
   const raw = Buffer.concat([Buffer.from(root + "/"), Buffer.from([0xff])]);
   await mkdir(raw);
   await mkdir(join(root, "\\xFF"));
@@ -577,6 +807,7 @@ test("creation refreshes a byte-named parent without a watch and preserves exact
 
 test("creation never replaces a file, directory, dangling link or a late arrival", linux, async t => {
   const { root, cache } = await fixture(t);
+  folderWriter(t, cache);
   await mkdir(join(root, "directory"));
   await writeFile(join(root, "file"), "keep");
   await symlink("missing", join(root, "link"));
@@ -602,6 +833,32 @@ test("creation never replaces a file, directory, dangling link or a late arrival
   });
   await assert.rejects(cache.createFolder("", "late"), { code: "EEXIST" });
   assert.equal(await fs.readFile(join(root, "late"), "utf8"), "won");
+});
+
+test("Save creates once without selecting when folder proof is unavailable", linux, async t => {
+  const { root, cache } = await fixture(t);
+  disableWatches(t);
+  const work = join(root, "Work");
+  await mkdir(work);
+  await cache.preload("Work");
+  const { createFolder } = folderWriter(t, cache, {
+    made: { kind: "unproven" }, unsupported: { kind: "unsupported" },
+  });
+  assert.equal(await cache.createFolder("Work", "made"), undefined);
+  assert.equal(await cache.createFolder("Work", "unsupported"), undefined);
+  assert.deepEqual((await fs.readdir(work)).sort(), ["made", "unsupported"]);
+
+  // A pre-write refusal cannot authorize a plain mkdir in a moved parent.
+  const moved = join(root, "Moved");
+  createFolder.mock.mockImplementationOnce(async () => {
+    await rename(work, moved);
+    await mkdir(work);
+    return { kind: "unsupported" };
+  });
+  await assert.rejects(cache.createFolder("Work", "late"), { code: "ESTALE" });
+  assert.equal(createFolder.mock.callCount(), 3);
+  assert.deepEqual(await fs.readdir(work), []);
+  assert.deepEqual((await fs.readdir(moved)).sort(), ["made", "unsupported"]);
 });
 
 test("a missing parent, a replacement and an intermediate link cannot receive a write", linux, async t => {

@@ -23,6 +23,7 @@ await build({
       export { useStoreIcons } from "./src/useStoreIcons.ts";
       export { useStoreCatalogs } from "./src/useStoreCatalogs.ts";
       export { storeJobs, useStoreJobs } from "./src/useStoreJobs.ts";
+      export { useStoreUpdates } from "./src/useStoreUpdates.ts";
       export { useStoreActions } from "./src/useStoreActions.ts";
       export { useStoreInventory } from "./src/useStoreInventory.ts";
     `,
@@ -35,7 +36,7 @@ await build({
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
-const { appsService, prepareListings, prepareSearch, storeJobs, unreadableImage, useAppAccess, useStoreCatalogs, useStoreIcons, useStoreActions, useStoreInventory, useStoreJobs } = await import(pathToFileURL(bundle).href);
+const { appsService, prepareListings, prepareSearch, storeJobs, unreadableImage, useAppAccess, useStoreCatalogs, useStoreIcons, useStoreActions, useStoreInventory, useStoreJobs, useStoreUpdates } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = "org.example.Studio";
@@ -48,10 +49,12 @@ const listing = { id, ...offer, branch: "beta", name: "Studio", version: "1", ca
 // including answers already on their way when a request is retired.
 async function session(t, useController = useAppAccess, readerCount = 0) {
   const calls = [];
+  const isOwner = useController === useStoreActions || useController === useStoreUpdates;
   function call(method, parameters, { signal, onProgress }) {
     if (method === appsService.watch || method === appsService.install || method === appsService.update ||
-        method === appsService.remove || method === appsService.cancel) {
-      assert.equal(useController, useStoreActions);
+        method === appsService.remove || method === appsService.cancel || method === appsService.updateAll) {
+      if (method === appsService.watch || method === appsService.cancel) assert(isOwner);
+      else assert.equal(useController, method === appsService.updateAll ? useStoreUpdates : useStoreActions);
       if (method !== appsService.watch) assert.equal(onProgress, undefined);
       else assert.deepEqual(parameters, {});
     } else if (onProgress) assert.equal(method, appsService.refresh);
@@ -67,36 +70,55 @@ async function session(t, useController = useAppAccess, readerCount = 0) {
     return promise;
   }
   const views = [];
+  const peer = [];
   const jobs = storeJobs(call);
   const readers = Array.from({ length: readerCount }, () => []);
-  function Reader({ log, cancel }) {
+  function Reader({ log, cancel, updateAll }) {
     const reading = useStoreJobs(jobs);
-    useLayoutEffect(() => { log.push({ snapshot: reading.snapshot, cancel }); });
+    useLayoutEffect(() => { log.push({ snapshot: reading.snapshot, cancel, updateAll }); });
     return null;
   }
-  function Probe({ selection }) {
-    if (useController === useStoreActions) {
-      const store = useStoreInventory(selection, call, call);
-      const owner = useStoreActions(store, jobs, call);
+  let firstLayout;
+  function Child({ owner, press }) {
+    useLayoutEffect(() => press(owner));
+    return null;
+  }
+  function Probe({ selection, log = views }) {
+    if (isOwner) {
+      const store = useStoreInventory(useController === useStoreUpdates ? undefined : selection, call, call);
+      const owner = useController(store, jobs, call);
       // An ignored late reply can cause a discarded render. Only committed
       // actions reach a view.
-      useLayoutEffect(() => { views.push({ store, ...owner }); });
-      return selection && readers.map((log, key) => createElement(Reader, { key, log, cancel: owner.cancel }));
+      useLayoutEffect(() => {
+        log.push({ store, ...owner });
+        firstLayout?.parent(store, owner);
+        firstLayout = undefined;
+      });
+      if (firstLayout) return createElement(Child, { owner, press: firstLayout.child });
+      return selection && readers.map((log, key) => createElement(Reader, { key, log, cancel: owner.cancel, updateAll: owner.updateAll }));
     } else views.push(useController(selection, call, call));
     return null;
   }
   let root;
-  await act(() => { root = create(createElement(Probe)); });
+  await act(() => { root = create(createElement(Probe, { key: 0 })); });
   t.after(() => act(() => root.unmount()));
-  assert.deepEqual(calls.map(c => c.method), useController === useStoreActions ? ["List", "Watch"] :
+  assert.deepEqual(calls.map(c => c.method), isOwner ? ["List", "Watch"] :
     useController === useStoreInventory ? ["List"] : []);
   return {
     calls, readers,
     unmount: () => act(() => root.unmount()),
     get current() { return views.at(-1); },
-    async select(selection) {
+    get peer() { return peer.at(-1); },
+    async details(first, second) {
+      await act(() => root.update([
+        first && createElement(Probe, { key: 0, selection: first }),
+        second && createElement(Probe, { key: 1, selection: second, log: peer }),
+      ]));
+    },
+    async select(selection, layout) {
+      firstLayout = layout;
       const first = views.length;
-      await act(() => root.update(createElement(Probe, { selection })));
+      await act(() => root.update(createElement(Probe, { key: 0, selection })));
       return views[first];
     },
   };
@@ -951,6 +973,113 @@ const updatable = { ...account, update: true, update_missing: undefined };
 const currentList = { ...available, apps: [updatable] };
 const updating = { ...selectedJob, kind: "update" };
 
+async function twoDetails(t, selection, list) {
+  const s = await session(t, useStoreActions);
+  await s.details(selection, selection);
+  await s.calls[1].progress(snapshot());
+  for (const read of s.calls.filter(c => c.method === "List")) await read.answer(list);
+  for (const read of s.calls.filter(c => c.method === "Look")) await read.answer(offered);
+  assert.notEqual(s.current.store.inventory, s.peer.store.inventory);
+  return s;
+}
+
+test("T1340 separate windows share an app even across Update and Remove, but read back independently", async t => {
+  for (const action of ["update", "remove"]) {
+    const s = await twoDetails(t, { id }, currentList);
+    const first = s.current[action];
+    const { update, remove } = s.peer;
+    await act(() => { first(); update(); remove(); });
+    assert.deepEqual(s.calls.filter(c => ["Update", "Remove"].includes(c.method)).map(c => c.method),
+      [action === "update" ? "Update" : "Remove"]);
+    assert.equal(s.peer.remove, undefined);
+    assert.equal(s.peer.update, undefined);
+    await s.calls.at(-1).answer({ job: "ours" });
+    await s.calls[1].progress(snapshot({ ...completed, kind: action }));
+    assert.equal(s.calls.filter(c => c.method === "List").length, 4);
+    for (const read of s.calls.slice(-2)) await read.answer(available);
+    assert.equal(s.current.request.isPending, false);
+    assert.equal(s.peer.request.isPending, false);
+    assert.equal(s.calls.filter(c => c.method === "Watch").length, 1);
+    await s.unmount();
+  }
+});
+
+test("T1340 only the acknowledged Install can be cancelled once, even if its window closes", async t => {
+  const s = await twoDetails(t, page, available);
+  const first = s.current.install;
+  const second = s.peer.install;
+  await act(() => { first(); second(); });
+  const write = s.calls.at(-1);
+  assert.equal(s.calls.filter(c => c.method === "Install").length, 1);
+  await s.calls[1].progress(snapshot(selectedJob));
+  assert.equal(s.peer.cancel, undefined);
+  await write.answer({ job: "ours" });
+  const cancel = s.current.cancel;
+  const other = s.peer.cancel;
+  await act(() => { cancel(); other(); });
+  const stop = s.calls.at(-1);
+  assert.deepEqual(s.calls.filter(c => c.method === "Cancel").map(c => c.parameters), [{ job: "ours" }]);
+  await s.details(undefined, page);
+  assert.equal(stop.signal.aborted, false);
+  await stop.answer({});
+  assert.equal(s.peer.request.cancelReply.kind, "done");
+  assert.equal(s.peer.request.isPending, true);
+  assert.equal(s.peer.cancel, undefined);
+  await s.calls[1].progress(snapshot({ ...selectedJob, step: "cancelled" }));
+  await s.calls.at(-1).answer(available);
+  assert.equal(s.peer.request.isPending, false);
+  assert.equal(s.calls.filter(c => c.method === "List").length, 3);
+});
+
+test("T1340 another selection can start while a reply is pending, and the last reader releases both", async t => {
+  const s = await twoDetails(t, page, available);
+  const second = { id: "org.example.Second", offer };
+  const old = s.peer.install;
+  await act(s.current.install);
+  const first = s.calls.at(-1);
+  await s.details(page, second);
+  await s.calls.at(-1).answer({ ...offered, id: second.id });
+  await act(() => { old(); s.peer.install(); });
+  const next = s.calls.at(-1);
+  await s.details(undefined, page);
+  const returning = s.calls.at(-1);
+  assert.equal(returning.method, "Look");
+  await returning.answer(offered);
+  assert.equal(first.signal.aborted, false);
+  assert.equal(s.peer.install, undefined);
+  await s.calls[1].progress(snapshot(selectedJob));
+  assert.equal(s.peer.job, undefined);
+  assert.equal(s.peer.cancel, undefined);
+  await first.answer({ job: "ours" });
+  assert.equal(s.peer.job.job, "ours");
+  assert.deepEqual(s.calls.filter(c => c.method === "Install").map(c => c.parameters.id), [id, second.id]);
+  await s.unmount();
+  assert.ok(next.signal.aborted);
+  assert.ok(s.calls[1].signal.aborted);
+  await next.answer({ job: "late" });
+  assert.equal(s.calls.at(-1), returning);
+});
+
+test("T1340 the peer keeps one lost-reply check alive without claiming a matching job", async t => {
+  const s = await twoDetails(t, page, available);
+  await act(s.current.install);
+  await s.calls.at(-1).finish({ kind: "unknown", reason: "closed" });
+  const check = s.calls.at(-1);
+  assert.equal(s.calls.filter(c => c.method === "Watch").length, 2);
+  await s.details(undefined, page);
+  assert.equal(check.signal.aborted, false);
+  await check.answer(snapshot(selectedJob));
+  await s.calls[1].progress(snapshot(selectedJob));
+  assert.equal(s.peer.job, undefined);
+  assert.equal(s.peer.cancel, undefined);
+  await s.calls[1].progress(snapshot(completed));
+  await s.calls.at(-1).answer(snapshot());
+  await s.calls.at(-1).answer(available);
+  assert.equal(s.peer.request.isPending, false);
+  assert.equal(s.calls.filter(c => c.method === "Install").length, 1);
+  assert.equal(s.calls.filter(c => c.method === "List").length, 3);
+});
+
 test("two readers and the action owner share setting changes without reopening Watch", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const s = await session(t, useStoreActions, 2);
@@ -1143,15 +1272,17 @@ test("another window removes the app while List is pending, including a return t
   await pending.answer({ ...available, apps: [{ ...nextBuild, in_image: false }] });
   assert.equal(s.current.store.page, undefined);
   assert.equal(s.current.remove, undefined);
-  const late = s.calls.at(-2);
+  // The intermediate inventory did not start another Access. The original
+  // report can still arrive after both inventory reads retired it.
+  const late = s.calls[2];
   assert.equal(late.method, "Access");
   assert.ok(late.signal.aborted);
   await s.calls.at(-1).answer(available);
-  await late.answer({ ...nextBuild, access: empty });
+  await late.answer({ ...updatable, access: empty });
   assert.equal(s.current.store.page.installed, undefined);
   assert.equal(s.current.store.page.access, undefined);
   assert.equal(s.current.remove, undefined);
-  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "List", "Access", "List"]);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "List", "List"]);
 });
 
 test("a completion on another page keeps this offer and adds no Look on return", async t => {
@@ -1174,7 +1305,7 @@ test("a completion on another page keeps this offer and adds no Look on return",
     await s.calls.at(-1).answer({ ...available, apps: [nextBuild, other] });
     assert.equal(s.current.store.page.installed.commit, nextBuild.commit);
     assert.equal(s.current.store.page.isLookDeferred, true);
-    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Access", "Look", "Access", "List", "Access"]);
+    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Access", "List", "Access"]);
     await s.unmount();
   }
 });
@@ -1210,7 +1341,7 @@ test("a first retained completion needs one check, even when that local check fa
   assert.equal(s.current.store.page, undefined);
   assert.equal(s.current.update, undefined);
   assert.equal(s.current.remove, undefined);
-  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "List"]);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List"]);
 });
 
 test("a new setting retires old Install and Cancel presses before the next render", async t => {
@@ -1298,6 +1429,170 @@ test("Update and Remove exclude one another even when Look has the installed com
     assert.equal(s.current.remove, undefined);
     await s.unmount();
   }
+});
+
+for (const restart of [true, false, undefined]) {
+  test(`a staged visit checks only a known pending restart (${restart})`, async t => {
+    const row = { ...nextBuild, restart };
+    const s = await installedPage(t, { ...available, apps: [row] }, { id });
+    const first = s.current;
+    const count = s.calls.length;
+    await s.select({ id });
+    assert.equal(s.calls.length, count);
+    await s.select(undefined);
+    const returning = await s.select({ id });
+    if (restart === true) {
+      assert.equal(s.current.store.isLoading, true);
+      assert.equal(s.current.store.page, undefined);
+      await act(() => { first.remove(); returning.remove?.(); });
+      assert.deepEqual(s.calls.slice(count).map(c => c.method), ["List"]);
+      await s.calls.at(-1).answer({ ...available, apps: [{ ...row, open: [{ commit: "next", count: 1 }], restart: false }] });
+      assert.equal(s.current.store.page.installed.needsRestart.value, false);
+      assert.equal(s.current.store.page.installed.openBuilds.value[0].commit.value, "next");
+      assert.deepEqual(s.calls.slice(count).map(c => c.method), ["List", "Access"]);
+    } else {
+      assert.deepEqual(s.calls.slice(count).map(c => c.method), ["Access"]);
+    }
+  });
+}
+
+test("a staged visit cannot act in the first parent or child layout", async t => {
+  const s = await installedPage(t, { ...available, apps: [nextBuild] }, { id });
+  const initial = s.current;
+  assert.equal(typeof initial.remove, "function");
+  await s.select(undefined);
+  const n = s.calls.length;
+  const order = [];
+  let first;
+  await s.select({ id }, {
+    child(owner) {
+      order.push("child");
+      initial.remove();
+      owner.remove?.();
+    },
+    parent(store, owner) {
+      order.push("parent");
+      first = { loading: store.isLoading, page: !!store.page, remove: !!owner.remove };
+      owner.remove?.();
+    },
+  });
+  assert.deepEqual(order, ["child", "parent"]);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List"]);
+  assert.deepEqual(first, { loading: true, page: false, remove: false });
+  await s.calls.at(-1).answer({ ...available, apps: [nextBuild] });
+  assert.equal(typeof s.current.remove, "function");
+});
+
+test("a staged visit waits before the intended offer and does not loop while an old copy remains", async t => {
+  const list = { ...available, apps: [nextBuild] };
+  const s = await installedPage(t, list, page);
+  const n = s.calls.length;
+  await s.select(undefined);
+  await s.select(page);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List"]);
+  await s.calls.at(-1).answer(list);
+  assert.equal(s.current.store.page.installed.needsRestart.value, true);
+  await s.select({ id, offer: { ...offer } });
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "Look", "Access"]);
+  await act(s.current.store.reload);
+  await s.calls.at(-1).answer(list);
+  assert.deepEqual(s.calls.slice(n + 3).map(c => c.method), ["List", "Look", "Access"]);
+});
+
+test("a staged visit with a failed List stays stale until a deliberate retry", async t => {
+  const list = { ...available, apps: [nextBuild] };
+  const s = await installedPage(t, list, page);
+  const n = s.calls.length;
+  await s.select(undefined);
+  await s.select(page);
+  await s.calls.at(-1).finish(offline);
+  assert.equal(s.current.store.isStale, true);
+  assert.equal(s.current.store.page, undefined);
+  assert.equal(s.current.remove, undefined);
+  await s.select(page);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List"]);
+  await act(s.current.store.reload);
+  await s.calls.at(-1).answer(list);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "List", "Look", "Access"]);
+});
+
+test("a staged visit dropped while checking cannot request the previous offer", async t => {
+  const other = { ...updatable, id: "other" };
+  const list = { ...available, apps: [nextBuild, other] };
+  const s = await installedPage(t, list, page);
+  const n = s.calls.length;
+  await s.select(undefined);
+  await s.select(page);
+  const pending = s.calls.at(-1);
+  assert.equal(pending.method, "List");
+  await s.select({ id: other.id });
+  await pending.answer(list);
+  assert.equal(s.current.store.page.installed.id, other.id);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "Access"]);
+  assert.equal(s.calls.at(-1).parameters.id, other.id);
+});
+
+test("a fast staged visit replaces the previous read and ignores its late answer", async t => {
+  const list = { ...available, apps: [nextBuild] };
+  const s = await installedPage(t, list, page);
+  const n = s.calls.length;
+  await s.select(undefined);
+  await s.select(page);
+  const first = s.calls.at(-1);
+  await s.select(undefined);
+  await s.select(page);
+  const second = s.calls.at(-1);
+  assert.ok(first.signal.aborted);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "List"]);
+  await second.answer({ ...available, apps: [{ ...nextBuild, restart: false, running: false, open: [] }] });
+  await first.answer(list);
+  assert.equal(s.current.store.page.installed.needsRestart.value, false);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "List", "Look", "Access"]);
+});
+
+test("a staged visit and an off-page completion share one local check with no Look", async t => {
+  const list = { ...available, apps: [nextBuild] };
+  const s = await installedPage(t, list, page);
+  const n = s.calls.length;
+  await s.select(undefined);
+  await s.calls[1].progress(snapshot(updated));
+  await s.select(page);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List"]);
+  await s.calls.at(-1).answer(list);
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "Access"]);
+});
+
+test("a staged visit that starts with an explicit Reload takes one List", async t => {
+  const list = { ...available, apps: [nextBuild] };
+  const s = await installedPage(t, list, page);
+  await s.select(undefined);
+  const n = s.calls.length;
+  await act(async () => {
+    s.current.store.reload();
+    await s.select(page);
+  });
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List"]);
+  await s.calls.at(-1).answer({ ...available, apps: [{ ...nextBuild, restart: undefined }] });
+  assert.equal(s.current.store.page.installed.needsRestart.kind, "missing");
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "Look", "Access"]);
+});
+
+test("a staged visit after an acknowledged Update finished off-page reads only local details", async t => {
+  const s = await installedPage(t, currentList, page);
+  await s.calls[2].answer({ ...listing, can: "AlreadyInstalled" });
+  await act(s.current.update);
+  await s.calls.at(-1).answer({ job: updating.job });
+  await s.select(undefined);
+  await s.calls[1].progress(snapshot({ ...updating, step: "done", changed: true, restart: true }));
+  const n = s.calls.length;
+  await s.select(page);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List"]);
+  await s.calls.at(-1).answer({ ...available, apps: [{ ...nextBuild, restart: false, running: false, open: [] }] });
+  assert.equal(s.current.job.needsRestart, true);
+  assert.equal(s.current.store.page.installed.needsRestart.value, false);
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.deepEqual(s.calls.slice(n).map(c => c.method), ["List", "Access"]);
 });
 
 test("Update uses the refreshed List for the next launch and running copies, even with an older job retained", async t => {
@@ -2304,8 +2599,8 @@ function catalogSession(t) {
     });
     return promise.finally(() => { active--; });
   }
-  function Probe({ store, architecture, reader }) {
-    views.push(useStoreCatalogs(store, architecture, reader, "fr"));
+  function Probe({ store, architecture, reader, locale }) {
+    views.push(useStoreCatalogs(store, architecture, reader, locale));
     return null;
   }
   let root;
@@ -2317,9 +2612,9 @@ function catalogSession(t) {
   return {
     calls,
     get current() { return views.at(-1); },
-    async show(store, architecture = "x86_64", reader = read) {
+    async show(store, architecture = "x86_64", reader = read, locale = "fr") {
       const before = views.length;
-      const tree = createElement(StrictMode, {}, createElement(Probe, { store, architecture, reader }));
+      const tree = createElement(StrictMode, {}, createElement(Probe, { store, architecture, reader, locale }));
       await act(() => { if (root) root.update(tree); else root = create(tree); });
       return views[before];
     },
@@ -2383,6 +2678,30 @@ test("late catalogs match a full sort and preserve every earlier result", async 
     ["first", "first", "middle", "middle", "last", "last"]);
 });
 
+test("a new language prepares all search keys again without changing an earlier search", async t => {
+  const c = catalogSession(t);
+  const sources = [source, { ...source, name: "second" }];
+  const store = { inventory: appsService.list.read({ apps: [], sources }), isStale: false };
+  const rows = [{ ...entry("stable", "Édition"), name: "ISPARTA" }];
+  await c.show(store);
+  await c.calls[1].answer(rows);
+  const partial = c.current.search;
+  await c.calls[0].answer(rows);
+  const first = c.current.search;
+  const matches = (search, text) => search.matchesFor(store, text).map(row => row.source);
+  assert.deepEqual(matches(partial, "isparta"), ["second"]);
+  assert.deepEqual(matches(first, "isparta"), ["store", "second"]);
+
+  assert.equal((await c.show(store, "x86_64", undefined, "tr")).search, undefined);
+  await c.calls[2].answer(rows);
+  await c.calls[3].answer(rows);
+  assert.deepEqual(matches(c.current.search, "isparta"), []);
+  assert.deepEqual(matches(c.current.search, "ısparta e\u0301dition"), ["store", "second"]);
+  assert.deepEqual(matches(c.current.search, "edition"), []);
+  assert.deepEqual(matches(partial, "isparta"), ["second"]);
+  assert.deepEqual(matches(first, "ısparta"), []);
+});
+
 test("page and icon use the offered branch while query and selection changes reuse the catalogs", async t => {
   const s = await session(t, useStoreInventory);
   const c = catalogSession(t);
@@ -2414,6 +2733,60 @@ test("page and icon use the offered branch while query and selection changes reu
   assert.equal(c.calls.length, 2);
   assert.deepEqual(s.calls.map(call => call.method), ["List", "Look", "Look"]);
 });
+
+for (const reason of ["not-listed", "no-catalogue"]) {
+  test(`a ${reason} offer withdraws the page details and icon, keeping the search result`, async t => {
+    const s = await session(t, useStoreInventory);
+    const c = catalogSession(t);
+    const icons = await iconSession(t);
+    await s.calls[0].answer({ apps: [], sources: [source] });
+    await c.show(s.current);
+    await c.calls[0].answer([entry("beta", "earlier")]);
+    const { search } = c.current;
+    const [row] = search.matchesFor(s.current, "earlier");
+    async function visit(answer) {
+      await s.select(undefined);
+      await s.select(page);
+      await s.calls.at(-1).answer(answer);
+      const { pageCatalog } = await c.show(s.current);
+      assert.equal(c.current.search, search);
+      assert.equal(search.matchesFor(s.current, "earlier")[0], row);
+      const first = await icons.show({ store: s.current, catalog: pageCatalog }, [row]);
+      assert.equal(first.page, undefined);
+      return pageCatalog.offeredFor(s.current);
+    }
+
+    // A valid entry can have no name, publisher or version.
+    const sparse = { ...listing, name: undefined, version: undefined,
+      name_missing: "not-listed", developer_missing: "not-listed", version_missing: "not-given" };
+    const missing = { ...sparse, name_missing: reason, developer_missing: reason, version_missing: reason };
+    assert.equal(await visit(sparse), row);
+    const [large, small] = icons.calls;
+    await small.answer();
+    await large.answer();
+    assert.equal(icons.current.page, large.image);
+
+    assert.equal(await visit(missing), undefined);
+    assert.equal(large.image.releases, 1);
+    assert.equal(icons.current.results.get(row), small.image);
+    assert.equal(icons.calls.length, 2);
+
+    assert.equal(await visit({ ...listing, name: "Atelier" }), row);
+    const late = icons.calls[2];
+    assert.equal(await visit(missing), undefined);
+    assert.ok(late.signal.aborted);
+    assert.equal(await visit(sparse), row);
+    const restored = icons.calls[3];
+    await restored.answer();
+    await late.answer();
+    assert.equal(late.image.releases, 1);
+    assert.equal(icons.current.page, restored.image);
+    assert.equal(icons.current.results.get(row), small.image);
+    assert.deepEqual(icons.calls.map(call => call.target), [128, 64, 128, 128]);
+    assert.equal(c.calls.length, 1);
+    assert.deepEqual(s.calls.map(call => call.method), ["List", "Look", "Look", "Look", "Look", "Look"]);
+  });
+}
 
 test("a refresh retires completed and pending catalogs before a same-path List replaces them", async t => {
   const s = await session(t, useStoreInventory);
@@ -2492,4 +2865,268 @@ test("a replaced reader hides its results immediately, and closing retires the r
   await c.calls[2].answer([]);
   await act(async () => pending.resolve([]));
   assert.equal(calls.length, 1);
+});
+
+const group = { job: "group", kind: "update_all", id_missing: "many", by: "person", step: "waiting" };
+const groupDone = { ...group, step: "done", changed: true, restart: false };
+const part = { ...selectedJob, kind: "update", job: "part", step: "failed", error: "Offline" };
+
+async function updates(t) {
+  const s = await session(t, useStoreUpdates, 2);
+  await s.select(page);
+  await s.calls[0].answer(available);
+  assert.equal(s.current.updateAll, undefined);
+  await s.calls[1].progress(snapshot());
+  return s;
+}
+
+for (const target of ["Install", "UpdateAll"]) {
+  for (const order of ["busy first", "end first", "active and end together"]) {
+    test(`T1344 ${target} rechecks once after a lost receipt, ${order}`, async t => {
+      const isGroup = target === "UpdateAll";
+      const s = isGroup ? await updates(t) : await twoDetails(t, page, available);
+      const active = isGroup ? group : selectedJob;
+      const ended = isGroup ? groupDone : completed;
+      const other = { ...completed, id: "org.example.Other", job: "other" };
+      const watch = s.calls[1];
+      const calls = method => s.calls.filter(c => c.method === method);
+      await act(isGroup ? s.current.updateAll : s.current.install);
+      await s.calls.at(-1).finish({ kind: "unknown", reason: "closed" });
+      const first = s.calls.at(-1);
+      assert.equal(first.method, "Watch");
+      if (order !== "end first") await first.answer(snapshot(active));
+
+      await watch.progress(snapshot(other));
+      assert.equal(s.calls.at(-1), first);
+      assert.equal(first.signal.aborted, false);
+      await act(() => {
+        if (order === "active and end together") watch.deliver(snapshot(active, other));
+        watch.deliver(snapshot(ended, other));
+      });
+      if (isGroup) await calls("List").at(-1).answer(available);
+      if (order === "end first") {
+        assert.ok(first.signal.aborted);
+        await first.answer(snapshot(active));
+      }
+      const fresh = calls("Watch").at(-1);
+      assert.notEqual(fresh, first);
+      assert.equal(s.current.request.isPending, true);
+      await watch.progress({ ...snapshot(ended, other), updates: "off" });
+      assert.equal(fresh.signal.aborted, false);
+      await fresh.answer(snapshot(ended, other));
+      if (!isGroup) for (const read of calls("List").slice(2)) await read.answer(available);
+      for (const view of isGroup ? [s.current] : [s.current, s.peer]) {
+        assert.equal(view.request.reply.kind, "unknown");
+        assert.equal(view.request.isPending, false);
+        assert.equal(view.job, undefined);
+        assert.equal(view.cancel, undefined);
+      }
+      await watch.progress(snapshot());
+      assert.equal(calls("List").length, isGroup ? 2 : 4);
+      assert.equal(calls("Watch").length, 3);
+      assert.equal(calls(target).length, 1);
+      assert.equal(calls("Cancel").length, 0);
+    });
+  }
+}
+
+for (const first of ["receipt", "completion"]) {
+  test(`T1337 one group survives its readers and retains individual failures, ${first} first`, async t => {
+    const s = await updates(t);
+    const [a, b] = s.readers;
+    const stale = a.at(-1).updateAll;
+    await act(() => { stale(); b.at(-1).updateAll(); });
+    const [, watch, start] = s.calls;
+    assert.equal(start.method, "UpdateAll");
+    assert.deepEqual(start.parameters, {});
+    await s.select(undefined);
+    assert(!watch.signal.aborted && !start.signal.aborted);
+    if (first === "receipt") await start.answer({ job: group.job });
+    await watch.progress(snapshot({ ...group, step: "downloading", percent: 33 }, part));
+    await s.select(page);
+    const shared = { ...groupDone, kind: "update", job: "shared", id_missing: "shared" };
+    const ended = snapshot(groupDone, shared, part, selectedJob);
+    await watch.progress(ended);
+    assert.equal(s.calls.at(-1).method, "List");
+    await s.calls.at(-1).answer(currentList);
+    if (first === "completion") await start.answer({ job: group.job });
+    await watch.progress(ended);
+    await act(stale);
+    assert.equal(s.current.request.isPending, false);
+    assert.equal(s.current.job.kind, "updateAll");
+    assert.equal(s.current.job.step, "done");
+    assert.equal(s.current.cancel, undefined);
+    assert.equal(s.current.store.inventory.apps.length, 1);
+    const snapshotA = a.at(-1).snapshot;
+    assert.equal(snapshotA, b.at(-1).snapshot);
+    assert.equal(snapshotA.value.jobs[1].appId.reason, "shared");
+    assert.equal(snapshotA.value.jobs[2].error, "Offline");
+    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "UpdateAll", "List"]);
+  });
+}
+
+test("T1337 a current automatic sweep is passive, an unrelated job is independent", async t => {
+  const s = await updates(t);
+  const [, watch] = s.calls;
+  const stale = s.current.updateAll;
+  await act(() => { watch.deliver(snapshot({ ...group, by: "itself" })); stale(); });
+  assert.equal(s.current.updateAll, undefined);
+  assert.equal(s.current.cancel, undefined);
+  assert.equal(s.current.request, undefined);
+  await watch.progress(snapshot({ ...groupDone, by: "itself" }, selectedJob));
+  await s.calls.at(-1).answer(available);
+  await act(stale);
+  await act(s.current.updateAll);
+  await s.calls.at(-1).finish({ kind: "failed", error: "com.rougeos.Apps.Busy", parameters: {} });
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.request.reply.kind, "failed");
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List", "UpdateAll"]);
+});
+
+test("T1337 lost receipt checks fresh and live jobs without claiming one or repeating", async t => {
+  const s = await updates(t);
+  const [, watch] = s.calls;
+  await act(s.current.updateAll);
+  await s.calls.at(-1).finish({ kind: "unknown", reason: "closed" });
+  const check = s.calls.at(-1);
+  assert.equal(check.method, "Watch");
+  await watch.progress(snapshot(group));
+  await check.answer(snapshot());
+  assert.equal(s.current.job, undefined);
+  assert.equal(s.current.cancel, undefined);
+  assert.equal(s.current.updateAll, undefined);
+  await watch.progress(snapshot(selectedJob));
+  await s.calls.at(-1).answer(snapshot(group));
+  assert.equal(s.current.updateAll, undefined);
+  await watch.progress(snapshot(group));
+  await watch.progress(snapshot(groupDone));
+  await s.calls.findLast(c => c.method === "List").answer(available);
+  await s.calls.findLast(c => c.method === "Watch").answer(snapshot(groupDone));
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.request.reply.kind, "unknown");
+  assert.equal(s.current.job, undefined);
+  assert.equal(typeof s.current.updateAll, "function");
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "UpdateAll", "Watch", "Watch", "Watch", "List"]);
+});
+
+test("T1337 cancel only the acknowledged active personal group, ignore a late answer", async t => {
+  const s = await updates(t);
+  const [, watch] = s.calls;
+  await act(s.current.updateAll);
+  await watch.progress(snapshot(group));
+  assert.equal(s.current.cancel, undefined);
+  await s.calls.at(-1).answer({ job: group.job });
+  const stale = s.current.cancel;
+  for (const wrong of [{ ...group, job: "other" }, { ...group, by: "itself" }, { ...group, step: "future" },
+    { ...group, id_missing: "shared" }, { ...group, kind: "update" }]) {
+    await watch.progress(snapshot(wrong, selectedJob));
+    assert.equal(s.current.cancel, undefined);
+  }
+  const verification = s.calls.at(-1);
+  assert.equal(verification.method, "Watch");
+  await act(stale);
+  await watch.progress(snapshot(group, selectedJob));
+  assert(verification.signal.aborted);
+  await verification.answer(snapshot());
+  const [a, b] = s.readers;
+  await act(() => { a.at(-1).cancel(); b.at(-1).cancel(); });
+  const cancel = s.calls.at(-1);
+  assert.equal(cancel.method, "Cancel");
+  assert.deepEqual(cancel.parameters, { job: group.job });
+  await watch.progress(snapshot(groupDone));
+  await s.calls.at(-1).answer(available);
+  await act(s.current.updateAll);
+  await cancel.answer({});
+  assert.equal(s.current.request.reply.kind, "sending");
+  assert.equal(s.current.request.cancelReply, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "UpdateAll", "Watch", "Cancel", "List", "UpdateAll"]);
+});
+
+test("T1337 lost Cancel leaves Watch authoritative", async t => {
+  const s = await updates(t);
+  await act(s.current.updateAll);
+  await s.calls.at(-1).answer({ job: group.job });
+  await s.calls[1].progress(snapshot(group));
+  await act(s.current.cancel);
+  await s.calls.at(-1).finish({ kind: "unknown", reason: "closed" });
+  assert.equal(s.current.cancel, undefined);
+  assert.equal(s.current.request.isPending, true);
+  await s.calls[1].progress(snapshot({ ...group, step: "cancelled" }));
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.job.step, "cancelled");
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "UpdateAll", "Cancel", "List"]);
+});
+
+test("T1337 initial absence, then a terminal group on reconnect before its receipt", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const s = await session(t, useStoreUpdates);
+  await s.calls[0].answer(available);
+  await s.calls[1].finish({ kind: "notSent", reason: "noService" });
+  assert.equal(s.current.updateAll, undefined);
+  await act(() => t.mock.timers.tick(1_000));
+  const next = s.calls.at(-1);
+  await next.progress(snapshot());
+  await s.calls.at(-1).answer(available);
+  await act(s.current.updateAll);
+  const start = s.calls.at(-1);
+  await next.finish({ kind: "unknown", reason: "closed" });
+  await act(() => t.mock.timers.tick(1_000));
+  const last = s.calls.at(-1);
+  await last.progress(snapshot(groupDone));
+  await s.calls.at(-1).answer(currentList);
+  await next.progress(snapshot(group));
+  await start.answer({ job: group.job });
+  assert.equal(s.current.job.step, "done");
+  assert.equal(s.current.request.isPending, false);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Watch", "List", "UpdateAll", "Watch", "List"]);
+});
+
+test("T1337 expired group during a gap does not take another job or reread twice", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const s = await updates(t);
+  await act(s.current.updateAll);
+  await s.calls.at(-1).answer({ job: group.job });
+  const [, watch] = s.calls;
+  await watch.progress(snapshot(group));
+  await watch.finish({ kind: "unknown", reason: "closed" });
+  await act(() => t.mock.timers.tick(1_000));
+  await s.calls.at(-1).progress(snapshot(selectedJob));
+  const check = s.calls.findLast(c => c.method === "Watch");
+  await check.answer(snapshot(selectedJob));
+  await s.calls.findLast(c => c.method === "List").answer(available);
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.job, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "UpdateAll", "Watch", "Watch", "List"]);
+});
+
+test("T1337 failed verification waits for a fresh read and never repeats Update All", async t => {
+  const s = await updates(t);
+  await act(s.current.updateAll);
+  await s.calls.at(-1).finish({ kind: "unknown", reason: "timeout" });
+  await s.calls.at(-1).finish({ kind: "unknown", reason: "closed" });
+  await s.calls[1].progress(snapshot(selectedJob));
+  assert.equal(s.current.updateAll, undefined);
+  await act(s.current.store.reload);
+  await s.calls.at(-1).answer(currentList);
+  const check = s.calls.at(-1);
+  assert.equal(check.method, "Watch");
+  await s.unmount();
+  assert(check.signal.aborted && s.calls[1].signal.aborted);
+  await check.answer(snapshot());
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "UpdateAll", "Watch", "List", "Watch"]);
+});
+
+test("T1337 a failed sweep refreshes once without changing the automatic update reading", async t => {
+  const s = await updates(t);
+  await act(s.current.updateAll);
+  await s.calls.at(-1).answer({ job: group.job });
+  const ended = { jobs: [{ ...group, step: "failed", error: "Offline" }, part], updates: "off" };
+  await s.calls[1].progress(ended);
+  await s.calls.at(-1).answer(available);
+  await s.calls[1].progress({ ...ended, jobs: [...ended.jobs, selectedJob] });
+  assert.equal(s.current.job.error, "Offline");
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.cancel, undefined);
+  assert.equal(s.readers[1].at(-1).snapshot.value.updates.value, "off");
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "UpdateAll", "List"]);
 });

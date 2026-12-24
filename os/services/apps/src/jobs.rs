@@ -39,6 +39,8 @@ struct Entry {
     source: Option<String>,
     by: By,
     step: JobStep,
+    /// Another source that its first half asks now.
+    waits_for: Option<String>,
     /// The `UpdateAll` that it is part of.
     parent: Option<String>,
     /// Somebody cancelled it, and it has not ended yet.
@@ -71,7 +73,8 @@ impl Entry {
             Ask::All => (JobKind::UpdateAll, Err("many")),
             Ask::Remove { id, .. } => (JobKind::Remove, Ok(id.clone())),
         };
-        Job { job: self.job.clone(), kind, id, source: self.source.clone(), by: self.by, step: self.step }
+        let waits_for = self.waits_for.clone().filter(|_| self.step == JobStep::Preparing);
+        Job { job: self.job.clone(), kind, id, source: self.source.clone(), by: self.by, step: self.step, waits_for }
     }
 }
 
@@ -201,7 +204,7 @@ impl Jobs {
                 Err("not-readable")
             }
         };
-        let cut = |j: SavedJob| Entry { job: j.job, ask: j.ask, source: j.source, by: j.by, step: failed(Reason::Interrupted), parent: None, is_cancelled: false, gives_way: false, ended: Some(Instant::now()) };
+        let cut = |j: SavedJob| Entry { job: j.job, ask: j.ask, source: j.source, by: j.by, step: failed(Reason::Interrupted), waits_for: None, parent: None, is_cancelled: false, gives_way: false, ended: Some(Instant::now()) };
         let is_unclean = saved.is_unclean || !saved.jobs.is_empty();
         let entries = saved.jobs.into_iter().map(cut).collect();
         let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
@@ -272,7 +275,7 @@ impl Jobs {
     fn add(&self, board: &mut Board, ask: Ask, source: Option<String>, by: By, parent: Option<String>) -> String {
         board.given += 1;
         let job = format!("{}-{}", self.start, board.given);
-        board.entries.push(Entry { job: job.clone(), ask, source, by, step: JobStep::Waiting, parent, is_cancelled: false, gives_way: false, ended: None });
+        board.entries.push(Entry { job: job.clone(), ask, source, by, step: JobStep::Waiting, waits_for: None, parent, is_cancelled: false, gives_way: false, ended: None });
         job
     }
 
@@ -310,10 +313,11 @@ impl Jobs {
             Ok(source) => (source, JobStep::Waiting),
             // The answer to a removal that was made may have been lost: the
             // same call again is safe.
-            Err(Reason::NotInstalled) if board.entries.iter().any(|e| e.ask == ask && matches!(e.step, JobStep::Done { .. }) && matches!(ask, Ask::Remove { .. })) => {
-                (None, JobStep::Done { changed: false, restart: false })
+            Err(reason) => {
+                let is_same = |e: &&Entry| reason == Reason::NotInstalled && e.ask == ask && matches!((&ask, e.step), (Ask::Remove { .. }, JobStep::Done { .. }));
+                let made = board.entries.iter().find(is_same).ok_or(reason)?;
+                (made.source.clone(), JobStep::Done { changed: false, restart: false })
             }
-            Err(reason) => return Err(reason),
         };
         let job = self.add(&mut board, ask, source, by, None);
         if let Some(entry) = board.entry(&job).filter(|_| step != JobStep::Waiting) {
@@ -432,7 +436,7 @@ impl Jobs {
             // The service's own updates let the person's jobs go first.
             if let Some(entry) = board.entries.iter_mut().filter(|e| e.step == JobStep::Waiting).min_by_key(|e| e.by == By::Itself) {
                 entry.step = if matches!(entry.ask, Ask::Remove { .. }) { JobStep::Removing } else { JobStep::Preparing };
-                entry.gives_way = false;
+                (entry.gives_way, entry.waits_for) = (false, None);
                 break Some((entry.job.clone(), entry.ask.clone()));
             }
             if board.pulled.as_ref().is_some_and(Pulled::is_old) {
@@ -545,6 +549,7 @@ impl Jobs {
                 return end;
             }
         }
+        let sources = sources::of_image(&self.worker.apps.folders);
         {
             // Asked again: a second half may have been at work until now.
             let mut board = self.lock();
@@ -556,11 +561,16 @@ impl Jobs {
             }
             self.tell(board);
         }
-        let on_percent = |percent: u32| {
+        let on_word = |word: &Word| {
             let mut board = self.lock();
-            if let Some(entry) = board.entry(job) {
-                let before = if let JobStep::Downloading { percent } = entry.step { percent } else { 0 };
-                entry.step = JobStep::Downloading { percent: percent.max(before) };
+            match (word, board.entry(job)) {
+                (Word::Came(percent), Some(entry)) => {
+                    let before = if let JobStep::Downloading { percent } = entry.step { percent } else { 0 };
+                    entry.step = JobStep::Downloading { percent: before.max(*percent) };
+                }
+                // Said to every caller, so only what is one, and another.
+                (Word::Asks(name), Some(entry)) => entry.waits_for = name.clone().filter(|n| Some(n) != entry.source.as_ref() && sources.iter().any(|s| s.name == *n)),
+                _ => {}
             }
             self.tell(board);
         };
@@ -571,11 +581,11 @@ impl Jobs {
                 board.end_pull();
             }
         };
-        let word = self.halves.ask(&Task::Pull(ask.clone()), &on_percent, &on_open);
+        let word = self.halves.ask(&Task::Pull(ask.clone()), &on_word, &on_open);
         self.lock().pull = None;
         match word {
             Word::Pulled(parts) if parts.is_empty() => JobStep::Done { changed: false, restart: false },
-            Word::Pulled(parts) if is_of(ask, &parts, &sources::of_image(&self.worker.apps.folders)) => self.install(job, Pulled { ask: ask.clone(), parts, when: now() }),
+            Word::Pulled(parts) if is_of(ask, &parts, &sources) => self.install(job, Pulled { ask: ask.clone(), parts, when: now() }),
             Word::Failed(error, too_old) => JobStep::Failed { error, too_old },
             word => {
                 eprintln!("rouge-apps: the first half of {ask:?} gave something else: {word:?}");

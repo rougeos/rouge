@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T08:49Z
+updated: 2026-12-24T10:00Z
 blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
 ---
 
@@ -186,3 +186,18 @@ Lean: 1
   - Two new checks (names.while-it-goes, names.another-in-it), with a fault for each. Not run yet.
 - 2026-12-24T08:49Z Step 1 is on main in 5d97a4e88: the compositor keeps where each window was, and gives it back to an app that asks by a name; kit run 51544126181 (arm64 and macOS) and desktop run 51544130785 (both processors), read job by job.
   - Next: step 2, the names in the framework, which needs a change in the renderer first.
+- 2026-12-24T08:57Z Step 2: hosted job gh-51547895271 on f6b55f435. names.at-once passes, names.another-in-it passes, names.while-it-goes fails; all else as before.
+  - Cause: a window that stays on the screen for another still draws what it had, so it counted as in use again and kept its name. Repaired in 83be48a71: only an open window is said to be there. The whole job and the two new faults run again on that head.
+- 2026-12-24T09:04Z Step 2: faults on f6b55f435, hosted job gh-51547921579. Now caught by a named check: a first commit that does not wait, the session's id not kept, a name that stays its window's until the toplevel goes, a broken id file taken as it is, and the old name kept for what is shown next in a window.
+  - A window that was left and keeps its name is tried again on 83be48a71, as its check failed on f6b55f435 without any fault.
+- 2026-12-24T09:11Z A correction to the log of step 1: windows_return is 76 checks on each of the two painters, 152 in all, not 153 on each. None failed (gh-51540250786).
+- 2026-12-24T09:12Z Step 2: hosted job gh-51550431634 on 83be48a71 passed: windows_return 78 (pixman), window-names 21 checks, 6 node tests, 649 unit tests. The two new faults are caught there too (gh-51550452103).
+  - Main is merged with step 1 as it landed: 5d01dc6e1. Hosted job gh-51552896936 runs on it with every behaviour part about windows, against the renderer with the proposed patch, before the report.
+- 2026-12-24T09:43Z For step 3, from the OS coordinator (on main at 803a3742d and 4f060e410): at a sign-out the account service calls Ending() on the compositor's session socket before it ends the first program. The compositor has 0.8 s to answer with an empty reply, once the record is written; after that the sign-out goes on. At a restart the login service gives that word, not the account service.
+- 2026-12-24T09:45Z Step 2: hosted job gh-51552896936 on 5d01dc6e1, 21 behaviour parts about windows: 687 checks passed, 30 failed, 1 not judged. The failures are in launches, lifetime and quit-start; launches was also stopped by its timeout.
+  - The job had built the module without the checks' hooks and had not built kit-system, which is my mistake. Several of the failures name the missing hooks themselves; for the rest it is not shown yet.
+  - The three parts run again with both, on the same head: gh-51558487415. The renderer's pin waits for that result.
+- 2026-12-24T10:00Z Step 2: hosted job gh-51558487415 passed on 5d01dc6e1: launches, lifetime and quit-start with the checks' hooks and kit-system, 298 checks passed, none failed, 4 not judged (the runner refuses the namespace they need).
+  - All 27 checks that were red in gh-51552896936 pass now, so those failures came from how that job was built.
+  - Reported to the kit coordinator, who has the code in the next tree and moves the renderer's pin.
+  - Not covered yet: x86_64, and the rest of the kit workflow with the patched renderer.

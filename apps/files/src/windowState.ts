@@ -175,7 +175,8 @@ export class FilesWindows {
         tellReaders(listeners);
       }
     });
-    let finished = false;
+    const lifetime = new AbortController();
+    const closed = lifetime.signal;
     const sidebar = this.db.entry(READ_SIDEBAR, [key], TABLES);
     const sidebarListeners = new Set<() => void>();
     const stopSidebar = this.db.subscribe(sidebar, () => tellReaders(sidebarListeners));
@@ -213,7 +214,7 @@ export class FilesWindows {
       tellReaders(listeners);
     };
     const update = (change: Partial<WindowState>) => {
-      if (finished) {
+      if (closed.aborted) {
         throw new Error("Files window no longer open");
       }
       if (change.path === undefined && change.selected === undefined) {
@@ -261,7 +262,7 @@ export class FilesWindows {
     const beginEdit = <Status extends "confirmed" | "changed" | "unverified">(
       prepare: (signal: AbortSignal) => Promise<(name: string) => Promise<Status>>,
     ) => {
-      if (finished) throw new Error("Files window no longer open");
+      if (closed.aborted) throw new Error("Files window no longer open");
       stopFollowing();
       const operation = { row: this.db.current(entry)[0], controller: new AbortController() };
       following = operation;
@@ -312,6 +313,9 @@ export class FilesWindows {
     return {
       restored: restore(pending.signal),
       key,
+      // A closed view can still have a saved row until the next render.
+      get isOpen() { return !closed.aborted; },
+      closed,
       get,
       cancelRestore() {
         if (visible) pending.abort();
@@ -330,12 +334,12 @@ export class FilesWindows {
         // Compare in SQLite. Inside a transaction the live result still
         // shows the last commit, even after an earlier resize in that batch.
         resize: (width: number) => {
-          if (finished || !Number.isSafeInteger(width) || width <= 0) return;
+          if (closed.aborted || !Number.isSafeInteger(width) || width <= 0) return;
           this.write("UPDATE open_windows SET sidebar_width = ? WHERE window_key = ? AND sidebar_width <> ?",
             [width, key, width]);
         },
         setCollapsed: (isCollapsed: boolean) => {
-          if (finished) return;
+          if (closed.aborted) return;
           const hidden = isCollapsed ? 1 : 0;
           this.write("UPDATE open_windows SET sidebar_hidden = ? WHERE window_key = ? AND sidebar_hidden <> ?",
             [hidden, key, hidden]);
@@ -352,10 +356,10 @@ export class FilesWindows {
         return beginEdit(signal => cache.prepareRename(path, key, shown, signal));
       },
       finish: (reason: ClosingReason) => {
-        if (finished) {
+        if (closed.aborted) {
           return;
         }
-        finished = true;
+        lifetime.abort();
         stopFollowing();
         pending.abort();
         stop();

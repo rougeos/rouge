@@ -16,6 +16,7 @@ use crate::space;
 use crate::record::Record;
 use crate::subid;
 use crate::sys;
+use crate::turns;
 use crate::steps::Hook;
 use crate::steps::{self, Ctx, Images, NewAccount, Res};
 use crate::store::Area;
@@ -645,7 +646,17 @@ fn adopt(name: &str) -> Res<u64> {
 
 fn op_signout(req: &Value) -> R {
     let name = user_of(req)?;
-    with_user_as(name, true, || signout_locked(name, space::settings().shrink_budget))
+    signout_hurried(name, space::settings().shrink_budget)
+}
+
+/// A sign-out under the account's lock. Here and in a wipe: the account's
+/// password checks that wait for their turn go first, since its lock is
+/// waited for.
+fn signout_hurried(name: &str, budget: std::time::Duration) -> R {
+    let _hurry = turns::hurry(name);
+    // Despite NeedsRepair: such a user may be signed in with the recovery key
+    // (crash re-check, finding 4).
+    with_user_as(name, true, || signout_locked(name, budget))
 }
 
 fn op_signout_all(_req: &Value) -> R {
@@ -669,11 +680,9 @@ fn op_signout_all(_req: &Value) -> R {
         let hs: Vec<_> = users
             .iter()
             .map(|u| {
-                // Despite NeedsRepair: such a user may be signed in with the
-                // recovery key (crash re-check, finding 4).
                 let job = move || {
                     let t0 = Instant::now();
-                    let r = with_user_as(u, true, || signout_locked(u, budget));
+                    let r = signout_hurried(u, budget);
                     (r, (t0.elapsed(), slow::taken()))
                 };
                 (u.clone(), std::thread::Builder::new().spawn_scoped(sc, job))
@@ -684,7 +693,7 @@ fn op_signout_all(_req: &Value) -> R {
                 let (r, took) = match h {
                     Ok(h) => h.join().unwrap_or_else(|_| (Err("the sign-out panicked".into()), Default::default())),
                     // No thread: done here, in turn.
-                    Err(_) => (with_user_as(&u, true, || signout_locked(&u, budget)), Default::default()),
+                    Err(_) => (signout_hurried(&u, budget), Default::default()),
                 };
                 ((u, r), took)
             })
@@ -769,6 +778,7 @@ fn op_admin(req: &Value) -> R {
 fn op_wipe(req: &Value) -> R {
     let name = user_of(req)?;
     let _a = slow::lock("waiting for the administrators' lock", admin_lock());
+    let _hurry = turns::hurry(name);
     with_user_as(name, true, || {
         // A record that cannot be read is no account (nothing signs in with
         // it): it is wiped as it is.
@@ -1106,6 +1116,7 @@ fn serve_one(mut stream: UnixStream) {
     let parsed = serde_json::from_slice::<Value>(&line[..end]);
     let mut hold: Option<space::Hold> = None;
     util::zero_bytes(&mut line);
+    turns::serving(&stream);
     let (mut resp, op, user) = match parsed {
         Ok(mut req) => {
             let op = s(&req, "op").unwrap_or("").to_string();

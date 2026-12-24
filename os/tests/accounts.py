@@ -16,7 +16,7 @@ Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19 and F20
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV14, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
-os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC6,
+os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
@@ -1410,11 +1410,14 @@ HC_CONDITIONS = {
             "kill, which leaves the folder open"),
     "HC6": ("start", "the first request is made as soon as the machine's console answers, the others at once after it, all "
             "within 60 s of the service's start"),
+    "HC7": ("many", "eight accounts are tried at once with wrong passwords, then three of them again and again, while a fourth "
+            "signs in, and all of them while it signs out; the service stays the same process, none of it is ended for memory "
+            "and it never holds 1000 MiB"),
 }
 
 
 def part_hc():
-    """HC1 to HC6: what a person waits for, at the moments when it is most
+    """HC1 to HC7: what a person waits for, at the moments when it is most
     likely to be slow, each made on purpose and shown to have been."""
     b = Box("HC")
     b.boot()
@@ -1437,7 +1440,8 @@ def part_hc():
             record(tid, f"Hard condition: {cond} (harness error)", "-", "error", out[-2000:] + "\n" + err)
             continue
         slow = [q for q in r["requests"] if not q["ok"] or q["seconds"] > request_times.limit(q["op"], r["condition"])]
-        record(tid, f"An account is made, signed in to, its password changed, signed out of and wiped {r['condition']}",
+        what = "A person signs in and out while" if cond == "many" else "An account is made, signed in to, its password changed, signed out of and wiped"
+        record(tid, f"{what} {r['condition']}",
                f"{how}; every request succeeds, within its limit as its caller sees it (os/tests/request_times.py)",
                r["shown"] and not slow, "\n".join(json.dumps(q) for q in r["requests"]) + f"\n{time.time() - t0:.0f} s in all")
     b.crashscan("0")
@@ -1836,7 +1840,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 60  # so that one that is not reached fails
+APPS_CHECKS = 67  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -2052,7 +2056,7 @@ def judge_portal(p, after, person="u1"):
         w = s.get("words", "")
         accent = "'accent-color': <(0.0, 0.0, 1.0)>" in w
         return (s.get("rc") == 0 and s["ms"] < within and f"'color-scheme': <uint32 {scheme}>" in w and accent == blue
-                and re.search(r"'font-name': <'Inter( Variable)? 9\.75'>", w) is not None and "'monospace-font-name': <'Fira Code 9'>" in w)
+                and "'font-name': <'Inter Variable 9.75'>" in w and "'monospace-font-name': <'Fira Code 9'>" in w)
 
     def not_there(run, name="file", words=("No such interface", "UnknownMethod", "UnknownInterface")):
         s = said(run, name)
@@ -2090,9 +2094,9 @@ def judge_portal(p, after, person="u1"):
         "defaults": reads("first", 0, within=STARTED),
         "fonts": all(f"font={f}" in (p.get("first") or {}).get("out", "")
                      for f in ("InterVariable.ttf", "InterVariable-Italic.ttf", "FiraCode-VF.ttf", "RougeSystemThai.ttf", "RougeSystemKorean.ttf")),
-        # "Inter" is the name of no font here (the files' family is "Inter
-        # Variable"): recorded while the service says it, judged after.
-        "the interface font's name": ui[0] == "Inter" or (ui[0] == "Inter Variable" and "/rouge/InterVariable" in ui[1]),
+        # Whatever name the service says: "Inter" was the name of no font here,
+        # and apps drew in another (T1292).
+        "the interface font's name": bool(ui[0]) and ui[1].endswith("/rouge/InterVariable.ttf"),
         "the code font's name": mono[0] == "Fira Code" and mono[1].endswith("/rouge/FiraCode-VF.ttf"),
         "dark": reads("dark", 1, True),
         "change": any(0 <= t < 1 and "color-scheme" in w and "uint32 2" in w for t, w in signals),
@@ -2478,8 +2482,8 @@ def part_fp():
            "the service starts and stops with graphical-session.target. Asked before that target is up and before the manager "
            "knows the desktop's name, and again while the compositor is down, the front end answers, and the same process "
            "then serves the session with every portal, by name and version, that one started in it offers. Under the TEST image's ceiling, an app reads light or dark, the accent and the fonts' names through the "
-           "settings portal, and has the three font files; the code font's name leads to its file inside the sandbox, and the interface "
-           "font's too once the service says Inter Variable (recorded while it says Inter); with the person's file replaced, it is told within a second. "
+           "settings portal, and has the font files; the name it is told for the interface font and the one for code each lead to our own "
+           "file inside the sandbox; with the person's file replaced, it is told within a second. "
            "A file that is broken, of 1 MB, a link or a pipe leaves what was understood while the service runs and gives "
            "the defaults at its start, a missing one the defaults, each answered within a second by the same process. "
            "The front end runs under a memory limit of 512 MB with no swap; with it ended, the next question starts another "
@@ -2647,10 +2651,13 @@ def part_fp():
            "the time promised; what it says an app gets and is refused is what flatpak remote-info and flatpak info print, under the "
            "image's own ceiling and a strict one, before the install and after it, with a grant too, and the examples of "
            "os/tests/flatpak-would-get word for word, and those of os/tests/apps-service-answers by the names and types of their fields; an app that asks for too much, and a computer whose rules cannot be read, are "
-           "each told as such; the unit that reads the rules is hardened, cannot open the person's other files and refuses who the "
+           "each told as such; the App Store's own controller, bundled from the pinned commit (kit/play.bst, T1349), installs one app, "
+           "updates it to a second build and removes it, as the person; the unit that reads the rules is hardened, cannot open the person's other files and refuses who the "
            "service refuses, and the same program shut in like the service cannot read them; killed in a refresh, it leaves no process and the old catalogue whole; killed six times in a row, both units answer the next call; root, an app's scope with no sandbox, a sandbox with no scope and a real app given "
            "the socket's folder are refused, each with its line in the journal; an app sees neither the sockets nor which apps are "
-           "installed, and the same look outside a sandbox finds each (os/docs/apps-service.md, T807)",
+           "installed, and the same look outside a sandbox finds each; an app and its runtime are installed within 15 seconds while another source is silent, by its name and by its "
+           "address, and a job that needs that other source says so and can be cancelled (T1309); a language that is added comes for an app and for its runtime with no new build, "
+           "and the next round does nothing (T1250) (os/docs/apps-service.md, T807)",
            not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
     b.crashscan("0")
     b.poweroff()

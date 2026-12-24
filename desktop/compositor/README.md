@@ -28,11 +28,29 @@ shares no build with the renderer.
     While a piece has the launcher, Command-Space shows its panel and reaches no client (T972).
   - A pause of the session (a switch to another virtual terminal, a sleep) gives the screen and
     input back. A frame in flight is dropped with it. At the return (T443), the compositor takes
-    input and the screen back and draws every buffer again. It writes one line saying so, which
-    also says whether the kernel's state of the screen still matches ours (else the first frame
-    sets the mode). Then one line when the first frame is queued and one when it is on the screen,
-    with the time since the return. A first frame whose page flip never completes is given up
-    after a second ("page flip lost"), like any frame, and drawn again.
+    the screen back, draws a whole frame at once, and then opens the input devices, which can take
+    longer than many frames. It writes one line when the screen is taken back, which also says
+    whether the kernel's state of the screen still matches ours (else the first frame sets the
+    mode). Then one line once the first frame is on the screen, with the time since the return and
+    the steps before it: the card taken, the frame queued, the input devices opened. A first frame
+    whose page flip never completes is given up after a second ("page flip lost"), like any frame,
+    and drawn again.
+  - The login service says that a session is in front just before it gives the card back, and the
+    card refuses what is asked of it in between. So the compositor first asks the card whether it is
+    its own, every millisecond, for up to 200 ms. When a frame is refused all the same, the kernel's
+    state is read again: the other session may have ended meanwhile, which turns the screen off, and
+    only a full commit turns it on again (T1324).
+  - Started behind another session (T1324), it gets ready there. It opens the card, makes its
+    renderer, reads the connector and its mode, and says `READY=1` as usual. The output's buffers
+    and the first test of its setting wait until the session comes to the front: a card may refuse
+    them to a session that is behind. So do the input devices: one opened behind is dead. The
+    scene is the picture of the output's first commit, so there is no black in between.
+    - A setup that fails then is tried four times in 1.4 s. After that the compositor ends with the
+      reason as its error, and exit 1.
+    - Started in front, a card that refuses ends it at once. It waits only if the login service's
+      record says that the session went behind meanwhile.
+    - The check is a trial run by hand (`test/handover/handover-trial.py`): it needs two sessions
+      and a card, which the headless check has not.
   - Scrolling (D200, T369; `src/scroll.rs`): every scroll goes through one function, and a
     client is sent `wl_pointer.axis` in surface points. A finger's movement on a trackpad is
     multiplied by `gain * v / (v + v_half) * (1 + (top - 1) * v² / (v² + v_grow²))`, where `v`
@@ -1017,7 +1035,8 @@ shares no build with the renderer.
   - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
     the compositor first listens on its socket. Then it runs `systemctl --user set-environment
     WAYLAND_DISPLAY=wayland-N`, which has 5 s to answer, and starts the shell's processes (the
-    pieces from folders and `--shell`).
+    pieces from folders and `--shell`). On a screen `XDG_SESSION_ID` goes with it: the person's
+    manager outlives a session, and the next one has another id (T1324).
   - It sends `READY=1` once every shell process is in, or 2 s after its start (`READY_BOUND` in
     `src/shell.rs`), whichever comes first (task T351). Why: `READY=1` is what lets
     `graphical-session.target` start, and with it the units that open the session's first
@@ -1059,6 +1078,8 @@ shares no build with the renderer.
   - On SIGTERM (or SIGINT) it leaves its loop and exits 0, so `rouge-session stop` leaves the unit
     inactive, not failed; a crash or a kill still shows as a failure. Clients are disconnected,
     the seat is released, and the Wayland socket, its lock and the control socket are removed.
+    In a session SIGHUP is taken and dropped: a session's end sends it beside SIGTERM (T1324).
+    Headless, it ends the compositor as it ends any program.
   - After a kill, `wayland-N` and its lock stay behind. At start the compositor says so in its log
     and takes the same name back, since no one holds the lock.
   - The control socket's file goes on every way out but SIGKILL: at a clean exit, at a panic's

@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:37Z
-blocked: Kit will include the change after T426 in the next joint build. Awaiting both Linux results and the main comparison.
+updated: 2026-12-24T11:32Z
+blocked: Both Linux checks passed. Waiting for the Kit landing in T1373 and comparison with main.
 parent: T1322
 ---
 
@@ -35,3 +35,5 @@ Keep the named Files browser restorable from the first frame as in T1322. Check 
 - 2026-12-24T09:37Z Reviewed and signed 3e9307e71 on the T426 change 5d01dc6e1. Confirmed the previous and current requests separately. All nine frames now opt out, including the first frame before dimensions arrive. All 18 final Files IDs matched from creation.
   - Linux arm64 passed Preview types, structure and 26 applicable tests. The unsupported decoder test skips on Linux. Asked Kit to correct both examples for transfer windows.
 - 2026-12-24T09:37Z blocked: Kit will include the change after T426 in the next joint build. Awaiting both Linux results and the main comparison.
+- 2026-12-24T11:32Z Matched the reviewed changes to 9ea8553ea in T1373. The Apps code was unchanged through 1bd7fb761. Both targets passed 808 app tests and the same 65 Files window checks in run 51562471688.
+- 2026-12-24T11:32Z blocked: Both Linux checks passed. Waiting for the Kit landing in T1373 and comparison with main.

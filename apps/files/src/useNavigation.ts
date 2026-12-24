@@ -1,5 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
+import type { FolderSnapshot } from "./folderCache.ts";
+import { FolderCacheContext } from "./useFolder.ts";
 import type { WindowStateController } from "./useWindowState.ts";
 import type { WindowState } from "./windowState.ts";
 
@@ -16,7 +18,7 @@ export interface NavigationController {
   readonly hasParent: boolean;
   readonly go: (path: string, selected?: readonly string[]) => void;
   readonly select: (keys: readonly string[]) => void;
-  readonly openFolder: (key: string) => void;
+  readonly openFolder: (key: string, shown: FolderSnapshot | undefined) => void;
   readonly step: (by: -1 | 1) => void;
   readonly parent: () => void;
   readonly setSearch: (value: string) => void;
@@ -29,6 +31,7 @@ export const useNavigation = controller(function useNavigation(
 ): NavigationController {
   const { state, update } = view;
   const { path, selected } = state;
+  const cache = useContext(FolderCacheContext);
   const [search, setSearch] = useState("");
   const [back, setBack] = useState<Visit[]>([]);
   const [forward, setForward] = useState<Visit[]>([]);
@@ -62,8 +65,9 @@ export const useNavigation = controller(function useNavigation(
     update({ selected: keys });
     justSelected = keys.length === 1 ? view.get() : undefined;
   };
-  const openFolder = (key: string) => {
-    if (visible.current !== visit) return;
+  const openFolder = (key: string, shown: FolderSnapshot | undefined) => {
+    // The table can keep its last rows while the parent is being replaced.
+    if (visible.current !== visit || !shown || shown.error || (cache && cache.get(path) !== shown)) return;
     const current = view.get();
     const target = path ? `${path}/${key}` : key;
     if (current === state) {
