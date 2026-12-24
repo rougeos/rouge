@@ -94,14 +94,15 @@ impl Apps {
         branches.iter().map(|i| install_of(&self.folder(&i.piece)).map_or_else(|_| i.piece.to_string(), |(name, _)| name)).collect()
     }
 
-    /// What is installed and has another build at its source, as the source
-    /// answered the last time.
-    pub fn newer<'a>(&self, installation: &Installation, account: &'a [Installed]) -> Vec<&'a Installed> {
+    /// What is installed and has more at its source, as the source answered the
+    /// last time.
+    pub fn newer<'a>(&self, installation: &Installation, account: &'a [Installed]) -> Result<Vec<&'a Installed>, Reason> {
+        let languages = languages(installation)?;
         let known = sources::of_image(&self.folders).into_iter().filter(|s| self.source(&s.name).is_ok());
         let offers: Vec<(String, HashMap<Piece, String>)> =
             known.filter_map(|s| Some((installation.offered(&s.name, false).ok()?.into_iter().map(|o| (o.piece, o.commit)).collect(), s.name))).map(|(all, name)| (name, all)).collect();
-        let has_newer = |i: &&Installed| offers.iter().any(|(name, all)| *name == i.source && all.get(&i.piece).is_some_and(|commit| *commit != i.commit));
-        account.iter().filter(has_newer).collect()
+        let has_newer = |i: &&Installed| offers.iter().any(|(name, all)| *name == i.source && has_more(i, all, &languages));
+        Ok(account.iter().filter(has_newer).collect())
     }
 
     /// Asks every source that something came from what it has now: the apps
@@ -137,9 +138,15 @@ impl Apps {
             return Err(failure.unwrap_or_else(|| crate::failure::of_network(is_offline)));
         }
         let installation = self.open()?;
-        let newer = self.newer(&installation, &account);
-        let apps: BTreeMap<String, String> = newer.iter().filter(|i| i.piece.kind == Kind::App).map(|i| (i.piece.id.clone(), i.source.clone())).collect();
-        Ok((apps.into_iter().collect(), newer.iter().any(|i| i.piece.kind == Kind::Runtime)))
+        let (mut apps, mut is_shared) = (BTreeMap::new(), false);
+        for i in self.newer(&installation, &account)? {
+            // An app's translation is a part of it.
+            match account.iter().find(|app| i.translates(app)).or(Some(i).filter(|i| i.piece.kind == Kind::App)) {
+                Some(app) => drop(apps.insert(app.piece.id.clone(), app.source.clone())),
+                None => is_shared = true,
+            }
+        }
+        Ok((apps.into_iter().collect(), is_shared))
     }
 
     /// Whether a change can be asked for, from what the machine knows, and the
@@ -254,11 +261,12 @@ impl Apps {
                 (s.name.as_str(), offered)
             })
             .collect();
-        let update = |app: &Installed, in_image: bool| -> Or<bool> {
-            let offers = offers.get(app.source.as_str()).ok_or("unknown-source")?;
-            let commit = offers.as_ref().map_err(|why| *why)?.get(&app.piece).ok_or("not-offered")?;
+        let languages = languages(&installation)?;
+        let update = |app: &Installed, place: Place, in_image: bool| -> Or<bool> {
+            let offers = offers.get(app.source.as_str()).ok_or("unknown-source")?.as_ref().map_err(|why| *why)?;
+            let commit = offers.get(&app.piece).ok_or("not-offered")?;
             match (*commit == app.commit, in_image || image.is_err()) {
-                (true, _) => Ok(false),
+                (true, _) => Ok(place == Place::Account && account.iter().any(|i| i.translates(app) && has_more(i, offers, &languages))),
                 (false, false) => Ok(true),
                 // Another build, and nothing yet that says which is newer.
                 (false, true) => Err("not-known"),
@@ -300,7 +308,7 @@ impl Apps {
                     place,
                     in_image,
                     running: !open.is_empty(),
-                    update: update(app, in_image),
+                    update: update(app, place, in_image),
                     date,
                     installed: install.as_ref().map(|(_, when)| *when).map_err(|why| *why),
                     installation: install.map(|(name, _)| name),
@@ -362,7 +370,7 @@ impl Apps {
         let mut has_runtime = runtime.as_ref().is_some_and(is_here);
         if let (Some(runtime), false) = (&runtime, has_runtime) {
             has_runtime = bring(&installation, &source.name, &offered, runtime, true, &is_here, &mut brings)?
-                || self.bring_from_another(&installation, &source.name, runtime, &is_here, &mut brings)?;
+                || self.in_another(&installation, &source.name, runtime, &|_| {}, &mut |name, all| bring(&installation, name, all, runtime, true, &is_here, &mut brings))?.is_some();
         }
         bring(&installation, &source.name, &offered, &app.piece, false, &is_here, &mut brings)?;
 
@@ -393,10 +401,18 @@ impl Apps {
         }))
     }
 
-    /// Looks for a runtime in the sources other than the app's own. One that
-    /// fails has nothing to do with the app as long as another has the
+    /// Looks for a runtime in the sources other than the app's own: the one
+    /// where `has_it` finds it. `on_ask` hears of each before it is asked. One
+    /// that fails has nothing to do with the app as long as another has the
     /// runtime; when none has, its failure is the answer.
-    fn bring_from_another(&self, installation: &Installation, own: &str, runtime: &Piece, is_here: &dyn Fn(&Piece) -> bool, brings: &mut Vec<Brought>) -> Result<bool, Error> {
+    pub fn in_another(
+        &self,
+        installation: &Installation,
+        own: &str,
+        runtime: &Piece,
+        on_ask: &dyn Fn(&str),
+        has_it: &mut HasIt,
+    ) -> Result<Option<String>, Error> {
         // First those that had it when they were last asked: a silent source
         // takes all the time there is, and need not be asked at all. They
         // are asked again all the same. What comes with the runtime needs
@@ -408,9 +424,9 @@ impl Apps {
         others.sort_by_cached_key(|o| !had_it(&o.name));
         let mut failure = None;
         for other in others {
-            let has_it = installation.offered(&other.name, true).and_then(|all| bring(installation, &other.name, &all, runtime, true, is_here, brings));
-            match has_it {
-                Ok(true) => return Ok(true),
+            on_ask(&other.name);
+            match installation.offered(&other.name, true).and_then(|all| has_it(&other.name, &all)) {
+                Ok(true) => return Ok(Some(other.name)),
                 Ok(false) => {}
                 Err(e) => {
                     eprintln!("rouge-apps: {} could not be asked for {runtime}: {}", other.name, plain(&e));
@@ -418,7 +434,7 @@ impl Apps {
                 }
             }
         }
-        failure.map_or(Ok(false), Err)
+        failure.map_or(Ok(None), Err)
     }
 
     pub fn access(&self, id: &str) -> Result<AccessAnswer, Reason> {
@@ -470,6 +486,19 @@ impl Apps {
             }
         })
     }
+}
+
+/// Whether a source has what is looked for, by its name and what it offers.
+type HasIt<'a> = dyn FnMut(&str, &[Offered]) -> Result<bool, Error> + 'a;
+
+/// Whether there is something to fetch for a piece at its source: another
+/// build, or a language that was added.
+fn has_more(i: &Installed, offered: &HashMap<Piece, String>, languages: &[String]) -> bool {
+    offered.get(&i.piece).is_some_and(|commit| *commit != i.commit || i.lacks(languages))
+}
+
+fn languages(installation: &Installation) -> Result<Vec<String>, Reason> {
+    installation.languages().map_err(|e| failed("the account's languages", &e))
 }
 
 /// An install of a branch, told from any other of the same, and when it was

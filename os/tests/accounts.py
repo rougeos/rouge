@@ -1782,7 +1782,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 60  # so that one that is not reached fails
+APPS_CHECKS = 66  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -2596,7 +2596,9 @@ def part_fp():
            "each told as such; the unit that reads the rules is hardened, cannot open the person's other files and refuses who the "
            "service refuses, and the same program shut in like the service cannot read them; killed in a refresh, it leaves no process and the old catalogue whole; killed six times in a row, both units answer the next call; root, an app's scope with no sandbox, a sandbox with no scope and a real app given "
            "the socket's folder are refused, each with its line in the journal; an app sees neither the sockets nor which apps are "
-           "installed, and the same look outside a sandbox finds each (os/docs/apps-service.md, T807)",
+           "installed, and the same look outside a sandbox finds each; an app and its runtime are installed within 15 seconds while another source is silent, by its name and by its "
+           "address, and a job that needs that other source says so and can be cancelled (T1309); a language that is added comes for an app and for its runtime with no new build, "
+           "and the next round does nothing (T1250) (os/docs/apps-service.md, T807)",
            not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
     b.crashscan("0")
     b.poweroff()

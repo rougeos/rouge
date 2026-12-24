@@ -13,7 +13,7 @@
 
 use crate::apps::Apps;
 use crate::failure::{is_offline, of_network, reason};
-use crate::flatpak::{self, Act, Error, Half, Installation, Installed, KeyFile, Kind, Operation, Piece, Transaction, Watcher};
+use crate::flatpak::{self, Act, Error, Half, Installation, Installed, KeyFile, Kind, Offered, Operation, Piece, Transaction, Watcher};
 use crate::framework::{self, TooOld};
 use crate::landlock::{shut_in, Access};
 use crate::lock;
@@ -72,6 +72,8 @@ pub enum Word {
     Begun,
     /// Something came: this far, in percent.
     Came(u32),
+    /// Another source than the app's own is asked for the runtime it needs.
+    Asks(String),
     Pulled(Vec<Part>),
     /// `changed`: something in place is another build now. `restart`: an app
     /// of it is open with the one from before.
@@ -107,7 +109,7 @@ struct Pulling<'a> {
     image: Vec<Installed>,
     /// The app and the build that were asked for.
     wanted: Option<(&'a str, &'a str)>,
-    on_percent: &'a dyn Fn(u32),
+    say: &'a dyn Fn(&Word),
     /// With the size of each.
     parts: Vec<(Part, u64)>,
     /// Why it was stopped, or the first thing that failed.
@@ -199,7 +201,7 @@ impl Watcher for Pulling<'_> {
         let at = self.parts.iter().position(|(p, _)| p.piece == piece).unwrap_or(0);
         let here = self.parts.get(at).map_or(0, |(_, size)| u128::from(*size) * u128::from(percent) / 100);
         let all = size(&self.parts).max(1);
-        (self.on_percent)(((size(&self.parts[..at]) + here) * 100 / all).min(100) as u32);
+        (self.say)(&Word::Came(((size(&self.parts[..at]) + here) * 100 / all).min(100) as u32));
     }
 
     fn failed(&mut self, piece: &str, error: &Error) -> bool {
@@ -215,14 +217,43 @@ impl Watcher for Pulling<'_> {
     }
 }
 
+/// The runtime that an app needs when it is not here, and its source. Flatpak
+/// would look for it itself, and ask every source of the account, also when the
+/// app's own has it: one that is silent would hold up what has nothing to do
+/// with it, or end it (T1309).
+fn runtime_to_fetch(apps: &Apps, installation: &Installation, app: &Offered, source: &str, offered: &[Offered], is_here: &dyn Fn(&Piece) -> bool, say: &dyn Fn(&Word)) -> Result<Option<(String, String)>, Failure> {
+    let runtime = KeyFile::read(&app.metadata()).ok().and_then(|m| m.value("Application", "runtime").ok()).and_then(|r| Piece::runtime(&r));
+    // One that cannot be read is Flatpak's to refuse.
+    let Some(runtime) = runtime.filter(|r| !is_here(r)) else { return Ok(None) };
+    let has_it = |all: &[Offered]| all.iter().any(|o| o.piece == runtime);
+    if has_it(offered) {
+        return Ok(Some((source.into(), runtime.to_string())));
+    }
+    let on_ask = |other: &str| say(&Word::Asks(other.into()));
+    match apps.in_another(installation, source, &runtime, &on_ask, &mut |_, all| Ok(has_it(all))) {
+        Ok(Some(other)) => Ok(Some((other, runtime.to_string()))),
+        Ok(None) => {
+            eprintln!("rouge-apps: {} needs {runtime}, which no source has", app.piece);
+            Err(only(Reason::NoRuntime))
+        }
+        Err(e) => Err(of_job(&runtime.to_string(), &e)),
+    }
+}
+
 /// The first half: what it got, whole and checked. Nothing at all when there
-/// is nothing newer.
-pub fn pull(apps: &Apps, ask: &Ask, on_percent: &dyn Fn(u32)) -> Result<Vec<Part>, Failure> {
+/// is nothing newer. `say` gets a word for each step on the way.
+pub fn pull(apps: &Apps, ask: &Ask, say: &dyn Fn(&Word)) -> Result<Vec<Part>, Failure> {
     let installation = apps.open().map_err(only)?;
     let account = apps.in_account().map_err(only)?;
     let image = if apps.has_image() { Some(Installation::at(&apps.image).map_err(|e| of_job("the image's apps", &e))?) } else { None };
     let of_image = image.as_ref().map(|i| i.installed()).transpose().map_err(|e| of_job("the image's apps", &e))?;
     let transaction = Transaction::new(&installation, Half::Pull, image.as_ref()).map_err(|e| of_job("a transaction", &e))?;
+    let is_here = |p: &Piece| account.iter().chain(of_image.iter().flatten()).any(|i| i.piece == *p);
+    // Before the app: what is fetched already is not looked for.
+    let add_runtime = |app: &Offered, source: &str, offered: &[Offered]| match runtime_to_fetch(apps, &installation, app, source, offered, &is_here, say)? {
+        Some((from, runtime)) => transaction.install(&from, &runtime, &[]).map_err(|e| of_job(&runtime, &e)),
+        None => Ok(()),
+    };
     let mut wanted = None;
     match ask {
         Ask::Install { id, source, commit } => {
@@ -233,6 +264,7 @@ pub fn pull(apps: &Apps, ask: &Ask, on_percent: &dyn Fn(u32)) -> Result<Vec<Part
                 return Err(only(Reason::Changed));
             }
             wanted = Some((id.as_str(), commit.as_str()));
+            add_runtime(app, source, &offered)?;
             transaction.install(source, &app.piece.to_string(), &[]).map_err(|e| of_job(id, &e))?;
         }
         Ask::Update { id, installations } => {
@@ -245,11 +277,16 @@ pub fn pull(apps: &Apps, ask: &Ask, on_percent: &dyn Fn(u32)) -> Result<Vec<Part
             }
             for app in branches {
                 apps.source(&app.source).map_err(only)?;
+                let offered = installation.offered(&app.source, true).map_err(|e| of_job(&app.source, &e))?;
+                // The newest build may need another one than this.
+                if let Some(new) = offered.iter().find(|o| o.piece == app.piece) {
+                    add_runtime(new, &app.source, &offered)?;
+                }
                 transaction.update(&app.piece.to_string(), None).map_err(|e| of_job(id, &e))?;
             }
         }
         Ask::Shared => {
-            for runtime in apps.newer(&installation, &account).into_iter().filter(|i| i.piece.kind == Kind::Runtime) {
+            for runtime in apps.newer(&installation, &account).map_err(only)?.into_iter().filter(|i| i.piece.kind == Kind::Runtime) {
                 if let Err(e) = transaction.update(&runtime.piece.to_string(), None) {
                     of_job(&runtime.piece.to_string(), &e);
                 }
@@ -257,7 +294,7 @@ pub fn pull(apps: &Apps, ask: &Ask, on_percent: &dyn Fn(u32)) -> Result<Vec<Part
         }
         Ask::All | Ask::Remove { .. } => return Err(only(Reason::Failed)),
     }
-    let mut watcher = Pulling { apps, account, image: of_image.unwrap_or_default(), wanted, on_percent, parts: Vec::new(), failure: None, is_stopped: false };
+    let mut watcher = Pulling { apps, account, image: of_image.unwrap_or_default(), wanted, say, parts: Vec::new(), failure: None, is_stopped: false };
     let result = transaction.run(&mut watcher);
     match (result, watcher.failure) {
         (_, Some(failure)) if watcher.is_stopped || watcher.parts.is_empty() => Err(failure),
@@ -641,7 +678,7 @@ pub fn answer(s: &mut UnixStream, apps: &Apps, home: &Path, half: Half) -> Resul
     let task: Task = serde_json::from_slice(&task).map_err(|_| "not a task")?;
     let failed = |(reason, too_old): Failure| Word::Failed(reason, too_old);
     let last = match (half, task) {
-        (Half::Pull, Task::Pull(ask)) => pull(apps, &ask, &|percent| say(&Word::Came(percent))).map_or_else(failed, Word::Pulled),
+        (Half::Pull, Task::Pull(ask)) => pull(apps, &ask, &say).map_or_else(failed, Word::Pulled),
         (Half::Place, Task::Place(parts)) => place(apps, &parts).unwrap_or_else(failed),
         (Half::Place, Task::Remove { id, installations }) => remove(apps, home, &id, &installations).unwrap_or_else(failed),
         (Half::Place, Task::Leftovers { id }) => leftovers(apps, home, &id).unwrap_or_else(failed),
@@ -665,16 +702,17 @@ pub struct Halves {
 }
 
 impl Halves {
-    /// Has a task done: its last word. `on_open` gets the connection, whose
-    /// sending side is closed to stop a first half.
-    pub fn ask(&self, task: &Task, on_percent: &dyn Fn(u32), on_open: &dyn Fn(UnixStream)) -> Word {
-        self.run(task, on_percent, on_open).unwrap_or_else(|e| {
+    /// Has a task done: its last word. `on_word` gets those before it, and
+    /// `on_open` the connection, whose sending side is closed to stop a first
+    /// half.
+    pub fn ask(&self, task: &Task, on_word: &dyn Fn(&Word), on_open: &dyn Fn(UnixStream)) -> Word {
+        self.run(task, on_word, on_open).unwrap_or_else(|e| {
             eprintln!("rouge-apps: a half of a job: {e}");
             Word::Failed(Reason::Failed, None)
         })
     }
 
-    fn run(&self, task: &Task, on_percent: &dyn Fn(u32), on_open: &dyn Fn(UnixStream)) -> Result<Word, String> {
+    fn run(&self, task: &Task, on_word: &dyn Fn(&Word), on_open: &dyn Fn(UnixStream)) -> Result<Word, String> {
         let is_pull = matches!(task, Task::Pull(_));
         let socket = if is_pull { &self.pull } else { &self.place };
         let message = serde_json::to_vec(task).map_err(|e| e.to_string())?;
@@ -695,7 +733,7 @@ impl Halves {
         let end = Instant::now() + total;
         let last = loop {
             match next(&heard, silence, end) {
-                Ok(Ok(Word::Came(percent))) => on_percent(percent),
+                Ok(Ok(word @ (Word::Came(_) | Word::Asks(_)))) => on_word(&word),
                 Ok(Ok(last)) => break Ok(last),
                 Ok(Err(e)) => break Err(format!("its word is not one: {e}")),
                 Err(RecvTimeoutError::Disconnected) => break Err("it ended without an answer".into()),
