@@ -34,7 +34,7 @@ echo 1 | sudo tee "$d/enabled" >/dev/null; sleep 2
 card() { comm -13 <(echo "$before" | sort) <(ls /dev/dri/card* | sort) | head -1; }
 say "kernel $(uname -r), virtual card $(card)"
 t=$top/desktop/compositor/test/handover/handover-trial.py
-for bin in new; do
+for bin in old new; do
   say "the trial with the $bin compositor"
   sudo install -Dm755 "$out/../bin-$bin" /usr/libexec/rouge-compositor
   sudo timeout 280 python3 -I "$t" --gone "$d" --card "$(card)" >"$out/trial-$bin.txt" 2>&1; say "exit $?"
