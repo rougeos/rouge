@@ -801,7 +801,8 @@ impl Sessions {
             }
             // `name=NAME in=SESSION [add]`; `own`: drawn at the size asked for here, whatever it is
             // told; `max=WxH`, `min=WxH`; `over=W`; `late`: named after its first commit; `server`;
-            // `empty`: one more commit without a picture before its first; `waits`: no picture yet.
+            // `empty`: one more commit without a picture before its first; `waits`: no picture yet;
+            // `app=ID`: what it says that it is.
             ["open", w, width, height, rgb, flags @ ..] => {
                 let has = |f: &str| flags.contains(&f);
                 let with = |f: &str| flags.iter().find_map(|x| x.strip_prefix(f));
@@ -810,7 +811,7 @@ impl Sessions {
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let toplevel = xdg.get_toplevel(&cx.qh, ());
                 toplevel.set_title(format!("title of {w}"));
-                toplevel.set_app_id("org.rouge.CompositorProbe".into());
+                toplevel.set_app_id(with("app=").unwrap_or("org.rouge.CompositorProbe").into());
                 if let Some(over) = with("over=") {
                     toplevel.set_parent(Some(&self.windows[over].0.toplevel));
                 }

@@ -387,9 +387,6 @@ impl Comp {
         }
         let app = app?;
         let name = sessions::name_of(w);
-        if name.is_none() && self.sessions.are_named(&app) {
-            return None;
-        }
         self.restore.is_changed = true;
         let entry = self.restore.entries.is_here(&app, name.as_ref())?;
         if name.is_none()
@@ -444,7 +441,7 @@ impl Comp {
 
     /// The app that a window is of, for the person; None: a program by itself.
     fn app_of_window(&self, w: &Window) -> Option<String> {
-        match self.which_of(&w.toplevel()?.wl_surface().client()?.id())? {
+        match self.which_of(w.toplevel()?.wl_surface())? {
             Which::App(id) => Some(id),
             Which::Program(_) => None,
         }
@@ -454,7 +451,7 @@ impl Comp {
     /// one without a name if its app names others.
     fn entry_of(&self, w: &Window, name: Option<Name>, had_keyboard: bool) -> Option<Entry> {
         let app = sessions::with(w, |s| s.app.clone()).flatten()?;
-        if name.is_none() && self.sessions.are_named(&app) {
+        if name.is_none() && self.sessions.are_used_by(&w.toplevel()?.wl_surface().client()?.id()) {
             return None;
         }
         Some(Entry { app, name, place: self.place_now(w)?, had_keyboard, aside: None })

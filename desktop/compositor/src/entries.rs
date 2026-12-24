@@ -28,7 +28,7 @@
 //! - **How many:** as many as there are places (places.rs), of each app and in
 //!   all, from the front. None goes for another.
 
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
@@ -107,11 +107,14 @@ pub struct Entries {
     is_first_past: bool,
 }
 
-/// Each app once with one name, each app and all together within their share,
-/// and nothing that the reader of the file would not take.
+/// Each app once with one name, and with none only if it names no window; each app
+/// and all together within their share, and nothing that the reader of the file
+/// would not take.
 fn fitted(all: impl IntoIterator<Item = Entry>) -> Vec<Entry> {
+    let all: Vec<Entry> = all.into_iter().collect();
+    let named: HashSet<String> = all.iter().filter(|e| e.name.is_some()).map(|e| e.app.clone()).collect();
     let mut kept: Vec<Entry> = Vec::new();
-    for e in all {
+    for e in all.into_iter().filter(|e| e.name.is_some() || !named.contains(&e.app)) {
         let is_there = kept.iter().any(|k| k.is_same(&e.app, e.name.as_ref()));
         let its = kept.iter().filter(|k| k.app == e.app).count();
         if !is_there && its < AN_APP && kept.len() < ALL && e.is_sane() {
@@ -485,6 +488,8 @@ mod tests {
         let mut e = back(&["a/1"]);
         let kept = e.kept(vec![unnamed(true), unnamed(false), entry("a/2")]);
         assert_eq!(kept, [unnamed(true), entry("a/2"), entry("a/1")]);
+        // A window beside the named ones of its app is none of them.
+        assert_eq!(e.kept(vec![Entry { name: None, ..entry("a/") }]), [entry("a/1")]);
         e = Entries::from_disk(kept, Verdict::ComesBack, DATE, s(0));
         e.follow(s(0), DATE);
         assert_eq!(e.starts(), ["x"]);

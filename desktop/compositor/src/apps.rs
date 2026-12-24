@@ -298,8 +298,12 @@ pub struct Told {
 
 impl Comp {
     fn seen(&self) -> Seen {
+        self.seen_with(None)
+    }
+
+    fn seen_with(&self, one_more: Option<&WlSurface>) -> Seen {
         let mut says: HashMap<ClientId, Vec<String>> = HashMap::new();
-        for s in self.space.elements().filter_map(|w| w.toplevel()).map(|t| t.wl_surface()) {
+        for s in self.space.elements().filter_map(|w| w.toplevel()).map(|t| t.wl_surface()).chain(one_more) {
             if let Some(c) = s.client() {
                 says.entry(c.id()).or_default().push(app_id_of(s));
             }
@@ -352,9 +356,10 @@ impl Comp {
         Seen { of, rows, waiting: last, focus }
     }
 
-    /// Who a connection is.
-    pub fn which_of(&self, client: &ClientId) -> Option<Which> {
-        self.seen().of.remove(client)
+    /// Who a window's program is. What the window says itself counts before it is
+    /// shown, too.
+    pub fn which_of(&self, window: &WlSurface) -> Option<Which> {
+        self.seen_with(Some(window)).of.remove(&window.client()?.id())
     }
 
     /// Whether a program of the app is connected.

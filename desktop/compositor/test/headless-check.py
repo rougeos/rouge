@@ -3328,11 +3328,20 @@ def windows_come_back(renderer, target, work):
     def say(word, **more):
         now["desk"]("feed-write " + (json.dumps({"restore": word, **more}) + "\n").encode().hex())
 
-    def app(who, tab=None):
-        """A program in the unit of `who`; None: in no app's."""
+    class Program(Probe):
+        """Its windows say that they are this app's, as an app's own do."""
+        says = None
+
+        def __call__(self, line, timeout=10):
+            return super().__call__(line + (f" app={self.says}" if self.says and line.startswith("s open") else ""), timeout)
+
+    def app(who, says=None):
+        """A program in the unit of `who`; None: in no app's. `says`: what it claims
+        to be, if that is another app."""
         group = who and f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{who}-{len(probes)}.scope"
         ask(now["ctl"], {"cmd": "test_units", "entries": entries, "group": group or "/user.slice/user-1000.slice/user@1000.service/background.slice"})
-        p = Probe(target, {k: v for k, v in now["env"].items() if k != "PROBE_CONTROL"})
+        p = Program(target, {k: v for k, v in now["env"].items() if k != "PROBE_CONTROL"})
+        p.says = says or who
         p("s told")
         probes.append(p)
         return p
@@ -3402,9 +3411,11 @@ def windows_come_back(renderer, target, work):
             r = p(f"s get one {ids.get(who, '-')} 1").split()
             ids.setdefault(who, r[-1])
         is_new = not os.path.exists(record)
-        for p, w, name, by in ((many, "m1", "one", (-250, -200)), (many, "m2", "two", (-120, -160)), (term, "t1", None, (100, 90)), (film, "f1", "one", (-90, 60)), (film, "f2", "two", (150, -100))):
+        # (None covers another's bar, so that each is in front once it was dragged.)
+        for p, w, name, to in ((many, "m1", "one", (20, 60)), (many, "m2", "two", (340, 60)), (term, "t1", None, (660, 60)), (film, "f1", "one", (20, 340)), (film, "f2", "two", (340, 340))):
             p(f"s open {w} " + (OPEN + name if name else "300 200 aa5533 server"))
-            drag(w, *(by if is_new else (0, 0)))
+            x, y, *_ = at(w)
+            drag(w, *((to[0] - x, to[1] - y) if is_new else (0, 0)))
         return many, term, film
 
     def fills():
@@ -3422,16 +3433,20 @@ def windows_come_back(renderer, target, work):
         film("s open d 200 100 aa5533 in=one name=dialog over=f2")
         film("s open x 200 100 aa5533 server")
         term("s open t2 200 100 aa5533 server")
-        drag("t1", 5, 5)
         other = app(None)
         other("s open o 200 100 aa5533 server")
-        drag("f1", 0, 0)
-        drag("f2", 0, 0)
+        ran = app(TERM, says="org.example.Tool")
+        ran("s get tool - 1")
+        ran("s open r 200 100 aa5533 in=tool server name=main")
+        for w in ("t1", "f1", "f2"):
+            drag(w, 0, 0)
         settled()
         FIVE = [("Film", "two", True, False), ("Film", "one", False, False), ("Term", None, False, False), ("Many", "two", False, False), ("Many", "one", False, False)]
-        says(on_disk() == FIVE, f"the open windows are written from the front to the back, with the one that has the keyboard; no dialog, no window without a name of an app that names others, one of an app that names none, and no program that is no app: {on_disk()}")
-        for p, w in ((film, "d"), (film, "x"), (term, "t2"), (other, "o")):
+        says(on_disk() == FIVE, f"the open windows are written from the front to the back, with the one that has the keyboard; no dialog, no window without a name of an app that names others, one of an app that names none, and no program that is no app, also if it was started in an app's unit: {on_disk()}")
+        ran("s drop tool")
+        for p, w in ((film, "d"), (film, "x"), (term, "t2"), (other, "o"), (ran, "r")):
             p(f"s close {w}")
+        drag("f2", 0, 0)
         was = {w: at(w) for w in ("m1", "m2", "t1", "f1", "f2")}
         order = shown()
         text = open(record).read()
@@ -3637,7 +3652,7 @@ def windows_come_back(renderer, target, work):
         time.sleep(0.3)
         r = json.load(open(record)) == first, told()
         end()
-        says(r == (True, ([], [])) and json.load(open(record)) == first and [e[:2] for e in on_disk()] == [e[:2] for e in FIVE] and marks() == (False, False), f"what goes from then on changes nothing, nor does what comes: {r}, {on_disk()}, {marks()}")
+        says(r == (True, ([], [])) and json.load(open(record)) == first and [e[:2] for e in on_disk()] == [FIVE[1][:2], FIVE[0][:2], *(e[:2] for e in FIVE[2:])] and marks() == (False, False), f"what goes from then on changes nothing, nor does what comes: {r}, {on_disk()}, {marks()}")
         begin(speed=10)
         r = comes(([FILM], []))
         s = answer(call())

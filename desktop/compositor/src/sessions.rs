@@ -245,10 +245,9 @@ impl Sessions {
         self.is_changed = true;
     }
 
-    /// Whether this app names its windows, or did.
-    pub fn are_named(&self, app: &str) -> bool {
-        let is_its = |a: &Owner| a.0.as_deref() == Some(app);
-        self.live.values().any(|l| is_its(&l.app)) || self.places.all().iter().any(|k| is_its(&k.app))
+    /// Whether this program names its windows.
+    pub fn are_used_by(&self, client: &ClientId) -> bool {
+        self.live.values().any(|l| l.client == *client)
     }
 
     /// Given to who writes, if it is not what is there.
