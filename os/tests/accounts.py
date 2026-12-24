@@ -16,7 +16,8 @@ Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13 and F15, os/tests
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
-os/tests/audio-dsp-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC6,
+os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -24,6 +25,9 @@ during a request, as homed was (spec 26 section 12).
 --short runs the per-build version of spec 04 section 14.1: 50 rounds and
 20 interruptions (7, 7 and 6 of the three kinds), and Parts C to F and P
 scaled down in the same proportion; the results say which counts were run.
+
+Every request's time is read on every machine and judged, one record a part,
+RT-<part> (os/tests/request_times.py: the limits are there).
 
 Inside the guest, os/tests/accounts-guest.py does the work through the
 account service's client. Results: OUTDIR/results.json and results.md
@@ -48,10 +52,13 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tools"))
 import vmtest  # noqa: E402
+sys.path.insert(0, HERE)
+import request_times  # noqa: E402
 
 A = None
 RESULTS = []
 STRESS = []
+TIMES = []
 GUEST = os.path.join(HERE, "accounts-guest.py")
 
 # Full counts, spec 04 section 14.1. --short: the per-build version.
@@ -134,12 +141,17 @@ def last_json(out):
     raise ValueError(f"no JSON object in output: {out[-300:]!r}")
 
 
+BOXES = []
+
+
 class Box:
     """One test machine: a disk overlay, a TPM and a variable store that
     persist across its boots."""
 
     def __init__(self, name, tpm=None):
         self.name = name
+        self.times = request_times.Box(name)
+        BOXES.append(self)
         self.disk = os.path.join(A.work, f"{name}.qcow2")
         if os.path.exists(self.disk):
             os.unlink(self.disk)
@@ -157,6 +169,7 @@ class Box:
                 os.unlink(p)
         self.v = None
         self.boots = 0
+        self.prepared = False
         self.boot_seconds = []
         self.state = {"size": A.size, "users": {}, "pace": {}, "events": []}
         self.guest_fresh = False
@@ -175,6 +188,8 @@ class Box:
         self.boot_seconds.append(round(self.v.login(A.boot_timeout), 1))
         self.boots += 1
         self.guest_fresh = False
+        self.times.start()
+        self.prepared = prepare
         if prepare:
             self.prepare()
         return self.v
@@ -255,14 +270,29 @@ class Box:
         except OSError:
             return ""
 
+    def read_times(self):
+        """The service's own times of the requests since the last reading.
+        Its log is in memory: read before the machine stops or is cut."""
+        if not self.prepared:
+            return
+        try:
+            _, out = self.run(f"python3 /run/ag/ag.py requests {self.times.next} 2>> /run/ag/driver.err", timeout=60)
+            self.times.add(last_json(out)["result"])
+        except Exception as e:  # noqa: BLE001
+            self.times.faults.append(f"boot {self.boots}: the times of the requests were not read: {e!r}"[:600])
+
     def poweroff(self):
         if self.v:
+            self.read_times()
+            self.times.end()
             self.v.poweroff()
             self.v = None
 
-    def power_cut(self):
+    def power_cut(self, under=None):
+        """`under`: the request, (op, user), that is cut."""
         if self.v:
             self.v.power_cut()
+            self.times.end(cut=under)
             self.v = None
 
     def events(self):
@@ -789,6 +819,21 @@ def part_o():
            not crashes and not ran, ("\n".join(crashes[:20]) or "no crash") + "\nhomed: " + (json.dumps(ran)[:2000] or "never ran"))
 
 
+def record_times(part):
+    """The part's requests, judged: no part passes with a slow one, nor with
+    none collected (task T1117)."""
+    requests = [r for b in BOXES for r in b.times.requests]
+    bad, lines = request_times.judge(requests, [f"{b.name}: {f}" for b in BOXES for f in b.times.faults])
+    BOXES.clear()
+    TIMES.extend(requests)
+    with open(os.path.join(A.out, "request-times.json"), "w") as f:
+        json.dump(TIMES, f)
+    record(f"RT-{part}", f"No request to the account service was slow in part {part}",
+           "the slowest request of each kind is within its limit (os/tests/request_times.py, LIMITS), by the service's own "
+           "log; what the test held, killed or cut is left out and counted; every other request that began also ended",
+           not bad, "\n".join(bad + lines))
+
+
 def ag_raw(self, cmd):
     rc, out = self.run(cmd + " 2>&1", timeout=600)
     return out.strip()
@@ -1052,10 +1097,11 @@ def part_b(kind):
             if len(args) == 4:
                 args.append("")
             after = random.uniform(0.0, 0.95) * max(dur.get(op, 1.0), 0.02)
+            b.read_times()
             offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
             b.ag(*args, "power", f"{after:.4f}", background=True)
             seen = watch_console(b, offset, f"OP CUT {opid} ", dur.get(op, 1.0) + 120)
-            b.power_cut()
+            b.power_cut(under=(op, user))
             with open(b.journal, "rb") as f:
                 f.seek(offset)
                 text = f.read()
@@ -1161,6 +1207,7 @@ def part_f():
             b.ag("empty-records", timeout=300)
         pre = json.loads(json.dumps(b.state))
         if cut:
+            b.read_times()
             b.power_cut()
             b.state = pre
         else:
@@ -1260,10 +1307,11 @@ def part_p(kind, name):
         interrupt = "power" if kind == "power" else "kill"
         pre_state = json.loads(json.dumps(b.state))
         if kind == "power":
+            b.read_times()
             offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
             b.ag("op", opid, "passwd", user, newpw, interrupt, after, background=True)
             seen = watch_console(b, offset, f"OP CUT {opid} ", dur + 180)
-            b.power_cut()
+            b.power_cut(under=("passwd", user))
             with open(b.journal, "rb") as f:
                 f.seek(offset)
                 text = f.read()
@@ -1326,6 +1374,58 @@ def part_p(kind, name):
             f"afterwards):\n" + " ".join(left))
     finish(b, name, counts, extra_fail=landed < n or rk_ok != landed or outcome["both"] or outcome["neither"]
            or outcome["inconclusive"], note=note)
+
+
+# --- the hard conditions (task T1117) --------------------------------------------
+
+HC = os.path.join(HERE, "hard-conditions-guest.py")
+HC_KEPT = "/var/lib/rouge/homes/.ag-kept"
+HC_CONDITIONS = {
+    "HC1": ("commit", "over and over, a commit of the partition is begun and the service made to ask for another one while "
+            "it is written; during each request, or the 2 s from its start, at least one is not heard by btrfs at first "
+            "(before T1107, a creation then took 34 s)"),
+    "HC2": ("writing", "another account is signed in and writes and flushes without a pause, at least 8 MiB during each request, "
+            "or in the second it began in"),
+    "HC3": ("full", "another account is signed in, whose folder has been given all the free space above the system's reserve and is "
+            "filled again before each request; at most 1 GiB is then free in it and on the partition together, so the new "
+            "folder's first space comes from it or from the reserve"),
+    "HC4": ("two", "two accounts make each request at the same moment, and both are at work at once"),
+    "HC5": ("restart", "each request is made within 3 s of a start of the service: after a restart, or for the sign-out after a "
+            "kill, which leaves the folder open"),
+    "HC6": ("start", "the first request is made as soon as the machine's console answers, the others at once after it, all "
+            "within 60 s of the service's start"),
+}
+
+
+def part_hc():
+    """HC1 to HC6: what a person waits for, at the moments when it is most
+    likely to be slow, each made on purpose and shown to have been."""
+    b = Box("HC")
+    b.boot()
+    b.push(HC, "/run/ag/hc.py")
+    for tid, (cond, how) in HC_CONDITIONS.items():
+        t0 = time.time()
+        if cond == "start":
+            b.run(f"mkdir -p {HC_KEPT} && cp /run/ag/ag.py /run/ag/hc.py {HC_KEPT}/ && sync", check=True)
+            b.poweroff()
+            b.boot(prepare=False)
+            b.run(f"mkdir -p /run/ag && cp {HC_KEPT}/* /run/ag/", check=True)
+        _, out = b.run(f"python3 /run/ag/hc.py {cond} 2>> /run/ag/driver.err", timeout=900)
+        if cond == "start":
+            b.prepare()
+            b.prepared = True
+        try:
+            r = last_json(out)
+        except ValueError:
+            _, err = b.run("tail -c 3000 /run/ag/driver.err", timeout=60)
+            record(tid, f"Hard condition: {cond} (harness error)", "-", "error", out[-2000:] + "\n" + err)
+            continue
+        slow = [q for q in r["requests"] if not q["ok"] or q["seconds"] > request_times.limit(q["op"], r["condition"])]
+        record(tid, f"An account is made, signed in to, its password changed, signed out of and wiped {r['condition']}",
+               f"{how}; every request succeeds, within its limit as its caller sees it (os/tests/request_times.py)",
+               r["shown"] and not slow, "\n".join(json.dumps(q) for q in r["requests"]) + f"\n{time.time() - t0:.0f} s in all")
+    b.crashscan("0")
+    b.poweroff()
 
 
 # --- Flatpak (spec 03 sections 4 and 9, spec 04 section 9.3) ---------------------
@@ -2432,7 +2532,8 @@ def kv_lines(text):
     return out
 
 
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+UNSTRESSED = ("O", "FP", "F4", "SV", "CT", "AD", "HC")  # parts with no stress line
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -2478,8 +2579,10 @@ def main():
         try:
             PARTS[part]()
         except Exception:
-            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV", "CT", "AD") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV", "CT", "AD") else None
+            record(f"S-{part}" if part not in UNSTRESSED else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in UNSTRESSED else None
+        if part != "AD":  # it makes no request to the account service
+            record_times(part)
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

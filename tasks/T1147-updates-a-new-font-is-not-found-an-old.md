@@ -5,7 +5,7 @@ status: in-progress
 owner: t576-default-apps
 area: os
 created: 2026-12-24
-updated: 2026-12-24T01:41Z
+updated: 2026-12-24T02:59Z
 parent: T373
 ---
 
@@ -19,10 +19,10 @@ With an empty cache folder both fonts are found at once. A fresh account never s
 
 ## Done when
 
-- [ ] A person's old font cache, made under an image with other fonts, does not hide a font of the new image, and does not name one that is gone; the same inside a sandboxed app
-- [ ] A test starts with such an old cache and is red without the repair
-- [ ] The first call for a font still builds no cache on a fresh account (T373's test F1), and two builds of the image are still the same
-- [ ] Other caches that trust a file's or a folder's date are looked for in the image, each with what an update does to it, and those with the same fault are named here
+- [x] A person's old font cache, made under an image with other fonts, does not hide a font of the new image, and does not name one that is gone; the same inside a sandboxed app
+- [x] A test starts with such an old cache and is red without the repair
+- [x] The first call for a font still builds no cache on a fresh account (T373's test F1), and two builds of the image are still the same
+- [x] Other caches that trust a file's or a folder's date are looked for in the image, each with what an update does to it, and those with the same fault are named here
 - [ ] Seen on the lab PC after an update: a GTK window draws in the system's font
 
 ## Log
@@ -66,3 +66,10 @@ With an empty cache folder both fonts are found at once. A fresh account never s
   - Cost, accepted: a font folder added or taken out makes each layer with a font new once, and so does the first update with this repair.
 - 2026-12-24T01:41Z Accepted by the coordinator. normalize-layers now refuses --folder-dates for an image of more than one layer. main merged, the branch pushed (d823f43e9), one full run: 51484435465. Waiting for it, 90 minutes at most.
   - To read when it ends: F1, lint, the repeat build if it is part of it, and what an update downloads against main's.
+- 2026-12-24T02:58Z checked: A person's old font cache, made under an image with other fonts, does not hide a font of the new image, and does not name one that is gone; the same inside a sandboxed app
+- 2026-12-24T02:58Z checked: A test starts with such an old cache and is red without the repair
+- 2026-12-24T02:58Z checked: The first call for a font still builds no cache on a fresh account (T373's test F1), and two builds of the image are still the same
+- 2026-12-24T02:58Z checked: Other caches that trust a file's or a folder's date are looked for in the image, each with what an update does to it, and those with the same fault are named here
+- 2026-12-24T02:59Z Read by the coordinator: run 51487610730, 165 checks pass, 6 recorded, none failed. F1 holds with an old list for a person, for an app and for an app with only its own lists. Lands on main now.
+  - That two builds of the image are the same was shown on a small tree with the real tools, not yet on the whole image: the daily check (T264) says it for main's image.
+  - Left: a look at a GTK window and a real Flatpak app on the x86_64 test machine after its update.

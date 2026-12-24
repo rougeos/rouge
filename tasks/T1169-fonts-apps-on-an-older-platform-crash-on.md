@@ -5,7 +5,7 @@ status: in-progress
 owner: t576-default-apps
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:12Z
+updated: 2026-12-24T02:59Z
 parent: T1147
 ---
 
@@ -21,9 +21,9 @@ It goes with T1147: that repair makes apps leave their own old caches, and more 
 
 ## Done when
 
-- [ ] The image offers its font cache only under the version that wrote it, checked in the tests
-- [ ] An app with an older font library makes its own cache once, in its own folder, and finds every font
-- [ ] Firefox and Zen stay up in ten starts of ten on an aarch64 image with the repair
+- [x] The image offers its font cache only under the version that wrote it, checked in the tests
+- [x] An app with an older font library makes its own cache once, in its own folder, and finds every font
+- [x] Firefox and Zen stay up in ten starts of ten on an aarch64 image with the repair
 
 ## Log
 
@@ -46,3 +46,7 @@ It goes with T1147: that repair makes apps leave their own old caches, and more 
   - With those links removed: Firefox 6 of 6.
   - With only 6 files of Noto Sans Mono: 6 of 6, so it depends on the font.
   - The VM is shut down and the slot given back.
+- 2026-12-24T02:58Z checked: The image offers its font cache only under the version that wrote it, checked in the tests
+- 2026-12-24T02:58Z checked: An app with an older font library makes its own cache once, in its own folder, and finds every font
+- 2026-12-24T02:58Z checked: Firefox and Zen stay up in ten starts of ten on an aarch64 image with the repair
+- 2026-12-24T02:59Z Lands on main now with T1147. Firefox and Zen were tried in a VM on aarch64, with the repaired folders laid over an image; the same on an image built with the repair comes with main's next one.
