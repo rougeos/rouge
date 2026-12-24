@@ -633,7 +633,7 @@ fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>) -> El
         follow(&popups);
         tx.live_only();
     });
-    el().key("kit-popup-root").w_full().h_full().child(fit).child(crate::overlay::layer())
+    crate::signals::notes_presses(el().key("kit-popup-root").w_full().h_full(), false).child(fit).child(crate::overlay::layer())
 }
 
 /// Each wanted overlay whose anchor is known: its popup opened, or moved and given the view's

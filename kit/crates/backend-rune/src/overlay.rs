@@ -194,7 +194,8 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, pl
             emit(Event::Dismiss { id });
             tx.live_only();
         });
-        // A dialog can have a Back of its own; the root hears no press made in a modal.
+        // The root hears no press made in a modal. A dialog can have a Back of its own.
+        content = crate::signals::notes_presses(content, true);
         if !o.outside {
             content = crate::pointer::back_and_forward(content);
         }

@@ -20,7 +20,7 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 // windows and launches are kept here.
 const lines = [];
 const writeSync = fs.writeSync;
-fs.writeSync = (fd, text, ...rest) => (fd === 2 && /a <Window> is not drawn|is in no <Window>|onLaunch handler failed/.test(String(text)) ? lines.push(String(text)) : writeSync(fd, text, ...rest));
+fs.writeSync = (fd, text, ...rest) => (fd === 2 && /a <Window> is not drawn|is in no <Window>|onLaunch handler failed|mayConfirm|shown handler error/.test(String(text)) ? lines.push(String(text)) : writeSync(fd, text, ...rest));
 syncBuiltinESMExports();
 
 let send;
@@ -69,6 +69,7 @@ async function load({ env = { KIT_RUNS_WITHOUT_WINDOW: "1" } } = {}) {
   });
   delete globalThis.__kitWindow;
   delete globalThis.__kitSurfaces;
+  delete globalThis.__kitInput;
   delete globalThis.__kitDisplayScale;
   [kinds, props, top, children] = [new Map(), new Map(), [], new Map()];
   requests.length = batches.length = lines.length = after.length = 0;
@@ -249,6 +250,110 @@ test("what a window tells of itself reaches the listeners in it, and one that co
   send({ t: "windowfocus", root: gone, on: true, ms: 40 });
   await set(["a", "b", "c"]);
   assert.deepEqual([heard, hearLate.b()], [[], []]);
+});
+
+test("onShown: each window once, and one that takes over an open window for itself", async () => {
+  const kit = await load();
+  const heard = [];
+  const element = (id, key, name = key) => h(kit.Window, { key, id, title: id, onClose() {}, onShown: () => { heard.push(name); if (name === "fails") throw new Error("no"); } }, h("view", {}));
+  const shown = (id) => send({ t: "windowshown", root: rootOf(id), ms: 1, shown: "display" });
+  await show(kit, [element("a", "first"), element("b", "second")]);
+  assert.deepEqual(heard, [], "not at the commit");
+  shown("b");
+  assert.deepEqual(heard.splice(0), ["second"]);
+  // The keyboard's coming and going is another matter, and a render with another function tells nothing.
+  send({ t: "windowfocus", root: rootOf("b"), on: true, ms: 2 });
+  await show(kit, [element("a", "first", "first, later"), element("b", "second")]);
+  assert.deepEqual(heard, []);
+  shown("a");
+  assert.deepEqual(heard.splice(0), ["first, later"]);
+  // Another request in the same window, with its `id`: what the one before heard is not its own.
+  const before = rootOf("b");
+  await show(kit, [element("a", "first"), element("b", "third")]);
+  assert.notEqual(rootOf("b"), before);
+  assert.deepEqual(heard, []);
+  send({ t: "windowshown", root: before, ms: 3, shown: "display" });
+  assert.deepEqual(heard, []);
+  shown("b");
+  assert.deepEqual(heard.splice(0), ["third"]);
+  // Hidden and shown again.
+  const c = (isShown) => h(kit.Window, { key: "c", id: "c", title: "c", isShown, onClose() {}, onShown: () => heard.push("c") });
+  await show(kit, [c(true)]);
+  shown("c");
+  await show(kit, [c(false)]);
+  await show(kit, [c(true)]);
+  assert.deepEqual(heard, ["c"]);
+  shown("c");
+  assert.deepEqual(heard.splice(0), ["c", "c"]);
+  // One that fails is in the log, and the events go on.
+  await show(kit, [element("a", "fails"), element("b", "goes on")]);
+  shown("a"); shown("b");
+  assert.deepEqual([heard, lines.length], [["fails", "goes on"], 1]);
+});
+
+test("mayConfirm: the answer is the input's own, while its handlers run", async () => {
+  const kit = await load();
+  const said = [];
+  const ask = () => { said.push(kit.mayConfirm()); };
+  const Content = () => {
+    const surface = useContext(kit.SurfaceContext);
+    useEffect(() => kit.addKeyListener(ask, surface), [surface]);
+    return h("view", {
+      onPress: ask, onDoublePress: ask, onLongPress: ask, onSubmit: ask, onKeyDown: ask, onRowAction: ask, onHoverChange: ask, onContextMenu: ask, onTrack: ask,
+      accessibleActions: [{ name: "Open", onInvoke: ask }],
+    });
+  };
+  const { App } = appOf(kit, [], () => h(Content));
+  await show(kit, h(App));
+  const id = children.get(rootOf("b"))[0];
+  const presses = [
+    { t: "press", id }, { t: "dpress", id }, { t: "longpress", id }, { t: "submit", id, v: "x", seq: 1 }, { t: "keydown", id, key: "Enter" },
+    { t: "row", id, key: "r", action: 1 }, { t: "action", id, n: 0 }, { t: "track", id, phase: "up" }, { t: "key", key: "Enter", root: rootOf("b") },
+  ];
+  for (const e of presses) send(e);
+  assert.deepEqual([said.splice(0), lines], [presses.map(() => true), []]);
+  for (const e of presses) send({ ...e, early: "focus" });
+  assert.deepEqual(said.splice(0), presses.map(() => false));
+  assert.equal(lines.length, presses.length);
+  // The line names the window and the moment, once for an input.
+  lines.length = 0;
+  for (const [early, window] of [["shown", "a"], ["focus", "b"], ["repeat", "c"]]) send({ t: "press", id: children.get(rootOf(window))[0], early });
+  const says = [/window "a".*first on the screen/, /window "b".*got the keyboard/, /window "c".*held key/];
+  assert.equal(lines.length, 3);
+  says.forEach((r, i) => assert.match(lines[i], r));
+  // The next input is judged by itself.
+  said.length = lines.length = 0;
+  send({ t: "press", id });
+  assert.deepEqual([said.splice(0), lines], [[true], []]);
+  // No press and no key, and nothing at all.
+  send({ t: "hover", id, on: true });
+  send({ t: "context", id, x: 1, y: 1 });
+  send({ t: "track", id, phase: "down" });
+  send({ t: "track", id, phase: "up", canceled: true });
+  ask();
+  assert.deepEqual([said.splice(0), lines.length], [[false, false, false, false, false], 5]);
+  assert.match(lines[4], /outside of a press or a key/);
+});
+
+test("mayConfirm: not after an await, nor in no <Window>; the choice in a system's menu is a press", async () => {
+  const kit = await load();
+  const said = [];
+  const late = async () => { said.push(kit.mayConfirm()); await undefined; said.push(kit.mayConfirm()); };
+  await show(kit, h(kit.Window, { id: "a", title: "A", onClose() {} }, h("view", { onPress: late })));
+  send({ t: "press", id: children.get(rootOf("a"))[0] });
+  await turns();
+  assert.deepEqual(said.splice(0), [true, false]);
+  let chosen;
+  for (const early of [undefined, "shown"]) {
+    kit.native.openSystemMenu({ entries: [], place: { x: 0, y: 0 } }, () => { chosen = kit.mayConfirm(); });
+    send({ t: "system-menu-closed", id: requests.findLast((r) => r.op === "system-menu").id, value: "x", early });
+    assert.equal(chosen, !early);
+  }
+  const alone = await load();
+  await show(alone, h("view", { onPress: () => said.push(alone.mayConfirm()) }));
+  send({ t: "press", id: top[0] });
+  assert.deepEqual(said, [false]);
+  assert.match(lines.at(-1), /in no <Window>/);
 });
 
 test("each window publishes its own commands", async () => {

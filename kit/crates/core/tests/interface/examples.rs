@@ -291,21 +291,24 @@ pub fn templates() -> Vec<Value> {
 /// Every event, with every word a field of it may hold. The fields that are left out at times are
 /// in one example and not in another.
 pub fn events() -> Vec<Event> {
-    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2 };
+    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown") };
     let none = PressMods { count: 1, ..PressMods::default() };
     let zoom = |phase| Event::Zoom { id: 7, scale: 1.5, x: 1.5, y: 2.5, phase, wheel: true };
-    let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9 };
+    let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, early: (phase == "up").then_some("focus") };
     let drag = |phase| Event::Drag { id: 7, phase, placed: [1.5, 2.5], room: [30.5, 40.5], canceled: false, input: 9 };
     let adjust = |step, limit, value| Event::Adjust { id: 7, step, limit, value };
     let mut all = vec![
         Event::Press { id: 7, mods },
         Event::Press { id: 7, mods: none },
-        Event::DoublePress { id: 7 },
+        Event::DoublePress { id: 7, early: Some("focus") },
+        Event::DoublePress { id: 7, early: None },
         Event::LongPress { id: 7, mods },
         Event::LongPress { id: 7, mods: none },
-        Event::Action { id: 7, n: 1 },
+        Event::Action { id: 7, n: 1, early: Some("shown") },
+        Event::Action { id: 7, n: 1, early: None },
         Event::Input { id: 7, v: "a".into(), seq: 3 },
-        Event::Submit { id: 7, v: "a".into(), seq: 3 },
+        Event::Submit { id: 7, v: "a".into(), seq: 3, early: Some("shown") },
+        Event::Submit { id: 7, v: "a".into(), seq: 3, early: None },
         Event::Focus { id: 7, on: true },
         Event::FocusWithin { id: 7, on: true },
         Event::Selection { id: 7, start: 1, end: 3 },
@@ -324,11 +327,12 @@ pub fn events() -> Vec<Event> {
         Event::Presented { seq: 3, ms: 1.5 },
         Event::Error { message: "bad batch".into() },
         Event::Ping { seq: 3 },
-        Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: None },
-        Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: Some(7) },
+        Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: None, early: Some("repeat") },
+        Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: Some(7), early: None },
         Event::Navigate { to: "back", root: Some(7) },
         Event::Navigate { to: "forward", root: None },
-        Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true },
+        Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, early: Some("repeat") },
+        Event::KeyDown { id: 7, key: "Enter".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, early: None },
         Event::Closed,
         Event::WindowClosed { root: None, hold: None },
         Event::WindowClosed { root: Some(7), hold: None },
@@ -358,8 +362,8 @@ pub fn events() -> Vec<Event> {
         drag("move"),
         drag("up"),
         Event::Pointer { id: 7, x: 1.5, y: 2.5 },
-        Event::SystemMenuClosed { id: 3, value: Some("copy".into()) },
-        Event::SystemMenuClosed { id: 3, value: None },
+        Event::SystemMenuClosed { id: 3, value: Some("copy".into()), early: Some("shown") },
+        Event::SystemMenuClosed { id: 3, value: None, early: None },
     ];
     all.extend([Hold::Asked, Hold::Over].map(|h| Event::WindowClosed { root: None, hold: Some(h) }));
     all.extend([ClosingReason::Closed, ClosingReason::Quit, ClosingReason::Ended].map(|reason| Event::Closing { reason }));

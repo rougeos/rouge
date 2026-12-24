@@ -185,21 +185,24 @@ fn rejects_bad_batches() {
 fn encodes_events_as_the_interface_reads_them() {
     let v = |e: Event| serde_json::from_str::<Value>(&e.encode()).unwrap();
     assert_eq!(v(Event::Press { id: 4, mods: Default::default() }), json!({"t": "press", "id": 4}));
-    let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true, root: None };
+    let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true, root: None, early: None };
     assert_eq!(v(held), json!({"t": "key", "key": " ", "shift": false, "cmd": false, "alt": false, "ctrl": false, "repeat": true}));
     assert_eq!(v(Event::Navigate { to: "back", root: None }), json!({"t": "navigate", "to": "back"}));
-    let mods = kit_core::protocol::PressMods { shift: true, cmd: true, alt: false, count: 1 };
+    let mods = kit_core::protocol::PressMods { shift: true, cmd: true, count: 1, ..Default::default() };
     assert_eq!(v(Event::Press { id: 4, mods }), json!({"t": "press", "id": 4, "shift": true, "cmd": true}));
     assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 1, mods }), json!({"t": "row", "id": 2, "key": "k", "action": 1, "shift": true, "cmd": true}));
     // The second press of a double press carries its count; a single press does not.
     let twice = kit_core::protocol::PressMods { count: 2, ..Default::default() };
     assert_eq!(v(Event::Press { id: 4, mods: twice }), json!({"t": "press", "id": 4, "count": 2}));
     assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: twice }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "count": 2}));
-    assert_eq!(v(Event::DoublePress { id: 4 }), json!({"t": "dpress", "id": 4}));
+    assert_eq!(v(Event::DoublePress { id: 4, early: None }), json!({"t": "dpress", "id": 4}));
+    let early = kit_core::protocol::PressMods { early: Some("focus"), ..Default::default() };
+    assert_eq!(v(Event::Press { id: 4, mods: early }), json!({"t": "press", "id": 4, "early": "focus"}));
+    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: early }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "early": "focus"}));
     assert_eq!(v(Event::LongPress { id: 4, mods }), json!({"t": "longpress", "id": 4, "shift": true, "cmd": true}));
-    assert_eq!(v(Event::Action { id: 4, n: 1 }), json!({"t": "action", "id": 4, "n": 1}));
+    assert_eq!(v(Event::Action { id: 4, n: 1, early: None }), json!({"t": "action", "id": 4, "n": 1}));
     assert_eq!(v(Event::Input { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "input", "id": 2, "v": "ab", "seq": 7}));
-    assert_eq!(v(Event::Submit { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "submit", "id": 2, "v": "ab", "seq": 7}));
+    assert_eq!(v(Event::Submit { id: 2, v: "ab".into(), seq: 7, early: None }), json!({"t": "submit", "id": 2, "v": "ab", "seq": 7}));
     assert_eq!(v(Event::Focus { id: 2, on: true }), json!({"t": "focus", "id": 2, "on": true}));
     assert_eq!(v(Event::FocusWithin { id: 2, on: false }), json!({"t": "focuswithin", "id": 2, "on": false}));
     assert_eq!(v(Event::Selection { id: 2, start: 3, end: 9 }), json!({"t": "selection", "id": 2, "start": 3, "end": 9}));
@@ -222,8 +225,8 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::WindowClosed { root: Some(7), hold: Some(kit_core::protocol::Hold::Asked) }), json!({"t": "windowclosed", "root": 7, "hold": "asked"}));
     assert_eq!(v(Event::WindowClosed { root: None, hold: Some(kit_core::protocol::Hold::Over) }), json!({"t": "windowclosed", "hold": "over"}));
     assert_eq!(v(Event::QuitRequest), json!({"t": "quitrequest"}));
-    assert_eq!(v(Event::SystemMenuClosed { id: 3, value: Some("copy".into()) }), json!({"t": "system-menu-closed", "id": 3, "value": "copy"}));
-    assert_eq!(v(Event::SystemMenuClosed { id: 3, value: None }), json!({"t": "system-menu-closed", "id": 3, "value": null}));
+    assert_eq!(v(Event::SystemMenuClosed { id: 3, value: Some("copy".into()), early: None }), json!({"t": "system-menu-closed", "id": 3, "value": "copy"}));
+    assert_eq!(v(Event::SystemMenuClosed { id: 3, value: None, early: None }), json!({"t": "system-menu-closed", "id": 3, "value": null}));
     assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Activate, ask: None }), json!({"t": "launch", "kind": "activate"}));
     assert_eq!(v(Event::ActivationToken { req: 3, token: Some("t".into()) }), json!({"t": "activationtoken", "req": 3, "token": "t"}));
     assert_eq!(v(Event::ActivationToken { req: 4, token: None }), json!({"t": "activationtoken", "req": 4}));
