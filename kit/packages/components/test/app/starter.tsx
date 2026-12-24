@@ -82,7 +82,7 @@ const Starter: FC = () => {
 
   return (
     <>
-      <Window id="starter" initialSize={{ width: 600, height: 500 }}>
+      <Window id="starter" initialSize={{ width: 600, height: 500 }} onClose={quit}>
         <Page>
           <Field testID="sh-field" onSubmit={startNamed} />
           <Button testID="sh-press" role="button" aria-label="command" onPress={startChild} />
