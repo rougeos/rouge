@@ -82,7 +82,7 @@ export async function startFiles(
     const windowless = isWindowlessStart();
     // Kit remembers the first frame's ID. Reserve it without saving a row
     // or answering an Open until the folder is accepted.
-    let first: { saved?: string; reserved?: string } | undefined;
+    let first: { saved?: string; reserved?: ReturnType<typeof randomUUID> } | undefined;
     const claim = (saved = key) => {
       first = windowless ? undefined : saved !== undefined && windows.get(saved)
         ? { saved }
