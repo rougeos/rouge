@@ -44,6 +44,7 @@ restart)
     systemd-run -q --wait --pipe --uid=$u sh -c "head -c 150M /dev/urandom > $f/big && sha256sum < $f/big > $f/big.sum"
     echo "big-written $(stat -c %s $f/big 2>&1)"
     logger -t lv1 "asked $(date +%s%3N)"
+    echo "person-times: order restart"
     varlinkctl call /run/systemd/io.systemd.Login io.systemd.Shutdown.Reboot '{}'; echo "accepted $?"
     ;;
 after)

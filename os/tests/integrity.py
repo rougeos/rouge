@@ -33,6 +33,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import vmtest  # noqa: E402
 from integrity_groups import GROUPS, NO_TEST_DISK  # noqa: E402  (which CI job runs which test; also the run order)
 import published_desktop  # noqa: E402
+import person_times  # noqa: E402
 
 A = None  # parsed arguments
 RESULTS = []
@@ -865,6 +866,8 @@ def t_esp_check():
             _, rd = v.run(READ, timeout=60)
             _, logs = v.run(ESP_LOG)
             _, bootc = v.run("timeout 60 bootc status 2>&1 | tail -3; echo rc=$?", timeout=90)
+            if kind == "hang":
+                person_times.slow(v, "the check of the ESP is made to hang (S2)")
             v.poweroff()
         f = esp_fields(st)
         m = re.search(r"read rc=(\d+) ms=(\d+)", rd)
@@ -892,6 +895,7 @@ def t_esp_check():
                           "dev=$(findmnt -nro SOURCE -t vfat /boot); echo \"esp $dev\"; "
                           "echo \"state byte (FAT32 offset 65) $(dd if=$dev bs=1 skip=65 count=1 2>/dev/null | od -An -tx1)\"")
         mark = v.mark()
+        person_times.cut(v, "S4: reset as a power cut")
         v.send("\necho b > /proc/sysrq-trigger\n")
         if not relogin(v, mark):
             record("S4", title, crit, False, f"before the reset:\n{before}\nno login after the reset\n{tail(v)}")
@@ -1094,6 +1098,8 @@ def tamper_boot(tid, title, crit, change, expect_login, after=None, wait_s=240, 
                      f"verity/integrity messages:\n{grep(v, r'(?i)verity|EIO|Input/output|digest|composefs|Access Denied|Security Violation|not signed|Failed to (load|start)|Error')}\n"
                      f"console tail:\n{tail(v, 15)}")
         record(tid, title, crit, ok, evidence)
+        if logged_in:
+            person_times.cut(v, "a tampered disk, thrown away as it is")
 
 
 def t1():
@@ -1607,6 +1613,19 @@ def _login_and_check(self, timeout=300):
 
 # Installed by main() only: other suites import this module for its helpers
 # (updates.py, part I) and must keep vmtest's own login.
+
+
+def sign_in_to_desktop(v, qsock, user, pw, folder):
+    """USER signs in and their session starts, timed until the screen shows
+    another picture than the console's (T1136). Returns (rc, output) of the
+    sign-in and of the start."""
+    rc = person_times.until_screen_changes(
+        v, qsock, f"PASSWORD='{pw}' rouge-accounts signin {user} > {folder}/signin 2>&1; echo $? > {folder}/signin-rc; "
+                  f"rouge-session start {user} > {folder}/start 2>&1", person_times.SIGNIN)
+    _, signin = v.run(f"cat {folder}/signin-rc; cut -c1-300 {folder}/signin | tail -3")
+    _, start = v.run(f"cut -c1-300 {folder}/start | tail -6")
+    first, _, rest = signin.partition("\n")
+    return (int(first) if first.strip().isdigit() else -1, rest), (rc, start)
 
 
 def relogin(v, since, timeout=300):
@@ -2740,10 +2759,12 @@ def t_session():
                    f"--- sign-out (rc {rc2})\n{so}")
 
         # Sign-out alone ends a running session.
-        v.run(f"PASSWORD='{pw}' rouge-accounts signin {user}", timeout=300)
-        rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=3)
+        # Both timed to what the screen shows (T1136).
+        _, (rc, out) = sign_in_to_desktop(v, qsock, user, pw, "/run/g3")
         ev.append(f"--- second session (rc {rc})\n{out}")
-        rc2, out2 = v.run(f"rouge-accounts signout {user} > /run/g3/so 2>&1; echo rc=$?; tail -3 /run/g3/so; sleep 1; "
+        so = person_times.until_screen_changes(v, qsock, f"rouge-accounts signout {user} > /run/g3/so 2>&1",
+                                               person_times.SIGNOUT)
+        rc2, out2 = v.run(f"echo rc={so}; tail -3 /run/g3/so; sleep 1; "
                           f"mountpoint -q /home/{user}; echo mounted=$?; echo procs=$(pgrep -u {uid} | wc -l); "
                           f"echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
                           f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
@@ -3980,9 +4001,7 @@ def t_play():
         os.unlink(t.name)
         v.run("chmod 644 /run/g7/windows.py /run/g7/spelling.py /run/g7/return.py")
         rc1, out1 = rcrun(f"NEWPASSWORD='{pw}' rouge-accounts create {u} --size 1G", lines=3)
-        rc2, out2 = rcrun(f"PASSWORD='{pw}' rouge-accounts signin {u}", lines=3)
-        checks["created and signed in"] = rc1 == 0 and rc2 == 0
-        ev.append(f"--- create (rc {rc1})\n{out1}\n--- sign-in (rc {rc2})\n{out2}")
+        ev.append(f"--- create (rc {rc1})\n{out1}")
         _, o = v.run(f"id -u {u}; id -g {u}")
         uid, gid = o.split()[:2]
         mgr = (f"setpriv --reuid={uid} --regid={gid} --init-groups -- env -i PATH=/usr/bin:/bin "
@@ -3996,7 +4015,11 @@ def t_play():
         v.run("mkdir -p /etc/rouge/shell.d && chmod 755 /etc/rouge /etc/rouge/shell.d && "
               "sed 's|^command = |command = /usr/bin/env KIT_SHELL_TRACE=1 |' /usr/share/rouge/shell.d/dev-strip.shell "
               "> /etc/rouge/shell.d/dev-strip.shell && chmod 644 /etc/rouge/shell.d/dev-strip.shell", check=True)
-        rc, out = rcrun(f"rouge-session start {u}", timeout=150, lines=6)
+        # Signed in and the session started in one, timed to the desktop on
+        # the screen (T1136): the first session of this boot.
+        (rc2, out2), (rc, out) = sign_in_to_desktop(v, qsock, u, pw, "/run/g7")
+        checks["created and signed in"] = rc1 == 0 and rc2 == 0
+        ev.append(f"--- sign-in (rc {rc2})\n{out2}")
         checks["session starts"] = rc == 0
         ev.append(f"--- rouge-session start (rc {rc})\n{out}")
 
@@ -5255,10 +5278,12 @@ def t_play():
         except (ValueError, IndexError, KeyError, TypeError, AttributeError):
             ev15.append(f"no result from the guest:\n{o[-3000:]}")
         ev15.append(f"--- G15 took {round(time.time() - t15)} s")
-        rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
-        rc2, so = rcrun(f"rouge-accounts signout {u}", timeout=120, lines=3)
-        checks["stop and sign-out"] = rc == 0 and rc2 == 0
-        ev.append(f"--- stop (rc {rc}), sign-out (rc {rc2})\n{so}")
+        # The sign-out with the session running, as a person does it (T1136).
+        rc2 = person_times.until_screen_changes(v, qsock, f"rouge-accounts signout {u} > /run/g7/so 2>&1",
+                                                person_times.SIGNOUT)
+        _, so = v.run("tail -3 /run/g7/so | cut -c1-300")
+        checks["sign-out"] = rc2 == 0
+        ev.append(f"--- sign-out with the session running (rc {rc2})\n{so}")
         v.poweroff()
     except Exception:  # noqa: BLE001
         ev.append(traceback.format_exc())
@@ -5442,6 +5467,7 @@ def t_dev():
             ev.append(f"console lines of rouge-dev:\n{grep(v, r'rouge-dev: ', 10)}")
             rc, plant = ssh_try(ka, D2_PLANT, known=known)
             ev.append(f"-- D2 planted on the ESP (rc {rc}):\n{plant}")
+            person_times.order(v, "off")
             ssh_try(ka, "systemctl poweroff", known=known, timeout=15)
             for _ in range(120):
                 if not v.alive():
@@ -5466,6 +5492,7 @@ def t_dev():
             ok &= u2_ok
             ev.append(f"-- start 2: test account ({'ok' if u2_ok else 'NOT OK'})\n{u2}")
             rc, d2 = ssh_try(kb, D2_READ, known=known)
+            person_times.order(v, "off")
             ssh_try(kb, "systemctl poweroff", known=known, timeout=15)
             for _ in range(120):
                 if not v.alive():
@@ -5586,6 +5613,7 @@ def t_no_tpm():
                 ok = False
                 ev.append(f"-- {label}: the check over SSH exited {rc}")
             hk = host_key()
+            person_times.order(v, "off")
             ssh_try(ka, "systemctl poweroff", timeout=15)
             for _ in range(120):
                 if not v.alive():
@@ -6551,6 +6579,7 @@ def t_product_credentials():
                 time.sleep(2)
                 r = pc_reading(since(vt, m))
                 if secs:
+                    person_times.order(vt, "off")
                     ssh_try(k, "systemctl poweroff", timeout=15)
                 for _ in range(120):
                     if not vt.alive():
@@ -6797,6 +6826,7 @@ def main():
     ap.add_argument("--cold-file", default="/usr/bin/dmidecode")
     ap.add_argument("--only")
     A = ap.parse_args()
+    person_times.install(vmtest)
     vmtest.VM.login = _login_and_check
     asked = [t for ts in GROUPS.values() for t in ts if not A.only or t in A.only.split(",")]
     if any(t not in NO_TEST_DISK for t in asked) and not (A.disk and A.dump and A.uki_cmdline):
@@ -6827,6 +6857,12 @@ def main():
         write_results()
         print(f"-- {t} took {time.time() - t0:.0f} s", flush=True)
     shutil.rmtree(A.work, ignore_errors=True)
+    # The waits of this job's machines, judged (T1136): one result per job.
+    CURRENT = "PT"
+    job = next((g for g, ts in GROUPS.items() if set(order) <= set(ts)), "all")
+    record(f"PT-{job}", f"No start, sign-in, sign-out, restart or shut-down was slow or hung in job {job}",
+           person_times.CRITERION, *person_times.report(A.out))
+    write_results()
     # A tamper test passes when the system refuses to run; that means
     # nothing if the untouched disk does not run either.
     base = [r for r in RESULTS if r["id"] == "B0"]

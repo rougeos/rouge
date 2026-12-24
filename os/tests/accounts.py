@@ -54,6 +54,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools"))
 import vmtest  # noqa: E402
 sys.path.insert(0, HERE)
 import request_times  # noqa: E402
+import person_times  # noqa: E402
 
 A = None
 RESULTS = []
@@ -2545,6 +2546,7 @@ def main():
     ap.add_argument("--boot-timeout", type=int, default=300)
     ap.add_argument("--work")
     A = ap.parse_args()
+    person_times.install(vmtest)
     COUNTS = SHORT if A.short else FULL
     os.makedirs(A.out, exist_ok=True)
     A.work = A.work or os.path.join("/var/tmp", f"rouge-accounts-{os.getpid()}")
@@ -2568,6 +2570,8 @@ def main():
             stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in UNSTRESSED else None
         if part != "AD":  # it makes no request to the account service
             record_times(part)
+        record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}",
+               person_times.CRITERION, *person_times.report(A.out))
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

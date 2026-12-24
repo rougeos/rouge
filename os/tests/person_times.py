@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""How long a person waits for the machine itself, judged (task T1136): the
+start, the sign-in to the desktop, the sign-out, the restart and the
+shut-down.
+
+`install(vmtest)` has every test machine of the image tests time itself, so
+no test starts a machine for this. All the times are the host's, read where
+a person would see them: the serial console, and for the desktop the screen.
+
+A shut-down that hangs fails: a machine that is stopped while a shut-down or
+a restart is still on its way, and one that reached a shell and is stopped
+with no shut-down ordered, unless the test says why (`cut`).
+
+Judged and printed by request_times.py, with the limits below. Tests without
+a machine: test_person_times.py.
+"""
+import json
+import os
+import re
+import socket
+import sys
+import tempfile
+import time
+
+import request_times
+
+# (kind, condition): the limit in seconds, and what was measured: 4 runs of
+# 2026-12-24 on GitHub's x86_64 runners, before this file. None is above 10 s
+# without its reason.
+START = "start"
+OUR_START = "start, from the kernel's first line"
+RESTART = "restart"
+SHUTDOWN = "shut-down"
+SIGNIN = "sign-in to the desktop"
+SIGNOUT = "sign-out of the desktop"
+LIMITS = {
+    (START, ""): (30, "power on to the login, 18.5 s in 8 boots; 6 to 9 s of it is the test machine's firmware"),
+    (OUR_START, ""): (15, "about 9.7 s; above 10 s because a first start makes the machine area, on a slow runner"),
+    (RESTART, ""): (35, "26 s with a program that ignores the order; above 10 s as a shut-down and a start"),
+    (SHUTDOWN, ""): (10, "6.6 s in 96; 3 took more than 3 s"),
+    (SIGNIN, ""): (10, "not measured before this file"),
+    (SIGNOUT, ""): (5, "0.5 s, by the account service's own time"),
+}
+
+# Seconds between two readings of the screen.
+SCREEN_EVERY = 0.2
+# A screen that has not changed after this long never will.
+SCREEN_WAIT = 180
+
+FIRMWARE = re.compile(r"BdsDxe: loading Boot")
+KERNEL = re.compile(r"Linux version \d")
+PROMPT = re.compile(r"\S login: ")
+SHELL = re.compile(r"\(automatic login\)|login: root")
+DOWN = re.compile(r"reboot: (Power down|Restarting system)")
+CPU = re.compile(r"smpboot: CPU0: (.+?) \(family")
+# An order given to the shell by a test, on a line of its own; or, for one
+# given by a script inside the guest, the line the script prints just before.
+ORDER = re.compile(r"^\s*systemctl (poweroff|reboot)\s*$", re.M)
+SAID = re.compile(r"person-times: order (off|restart)")
+
+# What has not been judged yet, and every time of the job so far.
+RECORDS, FAULTS, TIMES = [], [], []
+SEEN = {"machines": 0}
+
+
+class Machine:
+    """One QEMU, from its start to its end, over the boots it makes."""
+
+    def __init__(self, name, now):
+        self.name, self.cpu, self.boots = name, "", 0
+        self.line = ""
+        self.ending = self.gone = False
+        self.begin(power_on=now)
+
+    def begin(self, power_on=None):
+        """A new boot. Only the first one has a moment of power on."""
+        self.boots += 1
+        self.power_on, self.kernel = power_on, None
+        self.prompt = self.shell = False
+        self.cut, self.why_slow = None, None
+        if power_on is not None:
+            self.order = None
+
+    def add(self, kind, seconds, out=None):
+        RECORDS.append({"part": self.cpu or "processor not seen", "boot": self.boots, "t": 0, "op": kind,
+                        "user": self.name, "ok": True, "seconds": round(seconds, 2), "error": "",
+                        **({"out": out} if out else {})})
+
+    def ordered(self, kind, now):
+        """`kind`: "off" or "restart"."""
+        if not self.cut:
+            self.order = {"kind": kind, "t": now, "down": False}
+
+    def feed(self, data, now):
+        """What the console said, at `now`; nothing, when QEMU has ended."""
+        if not data:
+            self.gone = True
+            if not self.ending and self.order and self.order["kind"] == "off":
+                self.went_down(now)
+            return
+        lines = (self.line + data.decode("utf-8", "replace")).split("\n")
+        # The last piece is not a whole line yet; a login prompt never is.
+        self.line = lines.pop()
+        for line in lines:
+            self.read(line, now)
+        if PROMPT.search(self.line):
+            self.read(self.line, now)
+
+    def read(self, line, now):
+        if not self.cpu and (m := CPU.search(line)):
+            self.cpu = m.group(1).strip()
+        if FIRMWARE.search(line) and self.kernel is not None:
+            self.begin()  # a reset, with no word of it before
+        if self.kernel is None and not self.prompt and KERNEL.search(line):
+            self.kernel = now
+        if not self.prompt and PROMPT.search(line):
+            self.prompt = True
+            self.logged_in(now)
+        if SHELL.search(line):
+            self.shell = True
+        if m := SAID.search(line):
+            self.ordered(m.group(1), now)
+        if DOWN.search(line):
+            self.went_down(now)
+
+    def logged_in(self, now):
+        if self.power_on is not None:
+            self.add(START, now - self.power_on, self.why_slow)
+        if self.kernel is not None:
+            self.add(OUR_START, now - self.kernel, self.why_slow)
+        if self.order and self.order["kind"] == "restart":
+            self.add(RESTART, now - self.order["t"])
+            self.order = None
+
+    def went_down(self, now):
+        o = self.order
+        if o and not o["down"]:
+            o["down"] = True
+            self.add(SHUTDOWN, now - o["t"])
+            if o["kind"] == "off":
+                self.order = None
+        # The same QEMU starts again (nothing follows a power off).
+        self.begin()
+
+    def stopped(self, alive, console, now):
+        """The test stops the machine. `alive`: QEMU is still running."""
+        if self.ending:
+            return
+        self.ending = True
+        fault = None
+        if self.order and not self.order["down"] and self.order["kind"] == "off" and not alive:
+            self.went_down(now)  # it ended and its console has not said so
+        elif self.order and alive:
+            what = "shut-down" if self.order["kind"] == "off" else "restart"
+            fault = (f"a {what} was ordered {now - self.order['t']:.0f} s ago and the machine "
+                     + ("did not stop" if what == "shut-down" else "did not come back to a login"))
+        elif self.shell and alive and not self.cut:
+            fault = "stopped with no shut-down ordered, and no reason given (person_times.cut)"
+        elif not self.prompt and "(automatic login)" in console and self.power_on is not None:
+            fault = "its console shows a login that was not timed"
+        if fault:
+            tail = "\n".join([l for l in console.replace("\r", "").splitlines() if l.strip()][-15:])
+            FAULTS.append(f"{self.name}, boot {self.boots}: {fault}; the console ends:\n{tail}")
+
+
+# -- what a test says -----------------------------------------------------------
+
+def cut(v, why):
+    """The test ends this boot without a shut-down, or with one that is not to
+    be judged, on purpose."""
+    m = v.person
+    m.cut, m.order = why, None
+
+
+def slow(v, why):
+    """This start is made slow by the test on purpose: shown, not judged."""
+    m = v.person
+    m.why_slow = why
+    for r in RECORDS:
+        if r["user"] == m.name and r["boot"] == m.boots and r["op"] in (START, OUR_START):
+            r["out"] = why
+
+
+def order(v, kind):
+    """An order given some other way than through the shell, over SSH."""
+    v.person.ordered(kind, time.monotonic())
+
+
+# -- the screen -----------------------------------------------------------------
+
+def screen(qsock, folder):
+    """(width, height, RGB bytes) of the machine's screen, through QEMU."""
+    ppm = os.path.join(folder, f"person-screen-{os.getpid()}.ppm")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(30)
+        s.connect(qsock)
+        f = s.makefile("rw")
+        f.readline()
+        for cmd in ({"execute": "qmp_capabilities"}, {"execute": "screendump", "arguments": {"filename": ppm}}):
+            f.write(json.dumps(cmd) + "\n")
+            f.flush()
+            while True:
+                r = json.loads(f.readline())
+                if "error" in r:
+                    raise RuntimeError(f"QMP {cmd['execute']}: {r['error']}")
+                if "return" in r:
+                    break
+    with open(ppm, "rb") as f:
+        data = f.read()
+    os.unlink(ppm)
+    head = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", data)
+    return int(head.group(1)), int(head.group(2)), data[head.end():]
+
+
+def changed(before, after):
+    """Both the strip along the top and the middle of the screen are another
+    picture than before: more than half of the points looked at in each. It
+    does not matter what either picture looks like."""
+    def points(picture, x0, x1, y0, y1):
+        w, h, px = picture
+        for j in range(16):
+            y = int(h * (y0 + (y1 - y0) * (j + 0.5) / 16))
+            for i in range(64):
+                x = int(w * (x0 + (x1 - x0) * (i + 0.5) / 64))
+                yield px[(y * w + x) * 3:(y * w + x) * 3 + 3]
+
+    def differs(area):
+        n = sum(max(abs(a - b) for a, b in zip(p, q)) > 16 for p, q in zip(points(before, *area), points(after, *area)))
+        return n > 64 * 16 / 2
+
+    # The top 3 % is inside a menu bar of 28 rows on 800.
+    return differs((0, 1, 0.005, 0.03)) and differs((0.35, 0.65, 0.35, 0.65))
+
+
+def until_screen_changes(v, qsock, line, kind, clock=time.monotonic, grab=screen, pause=time.sleep):
+    """Send `line` to the machine's shell and time it until it has ended and
+    the screen is another picture, in two readings one after the other.
+    Returns the line's exit status, None if it did not end."""
+    folder = tempfile.gettempdir()
+    before = grab(qsock, folder)
+    mark = v.mark()
+    t0 = clock()
+    v.send(f"\n{line}\nprintf 'person-times: ended %s\\n' $?\n")
+    first = ended = rc = None
+    while True:
+        t = clock()
+        seen = changed(before, grab(qsock, folder))
+        if ended is None:
+            _, m = v.wait(r"person-times: ended (\d+)\s", 0.01, since=mark)
+            if m:
+                ended, rc = clock(), int(m.group(1))
+        if not seen:
+            first = None
+        elif first is None:
+            first = t
+        elif ended is not None:
+            v.person.add(kind, max(first, ended) - t0)
+            return rc
+        if t - t0 > SCREEN_WAIT:
+            v.person.add(kind, t - t0)
+            FAULTS.append(f"{v.person.name}: {kind}: " + ("the command did not end" if ended is None else
+                          "the screen did not change") + f" in {SCREEN_WAIT} s")
+            return rc
+        pause(max(0, SCREEN_EVERY - (clock() - t)))
+
+
+# -- the machines ----------------------------------------------------------------
+
+class Tap:
+    """The console's socket, telling the machine what passes."""
+
+    def __init__(self, sock, machine):
+        self.sock, self.machine = sock, machine
+
+    def recv(self, n):
+        try:
+            data = self.sock.recv(n)
+        except OSError:
+            data = b""
+        self.machine.feed(data, time.monotonic())
+        return data
+
+    def __getattr__(self, name):
+        return getattr(self.sock, name)
+
+
+def install(vmtest):
+    """Every machine of `vmtest` from here on is timed."""
+    VM = vmtest.VM
+    if getattr(VM, "person_timed", False):
+        return
+    VM.person_timed = True
+    start, reader, send = VM.start, VM._reader, VM.send
+    stop, power_cut, exit_ = VM.stop, VM.power_cut, VM.__exit__
+
+    def timed_reader(self):
+        name = re.sub(r"^serial-|\.log$", "", os.path.basename(self.log_path))
+        self.person = Machine(name, time.monotonic())
+        SEEN["machines"] += 1
+        self.sock = Tap(self.sock, self.person)
+        reader(self)
+
+    def timed_send(self, s):
+        for m in ORDER.finditer(s):
+            self.person.ordered("off" if m.group(1) == "poweroff" else "restart", time.monotonic())
+        send(self, s)
+
+    def timed_stop(self):
+        # A test that is already failing with an error stops its machine as
+        # it can: nothing is judged there a second time.
+        if hasattr(self, "person"):
+            if sys.exc_info()[0] is None:
+                self.person.stopped(self.alive(), self.text(), time.monotonic())
+            self.person.ending = True
+        stop(self)
+
+    def timed_power_cut(self):
+        if hasattr(self, "person"):
+            cut(self, "power cut")
+        power_cut(self)
+
+    def timed_exit(self, *exc):
+        if exc[0] is not None and hasattr(self, "person"):
+            self.person.ending = True
+        exit_(self, *exc)
+
+    def timed_start(self):
+        # `person` is there before start() returns: a test may speak of it.
+        self.__dict__.pop("person", None)
+        out = start(self)
+        for _ in range(500):
+            if hasattr(self, "person"):
+                break
+            time.sleep(0.01)
+        return out
+
+    VM.start, VM._reader, VM.send = timed_start, timed_reader, timed_send
+    VM.stop, VM.power_cut, VM.__exit__ = timed_stop, timed_power_cut, timed_exit
+
+
+# -- the judgement ---------------------------------------------------------------
+
+def judge():
+    """(what is wrong, the table's lines, the times), of the machines since
+    the last call."""
+    records, faults = list(RECORDS), list(FAULTS)
+    RECORDS.clear()
+    FAULTS.clear()
+    machines, SEEN["machines"] = SEEN["machines"], 0
+    bad, lines = request_times.judge(records, faults, limits=LIMITS)
+    # A job whose machines must all be refused a start times nothing.
+    bad = [b for b in bad if b != "no request's time was collected"]
+    if not machines:
+        bad.append("no machine was seen: nothing was timed")
+    lines[0] = lines[0].replace("request", "wait   ", 1)
+    lines.append(f"the screen is read every {SCREEN_EVERY} s; processors: "
+                 + (", ".join(sorted({r["part"] for r in records})) or "none"))
+    return bad, lines, records
+
+
+CRITERION = ("the slowest of each wait is within its limit (os/tests/person_times.py, LIMITS), by the host's clock at "
+             "the serial console and the screen; no shut-down or restart was left on its way, and no machine that "
+             "reached a shell was stopped without one and without a reason")
+
+
+def report(folder):
+    """Judge, and write every time so far to FOLDER/person-times.json.
+    Returns (passed, evidence)."""
+    bad, lines, records = judge()
+    TIMES.extend(records)
+    with open(os.path.join(folder, "person-times.json"), "w") as f:
+        json.dump(TIMES, f)
+    return not bad, "\n".join(bad + lines)
