@@ -103,6 +103,9 @@ where
     through
 }
 
+/// What every pass is cleared to: seen with no wallpaper (wallpaper.rs).
+pub const BG: [f32; 4] = [0.16, 0.18, 0.23, 1.0];
+
 smithay::backend::renderer::element::render_elements! {
     pub OutElems<R> where R: ImportAll + ImportMem + RoundDraw + MaterialDraw;
     /// The cursor's arrow, the painter's pieces, frames' shadows and corners.
