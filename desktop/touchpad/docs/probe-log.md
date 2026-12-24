@@ -82,6 +82,8 @@ it can be set beside the macOS probe's:
   The protocol level's are Wayland's, the other way round.
 - `source` is `wheel` for amounts in lines and null for amounts in points: the framework is not
   told whether a finger made them.
+- Fingers that rest and lift again come as a finger's `scroll` with `begin` and `end` and no
+  amounts: that is how the framework gets our desktop's hold, which stops a glide.
 - A glide has no `end`: the framework is not told when it stops. The first `begin` after a lift
   may hold what was left of the finger's last movement, and until the next press, pinch or scroll,
   a scroll that the app's own code asks for would be written as glide too.
