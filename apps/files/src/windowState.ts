@@ -312,6 +312,8 @@ export class FilesWindows {
     return {
       restored: restore(pending.signal),
       key,
+      // A closed view can still have a saved row until the next render.
+      get isOpen() { return !finished; },
       get,
       cancelRestore() {
         if (visible) pending.abort();
