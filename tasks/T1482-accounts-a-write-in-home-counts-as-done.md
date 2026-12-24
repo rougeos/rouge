@@ -1,11 +1,11 @@
 ---
 id: T1482
 title: Accounts: a write in Home counts as done while it is only in memory; try direct I/O for the folder's loop device
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T18:07Z
+updated: 2026-12-24T18:18Z
 parent: T1474
 ---
 
@@ -32,3 +32,8 @@ Measured by Apps in T1471.
 - [ ] Measured on the image, with the disk held to about 10 MB a second: what a program is told of its own writes in Home, with the folder's loop device as it is and with direct I/O. The question is when sync_file_range returns for a range, against when the disk has it
 - [ ] The same two ways for time (large and small files, one stream and several), for the memory that the outer cache holds, and for the space set aside (T227, T617)
 - [ ] Decided and written down: direct I/O for a person's folder, or why not. The kit coordinator is told which
+
+## Log
+
+- 2026-12-24T18:18Z started
+- 2026-12-24T18:18Z Measuring only, no change of the service: the folder's loop device as it is and with direct I/O, as root on a hosted x86_64 runner, on a disk held to about 10 MB/s and on a free one. Trial branch base/t1482-measure, never to be merged.

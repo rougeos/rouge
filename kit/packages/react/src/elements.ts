@@ -519,7 +519,7 @@ export interface ShellSurfaceElementProps extends BaseProps {
 /** A window of the app (window.tsx): at the top of the tree. `window` is what the app says of it, as
  *  `<Window>` has it. */
 export interface WindowElementProps extends BaseProps {
-  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "initialContentSize" | "minSize" | "parent" | "isModal">>;
+  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable">>;
 }
 
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,

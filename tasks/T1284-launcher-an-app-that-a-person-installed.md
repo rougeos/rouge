@@ -1,12 +1,11 @@
 ---
 id: T1284
 title: Launcher: an app that a person installed is listed and cannot be opened
-status: in-progress
+status: done
 owner: t625-default-apps
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T09:29Z
-blocked: On main. Its test in the image waits for the image that takes the eighth desktop build (T1321).
+updated: 2026-12-24T18:18Z
 parent: T1110
 ---
 
@@ -26,7 +25,7 @@ It is the same in 3687a4105 and on main.
 
 - [x] What the launcher lists, it can start: one rule finds the apps for both, with no variable needed
 - [x] The framework's own check starts an app from the person's Flatpak folder in the environment that the compositor gives
-- [ ] The image's test starts an installed Flatpak app from the launcher, with the pin that brings it (OS)
+- [x] The image's test starts an installed Flatpak app from the launcher, with the pin that brings it (OS)
 
 ## Log
 
@@ -54,3 +53,12 @@ It is the same in 3687a4105 and on main.
   - Not seen yet: a real Flatpak app started from the launcher on the image. That comes with the next pin.
 - 2026-12-24T07:44Z On main in 6dd6c9db3; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the image's test starts an installed Flatpak app from the launcher, with the pin that brings it.
 - 2026-12-24T09:29Z blocked: On main. Its test in the image waits for the image that takes the eighth desktop build (T1321).
+- 2026-12-24T10:19Z The image with the repair is on main (T1321): G7 types an installed Flatpak app's name, presses Return, and its window opens from its sandbox.
+- 2026-12-24T18:18Z unblocked
+- 2026-12-24T18:18Z checked: The image's test starts an installed Flatpak app from the launcher, with the pin that brings it (OS)
+- 2026-12-24T18:18Z done
+
+## Result
+
+An app that a person installed is listed and opens. In the image's test (G7) since the eighth desktop build, T1321, full run 51550371743; and on a real machine, by the OS side: Calculator, Firefox and Chromium from Flathub open from the launcher and have the keyboard 20 to 300 ms after their window is announced.
+An app that knows nothing of the desktop's token still opens behind; that is T1396.

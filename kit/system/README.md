@@ -109,10 +109,10 @@ nothing says which output is the default.
 
 Two sources. `player.artwork` is the song's picture (below). `player.current` is the media player
 shown, among the players that announce themselves on the session bus by the media player interface
-(MPRIS, names under `org.mpris.MediaPlayer2.`). The helper subscribes to three things the bus filters
-for it, the namespace's names changing owner, the players' `PropertiesChanged` and their `Seeked`, so
-that the bus's other traffic never wakes it. It lists the players at the start, and reads each
-whole: `GetAll` of the player interface, and who the player is, asked of the bus.
+(MPRIS, names under `org.mpris.MediaPlayer2.`). The bus filters what the helper is sent: the
+namespace's names changing owner, and, by a rule for each player it keeps, that player's signals on
+the player's object (`PropertiesChanged`, `Seeked`), so that the bus's other traffic never wakes it.
+It lists the players at the start, and reads each whole: `GetAll` of the player interface, and who the player is, asked of the bus.
 
 What is known of a player is its last answer, and nothing else: what the answer leaves out is not
 there, a song included. A signal is never taken for the state. It has its player read again, so that
@@ -156,11 +156,13 @@ nothing has to be put together from what a player said and what it answered.
   has 2 seconds to answer. The bus then has 2 more to say who it is, and with no answer the song is
   shown without its app. One table says when: twelve in a row with 100 ms between two, then one each
   half second. A change during a read has the player read once more after it.
-  - So a player that never answers, or speaks without end, slows its own state and no other's. The
-    last thing it says is shown within half a second. Another player's change, with 31 that each
-    speak some 500 times a second, is shown within 0.2 seconds (measured: 1 to 2 ms).
-    The helper's memory stays as it is meanwhile (measured: 12 kB more at most in 90 seconds), at a
-    fifth of a core, and at three quarters of one with six players at full speed.
+  - So a player that never answers, or speaks without end, slows its own state and no other's.
+  - **One that says too much is muted.** A player may send 200 signals at once and 100 a second from
+    then on. Past that its rule is taken from the bus, so that nothing more of it is sent, and it is
+    read twice a second instead: its changes show within half a second. After 1 second a read follows it
+    again; over once more, the pause doubles, up to 32 seconds. What it has said and its pauses
+    stay with its connection when it gives up its name and takes it again. No player a person uses
+    comes near this; nothing is read by the clock while none is over.
   - The first line waits until each player there at the start has answered once, or its 2 seconds
     have ended. A player that comes later hides nothing until then.
   - The last to start is told by the order in which players say that they play, not by their answers.
@@ -172,13 +174,13 @@ nothing has to be put together from what a player said and what it answered.
     a message (1 MB), so that a player that sends a larger one loses its picture and not its place.
   - A read is of a player by its number: one that leaves and comes back on its connection is another
     player, and the answer of a read begun before is not taken for it.
-  - What waits is bounded: a mark a connection, 16 signals of each kind, 64 reads under way. A full
-    queue holds back the bus, and loses nothing.
+  - What waits is bounded: a mark a connection, the 64 messages zbus holds for the helper, 64 reads
+    under way. A full queue holds back the bus, and loses nothing.
 - **Another app's text.** `title` and `artist` are cut to 256 characters. Control
   characters (C0, C1, the line and paragraph separators) become a space, the bidirectional
   controls go, the ends are trimmed, and nothing left is `null`.
-- **Ten lines a second at most.** A player can change its title as often as it likes; the helper
-  wakes for each, the app does not. A line that comes 100 ms or more after the last line goes
+- **Ten lines a second at most.** A player can change its title as often as it likes; the app is told
+  no more often. A line that comes 100 ms or more after the last line goes
   at once; one that comes sooner waits for the 100 ms to end, a later one replacing it. So a press
   of play after a quiet moment shows with no delay, and no change waits longer than 100 ms.
 - **What is not known.** While a player is there that the helper could not read, the one to show may be

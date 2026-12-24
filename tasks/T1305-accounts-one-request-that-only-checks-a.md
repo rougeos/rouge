@@ -5,7 +5,7 @@ status: in-progress
 owner: t1305-check
 area: os
 created: 2026-12-24
-updated: 2026-12-24T10:24Z
+updated: 2026-12-24T18:09Z
 parent: T1276
 ---
 
@@ -56,3 +56,4 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, sections 5 and 6.
   - Holds: one line of request, the answer for the session's own account only, the image opened to be read, one locked block for the password, 171 unit tests.
   - A point of mine: where less than 576 MiB is free, the right password is refused. A person whose own apps hold the memory would stay locked out. Room has to be made first; the memory guard's design (T1308) says how, and the readings were asked too.
   - It waits for T1178 to land, then main is merged in and one full run is made.
+- 2026-12-24T18:09Z Coordinator's repair round begun: service points 1 to 8, the test points, the open point on memory and the contract's sentence.

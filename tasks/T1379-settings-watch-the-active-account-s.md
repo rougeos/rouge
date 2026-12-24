@@ -1,11 +1,11 @@
 ---
 id: T1379
 title: Settings — Watch the active account’s storage report through Kit
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1379-storage-report
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T10:08Z
+updated: 2026-12-24T18:04Z
 parent: T803
 ---
 
@@ -24,3 +24,11 @@ Keep whole, partial and missing values separate, including zero. Expose the view
 
 - 2026-12-24T10:06Z Apps requested the reader from Kit. OS confirmed the changes from T1378, including the shared upper bound, three kinds of measurement and distinct keys for unowned folders.
 - 2026-12-24T10:08Z OS confirmed an unchanged report keeps its serial. Each periodic replacement renews taken, counting whole seconds of CLOCK_BOOTTIME rounded down. Renew expiry on every new file. At age 30 the reading is current, at 31 it is unavailable.
+- 2026-12-24T10:09Z started
+- 2026-12-24T10:09Z assigned: t1379-storage-report
+- 2026-12-24T10:09Z Handed to a new agent: a watched, read-only family `storage` in the framework's helper, from the design the OS and Apps coordinators settled. First the types as an app writes against them, then the build with a stand-in that writes as the service will.
+- 2026-12-24T10:16Z Reader built and pushed on kit/t1379-storage-report (b30bb78a3). Node tests of the package pass on the Mac. Hosted jobs started for arm64 (with 19 faults put back) and x86_64.
+- 2026-12-24T18:04Z Checks done. cfc1530d4 is ready to land.
+  - Hosted arm64 gh-51563675728 and x86_64 gh-51563703397: run.sh 464 PASS, 0 FAIL (storage 43), package Node tests 116 pass, 0 fail, 1 skipped. Both runs are marked failed only because clippy was not installed.
+  - arm64: 19 faults put back, all seen red.
+  - Clippy alone, gh-51639867949: 0 errors, 4 older warnings (T1374), none in storage.rs.
