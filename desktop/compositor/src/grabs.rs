@@ -167,7 +167,7 @@ impl PointerGrab<Comp> for MoveGrab {
         }
         let delta = event.location - self.start_data.location;
         if self.before_first {
-            if delta.x.abs() + delta.y.abs() < 4.0 {
+            if delta.x.abs() + delta.y.abs() < crate::decorations::DOUBLE_PRESS_MOVE {
                 return;
             }
             self.before_first = false;

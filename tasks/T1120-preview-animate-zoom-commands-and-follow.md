@@ -5,7 +5,8 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:56Z
+updated: 2026-12-24T01:10Z
+blocked: Awaiting motion feedback in T643 before checking the full reader on both Linux targets.
 parent: T643
 ---
 
@@ -21,10 +22,51 @@ Keep this design round on T643. The first window and launch checks can continue 
 
 ## Done when
 
-- [ ] Check the current viewer and sample with Kit. Give Kit a small example that starts in Fit, enters zoom, pans diagonally and zooms out. Keep the original picture point under the gesture where bounds allow.
+- [x] Check the current viewer and sample with Kit. Give Kit a small example that starts in Fit, enters zoom, pans diagonally and zooms out. Keep the original picture point under the gesture where bounds allow.
 - [ ] Connect the shared primitive to Preview. Show the motion in T643 and record the owner’s feedback before writing checks. Keep Actual Size, Fit, page controls, keyboard shortcuts and recovery usable.
 - [ ] After approval check interruption, reduced motion, both axes and all edges. Count reads during a gesture. Check stale finishes and both Linux targets. Record real trackpad coverage and landing separately.
 
 ## Log
 
 - 2026-12-23T23:56Z started
+- 2026-12-23T23:57Z The sample and both app versions switch elements between Fit and manual zoom. Manual zoom computes a new center and scrolls after layout. Kit exposes raw zoom events and free scrolling, with the combined view still in T1118. Main hides the current image during a new read. T910 retains it only for same-image window refinement, excluding PDF. Preparing the consumer example for both paths.
+- 2026-12-23T23:58Z Prepared a private call-site sketch and a centered 864 × 540 image example for Kit. The example specifies the expected pinch point, diagonal travel to the four edges, takeover during command motion, and one settled 2× detail request. PDF pages need fixed gutters and a fresh top position. The proposed interface is illustrative. No gesture implementation, live review or verification yet.
+- 2026-12-23T23:59Z blocked: Waiting for the T1118 public view and sample branch before wiring the approved T643 layout. Apps has the consumer sketch for Kit review.
+- 2026-12-23T23:59Z Agreed the proposed ZoomView consumer with Kit. Fit remains distinct from 100%. Small images open at 1 and an explicit Fit may enlarge them. The viewer uses the settled scale and its existing display scale for sharper pixels. A new page or document replaces the view even at the same size.
+- 2026-12-23T23:59Z started
+- 2026-12-23T23:59Z Kit and Apps agreed on ZoomView, its command target and settled state. Preparing isolated versions of the approved image, small image and PDF plus a larger image starting in Fit.
+- 2026-12-24T00:00Z The four design-only sources use the agreed target(), zoomTo and onSettled interface. The 1440 × 900 original art starts in Fit. The small image starts at 100%. A page change mounts a fresh view, and a picture error disables scale commands without removing page navigation. No change to the registered sample or production recovery.
+- 2026-12-24T00:00Z blocked: Waiting for Kit T1118 and its matching native module before installing the isolated canvas and reviewing motion with Apps.
+- 2026-12-24T00:06Z started
+- 2026-12-24T00:06Z Preparing a separate viewer draft against the revised T910 candidate while Kit prepares the shared view. No registered changes or verification runs.
+- 2026-12-24T00:06Z The reconstructed T910 source hashes match the reviewed candidate. A detail read must distinguish a continuous visit from leaving and returning to the same PDF page while another read is pending. Keying requests to the current visit preserves the existing pinned file and release checks without reviving retired pixels.
+- 2026-12-24T00:09Z The two-file product draft is ready for Apps review. Both base hashes also match c5cc982f3. Zoom commands enable reversal immediately while detail waits for settlement. Same-visit images and PDFs retain the current pixels during refinement. No registration, compilation, interaction checks or tests.
+- 2026-12-24T00:09Z blocked: Awaiting Apps review and the T1118 Kit branch and module before any transfer or design round.
+- 2026-12-24T00:15Z Compared the proposed Preview call sites with the first T1118 ZoomView in f83092d4c. The handle supports targeting the next step during motion. A settled callback gives the effective scale for Fit.
+  - Review shrink during a pending higher-resolution read. A late failure could still replace the visible image even after the person returned to a size already available. Keep the existing file identity checks.
+- 2026-12-24T00:15Z checked: Check the current viewer and sample with Kit. Give Kit a small example that starts in Fit, enters zoom, pans diagonally and zooms out. Keep the original picture point under the gesture where bounds allow.
+- 2026-12-24T00:18Z started
+- 2026-12-24T00:18Z Read ZoomView and the handle at 6c2f153c9. The handle reports the requested target even before the renderer applies it. Using it for page changes and command availability in both drafts. Reviewing how to retire a larger pending render when the displayed picture is enough.
+- 2026-12-24T00:19Z Kit’s first implementation can skip a final callback when interrupted zoom returns exactly to its starting state. Sent a 100% to 300% to 100% example for T1118. The app also needs consistent precision for repeated steps such as 33%.
+- 2026-12-24T00:20Z In both drafts, command stops compare at Kit’s returned precision and still send the original percentages. The toolbar can reverse immediately, and the next page takes the current Kit target including Fit. A smaller settlement covered by the displayed image now restores that completed request, retiring the pending larger read through normal cleanup. Source review only. Kit has the outstanding question about reporting an interrupted motion that returns exactly to the previous state.
+- 2026-12-24T00:20Z blocked: Awaiting Apps review, Kit’s settlement response and matching native module before the shared design round.
+- 2026-12-24T00:20Z Kit accepted one final onSettled for the last command, including a return to the same view. Its local change awaits hosted proof. This lets Preview clear the temporary toolbar target without another gesture listener or timer.
+- 2026-12-24T00:20Z Kit accepted the command round trip. A series of commands should settle once after the final one, even when it returns to the last reported position. This change still needs a trial.
+- 2026-12-24T00:22Z Reviewed the updated product draft efc3694c1 and the canvas call sites against the Kit control. The completed picture request is reused when shrinking can retire an enlargement. A failure delivered before the next settlement still uses normal recovery.
+  - Kit f29ac6d43 includes final notification for a gesture as well as a command. The hosted result and matching native module remain pending. The approved layout stays in place.
+- 2026-12-24T00:22Z blocked: Waiting on T1118 hosted motion proof and the matching native module for the Preview design. The initial app and canvas source review is complete.
+- 2026-12-24T00:26Z In the hosted arm64 trial, the point under a synthetic pinch stayed within half a pixel at both display scales. The end of a pan failed to reach the app. Kit is checking the correction and a resize in T1118 before the Preview trial.
+- 2026-12-24T00:34Z Kit T1118 reported a synthetic pinch within 0.032 pixel of its anchor at both scales, spring zoom, four corners and exactly one final result on a return to Fit. The next run checks the focused canvas and corrected trial expectations. A real trackpad still needs a check.
+- 2026-12-24T00:36Z started: Staging the isolated design on the current Kit trial while leaving T643 on the approved layout. Only the callback description changed in the TypeScript component since review.
+- 2026-12-24T00:36Z All four prepared source files match the reviewed draft in a separate kit/t1120-preview-motion worktree at d434b46a3. This draft uses the public shared control. No native build or registration change.
+- 2026-12-24T00:36Z blocked: Waiting for Kit’s focused canvas trial and matching T1118 module. The original T643 preview remains in place.
+- 2026-12-24T00:41Z Kit reports 56 of 56 hosted synthetic checks passed at d434b46a3 on arm64 in 51473902665, including gestures with the focused canvas itself zoomed. Awaiting the matching Mac build and an actual trackpad trial.
+- 2026-12-24T00:52Z Kit’s first macOS trial built successfully. Simulated pan strokes reached all four corners and continued with momentum after lift. Zoom commands jumped straight to their targets. Kit is comparing the system motion setting on and off. The physical trackpad remains untested.
+- 2026-12-24T00:57Z The second hosted Mac trial, 51476825689, explained the jump. Reduce Motion was enabled. With it off, commands animate and report the final position once. With it on, they jump. A physical pinch and the Mac preview still need the shared local module.
+- 2026-12-24T01:06Z unblocked: Kit supplied the stamped native module from 51478091237. Drawing the motion sample on d434b46a3 now.
+- 2026-12-24T01:07Z Confirmed the T1118 module from hosted run 51478091237 matches d434b46a3 with addon-inputs. Using an existing JavaScript workspace with the same package lock and a private copy of the stamped module. Drawing the four entries offscreen.
+- 2026-12-24T01:08Z The 1× light and dark drawings include all four pictures. At 2× in light, the first group had blank mats for the two larger images. The second group restored Last light. Headland is still blank in light. Trying it alone, without changing the sample.
+- 2026-12-24T01:09Z Drawing Headland on its own restored the light 2× image. Both appearances of all four entries are now available. Kit saw the same missed first picture without ZoomView. Retained the raw captures for comparison.
+  - Focused canvas discovery finds all four titles once under Apps/Preview on kit/t1120-preview-motion. Main and branch canvas sources agree. No registration or window change. Pinch, two-axis pan and live zoom still need hands-on review.
+- 2026-12-24T01:10Z Posted the shared control in T643 on local commit d796f537a. The branch keeps the sample pages separate from the shipping reader. Reviewed the restored 2× image and the four 1× examples. Waiting for motion feedback before verification.
+- 2026-12-24T01:10Z blocked: Awaiting motion feedback in T643 before checking the full reader on both Linux targets.

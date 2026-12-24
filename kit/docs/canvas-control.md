@@ -33,6 +33,13 @@ One JSON object per line, `{"op": …, …}`; one answer per line, in order:
 `{"ok": <result>, "sync": {"updated": [files], "ms": n}, "entryError": null | "message", "ms": n}`
 or `{"error": "message", "kind": "build" | null}`. Requests are handled one at a time.
 
+Either answer also has `"waits": [{"name", "ms", "why"}]` when a wait on the way ran out and the
+server went on: the watcher that did not report a save, an update that did not reach the app,
+commits that did not stop, a window that was not at rest. What the answer says may then be of a
+stage still moving. The client prints each as `WAIT <name> <ms> ms: <why>` on stderr
+([ci.md](ci.md), "A wait that runs out says so"). A request that starts a motion of more than 3 s
+says how long it may take, in seconds, with `"rest"`: any request takes it.
+
 Before answering, every request **syncs**: it finds the files saved since the last request
 (the watcher's events and, for saves it missed, the modification times of every module in the
 graph and of the entry files), waits for their hot update to reach React, waits for commits to
@@ -120,7 +127,7 @@ socket's client and the PNG tools come from `@rouge-kit/inspect` (`inspectClient
 
 The client's methods are the ops above (`try` for `override`, `compare` for a diff against a
 baseline). A request that fails rejects with the message (`err.kind === "build"` for a save that
-does not compile); `c.last` holds the sync information of the last answer.
+does not compile); `c.last` holds the sync information of the last answer, and its `waits`.
 
 ## Source positions
 

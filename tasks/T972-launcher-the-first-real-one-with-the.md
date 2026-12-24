@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:42Z
+updated: 2026-12-24T01:24Z
 ---
 
 ## Goal
@@ -95,3 +95,7 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
   - From the key to the screen: 17 ms at the median, 18 at the most, with 40 and with 500 apps. The first letter's results are there after 39 and 40 ms, a later letter's after 14 and 15.
 - 2026-12-23T23:42Z The full desktop run on ee09c6e93 is green: 158 of 158 steps, 0 failed (51463737468). With it T455, T1059, the double click and Escape are ready to land.
   - Above it are two small commits, a sentence on a page and a measured time.
+- 2026-12-24T01:22Z Waiting for the coordinator to land it; nothing is left to do on this side. The tested head is ee09c6e93.
+  - A trial merge onto today's main, on no branch: one conflict, in the list of changes, where both sides stay.
+  - Main changed nothing in the compositor since the fifth tree. It did change the framework's window code (T820), and the launcher's five parts have not run with that yet.
+- 2026-12-24T01:24Z In the sixth joint tree already, so nothing is to be merged from its own branch. The entry before this one had missed that.

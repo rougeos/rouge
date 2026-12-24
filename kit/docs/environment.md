@@ -28,6 +28,7 @@ the backend, whatever the app.
 | `KIT_OVERLAY_SURFACES` | `crates/backend-rune/src/popups.rs` | `1`: menus, selects and context menus open in a surface of their own and may leave their window (docs/overlays.md). Default: drawn in the window. |
 | `KIT_OVERLAY_TRACE` | `crates/backend-rune/src/popups.rs` | `1`: print when each overlay's first frame is out, and where each one in a surface of its own was placed. |
 | `KIT_THREAD` | `packages/cli/node/launch.mjs` | Where a production bundle's JavaScript runs: `worker` (the default, D76) or `interface` (`docs/threads.md`). `kit-react start --interface`, `--worker` and `--single` choose the same way. Dev mode always uses a worker. |
+| `MALLOC_ARENA_MAX` | The C library, as the process starts | At most this many pools of memory, where it would keep one for each thread. The two scripts that start an installed app set 2 (`os/files/kit-launcher/kit-react`, `os/files/delivery/kit-run`) unless it is set; `launch.mjs` then takes it from the app's environment, so no program the app starts has it. "The memory pools", below, says why. A start in a checkout does not set it; the checks do (`tests/lib/kitapp.py`). |
 | `KIT_TITLE` | `launch.mjs` | The window's title. Default `kit`. |
 | `KIT_TITLE_BAR` | `crates/core/src/backend.rs` (`TitleBar::from_env`) | `hidden`: open the window without its title bar, the app drawing its own bar (docs/protocol.md, "The window's title bar"). Default `shown`. `kit-react start` and `dev` set it from `--title-bar`, or else from `kit.titleBar` in the app's package.json (T561); `launch` from its `titleBar` option. Set by hand, it counts only where neither says. |
 | `KIT_SIZE_ASKED` | `packages/react/src/reconciler.ts` | `1`: this start was given a size (`--size`, or `launch({ size })`), which wins over the one the app gives its window's content (`<Window initialContentSize>`, T668). The launcher's own channel to the app's thread: it sets it, and clears it for a start with no size of its own. |
@@ -38,7 +39,6 @@ the backend, whatever the app.
 | `KIT_NEW_INSTANCE` | `packages/cli/node/launch.mjs` | `1`: start a second process of an app that is open, as `--new-instance` does. The checks' session sets `test`. |
 | `KIT_LANG` | `packages/intl` | The language of the app's text; `pseudo-long` for the made-up one that shows text that is not localized or does not fit. |
 | `KIT_AUTOCORRECT_DIR` | `crates/autocorrect/src/load.rs` | The folders of the word lists, separated by `:`, before `/usr/share/rouge-kit/autocorrect`. The launcher sets it in the repository. |
-| `KIT_KEPT_AT` | `packages/cli/node/launch.mjs` | Set by the launcher for itself when, on Linux, it starts again with the allocator's pools bounded (`MALLOC_ARENA_MAX=2`): when the app was launched. Taken out before the app runs. |
 | `XDG_DATA_HOME`, `XDG_CACHE_HOME` | `packages/system/src/appFolders.ts` | The app's own data and cache folders, set by the system, and by `kit-react dev` for the `.Devel` id (`packages/cli/node/dev-folders.mjs`), which puts the session's own values beside them as `HOST_XDG_DATA_HOME` and `HOST_XDG_CACHE_HOME`, empty where it has none. Counted only when the folder is `<KIT_APP_ID>/data` or `<KIT_APP_ID>/cache`; anything else is the person's shared one, and the app has none (`packages/system/README.md`). |
 | `KIT_SHELL` | `crates/node-host/src/lib.rs` | `1`: the app has no window and draws shell surfaces (docs/shell-surfaces.md); where none can be had it exits with status 69. Set from `"hasWindow": false` in the app's package.json. |
 | `KIT_INSPECT` | `crates/node-host` | Serve the inspect interface on this Unix socket path (`crates/core/src/inspect.rs`). At most 94 bytes on macOS and 98 on Linux: the renderer's own socket is this path with a suffix of 9. Unset: no socket. |
@@ -49,9 +49,43 @@ the backend, whatever the app.
 | `KIT_ROWS_WAIT_MS` | `crates/backend-rune/src/rows.rs` | How long a frame waits for a virtual list's rows before it gives up and logs a line. Default 1000 ms (`docs/lists.md`). |
 | `KIT_VLIST_MAX` | `packages/react/src/virtualList.tsx` | The most rows a virtual list keeps mounted. Default 200; `0` means no limit. |
 | `KIT_LAUNCHED_AT` | `packages/react/src/reconciler.ts` | Set by the launcher (wall-clock milliseconds) so the app can report its start-up time. Not set by hand. |
-| `KIT_KEPT_AT`, `KIT_KEPT_OPEN` | `packages/cli/node/launch.mjs` | Handed by the launcher to its own second start (`keptArenas`): the first start's time and, when a path to open is not UTF-8, the paths' bytes in hexadecimal (T663). Taken from the environment before the app's code runs. Not set by hand. |
 | `KIT_WEB_DATA` | `crates/node-host/src/web.rs` | The web view's profile folder. Default: `kit-web` in the system's temporary folder. |
 | `KIT_CEF_DIR`, `KIT_WEB_HELPER`, `KIT_WEB_FLAGS` | `crates/web-cef` | The stand-in web engine's distribution folder, its helper executable, and extra engine flags (`docs/web-view.md`, `crates/web-cef/fetch.sh`). |
+
+### The memory pools
+
+Measured with `tests/bench/pools.py` (T522) on hosted runners with 4 processors, the window open, four
+rounds in turn (runs 51429120979, 51429226781, 51429216012). Private memory in MB, for Messages, Tasks
+and Files:
+
+| | Nothing set | Two pools | The C library's huge pages off |
+| --- | --- | --- | --- |
+| arm64, huge pages for those that ask | 91 / 142 / 102 | 52 / 109 / 65 | 52 / 110 / 64 |
+| arm64, huge pages for everyone | 95 / 149 / 106 | 53 / 113 / 70 | 55 / 113 / 69 |
+| x86_64, huge pages for everyone | 57 / 113 / 68 | 54 / 111 / 67 | 56 / 113 / 69 |
+
+- **Why arm64 gains so much more:** there the C library asks for huge pages itself, so each of an
+  app's 22 pools holds 2 MB, whatever is in it.
+- **Why not the library's huge pages off,** which gives as much back: it made a start on arm64 4 to 21 ms
+  longer. Two pools cost no start time that shows.
+- **Why not the kernel's setting:** the first row is with huge pages only for those that ask, and the
+  library asks.
+- **Frames** were alike in every column to the 95th percentile, while a list glides. Over 25 ms: 2 of about
+  110,000, one with two pools and one with huge pages off.
+- Not measured: the painter on a graphics card.
+
+The desktop's own programs start by the same script. The system helper (`kit-system`) is given the limit
+by `@rouge-kit/system`, as it starts it. Private memory in MB, the middle of four starts, with
+`tests/bench/shell_memory.py` of T323 (runs 51436745040 and 51436753831; the processor's painter):
+
+| | arm64, nothing set | arm64, two pools | x86_64, nothing set | x86_64, two pools |
+| --- | --- | --- | --- | --- |
+| The desktop's program | 141 | 97 | 77 | 76 |
+| The windows' painter | 37 | 23 | 22 | 21 |
+| The system helper, the larger of the two that run | 14.3 | 2.3 | 0.4 | 0.4 |
+
+- That is 70 MB for the desktop on arm64, and 2 on x86_64.
+- What the helper starts in turn (the sound's own tools) inherits its limit. An app's programs do not.
 
 ## Diagnostics and measurements
 
@@ -131,6 +165,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_TS_COMPONENTS` | `crates/kit-macros/tests/ts_equality.rs` | The TypeScript side's component styles; without it the test compares nothing. `tests/style-conformance/run.sh` sets it. |
 | `KIT_RESULTS` | `tests/style-conformance/run.sh` | Its output folder. |
 | `KIT_LISTS_TMP` | `tests/bench/lists_mac.py` | Its scratch folder. |
+| `KIT_HEAP`, `KIT_HEAP_V8` | `tests/bench/memory/heap.c`, `v8.mjs` | Where the memory bench's sampler and V8's own counts are written. `tests/bench/memory.py --heap` sets both. |
 | `KIT_PROBE_OUT`, `KIT_PROBE_SECONDS`, `KIT_PROBE_SKIP_MEMORY` | `tests/tools/web-probe` | The web view measurements' output folder, how long `show` stays open, and skipping the memory pass. |
 | `KIT_CI_LOGS` | `tests/ci/stage.sh`, `suite.sh` | The CI job's log folder. |
 | `KIT_BOX_IMAGE` | `tests/ci/box.sh` | A base image to install everything in, instead of the prepared image or the pinned Fedora 44 of `tests/ci/box-base` (`docs/ci.md`). |

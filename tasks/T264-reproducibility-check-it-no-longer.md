@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T23:39Z
+updated: 2026-12-24T00:32Z
 ---
 
 ## Goal
@@ -62,3 +62,12 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - An image's layers are paired by their place before a file in them is named. The planted element now holds an image with one layer that changes.
   - own-elements check, in base.yml's lint, refuses an element in no group; proven on three planted ones.
   - Read from the old check on main (51354768752, cut again: one build ended after 291 minutes, the other was cut at 330 in the middle of Node). Fast processor and slowest, in minutes: kernel 46 and 87, bootc 18 and 31, Node 81 and not finished, freedesktop-sdk's 184 elements 89 and 146 for 173 of them.
+- 2026-12-24T00:31Z The new check's first real finding, run 51465304482: kit/node-host.bst does not come out the same twice.
+  - One file differs, /usr/share/rouge-kit/build/memory.txt: the memory and the seconds its compile took, which the element installs. The module itself and its 129 other files are identical.
+  - It is in the TEST and dev images only. The old check never got far enough to see it: the module was added after its last finished run.
+  - Two jobs have ended. image: 60 of 60 identical, the three images among them, and every planted difference found, in 51 minutes. bootc and the framework: 4 of 5, red for this file, in 50 minutes.
+  - The kernel, Node and freedesktop-sdk's part are still building.
+- 2026-12-24T00:32Z The coordinator's answer on kit/node-host.bst: both files go out of the element, memory.txt and settings.txt, with the next desktop pin (T1110), which moves the module's key anyway, so its compile is paid once.
+  - Cause: the element installs the memory and seconds its own compile took, and the processor count, which are the build machine's and not the source's.
+  - Until then the rust job is red for that one file, and that is the right answer. This branch lands with it known.
+  - The first daily run after the pin is the green run on main this task asks for.

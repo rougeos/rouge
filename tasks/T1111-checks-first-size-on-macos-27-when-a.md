@@ -5,7 +5,7 @@ status: in-progress
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:46Z
+updated: 2026-12-24T00:09Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ The kit coordinator, 2026-12-23: if it is the runner, the check must not judge a
 ## Done when
 
 - [x] It is measured, old and new in turn on the same runners, whether the fifth tree makes starts slower on macOS 27
-- [ ] A start too late for the hold is UNJUDGED with its measured times, and a window that shows its loading state too early is still red
+- [x] A start too late for the hold is UNJUDGED with its measured times, and a window that shows its loading state too early is still red
 
 ## Log
 
@@ -34,3 +34,11 @@ The kit coordinator, 2026-12-23: if it is the runner, the check must not judge a
   - The check now takes that as a busy machine as well (7a4e7be88). So that a real fault cannot hide behind it, a check in which no case could be judged is red.
   - One more red line of another kind, once: the big document's app was told 935x623 and then 938x625. The room on that system's screen differs from window to window (933 to 948 points wide in the runs so far), perhaps the Dock's doing.
   - The second trial runs now: the Dock shown and hidden, and the two faults on macOS 27 as well.
+- 2026-12-23T23:49Z The Linux trial (gh-51465003472) showed a fault in the first form of the repair: with the app told its size too late, 20 of 22 cases were UNJUDGED and not red. On our compositor the app renders again when it hears the display's scale, and the rule took that for a box that came late. The second form (7a4e7be88) does not have that part; the same trial runs on it now.
+  - The check as it is, on Linux: 5 rounds, two alone and three beside 8, 16 and 32 busy processes, 84 PASS each, nothing made again.
+- 2026-12-24T00:00Z Second trial on macOS 27 (run 51466561965), the check's second form: 28 rounds without a fault, 12 of them beside 12 busy processes, 10 PASS each, nothing made again.
+  - With the size told too late: red in 8 of 8 rounds. With the window shown too early (30 ms and not 150): red in 5 of 8, as the app is often ready within 30 ms there.
+  - The line that was red once (the big document's app told two sizes) did not come back, with the Dock shown or hidden. Its cause is not known.
+- 2026-12-24T00:09Z The second form on Linux arm64 (gh-51467148921): 5 rounds without a fault, 84 PASS each; the size told too late, 22 of 22 cases red; the window shown too early, 4 of 22 red.
+  - Offered to the kit coordinator: kit/t1111-first-size, 7a4e7be88. No full run was made on it, and no start in the 28 rounds on macOS 27 was slow enough to need the new rule; it was tried on the three red starts recorded before, and takes each as a busy machine.
+- 2026-12-24T00:09Z checked: A start too late for the hold is UNJUDGED with its measured times, and a window that shows its loading state too early is still red

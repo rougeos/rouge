@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T17:58Z
+updated: 2026-12-24T02:07Z
 ---
 
 ## Goal
@@ -77,3 +77,24 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
 - 2026-12-23T17:58Z The full run 51389551251 of the pushed branch (1c34e0d43) is green, 50 minutes.
   - 163 results: 157 pass, 6 only recorded, none failed. F17 and F18 pass.
   - It does not hold the two later commits, which are local until the third reader is done.
+- 2026-12-24T00:19Z The third reader is done; what it asked for is on base/reserved-ids, with main merged in, in one push (8fcff2001).
+  - The rules for the kept ids and for what no app is given are tightened, and the pages say how.
+  - On the Mac's machine: the Flatpak tests pass but F14 and F15, which test services that its older image does not have.
+  - The App Store service's own tests need the list of kept ids at build time; its element now has it, and all 35 pass.
+  - A full run is going. T527 does not merge yet: one point is with the coordinator.
+- 2026-12-24T00:45Z Nothing is installed for the whole machine: the helper is not in the image. Built and tried on a local machine, not pushed: the full run 51471874879 is still going.
+- 2026-12-24T01:11Z Run 51471874879: G3 and G5 pass. G12 fails on its own pattern: the test app's old id was still written there. Fixed on the branch, not pushed; the other groups are still going.
+- 2026-12-24T01:23Z Run 51471874879 read: 171 results, 164 pass, 6 only recorded, 1 fails.
+  - G3, G5, F14, F15, F17, F18 and DL1 to DL4 pass.
+  - G12 fails on its own pattern, which had the old id of the test app; fixed on the branch.
+  - Main merged locally. Nothing pushed since that run.
+- 2026-12-24T01:43Z The image has no source for the whole machine: an account has one Flathub, its own. F1 and F2 check it, and F2 fails with the source put back.
+  - Numbers: with the helper left out, 13 system users and their groups move up by one.
+  - Checked in a virtual machine with four accounts signed in: every file on the lasting mounts (the machine folder and its encrypted area, the store of homes, the open homes), its owner, its group and its access lists.
+  - None belongs to one of the 13. The only system groups found are those of the test image journal, and they do not move.
+- 2026-12-24T01:55Z Pushed 918308960, with main merged: one full run, 51486591559.
+  - The local Flatpak part passes, but for F14 and F15, which the older local image cannot judge.
+- 2026-12-24T02:07Z The full run of 918308960 stopped in the image jobs after ten minutes; no test ran.
+  - Three builds (Flatpak's settings, the delivery repository, the App Store's service) use grep, gzip or sed without naming them. They had them only through polkit, which Flatpak's element no longer needs.
+  - The image itself lacks nothing: compared by BuildStream's graph before and after.
+  - Each of the three now names what it uses. Two are being built locally before the next push; the third needs the whole framework and is checked by its graph.

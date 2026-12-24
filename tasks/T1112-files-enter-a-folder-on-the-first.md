@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:50Z
+updated: 2026-12-24T00:12Z
 blocked: Waiting for the joint Kit checks on both Linux targets and coordinator landing.
 parent: T1105
 ---
@@ -44,3 +44,4 @@ Keep the stale visit and selection checks for desktop requests and chooser callb
 - 2026-12-23T23:49Z blocked: Waiting for the joint Kit checks on both Linux targets and coordinator landing.
 - 2026-12-23T23:49Z Apps replayed the reviewed patch and all 206 relevant checks passed. Built Linux arm64 run gh-51466578287 verified both production source hashes. One public Open entered Study on all three trials, including both previously missed attempts. One Back restored Study each time. Both target checks and landing remain.
 - 2026-12-23T23:50Z Verified the signature and compared all four committed files with the reviewed patch. Sent 2ad095f31 to Kit for joint verification with T1098 and T1103.
+- 2026-12-24T00:12Z Kit included the Files opening fix alongside T910 in its seventh integration tree. Awaiting the combined Linux run.
