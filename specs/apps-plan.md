@@ -51,6 +51,8 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1153 brings the current speed calculation and Kit’s window controls into the T797 sample. Show where each copy is going after Keep Both. When the last browser closes, leave ongoing transfers in a window that stays open.
    - In T1160 compare copying a folder with copying individual files. Check which items the current operations can preserve, when the destination becomes visible and what a person would find after an interruption.
    - T1163 asks when a folder copy should take its final name (Q532). Kit T1164 checks how to create and open each directory, including empty ones, and refuse a destination inside the source.
+   - T1165 follows the speed of a whole folder copy across small files, empty folders and files that share storage. A single file finishing must leave the rest of the transfer active.
+   - T1166 measures how soon Quick Look can open another file while Files counts a large folder. Check cancellation and how many directories stay open.
    - In T1024 try Keep Both with two views and a change in the destination folder. A name in the confirmation may already be taken by the time someone answers. Keep existing files intact and check what happens to a second answer.
    - In T1027 keep one proposed destination for the same conflict across all views. Retire the old proposal when it changes. A displayed filename can contain escapes, so carry the original bytes through confirmation.
    - T927 found that the first copy could change the destination before the rest were checked. In T930 validate the original selection together, then queue one job per file before dispatch.

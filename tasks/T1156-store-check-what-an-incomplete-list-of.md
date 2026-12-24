@@ -5,7 +5,7 @@ status: done
 owner: Apps delivery agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:43Z
+updated: 2026-12-24T01:47Z
 parent: T931
 ---
 
@@ -35,6 +35,7 @@ Use generated answers with the current Store and Kit readers. Check the case whe
 - 2026-12-24T01:41Z checked: Trace any lost distinction to its source. Report what the Store can fix itself and what it needs from OS or Kit. Include repeatable evidence.
 - 2026-12-24T01:42Z done
 - 2026-12-24T01:43Z Agreed with OS and Kit to mark whether the system list is known on the whole answer, including an empty list. Look can report that eligibility is unknown. The reader on main rejects an absent eligibility field. Store never treats that as permission to install.
+- 2026-12-24T01:47Z Correction to my earlier reading of an omitted can field. I read the list of allowed values and missed the fallback in oneOf. Both main and T1159 successfully read the T1158 Look example with eligibility not-known. This does not approve installation. A failed service call is a separate outcome.
 
 ## Result
 
