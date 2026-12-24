@@ -60,6 +60,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - T1408 is on hold. Beyond the T1367 checks, existing screens still need review for window placement and right-to-left names.
 - T1388 follows with Store returns, search and artwork (T1375, T1385, T1387), interrupted destination choices (T1381), on-demand Files details (T1391 with T1400), and independent disk and app readings (T1384, T1395). Check the destinations of completed transfers (T1409, T1411) and the new folder in Save (T1414) in the same run. Include T1384 when the Kit reader is available.
 - T1426 checks whether Files, Store and Settings can land together on the existing framework while Preview waits for the new window interface.
+- T1435 brings the folder and grouped document Open corrections together on the accepted Files revision.
 - T1429 measures what completed Apps trials have left on disk and which temporary copies can go.
 - For each build read both Linux results and compare the app sources on main. Recheck [existing work](apps-review-2026-12-23.md) against [Kit changes](../kit/docs/changes.md). Repeat performance and organization reviews weekly (T717, T718). T1328 covers the 24 December report.
 

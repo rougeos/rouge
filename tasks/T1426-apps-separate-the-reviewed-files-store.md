@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:57Z
+updated: 2026-12-24T12:09Z
 blocked: Waiting on run 51579990825 for 9c03aea91. Inspect both Linux targets. Check once at 12:57 UTC if incomplete, 50 minutes plus ten.
 parent: T118
 ---
@@ -30,3 +30,4 @@ Use the reviewed Files, Store and Settings sources. Keep Preview, the disk reade
 - 2026-12-24T11:56Z checked: Compare all fourteen independent changes with the reviewed sources. Check the existing Kit interface and both merge orders locally before deciding whether to run a separate build. Avoid duplicate work if the shared changes have already landed.
 - 2026-12-24T11:57Z Pushed kit/t1426-apps at 9c03aea91. Main still points at 5a73ac380. Kit has the results of both merge checks and can proceed with the inclusive revision.
 - 2026-12-24T11:57Z blocked: Waiting on run 51579990825 for 9c03aea91. Inspect both Linux targets. Check once at 12:57 UTC if incomplete, 50 minutes plus ten.
+- 2026-12-24T12:09Z I reapplied the original fourteen signed diffs to 5a73ac380 using a separate index. The complete result matches 9c03aea91 exactly. The second branch started about 30 minutes after T1388 and finished its arm64 build before the first x86_64 tests ended.
