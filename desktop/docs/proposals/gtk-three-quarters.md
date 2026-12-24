@@ -138,9 +138,9 @@ Tried on 2026-12-24 in Flatpak 1.18.6 on arm64, beside the image's own entries (
 
 Two kinds of apps are GTK and show a page or a document: web browsers built on GTK (GNOME Web), and office or drawing apps. By the decision they are scaled, pages included. GNOME Web was tried (the end of the next section); no office or drawing app was (U).
 
-## Which apps are scaled: the rule proposed
+## Which apps are scaled
 
-Not built. It is for the coordinator to read before any code.
+Approved by the desktop's coordinator on 2026-12-23. It is written, and off until sandboxed apps are given the two files (T1188): [gtk-style.md](../../portal/docs/gtk-style.md) says how the font is raised and what the switch is.
 
 **An app is scaled when GTK 4 or GTK 3 draws its windows, as `toolkit.rs` already finds out for scrolling** (T755). There is no list of names.
 
@@ -186,7 +186,6 @@ GNOME Web 51 in its Flatpak sandbox, under our compositor without a screen, with
 - **Drag and drop** goes through the same conversion as the pointer, but no check covers it.
 - **Rounded corners on the software renderer.** A scaled window with our frame keeps square corners there. The GPU renderer rounds them.
 - **A wheel's steps** are passed on as they are, so an app scrolls the same number of its own lines, which are smaller on the screen.
-- **Which apps are GTK.** The trial takes app ids from a start option. The rule that is to replace it is proposed above.
 
 ## Questions for the owner
 
@@ -211,8 +210,8 @@ The options:
 ## Next steps
 
 1. **The owner sees the pictures:** GTK 4, libadwaita and GTK 3 windows beside ours, before and after, at 1 and 2. The question is GTK 3 at scale 1.
-2. **Which apps are scaled**, by the rule proposed above.
-3. **The raised font (T482),** by the stylesheet, switched on in the same change as the factor. Alone, it makes the text of every GTK app a third too large.
+2. **Turning it on:** the font and the factor together, once sandboxed apps are given the two files (T1188).
+3. **Our colors (T482)** in the same two files.
 4. **With T755's scroll distances:** GTK 3 scrolls by the size of its page in its own points, which are a third more than ours. Its preset is to use the size the app sees.
 5. **When they come:** touch, text input and pointer confinement each get their conversion in the change that adds them, with its check.
 6. **Before it is on for everyone:** a Flatpak app, a laptop's panel, and x86_64.
