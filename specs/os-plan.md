@@ -159,7 +159,7 @@ The one after that, Kit's tenth joint build, 076c9059, with the ninth inside it 
 
 The one after that, Kit's twelfth joint build, 443b9a1d, with the eleventh inside it (T1483), is on `main` since 2026-12-24. The compositor on a screen now starts locked, and the locked screen has its cover (T1360); the test and development images say `--start open`, and an image test fails when that option is missing. The larger text of GTK apps is on (T761). Settings can read where the disk's space is, once the account service writes it (T1379, T803). An app that uses its activation token has the keyboard as its window opens, proven with a Flatpak app from the launcher (T1397).
 
-Next is its thirteenth, 981737e6 (T1496): an app opened from the launcher has the keyboard at once, and a GTK app's menu stays open. Then its fourteenth, 4380ce65 (T1515), prepared and pushed once the thirteenth and the session as a system service (T1317) are on `main`; with it a start of the desktop no longer waits for the power service's piece (T1505).
+Its thirteenth, 981737e6 (T1496), is on `main` since 2026-12-24: an app opened from the launcher has the keyboard at once, and a GTK app's menu stays open. Next is its fourteenth, 4380ce65 (T1515), prepared and pushed once the session as a system service (T1317) is on `main`; with it a start of the desktop no longer waits for the power service's piece (T1505).
 
 With the desktop pin that holds its T609: a sandboxed app is known to the compositor as what it is, by the protocol Flatpak already speaks, and the image test fails if the compositor does not offer it (T699).
 
