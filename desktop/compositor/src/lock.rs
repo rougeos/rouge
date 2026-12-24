@@ -496,6 +496,8 @@ impl Comp {
         // The keyboard and the pointer.
         self.keyboard_to_nobody();
         self.focus_return = had;
+        // Nobody may have had it, as an app was opening: the feed went on
+        // naming the last window then.
         self.feed_sync();
         self.refresh_pointer_focus();
         self.cursor_status = CursorImageStatus::default_named();

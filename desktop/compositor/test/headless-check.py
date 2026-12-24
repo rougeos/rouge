@@ -19800,9 +19800,8 @@ def opening_edges(renderer, target, work):
 
 COVER = (15, 15, 18)  # lock.rs COLOR, in 8 bits
 PADLOCK_SIDE = 48  # lock.rs SIDE, in points
-# The longest from the order to "locked": the move's 1.2 s, and what a runner's
-# loop may be late by.
-LOCKING_S, LOCKED_WITHIN_S = 1.2, 2.5
+# The moves, and what a runner's loop may be late by.
+LOCKING_S, OPENING_S, LATE_S = 1.2, 1.0, 0.8
 
 
 def beside_cover(rows, scale=1.0):
@@ -19830,15 +19829,17 @@ def beside_cover(rows, scale=1.0):
 
 
 def padlock_seen(rows, scale=1.0):
-    """Whether the padlock's body is in the middle."""
-    return min(pixel(rows, len(rows[0]) // 8, len(rows) // 2 + round(8 * scale))) > 150
+    """Whether the padlock is in the middle, of the size for this scale: its
+    body ends 19 points under it."""
+    x, y = len(rows[0]) // 8, len(rows) // 2
+    return min(pixel(rows, x, y + round(17 * scale))) > 150 and close(pixel(rows, x, y + round(22 * scale)), COVER)
 
 
 def lock_state(ctl):
     return ask(ctl, {"cmd": "lock_state"})["lock"]
 
 
-def stage_is(ctl, want, timeout=LOCKED_WITHIN_S):
+def stage_is(ctl, want, timeout=4):
     return bool(wait_for(lambda: lock_state(ctl)["stage"] == want, timeout, 0.02))
 
 
@@ -19922,11 +19923,11 @@ def lock_table(renderer, target, work):
                         b = beside_cover(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2])
                     check(b is None, f"{renderer}: {event}, {stage}: with no move, the cover and nothing else: {b} (T1360 table)")
         # The moves' ends, by the clock alone: nobody asks for anything meanwhile.
-        for stage, want, least in (("locking", "locked", LOCKING_S), ("opening", "open", 1.0)):
+        for stage, want, least in (("locking", "locked", LOCKING_S), ("opening", "open", OPENING_S)):
             reach(stage)
             t0 = time.monotonic()
             ok, s = stage_is(ctl, want), time.monotonic() - t0
-            check(ok and least - 0.15 <= s <= LOCKED_WITHIN_S, f"{renderer}: {stage}, its time over: {want} after {s:.2f} s (want {least} and what the loop is late by) (T1360 table)")
+            check(ok and least - 0.15 <= s <= least + LATE_S, f"{renderer}: {stage}, its time over: {want} after {s:.2f} s (want {least}, and {LATE_S} more at most) (T1360 table)")
     finally:
         pr.close()
         stop(comp, log)
@@ -20167,6 +20168,22 @@ def lock_input(renderer, target, work):
         b(f"activate {t2}")
         time.sleep(0.2)
         say(was == during == focused() == [ia], f"one from before the lock does not, used while locked or after it: {was}, {during}, {focused()} (want {[ia]})")
+
+        # The order while an app opens from the shell: nobody has the keyboard
+        # then, and the pieces still name the window that had it.
+        bar("layer strip top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        ask(ctl, {"cmd": "test_click", "x": SIZE[0] // 2, "y": 10})
+        bar("pointer")
+        t = bar("token last").split()[-1]
+        on, f0 = a("kfocus"), feed_focus()
+        ask(ctl, {"cmd": "lock"})
+        ok = wait_for(lambda: feed_focus() is None, 2)
+        say(on == "kfocus none" and f0 not in (None, "no line") and ok, f"locked while an app opens: the pieces are told that no window has the focus: {on}, {f0}, then {feed_focus()}")
+        c, ic = new("toplevel 200 150 55aa33", unasked)
+        c(f"activate {t}")
+        on = c("kfocus")
+        opened()
+        say(on == "kfocus none" and focused() == [ia] and windows()[ic]["mapped"], f"its window comes under the lock, and the one that had the keyboard has it after: {on}, {focused()} (want {[ia]})")
     finally:
         for p in probes:
             p.close()
@@ -20204,6 +20221,11 @@ def lock_cover(renderer, target, work):
         red("cursor ff0000")
         red("toplevel 500 400 ff0000")
         sh("layer over overlay 0 40 ff0000 anchor=blr")
+        # Over the window's middle, with a blur of what is under it.
+        sh("layer glass overlay 120 80 888888")
+        sh("material layer:glass rects 0 0 120 80 0")
+        sh("material layer:glass commit")
+        blurs = lambda: ask(ctl, {"cmd": "material"})["stats"]["blurs"]
         w = window(ctl)
         inside = (w["x"] + 60, w["y"] + 60)
         ask(ctl, {"cmd": "test_motion", "x": w["x"] + w["width"] - 30, "y": w["y"] + w["height"] - 30})
@@ -20214,7 +20236,10 @@ def lock_cover(renderer, target, work):
         # Red goes on drawing: each frame as its last callback comes.
         red.p.stdin.write("paced 100000 4500\n")
         red.p.stdin.flush()
+        b0 = blurs()
         time.sleep(0.2)
+        b1 = blurs()
+        say(b1 > b0, f"open, the desktop is composed as it draws (set-up): blurs {b0} then {b1}")
         t0 = time.monotonic()
         ask(ctl, {"cmd": "lock"})
         seen, early = [], None
@@ -20226,12 +20251,13 @@ def lock_cover(renderer, target, work):
             early = early or s["shown"]
             seen.append((round(time.monotonic() - t0, 2), pixel(rows, *inside)[0]))
         took = time.monotonic() - t0
-        say(s["stage"] == "locked" and LOCKING_S - 0.05 <= took <= LOCKED_WITHIN_S, f"locked {took:.2f} s after the order, the window drawing on")
+        say(s["stage"] == "locked" and LOCKING_S - 0.05 <= took <= LOCKING_S + LATE_S, f"locked {took:.2f} s after the order, the window drawing on")
         reds = [r for _, r in seen]
         say(any(40 < r < 215 for r in reds) and all(b <= a + 2 for a, b in zip(reds, reds[1:])), f"the cover comes over it: its red at each look {seen[::max(1, len(seen) // 8)]}")
         say(not early, "that it is locked is not said before")
         ok = wait_for(lambda: lock_state(ctl)["shown"], 2)
         say(ok and logged().count("locked: the cover is on the screen") == 1, "it is said, and in the log once, with the cover on the screen")
+        b0 = blurs()
         n0, until, worst, looks = frames(ctl), time.monotonic() + 1.5, None, 0
         while time.monotonic() < until and not worst:
             rows = picture()
@@ -20240,19 +20266,29 @@ def lock_cover(renderer, target, work):
         n1 = frames(ctl)
         say(worst is None and padlock_seen(rows), f"for 1.5 s, in {looks} pictures, the cover, its padlock and nothing else, no pointer either: {worst}")
         say(n0 == n1, f"and no frame is drawn, the window committing and the pointer moving: {n0} then {n1}")
+        b1 = blurs()
+        say(b0 == b1, f"nor is the desktop composed under it: blurs {b0} then {b1}")
 
         # It does not answer at all: the clock is ours.
         drew = red.p.stdout.readline().strip()  # it has drawn its time
         ask(ctl, {"cmd": "unlock"})
         say(stage_is(ctl, "open") and drew.startswith("done"), f"it opens; the window drew on until then: {drew}")
+        # The pointer over the bare desktop, where the first picture had none.
+        ask(ctl, {"cmd": "test_motion", "x": 60, "y": 60})
+        time.sleep(0.1)
+        off = lambda rows: max(abs(a - b) for y in range(50, 90) for a, b in zip(bytes(rows[y][200:360]), bytes(desktop[y][200:360])))
+        there, n0 = off(picture()), frames(ctl)
         os.kill(red.p.pid, signal.SIGSTOP)
         t0 = time.monotonic()
         ask(ctl, {"cmd": "lock"})
+        wait_for(lambda: frames(ctl) > n0, 1, 0.005)
+        gone = off(picture())
+        say(there > 60 and gone < 15, f"the pointer goes with the order, before the cover is there: {there} off the bare desktop, then {gone}")
         ok, took = stage_is(ctl, "locked", 5), time.monotonic() - t0
         wait_for(lambda: lock_state(ctl)["shown"], 2)
         b = beside_cover(picture())
         os.kill(red.p.pid, signal.SIGCONT)
-        say(ok and took <= LOCKED_WITHIN_S and b is None, f"over a window that has stopped answering too: locked after {took:.2f} s, beside the cover {b}")
+        say(ok and took <= LOCKING_S + LATE_S and b is None, f"over a window that has stopped answering too: locked after {took:.2f} s, beside the cover {b}")
 
         ask(ctl, {"cmd": "unlock"})
         mid = picture()

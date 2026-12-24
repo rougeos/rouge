@@ -1295,9 +1295,6 @@ impl Comp {
         if !mapped {
             return Err("its window is not mapped");
         }
-        if self.lock.is_shut() {
-            return Err("the screen is locked");
-        }
         let client = surface.wl_surface().client().ok_or("no client")?.id();
         if self.client_stuck(&client) {
             return Err("its client is not answering");

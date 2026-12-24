@@ -324,7 +324,7 @@ question 5.
 | Right | Opens |
 | Wrong, with the seconds until the next try | "Incorrect password", then a countdown if there is a wait |
 | Too early, with the seconds left. Nothing was checked | The countdown |
-| Busy: the computer is checking others | Tries again by itself for 10 s, then says so |
+| Busy: the service has waited 10 s, because the computer is checking others | Says so |
 | Not available: the image does not match, a damaged slot, no memory. The same if no answer comes in 15 s | Says that the password cannot be checked now, and keeps power |
 
 - **The recovery key works too,** as at a sign-in (R): it is typed in the same field.
@@ -461,7 +461,7 @@ Each lands alone and leaves the image working. The last column is the check that
 | 1a | **Ready behind another session** (T1324): the screen is set up when the compositor first comes to the front. With it, SIGHUP is dropped in a session, and the id goes beside `WAYLAND_DISPLAY` | Step 0's file says "READY" and "it stayed behind", and the keyboard works after the change. A session's end is an exit 0 |
 | 1b | **The state and the cover,** opened by the test tool only, and the permission of the first start. Until the unit gives one, a session of the test image starts open by an option | Headless, three checks: no key or pointer reaches a client from the order on; the move ends, with nothing of a red window after it; the cover was shown. Then each cell of section 4's table. An old token is refused. Killed while open or locked, it comes back locked. No program that it starts is given the permission's folder |
 | 2 | **[OS]** T1178, then the check (T1305) | Right, wrong, busy; from any other program; two accounts in turn; nothing is mounted |
-| 3 | **The password in the compositor.** The lock works now, plain: the menu's line and the key appear | A marker typed as the password is in no log and no dump, and another process of the person cannot read it. Dead keys work. A "right" that comes after a sleep opens nothing |
+| 3 | **The password in the compositor.** The lock works now, plain: the menu's line and the key appear. On the image it needs the session's unit first (T1317): the service answers the leader of a login session, and only there is that the compositor | A marker typed as the password is in no log and no dump, and another process of the person cannot read it. Dead keys work. A "right" that comes after a sleep opens nothing |
 | 4 | **[OS]** The count and the waits (T1307). After question 2, and before any real person uses any of this | Too early, a restart in between, a power cut right after a wrong one, a full disk, a wrong date |
 | 5 | **The lock program,** from the prototype, with real data | Killed, stopped or missing in the middle of a password: the cover, the dots go on, the unlock works. A letter typed in a menu is in the field, not in the program. Pictures against the approved ones |
 | 6 | **Sleep** | Asked to sleep in each of the four states, and while the lock program hangs, it wakes locked. After waking no frame has anything of the desktop, over 200 cycles. Lid closed, then the monitor pulled out: it sleeps |
