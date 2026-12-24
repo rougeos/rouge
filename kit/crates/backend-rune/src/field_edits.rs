@@ -98,15 +98,19 @@ pub(crate) fn show_caret(rt: &Runtime<Host>) {
 impl Host {
     /// A field or a menu gained or lost the focus, or the window has the keyboard again.
     pub(crate) fn focus_moved(&mut self, tx: &Tx) {
-        let focused = tx.focused().and_then(|key| self.tree().find_key(key));
-        self.field_edits.focused = focused;
+        self.field_edits.focused = tx.focused().and_then(|key| self.find_here(key));
+    }
+
+    /// The node keyed `key` that this state draws. Two windows of one app may each have one.
+    fn find_here(&self, key: &str) -> Option<NodeId> {
+        let tree = self.tree();
+        tree.nodes.iter().find(|(id, n)| n.key == key && tree.root_of(**id).is_some_and(|root| self.draws(root))).map(|(id, _)| *id)
     }
 
     /// Whether the element keyed `key` is one that a press opens a menu from.
     #[cfg(feature = "overlay-surfaces")]
     pub(crate) fn opens_menu(&self, key: &str) -> bool {
-        let tree = self.tree();
-        tree.find_key(key).and_then(|id| tree.nodes.get(&id)).is_some_and(|n| n.props.popup.as_deref() == Some("menu"))
+        self.find_here(key).is_some_and(|id| self.tree().nodes[&id].props.popup.as_deref() == Some("menu"))
     }
 
     /// The key of the field that menu `id` opened over; None for a submenu, whose menu is still open.
