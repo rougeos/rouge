@@ -599,6 +599,71 @@ test("only an explicit reload asks for deferred details on the same page", async
   assert.deepEqual(s.calls.map(c => c.method), ["List", "Look", "Access", "Refresh", "List", "Access", "List", "Look", "Access"]);
 });
 
+test("Reload belongs to one app and offer, even after returning to the same page", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer({ ...inventory, sources: [source, { ...source, name: "second" }] });
+  await s.select(page);
+  const saved = s.current.reload;
+  for (const next of [{ id: "org.example.Other", offer }, { id, offer: { source: "second" } },
+    { id, offer: { ...offer, commit: "updated" } }]) {
+    const previous = s.current.reload;
+    await s.select(next);
+    const start = s.calls.length;
+    await act(() => previous());
+    assert.equal(s.calls.length, start);
+    await s.select(page);
+    const returned = s.calls.length;
+    await act(() => saved());
+    assert.equal(s.calls.length, returned);
+  }
+  const count = s.calls.length;
+  await s.unmount();
+  await act(() => s.current.reload());
+  assert.equal(s.calls.length, count);
+});
+
+test("a saved Reload cannot lift the local-only read after Refresh", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  await s.select(page);
+  const earlier = s.current.reload;
+  await act(() => s.current.refresh("store"));
+  const following = s.current.reload;
+  await s.calls[3].answer({ step: "done", changed: true });
+  const loading = s.current.reload;
+  await s.calls[4].answer(inventory);
+  await act(() => { earlier(); following(); loading(); });
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Look", "Access", "Refresh", "List", "Access"]);
+  assert.equal(s.current.page.isLookDeferred, true);
+
+  const current = s.current.reload;
+  await s.select({ id, offer: { ...offer } });
+  await act(() => { current(); current(); });
+  await act(() => current());
+  assert.equal(s.calls.length, 7);
+  assert.equal(s.calls[6].signal.aborted, false);
+  await s.calls[6].answer(inventory);
+  assert.deepEqual(s.calls.slice(6).map(c => c.method), ["List", "Look", "Access"]);
+});
+
+test("a current Reload can replace a pending List and retry a failure", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.select(page);
+  const loading = s.current.reload;
+  await act(() => loading());
+  assert.ok(s.calls[0].signal.aborted);
+  const retrying = s.current.reload;
+  await act(() => loading());
+  assert.equal(s.calls.length, 2);
+  await s.calls[1].finish(offline);
+  await act(() => retrying());
+  assert.equal(s.calls.length, 2);
+  assert.deepEqual(s.current.failure, offline);
+  await act(() => s.current.reload());
+  await s.calls[2].answer(inventory);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "List", "List", "Look", "Access"]);
+});
+
 test("a saved action cannot replace a live watch after the old source is disabled", async t => {
   const s = await session(t, useStoreInventory);
   await s.calls[0].answer(inventory);
