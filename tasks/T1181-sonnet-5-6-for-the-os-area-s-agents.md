@@ -1,11 +1,11 @@
 ---
 id: T1181
 title: Sonnet 5.6 for the OS area's agents: similar results for less?
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T05:03Z
+updated: 2026-12-24T05:29Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ For each piece of work given to Sonnet, the log says what came back: how many re
 
 ## Done when
 
-- [ ] At least five pieces of work of different kinds are done by Sonnet 5.6 (a measurement, a repair, a test, a small service, a page of design)
-- [ ] Each is set beside a like piece done by Opus 5.6: readings until accepted, faults found, tokens
-- [ ] The owner has the result in a few lines, with a recommendation per kind of work
+- [x] At least five pieces of work of different kinds are done by Sonnet 5.6 (a measurement, a repair, a test, a small service, a page of design)
+- [x] Each is set beside a like piece done by Opus 5.6: readings until accepted, faults found, tokens
+- [x] The owner has the result in a few lines, with a recommendation per kind of work
 
 ## Log
 
@@ -62,3 +62,32 @@ For each piece of work given to Sonnet, the log says what came back: how many re
 - 2026-12-24T04:59Z T783's repairs (Sonnet), after the outside readings: accepted at the first reading, all points in. It tightened a check and found that the earlier one had tested nothing. It called a refused mount flakiness that needed a cause; the coordinator sent it back for that. About 323,000 tokens in its last context.
   - T617's correction (Opus): a power-cut test that could only fail, found and repaired by its own agent.
 - 2026-12-24T05:03Z T1223 with T1228 (Sonnet): accepted at the first reading, three points and one the coordinator had wrong in the brief. It left out one unit on a branch in flight, and said itself that no real update was run under the change. About 310,000 tokens.
+- 2026-12-24T05:21Z From Kit's trial (T1184), for the comparison: ten Sonnet pieces accepted, nine at the first reading, at a third to a half of Opus's price for small repairs, pages of design and measurements. A larger build with many waits was not cheaper.
+  - Kit also measured that an agent that wakes after more than five minutes pays for its whole history again: about half a dollar with Sonnet and a dollar with Opus at 200,000 tokens. In OS from now on: one combined message to an agent, and the coordinator reads the runs.
+- 2026-12-24T05:28Z The prices, from the agents' own usage numbers at list price. The pieces of a pair are like in kind, not equal in size.
+  - A study with a page: T276 by Sonnet, 7.20 dollars with the kernel rule, its loader and six tests as well. T1138 by Opus, 8.97 for the study alone.
+  - A change in a service that both outside readers then read: T783's first step 8.58 and T1223 with T1228 4.58 by Sonnet. T882 19.69 and T756's second half 14.11 by Opus.
+  - Time limits in the tests: T1136 5.43 so far by Sonnet. T1117's first stage 28.84 by Opus, about 15 of it for waking after long pauses.
+  - Small patches and repairs: T1188 with T1176 5.15, T1186 2.76, by Sonnet.
+  - A step costs 4 to 6 cents with Sonnet and 11 to 23 with Opus.
+- 2026-12-24T05:28Z Quality, over the six Sonnet agents: every piece was accepted. Most at the first reading; T276's rule took three, T783's page three, two of these by faults of the coordinator's brief.
+  - The outside readers found real points in all three services that Sonnet wrote or changed (T276, T783, T1223), as they did in those by Opus (T516, T617). The repairs were right at the first try.
+  - A correction of an entry above: Kit's count is eleven pieces accepted, eight with no second pass and three with one.
+- 2026-12-24T05:28Z What costs as much as the model: waiting. An agent that wakes after more than five minutes writes its whole history into the cache again.
+  - Counted over all agents of this session in the last 24 hours: 179 such wakes after a pause of 5 to 60 minutes. At list price the day was 765 dollars; with a cache that lasts one hour it would have been about 666, by calculation.
+  - That length is a setting of the harness for subagents, and the owner's to change.
+- 2026-12-24T05:28Z checked: At least five pieces of work of different kinds are done by Sonnet 5.6 (a measurement, a repair, a test, a small service, a page of design)
+- 2026-12-24T05:28Z checked: Each is set beside a like piece done by Opus 5.6: readings until accepted, faults found, tokens
+- 2026-12-24T05:29Z checked: The owner has the result in a few lines, with a recommendation per kind of work
+- 2026-12-24T05:29Z done
+
+## Result
+
+Yes: similar results, for between a quarter and two thirds of what like pieces cost with Opus 5.6.
+
+Recommendation, by kind of work:
+- Studies, pages of design, repairs, tests, small patches: Sonnet 5.6.
+- A change in a service that the outside readers check: Sonnet 5.6 too. Three were done, and the repairs after the readings were right at the first try.
+- A large piece with many parts that act on each other: still Opus 5.6. Sonnet has not been tried on one.
+
+Waiting costs almost as much as the model: an agent that sleeps longer than five minutes pays for its history again. The owner can lengthen that to an hour with one setting.

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T04:39Z
+updated: 2026-12-24T05:38Z
 ---
 
 ## Goal
@@ -154,3 +154,4 @@ Lean: 1
   - The one red test is O29 (accounts, sign-in on a 1 TB partition): right after the sign-in the partition had 0.1 MiB less than its reserve. In eight other runs it had 0.3 to 1.2 MiB more. All its times are inside their limits, and nothing of this branch is in it.
   - The test now allows 16 MiB (branch base/o29-margin, on top of this head) and runs alone with the accounts tests. When that is green, this lands on both runs.
 - 2026-12-24T04:39Z CI run 51500422127 passed 30/30 non-O29 jobs (variant-check apple: pass, service-check paths rouge-power: 172 files pass, service-check users: pass, lint x86_64/aarch64, integrity graphics/boot/memory/machine/tamper/product, updates). Sole failure was O29 round 1 short by 100 KiB on a 1 TB sparse grow (unrelated to rouge-power); os-coordinator (#9390) fixed O29 margin on base/o29-margin atop 7436dd7c9 (~40 min accounts run) and will merge mac/t601-rouge-power once green.
+- 2026-12-24T05:38Z Run 51510834486 on 7e0fe59fa is read: 100 pass, 2 recorded, none failed; O29 passes with the free space 0.5 MB above the reserve. With the full run 51500422127 (183 pass, O29 the only failure, by the test's old limit) the merge rests on both. Landing on main now.

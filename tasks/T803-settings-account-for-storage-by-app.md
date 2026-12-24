@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:24Z
+updated: 2026-12-24T05:20Z
 parent: T498
 ---
 
@@ -59,3 +59,8 @@ Start with what the current platform can measure. Never expose another accountâ€
   - Measured in part: the figure, marked partial: at least this much, and it may be 0.
   - Measured whole: the figure alone; 0 is then really nothing.
   - An administrator's answer has a line for each account with its own state, and the sum is partial as soon as one line is. If the list of accounts cannot be read there are no lines and no sum.
+- 2026-12-24T05:20Z From the apps coordinator's measurement on Btrfs (T1243): the names of three files add up to 32 MiB, the distinct files to 24, the data on the disk to 16, because parts are shared. Taking away one name of a file with two freed nothing; so did a file that history still holds. Taken into the design:
+  - A row's size is what the file holds, and never a promise of what its removal frees.
+  - The total of files is a figure of its own, each file counted once, marked partial where it was not read whole; it is not the sum of the rows.
+  - What the files hold and what they take on the disk are two figures.
+  - Each row has an id of its own. Whether two rows are one file is said beside it, so that a file with two names is shown twice and counted once.

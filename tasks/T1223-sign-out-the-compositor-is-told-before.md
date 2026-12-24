@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T05:10Z
+updated: 2026-12-24T05:14Z
 parent: T426
 ---
 
@@ -34,3 +34,8 @@ At a restart or a shutdown the login service gives that word already. At a sign-
   - Both outside readings of the account service's part are under way.
   - It lands after T617, which changes the same function.
 - 2026-12-24T05:10Z The first outside reading is in. Four small points went to the agent. The one to try: whether the word's unit can be started while the computer shuts down.
+- 2026-12-24T05:13Z The two outside readings' points are in and committed; LV3 passes again on the VM. Not pushed: waits for T617 and T882.
+- 2026-12-24T05:14Z Both outside readings are answered, and the coordinator read and accepted the last commit.
+  - Seen at a real restart: the person's session and its folder are gone before the account service stops, so there the word comes from the login service alone, and the unit became simpler.
+  - A compositor that does not answer is given up after 0.8 s, before the first program is told to end.
+  - It waits for T617 and T882 on main, then one push and one full run.
