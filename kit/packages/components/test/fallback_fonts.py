@@ -15,7 +15,9 @@ on a background thread, and the box shows the boxes until it arrives.
 - `fallback-fonts.own-file.korean`, `.thai`: in the same starts, the lines open our own file and none
   of the system's (T857). Without `script_fonts.rs`'s question to the text system, the first Korean line
   opened the system's fonts of Han characters too, 38.6 MB, and drew nothing with them. The files are
-  the ones the app holds mapped (/proc/<pid>/maps) before the lines and after.
+  the ones the app holds mapped (/proc/<pid>/maps) before the lines and after. A machine with no font
+  for the script judges it as well: without the question the app opens other fonts in search of one,
+  as it did for Thai in 12 starts of 12 on the runner (T251).
 
 How strong a pass is. This catches a race, so it could pass without the fix by chance. Measured
 on the remote build machine (T356, 2026-12-21), 60 starts each: without the renderer's option,
@@ -25,8 +27,7 @@ differ. A green run with the fix is not proof that the fix is there; a run of th
 build without it, failing, is (its task's log).
 
 UNJUDGED, not PASS, when the machine has no font for Hebrew or for Arabic (fc-list): then there is
-no fallback to load, and the boxes are the settled picture. `own-file` is UNJUDGED for a script it has none
-for: then there is nothing of the system's to open.
+no fallback to load, and the boxes are the settled picture.
 Linux, in the headless session (tests/lib/session.sh).
   python3 fallback_fonts.py"""
 import os, subprocess, sys, time
@@ -41,8 +42,7 @@ from checks import check, failures  # noqa: E402
 
 STARTS = 12
 CORES = "0-1"
-# Our own files (packages/cli/node/fonts.mjs), each with its script's language.
-OWN = {"korean": ("ko", "RougeSystemKorean.ttf"), "thai": ("th", "RougeSystemThai.ttf")}
+OWN = {"korean": "RougeSystemKorean.ttf", "thai": "RougeSystemThai.ttf"}  # packages/cli/node/fonts.mjs
 
 
 def has_font(lang):
@@ -117,10 +117,7 @@ def main():
             p.kill()
     check("fallback-fonts.first-frame", not bad and not errors,
           {"starts": STARTS, "starts_with_a_frame_between": len(bad), "bad": bad, "errors": errors[:3]})
-    for script, (lang, name) in OWN.items():
-        if not has_font(lang):
-            print(f"UNJUDGED fallback-fonts.own-file.{script}: no font for {lang} on this machine (fc-list)", flush=True)
-            continue
+    for script, name in OWN.items():
         files = [f[script] for f in opened]
         own = [[os.path.basename(x) for x in f] == [name] for f in files]
         check(f"fallback-fonts.own-file.{script}", len(own) == STARTS and all(own),
