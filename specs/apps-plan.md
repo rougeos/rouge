@@ -24,6 +24,8 @@ T1269 checks how existing grids describe their cells to screen readers, which me
 
 T1323 reviews existing launches and confirmation handlers against the new Kit rules. Compare the desktop entries of the apps we ship with T1315, especially when a caller exits immediately.
 
+T1350 checks the existing screens and previews for old installation records or service errors after Kit T1254. Check launch environments and repeated icon reads against T1296 and T972.
+
 In T1272 check Files, Settings and the Store together against the same proposed service changes before the shared build. Include an incomplete system inventory and a loss of connection.
 
 T1314 checks Files and Store when both act on the same app. Follow each job separately and check the replacement installation after a lost answer.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:57Z
+updated: 2026-12-24T09:03Z
 blocked: Waiting for the two Linux runs and Kit landing. T797 controls and the native window trial are separate.
 parent: T797
 ---
@@ -35,3 +35,4 @@ Connect these in a browser controller. Keep the current window, controls, keyboa
 - 2026-12-24T08:57Z I replayed the exact patch on ab898fbd2. All 188 applicable tests, controller structure and types passed. The four additional rehearsals also passed with generated ordinary names. Real byte names need the Linux runs.
   - Signed c1cc6dbac and sent to Kit after T1339. A request uses the current selection in visible order. A queued transfer keeps its own lifetime and rates.
 - 2026-12-24T08:57Z blocked: Waiting for the two Linux runs and Kit landing. T797 controls and the native window trial are separate.
+- 2026-12-24T09:03Z Shared Linux arm64 check on d7ea8942f passed all 396 tests, Files type checks and structure checks across 43 sources. The four group cases used the byte name and its literal spelling on disk. The final move replies came from a controlled host.

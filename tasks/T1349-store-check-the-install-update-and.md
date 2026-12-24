@@ -5,7 +5,7 @@ status: in-progress
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:57Z
+updated: 2026-12-24T09:04Z
 parent: T851
 ---
 
@@ -17,9 +17,18 @@ Prepare a reproducible offline rehearsal first. Arrange the two builds and verif
 
 ## Done when
 
-- [ ] From the ninth build reproduce one Install, one Update and one Remove with generated F14 replies and the actual controller. Check the intended build, installation identities, results and fresh inventory. Refuse a wrong source, app, build, stale job, incomplete evidence or timeout before treating the trial as successful.
+- [x] From the ninth build reproduce one Install, one Update and one Remove with generated F14 replies and the actual controller. Check the intended build, installation identities, results and fresh inventory. Refuse a wrong source, app, build, stale job, incomplete evidence or timeout before treating the trial as successful.
 - [ ] Agree on an isolated guest entry point and its build inputs with OS. Repeat the offline checks, review the exact code and hand off the bounded test for the disposable image only. Report the actual architectures and results separately from the service test and any window checks.
 
 ## Log
 
 - 2026-12-24T08:57Z started
+- 2026-12-24T08:58Z OS confirmed F14 currently sends requests directly. The added check will run as the test account on the TEST image with the same build of Kit and the Store.
+  - The driver supplies the first commit at launch and the second on standard input after it sees a successful install. The test is limited to 120 seconds. It uses the packages already in the image build.
+- 2026-12-24T09:00Z Agreed on the two-build handoff for F14. The guest supplies the first commit on entry and the second on stdin after the Store confirms installation. Preparing the test with Kit’s nonvisual React root and the pinned packages.
+- 2026-12-24T09:02Z The guest entry bundles offline with the pinned esbuild 0.28.2 and node-modules.mjs. Its only third-party inputs are React, react-reconciler and scheduler. No native window or additional test package is needed.
+- 2026-12-24T09:03Z The mounted Store and Kit client reached three matching personal jobs both when Watch finished before each reply and when it finished afterward. Both runs used one Install, Update and Remove, one followed Watch, one Refresh, six Lists, four Access and two Looks.
+  - Wrong builds, a changed installation, an old receipt, duplicate rows, stale update metadata and a silent Watch were all refused. These are disposable socket results only.
+- 2026-12-24T09:04Z checked: From the ninth build reproduce one Install, one Update and one Remove with generated F14 replies and the actual controller. Check the intended build, installation identities, results and fresh inventory. Refuse a wrong source, app, build, stale job, incomplete evidence or timeout before treating the trial as successful.
+- 2026-12-24T09:04Z A clean archive of the ninth build with the single test entry passed 25 generated Unix socket cases and rejected missing arguments. A fresh Look reporting the second commit could not enable Update without a current List. A stale List after Refresh stopped the trial too.
+  - The script sends ready-for-second-build only after a matching Install receipt, Watch completion and fresh account reading. The coordinator has the guest command and the review patch. No installed image or display was used.

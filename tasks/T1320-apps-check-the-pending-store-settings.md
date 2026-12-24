@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T08:49Z
-blocked: Waiting for the remaining x86_64 results on 51544126181 at 424c7cddf.
+updated: 2026-12-24T09:04Z
+blocked: Both workflows succeeded. Waiting for the x86_64 logs to check the actual cases.
 parent: T118
 ---
 
@@ -49,3 +49,5 @@ Account for the changed spelling of grouped updates, the two independent additio
 - 2026-12-24T08:49Z Kit landed all 16 Apps changes on main at 175e31b88. I compared apps, kit and package-lock.json with 424c7cddf. They are identical.
   - The arm64 and macOS results are in. The x86_64 half was still running at landing.
 - 2026-12-24T08:49Z blocked: Waiting for the remaining x86_64 results on 51544126181 at 424c7cddf.
+- 2026-12-24T09:04Z The shared run index now reports success on Kit 51544126181 and desktop 51544130785, both at 424c7cddf. I requested the x86_64 unit and window logs from Kit to compare with arm64.
+- 2026-12-24T09:04Z blocked: Both workflows succeeded. Waiting for the x86_64 logs to check the actual cases.
