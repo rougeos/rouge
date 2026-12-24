@@ -377,13 +377,13 @@ pub trait Backend: Sync {
     /// code has come to it. On any thread.
     fn expect_answer(&self) {}
 
-    /// How another app is given a file ([`crate::apps::open`]). Without a way of the backend's
-    /// own, none can be. Asked for on the JavaScript thread, and used on others.
     /// A window of the app's comes forward, for a request it is answering
     /// (crate::show_requests): the one called `window`, or the one used last, or else the next
     /// that opens, with the press of the one who asked.
     fn come_forward(&self, _window: Option<String>, _token: Option<crate::launch::WaitingToken>) {}
 
+    /// How another app is given a file ([`crate::apps::open`]). Without a way of the backend's
+    /// own, none can be. Asked for on the JavaScript thread, and used on others.
     fn apps(&self) -> &(dyn crate::apps::Deliver + Sync) {
         &crate::apps::Nowhere
     }
