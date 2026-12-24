@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T07:59Z
+updated: 2026-12-24T08:05Z
 ---
 
 ## Goal
@@ -186,3 +186,5 @@ The part that only reads (what is installed, what an app would get) is being bui
   - F14 on x86_64: 60 of 60 in 85 s, the two comparisons with the examples and the 32-bit case among them; the job took 21 minutes, 34 on main.
   - Peak memory of a small install there: first half 11.4 MB, second half 4.7 MB, the bus's unit 3.6 MB.
   - Work on this landing is finished on my side.
+- 2026-12-24T08:05Z The second step is on main (2efe2b965): install, update, remove, cancel, the setting for updates, and their notices. Merged by the coordinator with main's one change of the same file; the service's own 79 tests pass on the merged code.
+  - Left in this task: the store itself as a sandboxed app, which waits for T527.

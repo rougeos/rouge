@@ -126,7 +126,7 @@ The lock screen and the sign-in screen (T1276, Kit's; the design is agreed since
 
 1. The turn for a password check (T1178, above).
 2. One request that only checks a password, for the lock screen (T1305). With it a password with an accent works however it was typed, and a check looks for its 512 MB of memory before it starts.
-3. The sign-in screen's user, unit and helper, and the handover between two sessions without a text console (T1306), after the desktop's trial of a compositor that gets ready behind another one. The session's leader becomes a small program that starts the compositor itself, in the session's own scope, and starts it again after a crash; today the person's own service manager does. The lock screen's connection to the account service is handed over that way.
+3. The sign-in screen's user, unit and helper, and the handover between two sessions without a text console (T1306), after the desktop's trial of a compositor that gets ready behind another one. First the session's system unit runs the compositor itself, in the login session that PAM opens, and starts it again after a crash (T1317); today a script leads the session and the person's own service manager runs the compositor. The form held in a trial on the test PC on 2026-12-24, so no program of ours stands between the two. The compositor is then the session's leader, and the account service can answer it and nobody else.
 4. Counts of wrong passwords and the waits after them (T1307): the numbers are the owner's, and it is there before a real person uses the screen.
 
 The memory guard (T1308) belongs to it. It was decided (D173, D197) and never had a task: when memory runs out apps are paused, and today they would be ended. It must act while there is room for one password check, or a locked computer cannot be opened.
@@ -188,7 +188,7 @@ From the owner's answers on the review of Omarchy (T607, 2026-12-23), none in th
 
 Going back's second stage is on `main` since 2026-12-23 (T265, D185): versions are put in order by number where a rule needs it, so no update moves a machine to an older version under the name it follows, a version stays set aside until a later one runs, and status says what the next restart changes. Left of T265: Settings' warning (the apps' work on `rouge-update status --json`), the report (Q129) and the error signature (Q172 b).
 
-Sound from a Mac's own speakers is on `main` since 2026-12-24 (T600, T316; `os/services/audio-dsp`), in the Mac variant's image only and for the one model it was tried on, a MacBook Air with M1. Every other Mac stays silent.
+Sound from a Mac's own speakers is on `main` since 2026-12-24 (T600, T316; `os/services/audio-dsp`), in the Mac variant's image only and for the one model it was tried on, a MacBook Air with M1. Every other Mac stays silent. The filters that can shape its sound (an equalizer, a compressor, a limiter) are in the program since the same day; no model's profile uses them yet, so nothing sounds different.
 
 - Only the protection service may unlock the speakers: a small check in our kernel fork gives the unlock to that service's user and to root ([D405](../decisions/D405-only-the-protection-service-unlocks-the-speakers.md), T595). An app plays into a virtual sound card, and the service limits what it hears before anything reaches the speakers.
 - It was read whole by both outside harnesses, and it ran on the real machine with the owner's yes: 20 seconds of steady noise, and two cuts in the middle of playing, each of which silenced the speakers at once.

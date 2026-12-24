@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: MIT
 //! Pure, zero-device, zero-crate Stage 1 speaker protection limiter (`T600`).
 //!
-//! Stage 1 enforces ONE limit: a fixed per-sample ceiling (`ceiling_cdb <= -600`)
-//! preceded by a 2nd-order Butterworth DC-blocking high-pass filter, plus digital
-//! silence tracking and an unforgeable [`ProcessedBlock`] token.
+//! Safety boundary: ONLY the Stage 1 fixed per-sample ceiling (`ceiling_cdb <= -600`),
+//! hard `[-max_sample, +max_sample]` truncation-toward-zero clamp, and post-block
+//! [`LimiterError::CeilingViolation`] verification carry the speaker safety claim.
+//! An unconditional 2nd-order Butterworth DC-blocking high-pass filter runs before any
+//! optional shaping, though asymmetric clipping at the clamp can still introduce a
+//! small DC offset within `[-max_sample, +max_sample]`.
+//!
+//! When `LimiterConfig::dsp` is `Some`, the optional acoustic shaping chain in
+//! [`crate::dsp`] runs between the DC blocker and the single Stage 1 ceiling scaling,
+//! hard clamp, and post-block check. When `dsp` is `None`, `process_block` produces
+//! the exact Stage 1 output bit-for-bit.
 
 use std::error::Error;
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 use std::fmt;
+
+use crate::dsp::{DspChain, DspConfig};
 
 pub const MIN_SAMPLE_RATE_HZ: u32 = 8_000;
 pub const MAX_SAMPLE_RATE_HZ: u32 = 192_000;
@@ -23,6 +33,8 @@ pub const MIN_IDLE_RELEASE_MS: u32 = 50;
 pub const MAX_IDLE_RELEASE_MS: u32 = 10_000;
 pub const SILENCE_THRESHOLD_LSB: u32 = 1;
 
+pub(crate) const SUBNORMAL_FLOOR: f64 = 1.0e-30;
+
 const FULL_SCALE_IN_F64: f64 = 2_147_483_648.0;
 const MAX_BIQUAD_COEFF_ABS: f64 = 1.0e6;
 const POLE_RADIUS_SAFETY_MARGIN: f64 = 1.0e-9;
@@ -37,6 +49,10 @@ pub enum LimiterError {
         expected: usize,
         got_in: usize,
         got_out: usize,
+    },
+    /// Intermediate floating-point sample or filter state became non-finite.
+    NonFiniteSample {
+        frame_index: usize,
     },
     /// Post-block ceiling check detected a sample above the configured ceiling.
     CeilingViolation {
@@ -58,6 +74,9 @@ impl fmt::Display for LimiterError {
                 f,
                 "invalid block buffer lengths: expected {expected} samples, got in={got_in} out={got_out}"
             ),
+            LimiterError::NonFiniteSample { frame_index } => {
+                write!(f, "non-finite intermediate sample at frame {frame_index}")
+            }
             LimiterError::CeilingViolation {
                 sample_index,
                 abs_sample,
@@ -106,6 +125,18 @@ pub struct BiquadCoeffs {
 }
 
 impl BiquadCoeffs {
+    /// Unity pass-through coefficients used for unused fixed-array slots.
+    #[must_use]
+    pub const fn identity() -> Self {
+        Self {
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+        }
+    }
+
     /// Design a 2nd-order Butterworth high-pass filter (`Q = 1 / sqrt(2)`).
     pub fn butterworth_highpass(
         sample_rate_hz: u32,
@@ -184,8 +215,8 @@ impl BiquadCoeffs {
     }
 }
 
-/// Complete validated Stage 1 configuration for [`SpeakerLimiter`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Complete validated configuration for [`SpeakerLimiter`].
+#[derive(Debug, Clone, PartialEq)]
 pub struct LimiterConfig {
     pub sample_rate_hz: u32,
     pub channels: usize,
@@ -193,6 +224,7 @@ pub struct LimiterConfig {
     pub ceiling_cdb: i32,
     pub dc_blocker_hz: u32,
     pub idle_release_ms: u32,
+    pub dsp: Option<DspConfig>,
 }
 
 impl LimiterConfig {
@@ -202,7 +234,8 @@ impl LimiterConfig {
         self.period_frames.saturating_mul(self.channels)
     }
 
-    /// Strictly validate every configuration bound and DC-blocker filter stability criterion.
+    /// Strictly validate every Stage 1 bound, DC-blocker stability, and any
+    /// optional Phase 2 acoustic DSP configuration.
     pub fn validate(&self) -> Result<(), LimiterError> {
         if !(MIN_SAMPLE_RATE_HZ..=MAX_SAMPLE_RATE_HZ).contains(&self.sample_rate_hz) {
             return Err(LimiterError::InvalidConfig(format!(
@@ -246,22 +279,33 @@ impl LimiterConfig {
                 self.idle_release_ms
             )));
         }
+        if let Some(dsp) = &self.dsp {
+            dsp.validate(self.sample_rate_hz, self.ceiling_cdb)?;
+        }
         Ok(())
     }
 }
 
-/// Unforgeable single-use token returned solely by [`SpeakerLimiter::process_block`].
+/// Unforgeable single-use token returned solely by [`SpeakerLimiter::process_block`],
+/// borrowing the verified output samples directly.
 ///
-/// Private fields and absence of `Clone`/`Copy` guarantee no caller can forge or reuse a
-/// processed-block token.
+/// Private fields and absence of `Clone`/`Copy` guarantee no caller can forge, mutate,
+/// or reuse a processed-block token.
 #[derive(Debug, PartialEq, Eq)]
-pub struct ProcessedBlock {
+pub struct ProcessedBlock<'a> {
+    samples: &'a [i32],
     is_silent: bool,
     should_release_for_silence: bool,
     peak_abs: u32,
 }
 
-impl ProcessedBlock {
+impl<'a> ProcessedBlock<'a> {
+    /// Verified interleaved `i32` output samples guaranteed to satisfy `|s| <= max_allowed`.
+    #[must_use]
+    pub const fn samples(&self) -> &'a [i32] {
+        self.samples
+    }
+
     /// `true` if every input sample in this block satisfied `|sample| <= 1` LSB.
     #[must_use]
     pub const fn is_silent(&self) -> bool {
@@ -282,14 +326,14 @@ impl ProcessedBlock {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct BiquadState {
+pub(crate) struct BiquadState {
     coeffs: BiquadCoeffs,
-    z1: f64,
-    z2: f64,
+    pub(crate) z1: f64,
+    pub(crate) z2: f64,
 }
 
 impl BiquadState {
-    fn new(coeffs: BiquadCoeffs) -> Self {
+    pub(crate) const fn new(coeffs: BiquadCoeffs) -> Self {
         Self {
             coeffs,
             z1: 0.0,
@@ -297,33 +341,44 @@ impl BiquadState {
         }
     }
 
-    fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.z1 = 0.0;
         self.z2 = 0.0;
     }
 
     #[inline]
-    fn process(&mut self, x: f64) -> f64 {
-        if !x.is_finite() {
+    pub(crate) fn process_checked(&mut self, x: f64) -> Option<f64> {
+        if !x.is_finite() || !self.z1.is_finite() || !self.z2.is_finite() {
             self.reset();
-            return 0.0;
+            return None;
         }
         let y = self.coeffs.b0 * x + self.z1;
-        self.z1 = self.coeffs.b1 * x - self.coeffs.a1 * y + self.z2;
-        self.z2 = self.coeffs.b2 * x - self.coeffs.a2 * y;
-        if !y.is_finite() || !self.z1.is_finite() || !self.z2.is_finite() {
+        let next_z1 = self.coeffs.b1 * x - self.coeffs.a1 * y + self.z2;
+        let next_z2 = self.coeffs.b2 * x - self.coeffs.a2 * y;
+        if !y.is_finite() || !next_z1.is_finite() || !next_z2.is_finite() {
             self.reset();
-            return 0.0;
+            return None;
         }
-        y
+        self.z1 = if next_z1.abs() < SUBNORMAL_FLOOR {
+            0.0
+        } else {
+            next_z1
+        };
+        self.z2 = if next_z2.abs() < SUBNORMAL_FLOOR {
+            0.0
+        } else {
+            next_z2
+        };
+        Some(if y.abs() < SUBNORMAL_FLOOR { 0.0 } else { y })
     }
 }
 
 /// Deterministic, zero-device Stage 1 speaker protection limiter.
 ///
-/// Applies a 2nd-order Butterworth DC-blocking high-pass filter, scales every sample by the
-/// exact fixed `ceiling_cdb` gain, hard-clamps to `[-max_allowed_sample, +max_allowed_sample]`,
-/// and verifies every output sample before issuing a [`ProcessedBlock`].
+/// Always applies the 2nd-order Butterworth DC blocker, optionally runs [`crate::dsp::DspChain`],
+/// then scales every sample by the fixed `ceiling_cdb` gain, hard-clamps to
+/// `[-max_allowed_sample, +max_allowed_sample]`, and verifies every output sample before
+/// issuing a [`ProcessedBlock`].
 #[derive(Debug, Clone)]
 pub struct SpeakerLimiter {
     config: LimiterConfig,
@@ -331,12 +386,13 @@ pub struct SpeakerLimiter {
     max_allowed_sample_i32: i32,
     max_allowed_sample_u32: u32,
     idle_release_frames: u64,
-    dc_blockers: Vec<BiquadState>,
+    dc_blockers: [BiquadState; MAX_CHANNELS],
+    dsp: Option<DspChain>,
     consecutive_silent_frames: u64,
 }
 
 impl SpeakerLimiter {
-    /// Construct a validated Stage 1 fixed-ceiling limiter.
+    /// Construct a validated speaker ceiling limiter (plus optional Phase 2 DSP chain).
     pub fn new(config: LimiterConfig) -> Result<Self, LimiterError> {
         config.validate()?;
         let dc_coeffs =
@@ -347,7 +403,15 @@ impl SpeakerLimiter {
         let idle_release_frames = u64::from(config.idle_release_ms)
             .saturating_mul(u64::from(config.sample_rate_hz))
             .div_ceil(1000);
-        let dc_blockers = vec![BiquadState::new(dc_coeffs); config.channels];
+        let dsp = match config.dsp.as_ref() {
+            Some(dsp_cfg) => Some(DspChain::new(
+                dsp_cfg,
+                config.sample_rate_hz,
+                config.ceiling_cdb,
+                gain_lin,
+            )?),
+            None => None,
+        };
 
         Ok(Self {
             config,
@@ -355,28 +419,40 @@ impl SpeakerLimiter {
             max_allowed_sample_i32,
             max_allowed_sample_u32,
             idle_release_frames,
-            dc_blockers,
+            dc_blockers: [BiquadState::new(dc_coeffs); MAX_CHANNELS],
+            dsp,
             consecutive_silent_frames: 0,
         })
     }
 
-    /// Clear DC-blocker filter states and digital silence counter (e.g. on grant release/start).
-    pub fn reset_state(&mut self) {
+    fn reset_dsp_states(&mut self) {
         for dc in &mut self.dc_blockers {
             dc.reset();
         }
+        if let Some(dsp) = self.dsp.as_mut() {
+            dsp.reset();
+        }
+    }
+
+    /// Clear all filter states, envelope followers, and the digital silence counter
+    /// (e.g. on lease release, error teardown, or capture/playback re-prepare).
+    pub fn reset(&mut self) {
+        self.reset_dsp_states();
         self.consecutive_silent_frames = 0;
     }
 
-    /// Process one interleaved `i32` block through the DC blocker and fixed per-sample ceiling,
-    /// returning an unforgeable [`ProcessedBlock`] token.
+    /// Process one interleaved `i32` block through the unconditional DC blocker,
+    /// optional acoustic DSP chain, and Stage 1 fixed ceiling + hard clamp,
+    /// returning an unforgeable [`ProcessedBlock`] borrowing `output`.
     ///
-    /// Performs zero heap allocations and verifies every output sample against `ceiling_cdb`.
-    pub fn process_block(
+    /// Performs zero heap allocations on every successful call, fails closed on any
+    /// non-finite intermediate value (zeroing `output` and resetting all state), and
+    /// verifies every output sample against `ceiling_cdb`.
+    pub fn process_block<'a>(
         &mut self,
         input: &[i32],
-        output: &mut [i32],
-    ) -> Result<ProcessedBlock, LimiterError> {
+        output: &'a mut [i32],
+    ) -> Result<ProcessedBlock<'a>, LimiterError> {
         let expected = self.config.block_samples();
         if input.len() != expected || output.len() != expected {
             output.fill(0);
@@ -402,21 +478,45 @@ impl SpeakerLimiter {
 
         let ch_count = self.config.channels;
         let mut peak_abs: u32 = 0;
+        let mut frame_buf = [0.0_f64; MAX_CHANNELS];
 
-        for (in_frame, out_frame) in input
+        for (frame_idx, (in_frame, out_frame)) in input
             .chunks_exact(ch_count)
             .zip(output.chunks_exact_mut(ch_count))
+            .enumerate()
         {
-            for (dc, (&in_s, out_s)) in self
-                .dc_blockers
-                .iter_mut()
-                .zip(in_frame.iter().zip(out_frame.iter_mut()))
-            {
-                let x = f64::from(in_s) / FULL_SCALE_IN_F64;
-                let q = f64_to_clamped_i32(
-                    dc.process(x) * self.gain_lin,
-                    self.max_allowed_sample_i32,
-                );
+            for ch in 0..ch_count {
+                let x = f64::from(in_frame[ch]) / FULL_SCALE_IN_F64;
+                let Some(v) = self.dc_blockers[ch].process_checked(x) else {
+                    output.fill(0);
+                    self.reset();
+                    return Err(LimiterError::NonFiniteSample {
+                        frame_index: frame_idx,
+                    });
+                };
+                frame_buf[ch] = v;
+            }
+
+            if let Some(dsp) = self.dsp.as_mut() {
+                if !dsp.process_frame(&mut frame_buf[..ch_count]) {
+                    output.fill(0);
+                    self.reset();
+                    return Err(LimiterError::NonFiniteSample {
+                        frame_index: frame_idx,
+                    });
+                }
+            }
+
+            for (ch, out_s) in out_frame.iter_mut().enumerate() {
+                let scaled = frame_buf[ch] * self.gain_lin;
+                if !scaled.is_finite() {
+                    output.fill(0);
+                    self.reset();
+                    return Err(LimiterError::NonFiniteSample {
+                        frame_index: frame_idx,
+                    });
+                }
+                let q = f64_to_clamped_i32(scaled, self.max_allowed_sample_i32);
                 *out_s = q;
                 let abs_q = q.unsigned_abs();
                 if abs_q > peak_abs {
@@ -426,9 +526,7 @@ impl SpeakerLimiter {
         }
 
         if should_release_for_silence {
-            for dc in &mut self.dc_blockers {
-                dc.reset();
-            }
+            self.reset_dsp_states();
         }
 
         // Explicit post-block ceiling verification before issuing a ProcessedBlock token.
@@ -445,6 +543,7 @@ impl SpeakerLimiter {
         }
 
         Ok(ProcessedBlock {
+            samples: &output[..],
             is_silent,
             should_release_for_silence,
             peak_abs,
@@ -456,6 +555,16 @@ impl SpeakerLimiter {
     pub const fn max_allowed_sample_u32(&self) -> u32 {
         self.max_allowed_sample_u32
     }
+
+    #[cfg(test)]
+    pub(crate) fn dc_blockers_mut_for_test(&mut self) -> &mut [BiquadState; MAX_CHANNELS] {
+        &mut self.dc_blockers
+    }
+
+    #[cfg(test)]
+    pub(crate) fn dsp_mut_for_test(&mut self) -> Option<&mut DspChain> {
+        self.dsp.as_mut()
+    }
 }
 
 #[inline]
@@ -466,4 +575,110 @@ fn f64_to_clamped_i32(y: f64, max_sample_i32: i32) -> i32 {
     let max_f = f64::from(max_sample_i32);
     // Truncate toward zero so rounding never exceeds `max_sample_i32`.
     (y * f64::from(i32::MAX)).trunc().clamp(-max_f, max_f) as i32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stage1_bit_for_bit_identity_when_dsp_is_none() {
+        let cfg = LimiterConfig {
+            sample_rate_hz: 48_000,
+            channels: 2,
+            period_frames: 256,
+            ceiling_cdb: -3000,
+            dc_blocker_hz: 20,
+            idle_release_ms: 500,
+            dsp: None,
+        };
+        let mut limiter = SpeakerLimiter::new(cfg.clone()).expect("limiter");
+
+        // Independent Stage 1 reference formula (2nd-order Butterworth DC blocker +
+        // fixed ceiling gain + truncation-toward-zero clamp, with no subnormal flush).
+        let w0 = 2.0 * PI * f64::from(cfg.dc_blocker_hz) / f64::from(cfg.sample_rate_hz);
+        let cos_w0 = w0.cos();
+        let alpha = w0.sin() * FRAC_1_SQRT_2;
+        let a0 = 1.0 + alpha;
+        let b0 = ((1.0 + cos_w0) * 0.5) / a0;
+        let b1 = -(1.0 + cos_w0) / a0;
+        let b2 = b0;
+        let a1 = (-2.0 * cos_w0) / a0;
+        let a2 = (1.0 - alpha) / a0;
+        let gain_lin = cdb_to_linear(cfg.ceiling_cdb).clamp(0.0, 1.0);
+        let max_i32 = max_sample_for_cdb(cfg.ceiling_cdb).min(i32::MAX as u32) as i32;
+        let max_f = f64::from(max_i32);
+        let mut ref_z1 = [0.0_f64; 2];
+        let mut ref_z2 = [0.0_f64; 2];
+
+        let n = cfg.block_samples();
+        let mut in_buf = vec![0i32; n];
+        let mut out_actual = vec![0i32; n];
+        let mut out_ref = vec![0i32; n];
+
+        let mut run_and_compare = |input: &[i32], reset_ref_after: bool| {
+            let blk = limiter
+                .process_block(input, &mut out_actual)
+                .expect("process_block");
+            for (in_f, out_f) in input.chunks_exact(2).zip(out_ref.chunks_exact_mut(2)) {
+                for ch in 0..2 {
+                    let x = f64::from(in_f[ch]) / FULL_SCALE_IN_F64;
+                    let y = b0 * x + ref_z1[ch];
+                    ref_z1[ch] = b1 * x - a1 * y + ref_z2[ch];
+                    ref_z2[ch] = b2 * x - a2 * y;
+                    out_f[ch] = ((y * gain_lin) * f64::from(i32::MAX))
+                        .trunc()
+                        .clamp(-max_f, max_f) as i32;
+                }
+            }
+            assert_eq!(blk.samples(), out_ref.as_slice(), "Stage 1 sample-for-sample mismatch");
+            if reset_ref_after {
+                ref_z1 = [0.0; 2];
+                ref_z2 = [0.0; 2];
+            }
+        };
+
+        let mut frame = 0_u64;
+        for &freq in &[30.0, 120.0, 1_000.0, 12_000.0] {
+            let omega = 2.0 * PI * freq / f64::from(cfg.sample_rate_hz);
+            for _ in 0..8 {
+                for (f, dst) in in_buf.chunks_exact_mut(2).enumerate() {
+                    let s = ((omega * (frame + f as u64) as f64).sin() * f64::from(i32::MAX))
+                        .round() as i32;
+                    dst.fill(s);
+                }
+                frame += cfg.period_frames as u64;
+                run_and_compare(&in_buf, false);
+            }
+        }
+
+        in_buf.fill(i32::MAX);
+        run_and_compare(&in_buf, false);
+        in_buf.fill(i32::MIN);
+        run_and_compare(&in_buf, false);
+        in_buf.fill(0);
+        in_buf[0] = i32::MAX;
+        in_buf[1] = i32::MIN;
+        run_and_compare(&in_buf, false);
+
+        for f in 0..cfg.period_frames {
+            let t = f as f64 / f64::from(cfg.sample_rate_hz);
+            in_buf[2 * f] = ((2.0 * PI * 440.0 * t).sin() * f64::from(i32::MAX)) as i32;
+            in_buf[2 * f + 1] = ((2.0 * PI * 3_500.0 * t).cos() * f64::from(i32::MAX)) as i32;
+        }
+        run_and_compare(&in_buf, false);
+
+        in_buf.fill(0);
+        for blk in 0..94 {
+            run_and_compare(&in_buf, blk == 93);
+        }
+
+        for f in 0..cfg.period_frames {
+            let s = ((2.0 * PI * 1_000.0 * f as f64 / 48_000.0).sin() * f64::from(i32::MAX))
+                .round() as i32;
+            in_buf[2 * f] = s;
+            in_buf[2 * f + 1] = s;
+        }
+        run_and_compare(&in_buf, false);
+    }
 }
