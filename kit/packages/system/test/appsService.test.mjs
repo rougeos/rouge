@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { appsService, appsServiceError } from "../src/appsService.ts";
+import { appsService, appsServiceError, installationsOf } from "../src/appsService.ts";
 import { callService, followService } from "../src/serviceCall.ts";
 import { startFakeService, unreadableImage } from "../src/testing.ts";
 import { readInterface } from "./interfaceFile.mjs";
@@ -19,6 +19,8 @@ const SOURCE = {
   name: "flathub", title: "Flathub", ours: false, state: "on", branch: "stable",
   catalogue: { path: "/home/ana/config/flatpak/appstream/flathub/x86_64/active", asked: 1798027200 },
 };
+
+const UNKNOWN = { kind: "missing", reason: "not-known" };
 
 async function answering(t, onCall) {
   const fake = await startFakeService(appsService.list.service, onCall);
@@ -34,6 +36,7 @@ test("List: the page's example", async (t) => {
     apps: [{
       id: "org.gnome.Maps", name: { kind: "value", value: "Maps" }, version: { kind: "value", value: "49.2" }, source: "flathub", commit: "5c1f",
       disk: 12582912, place: "account", isInImage: false, isRunning: true, hasUpdate: { kind: "value", value: true },
+      builtAt: UNKNOWN, installedAt: UNKNOWN, installation: UNKNOWN, otherBranches: UNKNOWN, openBuilds: UNKNOWN, needsRestart: UNKNOWN,
     }],
     imageApps: "known",
     sharedDisk: { kind: "value", value: 2469606195 },
@@ -158,6 +161,52 @@ test("Look: the page's example, and a reason to refuse that is not known here", 
   });
   assert.equal(read({ ...answer, can: "SomethingNew" }).can, "not-known");
   assert.throws(() => read({ ...answer, branch: undefined }), "it always says which branch");
+});
+
+test("List: the page's example of an installation, its open build and its restart", () => {
+  const app = {
+    ...APP, date: 1797940800, installation: "1a2f-18c3d5e7a9b04c10", installed: 1796000000, others: [],
+    open: [{ commit: "77e1", version: "49.1", date: 1795334400, count: 1 }], restart: true,
+  };
+  const [read] = appsService.list.read({ apps: [app], sources: [] }).apps;
+  const known = (value) => ({ kind: "value", value });
+  assert.deepEqual([read.builtAt, read.installedAt, read.installation, read.otherBranches, read.openBuilds, read.needsRestart], [
+    known(1797940800), known(1796000000), known("1a2f-18c3d5e7a9b04c10"), known([]),
+    known([{ commit: known("77e1"), version: known("49.1"), builtAt: known(1795334400), count: 1 }]), known(true),
+  ]);
+  assert.deepEqual(installationsOf(read), ["1a2f-18c3d5e7a9b04c10"]);
+});
+
+test("List: an older service does not say, which is never that there is none", () => {
+  const [app] = appsService.list.read({ apps: [APP], sources: [] }).apps;
+  for (const field of ["builtAt", "installedAt", "installation", "otherBranches", "openBuilds", "needsRestart"]) {
+    assert.deepEqual(app[field], UNKNOWN, field);
+  }
+  assert.equal(installationsOf(app), undefined);
+  // With an installation and still no word about other branches, the set is not known.
+  assert.equal(installationsOf(appsService.list.read({ apps: [{ ...APP, installation: "i-1" }], sources: [] }).apps[0]), undefined);
+});
+
+test("List: two branches, and an installation that is not recorded", () => {
+  const read = (fields) => appsService.list.read({ apps: [{ ...APP, installation: "i-stable", others: [], ...fields }], sources: [] }).apps[0];
+  const beta = { branch: "beta", source: "flathub-beta", installation: "i-beta" };
+  const two = read({ others: [beta] });
+  assert.deepEqual(two.otherBranches.value, [{ branch: "beta", source: "flathub-beta", installation: { kind: "value", value: "i-beta" } }]);
+  assert.deepEqual(installationsOf(two), ["i-stable", "i-beta"]);
+
+  const unrecorded = read({ installation: undefined, installation_missing: "not-recorded", installed_missing: "not-recorded", date_missing: "not-known" });
+  assert.deepEqual([unrecorded.installation, unrecorded.installedAt, unrecorded.builtAt], [
+    { kind: "missing", reason: "not-recorded" }, { kind: "missing", reason: "not-recorded" }, { kind: "missing", reason: "not-known" },
+  ]);
+  assert.equal(installationsOf(unrecorded), undefined);
+  // One of the set is missing: the whole is not known.
+  const { installation, ...half } = beta;
+  assert.equal(installationsOf(read({ others: [beta, { ...half, branch: "nightly", installation_missing: "not-recorded" }] })), undefined);
+
+  const open = read({ running: true, open: [{ commit_missing: "not-known", version_missing: "a later reason", date_missing: "not-known", count: 2 }], restart_missing: "not-known" });
+  assert.deepEqual([open.openBuilds.value, open.needsRestart], [[{ commit: UNKNOWN, version: UNKNOWN, builtAt: UNKNOWN, count: 2 }], UNKNOWN]);
+  assert.throws(() => read({ others: {} }), /not a list/);
+  assert.throws(() => read({ open: [{}] }), /not a whole number/);
 });
 
 // What an app gets, as the service answers for the three apps of os/tests/flatpak-would-get.

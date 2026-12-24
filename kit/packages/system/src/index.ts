@@ -20,8 +20,8 @@ export { callService, followService } from "./serviceCall.ts";
 export type {
   CallOptions, FollowOptions, NotSentReason, ServiceAddress, ServiceMethod, ServiceResult, ServiceSocket, UnknownReason,
 } from "./serviceCall.ts";
-export { appsService, appsServiceError } from "./appsService.ts";
+export { appsService, appsServiceError, installationsOf } from "./appsService.ts";
 export type {
-  AppCatalogue, AppExtra, AppPermission, AppPermissions, AppsServiceError, AppSource, CatalogueRefresh, Given, GivenPermission,
-  InstalledAccess, InstalledApp, InstalledApps, OfferedApp, RefusedPermission,
+  AppBranch, AppCatalogue, AppExtra, AppPermission, AppPermissions, AppsServiceError, AppSource, CatalogueRefresh, Given, GivenPermission,
+  InstalledAccess, InstalledApp, InstalledApps, OfferedApp, OpenBuild, RefusedPermission,
 } from "./appsService.ts";

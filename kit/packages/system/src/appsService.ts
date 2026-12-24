@@ -38,6 +38,48 @@ export interface InstalledApp {
   readonly isRunning: boolean;
   /** Whether its source has a newer build, as of when the source was last asked. */
   readonly hasUpdate: Given<boolean, "never-asked" | "not-offered" | "unknown-source" | "source-off">;
+  /** When the installed build was made: seconds since 1970. */
+  readonly builtAt: Given<number, "not-given">;
+  /** When it was installed: seconds since 1970. */
+  readonly installedAt: Given<number, "not-recorded">;
+  /** Tells this install from any other: kept through updates, another after a reinstall, and also
+   *  after the account was restored or copied to another disk, so do not keep it. `not-recorded`: a
+   *  copy that comes with the system. `update` and `remove` take `installationsOf`, not this. */
+  readonly installation: Given<string, "not-recorded">;
+  /** Its other branches in the account, which share its data. Empty for nearly every app. Missing
+   *  only for a service that does not tell, which is never "there are none". */
+  readonly otherBranches: Given<readonly AppBranch[], never>;
+  /** The builds of it that are open, the newest first; empty when it is not running. */
+  readonly openBuilds: Given<readonly OpenBuild[], never>;
+  /** An open build is not the installed one: the next start uses the new one. */
+  readonly needsRestart: Given<boolean, never>;
+}
+
+/** Another branch of an installed app, in the account. */
+export interface AppBranch {
+  readonly branch: string;
+  readonly source: string;
+  /** As the app's own. */
+  readonly installation: Given<string, "not-recorded">;
+}
+
+/** A build of an app that is open. */
+export interface OpenBuild {
+  readonly commit: Given<string, never>;
+  readonly version: Given<string, never>;
+  /** When it was made: seconds since 1970. */
+  readonly builtAt: Given<number, never>;
+  /** How many times it is open. */
+  readonly count: number;
+}
+
+/** What `update` and `remove` take for `app`: its installation and those of its other branches.
+ *  `undefined`: not all of them are known, and then no part of them will do. */
+export function installationsOf(app: Pick<InstalledApp, "installation" | "otherBranches">): readonly string[] | undefined {
+  if (app.otherBranches.kind !== "value") return undefined;
+  const all = [app.installation, ...app.otherBranches.value.map((other) => other.installation)];
+  const known = all.flatMap((installation) => (installation.kind === "value" ? [installation.value] : []));
+  return known.length === all.length ? known : undefined;
 }
 
 export interface AppCatalogue {
@@ -185,13 +227,14 @@ export const appsService: {
   refresh: { service, method: "Refresh", read: readRefresh, timeoutMs: 30_000 },
 };
 
-/** The errors of `appsService`, without the interface's name. */
-export type AppsServiceError =
-  | "Offline" | "SourceDown" | "BadSignature" | "UnknownSource" | "SourceOff" | "UnknownApp" | "InImage" | "NoCatalogue" | "NoRoom" | "BadRequest" | "NotAllowed" | "Failed";
+const ERRORS = [
+  "Offline", "SourceDown", "BadSignature", "UnknownSource", "SourceOff", "UnknownApp", "InImage", "NoCatalogue", "NoRoom", "Reserved",
+  "AlreadyInstalled", "OtherSource", "NotInstalled", "Changed", "Busy", "UnknownJob", "TooLate", "NoRuntime", "NoFramework", "Interrupted",
+  "BadRequest", "NotAllowed", "Failed",
+] as const;
 
-const ERRORS: readonly AppsServiceError[] = [
-  "Offline", "SourceDown", "BadSignature", "UnknownSource", "SourceOff", "UnknownApp", "InImage", "NoCatalogue", "NoRoom", "BadRequest", "NotAllowed", "Failed",
-];
+/** The errors of `appsService`, without the interface's name: of a call, and of a failed job. */
+export type AppsServiceError = (typeof ERRORS)[number];
 
 /** Which of the service's errors `error` names (a result's `error`); `Failed` for one not known. */
 export function appsServiceError(error: string): AppsServiceError {
@@ -242,6 +285,12 @@ function given<T, Reason extends string>(o: Fields, name: string, read: (v: unkn
   return o[name] === undefined
     ? { kind: "missing", reason: oneOf(o[`${name}_missing`], reasons) }
     : { kind: "value", value: read(o[name]) };
+}
+
+/** A field that has no reason beside it, as it is always there: missing from a service that is older
+ *  than the field. */
+function told<T>(v: unknown, read: (v: unknown) => T): Given<T, never> {
+  return v === undefined ? { kind: "missing", reason: "not-known" } : { kind: "value", value: read(v) };
 }
 
 /** `given` for a text. The service never gives an empty one; if it does, that reads as none, so that
@@ -297,6 +346,27 @@ function readApp(item: unknown, isImageKnown: boolean): InstalledApp {
     isInImage: isInImage || isImageKnown ? isInImage : undefined,
     isRunning: truthOf(o.running),
     hasUpdate: given(o, "update", truthOf, ["never-asked", "not-offered", "unknown-source", "source-off"]),
+    builtAt: given(o, "date", countOf, ["not-given"]),
+    installedAt: given(o, "installed", countOf, ["not-recorded"]),
+    installation: givenText(o, "installation", ["not-recorded"]),
+    otherBranches: told(o.others, (v) => listOf(v, readBranch)),
+    openBuilds: told(o.open, (v) => listOf(v, readOpenBuild)),
+    needsRestart: given(o, "restart", truthOf, []),
+  };
+}
+
+function readBranch(item: unknown): AppBranch {
+  const o = fieldsOf(item);
+  return { branch: textOf(o.branch), source: textOf(o.source), installation: givenText(o, "installation", ["not-recorded"]) };
+}
+
+function readOpenBuild(item: unknown): OpenBuild {
+  const o = fieldsOf(item);
+  return {
+    commit: givenText(o, "commit", []),
+    version: givenText(o, "version", []),
+    builtAt: given(o, "date", countOf, []),
+    count: countOf(o.count),
   };
 }
 
