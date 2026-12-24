@@ -24,7 +24,7 @@ pub struct Instance {
 }
 
 pub fn instance(number: &str) -> Option<Instance> {
-    let dir = walk(&variable("XDG_RUNTIME_DIR")?, &[".flatpak", number])?;
+    let dir = walk(&variable("XDG_RUNTIME_DIR")?, &[".flatpak", number], is_account)?;
     Some(Instance { info: file_beneath(&dir, b"info")?, pid: file_beneath(&dir, b"pid")? })
 }
 
@@ -41,15 +41,15 @@ pub fn open(id: &str, path: &[u8]) -> Option<File> {
         }
         path.strip_prefix(&folder[..])?.strip_prefix(b"/").map(<[u8]>::to_vec)
     };
-    let (root, names, rest) = if let Some(rest) = beneath(b"", &["tmp"]) {
+    let (root, names, rest, is_start): (_, _, _, Owner) = if let Some(rest) = beneath(b"", &["tmp"]) {
         // Its /tmp, kept outside under its id, for all its running instances.
-        (&runtime, [".flatpak", id, "tmp"].to_vec(), rest)
+        (&runtime, [".flatpak", id, "tmp"].to_vec(), rest, is_account)
     } else if let Some((name, rest)) = AT_HOME.into_iter().find_map(|name| Some((name, beneath(home.as_bytes(), &["apps", id, name])?))) {
-        (&home, ["apps", id, name].to_vec(), rest)
+        (&home, ["apps", id, name].to_vec(), rest, is_home_owner)
     } else {
-        (&runtime, ["app", id].to_vec(), beneath(runtime.as_bytes(), &["app", id])?)
+        (&runtime, ["app", id].to_vec(), beneath(runtime.as_bytes(), &["app", id])?, is_account)
     };
-    file_beneath(&walk(root, &names)?, &rest)
+    file_beneath(&walk(root, &names, is_start)?, &rest)
 }
 
 /// An absolute path the environment names, without a slash at its end.
@@ -61,18 +61,32 @@ fn variable(name: &str) -> Option<OsString> {
     path.starts_with(b"/").then(|| OsString::from_vec(path))
 }
 
-/// Down from `root`, one name at a time: each a directory of the account's, none a link.
-fn walk(root: &OsString, names: &[&str]) -> Option<OwnedFd> {
+/// Down from `root`, which is of an owner `is_start` takes, one name at a time: each a directory of
+/// the account's, none a link.
+fn walk(root: &OsString, names: &[&str], is_start: Owner) -> Option<OwnedFd> {
     let flags = OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC;
-    let mut dir = open_path(Path::new(root), flags, Mode::empty()).ok().filter(is_ours)?;
+    let mut dir = open_path(Path::new(root), flags, Mode::empty()).ok().filter(|dir| is_of(dir, is_start))?;
     for name in names {
-        dir = openat2(&dir, *name, flags, Mode::empty(), STEP).ok().filter(is_ours)?;
+        dir = openat2(&dir, *name, flags, Mode::empty(), STEP).ok().filter(|dir| is_of(dir, is_account))?;
     }
     Some(dir)
 }
 
-fn is_ours(file: &OwnedFd) -> bool {
-    fstat(file).is_ok_and(|s| s.st_uid == rustix::process::getuid().as_raw())
+/// Whether a file's owner will do, given the account's number.
+type Owner = fn(owner: u32, account: u32) -> bool;
+
+fn is_account(owner: u32, account: u32) -> bool {
+    owner == account
+}
+
+/// A home may be root's too, as on the system's image, where the top of a person's folder is root's
+/// and what lies in it is theirs: nobody but root can change what is in such a folder's place.
+fn is_home_owner(owner: u32, account: u32) -> bool {
+    owner == account || owner == 0
+}
+
+fn is_of(file: &OwnedFd, is_owner: Owner) -> bool {
+    fstat(file).is_ok_and(|s| is_owner(s.st_uid, rustix::process::getuid().as_raw()))
 }
 
 /// The regular file of the account's at `path` beneath `dir`, on the same mount. What it is, is
@@ -82,10 +96,23 @@ fn file_beneath(dir: &OwnedFd, path: &[u8]) -> Option<File> {
     let path = Path::new(std::ffi::OsStr::from_bytes(path));
     let found = openat2(dir, path, OFlags::PATH | OFlags::CLOEXEC, Mode::empty(), STEP | ResolveFlags::NO_XDEV).ok()?;
     let is_regular = fstat(&found).is_ok_and(|s| FileType::from_raw_mode(s.st_mode) == FileType::RegularFile);
-    if !is_regular || !is_ours(&found) {
+    if !is_regular || !is_of(&found, is_account) {
         return None;
     }
     // The same object, by its descriptor.
     let same = format!("/proc/self/fd/{}", found.as_raw_fd());
     open_path(same, OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC, Mode::empty()).ok().map(File::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A third account's folder cannot be made without root, so the rule itself is checked.
+    #[test]
+    fn a_home_is_the_accounts_or_roots() {
+        assert!(is_home_owner(1000, 1000) && is_home_owner(0, 1000));
+        assert!(!is_home_owner(1001, 1000) && !is_home_owner(65534, 1000));
+        assert!(is_account(1000, 1000) && !is_account(0, 1000));
+    }
 }

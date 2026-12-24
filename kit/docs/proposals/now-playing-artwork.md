@@ -181,7 +181,8 @@ the app's `TMPDIR` names (T756), are as much its own, and other players may writ
 
 1. **To the folder.** Every step from a root the app cannot write (`$HOME`, `$XDG_RUNTIME_DIR`) is
    taken with no link followed (`RESOLVE_NO_SYMLINKS`, `RESOLVE_NO_MAGICLINKS`), and each must be a
-   directory of the account. An app that can write its own `~/apps/<app id>` could otherwise put a
+   directory of the account. So is the folder started from, except that `$HOME` may be root's, as on the
+   system's image, where nobody but root can then change what is in its place. An app that can write its own `~/apps/<app id>` could otherwise put a
    link in the place of `data` that means nothing inside its sandbox and names a person's folder
    outside.
 2. **Beneath it**, with `RESOLVE_BENEATH`, no link, and no other mount (`RESOLVE_NO_XDEV`), to a
