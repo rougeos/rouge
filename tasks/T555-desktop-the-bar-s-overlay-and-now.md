@@ -5,7 +5,8 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T00:40Z
+updated: 2026-12-24T00:57Z
+waiting: the owner
 preview: canvas kit/t555-now-playing: Menu bar: try now playing; Menu bar: the volume in the panel's place; Menu bar: now playing panel; Menu bar: now playing; Menu bar: on the laptop's screen
 ---
 
@@ -62,6 +63,11 @@ What is not known yet and comes first, as a short written design: where each val
   - Your turn: with the pointer on the song, is the panel turning into the volume and back right, and does the progress bar feel right under the pointer?
 - 2026-12-24T00:40Z owner: Ok yeah that's great. Can I also the version with the notch?
 - 2026-12-24T00:40Z agent, state: seen
+- 2026-12-24T00:44Z agent, state: working on it: the same bar with the notch, in the same entry behind a switch
+- 2026-12-24T00:57Z agent, iteration 4: with the notch: the same bar around a camera housing, in the same entry, behind the Bar switch
+  - what differs: the artwork is left of the housing with no title, and a new song's title drops out under it for 3 seconds (press Next song); the right side is empty until the live level comes
+  - try: rest on the artwork, then Volume up or Caps Lock while the panel is out; Plain is iteration 3, unchanged
+  - your turn: yes, or what to change
 
 ## Done when
 
@@ -317,3 +323,13 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-23T14:52Z On it again after the restart. Iteration 3 waits for the owner's word, which is for the morning; the thread is watched.
 - 2026-12-23T16:18Z For the landing: main has a check since 46d500b7d (T291) that a class or a prop with a curve or a time of its own fails, unless its file is in the check's list with the reason. Five of the now-playing files have such ones.
   - At the next merge of main each is replaced by the standard set where that does it, or gets its row. The branch is not touched before the owner's answer on iteration 3, so that what they open is what was posted.
+- 2026-12-24T00:47Z The owner on iteration 3, in the thread (2026-12-24, 00:40Z): "Ok yeah that's great. Can I also the version with the notch?"
+  - Read with the coordinator as: iteration 3 is right, and the same is to be seen on a bar with a camera housing.
+  - Plan of iteration 4: the same entry gets a switch between the plain bar and the one with a housing; the item, the panel, the change in its place and the way back are the same code, given the bar's height and the housing's width.
+- 2026-12-24T00:52Z Iteration 4 is drawn (efe51a874 on kit/t555-now-playing, pushed, no run): the bar around a camera housing, in "Menu bar: try now playing" behind a switch.
+  - On the housing: the bar is as tall as it (made-up sizes, those of T606), the artwork stands before it with no title, a new song's title shows under it for 3 s, and the place after it is empty until the live level (step 4).
+  - The panel, the volume and Caps Lock in its place and the way back are the same code as the plain bar's, given the bar's height and the housing's width.
+  - Checked: types; the moves sampled off-screen; the group's nine other entries byte for byte as before, light and dark.
+  - Not seen: the pointer's own hover, and nothing on Linux.
+  - The pictures are with the coordinator; the post waits for a yes.
+- 2026-12-24T00:57Z Iteration 4 posted, on the coordinator's yes to its pictures. It waits for the owner.

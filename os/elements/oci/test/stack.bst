@@ -73,6 +73,9 @@ depends:
 # framework, Files and Quick Look get the pixels of a picture or a PDF page
 # they do not trust. dev/TEST image only, with them.
 - rouge/picture-helper.bst
+# The power modes of the battery menu (task T899, os/docs/power-modes.md).
+# TEST/dev image only until a mode has been seen to reach a real processor.
+- rouge/power-modes.bst
 # Files, the first app of ours in the image (task T519, D203, D225), started
 # at sign-in with no window, and the list of our own system apps that may
 # run with no window (Files alone). TEST/dev image only for now, as the

@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T23:42Z
+updated: 2026-12-24T01:24Z
 blocked: the launcher (T143): it is built with it and not before
 ---
 
@@ -84,3 +84,6 @@ Design first. It touches who gets keystrokes, so it is read by both outside read
   - There is one way to give the keyboard back: to the window that had it, where it stands. That is so after a menu of the bar too.
   - The desktop run on the head before them ended with one line failed: what the check expected after a menu of the bar, corrected since.
 - 2026-12-23T23:42Z Green in the full desktop run, together with T972: ee09c6e93 on kit/t972-framework (51463737468, 158 of 158 steps). Ready to land from there.
+- 2026-12-24T01:24Z The coordinator's repair in the sixth joint tree is read, and right: a letter typed after Return, before the launcher asked for the app's token, counts as typed. So the launcher does not come back over it.
+  - One sentence of the design page no longer fits; its new text is with the coordinator.
+  - This work and T972 are in that tree already, and its runs are under way.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T00:37Z
+updated: 2026-12-24T01:39Z
 parent: T146
 ---
 
@@ -50,3 +50,36 @@ The software painter never had it. On our desktop the blur behind a window is th
 - 2026-12-24T00:37Z The patch builds on Linux and macOS (gh-51473102708; run 51473109053), but its first form changed no picture: it refused a layer whose own clip has rounded corners, and the page's desktop has them.
   - Mended: the layer's clip is part of its strength, as it is where the layer is laid down, and clips met on the way out are carried. Second trials are running.
   - A finding on the hosted macOS runner: with RUNE_CPU_FIRST=off, kit-canvas snapshot draws there with the GPU painter (the held window is tilted, which the software painter never draws), and it shows the fault. So kit/docs/ci.md's line, that its GPU refuses the renderer's shaders, does not hold for off-screen pictures. I correct it with the check.
+- 2026-12-24T00:49Z The blur is there now while a window moves, on both kinds of GPU:
+  - Hosted Linux, the GPU painter over the software driver (gh-51474693107, exit 0): all eight window-motion.blurred-* pass, which failed before. For example 1% of the sharp wallpaper's detail is left in the tilt, where 11% was, and 7% in the fade, where 17% was.
+  - A real card, off screen: the same held points as before, light and dark (tilt, fade, stretch). The squares behind the sidebar are gone, the rest of the picture is as it was.
+  - tilt-drawn was the check's own fault: it reads the widths 12 points in from the edges and compared them with the widths at the edges. Mended in window-motion.mjs, and it passes.
+  - My stricter check (blur-layers, which asks that a group at half opacity is halfway between without and at rest, at every pixel) still found 16 pixels up to 7 levels of 255 off, all in the rounded corners. The formula was not exact at soft edges; the exact one is in, and its trials are running.
+- 2026-12-24T00:57Z The last form passes everything, on hosted Linux with the GPU painter over the software driver (gh-51476400750, exit 0):
+  - blur-layers: at half opacity, in a group within a group, and over another fading panel, every one of 23,040 pixels is within 1.5 levels of 255 of the exact mean; tilted and stretched, the stripes behind the panel are as faint as at rest (0.3 where 117 is without a panel). Light, dark, and after a part of the window was drawn again.
+  - window-motion: all pass, the eight blurred-* among them.
+  - The coordinator looked at the tilt's and the fade's pictures and takes them. What still shows faintly in the fade is the fade: at 94% opacity, 6% of what is behind shows as it is.
+  - Running now: what a frame costs without and with the patch, the draws and the bytes, on hosted Linux and on the hosted Mac's own GPU, and blur-layers on that GPU.
+- 2026-12-24T01:11Z Step 4, every place of ours that could fade with a blur in it, read on today's main. Only one does so today: the page of the window animations.
+  - Drawn by our framework, inside one window:
+  - Menus, context menus, a select's list and the menu bar's menus have the blurred material. They come and go at once inside a window (no entrance and no exit, by design), so nothing fades.
+  - Popovers, dialogs and Quick Look are opaque: no blur in them.
+  - The notification column fades in with a small scale, but the settled design draws it on black, without the material. The cards and the other designs have the material and do not fade.
+  - The launcher's panel and the app grid's have the material and no fade yet. If they get the standard entrance inside a window, they need this change.
+  - The lock screen fades and grows as it leaves, and takes its frosted panels out for that time. That stays right: a frosted panel would have the whole screen drawn again at every size.
+  - Drawn by the compositor, behind a surface:
+  - A menu or a popover in a popup of its own leaves as a picture that holds its blur (T769). A window that opens or closes will be the compositor's too (T1116). The renderer's change touches neither.
+  - So today the change shows on the window animations' page, and in any app that fades, tilts or stretches something frosted.
+  - A fault in my own check, found on the hosted Mac: GitHub's runner has Reduce Transparency on, under which the renderer draws no blur in a window at all. The tilt and stretch checks compared two unblurred panels there and passed.
+  - The check now asks first that the panel is blurred at rest, and the job turns that setting off on the hosted runner, as it does Reduce Motion.
+  - The pictures of the window were not touched by it: a snapshot does not follow that setting.
+- 2026-12-24T01:22Z The cost, first half (hosted Linux, the software driver, a window of 1,200 by 800 at scale 2; gh-51479693665):
+  - A frame with no such layer costs the same: the same draws, passes and bytes to the last one, with no blur (9 draws, 1 pass, 766,004 bytes) and with one at rest (2 draws, 2 passes, 36,751,168 bytes).
+  - A tilted window: the same 4 draws and 3 passes, 1 KB more memory, 296 ms a frame where 278 was. The software driver is slow, so the 6% is what counts.
+  - The fade was measured wrongly (the sheet faded itself, which always worked) and runs again, on the hosted Mac's GPU too.
+- 2026-12-24T01:39Z On the hosted Mac's own GPU, with Reduce Transparency off (run 51481784641):
+  - main's module fails every held case of blur-layers, light, dark and after a partial redraw (up to 56 of 255 off, 5,258 to 5,907 pixels of 23,040; the stripes as strong as with no blur). The patched one passes them all, within 1 of 255.
+  - The cost of a frame there, a window of 1,200 by 800 at scale 2: the fade 5.6 ms on the GPU before and 6.0 after, the tilt 5.6 and 5.7, the same on the CPU, 1 KB more memory. No blur or a blur at rest: the same draws, passes and bytes.
+  - Hosted Linux, the software driver: 245 to 258 ms for the fade, 260 to 275 for the tilt (gh-51481780505), so 6%.
+  - My line that asks for a blur at rest was too strict in one case (it read the edge of the panel below, 5.1 where 4 is allowed). Mended.
+  - Measured next: the first frame of a motion after a rest, where the renderer compiles what the motion needs.

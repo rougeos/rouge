@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T00:42Z
+updated: 2026-12-24T02:23Z
 parent: T1107
 ---
 
@@ -62,3 +62,16 @@ T1107 keeps its own two tests of the cause. This task is the net under all the o
 - 2026-12-24T00:42Z The hard conditions are written, one part of about 3 minutes in the containers' job
   - Run 51475495138: all the accounts parts on the image that holds T1107's repair; it is to be green as a whole
   - Trial 51475505516, on main's image without the repair: the first condition is to be red, and so is every kind of request, each delayed on purpose inside the service
+- 2026-12-24T00:54Z Trial 51475505516, read. Each of the 15 kinds of request, delayed on purpose a little past its limit, makes the tests fail
+  - The first hard condition fails on main's form of the commit: a creation is held 30 s and refused. The five others pass there
+- 2026-12-24T01:14Z Run 51475495138, read: all five accounts jobs green on the image with T1107's repair, every part's times collected and within their limits
+  - In a repeat a sign-in took 5.7 s in the first hard condition: the test asked for commits without any pause, and the service's lock was hardly ever free. The test now leaves 50 ms between them; three repeats run, one on main's unrepaired image
+- 2026-12-24T01:17Z From T1135: the limits for two accounts at once become 15 s, not 10 (the coordinator's decision: a hosted runner is slower than a real computer)
+  - Proposed: the T1135 agent changes the two rows of request_times.py in its own branch, once this task's file is on main. Say so here if you would rather do it
+- 2026-12-24T01:27Z Today's main is merged into the branch, and run 51482500312 builds that image with T1107's repair and runs all the accounts tests on it
+  - Two repeats found a fault of the test itself: the sign-out after a kill sometimes reached the service that was still dying. The test now waits until it is gone; repeat 51482498095 checks it
+- 2026-12-24T01:37Z The hard conditions as they are to land: red on main's unrepaired image (run 51480490219, the first condition only), green on the repaired one (run 51482498095). Three more repeats run, to see their spread
+- 2026-12-24T02:16Z From T1135: runs 51489802524 and 51489816902 of the accounts workflow on this branch are mine: part HC on the image of main at 87eb2f712, to read the times before T1135. Two more follow on the image of base/key-cost.
+  - That image has no T1107 repair, so a red first condition there says nothing new about this branch.
+- 2026-12-24T02:23Z Run 51482500312, read: green, all five accounts jobs, 102 results, 100 pass and 2 only recorded as on main. It holds the first form of T1107's repair, not the one that landed
+  - Main with the landed repair is merged into the branch. Run 51491011153 repeats all the accounts tests on that image

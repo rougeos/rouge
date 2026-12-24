@@ -5,7 +5,8 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-24T00:43Z
+updated: 2026-12-24T00:44Z
+waiting: the owner
 preview: page App icons: round 8
 ---
 
@@ -52,6 +53,10 @@ Lean: 1
   - Notes: Firm, as recommended.
   - Cosmos: when rasterized at smaller sizes, like in the dock, there's a little white fringe outline visible around the sphere. Let's fix that.
 - 2026-12-24T00:25Z agent, state: working on it: the pale sky goes in, then the Calendar's clips and the white fringe round Cosmos
+- 2026-12-24T00:44Z agent: Round 8 is ready behind Open Preview: your changes are in, and three things are yours to judge.
+  - Calendar: the two clips are now the same gray as the days. Good, or one of the two beside it (darker gray, white with an outline)?
+  - Cosmos: the white fringe is gone; a white ball lay under the blue one. Does the globe look right to you now?
+  - Files, Passwords, Terminal and Agents: you have not said anything on these. Which of them still need a change?
 
 ## Done when
 

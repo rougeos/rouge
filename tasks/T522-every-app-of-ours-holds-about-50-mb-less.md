@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T23:29Z
+updated: 2026-12-24T01:09Z
 ---
 
 ## Goal
@@ -89,3 +89,4 @@ To settle first, by measurement: the saving for an ordinary app with its window 
 - 2026-12-23T22:05Z Files itself opens a folder whose name is not text, and shows what is in it, as it does for a plain name (hosted run 51447806939, x86_64, at 32a1f7440). Its first start with the folder on the command line; while it runs was not tried with Files, only with the test's own kept app.
 - 2026-12-23T23:24Z The OS coordinator agrees to the two lines in the launcher scripts (#8597): nothing of the base reads them, and they land with the framework's next tree. The head to land is unchanged, 32a1f7440 of kit/t522-pools; its full run is the tree's.
 - 2026-12-23T23:29Z Made again as one commit on today's main, because the old branch conflicted with it in 56 files: a28d07db8 of kit/t522-landing takes the place of 32a1f7440. Types and plain tests pass; this head has not run on Linux itself.
+- 2026-12-24T01:09Z No work left here: the change is in the sixth joint tree (compared line by line, nothing missing) and waits for that tree's run and landing.
