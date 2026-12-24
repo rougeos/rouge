@@ -3630,7 +3630,7 @@ def t_play():
              "Files. Recorded, not judged: that start's trace-launch lines from the unit's journal, waited for up to "
              "30 s, first-commit and first-frame with their ms from the launcher's start ('not seen' for a line that "
              "did not come), and the first frame of as many starts more as fit in two minutes, with the median, the worst and each traced step's median, beside as many of the Files that main last published, taking turns on the same machine (os/tests/first-frame-guest.py); a median over 1.10 times main's is written as a finding. "
-             "Last (T1032, os/tests/follows-session-guest.py), with the compositor's start limit lifted and the play set "
+             "And (T1032, os/tests/follows-session-guest.py), with the compositor's start limit lifted and the play set "
              "kept out for this step: the compositor killed four times within a minute, Files stops and is back each time, "
              "by the session's target (its unit counts no restart of its own), and an Activate then opens its window; with "
              "a copy of its unit that lacks After= and PartOf= the session's target, one kill does not read the same. "
@@ -5167,21 +5167,12 @@ def t_play():
         print("\n".join(five_c), flush=True)
         rc_cu, _ = rcrun(f"{mgr} systemctl --user unset-environment KIT_TRACE_LAUNCH", timeout=60, lines=3)
 
-        def trace_ms(what):
-            ms = [t.get("ms") for t in trace_c if t.get("what") == what]
-            return f"{ms[0]} ms" if ms and isinstance(ms[0], (int, float)) else "not seen"
-        ev8.append(f"--- a cold start (T633): KIT_TRACE_LAUNCH set (rc {rc_ce}), the unit stopped (rc {rc_cs}): {f_cs}"
-                   f"\n--- Activate (rc {rc_ca})\n{o_ca}\n--- then: {f_ca}"
-                   f"\n--- the cold start's launch trace (recorded, not judged): first-commit {trace_ms('first-commit')}, "
-                   f"first-frame {trace_ms('first-frame')}, from the launcher's start\n"
-                   + "\n".join(five_c) +
-                   f"\n--- its trace-launch lines: {json.dumps(trace_c)}"
-                   f"\n--- KIT_TRACE_LAUNCH unset (rc {rc_cu}); the cold start took {round(time.time() - t_cold)} s")
-
         # G8, the session's compositor killed four times (T1032, kit T574). Its
         # unit's own limit, three starts in 60 s, would end the session at the
         # fourth (G5), and each return would open the play set's windows
-        # again: both are kept out for this step, which ends G8.
+        # again: both are kept out for this step. It stands by itself: it waits
+        # for the session to be in front with its compositor up, and leaves it
+        # so, whatever comes before it or after it.
         t_fo = time.time()
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "follows-session-guest.py"),
                   "/run/g7/follows-session-guest.py")
@@ -5194,6 +5185,8 @@ def t_play():
         except (ValueError, IndexError):
             fo = {"failed": o[-1500:]}
         kills = fo.get("kills") or []
+        checks8["the session is in front with its compositor up, before those kills and after"] = (
+            fo.get("in front before") is True and fo.get("in front after") is True)
         checks8["the compositor killed four times in a minute: Files stops and comes back with the session each time"] = (
             len(kills) == 4 and all(k["followed"] for k in kills) and fo.get("took_s", 99) < 60)
         checks8["then a launch opens its window"] = fo.get("launch", [1])[0] == 0 and fo.get("window") is True
@@ -5203,6 +5196,17 @@ def t_play():
               f"{mgr} systemctl --user daemon-reload")
         ev8.append(f"--- the compositor killed four times, then once without the unit's two lines ({round(time.time() - t_fo)} s): "
                    f"{json.dumps(fo)}")
+
+        def trace_ms(what):
+            ms = [t.get("ms") for t in trace_c if t.get("what") == what]
+            return f"{ms[0]} ms" if ms and isinstance(ms[0], (int, float)) else "not seen"
+        ev8.append(f"--- a cold start (T633): KIT_TRACE_LAUNCH set (rc {rc_ce}), the unit stopped (rc {rc_cs}): {f_cs}"
+                   f"\n--- Activate (rc {rc_ca})\n{o_ca}\n--- then: {f_ca}"
+                   f"\n--- the cold start's launch trace (recorded, not judged): first-commit {trace_ms('first-commit')}, "
+                   f"first-frame {trace_ms('first-frame')}, from the launcher's start\n"
+                   + "\n".join(five_c) +
+                   f"\n--- its trace-launch lines: {json.dumps(trace_c)}"
+                   f"\n--- KIT_TRACE_LAUNCH unset (rc {rc_cu}); the cold start took {round(time.time() - t_cold)} s")
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         rc2, so = rcrun(f"rouge-accounts signout {u}", timeout=120, lines=3)
         checks["stop and sign-out"] = rc == 0 and rc2 == 0
@@ -5951,7 +5955,8 @@ def t_delivery():
                 "exported desktop entry's command, run as a service of the user's manager, opens one window of the app on "
                 "the compositor. From inside the app, the framework's picture helper is at the path the framework starts it "
                 "from, and started as it does (flatpak-spawn, a sandbox for the one file, no network) gives the pixels of a "
-                "JPEG and a PNG; started without that sandbox it refuses (T1017). Recorded: a second start while the first runs"),
+                "JPEG and a PNG; started without that sandbox it refuses (T1017). Its command started "
+                "again while it is open ends with 0, and there is still one window of it (T661)"),
         "DL2": ("Updates follow the image's keys: a new key is taken, a withdrawn one refused, an older build can be published again",
                 "An update signed with key B alone is taken while A and B are trusted; with A withdrawn, one signed with A "
                 "alone is refused, also under a list of contents signed with B; the same version signed with both is taken; "

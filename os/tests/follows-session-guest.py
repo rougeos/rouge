@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guest side of G8's last step (T1032): Files, which runs without a window,
+"""Guest side of G8's step on the session (T1032): Files, which runs without a window,
 follows the graphical session while the compositor ends and comes back.
 
 Run as the signed-in user, with the session's bus:
@@ -8,7 +8,9 @@ Run as the signed-in user, with the session's bus:
 
 WINDOWS.py is G7's reader of the control socket's windows. The compositor's
 start limit (three starts in 60 s, after which the session ends) is lifted by
-the caller, for this step only. First the unit as installed: the compositor is
+the caller, for this step only. The step waits for the session to be in front
+with its compositor up, and ends once it is so again, with Files as installed,
+so that it can stand before or after any other. First the unit as installed: the compositor is
 killed four times, Files stops and comes back each time by the session's
 target and not as after a crash, and a launch then opens its window. Then one
 kill with a copy of the unit that lacks its two lines, After= and PartOf= the
@@ -68,6 +70,17 @@ def kill():
             "compositor": bool(up), "app": bool(back), "restarts": n, "s": round(time.monotonic() - t, 2)}
 
 
+def in_front(seconds):
+    """The person's session is the one on the screen, the compositor is up and
+    the session's target is reached: a step before this one may have gone to
+    the console and back."""
+    def is_it():
+        session = run("loginctl", "show-user", str(os.getuid()), "-P", "Display")[1]
+        return (bool(session) and run("loginctl", "show-session", session, "-P", "Active")[1] == "yes" and pid(COMP) != 0
+                and show(TARGET, "ActiveState").get("ActiveState") == "active")
+    return bool(wait(is_it, seconds, 0.2))
+
+
 def windows(reader):
     _, out = run("python3", reader, "checked")
     try:
@@ -79,6 +92,7 @@ def windows(reader):
 def main(reader):
     res = {}
     try:
+        res["in front before"] = in_front(30)
         res["start"] = run("systemctl", "--user", "start", APP)
         t = time.monotonic()
         res["kills"] = [kill() for _ in range(4)]
@@ -105,6 +119,7 @@ def main(reader):
             os.unlink(COPY)
         run("systemctl", "--user", "daemon-reload")
         run("systemctl", "--user", "restart", APP)
+        res["in front after"] = in_front(30) and bool(wait(lambda: pid(APP), 15))
     print(json.dumps(res))
 
 

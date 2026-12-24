@@ -109,13 +109,14 @@ class User:
         rc, out = self(f"flatpak info --user --show-commit {ref}")
         return out if rc == 0 else None
 
-    def windows(self):
+    def windows(self, *more):
+        """The app id of each window, or with `more` a list of these too."""
         code = ("import json,os,socket\nrt=os.environ['XDG_RUNTIME_DIR']\n"
                 "n=sorted(x for x in os.listdir(rt) if x.startswith('wayland-') and x.endswith('.control'))[0]\n"
                 "s=socket.socket(socket.AF_UNIX);s.settimeout(10);s.connect(os.path.join(rt,n))\n"
                 "s.sendall(b'{\"cmd\":\"windows\"}\\n');d=b''\n"
                 "while not d.endswith(b'\\n'):\n c=s.recv(65536)\n if not c: break\n d+=c\n"
-                "print(json.dumps([w.get('app_id') for w in json.loads(d)['windows']]))")
+                f"m={list(more)!r}\nprint(json.dumps([[w.get(k) for k in ['app_id',*m]] if m else w.get('app_id') for w in json.loads(d)['windows']]))")
         rc, out = self.direct("python3", "-c", code)
         try:
             return json.loads(out.splitlines()[-1])
@@ -360,10 +361,14 @@ def install(user):
     _, ps = u("flatpak ps --columns=application,runtime,runtime-branch")
     note("flatpak ps", ps)
     pictures(u)
-    # Recorded, not judged: what a second start does while the first runs.
+    # A sandbox of its own, which reaches the copy that is open (T661). Nobody
+    # pressed anything for it here, so whether the window comes to the front
+    # is recorded only.
     rc, out = u(f"timeout 30 {entry}")
     time.sleep(2)
-    note(f"a second start (rc {rc}); windows after it: {u.windows()}", out)
+    w = u.windows()
+    checks["started again while it is open, it ends well and its one window stays"] = rc == 0 and bool(w) and w.count(APP) == 1
+    note(f"a second start (rc {rc}); windows after it, focused, asking for attention: {u.windows('focused', 'attention')}", out)
 
 
 def update(user):

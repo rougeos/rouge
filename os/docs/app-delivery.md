@@ -109,7 +109,7 @@ DL1 to DL4, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/
 
 | Test | What it shows |
 | --- | --- |
-| DL1 | sign-in adds the source, checked and with no key; the TEST app, the framework and the platform install from it; the app's window opens in the session; from inside it, the framework's picture helper is found, reads a JPEG and a PNG, and refuses when it is started without a sandbox of its own |
+| DL1 | sign-in adds the source, checked and with no key; the TEST app, the framework and the platform install from it; the app's window opens in the session; from inside it, the framework's picture helper is found, reads a JPEG and a PNG, and refuses when it is started without a sandbox of its own; its command started again while it is open ends well, and its one window stays |
 | DL2 | an update signed with a new key is taken while both are trusted; one signed with a withdrawn key is refused; a rollback is taken; `app-publish` refuses a second publication at the same time, a single signature, and a list with a key or another address in it |
 | DL3 | seven ways the source can be wrong are each put right; the script killed at 24 moments, spread over its own measured run, never leaves it unchecked; the account holds no key but Flathub's |
 | DL4 | the TEST app does not see `~/user` and keeps its own six folders; an ordinary app has the same six and still reads and writes `~/user`; a file opened through the TEST app's entry is readable, its neighbour is not there |
@@ -129,7 +129,7 @@ Tried once by hand on the stock Platform 26.08 from Flathub (aarch64, 2026-12-23
 
 ## Known
 
-- **A second start of an open app does nothing a person can see** (T661). It exits 1 with one line, `… is held on the session bus by a process that could not be read: nothing was sent to it`. No second window opens, and the open one does not come forward.
+- **A second start of an open app reaches the one that is open** (T661): it ends with 0, no second window opens, and DL1 checks both. Whether the open window then comes to the front has not been seen with a person's press.
 
 ## Not built
 
