@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:09Z
-blocked: Awaiting Apps review and the T1118 Kit branch and module before any transfer or design round.
+updated: 2026-12-24T00:20Z
+blocked: Awaiting Apps review, Kit’s settlement response and matching native module before the shared design round.
 parent: T643
 ---
 
@@ -22,7 +22,7 @@ Keep this design round on T643. The first window and launch checks can continue 
 
 ## Done when
 
-- [ ] Check the current viewer and sample with Kit. Give Kit a small example that starts in Fit, enters zoom, pans diagonally and zooms out. Keep the original picture point under the gesture where bounds allow.
+- [x] Check the current viewer and sample with Kit. Give Kit a small example that starts in Fit, enters zoom, pans diagonally and zooms out. Keep the original picture point under the gesture where bounds allow.
 - [ ] Connect the shared primitive to Preview. Show the motion in T643 and record the owner’s feedback before writing checks. Keep Actual Size, Fit, page controls, keyboard shortcuts and recovery usable.
 - [ ] After approval check interruption, reduced motion, both axes and all edges. Count reads during a gesture. Check stale finishes and both Linux targets. Record real trackpad coverage and landing separately.
 
@@ -42,3 +42,13 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-24T00:06Z The reconstructed T910 source hashes match the reviewed candidate. A detail read must distinguish a continuous visit from leaving and returning to the same PDF page while another read is pending. Keying requests to the current visit preserves the existing pinned file and release checks without reviving retired pixels.
 - 2026-12-24T00:09Z The two-file product draft is ready for Apps review. Both base hashes also match c5cc982f3. Zoom commands enable reversal immediately while detail waits for settlement. Same-visit images and PDFs retain the current pixels during refinement. No registration, compilation, interaction checks or tests.
 - 2026-12-24T00:09Z blocked: Awaiting Apps review and the T1118 Kit branch and module before any transfer or design round.
+- 2026-12-24T00:15Z Compared the proposed Preview call sites with the first T1118 ZoomView in f83092d4c. The handle supports targeting the next step during motion. A settled callback gives the effective scale for Fit.
+  - Review shrink during a pending higher-resolution read. A late failure could still replace the visible image even after the person returned to a size already available. Keep the existing file identity checks.
+- 2026-12-24T00:15Z checked: Check the current viewer and sample with Kit. Give Kit a small example that starts in Fit, enters zoom, pans diagonally and zooms out. Keep the original picture point under the gesture where bounds allow.
+- 2026-12-24T00:18Z started
+- 2026-12-24T00:18Z Read ZoomView and the handle at 6c2f153c9. The handle reports the requested target even before the renderer applies it. Using it for page changes and command availability in both drafts. Reviewing how to retire a larger pending render when the displayed picture is enough.
+- 2026-12-24T00:19Z Kit’s first implementation can skip a final callback when interrupted zoom returns exactly to its starting state. Sent a 100% to 300% to 100% example for T1118. The app also needs consistent precision for repeated steps such as 33%.
+- 2026-12-24T00:20Z In both drafts, command stops compare at Kit’s returned precision and still send the original percentages. The toolbar can reverse immediately, and the next page takes the current Kit target including Fit. A smaller settlement covered by the displayed image now restores that completed request, retiring the pending larger read through normal cleanup. Source review only. Kit has the outstanding question about reporting an interrupted motion that returns exactly to the previous state.
+- 2026-12-24T00:20Z blocked: Awaiting Apps review, Kit’s settlement response and matching native module before the shared design round.
+- 2026-12-24T00:20Z Kit accepted one final onSettled for the last command, including a return to the same view. Its local change awaits hosted proof. This lets Preview clear the temporary toolbar target without another gesture listener or timer.
+- 2026-12-24T00:20Z Kit accepted the command round trip. A series of commands should settle once after the final one, even when it returns to the last reported position. This change still needs a trial.
