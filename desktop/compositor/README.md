@@ -2676,8 +2676,9 @@ keyboard; a fault while they come back, three in a row, and the offer after them
 app that hangs, one that shows nothing, and nobody who starts any; what an app says that it brings; the setting;
 and each end: told by the account service, by the login service (a bus of the check's own, `LoginBus`) and taken
 back, told by nobody, and one that does not come. Time runs up to 60 times as fast where it is waited for
-(`ROUGE_COMPOSITOR_TEST_RESTORE_SPEED`). `ROUGE_COMPOSITOR_TEST_RECORD_MS` is a disk that takes that long, and
-`ROUGE_COMPOSITOR_TEST_SHIFT=1` is Shift held (all three with test input only). That the kernel says so of a real
+(`ROUGE_COMPOSITOR_TEST_RESTORE_SPEED`). `ROUGE_COMPOSITOR_TEST_RECORD_MS` is a disk that takes that long to be
+read, `ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS` one that takes it for each write, and `ROUGE_COMPOSITOR_TEST_SHIFT=1`
+is Shift held (all with test input only). That the kernel says so of a real
 keyboard was tried on the test PC, not here.
 
 Then what is under the pointer (task T1039, `pointer_lookup`; [the page](docs/proposals/pointer-lookup.md)): a motion

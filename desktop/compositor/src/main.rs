@@ -467,13 +467,14 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     }
     // What the last session left: in the folder that whoever starts us names, or, in
     // a session, in our own (record.rs).
-    let (mut slow, mut is_shift_down) = (None, state.backend.is_shift_down());
+    let (mut slow, mut is_shift_down) = (record::Slow::default(), state.backend.is_shift_down());
     if state.test_input {
         // How fast the time of what comes back runs (restore.rs), how long the disk
         // takes, and Shift, for the check.
         let of = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u32>().ok()).filter(|n| *n > 0);
         state.restore.speed = of("ROUGE_COMPOSITOR_TEST_RESTORE_SPEED");
-        slow = of("ROUGE_COMPOSITOR_TEST_RECORD_MS").map(|ms| std::time::Duration::from_millis(ms.into()));
+        let ms = |name| std::time::Duration::from_millis(of(name).unwrap_or(0).into());
+        slow = record::Slow { read: ms("ROUGE_COMPOSITOR_TEST_RECORD_MS"), write: ms("ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS") };
         is_shift_down |= of("ROUGE_COMPOSITOR_TEST_SHIFT").is_some();
     }
     state.restore.is_held_off = is_shift_down && session::is_sign_in();

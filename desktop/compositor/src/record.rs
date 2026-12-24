@@ -319,15 +319,21 @@ fn open(dir: &Path) -> (Kept, bool) {
     }
 }
 
+/// For the check: a disk that takes that long to be read, and for each write.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Slow {
+    pub read: Duration,
+    pub write: Duration,
+}
+
 /// Who reads the folder, and writes there from then on. `date`: in seconds since
 /// 1970. `tells` is called on its thread, once `Record::opened` has something and
 /// as each write is over.
-/// `slow`: for the check, a disk that takes that long to be read.
-pub fn start(dir: PathBuf, date: u64, slow: Option<Duration>, tells: impl Fn() + Send + 'static) -> Option<Record> {
+pub fn start(dir: PathBuf, date: u64, slow: Slow, tells: impl Fn() + Send + 'static) -> Option<Record> {
     let shared = Arc::new(Shared::default());
     let its = shared.clone();
     let works = move || {
-        slow.into_iter().for_each(thread::sleep);
+        thread::sleep(slow.read);
         let (guard, verdict) = guard::start(&dir, date);
         let (kept, is_ours) = open(&dir);
         its.set(|s| {
@@ -335,7 +341,7 @@ pub fn start(dir: PathBuf, date: u64, slow: Option<Duration>, tells: impl Fn() +
             s.is_theirs = !is_ours;
         });
         tells();
-        writes(&dir, &its, &tells);
+        writes(&dir, &its, slow, &tells);
     };
     match thread::Builder::new().name("record".into()).spawn(works) {
         Ok(_) => Some(Record(shared)),
@@ -347,7 +353,7 @@ pub fn start(dir: PathBuf, date: u64, slow: Option<Duration>, tells: impl Fn() +
 }
 
 /// Until nothing more is given, and all that was is written.
-fn writes(dir: &Path, shared: &Shared, tells: &dyn Fn()) {
+fn writes(dir: &Path, shared: &Shared, slow: Slow, tells: &dyn Fn()) {
     loop {
         let waits = |s: &mut Slot| s.next.is_none() && s.guard.is_none() && !s.is_over;
         let mut slot = shared.changed.wait_while(shared.slot(), waits).unwrap_or_else(|e| e.into_inner());
@@ -358,6 +364,7 @@ fn writes(dir: &Path, shared: &Shared, tells: &dyn Fn()) {
         (slot.is_writing, slot.is_guarding) = (true, guard.is_some());
         let (had_failed, had_guard_failed) = (slot.has_failed, slot.has_guard_failed);
         drop(slot);
+        thread::sleep(slow.write);
         let failed = kept.as_ref().map(|k| write_kept(dir, k).err());
         if let Some(Some(Failed(e, what_is_there))) = failed.as_ref().filter(|_| !had_failed) {
             tracing::warn!("windows' places: they cannot be written ({e}); {what_is_there}");
@@ -491,7 +498,7 @@ pub mod tests {
     }
 
     fn starts(dir: &Folder) -> (Opened, Record) {
-        let record = start(dir.0.clone(), DATE, None, || ()).unwrap();
+        let record = start(dir.0.clone(), DATE, Slow::default(), || ()).unwrap();
         (record.opened(SOON).unwrap(), record)
     }
 

@@ -3,7 +3,7 @@
 //! own beside the record, with two marks and the last faults in it.
 //!
 //! - **A restore is under way** (`is_restoring`): set before the record is read,
-//!   and gone once the restore has settled (sessions.rs). There at the next
+//!   and gone once the restore has settled (restore.rs). There at the next
 //!   start, the restore went wrong, once is enough: everything is set aside.
 //! - **The compositor runs** (`is_running`): there at the next start, the last
 //!   one ended by a fault, or the machine went down. The `FAULTS`th of those

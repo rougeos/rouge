@@ -3281,11 +3281,11 @@ def windows_come_back(renderer, target, work):
     def says(ok, what):
         return check(ok, f"{renderer}: {what} (T426)")
 
-    def begin(speed=None, shift=False, permit=None, slow=None, login=False):
+    def begin(speed=None, shift=False, permit=None, slow=None, write=None, login=False):
         n[0] += 1
         env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": "50", "STATE_DIRECTORY": kept, "NOTIFY_SOCKET": note.getsockname(),
                "PATH": tools + ":" + os.environ.get("PATH", ""), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus-{n[0]}", "CREDENTIALS_DIRECTORY": creds}
-        for key, value in (("RESTORE_SPEED", speed), ("SHIFT", int(shift) or None), ("RECORD_MS", slow)):
+        for key, value in (("RESTORE_SPEED", speed), ("SHIFT", int(shift) or None), ("RECORD_MS", slow), ("RECORD_WRITE_MS", write)):
             if value:
                 env["ROUGE_COMPOSITOR_TEST_" + key] = str(value)
         if permit:
@@ -3372,12 +3372,23 @@ def windows_come_back(renderer, target, work):
         x, y, _, _ = at(w)
         ask(now["ctl"], {"cmd": "test_drag", "x": x + 100, "y": y - 10, "to_x": x + 100 + dx, "to_y": y - 10 + dy})
 
+    def front(w):
+        """Its bar is pressed where no other window covers it."""
+        x, y, width, _ = at(w)
+        rest = [(o["x"], o["y"], o["width"], o["height"]) for o in ask(now["ctl"], {"cmd": "windows"})["windows"] if o["mapped"] and o["title"] != f"title of {w}"]
+        free = next(p for p in range(x + 80, x + width - 10, 5) if not any(ox - 5 <= p < ox + ow + 5 and oy - 35 <= y - 10 < oy + oh + 5 for ox, oy, ow, oh in rest))
+        ask(now["ctl"], {"cmd": "test_drag", "x": free, "y": y - 10, "to_x": free, "to_y": y - 10})
+
     def asks():
         return [w["title"] for w in ask(now["ctl"], {"cmd": "windows"})["windows"] if w["attention"]]
 
     def on_disk():
         r = json.load(open(record))
         return [(e["app"].rsplit(".", 1)[-1], (e["name"] or {}).get("name"), e["had_keyboard"], e["aside"] is not None) for e in r["entries"]]
+
+    def on_rect(name):
+        """Where a window of Film is in the file."""
+        return tuple(next(k["place"]["rect"] for k in json.load(open(record))["places"] if k["app"] == FILM and k["name"] == name))
 
     def marks():
         g = json.load(open(guard))
@@ -3439,14 +3450,14 @@ def windows_come_back(renderer, target, work):
         ran("s get tool - 1")
         ran("s open r 200 100 aa5533 in=tool server name=main")
         for w in ("t1", "f1", "f2"):
-            drag(w, 0, 0)
+            front(w)
         settled()
         FIVE = [("Film", "two", True, False), ("Film", "one", False, False), ("Term", None, False, False), ("Many", "two", False, False), ("Many", "one", False, False)]
         says(on_disk() == FIVE, f"the open windows are written from the front to the back, with the one that has the keyboard; no dialog, no window without a name of an app that names others, one of an app that names none, and no program that is no app, also if it was started in an app's unit: {on_disk()}")
         ran("s drop tool")
         for p, w in ((film, "d"), (film, "x"), (term, "t2"), (other, "o"), (ran, "r")):
             p(f"s close {w}")
-        drag("f2", 0, 0)
+        front("f2")
         was = {w: at(w) for w in ("m1", "m2", "t1", "f1", "f2")}
         order = shown()
         text = open(record).read()
@@ -3548,6 +3559,21 @@ def windows_come_back(renderer, target, work):
              f"a record that is read late starts nothing, and is offered; the places are had, and nothing of now is lost: {r}, {at('f1')}, {on_disk()}")
         end()
 
+        fills()
+        begin()
+        end(kill=True)
+        begin(write=400)
+        say("open")
+        r = comes(([FILM], [])), marks()
+        film = starts(FILM)
+        film(f"s get one {ids[FILM]} 3")
+        film("s open f1 " + OPEN + "one")
+        drag("f1", 9, 7)
+        s = call()
+        r = r, answer(s), on_rect("one"), at("f1")
+        says(r[:2] == ((([FILM], []), (True, True)), DONE) and r[2] == r[3], f"nothing is started before the guard's mark is on the disk, and nobody is told that an end is written before it is: {r}")
+        end()
+
         # Time: an app that hangs, one that shows nothing, and a program that starts none.
         fills()
         begin(speed=20)
@@ -3642,9 +3668,8 @@ def windows_come_back(renderer, target, work):
         t = time.monotonic()
         s = call()
         r = answer(s), time.monotonic() - t
-        first, late = json.load(open(record)), at("f1")
-        its = next(k["place"]["rect"] for k in first["places"] if k["app"] == FILM and k["name"] == "one")
-        says(r[0] == DONE and r[1] < 0.5 and tuple(its) == late, f"told of the end, it answers once the last move is on the disk: {r}, {its}, {late}")
+        first, its, late = json.load(open(record)), on_rect("one"), at("f1")
+        says(r[0] == DONE and r[1] < 0.5 and its == late, f"told of the end, it answers once the last move is on the disk: {r}, {its}, {late}")
         for p in (many, film, term):
             p.close()
         wait_for(lambda: shown()[0] == [], 3)
@@ -3695,7 +3720,7 @@ def windows_come_back(renderer, target, work):
         r = bus.is_let_go(0, 0.4), places()["restore"]["ends"]
         says(r == (False, False), f"the word of another is none: {r}")
         bus.stops(True)
-        r = bus.is_let_go(0), tuple(next(k["place"]["rect"] for k in json.load(open(record))["places"] if k["app"] == FILM and k["name"] == "one")) == at("f1"), places()["restore"]["ends"]
+        r = bus.is_let_go(0), on_rect("one") == at("f1"), places()["restore"]["ends"]
         says(r == (True, True, True), f"as the machine stops, the line is let go with all on the disk: {r}")
         bus.stops(False)
         wait_for(lambda: len(bus.lines) > 1 and not places()["restore"]["ends"], 3)
