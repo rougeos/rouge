@@ -11,6 +11,7 @@ Start with the parts that other apps need to work. A risk of losing a document t
 2. **Prove the app lifecycle on the image.** Prioritize installation and management across Store, Settings and Files (T118). The installed read-only check (T1330) and the Store controller’s Install, Update and Remove trial (T1349, OS T1335) passed on both architectures. Compare what starts, what remains on disk and what each app reports. Keep the five apps below moving together while designs are under review.
    - T1415 covered a fresh arm64 guest. The accounts job covered x86_64. Check the Store window separately.
    - In T1418 an app reopened its data after reinstalling from the same source. While the app was absent the installed list was empty. Files and Settings need the retained data record from OS T770.
+   - T1430 compares Settings’ app storage report with the uninstall and reinstall observations, including incomplete inventories.
 3. **Make file operations recoverable.** T1405 reproduced a false move confirmation after a second window moved the containing folder. Check the progress controls and competing operations below before exposing them in the browser.
    - T1409 checks whether a completed move arrived at its original destination before reporting success. Keep an uncertain result visible without trying the move again.
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
