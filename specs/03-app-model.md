@@ -92,7 +92,7 @@ Our global override cancels `home` and `host` for every app (section 5). Apps th
 - Nested sandboxing (browsers' own sandboxes) is fragile.
 - Nvidia userspace drivers are rebuilt per runtime and downloaded per driver version.
 
-**Apps that need host access.** IDEs, system tools, VPN clients, backup tools and hardware utilities either break or need large holes. On this system they belong in dev containers or in the OS image.
+**Apps that need host access.** IDEs, system tools, backup tools and hardware utilities either break or need large holes. On this system they belong in dev containers or in the OS image. VPN clients are the exception: they are sandboxed apps that get their tunnel from an interface of the system ([D412](../decisions/D412-vpn-apps-in-the-sandbox.md); how is Q401).
 
 ### Maintenance health and direction
 
@@ -182,7 +182,9 @@ The open upstream pull request flatpak#6230 (a configured default data directory
 | `cache` | `XDG_CACHE_HOME` |
 | `tmp` | `TMPDIR` and `/var/tmp` |
 
-`cache` and `tmp` are btrfs subvolumes, so history and backups leave them out. `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory. The apps of the image get the same folders in a second step.
+`cache` and `tmp` are btrfs subvolumes, so history and backups leave them out. `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory.
+
+An app of the image has `data`, `cache` and `tmp` there too, made and named to it by the image's launcher at each start; its settings and state stay the session's. It has no sandbox, so the folders are a convention and not a barrier. The rules for both kinds of app are in [os/docs/apps.md](../os/docs/apps.md#the-folders-of-an-app).
 
 ### 4.5 Host session XDG locations
 
@@ -190,7 +192,7 @@ Set for host processes (our desktop, the portal frontend, Flatpak's own state) a
 
 ### 4.6 Temporary files
 
-A sandboxed app has a private `/tmp`, in memory, and a private `/var/tmp`, which is its `tmp` folder and its `TMPDIR` (section 4.4). An app that runs as a plain program of the image gets a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, named in `TMPDIR` and removed when the app stops. Apps use the system's calls for temporary files and never write a `/tmp` path themselves: in an image app, that still reaches the system's `/tmp`. Both are in memory, so large work goes in the app's cache folder. This is not a barrier between image apps, which are not sandboxed.
+A sandboxed app has a private `/tmp`, in memory, and a private `/var/tmp`, which is its `tmp` folder and its `TMPDIR` (section 4.4). An app of ours in the image has its `tmp` folder in `TMPDIR` (section 4.4). Any other program that runs as an app's service gets a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, named in `TMPDIR` and removed when it stops. Apps use the system's calls for temporary files and never write a `/tmp` path themselves: in an image app, that still reaches the system's `/tmp`. `/tmp` and that folder are in memory, so large work goes in the app's cache folder. This is not a barrier between image apps, which are not sandboxed.
 
 ### 4.7 Installing and updating (D410)
 

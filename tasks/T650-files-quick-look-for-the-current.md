@@ -5,8 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:30Z
-waiting: the owner
+updated: 2026-12-24T00:50Z
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
 ---
@@ -70,6 +69,9 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - I saw the picture during both motions in the offscreen canvas. The actual window overlay still needs verification. Try Space to open and close, or Escape to dismiss. How does the timing feel now?
 - 2026-12-23T15:18Z agent: Known issue in this preview. If you press Space again while Quick Look is closing, two pictures can briefly overlap. Kit is tracking the fix in T102. The opening and closing motion is unchanged in this iteration.
 - 2026-12-23T22:30Z agent: Quick Look gets its shadow back with a repair to the framework, so the panel will stand out more from the window under it. This preview does not show it yet.
+- 2026-12-24T00:45Z owner: 1. UI tweaks: make the title bar smaller, and make the image be in a panel, with the window standard material (with transparency) all the way around. Build this as a new option so that I can compare.
+  - 2. When moving from file to file, let's also wait for the new image to be loaded before we switch. Also: the window will need to resize if the image aspect ratio changes. Let's make sure we have images of different ratios so that I can test.
+- 2026-12-24T00:45Z agent, state: I’ll keep the current Quick Look for comparison and add a version with a shorter title bar and translucent window material around the picture. I’ll use different image shapes and switch the picture, title and size together once the next picture is ready.
 
 ## Done when
 
@@ -244,3 +246,9 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T20:47Z T1030 kept the selected picture through 1,800 offscreen checks. Scrolling a row away or switching between 32 and 192 pixel thumbnails must leave the current Quick Look picture valid.
   - No old image reached another selection in the headless trial. The running renderer, display latency and visible design still need separate review.
 - 2026-12-23T21:34Z T1057 returned all 128 first pages in an isolated Quick Look trial. The existing reader suffices. In the 64 photo-heavy reads, the controller received the page after 115 to 196 ms, before drawing. The release scope is in T1062. The image motion round is unchanged.
+- 2026-12-24T00:45Z Owner, 2026-12-24 UTC, on iteration 7
+  - 1. UI tweaks: make the title bar smaller, and make the image be in a panel, with the window standard material (with transparency) all the way around. Build this as a new option so that I can compare.
+  - 2. When moving from file to file, let's also wait for the new image to be loaded before we switch. Also: the window will need to resize if the image aspect ratio changes. Let's make sure we have images of different ratios so that I can test.
+- 2026-12-24T00:46Z The current shared panel remounts its picture when the selection changes. Only Kit knows when the image can draw. Requested a shared transition for both designs that keeps the old title, picture and size together until the next picture or failure is ready. Staging only the Files sample in a separate copy.
+- 2026-12-24T00:50Z The registered canvas predates Kit’s decoded image type. The sixth combined build had no matching Mac module. Kit reports that main at 87eb2f712 has a compatible prebuilt module, which allows the trial without another compile.
+  - Use a portrait, landscape and square, plus a slow read and a failure. Open should target the picture the panel still names during the wait.

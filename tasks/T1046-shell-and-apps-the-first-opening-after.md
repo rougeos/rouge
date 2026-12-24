@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:02Z
+updated: 2026-12-23T23:38Z
 blocked: the readings on the test PC (T808, step 5) and on the laptop, each with the three folders of kept programs removed
 ---
 
@@ -55,3 +55,5 @@ This waits for T808's step 5. A real graphics card compiles its own programs, an
 - 2026-12-23T22:02Z From T808's agent, for the later work:
   - No warming was tried there; empty was only read against kept, both folders together, never one alone.
   - On the software driver the driver's folder held 88 files, 2.4 MB, after 37 parts of the checks, and the renderer's own 2 files of 224 bytes. So there the driver's folder is all of it. This says nothing about a real card.
+- 2026-12-23T23:38Z When T756's second half lands, each app of the image has its own XDG_CACHE_HOME (~/apps/<id>/cache), so its own mesa_shader_cache and rune/pipeline-cache, and no longer the shared ones. Read from the code; not measured.
+  - Whatever compiles ahead then has to do it in each app's folder too. The desktop's own program has no such folder and keeps using ~/config/cache.
