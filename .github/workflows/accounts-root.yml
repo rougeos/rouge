@@ -37,6 +37,12 @@ defaults:
 # test fails every part.
 env:
   ALONE: two_folders_share_and_hand_back a_full_partition_cannot_reach_an_open_folder
+  # These expect btrfs to be shut down under another holder
+  # (BTRFS_IOC_SHUTDOWN). A runner kernel without it (7.0 has it only as an
+  # experimental feature) cannot run them: they are left out, with a warning.
+  NEEDS_SHUTDOWN: >-
+    folder::tests::a_folder_held_by_another_namespace_is_closed_at_sign_out
+    folder::tests::a_stuck_writer_does_not_hold_a_sign_out
 
 jobs:
   parts:
@@ -110,6 +116,16 @@ jobs:
         mkdir -p btrfs && sudo mount -o loop btrfs.img btrfs
         grep '^space::' mine > space || true
         grep -v '^space::' mine > rest || true
+        # Whether this kernel can shut a btrfs down, asked of one made for it.
+        truncate -s 256M probe.img && mkfs.btrfs -q -f probe.img && mkdir -p probe && sudo mount -o loop probe.img probe
+        if ! sudo python3 -c 'import fcntl, os, struct, sys; fcntl.ioctl(os.open(sys.argv[1], os.O_RDONLY), 0x8004587D, struct.pack("I", 2))' probe; then
+          for t in $NEEDS_SHUTDOWN; do
+            grep -qx "$t" all || { echo "::error::no root test is named $t (NEEDS_SHUTDOWN in accounts-root.yml)" >&2; exit 1; }
+            if grep -qx "$t" rest; then echo "::warning::not run, the kernel $(uname -r) cannot shut a btrfs down: $t"; fi
+            sed -i "/^$t\$/d" rest
+          done
+        fi
+        sudo umount probe
         # And a user list with only root and nobody: the records they read
         # must not collide with a user the runner happens to have.
         grep -E '^(root|nobody):' /etc/passwd > passwd

@@ -106,7 +106,17 @@ fn mount(src: Option<&str>, target: &str, fstype: Option<&str>, flags: libc::c_u
     // SAFETY: valid C strings or NULL, as mount(2) accepts.
     let r = unsafe { libc::mount(p(&s), t.as_ptr(), p(&f), flags, p(&d).cast()) };
     if r != 0 {
-        return Err(format!("mount {} on {target}: {}", src.unwrap_or("-"), std::io::Error::last_os_error()));
+        let e = std::io::Error::last_os_error();
+        // The call, the file system, the device by name and number: a
+        // refusal the kernel gives no reason for must be traceable.
+        use std::os::unix::fs::MetadataExt;
+        let dev = src.and_then(|s| std::fs::metadata(s).ok()).map(|m| format!(" (device {}:{})", libc::major(m.rdev()), libc::minor(m.rdev())));
+        return Err(format!(
+            "mount(2) of {} {}{} on {target}, flags {flags:#x}: {e}",
+            fstype.unwrap_or("-"),
+            src.unwrap_or("-"),
+            dev.unwrap_or_default()
+        ));
     }
     Ok(())
 }
