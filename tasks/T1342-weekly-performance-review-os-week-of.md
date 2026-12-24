@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T08:56Z
+updated: 2026-12-24T09:44Z
 ---
 
 ## Goal
@@ -36,3 +36,5 @@ Already measured and waiting for it:
   - One password change after an update, from the start to being back: to be read on the test PC at its next update.
 - 2026-12-24T08:56Z The Mac again, 08:56Z: 30 GB of swap in use of 32, 200 MB of memory unused, 7.6 GB compressed; one test machine of 4 GB runs and a second would not fit. The build machine there and the machines for tests share 32 GB with everything else, so agents take turns: at 08:56Z three wait for one machine (T1321, T1308, and T1347 after them).
   - To look at: which of these trials a hosted arm64 runner could do without a virtual machine, and what the lab PC could take over at night.
+- 2026-12-24T09:44Z Another check that spoke too late: a new element in none of the cache lists (T905) was found 90 minutes into its run, though the check needs no image.
+  - Every such check now also runs in "lint (sources)", in the first minute of a run.

@@ -7,7 +7,9 @@ part SV, on the TEST image, which carries rouge-example.
         SV1 to SV7, SV9, SV10 and SV12. USER and OTHER signed in; OUT signed in
         once and out again; NEVER never signed in.
     service-guest.py after USER SECRET_SHA256 NEXT
-        after a reboot: SV8, then SV11 (which stops the machine area: last).
+        after a reboot: SV8, then SV13 and SV14 (the size limits of the
+        machine area's folders, task T916), then SV11 (which stops the
+        machine area: last).
     service-guest.py client METHOD       (as any user) one call; prints JSON
     service-guest.py churn SECONDS      (as a user) four processes connect
                                          and close; prints how many
@@ -788,6 +790,10 @@ def sv10(V, user, out_user, never_user):
 def after(user, want_secret, want_next):
     V = Verdicts({
         "SV8": ["count", "secret", "modes", "socket"],
+        "SV13": ["limits", "own-limit", "service-at-limit", "account-made", "account-renamed", "account-password",
+                 "room-again", "service-after", "account-wiped", "inside", "inside-removed", "full-again"] + [f"full-{n}" for n in LIMITS],
+        "SV14": ["stopped", "old-layout", "holds-state", "closed", "killed-copying", "nothing-lost-1", "stop-1",
+                 "killed-exchanged", "nothing-lost-2", "stop-2", "started", "nothing-lost", "limits", "service"],
         "SV11": ["control", "stopped", "stops"] + [f"{k}-{c}" for k in "abc" for c in ("socket", "job", "refused", "nothing")]
                 + ["a-unmounted", "b-failed", "c-masked"],
     })
@@ -799,8 +805,204 @@ def after(user, want_secret, want_next):
            and all(st[p].st_mode & 0o7777 == 0o600 for p in (f"{STATE}/secret", f"{STATE}/counts.json")),
            {p: (s.st_uid, oct(s.st_mode)) for p, s in st.items()})
     V.note("SV8", "socket", prop("rouge-example.socket", "ActiveState") == "active", "socket active")
-    sv11(V, r)
-    return V.results(["SV8", "SV11"], needs={"SV11": ["SV8"]})
+    # One that cannot run leaves the others theirs: a fault is its result.
+    for tid, part in (("SV13", sv13), ("SV14", sv14)):
+        try:
+            part(V)
+        except Exception as e:  # noqa: BLE001
+            V.note(tid, "ran", False, f"{type(e).__name__}: {e}")
+    sv11(V, call("Count"))
+    return V.results(["SV8", "SV13", "SV14", "SV11"], needs={"SV11": ["SV8"]})
+
+
+# The size limits of the machine area's folders (os/files/machine-area, task
+# T916): the folder, and its limit in bytes. Parents before what is in them.
+MIB = 1024 * 1024
+LIMITS = {"shared": 4 * MIB, "crash": 6 * MIB, "services": 6 * MIB,
+          "shared/bluetooth": 2 * MIB, "services/rouge-example": MIB}
+AREA_SCRIPT = "/usr/libexec/rouge/machine-area"
+
+
+def limits_now():
+    """{folder: its quota group's limit in bytes} for the folders that are
+    subvolumes, and what was read, for the evidence."""
+    rc, out, err = sh(f"btrfs qgroup show -r --raw {AREA}")
+    by_group = {}
+    for line in out.splitlines():
+        f = line.split()
+        if len(f) >= 4 and f[0].startswith("1/") and f[3].isdigit():
+            by_group[f[0][2:]] = int(f[3])
+    got = {}
+    for name in LIMITS:
+        r, ident, _ = sh(f"btrfs inspect-internal rootid {AREA}/{name}")
+        if r == 0 and os.path.isdir(f"{AREA}/{name}") and os.stat(f"{AREA}/{name}").st_ino == 256:
+            got[name] = by_group.get(ident)
+    return got, f"rc={rc} {got} {err[-200:]}"
+
+
+def fill(path, user=None):
+    """Write to PATH until it fails: (bytes written, the error's name)."""
+    code = ("import errno,os,sys\n"
+            "n=0\n"
+            "try:\n"
+            "    f=os.open(sys.argv[1],os.O_WRONLY|os.O_CREAT,0o600)\n"
+            "    while n<64<<20:\n"
+            "        n+=os.write(f,os.urandom(4096)); os.fdatasync(f) if n%65536==0 else None\n"
+            "    print(n,'none')\n"
+            "except OSError as e:\n"
+            "    print(n,errno.errorcode.get(e.errno,e.errno))\n")
+    who = {"user": user, "group": user, "extra_groups": []} if user else {}
+    r = subprocess.run([sys.executable, "-I", "-c", code, path], capture_output=True, text=True, timeout=120, **who)
+    words = r.stdout.split()
+    return (int(words[0]), words[1]) if r.returncode == 0 and len(words) == 2 else (-1, r.stderr[-300:])
+
+
+def account(*args, **env):
+    """One request to the account service: (held, the evidence, without the
+    reply's recovery key)."""
+    r = subprocess.run(["/usr/bin/rouge-accounts", *args], env=dict(os.environ, **env), capture_output=True,
+                       text=True, timeout=600)
+    j = last_json(r.stdout)
+    return r.returncode == 0 and j.get("ok") is True, f"{args[0]}: rc={r.returncode} ok={j.get('ok')} {j.get('error', '')}"
+
+
+def sv13(V):
+    """SV13: each folder has its limit; with every limited folder full, an
+    account is made and changed; and a full folder is written again once
+    there is room."""
+    got, read = limits_now()
+    V.note("SV13", "limits", got == LIMITS, f"wanted {LIMITS}, read {read}")
+    fills = []
+    # The service's own folder, by its own user; then the parents and the
+    # rest, by root, so that every byte the limits allow is taken.
+    for name, user in (("services/rouge-example", UID), ("services", None), ("shared/bluetooth", None),
+                       ("shared", None), ("crash", None)):
+        path = f"{AREA}/{name}/sv13-fill"
+        fills.append(path)
+        n, why = fill(path, user)
+        # What the parent holds already (its children's files) is in its room.
+        V.note("SV13", f"full-{name}", why == "EDQUOT" and 0 <= n <= LIMITS[name], f"{name}: {n} bytes, then {why}")
+    V.note("SV13", "own-limit", os.path.getsize(fills[0]) > LIMITS["services/rouge-example"] // 2,
+           f"the service's folder took {os.path.getsize(fills[0])} bytes")
+    # The limit counts everything under the folder, a subvolume too: with the
+    # folder emptied, one made in it by the service's user takes no more.
+    os.unlink(fills[0])
+    os.sync()
+    inside = f"{AREA}/services/rouge-example/sv13-inside"
+    made = subprocess.run(["btrfs", "subvolume", "create", inside], capture_output=True, text=True, timeout=60,
+                          user=UID, group=UID, extra_groups=[])
+    n, why = fill(f"{inside}/fill", UID) if made.returncode == 0 else (-1, made.stderr[-200:])
+    V.note("SV13", "inside", why == "EDQUOT" and 0 <= n <= LIMITS["services/rouge-example"], f"{n} bytes, then {why}")
+    rc, _, err = sh(f"rm -rf {inside}")
+    V.note("SV13", "inside-removed", rc == 0, f"rc={rc} {err[-200:]}")
+    n, why = fill(fills[0], UID)
+    V.note("SV13", "full-again", why == "EDQUOT", f"{n} bytes, then {why}")
+    try:
+        r = call("Count")
+    except OSError as e:
+        r = {"oserror": str(e)}
+    V.note("SV13", "service-at-limit", True, f"what the service answers with its folder full: {r}")
+    V.note("SV13", "account-made", *account("create", "sv13", "--size", "256M", NEWPASSWORD="sv13-first-password"))
+    V.note("SV13", "account-renamed", *account("update", "sv13", "--real-name", "Beside a full folder"))
+    V.note("SV13", "account-password", *account("passwd", "sv13", PASSWORD="sv13-first-password",
+                                               NEWPASSWORD="sv13-second-password"))
+    for path in fills:
+        if os.path.exists(path):
+            os.unlink(path)
+    os.sync()
+    n, why = fill(f"{AREA}/services/rouge-example/sv13-fill", UID)
+    V.note("SV13", "room-again", n > LIMITS["services/rouge-example"] // 2, f"after removing: {n} bytes, then {why}")
+    os.unlink(f"{AREA}/services/rouge-example/sv13-fill")
+    os.sync()
+    sh(f"systemctl reset-failed {UNIT} rouge-example.socket; systemctl restart {UNIT}")
+    r = call("Count")
+    V.note("SV13", "service-after", "parameters" in r and "count" in r["parameters"], f"Count after: {r}")
+    V.note("SV13", "account-wiped", *account("wipe", "sv13"))
+
+
+def area_files():
+    """Every entry of the area with its owner, mode, size, time and content."""
+    out = {}
+    for d, dirs, files in os.walk(AREA):
+        for n in dirs + files:
+            p = os.path.join(d, n)
+            s = os.lstat(p)
+            what = None
+            if os.path.islink(p):
+                what = os.readlink(p)
+            elif os.path.isfile(p):
+                with open(p, "rb") as f:
+                    what = (hashlib.sha256(f.read()).hexdigest(), s.st_mtime_ns)
+            out[os.path.relpath(p, AREA)] = (s.st_mode, s.st_uid, s.st_gid, what)
+    return out
+
+
+def killed_start(command, when):
+    """Run the area's script with COMMAND replaced by one that runs it and,
+    when the shell text WHEN holds for its arguments, kills the script with
+    no chance to tidy up. Returns the script's status."""
+    d = f"/run/sv/kill-{command}"
+    os.makedirs(d, exist_ok=True)
+    with open(f"{d}/{command}", "w") as f:
+        f.write(f'#!/bin/sh\n/usr/bin/{command} "$@"\nr=$?\ncase "$*" in {when}) kill -9 "$PPID" ;; esac\nexit $r\n')
+    os.chmod(f"{d}/{command}", 0o755)
+    return sh(f"PATH={d}:$PATH {AREA_SCRIPT} start >/run/sv/killed-{command}.log 2>&1", 120)[0]
+
+
+def sv14(V):
+    """SV14: an area as an image from before the limits left it (plain
+    folders, no quotas) gets them at its next start with nothing lost, though
+    that start is killed once with a copy made and once just after the
+    exchange."""
+    rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} rouge-accounts.service bluetooth.service "
+                    "rouge-crash-logs.service", 120)
+    V.note("SV14", "stopped", rc == 0, f"rc={rc} {err[-200:]}")
+    with open(f"{AREA}/shared/sv14-marker", "w") as f:
+        f.write("sv14\n")
+    # Back to the old layout: the folders plain, the deepest first, and no
+    # quotas.
+    flat = []
+    for name in reversed(list(LIMITS)):
+        d = f"{AREA}/{name}"
+        rc, _, err = sh(f"cp -a {d} {d}.plain && rm -rf {d} && mv -T {d}.plain {d}")
+        flat.append((name, rc, err[-100:]))
+    rc, _, err = sh(f"btrfs quota disable {AREA}")
+    got, _ = limits_now()
+    V.note("SV14", "old-layout", rc == 0 and got == {} and all(r == 0 for _, r, _ in flat),
+           f"quota disable rc={rc} {err[-100:]}; {flat}; subvolumes left {got}")
+    before = area_files()
+    V.note("SV14", "holds-state", {"services/rouge-example/secret", "services/rouge-example/counts.json",
+                                   "accounts/key", "shared/sv14-marker"} <= set(before), f"{len(before)} entries")
+    rc, _, err = sh("systemctl stop rouge-machine-area.service")
+    V.note("SV14", "closed", rc == 0 and not os.path.ismount(AREA), f"rc={rc} {err[-200:]}")
+    # The first kill: after the first copy, before the exchange.
+    rc = killed_start("cp", "*--reflink=never*")
+    part = [n for n in LIMITS if os.path.isdir(f"{AREA}/{n}.limit-new")]
+    V.note("SV14", "killed-copying", rc in (137, -9) and os.path.ismount(AREA) and part == ["shared"],
+           f"status {rc}; copies left: {part}")
+    V.note("SV14", "nothing-lost-1", {k: v for k, v in area_files().items() if ".limit-new" not in k} == before,
+           "every entry as it was, beside the copy")
+    V.note("SV14", "stop-1", sh(f"{AREA_SCRIPT} stop")[0] == 0 and not os.path.ismount(AREA), "stopped")
+    # The second: just after an exchange, the old folder still at .limit-new.
+    rc = killed_start("mv", "*--exchange*")
+    part = [n for n in LIMITS if os.path.isdir(f"{AREA}/{n}.limit-new")]
+    V.note("SV14", "killed-exchanged", rc in (137, -9) and part == ["shared"] and os.stat(f"{AREA}/shared").st_ino == 256,
+           f"status {rc}; old folders left: {part}")
+    V.note("SV14", "nothing-lost-2", {k: v for k, v in area_files().items() if ".limit-new" not in k} == before,
+           "every entry as it was, beside the old folder")
+    V.note("SV14", "stop-2", sh(f"{AREA_SCRIPT} stop")[0] == 0 and not os.path.ismount(AREA), "stopped")
+    # The next start, as any start of the machine.
+    rc, _, err = sh("systemctl start rouge-machine-area.service", 120)
+    V.note("SV14", "started", rc == 0 and os.path.ismount(AREA), f"rc={rc} {err[-200:]}")
+    after = area_files()
+    differ = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+    V.note("SV14", "nothing-lost", not differ, f"entries that differ: {differ[:20]}")
+    got, read = limits_now()
+    V.note("SV14", "limits", got == LIMITS, f"wanted {LIMITS}, read {read}")
+    rc, _, err = sh("systemctl start rouge-accounts.service rouge-example.socket", 120)
+    r = call("Count") if rc == 0 else {"rc": err[-200:]}
+    V.note("SV14", "service", "parameters" in r, f"Count after: {r}")
+    os.unlink(f"{AREA}/shared/sv14-marker")
 
 
 def sv11(V, control):

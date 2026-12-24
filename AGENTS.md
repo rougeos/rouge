@@ -14,6 +14,7 @@ This file states every working rule in short. The longer text is in the files be
 | coordinate an area (coordinators only) | [agents/coordinators.md](agents/coordinators.md), and the working plan for [OS](specs/os-plan.md), [Kit](specs/kit-plan.md) or [Apps](specs/apps-plan.md) |
 | push to a branch, wait for a run, call `gh`, or use the Actions cache | [agents/ci.md](agents/ci.md), then `os/docs/ci.md` for the base system or `kit/docs/ci.md` for the framework and the desktop |
 | build or test on the owner's Mac, a build machine, the macOS test VM or the test lab | [agents/machines.md](agents/machines.md), then `kit/docs/remote.md` or [lab/README.md](lab/README.md) |
+| make or remove a worktree | [agents/machines.md](agents/machines.md), `tools/folders` |
 | start an outside harness, or merge a service that runs with privilege | [agents/outside-reviews.md](agents/outside-reviews.md) |
 | create, update or lay out a task | [specs/14-task-board.md](specs/14-task-board.md) |
 | write or change a component or an app | [kit/docs/component-style.md](kit/docs/component-style.md), [kit/docs/app-structure.md](kit/docs/app-structure.md), [kit/docs/review-checklist.md](kit/docs/review-checklist.md), and what changed lately: [kit/docs/changes.md](kit/docs/changes.md) |

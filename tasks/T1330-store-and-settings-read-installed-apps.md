@@ -5,7 +5,7 @@ status: in-progress
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:30Z
+updated: 2026-12-24T09:43Z
 blocked: Awaiting the aggregate reply from the T1321 arm64 test. The x86_64 trial passed.
 parent: T1274
 ---
@@ -48,3 +48,4 @@ The check is for the disposable test account only. Never start a job, change a s
 - 2026-12-24T09:29Z OS arranged the arm64 run in the T1321 session before its first installation. Sharing that disposable guest avoids a second VM on the same Mac.
 - 2026-12-24T09:29Z blocked: Awaiting the aggregate reply from the T1321 arm64 test. The x86_64 trial passed.
 - 2026-12-24T09:30Z The current arm64 guest is too old to exercise this service. OS will use the new T1321 image from 51550371743 at 035b7643b once available. It needs about 20 minutes for the download and disk, then a shared VM slot.
+- 2026-12-24T09:43Z OS T1347 now seals each image once. After that, another guest can be cloned in about a second. The first download and seal for T1321 are still needed. The generated T1366 comparison on Linux arm64 and Mac also confirmed that separate Watch subscriptions can briefly show different values.

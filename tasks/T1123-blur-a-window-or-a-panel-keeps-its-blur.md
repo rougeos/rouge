@@ -5,7 +5,8 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T07:44Z
+updated: 2026-12-24T09:25Z
+blocked: T1116's canvas page, the last item here, which waits for the owner's word on the look of a window that leaves
 parent: T146
 ---
 
@@ -136,3 +137,7 @@ The software painter never had it. On our desktop the blur behind a window is th
   - The two programs for the test PC are deleted. The worktrees stay until pin j is on main.
   - The notes of the reading on the card are in fe4d874fc and b0603796d, which the joint branches pushed so far do not have. The coordinator knows.
 - 2026-12-24T07:44Z On main in 5d0c820cd and with the renderer's pin fab519eed; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the canvas page of T1116, which waits for the owner.
+- 2026-12-24T09:25Z Looked at main after the landing. The pin be2f9afa has the patch in it, and the notes with the card's reading are there.
+  - In kit run 51534947132, blur-layers passes 19 of 19 in the macOS job and 19 of 19 in the job on macOS 27, each on the runner's own GPU. It had never run on macOS 27 before.
+  - My worktrees for this task and for T455 are removed, with their scratch. Kept: the comparison sheets, until this task is closed, and all branches.
+- 2026-12-24T09:25Z blocked: T1116's canvas page, the last item here, which waits for the owner's word on the look of a window that leaves

@@ -1,8 +1,9 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MAX_FILES, openFiles, type OpenResult } from "@rouge-kit/apps";
 import { controller } from "@rouge-kit/react";
 import { filePath } from "./filePath.ts";
 import type { FolderEntry } from "./folderCache.ts";
+import { FilesWindowContext } from "./useWindowState.ts";
 
 //
 // Types.
@@ -40,8 +41,9 @@ export const useOpenSelection = controller(function useOpenSelection(
   if (rows.length !== items.length || rows.some((row, index) => row !== items[index])) {
     setRows(items);
   }
+  const closed = useContext(FilesWindowContext)?.closed;
   const target = useMemo(() => {
-    if (home === undefined || rows.length < 2 || rows.some(row => row.kind !== "file")) {
+    if (closed?.aborted || home === undefined || rows.length < 2 || rows.some(row => row.kind !== "file")) {
       return;
     }
     const files = new Map<string, FolderEntry>();
@@ -56,7 +58,7 @@ export const useOpenSelection = controller(function useOpenSelection(
     if (files.size > 1) {
       return [...files.values()].map(item => ({ item, path: filePath(home, folder, item.name) }));
     }
-  }, [home, folder, rows]);
+  }, [closed, home, folder, rows]);
 
   const [display, setDisplay] = useState<{ target: typeof target; state: State }>();
   const state = display?.target === target ? display?.state : undefined;
@@ -78,7 +80,7 @@ export const useOpenSelection = controller(function useOpenSelection(
     && state.answers.every(answer => answer.result.kind !== "noAnswer")));
   const open = async () => {
     const job = current.current;
-    if (!canOpen || !job || job.target !== target || job.state !== state || job.pending) {
+    if (closed?.aborted || !canOpen || !job || job.target !== target || job.state !== state || job.pending) {
       return;
     }
     const controller = new AbortController();
@@ -94,7 +96,7 @@ export const useOpenSelection = controller(function useOpenSelection(
     } catch {
       // Delivery is unknown. Do not submit the group again.
     }
-    if (current.current === job) {
+    if (!closed?.aborted && current.current === job) {
       job.pending = undefined;
       job.state = next;
       setDisplay({ target, state: next });
@@ -104,7 +106,7 @@ export const useOpenSelection = controller(function useOpenSelection(
   // Only Kit knows which files were handed over before cancellation.
   const cancel = () => {
     const job = current.current;
-    if (job?.pending && job.target === target && (job.state === state || job.pending.from === state)) {
+    if (!closed?.aborted && job?.pending && job.target === target && (job.state === state || job.pending.from === state)) {
       job.pending.controller.abort();
     }
   };

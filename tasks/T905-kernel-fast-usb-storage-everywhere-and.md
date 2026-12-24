@@ -5,7 +5,7 @@ status: in-progress
 owner: t905-kernel
 area: os
 created: 2026-12-23
-updated: 2026-12-24T09:25Z
+updated: 2026-12-24T09:43Z
 parent: T325
 ---
 
@@ -35,3 +35,4 @@ A kernel option costs a full kernel build on each architecture, so this goes wit
   - With it: only a parent may attach to a running program (sysctl file and integrity test AT1), and the lint jobs run kernel-check on each image.
   - Huge pages are not changed.
 - 2026-12-24T09:25Z Its full run is still building: a changed kernel is compiled anew on both processors. Its agent waits for it; nothing to do meanwhile.
+- 2026-12-24T09:43Z Run 51538798421: lint failed on the branch's own omission, the new element was in no cache list of os/tools/own-elements. Fixed and committed, held until the run ends; own-elements check passes here.

@@ -1,0 +1,34 @@
+---
+id: T1368
+title: Files — Retire conflicting removal questions across windows
+status: in-progress
+owner: Files actions agent
+area: apps
+created: 2026-12-24
+updated: 2026-12-24T09:42Z
+blocked: Sent to Kit for a joint run. Awaiting Linux arm64, x86_64 and landing.
+parent: T1365
+---
+
+## Goal
+
+A new List for the same app can report a different installation set while an earlier question is open in another Files window. In T1365, confirming that old question dismissed the current one. A late List could also revive the earlier question.
+
+Keep each answer tied to the installation it described. Invalidate a conflicting earlier choice on a later confirmed read. When the evidence is ambiguous, never infer the installation from reply order alone. Keep the existing fresh preflight and service checks.
+
+## Done when
+
+- [x] Cover a changed secondary installation, delayed replies in both orders, cancellation and closing a reader. An obsolete answer cannot dismiss or submit a current choice. Unchanged sets, including a build change, and other apps keep their questions.
+- [ ] Replay the two browsers with a competing Store operation. Only an explicit, current confirmation may send a removal. Keep data erasure unavailable. Check both Linux targets and landing with Kit.
+
+## Log
+
+- 2026-12-24T09:37Z started
+- 2026-12-24T09:39Z Five generated checks reproduced obsolete questions on be8139882, including the late reply after the later window closes or cancels. The equivalent-set control passed with reordered branches and a different build.
+- 2026-12-24T09:40Z The first candidate passed all 46 targeted checks and the 23-case Store replay. The four stale-question cases changed as intended. The older action closed or never appeared. The newer question could send the new installation set once. The private sender refused data deletion before transport.
+- 2026-12-24T09:40Z The final candidate passed strict Files types, 46 controller tests and all 23 mounted Store cases twice with identical records. The baseline failed five of the six new checks. A failed transport retires only its local question. A successful List with no usable target invalidates obsolete questions for that app.
+  - The replay, evidence and review patch are in build/t1368. The sender, preflight and service checks are unchanged. No live service or app data was used. Linux checks and landing remain with the coordinator.
+- 2026-12-24T09:40Z checked: Cover a changed secondary installation, delayed replies in both orders, cancellation and closing a reader. An obsolete answer cannot dismiss or submit a current choice. Unchanged sets, including a build change, and other apps keep their questions.
+- 2026-12-24T09:42Z Reproduced the five original failures and the unchanged-set control. Reviewed and signed e89cbfb8e on be8139882. All 46 targeted tests passed here and on Linux arm64. All 23 Store cases matched byte for byte, including the refused data deletion.
+  - Request order protects the later choice. It cannot establish what is still installed. The preflight and OS comparisons stay in place.
+- 2026-12-24T09:42Z blocked: Sent to Kit for a joint run. Awaiting Linux arm64, x86_64 and landing.
