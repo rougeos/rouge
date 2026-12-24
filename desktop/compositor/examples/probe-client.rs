@@ -718,6 +718,25 @@ impl Sessions {
         std::mem::take(&mut cx.state.sessions_told).join(" ")
     }
 
+    /// Committed without a picture: what it is told in answer, which is the size it draws at then
+    /// (`is_own`: its own instead).
+    fn asked(cx: &mut Ctx, win: &mut Win, is_own: bool) -> String {
+        win.surface.commit();
+        while !cx.state.configured {
+            cx.dispatch_for(Duration::from_millis(20));
+        }
+        let (size, states) = (cx.state.size, cx.state.last_states);
+        if size.0 > 0 && size.1 > 0 && !is_own {
+            (win.w, win.h) = size;
+        }
+        format!("{}x{} max={} full={}", size.0, size.1, states.0, states.1)
+    }
+
+    fn drawn(cx: &mut Ctx, win: &mut Win) {
+        cx.draw(win);
+        win.surface.commit();
+    }
+
     fn command(&mut self, cx: &mut Ctx, a: &[&str]) -> String {
         match a {
             // `-`: a new one.
@@ -736,7 +755,8 @@ impl Sessions {
                 Self::told(cx)
             }
             // `name=NAME in=SESSION [add]`; `own`: drawn at the size asked for here, whatever it is
-            // told; `max=WxH`, `min=WxH`; `over=W`; `late`: named after its first commit; `server`.
+            // told; `max=WxH`, `min=WxH`; `over=W`; `late`: named after its first commit; `server`;
+            // `empty`: one more commit without a picture before its first; `waits`: no picture yet.
             ["open", w, width, height, rgb, flags @ ..] => {
                 let has = |f: &str| flags.contains(&f);
                 let with = |f: &str| flags.iter().find_map(|x| x.strip_prefix(f));
@@ -780,24 +800,32 @@ impl Sessions {
                 if !told.is_empty() {
                     return told;
                 }
-                let own = (win.w, win.h);
                 if !has("late") {
                     (cx.state.configured, cx.state.size) = (false, (0, 0));
                 }
-                win.surface.commit();
-                while !cx.state.configured {
-                    cx.dispatch_for(Duration::from_millis(20));
+                let asked = Self::asked(cx, &mut win, has("own"));
+                if has("empty") {
+                    win.surface.commit();
+                    cx.roundtrip();
                 }
-                let (size, states) = (cx.state.size, cx.state.last_states);
-                if size.0 > 0 && size.1 > 0 && !has("own") {
-                    (win.w, win.h) = size;
-                } else {
-                    (win.w, win.h) = own;
+                if !has("waits") {
+                    Self::drawn(cx, &mut win);
                 }
-                cx.draw(&mut win);
-                win.surface.commit();
                 self.windows.insert(w.to_string(), (win, named));
-                format!("{}x{} max={} full={} {}", size.0, size.1, states.0, states.1, Self::told(cx)).trim_end().into()
+                format!("{asked} {}", Self::told(cx)).trim_end().into()
+            }
+            // Drawn at the size it has, and then at the one it is told, if that is another (with
+            // `freeze` before, it has not read that one as it draws).
+            ["draw", w] => {
+                let win = &mut self.windows.get_mut(*w).unwrap().0;
+                Self::drawn(cx, win);
+                cx.roundtrip();
+                let size = cx.state.size;
+                if size.0 > 0 && size.1 > 0 && size != (win.w, win.h) {
+                    (win.w, win.h) = size;
+                    Self::drawn(cx, win);
+                }
+                format!("{}x{} {}", win.w, win.h, Self::told(cx)).trim_end().into()
             }
             // Its mode, and then drawn at the size it is told.
             ["mode", w, mode] => {
@@ -828,6 +856,15 @@ impl Sessions {
                 s.attach(None, 0, 0);
                 s.commit();
                 Self::told(cx)
+            }
+            ["show", w] => {
+                (cx.state.configured, cx.state.size) = (false, (0, 0));
+                let win = &mut self.windows.get_mut(*w).unwrap().0;
+                // (Hidden, it is as it was made: all that was said of it is said again.)
+                win.toplevel.set_title(format!("title of {w}"));
+                let asked = Self::asked(cx, win, false);
+                Self::drawn(cx, win);
+                format!("{asked} {}", Self::told(cx)).trim_end().into()
             }
             ["close", w] => {
                 let (win, _) = self.windows.remove(*w).unwrap();

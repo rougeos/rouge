@@ -5,13 +5,19 @@
 //!
 //! - **Written by a thread of its own**, since a disk can take its time: the
 //!   whole file, aside, synced, then renamed over the old one, and the folder
-//!   synced. So the file is always a whole one. Only the last of what waits is
-//!   written.
-//! - **A write that fails** leaves the old file. The next change writes all
-//!   again. The log says it once, until one succeeds.
-//! - **What cannot be read** (not ours, of a newer version, too long) is put
-//!   aside under another name, and the compositor starts with none: it never
-//!   writes over what it did not understand.
+//!   synced. So the file is always a whole one. One state waits at the most, the
+//!   last given.
+//! - **A write that fails** leaves the old file, and stays due: the next change
+//!   writes again, and so does the end. The log says it once, until one succeeds.
+//! - **What was read and not understood** (not ours, of a newer version, too
+//!   long) is put aside under a name of its own, and the compositor starts with
+//!   none. What could not be read at all stays as it is, and nothing is written
+//!   over it: that may be a fault of the disk, and pass.
+//! - **What is written can be read again:** `MAX` is past the longest that
+//!   places.rs keeps.
+//! - **The end waits `LAST` for the disk**, and no longer: it is what the
+//!   session's end gives us. A disk that is slower than that loses what changed
+//!   since the last write, 2 s at the most (sessions.rs, `EVERY`).
 //! - **No folder, no file:** what is known then goes with the compositor.
 
 use std::{
@@ -20,7 +26,7 @@ use std::{
     io::{self, Read, Write},
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::{Arc, Condvar, Mutex, MutexGuard},
     thread,
     time::Duration,
 };
@@ -32,9 +38,11 @@ use crate::places::{Known, Places};
 const NAME: &str = "windows.json";
 const NEW: &str = "windows.json.new";
 const ASIDE: &str = "windows.json.unread";
+/// How many are kept aside, each under its number but for the first.
+const ASIDES: usize = 8;
 const VERSION: u32 = 1;
-/// The longest file read. A full one is a quarter of it.
-const MAX: u64 = 2 << 20;
+/// The longest file read.
+const MAX: u64 = 4 << 20;
 /// How long the compositor waits for the last write as it leaves.
 const LAST: Duration = Duration::from_secs(1);
 
@@ -57,16 +65,36 @@ struct Version {
     version: u32,
 }
 
-enum Word {
-    Write(Places),
-    /// Answered once all before it is on the disk, or could not be.
-    End(mpsc::Sender<()>),
+/// What the compositor and the thread that writes have in common.
+#[derive(Default)]
+struct Slot {
+    /// The last state given that is not being written yet.
+    next: Option<Places>,
+    is_writing: bool,
+    has_failed: bool,
+    /// Nothing more will be given.
+    is_over: bool,
+}
+
+#[derive(Default)]
+struct Shared {
+    slot: Mutex<Slot>,
+    changed: Condvar,
+}
+
+impl Shared {
+    fn slot(&self) -> MutexGuard<'_, Slot> {
+        self.slot.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn set(&self, f: impl FnOnce(&mut Slot)) {
+        f(&mut self.slot());
+        self.changed.notify_all();
+    }
 }
 
 /// Who writes the file.
-pub struct Record {
-    to: mpsc::Sender<Word>,
-}
+pub struct Record(Arc<Shared>);
 
 /// The folder that the unit gives: one, by its whole path.
 pub fn folder(given: Option<&OsStr>) -> Option<PathBuf> {
@@ -87,24 +115,49 @@ fn parse(text: &[u8]) -> Result<Places, String> {
     Ok(Places::from_disk(read.places))
 }
 
-fn read(dir: &Path) -> Result<Option<Places>, String> {
+enum Unread {
+    /// Not read at all.
+    Refused(String),
+    NotUnderstood(String),
+}
+
+fn read(dir: &Path) -> Result<Option<Places>, Unread> {
+    let refused = |e: io::Error| Unread::Refused(e.to_string());
     let file = match OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(dir.join(NAME)) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.to_string()),
+        Err(e) => return Err(refused(e)),
     };
-    if !file.metadata().map_err(|e| e.to_string())?.is_file() {
-        return Err("it is no file".into());
+    if !file.metadata().map_err(refused)?.is_file() {
+        return Err(Unread::Refused("it is no file".into()));
     }
     let mut text = Vec::new();
-    file.take(MAX + 1).read_to_end(&mut text).map_err(|e| e.to_string())?;
+    file.take(MAX + 1).read_to_end(&mut text).map_err(refused)?;
     if text.len() as u64 > MAX {
-        return Err(format!("it is longer than {MAX} bytes"));
+        return Err(Unread::NotUnderstood(format!("it is longer than {MAX} bytes")));
     }
-    parse(&text).map(Some)
+    parse(&text).map(Some).map_err(Unread::NotUnderstood)
 }
 
-fn write(dir: &Path, places: &Places) -> io::Result<()> {
+/// Under the first name that is free, so that none kept aside before is lost.
+fn put_aside(dir: &Path) -> io::Result<String> {
+    let free = |name: &String| fs::symlink_metadata(dir.join(name)).is_err_and(|e| e.kind() == io::ErrorKind::NotFound);
+    let mut names = (1..=ASIDES).map(|n| if n == 1 { ASIDE.into() } else { format!("{ASIDE}-{n}") });
+    let name = names.find(free).ok_or_else(|| io::Error::other(format!("{ASIDES} are there already")))?;
+    fs::rename(dir.join(NAME), dir.join(&name))?;
+    Ok(name)
+}
+
+/// What is not on the disk, and what is there instead.
+struct Failed(io::Error, &'static str);
+
+fn write(dir: &Path, places: &Places) -> Result<(), Failed> {
+    replace(dir, places).map_err(|e| Failed(e, "the last ones written stay"))?;
+    let synced = File::open(dir).and_then(|d| d.sync_all());
+    synced.map_err(|e| Failed(e, "they are in the file, but the ones before may be there again after a power cut"))
+}
+
+fn replace(dir: &Path, places: &Places) -> io::Result<()> {
     let text = serde_json::to_vec(&Written { version: VERSION, places: places.all() })?;
     let new = dir.join(NEW);
     // One left by an end in the middle of a write; never written through.
@@ -115,26 +168,32 @@ fn write(dir: &Path, places: &Places) -> io::Result<()> {
     let mut f = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?;
     f.write_all(&text)?;
     f.sync_all()?;
-    fs::rename(&new, dir.join(NAME))?;
-    File::open(dir)?.sync_all()
+    fs::rename(&new, dir.join(NAME))
 }
 
 /// What the folder has, and who writes there from now on.
 pub fn open(dir: PathBuf) -> (Places, Option<Record>) {
     let places = match read(&dir) {
         Ok(places) => places.unwrap_or_default(),
-        Err(e) => {
-            tracing::warn!("windows' places: {NAME} cannot be read ({e}): it is put aside as {ASIDE}");
-            if let Err(e) = fs::rename(dir.join(NAME), dir.join(ASIDE)) {
-                tracing::warn!("windows' places: nor can it be put aside ({e}): nothing is kept on the disk");
+        Err(Unread::Refused(e)) => {
+            tracing::warn!("windows' places: {NAME} cannot be read ({e}): it is left alone, and nothing is kept on the disk this time");
+            return (Places::default(), None);
+        }
+        Err(Unread::NotUnderstood(why)) => match put_aside(&dir) {
+            Ok(name) => {
+                tracing::warn!("windows' places: {NAME} is not understood ({why}): it is put aside as {name}");
+                Places::default()
+            }
+            Err(e) => {
+                tracing::warn!("windows' places: {NAME} is not understood ({why}), and cannot be put aside ({e}): nothing is kept on the disk this time");
                 return (Places::default(), None);
             }
-            Places::default()
-        }
+        },
     };
-    let (to, words) = mpsc::channel();
-    match thread::Builder::new().name("record".into()).spawn(move || writes(&dir, &words)) {
-        Ok(_) => (places, Some(Record { to })),
+    let shared = Arc::new(Shared::default());
+    let its = shared.clone();
+    match thread::Builder::new().name("record".into()).spawn(move || writes(&dir, &its)) {
+        Ok(_) => (places, Some(Record(shared))),
         Err(e) => {
             tracing::warn!("windows' places: no thread to write them ({e}): nothing is kept on the disk");
             (places, None)
@@ -142,51 +201,55 @@ pub fn open(dir: PathBuf) -> (Places, Option<Record>) {
     }
 }
 
-fn writes(dir: &Path, words: &mpsc::Receiver<Word>) {
-    let mut has_failed = false;
-    while let Ok(word) = words.recv() {
-        let (mut last, mut ends) = (None, Vec::new());
-        for word in std::iter::once(word).chain(words.try_iter()) {
-            match word {
-                Word::Write(places) => last = Some(places),
-                Word::End(done) => ends.push(done),
-            }
+/// Until nothing more is given, and all that was is written.
+fn writes(dir: &Path, shared: &Shared) {
+    loop {
+        let waits = |s: &mut Slot| s.next.is_none() && !s.is_over;
+        let mut slot = shared.changed.wait_while(shared.slot(), waits).unwrap_or_else(|e| e.into_inner());
+        let Some(places) = slot.next.take() else { return };
+        slot.is_writing = true;
+        let had_failed = slot.has_failed;
+        drop(slot);
+        let failed = write(dir, &places).err();
+        if let Some(Failed(e, what_is_there)) = failed.as_ref().filter(|_| !had_failed) {
+            tracing::warn!("windows' places: they cannot be written ({e}); {what_is_there}");
         }
-        if let Some(places) = last {
-            match write(dir, &places) {
-                Ok(()) => has_failed = false,
-                Err(e) => {
-                    if !has_failed {
-                        tracing::warn!("windows' places: they cannot be written ({e}); the last ones written stay");
-                    }
-                    has_failed = true;
-                }
-            }
-        }
-        for done in ends {
-            let _ = done.send(());
-        }
+        shared.set(|s| (s.is_writing, s.has_failed) = (false, failed.is_some()));
     }
 }
 
 impl Record {
+    /// In the place of a state given before that waits still.
     pub fn write(&self, places: Places) {
-        let _ = self.to.send(Word::Write(places));
+        self.0.set(|s| s.next = Some(places));
+    }
+
+    /// Whether the last write failed: what was given is to be given again.
+    pub fn has_failed(&self) -> bool {
+        self.0.slot().has_failed
     }
 
     /// Waits until all that was given is on the disk, `LAST` at most.
     pub fn end(self) {
-        let (done, is_done) = mpsc::channel();
-        if self.to.send(Word::End(done)).is_ok() && is_done.recv_timeout(LAST).is_err() {
+        self.0.set(|s| s.is_over = true);
+        let waits = |s: &mut Slot| s.next.is_some() || s.is_writing;
+        let waited = self.0.changed.wait_timeout_while(self.0.slot(), LAST, waits).unwrap_or_else(|e| e.into_inner());
+        if waited.1.timed_out() {
             tracing::warn!("windows' places: the last ones are not on the disk after {} ms", LAST.as_millis());
         }
+    }
+}
+
+impl Drop for Record {
+    fn drop(&mut self) {
+        self.0.set(|s| s.is_over = true);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::places::{Owner, Place, Screen};
+    use crate::places::{Known, Owner, Place, Screen, longest};
 
     /// A folder of the test's own, gone at its end.
     struct Folder(PathBuf);
@@ -218,6 +281,15 @@ mod tests {
         Places::from_disk(names.iter().enumerate().map(known).collect())
     }
 
+    /// Waits until what was given is written, or could not be.
+    fn settle(r: &Record) {
+        drop(r.0.changed.wait_while(r.0.slot(), |s| s.next.is_some() || s.is_writing).unwrap());
+    }
+
+    fn there(dir: &Folder) -> Option<Places> {
+        read(&dir.0).unwrap_or_else(|_| panic!("it cannot be read"))
+    }
+
     #[test]
     fn what_is_written_is_read_again() {
         use std::os::unix::fs::PermissionsExt;
@@ -237,9 +309,24 @@ mod tests {
     }
 
     #[test]
-    fn what_cannot_be_read_is_put_aside_and_never_written_over() {
+    fn the_longest_there_can_be_is_written_and_read_again() {
+        let dir = Folder::new("longest");
+        let (places, record) = (longest(), open(dir.0.clone()).1.unwrap());
+        record.write(places.clone());
+        record.end();
+        let length = fs::metadata(dir.0.join(NAME)).unwrap().len();
+        assert!(length <= MAX && length > MAX / 4, "{length}");
+        let mut again = there(&dir).unwrap().all().to_vec();
+        for (k, first) in again.iter_mut().zip(places.all()) {
+            k.used = first.used;
+        }
+        assert_eq!(again, places.all());
+    }
+
+    #[test]
+    fn what_is_not_understood_is_put_aside_and_never_written_over() {
         let whole = String::from_utf8(serde_json::to_vec(&Written { version: VERSION, places: places(&["one"]).all() }).unwrap()).unwrap();
-        for (n, text) in [
+        let texts = [
             String::new(),
             "[]".into(),
             whole[..whole.len() - 1].into(),
@@ -247,40 +334,87 @@ mod tests {
             whole.replace("\"name\"", "\"more\":1,\"name\""),
             whole.replace("\"used\":1", "\"used\":-1"),
             format!("{whole}{}", " ".repeat(MAX as usize)),
-        ]
-        .iter()
-        .enumerate()
-        {
-            let dir = Folder::new(&format!("aside-{n}"));
+            "one more".into(),
+        ];
+        // One after the other in one folder: each stays as it was.
+        let dir = Folder::new("aside");
+        assert_eq!(texts.len(), ASIDES);
+        let kept = |n: usize| dir.0.join(if n == 0 { ASIDE.into() } else { format!("{ASIDE}-{}", n + 1) });
+        for (n, text) in texts.iter().enumerate() {
             fs::write(dir.0.join(NAME), text).unwrap();
             let (read, record) = open(dir.0.clone());
-            assert!(read.all().is_empty(), "{n}");
-            assert_eq!(dir.names(), [ASIDE], "{n}");
-            assert_eq!(fs::read_to_string(dir.0.join(ASIDE)).unwrap(), *text, "{n}");
+            assert!(read.all().is_empty() && !dir.0.join(NAME).exists(), "{n}");
+            assert!(texts[..=n].iter().enumerate().all(|(n, text)| fs::read_to_string(kept(n)).unwrap() == *text), "{n}");
             record.unwrap().end();
         }
+        // With no name left for it, it stays where it is, and nothing is written there.
+        fs::write(dir.0.join(NAME), "too many").unwrap();
+        assert!(open(dir.0.clone()).1.is_none());
+        assert_eq!((fs::read_to_string(dir.0.join(NAME)).unwrap().as_str(), dir.names().len()), ("too many", ASIDES + 1));
     }
 
     #[test]
-    fn a_write_that_fails_leaves_the_last_one_and_the_next_one_is_written() {
+    fn what_cannot_be_read_at_all_is_left_alone() {
+        let dir = Folder::new("refused");
+        let elsewhere = dir.0.join("elsewhere");
+        fs::write(&elsewhere, "not ours").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, dir.0.join(NAME)).unwrap();
+        let (read, record) = open(dir.0.clone());
+        assert!(read.all().is_empty() && record.is_none());
+        assert_eq!(dir.names(), ["elsewhere", NAME]);
+        fs::remove_file(dir.0.join(NAME)).unwrap();
+        fs::create_dir(dir.0.join(NAME)).unwrap();
+        assert!(open(dir.0.clone()).1.is_none());
+        assert_eq!(dir.names(), ["elsewhere", NAME]);
+    }
+
+    #[test]
+    fn a_write_that_fails_leaves_the_last_one_and_stays_due() {
         let dir = Folder::new("fails");
         let record = open(dir.0.clone()).1.unwrap();
-        let flush = |r: &Record| {
-            let (done, is_done) = mpsc::channel();
-            r.to.send(Word::End(done)).unwrap();
-            is_done.recv().unwrap();
-        };
         record.write(places(&["one"]));
-        flush(&record);
+        settle(&record);
+        assert!(!record.has_failed());
         // A folder where the new file goes: it can be neither removed nor made.
         fs::create_dir(dir.0.join(NEW)).unwrap();
         record.write(places(&["two"]));
-        flush(&record);
-        assert_eq!(read(&dir.0).unwrap(), Some(places(&["one"])));
+        settle(&record);
+        assert!(record.has_failed() && there(&dir) == Some(places(&["one"])));
         fs::remove_dir(dir.0.join(NEW)).unwrap();
         record.write(places(&["three"]));
-        record.end();
-        assert_eq!(read(&dir.0).unwrap(), Some(places(&["three"])));
+        settle(&record);
+        assert!(!record.has_failed() && there(&dir) == Some(places(&["three"])));
+    }
+
+    #[test]
+    fn of_what_waits_for_a_slow_disk_only_the_last_is_kept() {
+        let dir = Folder::new("slow");
+        // (No thread yet: a disk that has not answered.)
+        let record = Record(Arc::new(Shared::default()));
+        for name in ["one", "two", "three"] {
+            record.write(places(&[name]));
+        }
+        assert_eq!(record.0.slot().next, Some(places(&["three"])));
+        record.0.set(|s| s.is_over = true);
+        writes(&dir.0, &record.0);
+        assert_eq!(there(&dir), Some(places(&["three"])));
+    }
+
+    #[test]
+    fn the_log_says_what_is_there_after_a_write_that_failed() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = Folder::new("words");
+        let words = |dir: &Folder, names: &[&str]| write(&dir.0, &places(names)).err().map(|f| f.1.contains("they are in the file"));
+        assert_eq!(words(&dir, &["one"]), None);
+        fs::create_dir(dir.0.join(NEW)).unwrap();
+        assert_eq!(words(&dir, &["two"]), Some(false));
+        assert_eq!(there(&dir), Some(places(&["one"])));
+        fs::remove_dir(dir.0.join(NEW)).unwrap();
+        // It can be written to, and not opened to be synced (but by root).
+        fs::set_permissions(&dir.0, fs::Permissions::from_mode(0o300)).unwrap();
+        let (is_refused, said) = (File::open(&dir.0).is_err(), words(&dir, &["three"]));
+        fs::set_permissions(&dir.0, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!((said, there(&dir)), (is_refused.then_some(true), Some(places(&["three"]))));
     }
 
     #[test]

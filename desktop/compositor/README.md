@@ -1495,24 +1495,25 @@ What a client can and cannot do today:
   `xdg-session-management` v1, every app, and restores one by its name before its first commit.
   - **What comes back:** the size, which the window is offered with its first configure in the bounds that it
     sets itself; the place; and whether it was maximized or full screen, with where it goes back to. What the
-    app then draws is taken as it is.
+    app then draws is taken as it is. A named window that its app hides and shows again comes back the same way.
   - **In another room** (a smaller screen, another scale) it is fitted, at the same proportion of the room. The
     place that is kept stays the old one until the person moves the window or its app gives it another size. So
-    it is where it was once the first screen is back.
+    it is where it was once the first screen is back, also if its app drew a little less than it was offered.
   - **Until the person moves it,** a change of the room places it again. At a sign-in a window may come before
     the shell's bar.
   - **Whose a session is:** the app that its sandbox or its unit names. A session of another app looks like one
     that nobody knows. Programs in no app's unit are one, and of an app that its sandbox gave no id nothing is
     kept. A program that an app starts in its own unit counts as that app.
   - **A dialog** has no place kept and takes none. It goes over its window.
-  - **Limits:** a name of 128 bytes, 16 sessions and 64 places for an app, 500 places for all. An app that fills
-    its share loses its oldest. When all are full, the app that was used longest ago loses all its places. No
-    app is told.
+  - **Limits:** a name of 128 bytes, 16 sessions and 64 places for an app, 500 places for all. Where there is no
+    room, the place of the closed window used longest ago goes: of the app that filled its share, or of all. The
+    place of an open window never goes; with no closed one to make room, the new one is not kept. No app is told.
   - **The file** is `windows.json` in the folder that the unit gives (`StateDirectory=`): app ids, sessions' ids,
     names and numbers, never a title or a path. It is written aside, synced and renamed by a thread of its own,
-    at most every 2 s while something changes, and once more as the compositor ends, for 1 s at most. One that
-    cannot be read is put aside as `windows.json.unread`. With no folder, places are known until the compositor
-    ends.
+    at most every 2 s while something changes, and once more as the compositor ends, for 1 s at most. A write that
+    failed is made again at the next change, or at the end. One that was read and not understood is put aside as
+    `windows.json.unread` (then `-2`, to `-8`). One that could not be read at all is left alone, and nothing is
+    written that time. With no folder, places are known until the compositor ends.
 - A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
   `surface_parents`).
 - A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
