@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **Note. An app's package says which framework interface it needs** (T427;
+  [interface-number.md](interface-number.md), "Before the download"): `kit-react package` writes it into the
+  Flatpak metadata, so that the apps service can refuse an app before anything is downloaded. Nothing to
+  change. Package an app again to have it: the service will refuse one that does not say it.
+
 - **Act, in an app that reads `InstalledApp.isInImage`: it can be `undefined`, for "not known"** (T1159;
   [packages/system/README.md](../packages/system/README.md), "Calling a service of the system's"). The apps
   that come with the system cannot always be read, and the list then used to say that there are none.
