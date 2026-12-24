@@ -7,7 +7,7 @@
 
 use std::{
     cell::Cell,
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     time::{Duration, Instant},
 };
 
@@ -64,6 +64,42 @@ const FRAME_THROTTLE: Duration = Duration::from_secs(1);
 /// When a surface's frame callbacks were last sent (time since start).
 #[derive(Clone, Copy)]
 struct LastFrame(Duration);
+
+/// Whether the last pass showed a surface through a material's blur alone (`seen_through`).
+#[derive(Default)]
+struct SeenThrough(Cell<bool>);
+
+/// The output a surface is told of the frames of: where the last pass showed it, or `output`
+/// where only a material's blur did. What keeps the screen on (awake.rs) and which popups can
+/// leave (leaving.rs) ask where it is itself shown, not this.
+fn frame_output(surface: &WlSurface, states: &SurfaceData, output: &Output) -> Option<Output> {
+    surface_primary_scanout_output(surface, states)
+        .or_else(|| states.data_map.get::<SeenThrough>().is_some_and(|s| s.0.get()).then(|| output.clone()))
+}
+
+/// The elements no part of a pass shows, though the blur of a material that it does show reads
+/// them: their surfaces are told of each frame like those on the screen. `elems` front to back,
+/// as composed, the materials with their pictures.
+fn seen_through<R>(elems: &[OutElem<R>], size: Size<i32, Physical>, scale: f64) -> Vec<Id>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if !elems.iter().any(|e| matches!(e, OutElems::Material(_))) {
+        return Vec::new();
+    }
+    let Ok((_, states)) = OutputDamageTracker::new(size, scale, Transform::Normal).damage_output(0, elems) else { return Vec::new() };
+    let mut seen: HashSet<Id> = elems.iter().map(|e| e.id().clone()).filter(|id| states.element_was_presented(id.clone())).collect();
+    let mut through = Vec::new();
+    // Front to back: a material that another's blur shows is behind it, so what its own blur
+    // shows is looked at too.
+    for (i, e) in elems.iter().enumerate() {
+        if seen.contains(e.id()) {
+            through.extend(crate::blur::read_by(elems, i, size, scale).into_iter().filter(|id| seen.insert(id.clone())));
+        }
+    }
+    through
+}
 
 /// What every pass is cleared to: seen with no wallpaper (wallpaper.rs).
 pub const BG: [f32; 4] = [0.16, 0.18, 0.23, 1.0];
@@ -470,6 +506,8 @@ pub struct ShrinkCache {
     /// that every compose is given them.
     pub blur_gles: crate::blur::Cache<GlesTexture>,
     pub blur_pixman: crate::blur::Cache<PixmanTexture>,
+    /// What the last pass composed showed through a material's blur alone (`seen_through`).
+    pub seen_through: HashSet<Id>,
     /// The wallpaper's (wallpaper.rs), the same way.
     pub wall_gles: crate::wallpaper::Kept<GlesTexture>,
     pub wall_pixman: crate::wallpaper::Kept<PixmanTexture>,
@@ -507,6 +545,7 @@ impl Default for ShrinkCache {
             filters: Filters::default(),
             blur_gles: Default::default(),
             blur_pixman: Default::default(),
+            seen_through: HashSet::new(),
             wall_gles: Default::default(),
             wall_pixman: Default::default(),
         }
@@ -1455,11 +1494,13 @@ where
 /// What the output shows: the desktop (`desktop_gles`), what is up of the
 /// lock's cover over it, or the cover alone.
 pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
+    cache.seen_through.clear();
     if let Some(c) = covered(r, s) {
         return c;
     }
     let mut c = desktop_gles(r, s, cache, screen);
     c.elems.splice(0..0, cover(r, s));
+    note_seen_through(s, &c.elems, cache);
     c
 }
 
@@ -1470,13 +1511,26 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
 /// As `desktop_pixman`: the caller drops what is returned before it uses
 /// `cache` again or drops it.
 pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<PixmanRenderer> {
+    cache.seen_through.clear();
     if let Some(c) = covered(r, s) {
         return c;
     }
     // SAFETY: the caller's, passed on.
     let mut c = unsafe { desktop_pixman(r, s, cache, screen) };
     c.elems.splice(0..0, cover(r, s));
+    note_seen_through(s, &c.elems, cache);
     c
+}
+
+/// The output's own pass: what it shows through a material's blur alone, added to the cache's.
+fn note_seen_through<R>(s: &SceneInput<'_>, elems: &[OutElem<R>], cache: &mut ShrinkCache)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if let Some(px) = pass_px(s) {
+        cache.seen_through.extend(seen_through(elems, px, s.output.current_scale().fractional_scale()));
+    }
 }
 
 /// The scene for a renderer, composed as the output's way says: at the
@@ -1512,6 +1566,7 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         let px = (inner_size.w, inner_size.h).into();
         inner.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
         crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
+        cache.seen_through.extend(seen_through(&inner, px, s.scale));
         inner_filter(r, s, cache);
         let (damage, states) = {
             let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
@@ -1620,6 +1675,7 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
         let px = (w as i32, h as i32).into();
         inner.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
         crate::blur::prepass_pixman(r, &mut inner, s.scale, px, &mut cache.blur_pixman);
+        cache.seen_through.extend(seen_through(&inner, px, s.scale));
         inner_filter(r, s, cache);
         let (damage, states) = {
             let mut img = image()?;
@@ -2440,7 +2496,12 @@ impl Comp {
     /// for the first time gets its feedback for this frame.
     pub fn update_primary_outputs(&mut self, states: &RenderElementStates) {
         let output = self.output.clone();
-        let update = |surface: &_, data: &_| {
+        let through = self.backend.seen_through();
+        let update = |surface: &WlSurface, data: &SurfaceData| {
+            data.data_map.insert_if_missing(SeenThrough::default);
+            if let Some(s) = data.data_map.get::<SeenThrough>() {
+                s.0.set(through.contains(&Id::from(surface)));
+            }
             update_surface_primary_scanout_output(
                 surface,
                 &output,
@@ -2586,7 +2647,7 @@ impl Comp {
         let output = self.output.clone();
         let mut owed = false;
         let mut look = |surface: &WlSurface, states: &SurfaceData| {
-            owed |= surface_primary_scanout_output(surface, states).is_some_and(|o| o == output)
+            owed |= frame_output(surface, states, &output).is_some_and(|o| o == output)
                 && !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty();
         };
         for w in self.space.elements() {
@@ -2605,8 +2666,8 @@ impl Comp {
         let _ = self.dh.flush_clients();
     }
 
-    /// Frame callbacks: every surface the last frame showed on the output
-    /// gets its own at each pass (Smithay's, without its throttle), and so
+    /// Frame callbacks: every surface the last frame showed on the output,
+    /// on the screen or through a material's blur, gets its own at each pass (Smithay's, without its throttle), and so
     /// does one that never had any. A surface shown nowhere (covered) gets
     /// its pending ones once a second (`FRAME_THROTTLE`) after its last,
     /// here, even when nothing is drawn: a client waiting on one would
@@ -2615,11 +2676,12 @@ impl Comp {
     pub fn send_frame_callbacks(&mut self) {
         let time = self.start.elapsed();
         let output = self.output.clone();
+        let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, &output);
         for w in self.space.elements() {
-            w.send_frame(&output, time, None, surface_primary_scanout_output);
+            w.send_frame(&output, time, None, told);
         }
         for l in layer_map_for_output(&output).layers() {
-            l.send_frame(&output, time, None, surface_primary_scanout_output);
+            l.send_frame(&output, time, None, told);
         }
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
             // A cursor surface we draw ours in place of (recognized: it is
@@ -2642,7 +2704,7 @@ impl Comp {
         let mut covered = |surface: &WlSurface, states: &SurfaceData| {
             states.data_map.insert_if_missing(|| std::cell::Cell::new(None::<LastFrame>));
             let last = states.data_map.get::<std::cell::Cell<Option<LastFrame>>>().unwrap();
-            if surface_primary_scanout_output(surface, states).is_some_and(|o| o == output) {
+            if frame_output(surface, states, &output).is_some_and(|o| o == output) {
                 // Smithay sent them (or there were none): counted from now.
                 last.set(Some(LastFrame(time)));
                 return;
@@ -2707,11 +2769,12 @@ impl Comp {
     pub fn take_feedback(&self, states: &RenderElementStates) -> OutputPresentationFeedback {
         let mut fb = OutputPresentationFeedback::new(&self.output);
         let flags = |surface: &_, _: &_| surface_presentation_feedback_flags_from_states(surface, None, states);
+        let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, &self.output);
         for w in self.space.elements() {
-            w.take_presentation_feedback(&mut fb, surface_primary_scanout_output, flags);
+            w.take_presentation_feedback(&mut fb, told, flags);
         }
         for l in layer_map_for_output(&self.output).layers() {
-            l.take_presentation_feedback(&mut fb, surface_primary_scanout_output, flags);
+            l.take_presentation_feedback(&mut fb, told, flags);
         }
         if let Some(i) = self.drag_icon() {
             take_presentation_feedback_surface_tree(i, &mut fb, surface_primary_scanout_output, flags);
