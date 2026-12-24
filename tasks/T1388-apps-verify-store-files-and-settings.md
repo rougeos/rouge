@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:27Z
+updated: 2026-12-24T11:50Z
 blocked: Run 51575184298 is in progress. Compare both targets and the landing. The separate disk reader awaits T1379.
 parent: T118
 ---
@@ -48,3 +48,5 @@ Separate the measured controller results from the installed image and the screen
 - 2026-12-24T11:26Z Started a single build for both Linux targets on kit/t1388-apps at 59361cc84. This includes ten signed changes on top of 1bd7fb761 and no changes outside apps. Its Apps tree af9d2c534 matches the local comparison for 849 tests, including 113 additions. T1384 remains separate.
 - 2026-12-24T11:27Z Kit run 51575184298 started at 11:26 UTC on 59361cc84. The plan confirms x86_64 after arm64. The last build took 50 minutes. Check for a missing result once at 12:26 UTC.
 - 2026-12-24T11:27Z blocked: Run 51575184298 is in progress. Compare both targets and the landing. The separate disk reader awaits T1379.
+- 2026-12-24T11:50Z Read job 159407984352 on 59361cc84. On arm64 all 849 applicable Apps tests passed and two cases for an absent picture helper skipped. All 113 expected additions appeared once. The changing folder check used 1.6 percent of a core.
+  - I read all 65 Files checks in 159407984426. All three competing opens drew the correct first rows. None showed empty or stale content. The x86_64 build started after arm64.

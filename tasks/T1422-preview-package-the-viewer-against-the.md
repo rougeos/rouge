@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview image agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:48Z
+updated: 2026-12-24T11:50Z
 parent: T103
 ---
 
@@ -17,7 +17,7 @@ Keep it private to the trial. Do not register Preview as a default, add an OS el
 
 ## Done when
 
-- [ ] Verify the actual framework branch and interface from the build or image. Use the matching Kit package command on the T1417 app, for both target labels. Compare the declarations, modes and payloads to the first trial and identify any difference.
+- [x] Verify the actual framework branch and interface from the build or image. Use the matching Kit package command on the T1417 app, for both target labels. Compare the declarations, modes and payloads to the first trial and identify any difference.
 - [ ] Give OS and Kit a reproducible handoff with exact input and output revisions, including what is needed to launch the package. Keep a packaging check distinct from a stock runtime or installed launch.
 
 ## Log
@@ -27,3 +27,8 @@ Keep it private to the trial. Do not register Preview as a default, add an OS el
 - 2026-12-24T11:47Z started
 - 2026-12-24T11:48Z Both image-job records name 076c9059fbde-26.08. I will reconstruct the seven fields from the image build recipe and use the pinned Kit CLI for both architecture labels.
   - One compatibility limit needs separate checking. T1417 uses isRestorable, which the older image Kit Window does not declare. Both versions say interface 1.0. I will compare the original app dependencies with a separate build using the older Kit sources throughout.
+- 2026-12-24T11:50Z I reconstructed framework.json using the seven-field printf template at 0f501fc3e and both recorded extension refs. It is not an extracted artifact. The 076c9059f CLI serves 1.0–1.0 and the bundle and package both require 1.0.
+  - With the app and its JS dependencies at ef6a2a2bf, strict types passed. Two packages per architecture and two direct builds preserved the T1417 bundle ed61281241c9. The sole change among the 14 files per target was the extension version in metadata. All modes match.
+- 2026-12-24T11:50Z With all Kit sources at 076c9059f, strict checking gives TS2322 at Preview line 309. That Window does not have isRestorable. The package command still writes a different bundle c0291bf945c0 and labels it 1.0. Keep this diagnostic separate.
+  - The image core also lacks the restorable field. The interface number alone cannot establish the newer placement policy. This needs a Kit pin with T1367 support before an installed placement check.
+- 2026-12-24T11:50Z checked: Verify the actual framework branch and interface from the build or image. Use the matching Kit package command on the T1417 app, for both target labels. Compare the declarations, modes and payloads to the first trial and identify any difference.
