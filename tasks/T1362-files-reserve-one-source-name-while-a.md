@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:30Z
+updated: 2026-12-24T09:34Z
+blocked: Awaiting the Kit build after joint-j0. Both hosted targets and main comparison remain.
 parent: T1356
 ---
 
@@ -29,3 +30,7 @@ Keep separate hard links, copies and unrelated moves working. Release even on fa
 - 2026-12-24T09:30Z All six orderings of browser Move, Trash and Rename refused a second operation on the same source before it reached Kit. The 15 mounted cases also covered unrelated work, hard links, closure, failure, fresh retries and an outside replacement. T1355 reported the external change and withheld Undo.
   - The Files type check passed. Five suites passed 163 tests with 61 skipped locally and no failures. The replay and four-file review patch are in build/t1362. Native Linux and main checks remain with the coordinator.
 - 2026-12-24T09:30Z checked: Exercise competing browser commands in both orders. Verify exact names, unrelated operations, queue retry and cancellation, release on failure and closure. Review the reachable callers of each destructive operation.
+- 2026-12-24T09:34Z Reviewed the four files. With T1355 and T1361 on be8139882, all 15 mounted cases passed. Linux arm64 passed 312 checks without skips, plus types and structure.
+  - On Btrfs I held a Trash call through the private mount. Both Rename and Move from Home refused the busy entry. A copy and a move of the other hard link completed. After releasing Trash, Undo and a later Rename succeeded. I checked file contents and inode relationships.
+  - Signed as bd5938625. Reapplying all three signed changes in order reproduced the tested Files tree 30aeb7a12.
+- 2026-12-24T09:34Z blocked: Awaiting the Kit build after joint-j0. Both hosted targets and main comparison remain.

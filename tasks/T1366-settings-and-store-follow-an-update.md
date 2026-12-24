@@ -1,11 +1,11 @@
 ---
 id: T1366
 title: Settings and Store — Follow an update preference through closing and reopening Settings
-status: queued
+status: in-progress
 owner: Store and Settings agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T09:31Z
+updated: 2026-12-24T09:37Z
 parent: T1260
 ---
 
@@ -19,3 +19,7 @@ Try a fast second press and a delayed or lost first answer. Check whether the se
 
 - [ ] Trace confirmed and pending values, submitted calls, job changes, subscribers and cleanup for both apps. Distinguish independent delayed readings from a persistent disagreement or wrong write.
 - [ ] Compare the traces with the actual service ordering rules. Share a bounded replay and recommend an implementation change only if a reachable case needs it.
+
+## Log
+
+- 2026-12-24T09:37Z started

@@ -203,6 +203,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T1302 connects that session to a test recipient using Kit’s job and inventory calls. An answer can arrive after the job ends. Check the exact job, report a lost reply as unknown and never send Remove for an erase choice.
    - T1345 checks an outstanding removal question when the browser closes. Retire actions that have yet to begin and keep following any job already sent from that window.
    - T1365 follows a refused removal while the Store is still updating that app. Check what remains actionable after the installation changes, including another branch or window.
+   - T1368 retires an older removal question when another browser reads a different set of installations. A delayed reply must not revive that question or dismiss a current one.
    - In T1152 check which app data Files can list after confirmation, including saved data kept after removing the program. Compare the current inventory with the folders the platform provides.
    - In T1327 compare the desktop list with the installed and retained records planned in T770. Check which actions still belong to the selected app after a removal or reinstall from another window.
    - T1154 checks what happens if the app is reinstalled during a copy from its saved data. Find when a change can still stop a copy without touching a file that is already visible.
