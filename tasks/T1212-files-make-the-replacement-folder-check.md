@@ -5,7 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:03Z
+updated: 2026-12-24T04:05Z
+blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The targeted hosted trial and combined local run passed.
 parent: T1173
 ---
 
@@ -18,7 +19,7 @@ Find out whether a watcher read in the gap between rename and mkdir can leave an
 ## Done when
 
 - [x] Reproduce the failing order or capture evidence narrowing it. Compare both copy and move with the folder missing, replaced and available again. Determine if the user can reach a stale destination.
-- [ ] Make the smallest appropriate correction. Exercise real directory handles and controlled ordering on Linux without fixed sleeps, hiding failures or allowing the wrong target.
+- [x] Make the smallest appropriate correction. Exercise real directory handles and controlled ordering on Linux without fixed sleeps, hiding failures or allowing the wrong target.
 - [ ] Coordinator reviews the evidence, runs the relevant suite and checks both hosted Linux targets before landing.
 
 ## Log
@@ -40,3 +41,10 @@ Find out whether a watcher read in the gap between rename and mkdir can leave an
 - 2026-12-24T04:03Z The same hosted arm64 trial with only prepareForOpen changed passed every copy and move in 51505390914. The 50 pairs took 11 seconds. There were zero skips, unchanged assertions and no stale errors.
   - Signed the reviewed patch as 431a950a0 based on b6afbbad6. Both hosted suites on the combined tree remain outstanding.
 - 2026-12-24T04:03Z While Linux was queued, 11 targeted macOS cache tests passed under the Apps lock with generated directories and both tested source hashes verified. They include the new visit regression, no-watch selection, retry, late close and unreadable requests.
+- 2026-12-24T04:04Z The Linux arm64 retry obtained a slot after 31 seconds. All eight controlled watcher cases passed on the matching 431a950a0 patch. Explicit opens saw the new listing before the retry timer, while an actually absent folder still gave ENOENT. Existing subscribers saw the earlier error then recovery.
+  - The destination identity check ran once per fresh replacement. No jobs or calls were admitted, and recorded handles closed. Files types, structure across 40 files and all 101 folder cache and transfer producer tests passed. Reproduce with bash build/t1212/combined.
+- 2026-12-24T04:04Z checked: Make the smallest appropriate correction. Exercise real directory handles and controlled ordering on Linux without fixed sleeps, hiding failures or allowing the wrong target.
+- 2026-12-24T04:04Z blocked: Awaiting the coordinator’s combined Files check, both hosted Linux targets and landing.
+- 2026-12-24T04:04Z Checked the signed files together on Linux arm64. Types, structure and 524 Files checks passed. One test requires a missing helper and the helper was installed. The run took 25 seconds after a 226 second wait.
+  - Verified that 8ce5103b6 in the shared branch carries this correction. The whole Apps tree at 9b1e0d475 matches the two reviewed patches.
+- 2026-12-24T04:05Z blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The targeted hosted trial and combined local run passed.

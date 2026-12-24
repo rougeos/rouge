@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T04:03Z
-blocked: Awaiting Apps review with the current Kit and verification on both Linux targets.
+updated: 2026-12-24T04:05Z
+blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The local replay and combined local run passed.
 parent: T856
 ---
 
@@ -37,3 +37,5 @@ Handle that failure in the existing launch path. Keep ordinary local navigation 
 - 2026-12-24T04:01Z Independently replayed all 15 T1209 cases with the candidate. With a second writer holding the database, the original Home stayed open, the saved row stayed intact and the pending Save confirmed its draft name. The original code closed the database and failed Save.
 - 2026-12-24T04:02Z Signed 0d3b75f42 on kit/t1211-visit after matching the reviewed patch. Both synchronous and deferred rendering have regressions. The combined Linux check is queued behind other guest work.
 - 2026-12-24T04:03Z The combined check has waited three minutes for a local Linux slot. The Mac launch tests and the separate 15-case replay finished while it waited.
+- 2026-12-24T04:04Z The combined Linux arm64 run passed both new cases, all three Close checks, types, structure and 524 Files checks in all. Only the absent-helper case skipped. The shared branch at 9b1e0d475 matches the reviewed Apps tree.
+- 2026-12-24T04:05Z blocked: Waiting for the shared Linux arm64 and x86_64 results and landing. The local replay and combined local run passed.

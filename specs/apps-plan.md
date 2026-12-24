@@ -79,6 +79,7 @@ With Kit in T1132, check the published Apps decisions against the index. Keep re
    - T799 keeps transfers in Files. In T856 restore a dedicated window for collapsed work when the last browser closes and offer to finish or stop safely on explicit Quit. T881 asks what Files should retain for reporting an interruption after a crash. Never replay a transfer automatically.
    - In T1209 check how Files answers a request to open a folder while a transfer or Save dialog is in front. Keep a refused visit from bringing the wrong window forward.
    - In T1211 keep the browser and outstanding requests alive if Files cannot save a visit to a folder another app asked it to open.
+   - T1215 checks local folder visits, selection and history while the window database is full or another writer holds it. Check what stays open and whether the next action works.
    - In T1214 have each queued Open name the browser that accepted the folder. Refuse a failed or cancelled visit explicitly so that a concurrent Save or transfer does not answer for it.
    - With Kit’s window proposal (T820), try closing the last browser while a file dialog and an individual transfer remain open (T1035). Keep every pending transfer visible and preserve its speed and any question about a name conflict.
    - T1035 found that the first copy can enter the queue after the last browser closes. In T1038 keep the session listening for unfinished work even when the queue is empty. A job already visible in its own window stays there.
