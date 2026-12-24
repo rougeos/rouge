@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. Open something after a check, without taking the keyboard from what came since** (T1198;
+  [packages/apps/README.md](../packages/apps/README.md)). `const press = takePress()` in the press's handler,
+  then `openFile(path, { press })` when the check is done; also `openFileWith`, `openFiles`, `startApp` and
+  `openSettings`. Calls made at once stay as they are.
+
 - **New. An app started from a window comes to the front** (T1191). `startApp`, `openFile`, `openFileWith`,
   `openFiles`, `openSettings` and `launchEnvironment()` now work for a press or key in an ordinary window as they do
   in a piece of the shell, and the desktop shows a new app as opening. Call them first thing in the handler, and

@@ -50,6 +50,10 @@ only a token brings an app forward:
   other app, its only window with it. (An app that ends in the same turn as it asks starts nothing:
   the request has not left it yet.)
 
+- `launch-token.window-kept`: the press is taken and the app started with it later (`takePress`): as
+  `app`, with nothing pressed between. `.window-kept-key`, `.window-kept-window`: a key typed, or a
+  press in another window of the other app, between: as `bare`. `.window-kept-line`: the same of the
+  app with a command line, after a key: its first window does not get the keyboard.
 - `launch-token.log`: the compositor's log and the apps' hold no line with a token in it (the
   variable's name, or the text a second start was given).
 
@@ -74,7 +78,7 @@ STARTER = os.path.join(HERE, "app", "dist", "starter.mjs")
 APP, HELD, FIRST, HERE_TOO, LINE, HELD_TOO, FIRST_TOO = (
     {"id": f"com.rougeos.test.Launch{n}"} for n in ("Token", "Held", "First", "Interface", "Line", "HeldToo", "FirstToo"))
 # The keys, as the input device numbers them, and the secondary button.
-RETURN, BTN_RIGHT = 28, 0x111
+RETURN, KEY_A, BTN_RIGHT = 28, 30, 0x111
 NAME = "kit-launch-token"
 # The buttons' centres in the bar, 40 high: 80 wide, from 16, from 112 and from 208. Its colour.
 OPEN, BARE, NAMED = (56, 20), (152, 20), (248, 20)
@@ -146,7 +150,7 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         f.write(f"[Default Applications]\ntext/plain={LINE['id']}.desktop\n")
     # What the other window needs to start apps of its own.
     starting = {"SHELL_TEST_START": json.dumps(start), "SHELL_TEST_APP": named_app, "SHELL_TEST_FILE": named_file,
-                "XDG_DATA_HOME": os.path.join(work, "data"), "XDG_CONFIG_HOME": config, "KIT_TEST_USER_MANAGER": "0"}
+                "SHELL_TEST_GO": os.path.join(work, "go"), "XDG_DATA_HOME": os.path.join(work, "data"), "XDG_CONFIG_HOME": config, "KIT_TEST_USER_MANAGER": "0"}
     env = dict(os.environ, **PAINTER_ENV["cpu"], XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1", ROUGE_COMPOSITOR_LOG="trace",
                KIT_SHELL="1", SHELL_TEST_MODE="launcher", SHELL_TEST_START=json.dumps(start), SHELL_TEST_APP=named_app,
                XDG_DATA_HOME=os.path.join(work, "data"), KIT_TEST_USER_MANAGER="0")
@@ -435,8 +439,6 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
             time.sleep(STILL_S)
             s = window_of(LINE["id"])
             by_line = bus_owner(LINE["id"])
-            # The program is a child of the other window's app, which our compositor lets come forward
-            # without a token (T511): that it was given one is looked at here.
             had = bool(os.path.exists(given_line) and open(given_line).read().splitlines()[-1])
             seen = {"had_token": had, "answer": said, "ms_to_window": took, "good_tokens": [before, named()], "opening": openings() - told, "window": s}
             good = bool(had and ready and said == [answered] and s and s["focused"] and windows()[-1]["id"] == s["id"] and named() == before + 1)
@@ -487,6 +489,68 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         first = bus_owner(FIRST_TOO["id"])
         check("launch-token.window-first", s and s["focused"] and named() == before + 1, {"good_tokens": [before, named()], "window": s})
 
+        def taken():
+            return open(other.err_path, errors="replace").read().count("shell-took")
+
+        def opened_later(kit, meanwhile):
+            """Takes the press with sw-later, does `meanwhile`, then lets the app `kit` be started
+            with that press: whether all went so far, and what became of the start."""
+            ready = person_in_other()
+            before = taken()
+            at, answer = by_name(kit, press_on("sw-later"))
+            ready = ready and wait_for(lambda: taken() > before, 10, 0.02)
+            meanwhile()
+            open(os.path.join(work, "go"), "w").close()
+            said = wait_for(answer, 30, 0.02)
+            time.sleep(STILL_S)
+            return bool(ready), said
+
+        def type_a_key():
+            click(*in_other("sh-field"))
+            ask(ctl, {"cmd": "test_key", "code": KEY_A})
+
+        def key_alone():
+            ask(ctl, {"cmd": "test_key", "code": KEY_A})
+
+        ready, said = opened_later(APP, lambda: None)
+        check("launch-token.window-kept", ready and said == ["activated"] and state() == came, {"answer": said, "state": state(), "wanted": came})
+
+        # A key alone: nothing else was pressed.
+        ready, said = opened_later(APP, key_alone)
+        check("launch-token.window-kept-key", ready and said == ["activated"] and state() == kept, {"answer": said, "state": state(), "wanted": kept})
+
+        def press_in_second_window():
+            click(*in_other("sw-more"))
+            other_id = next(w for w in windows() if w["id"] == theirs["id"])["app_id"]
+            more = wait_for(lambda: next((w for w in windows() if w.get("app_id") == other_id and w["id"] != theirs["id"]), None), 10, 0.02)
+            # Beside its button.
+            click(more["x"] + 260, more["y"] + 90)
+
+        def seconds():
+            return [w for w in windows() if w["id"] not in (mine["id"], theirs["id"]) and w.get("app_id") != APP["id"]]
+
+        known = {w["id"] for w in seconds()}
+        ready, said = opened_later(APP, press_in_second_window)
+        marked = state()
+        check("launch-token.window-kept-window", ready and said == ["activated"] and "app" not in marked["keyboard"] and marked["front"] != "app" and marked["attention"],
+              {"answer": said, "state": marked})
+        for w in seconds():
+            if w["id"] not in known:
+                ask(ctl, {"cmd": "close", "id": w["id"]})
+        wait_for(lambda: {w["id"] for w in seconds()} <= known, 10, 0.02)
+
+        ready, said = opened_later(LINE, type_a_key)
+        s = wait_for(lambda: window_of(LINE["id"]), 30, 0.02)
+        time.sleep(STILL_S)
+        s = window_of(LINE["id"])
+        by_line = bus_owner(LINE["id"])
+        check("launch-token.window-kept-line", ready and said == ["started"] and s and not s["focused"] and windows()[-1]["id"] != s["id"],
+              {"answer": said, "window": s})
+        if by_line:
+            os.kill(by_line, signal.SIGTERM)
+            wait_for(lambda: not window_of(LINE["id"]), 10)
+            by_line = None
+
         # Last of the window's cases: the other app ends with it. Its window going would bring the one
         # under it forward by itself, so the token is looked for too.
         ready = person_in_other()
@@ -508,7 +572,7 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         logs = {"compositor": log_path, "app": app.err_path, "other": other.err_path}
         held = [n for n, p in logs.items() if any(t in open(p, errors="replace").read() for t in tokens + by_command_line + ["XDG_ACTIVATION_TOKEN="] if t)]
         check("launch-token.log", [bool(t) for t in tokens] == wanted and len({*filter(None, tokens)}) == sum(wanted)
-              and [bool(t) for t in by_command_line] == [True] * 3 and not held,
+              and [bool(t) for t in by_command_line] == [True] * 4 and not held,
               {"given": [len(t) for t in tokens], "by_command_line": [len(t) for t in by_command_line], "logs_with_one": held})
     finally:
         for pid in (first, by_line):

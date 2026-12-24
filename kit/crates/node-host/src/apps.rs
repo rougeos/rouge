@@ -6,11 +6,11 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use kit_core::apps::kinds::{self, Group, KindApps, Unavailable};
 use kit_core::apps::save::{self, Saved};
-use kit_core::apps::{self, App, Candidates, DefaultFrom, Disks, Outcome, Places, Reason, RefusedBy, Request, Unreadable};
+use kit_core::apps::{self, App, Candidates, DefaultFrom, Disks, Outcome, Places, Reason, PressAsk, RefusedBy, Request, Unreadable};
 use kit_core::backend::Backend;
 use napi::Env;
 use napi::bindgen_prelude::*;
@@ -170,6 +170,14 @@ impl OpenRequest {
         OpenRequest(Request::new(files as usize))
     }
 
+    /// For a press taken earlier, not for the one the app answers now. One that was used already is
+    /// no press: never the latest instead, which would take the keyboard from what came since.
+    #[napi]
+    pub fn press(&self, press: &TakenPress) {
+        let taken = press.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+        self.0.for_press(taken.unwrap_or_else(|| Box::new(|_| std::sync::mpsc::channel().1)));
+    }
+
     /// Gives the request up: what became of each file, in their order.
     #[napi]
     pub fn give_up(&self) -> Vec<AppsAnswer> {
@@ -199,10 +207,24 @@ fn as_paths(paths: &[Uint8Array]) -> Vec<PathBuf> {
     paths.iter().map(|p| OsString::from_vec(p.to_vec()).into()).collect()
 }
 
-/// Has the app that `request` opens come forward for the press that this one is answering. The
-/// press is taken at once, while it is the person's last. `app`: which one, if the caller says so.
+/// The person's press, taken to be handed on later (`takePress`). It serves once. Never used, it
+/// goes with the object that JavaScript holds.
+#[napi]
+pub struct TakenPress(Mutex<Option<PressAsk>>);
+
+/// JavaScript thread: takes the press that the app is answering.
+#[napi]
+pub fn take_press() -> TakenPress {
+    TakenPress(Mutex::new(Some(crate::backend().press_token(None))))
+}
+
+/// Has the app that `request` opens come forward for the press that this one is answering, unless the
+/// request was given one taken earlier. The press is taken at once, while it is the person's last.
+/// `app`: which one, if the caller says so.
 fn for_press(request: &Request, app: Option<&str>) {
-    request.for_press(crate::backend().press_token(app));
+    if !request.has_press() {
+        request.for_press(crate::backend().press_token(app));
+    }
 }
 
 /// JavaScript thread: opens the files at `paths` (absolute), each in the app `with` or in the default

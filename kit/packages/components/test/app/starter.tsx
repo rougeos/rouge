@@ -3,15 +3,16 @@
 // as a child of this app. The others start it detached (`setsid -f`, nobody's child), so that only a
 // launch token brings it forward: sw-open with what `launchEnvironment` gives. sw-app starts the app
 // whose id the file SHELL_TEST_APP holds (`startApp`), sw-file opens the file SHELL_TEST_FILE names
-// (`openFile`), Return in the field and the item of the menu on a secondary press on sw-area are as
+// (`openFile`). sw-later takes the press (`takePress`) and starts that app once the file
+// SHELL_TEST_GO is there. Return in the field and the item of the menu on a secondary press on sw-area are as
 // sw-app. sw-more opens
 // a second window, whose button sw-closes starts that app and closes the window in the same turn;
 // sw-leaves starts that app and, once it has its answer, ends this one (`quit`).
 // What became of an app's start is a line on standard error ("shell-started: JSON").
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { useState, type FC } from "react";
-import { openFile, startApp } from "@rouge-kit/apps";
+import { openFile, startApp, takePress } from "@rouge-kit/apps";
 import { ContextMenu } from "@rouge-kit/components";
 import { launchEnvironment, quit, render, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -68,6 +69,15 @@ const startNamed = async () => said(await startApp(readFileSync(process.env.SHEL
 
 const open = async () => said(await openFile(readFileSync(process.env.SHELL_TEST_FILE ?? "", "utf8")));
 
+const startLater = async () => {
+  const press = takePress();
+  const go = process.env.SHELL_TEST_GO ?? "";
+  console.error("shell-took");
+  while (!existsSync(go)) await new Promise(done => setTimeout(done, 20));
+  rmSync(go);
+  said(await startApp(readFileSync(process.env.SHELL_TEST_APP ?? "", "utf8"), { press }));
+};
+
 const Starter: FC = () => {
   const [hasMore, setHasMore] = useState(false);
   const startAndClose = () => {
@@ -92,6 +102,7 @@ const Starter: FC = () => {
           <ContextMenu label="Starts" entries={[{ value: "app", label: "Start the app" }]} onAction={startNamed} testID="sw-area">
             <Area />
           </ContextMenu>
+          <Button testID="sw-later" role="button" aria-label="later" onPress={startLater} />
           <Button testID="sw-more" role="button" aria-label="more" onPress={() => setHasMore(true)} />
           <Button testID="sw-leaves" role="button" aria-label="start and leave" onPress={startAndLeave} />
         </Page>

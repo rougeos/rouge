@@ -460,6 +460,11 @@ impl Request {
         *self.press() = Press::Taken(press);
     }
 
+    /// Whether a press was given already ([`Request::for_press`]).
+    pub fn has_press(&self) -> bool {
+        !matches!(*self.press(), Press::None)
+    }
+
     /// Asks for the token, for `app`. Where no app is found to come forward, none is asked for.
     fn ask_press(&self, app: &str) {
         let mut press = self.press();

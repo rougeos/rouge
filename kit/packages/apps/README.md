@@ -55,7 +55,12 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
   second, but it can take about 45 seconds: 10 for a disk that does not answer, 10 for the app to
   start and 22 for its answer. Do not send the same open twice meanwhile.
 - **Call it first thing in the press's handler.** The app that opens the file then comes in front with the
-  keyboard, for that press.
+  keyboard, for that press. Where a check must come first, take the press in the handler
+  (`const press = takePress()`) and hand it on (`openFile(path, { press })`): the app comes in front only if
+  the person has pressed and typed nothing since, within 10 seconds; else it opens without taking the
+  keyboard. The same `press` goes to `openFileWith`, `openFiles`, `startApp` and `openSettings`, once. One
+  taken in a piece of the shell names no app, so no app is shown as opening: the shell opens at once and
+  does not need it.
 - **Several files go in one call,** never in one `openFile` each: an app of ours takes at most 10 calls a
   second from one caller and refuses more (`refused`, `byApp`). The section below has the rest.
 - **`options.signal`** gives the request up, and the promise settles at once: `canceled` if nothing
