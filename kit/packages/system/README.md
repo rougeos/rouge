@@ -374,6 +374,20 @@ A result says first whether the service may have acted:
 `appsServiceError` turns a result's `error` into one of its own names. A field that the service could
 not give is a `Given`: its value, or the reason there is none.
 
+**The apps that come with the system may not be readable** while the account's are (T1159). `list` still
+answers, with `imageApps: "not-known"`. `known` with no such app is a system that comes with none.
+
+| | while they cannot be read |
+| --- | --- |
+| `apps` | the account's; one that is only the system's may be missing |
+| `isInImage` | `undefined`, or `true` for a copy that was seen. Show "not known", never "not there" |
+| `hasUpdate` | the reason `not-known` where the answer depends on the system's copy |
+| `look`'s `can` | `not-known` for an app that is not in the account. Only `yes` lets an app offer an install |
+| `access` | the error `Failed` for an id that is not in the account, in place of `UnknownApp` |
+
+Look goes by what the machine says when it is asked, so a page keeps no answer of `list` beside it. A
+service older than the field gives `not-known` for every machine, as it cannot say that it saw them all.
+
 A service that only one app asks is described in that app, as a `ServiceMethod`: the interface and the
 socket as its page gives them, and `read`, which turns the answer's JSON into a type. `read` throws at
 what is not an answer and passes over a field it does not know. One that a second app needs moves here,
@@ -382,6 +396,7 @@ with a test against the service's interface file.
 `@rouge-kit/system/testing` has `startFakeService`, a stand-in on a socket of its own for an app's
 tests. It answers as the test says: steps, errors, half an answer, a close. For a service that runs for
 each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_DIR`.
+`unreadableImage` there has the apps service's answers for a system whose own apps cannot be read.
 
 ## Setting a value
 

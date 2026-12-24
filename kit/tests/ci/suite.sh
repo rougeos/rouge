@@ -124,6 +124,11 @@ debug-check)
   # whatever else is compiled only with debug assertions, which every other job builds without.
   # Needs no npm.
   stage debug-check "cargo check --locked -p kit-node-host" || failed=1
+  # Clippy, tests and tools too, a warning as an error: a finding is repaired, or gets an `allow`
+  # with its reason. Here because the dependencies have just been checked with the same profile.
+  # Not the web engine's two crates (a prototype): they download the engine and compile a TLS
+  # library, 330 s and not 22. It sees the Linux code: the macOS code is read by no job.
+  stage clippy "rustup component add clippy && cargo clippy --locked --workspace --exclude kit-web-cef --exclude web-probe --all-targets --keep-going -- -D warnings" || failed=1
   ;;
 conformance)
   setup
