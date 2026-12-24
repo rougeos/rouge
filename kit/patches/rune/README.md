@@ -398,7 +398,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | Assistive clients read native popups on macOS (`popup-accessibility-macos.patch`, `67f4b89f`, in the pin from `24870d5b`): an adapter for a popup's view, and its window's view names the popup's element as the focus | `os.mac.reader.menu`, in the macOS job; heard with VoiceOver | T535 |
 | A viewport at its end keeps it when its width and height change in one step (`kept-end-before-layout-shift.patch`, `24870d5b`, in the pin from `24870d5b`) | behaviour `list-ends` | T307 |
 | A window that is there can be given a parent, another program's included, and let go of it (`transient-parent-at-run-time.patch`, `5a8a5e42`, tag `pin-2026-12-23h`): `AppHandle::set_transient_for`, before its first frame or later | behaviour `window-parent`: `window-parent.first-frame`, `.modal-changes`, `.another-parent`, `.next-window`. Without the patch kit does not build (`window.rs`) | T1070 |
-| What leaves is let go as unseen only if it has no ink by now (`unseen-exit-has-ink-by-now.patch`, proposed, against `5a8a5e42`) | behaviour `unseen-exit`: `.stood-still` fails without it; `.clear`, `.inside` and `.early` hold what must still go at once | T442 |
+| What leaves is let go as unseen only if it has no ink by now (`unseen-exit-has-ink-by-now.patch`, proposed, against `5a8a5e42`) | behaviour `unseen-exit`: `.stood-still` fails without it; `.clear` and `.inside` fail when it lets too much stay; `.early` has a second rule under it, in the scene, and fails only without both | T442 |
 
 ## Worth offering upstream
 
@@ -2514,6 +2514,8 @@ size.
   it was let go by the frame before the stall: its place was blank for 5 or 6 frames, 82 ms.
 - **What still goes at once**: what is out of view, what has no opacity of its own or stands in
   something that has none, and what is removed before its entrance has any ink.
+- **What changes beside the fault**: an element removed in the frame right after its first, blank one
+  now fades out from the little ink it has reached by then. It went at once before.
 - **Cost**: in a commit that removes something, one look at each element that drew nothing; for those
   that only their own fade hid, one reading of their motion.
 - **Tests**: none in the renderer. Behaviour `unseen-exit`, and `animated-number.burst.never-blank` and

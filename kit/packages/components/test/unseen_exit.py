@@ -15,7 +15,9 @@ is caught up and the digit nearly whole; let go by the frame before, it left its
   checks below could not tell a removal at once from a page that has no exits.
 - `unseen-exit.clear`, `.inside`, `.early`: one with no opacity of its own, one in a box with none,
   and one removed 30 ms into an entrance that has no ink yet are let go at once: at most one frame
-  shows them leaving, where the exit would take a second."""
+  shows them leaving, where the exit would take a second. The first two fail as soon as the
+  renderer's rule lets them stay. The third is held by two rules, and fails only without both: the
+  scene also ends an exit whose own look is under one visible step."""
 import json, os, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
