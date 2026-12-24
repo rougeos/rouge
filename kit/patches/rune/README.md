@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), the blur of what is behind a layer that fades or moves (`backdrop-blur-behind-layers.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), the blur of what is behind a layer that fades or moves (`backdrop-blur-behind-layers.patch`; its note is below), a blink of the caret that draws no frame twice (`caret-blink-unchanged-wakes.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -2626,6 +2626,17 @@ size.
   `kit/t1123-blur-through`.
 - **Upstream**: changes what a blur inside such a layer reads, which upstream has by design (CSS's
   Backdrop Root); ours only, unless they want it as a choice.
+
+### Text caret: no wake for a step that draws the same frame (T520)
+
+- **What**: `caret-blink-unchanged-wakes.patch`. The first step of each fade in the blink cycle
+  holds the opacity already on screen, and the runtime woke and drew a frame for it. The solid and
+  hidden times now sleep through that step: eight frames a cycle of our theme's, not ten. The
+  opacities drawn and their times are unchanged.
+- **Tests**: the renderer's one test that lists the wake times is updated (not compiled, as none of
+  them are). Behaviour `main`, `caret.frames-a-cycle`, which fails without it and so comes to `main`
+  with the pin that carries it.
+- **Upstream**: fewer wakes, nothing to see; a candidate to offer with the blink cycle.
 
 ### Motion: what leaves is let go as unseen only if it has no ink by now (T442)
 
