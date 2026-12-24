@@ -140,6 +140,12 @@ the current base. Each move comes with a dated reading of upstream's direction i
    reworked or dropped, its check is what says the behaviour survived. Changed pictures are
    sorted (noise within the tolerance, upstream's change, a break of ours) and listed before
    any reference moves.
+   Build the Metal libraries, and check the first start on macOS (T465). The renderer's precompiled
+   shaders are older than their sources since the port of 2026-12-21, so a first start after an
+   update compiles them: 540 to 756 ms to the first frame on a hosted runner, 226 to 262 with
+   libraries built again. The coordinator left them for the next move (2026-12-23), whose shaders
+   they are then built from, as its last commit on the fork. T465 names the command, the check for
+   stale libraries and the branch that holds both.
    What a key costs is measured too, on the old pin and the new one, one after the other on one
    machine: `tests/bench/key_cost.sh` types in a field beside nothing, 400 rows and 1,600 rows, and
    prints each phase of a key's frame. The renderer's commit walks every node that a key leaves as it
