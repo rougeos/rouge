@@ -1,0 +1,22 @@
+# What this branch tries: see mac-trial beside this file. T1213: a sortable column header is a sort
+# button to VoiceOver. The check runs with the patch, and again with it taken out, where it must fail.
+patches=(voiceover-sort-button-macos.patch)
+keep=(kit/packages/components/test/app/dist/focusring.mjs kit/packages/components/test/app/dist/longLists.mjs kit/packages/components/test/app/dist/chosenResult.mjs)
+without_patch() {
+  local src rev out
+  rev=$(grep -m1 -oE 'rougeos/rune", rev = "[0-9a-f]+' kit/Cargo.toml | grep -oE '[0-9a-f]{40}')
+  src=$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/rune-*/"${rev:0:7}"*)
+  git -C "$src" apply -R "$kit/patches/rune/proposed/voiceover-sort-button-macos.patch"
+  (cd kit && cargo clean -q --release -p rune-a11y)
+  CARGO_BUILD_JOBS=3 KIT_ADDON=$logs/without.node kit/crates/node-host/build-addon.sh >"$logs/without.log" 2>&1 || { tail -20 "$logs/without.log"; failed=1; say "FAIL fault-seen: the module without the patch does not build"; return; }
+  out=$(KIT_ADDON=$logs/without.node perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 600 python3 kit/packages/components/test/reader_rows_mac.py 2>"$logs/without-check.log") || true
+  printf '%s\n' "$out" | sed 's/^/without the patch: /' | cut -c1-900
+  if printf '%s\n' "$out" | grep -q '^FAIL os.mac.reader-rows.table.rows'; then say "PASS fault-seen: table.rows fails without the patch"; else failed=1; say "FAIL fault-seen: table.rows did not fail without the patch"; fi
+}
+parts() {
+  bundle focusring.tsx focusring.mjs
+  bundle longLists.tsx longLists.mjs
+  bundle chosenResult.tsx chosenResult.mjs
+  part os.mac.reader-rows 900 python3 kit/packages/components/test/reader_rows_mac.py
+  without_patch
+}
