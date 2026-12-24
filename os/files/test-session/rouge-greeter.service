@@ -33,6 +33,7 @@ Restart=always
 RestartSec=200ms
 RestartSteps=5
 RestartMaxDelaySec=10
-TimeoutStartSec=10
+# A compositor with no graphics card yet waits up to 10 s for one (T1511).
+TimeoutStartSec=20
 TimeoutStartFailureMode=kill
 TimeoutStopSec=5
