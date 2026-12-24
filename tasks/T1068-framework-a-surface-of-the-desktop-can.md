@@ -5,7 +5,7 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:47Z
+updated: 2026-12-24T00:28Z
 ---
 
 ## Goal
@@ -20,8 +20,8 @@ The blur's own cost is part of it: the launcher must stay on the screen one refr
 
 ## Done when
 
-- [ ] A shell surface can take the material, with its shape and its corners, and says so in one place of the page on shell surfaces
-- [ ] The launcher uses it; opaque where nothing is blurred, as everywhere
+- [x] A shell surface can take the material, with its shape and its corners, and says so in one place of the page on shell surfaces
+- [x] The launcher uses it; opaque where nothing is blurred, as everywhere
 - [ ] Measured: from the key to the screen, with and without, on a runner without a graphics card, and on the list for the test PC
 
 ## Log
@@ -62,3 +62,16 @@ The blur's own cost is part of it: the launcher must stay on the screen one refr
   - With 500 apps, from the key to the screen: 17.2 ms at the median and 17.7 at the most with the blur, 17.1 and 17.8 with it off.
   - The panel's pictures were made again on it and are as before.
   - Still running: the four faults (gh-51463941627).
+- 2026-12-24T00:00Z The faults (gh-51463941627): three of the four are seen by their lines at both scales: the shadow left under the plate, the corners not told, and corners told that the compositor does not draw.
+  - The fourth is not: with the surface's number ignored, no line failed. The line "again" closes the panel and shows it again, and each time that is another element with a handle of its own, so the number is not asked there.
+  - The number counts where one element is shown by another surface, as when it goes to another display. The check has a new line for that, another-surface (names the display, then names none; the plate is pushed aside each time), and the inspect interface's report has the surface's number.
+  - Running: the part with the new line, and that fault again.
+- 2026-12-24T00:13Z The surface's number, second try (gh-51468827980): the new line passes, and with the number ignored it still passed. The reason is in the renderer: a surface of its content's size is measured before it is shown again, so the view is built while there is no surface, and the old one is forgotten there.
+  - A surface of the display's size is not measured, so nothing is built between the two. The line now uses one of those. The part and its fault run again.
+- 2026-12-24T00:28Z checked: A shell surface can take the material, with its shape and its corners, and says so in one place of the page on shell surfaces
+- 2026-12-24T00:28Z checked: The launcher uses it; opaque where nothing is blurred, as everywhere
+- 2026-12-24T00:28Z Finished on my side: head 4bc68a61a on kit/t1068-shell-material, on the launcher's ee09c6e93.
+  - The surface's number is needed, and the check now shows it (gh-51470971148, arm64). In a surface of the display's size that is shown by another surface, the part passes; with the number ignored it fails at both scales, the material is missing on the new surface, and the first change after that ends the program with a protocol error. So all four faults are seen by their lines.
+  - Not run: the whole headless check, a graphics card, scale 2 for the times.
+  - To land it: the proposed renderer patch has to be on the fork and the pin moved first, as the framework does not compile without it.
+  - Open under Done when: the test PC's list, which is the OS coordinator's.

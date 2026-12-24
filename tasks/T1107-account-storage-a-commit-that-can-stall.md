@@ -5,7 +5,7 @@ status: in-progress
 owner: t617 agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:50Z
+updated: 2026-12-24T00:08Z
 parent: T617
 ---
 
@@ -38,3 +38,6 @@ On main since 2026-12-16. Seen in a raced trial, 2 of 81 commits; it is the like
   - The two new checks fail on main's form (a commit 30.5 s; an account made in 34 s and signed in to after 59 s) and pass on the repair (50 of 50 commits not heard at first, all asked again; made in 3.3 s, signed in after 3.5 s)
 - 2026-12-23T23:50Z Pushed alone: base/commit-stall at ef8640618 (the repair da94018b7, then the trigger line), run 51467197016 with [accounts]. The unit suite had no build slot on the Mac; the image's build runs it
   - For the reading: every request ends when its commit begins or fails, and the function waits for all of them. A request that left in the moment the commit began can meet the next transaction and is then made heard too; how often that happens is being counted
+- 2026-12-23T23:57Z A slow disk (150 ms for each write) shows why asking once more is not enough: with a single second request 3 of 4 commits still took 31 s. The second one came while the commit before was still being written. The request is repeated until the commit begins
+- 2026-12-24T00:08Z The repair on the slow disk: 48 of 48 commits not heard at first, up to four requests each, the longest 2.7 s
+  - Requests made after the commit had begun, counted over 1814 raced commits: 1. It met the next transaction and was made heard, so it cost one commit more

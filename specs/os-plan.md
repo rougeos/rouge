@@ -111,7 +111,9 @@ At the front of the account's work since 2026-12-23 (owner: "34s to create an ac
 
 1. The repair of the stall itself, with two tests that make it happen on purpose (T1107, `base/commit-stall`).
 2. The net under everything else (T1117): every request of every accounts test is judged against a limit, by the slowest one, also under heavy writing, on a nearly full partition, with two accounts at once and right after a start.
-3. Then the "full" mark below.
+3. A new account and a password change in about half the time (T1135): 2.7 s of the 5 s is the machine being measured anew at every password, and two people at once wait for each other, up to 15 s.
+4. Then the "full" mark below.
+5. The same net for the start, the sign-in to the desktop, the sign-out, the restart and the shut-down (T1136), once T878's limits have landed. Today a shut-down that hangs passes every test.
 
 Before more of the account's sign-out work (T617), because it can tell a person that no space is left while there is room: a folder that could not be made smaller once keeps the file system's "full" mark after the size came back. The fix is on its own branch, `base/full-mark`, and lands first. Both outside readings of its first form found faults that came from taking a piece of the folder off and putting it back, so the form was changed: the folder grows by one small piece and keeps it, and a folder that refused is left alone for ten minutes.
 
@@ -119,7 +121,7 @@ On `main` since 2026-12-23 (T704): the desktop's work of that day, its own packa
 
 With the desktop pin that holds its T609: a sandboxed app is known to the compositor as what it is, by the protocol Flatpak already speaks, and the image test fails if the compositor does not offer it (T699).
 
-Decided by the owner on 2026-12-23 (T682): each app's folder holds `data`, `cache` and `tmp`, named to the app by the usual variables, and history and backups leave `cache` and `tmp` out. For installed apps it landed on `main` the same day (T756); the image's own apps follow with the desktop's half (T757). It came before other work because the Files app keeps its thumbnails in memory until then, and because every app installed before it makes the move of existing data larger. After it: deleting `~/apps/<id>` removes the app, its program and permissions included (T770; decided in D32, never built; asked about by the owner on 2026-12-23). Files' list of apps (T771, Apps) needs it for its delete.
+Decided by the owner on 2026-12-23 (T682): each app's folder holds `data`, `cache` and `tmp`, named to the app by the usual variables, and history and backups leave `cache` and `tmp` out. For installed apps it landed on `main` the same day (T756), and for the image's own apps on 2026-12-24, with the desktop's half (T757). It came before other work because the Files app keeps its thumbnails in memory until then, and because every app installed before it makes the move of existing data larger. After it: deleting `~/apps/<id>` removes the app, its program and permissions included (T770; decided in D32, never built; asked about by the owner on 2026-12-23). Files' list of apps (T771, Apps) needs it for its delete.
 
 What an app would really get here is told before it is installed, with what is refused, in one answer from the base (T782, for the App Store): on `main` since 2026-12-23. Next to it, since it changes the same patch of Flatpak and its tests: the trash kept from sandboxed apps, with a move to it that works (T783; decided by the owner on 2026-12-23, T723; tried in T724: nothing can be moved to a trash on our image today, and the account service can offer one inside a person's Home that is fast and closed to sandboxed apps).
 
@@ -138,7 +140,7 @@ What the menu bar's status items and Settings need from the base (T197, designed
 3. A small service of ours, through which any signed-in person saves and forgets a network and which never gives a password back (T898). The first run's network step (T863) needs it.
 4. Power modes for the battery menu (T899). Sign-in pages (T751) and location come later, each with a question to the owner. VPN apps in the sandbox (T1114, D412) come after the network service, which is where their tunnels would be made.
 
-The folders of the image's own apps, the second half of T756 (since 2026-12-23): Files and our other apps get `data`, `cache` and `tmp` of their own from the launcher that starts them, as Flatpaks have since that day. Files waits for it (T891). It lands after the desktop's pin (T704), whose opener gives an opened app the person's own folders back.
+The folders of the image's own apps, the second half of T756: on `main` since 2026-12-24. Files and our other apps get `data`, `cache` and `tmp` of their own from the launcher that starts them, as Flatpaks have since the day before; an app one of them opens gets the person's own folders back. Files' own part follows (T891). With it landed the image test that a sandboxed app with every file it can ask for cannot change what the next session runs (F16, T255).
 
 The picture of the song that plays (T882): the desktop's small program that reads an app's picture file safely needs a socket and a unit of ours, and both outside readings. Being prepared since 2026-12-23 on a branch from the desktop's next pin; it lands after the portal service (T341).
 

@@ -35,6 +35,7 @@ Copy `os/elements/apps/files.bst`. What it does, in order:
    | Path | From |
    | --- | --- |
    | `/usr/lib/rouge/apps/<name>/package.json`, `dist/app.mjs` | the app; the launcher takes only a folder directly under `/usr/lib/rouge/apps` |
+   | `/usr/lib/rouge/apps/<name>/app-id` | the declaration's id, one line, written by the element: with it the launcher gives the app [its own folders](#the-folders-of-an-app). A piece of the desktop's shell has none |
    | `/usr/share/applications/<id>.desktop` | the command: `DBusActivatable=true`, so a launcher that knows the interface calls the app on the bus |
    | `/usr/share/dbus-1/services/<id>.service` | the command: the bus starts the app through the user manager (`SystemdService=`), never by itself (`Exec=/bin/false`) |
    | `/usr/lib/systemd/user/app-<id>.service` | the command: the unit, in `app.slice`, named as spec 32 names an app's unit; for an app that runs without a window, started `--windowless` and restarted after a crash |
@@ -53,6 +54,8 @@ An app that the owner has said starts at sign-in with no window (Files: D225, po
 The same unit serves a launch through the bus and a restart after a crash. Nothing is written per person.
 
 ## Its temporary folder
+
+An app with an `app-id` has `~/apps/<id>/tmp` in `TMPDIR`, on disk ([The folders of an app](#the-folders-of-an-app)). What follows is for every other program that runs in an `app-*.service`, and for an app whose `tmp` could not be made.
 
 An app's element does nothing for this. The base's drop-in for every `app-*.service` of a user's manager (`os/files/presets/50-rouge-app-tmp.conf`, T657) gives it a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, names it in `TMPDIR` and removes it when the app stops. It is in memory: large work goes in the app's cache folder. Its path means the same to every program of the person, so an app can hand a file in it to another app.
 
@@ -73,21 +76,33 @@ An app that copies, exports or uploads tells the login service so, for as long a
 
 It is a question and not a guarantee. When the person chooses to end, the app gets SIGTERM and then its unit's limit (5 s for an app on our framework, 90 s by default for others), and a power cut asks nobody: the work must be safe to stop at any moment. An app on our framework does this through the framework once it offers it (T858) and does not call the login service itself. The rules of the desktop's side are in [specs/34-session.md](../../specs/34-session.md), section 5.
 
-## The folders of an installed app
+## The folders of an app
 
-A Flatpak's files are in `~/apps/<id>/` (T756; `FLATPAK_APP_DATA_DIR=~/apps/{id}` and patch `os/patches/flatpak/0005`). An app of the image does not have these yet: only `data/`, which Files makes itself, and the temporary folder above.
+An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data-cache-and-temporary-folders.md)). For a Flatpak, `flatpak run` makes the folders (`FLATPAK_APP_DATA_DIR=~/apps/{id}` and patch `os/patches/flatpak/0005`); for an app of the image, the launcher does (`os/files/kit-launcher/kit-react`), at each start that finds one missing.
 
-| Folder | The app's variable | In history and backups |
-| --- | --- | --- |
-| `data/` | `XDG_DATA_HOME` | yes |
-| `config/` | `XDG_CONFIG_HOME` | yes |
-| `.local/state/` | `XDG_STATE_HOME` | yes |
-| `sandbox/` | `FLATPAK_SANDBOX_DIR`, files shared with a sub-sandbox | yes |
-| `cache/` | `XDG_CACHE_HOME` | no |
-| `tmp/` | `TMPDIR`, and `/var/tmp` | no |
+| Folder | The app's variable | In history and backups | An app of the image |
+| --- | --- | --- | --- |
+| `data/` | `XDG_DATA_HOME` | yes | the same |
+| `cache/` | `XDG_CACHE_HOME` | no | the same |
+| `tmp/` | `TMPDIR`, and a Flatpak's `/var/tmp` | no | the same, but `/var/tmp` is the system's |
+| `config/` | `XDG_CONFIG_HOME` | yes | the session's settings folder |
+| `.local/state/` | `XDG_STATE_HOME` | yes | the session's state folder |
+| `sandbox/` | `FLATPAK_SANDBOX_DIR`, files shared with a sub-sandbox | yes | none |
 
-- **What the app sees.** Each of the six is a mount of its own, 0700. The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the six by a link. `/tmp` is private and in memory, as before. `--persist` keeps its folders in `data/`.
-- **Out of history.** `cache/` and `tmp/` are btrfs subvolumes, which a snapshot of `apps` leaves out. `flatpak run` makes them as the person at each start if they are missing. It also repairs the empty placeholders of a restored snapshot, and replaces a plain folder by a subvolume, whose files are then lost. Off btrfs they are plain folders.
+### An app of the image
+
+- **Whose they are.** The id is the image's (`app-id`, beside the bundle), whatever the environment or the arguments say. Every start goes through the launcher: the app's unit, its desktop entry, a terminal. The app has no sandbox, so the folders are a convention and not a barrier.
+- **How an app asks for them:** `appFolders()` of `@rouge-kit/system`, never the variables. It says when there is none.
+- **When one cannot be had** (no room for a subvolume, a link or a file in its place), the app starts all the same. That variable is as the session has it, `appFolders()` answers `undefined`, and the journal has a line that names the folder. No link is followed, and nothing in its place is changed. A `cache/` that history would keep is not given.
+- **The session's own values** are beside the app's, in `HOST_XDG_DATA_HOME` and `HOST_XDG_CACHE_HOME` (empty where the session sets none). The session's data folder is also first in `XDG_DATA_DIRS`, so that the handlers, fonts and icons that the person added are found.
+- **What the app starts.** A helper for its own work inherits the app's folders. Another program must not: it would keep its files in the app's folder, and Flatpak would work out an app's `xdg-data` and `xdg-cache` permissions from it. So a file is opened with the framework's opener, which starts the program with the session's own values. An app that runs a person's commands, such as a terminal, gives them the two `HOST_` values back under their plain names, and no `TMPDIR`.
+- **What a library writes** in `XDG_DATA_HOME`, such as a handler that GIO adds, lands in the app's folder, where the session does not look.
+- **What it costs:** about 1.5 ms a start with all three there, 4 to 5 ms on a busy machine (300 starts each way on the build machine, 2026-12-23).
+
+### Both
+
+- **What a Flatpak sees.** Each of the six is a mount of its own, 0700. The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the six by a link. `/tmp` is private and in memory, as before. `--persist` keeps its folders in `data/`.
+- **Out of history.** `cache/` and `tmp/` are btrfs subvolumes, which a snapshot of `apps` leaves out. The app's start makes them, as the person, if they are missing. It also repairs the empty placeholders of a restored snapshot, and replaces a plain folder by a subvolume, whose files are then lost. Off btrfs they are plain folders.
 - **When `tmp/` is emptied.** At sign-in, when the person's service manager starts and before any app does. While it runs, its daily cleaning removes files that nothing has touched for 30 days, so that a computer that only sleeps is covered. Both are lines of `os/files/presets/50-rouge-app-tmp-folders.conf`. Signing in again within seconds of signing out may find the manager still running, and then empties nothing.
 - **Moving files.** A rename between two of the folders fails ("Invalid cross-device link"): a program copies instead. Write a file's temporary copy beside its destination.
 - **`flatpak uninstall --delete-data <id>`** deletes the whole folder, the record included. Without an id it does so for every folder in `~/apps` that holds a `data/` and is not an installed Flatpak. That takes in Files and any app that waits to be installed again after a restore, so nothing of ours runs it.
@@ -136,9 +151,12 @@ What reads it: the session's background service (spec 32, section 3.1, and the c
   - before any launch, as the user: `gio mime inode/directory` names `com.rougeos.Files.desktop` as the default and among the registered applications; `gio open /usr`, outside Files' Home (`$HOME/user`), is refused: `gio` prints "this app opens only what is in Home" and exits 2 (Files declares `kit.opensWithin`, T630, T631), and no window opens for 10 s, the same process still running;
   - an `Activate` on `org.freedesktop.Application` (busctl, as the user) opens one window in that same process; a second `Activate`, and the strip's opener (a start from outside the unit), reach the same process and leave the one window;
   - the app's data folder under `~/apps/<id>/` is the person's, mode 700;
-  - every running app has its own temporary folder, named in `TMPDIR`, the person's, mode 700, and it is gone when the app stops;
+  - every running app has its own temporary folder, named in `TMPDIR`, the person's, mode 700; one in memory is gone when the app stops;
   - after `rouge-session stop`, the app is no longer running and its unit is neither active nor failed;
   - in the next session, with Files started again with no window: `gio open` of a folder made for the check under `$HOME/user` opens one window in the same process, and Files' database (`windows.sqlite`, table `open_windows`, read-only as the user) gains one row whose path is that folder. The window's title is recorded, not judged.
+  - then the folders of an app of the image (T756), by `os/tests/app-folders-guest.py`, in two parts:
+    - the launcher alone, in a home made for the check and with a program in node's place that says what it was started with: two ids, a piece of the desktop, a second start, twenty first starts at once, a snapshot and a start in the restored one, plain folders, a start that was cut off, no subvolume to be had, links, no `~/apps`, a font the person added;
+    - the apps that run (Files, the demo, Messages as from a terminal): their variables and folders, Files' cache after it is started again, a snapshot of `~/apps`, what sign-in empties, and a folder that the framework's opener, with Files' own variables, opens in the program the person chose, which must have the session's values;
   - at the end of that session (after G10), a cold start: with `KIT_TRACE_LAUNCH=1` set in the user's manager for that start only, Files' unit is stopped and the session's `Activate` makes the bus start it; one window opens in a new process that owns the name. G8 prints that start's two trace lines from the unit's journal, `first-commit` (the first batch with content applied to the open window) and `first-frame` (the frame that put it on screen), each with its `ms` from the launcher's start (`KIT_LAUNCHED_AT`), or "not seen" for a line that did not come within 30 s. The figures are recorded, not judged: under software rendering in a VM they say little (T633, kit T590). Reading them:
     - only the process is cold: Files ran before in the same boot, so its files are in the page cache;
     - `KIT_LAUNCHED_AT` is set once the launcher's JavaScript runs, so the unit's fork, the `kit-react` script and Node's own start are not in the figure;

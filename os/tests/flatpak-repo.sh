@@ -139,7 +139,7 @@ sdk=org.rouge.Test.Platform/$arch/1
 command=bash
 
 [Context]
-filesystems=home;host;xdg-cache;xdg-config;xdg-data;xdg-documents;~/config;~/apps;/home;/var;
+filesystems=home;host;xdg-cache;xdg-config;xdg-data;xdg-documents;~/config;~/apps;/home;/var;xdg-run/systemd;
 sockets=session-bus;
 devices=all;
 
