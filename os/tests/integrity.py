@@ -7123,6 +7123,8 @@ def t_delivery():
     os/tests/app-delivery-guest.py, on the same disk as the
     repository; the keys are TEST keys it makes in the machine."""
     import random
+    # With the stock Platform from Flathub in place of the stand-in (a download).
+    stock = getattr(A, "stock_platform", False)
     crits = {
         "DL1": ("An app of ours on the shared framework installs and starts in a user's session, its key in the image only",
                 "The image's folder of trusted keys and its folder of sources are empty but for their README; both stood in "
@@ -7164,6 +7166,11 @@ def t_delivery():
                 "(os/tests/app-data-apart.py, which reads both and prints counts only). Each app's window shows the "
                 "person's folder: its picture changes when the marker there is renamed"),
     }
+    if stock:
+        crits["DL1"] = (crits["DL1"][0], crits["DL1"][1].replace("a stand-in platform from it", "the stock Platform from Flathub")
+                        + ". On that Platform also os/tests/stock-platform.py's checks: the libraries, the framework's call with a "
+                        "JPEG, a PNG, an AVIF, a broken file and no sandbox, and a probe in each decoder's place")
+        crits["DL5"] = (crits["DL5"][0], crits["DL5"][1] + ". The trial opens with a picture in the person's folder, and the framework's call reads it from its sandbox (T1017)")
     user, pw = "dl", f"dl-{random.getrandbits(32):08x}"
     qsock = os.path.join(tempfile.mkdtemp(prefix="dl-"), "qmp.sock")
     # Written to by the test, for the room: QEMU throws the changes away.
@@ -7195,15 +7202,16 @@ def t_delivery():
         v.start()
         v.login(300)
         v.run("mkdir -p /run/apprepo && mount LABEL=apprepo /run/apprepo", check=True)
-        checks, ev = phase("setup /run/apprepo/repo /run/apprepo/app-publish", 600)
-        for title, cmd in (("the user is made", f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size 2G"),
+        checks, ev = phase("setup /run/apprepo/repo /run/apprepo/app-publish" + (" --stock-platform" if stock else ""), 600)
+        # The stock Platform and its graphics drivers are about 1.3 GB.
+        for title, cmd in (("the user is made", f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size {'8G' if stock else '2G'}"),
                            ("and signed in", f"PASSWORD='{pw}' rouge-accounts signin {user}"),
                            ("and has a session", f"rouge-session start {user}")):
             rc, _ = v.run(f"{cmd} > /run/dl.cmd 2>&1", timeout=300)
             checks[title] = rc == 0
             if rc:
                 ev += f"\n--- {title}: rc {rc}\n" + v.run("tail -5 /run/dl.cmd")[1]
-        c, e = phase(f"install {user}", 900)
+        c, e = phase(f"install {user}", 3600 if stock else 900)
         with contextlib.suppress(Exception):
             screendump(qsock, "DL1-window")
         judge("DL1", {**checks, **c}, ev + "\n" + e)
@@ -7225,6 +7233,10 @@ def t_delivery():
                 buttons[app] = place["close"]
         with contextlib.suppress(Exception):
             screendump(qsock, "DL5-windows")
+        if stock:
+            c, e = phase(f"trial {user}", 600)
+            checks.update(c)
+            ev += f"\n=== the trial and a picture\n{e}"
         judge("DL5", checks, ev)
         v.poweroff()
     finally:
@@ -7921,6 +7933,8 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--image-b-disk", dest="image_b_disk")
     ap.add_argument("--app-repo-disk", dest="app_repo_disk", help="the disk with delivery/repo.bst's repository (DL1)")
+    ap.add_argument("--stock-platform", dest="stock_platform", action="store_true",
+                    help="DL1 to DL5 on the stock Freedesktop Platform from Flathub, a download (not for CI)")
     ap.add_argument("--old-disk", dest="old_disk", help="the TEST image of the newest green base run on main (U3)")
     ap.add_argument("--kernel", default="fdsdk")
     ap.add_argument("--cold-file", default="/usr/bin/dmidecode")
