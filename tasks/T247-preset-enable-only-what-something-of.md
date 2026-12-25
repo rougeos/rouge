@@ -1,11 +1,11 @@
 ---
 id: T247
 title: Preset: enable only what something of ours uses (cloud metadata socket and others)
-status: queued
+status: in-progress
 owner: small-faults
 area: os
 created: 2026-12-19
-updated: 2026-12-25T07:15Z
+updated: 2026-12-25T07:45Z
 ---
 
 ## Goal
@@ -28,3 +28,9 @@ Read the whole preset for others of the kind
   - The listener half is tested (PD: the product refuses the development door);
   - whether anything in the product announces an SSH service on the network (the mDNS responder's service files) is not checked by any lint yet
 - 2026-12-25T07:15Z assigned: small-faults
+- 2026-12-25T07:16Z started
+- 2026-12-25T07:36Z On base/small-faults: taken out the cloud metadata socket (and its generator masked, so that it stays off on a cloud machine), netavark's DHCP socket (root containers are not offered) and the two systemd-report sockets (nothing uses them). The image announced SSH and SFTP over mDNS through avahi's sample files, with no SSH server in the product: removed. The image lint now checks on every image that each enabled unit is on the preset list and that no service is announced (tried on a dev image with a planted unit: fails). Not yet run on a built image. Units still marked unsure are left for the coordinator.
+- 2026-12-25T07:37Z Read by the OS coordinator. What a product feature still has to decide stays on: printing, network discovery, smart cards, Bluetooth file transfer, the look for new firmware.
+  - What nothing of ours uses goes off: systemd's helpers for mounting images and handing out user numbers, its storage volumes, its report sockets, the cloud metadata service, the unused reset units, AppArmor's loader and an empty sound filter.
+  - Asked in addition: names are no longer answered over LLMNR, and a test of the product image says what it listens on over the network, each with its reason.
+- 2026-12-25T07:45Z Coordinator's rulings done on base/small-faults: mountfsd, nsresourced (and its drop-in), storage providers, factory reset and TPM clear, AppArmor and filter-chain are off; static links masked. LLMNR and mDNS of resolved off (tried in a booted container: nothing on 5355, only avahi on 5353). S1 now checks what listens on the network, on the TEST image: the product has no shell to ask. Run 51749500917.

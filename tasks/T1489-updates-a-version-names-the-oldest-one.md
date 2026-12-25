@@ -5,7 +5,7 @@ status: in-progress
 owner: t1489-step
 area: os
 created: 2026-12-24
-updated: 2026-12-25T07:10Z
+updated: 2026-12-25T07:51Z
 ---
 
 ## Goal
@@ -37,3 +37,13 @@ Nobody should have to know about it: Settings shows one update, and at most a se
   - Heads sent to the coordinator; the first run comes after it has read them.
 - 2026-12-25T07:08Z Built, and read whole by the OS coordinator: accepted, with three small changes. The first run comes next; it is also the first one with the fallback of a bad update (T054) and a Mac's boot files (T261) in one tree.
 - 2026-12-25T07:10Z Three changes after the reading (unread labels, the finishing service offline, spec 08), pushed once: run 51744922201, the image and the update tests.
+- 2026-12-25T07:50Z Run 51744922201 read: red on B1 to B7 only (the known early command after login, repaired elsewhere; not looked into).
+  - ST1 to ST3 and PT-ST pass; the ST job took 12.8 min.
+  - E-bundle, C-cuts, G1 to G3 and every other update test pass.
+  - Installing with a followed registry name that is not up yet works.
+- 2026-12-25T07:51Z The first run, read by the OS coordinator: the three new tests pass.
+  - A computer older than the version in between installs that one first and the newest by itself after the restart.
+  - A computer that is new enough goes straight and never asks for it.
+  - When the version in between is not published, nothing is installed, with one plain sentence.
+  - The check before publishing was tried on the real registry, reading only, and works for both architectures.
+  - It lands with the shared branch, after the outside readings (T1487).

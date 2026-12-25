@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-25T07:04Z
+updated: 2026-12-25T08:00Z
 parent: T1342
 ---
 
@@ -106,3 +106,11 @@ The aim: a full run without a new desktop in under 40 minutes, where it takes 45
   - The longest group of tests ends at about the same time, so a shorter chain would take 1.4 min on average off a run's end.
   - What is left to gain is the image itself: the module take-over, with the desktop's fifteenth build.
 - 2026-12-25T07:04Z The take-over of the framework's module from the branch's run lands with T1524. The run of that landing on main is the first real trial: it shows how much shorter a run with a new desktop is.
+- 2026-12-25T07:38Z First real run on main (51744577684): the desktop's compiled module was taken over from the branch's run in 2 seconds, on both architectures, and not compiled again.
+  - Image job x86_64: 24 min, on the branch 39.
+  - Image job aarch64: 20 min, on the branch 34.
+  - Product images: 31 min, on the branch 46.
+  - So a landing that brings a new desktop version is about a quarter of an hour shorter on main.
+- 2026-12-25T08:00Z main's full run with the taken-over module: 51744577684, 53 minutes from its start to its end, 254 pass, 6 recorded, 0 fail.
+  - Timed runs of main before: 40, 64 and 71 minutes.
+  - Two more full runs of main follow for the comparison of item 3.

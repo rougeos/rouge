@@ -5,7 +5,7 @@ status: in-progress
 owner: t1521-joint
 area: os
 created: 2026-12-25
-updated: 2026-12-25T07:14Z
+updated: 2026-12-25T08:00Z
 blocked: Ready. It waits for the outside readings, and they wait for the owner's answer in T1487.
 parent: T1487
 ---
@@ -51,3 +51,5 @@ So they are merged into one branch ahead of time, on this side only. Nothing is 
   - The memory guard's test passes with its new loads, and the space test holds after a restart.
   - The two start-time checks that were red in the first run (groups GB and F4) pass: middle 14.3 and 16.3 s, limit 30.
   - Still to come before the merge: T054's repair of its part B, main taken over, the second outside reading (T1487), and one full run.
+- 2026-12-25T07:59Z Main, the two update branches and the open-builds branch merged into the shared branch; local checks pass. Not pushed: waits for the coordinator's reading.
+- 2026-12-25T08:00Z Nine pieces are on the shared branch now, with main taken over; I read how each conflict was resolved. A limited run (updates and accounts) is started: the first with the fall-back and the version in between in one updater.

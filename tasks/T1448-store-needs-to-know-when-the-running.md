@@ -5,7 +5,7 @@ status: queued
 owner: t1448-open-builds
 area: os
 created: 2026-12-24
-updated: 2026-12-25T07:13Z
+updated: 2026-12-25T08:00Z
 parent: T1445
 ---
 
@@ -31,3 +31,7 @@ In T1443 an installed update left version one open on version two. After normal 
 - 2026-12-25T07:13Z The service's half is built and read whole by the OS coordinator: accepted. List and Watch carry a mark of the builds that are open; a held Watch says another one within about a second.
   - One reading a second for all watchers together, and none while nobody watches: about 0.1 ms with ten apps open.
   - Its first run comes next. The framework's reader has to land in the same merge (its test holds the reader to the interface file); the desktop's coordinator is asked who makes it.
+- 2026-12-25T07:19Z Kit's reader of the mark committed on the branch (not pushed). Kit's package tests, the Store's and Settings' pass, type check clean. Image check run 51745580959 in progress.
+- 2026-12-25T07:19Z The framework's reader is written and read (Kit agreed to it and reads the commit too). The image test of it is running; then the framework's own checks, once.
+  - It is an eighth piece for the shared branch: it lands with the others after the second outside reading (T1487).
+- 2026-12-25T08:00Z The image run 51745580959 is green: 142 pass, 2 recorded, counted by the OS coordinator. The framework's reader is pushed, its Kit run is under way.

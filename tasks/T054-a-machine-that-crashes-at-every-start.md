@@ -5,7 +5,7 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-17
-updated: 2026-12-25T07:14Z
+updated: 2026-12-25T07:55Z
 ---
 
 ## Goal
@@ -59,3 +59,6 @@ Design the way out: the boot loader's try counter so a bad update falls back to 
 - 2026-12-25T06:47Z VM try: the check failed twice then passed on a counted start; the trial's target waited, the entry was marked good after the third try. A small fix committed locally, not pushed
 - 2026-12-25T07:14Z The second run: the three tests of a version that does not start pass, but the older tests of going back (B1 to B7) are red, for one reason. A new version now counts as checked only once its counter is off, a few seconds after a person can sign in; an update typed in those seconds was refused with "try again in a few minutes".
   - The command will wait those seconds by itself instead.
+- 2026-12-25T07:17Z run 51741685137: part B red on by-hand updates refused seconds after a sign-in. Now they wait for the check (60 s at most); committed, to be pushed when the run has ended
+- 2026-12-25T07:20Z run 51741685137: only part B failed (the refusal now repaired); G1, G2, G3 and their start times passed. Pushed 89f80ae28, run 51746370127
+- 2026-12-25T07:55Z run 51746370127: all passed but B5, a test that read the record during a first start; the by-hand waits were 2 to 3 s. Test repaired and committed, not pushed
