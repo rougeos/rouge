@@ -202,6 +202,20 @@ impl Backend {
         shrink.blur_gles.reblur
     }
 
+    /// OpenGL ES's blur made with its old last step, or without (blur.rs,
+    /// `Cache::is_last_drawn`); given back: which it is now. A change blurs everything again.
+    pub fn material_last_step(&mut self, on: Option<bool>) -> bool {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        if let Some(on) = on.filter(|on| *on != shrink.blur_gles.is_last_drawn) {
+            shrink.blur_gles.is_last_drawn = on;
+            shrink.blur_gles.blur_again();
+        }
+        shrink.blur_gles.is_last_drawn
+    }
+
     fn gles(&mut self) -> Option<&mut GlesRenderer> {
         match self {
             Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer, .. }, .. }) => Some(renderer),

@@ -46,6 +46,8 @@
 //!   {"cmd":"set_material","on":true,"reblur":true}  every material blurred
 //!                       again in each frame drawn: the kept picture off, to
 //!                       measure a blur; no picture changes
+//!   {"cmd":"set_material","on":true,"last_step":true}  the blur's picture made
+//!                       the old way, by one more step, to hold it against the new
 //!   {"cmd":"card_times","mode":"steps"}  what frames cost the card, step by
 //!                       step (card_times.rs); "one": one query round the whole
 //!                       pass; "off" as at the start; no mode: the readings
@@ -170,6 +172,8 @@ enum Request {
     /// Materials drawn or not; clients are told (material.rs).
     /// `reblur`: every material blurred again in each frame that is drawn, the kept picture
     /// off, until told otherwise or the compositor ends; no picture changes (blur.rs).
+    /// `last_step`: OpenGL ES, the blur drawn the way before T1563, by one more step into a
+    /// picture of the box (false from the start: the material's own draw does it).
     /// `freeze`: pixman's materials while they move, "auto" (the rule),
     /// "on" or "off" (blur.rs, `Cache::freeze`).
     /// `fail` (the check's): every blur fails, to show what a failing blur costs.
@@ -177,7 +181,7 @@ enum Request {
     /// again (schedule.rs, `Health`; 10 s otherwise). Both only with test input on (a headless
     /// compositor started for the check); like every request here, on the control socket
     /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
-    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool> },
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool>, last_step: Option<bool> },
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
@@ -1029,7 +1033,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.hold_leaving(ms.map(std::time::Duration::from_millis));
             json!({"ok": true})
         }
-        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur } => {
+        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur, last_step } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -1063,9 +1067,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                         state.backend.set_material_retry(std::time::Duration::from_millis(ms.clamp(1, 600_000)));
                     }
                     let reblur = state.backend.material_reblur(reblur);
+                    let last_step = state.backend.material_last_step(last_step);
                     state.backend.redraw_all();
                     state.schedule_redraw();
-                    json!({"ok": true, "drawn": on, "reblur": reblur})
+                    json!({"ok": true, "drawn": on, "reblur": reblur, "last_step": last_step})
                 }
             }
         }

@@ -6,6 +6,7 @@ A small window that draws in every refresh behind one large translucent window
 
   kept    the desktop as it is: a blur is made again when what is behind changed
   every   the kept picture off: every blur made again in every frame drawn
+  old     as `every`, the blur made the way before T1563, to be held against it
   none    the material off: the floor to subtract
 
 and one table of what the compositor measured (`card_times`): for each step the
@@ -47,8 +48,8 @@ hc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(hc)
 
 STEPS = ("behind", "halve", "double", "last", "picture", "frame")
-# (name, the material drawn, the kept picture off)
-SETTINGS = (("kept", True, False), ("every", True, True), ("none", False, False))
+# (name, the material drawn, the kept picture off, the old last step)
+SETTINGS = (("kept", True, False, False), ("every", True, True, False), ("old", True, True, True), ("none", False, False, False))
 
 
 class Trial:
@@ -122,8 +123,8 @@ class Trial:
         behind, probe = self.open_windows()
         try:
             rows = {}
-            for name, drawn, reblur in SETTINGS:
-                self.ask(cmd="set_material", on=drawn, reblur=reblur)
+            for name, drawn, reblur, last_step in SETTINGS:
+                self.ask(cmd="set_material", on=drawn, reblur=reblur, last_step=last_step)
                 time.sleep(1.0)
                 steps, frames, blurs = self.measure("steps", seconds, fast)
                 one = self.measure("one", seconds, fast)[0]
@@ -131,7 +132,7 @@ class Trial:
             return rows
         finally:
             self.ask(cmd="card_times", mode="off")
-            self.ask(cmd="set_material", on=was_drawn, reblur=False)
+            self.ask(cmd="set_material", on=was_drawn, reblur=False, last_step=False)
             self.close(behind, probe)
 
 
@@ -146,20 +147,20 @@ def table(title, rows):
         print(f"no card times: {first['why']}")
     else:
         print("card: " + ("a software painter (its times say nothing of a card)" if first["software"] else "a graphics card"))
-    line = "{:<14}" + "{:>36}" * len(SETTINGS)
-    print(line.format("ms: med/p90/p99/max (n)", *(n for n, _, _ in SETTINGS)))
-    print(line.format("frames", *(rows[n][2] for n, _, _ in SETTINGS)))
-    print(line.format("blurs", *(rows[n][3] for n, _, _ in SETTINGS)))
+    line = "{:<14}" + "{:>34}" * len(SETTINGS)
+    print(line.format("ms: med/p90/p99/max (n)", *(n for n, *_ in SETTINGS)))
+    print(line.format("frames", *(rows[n][2] for n, *_ in SETTINGS)))
+    print(line.format("blurs", *(rows[n][3] for n, *_ in SETTINGS)))
     for key, label in (("cpu", "cpu"), ("whole", "whole")):
-        print(line.format(label, *(cell(rows[n][0].get(key)) for n, _, _ in SETTINGS)))
+        print(line.format(label, *(cell(rows[n][0].get(key)) for n, *_ in SETTINGS)))
     for step in STEPS:
-        print(line.format(step, *(cell(rows[n][0].get("card", {}).get(step)) for n, _, _ in SETTINGS)))
-    print(line.format("one", *(cell(rows[n][1].get("card", {}).get("one")) for n, _, _ in SETTINGS)))
+        print(line.format(step, *(cell(rows[n][0].get("card", {}).get(step)) for n, *_ in SETTINGS)))
+    print(line.format("one", *(cell(rows[n][1].get("card", {}).get("one")) for n, *_ in SETTINGS)))
     for step in STEPS:
-        px = [rows[n][0].get("px", {}).get(step) for n, _, _ in SETTINGS]
+        px = [rows[n][0].get("px", {}).get(step) for n, *_ in SETTINGS]
         if any(px):
             print(line.format(f"{step} px w/r", *("-" if not p else f"{p['written']}/{p['read'] or '-'}" for p in px)))
-    for name, _, _ in SETTINGS:
+    for name, *_ in SETTINGS:
         steps, one = rows[name][0], rows[name][1]
         whole = (one.get("card", {}).get("one") or {}).get("median")
         parts = [s["median"] for k, s in steps.get("card", {}).items() if s and k != "one"]

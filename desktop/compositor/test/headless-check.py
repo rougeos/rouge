@@ -23299,6 +23299,8 @@ def card_times(renderer, target, work):
         def reblur(on):
             return ask(ctl, {"cmd": "set_material", "on": True, "reblur": on})
 
+        # With the old last step, which has a step of each kind; the new way's are held below.
+        ask(ctl, {"cmd": "set_material", "on": True, "last_step": True})
         for line in ("toplevel 400 300 ccffffff", "material win rects 0 0 400 300 0", "material win commit"):
             p(line)
         assert wait_for(lambda: blurs() > 0, 5), "no blur to measure"
@@ -23345,6 +23347,13 @@ def card_times(renderer, target, work):
         taps = {"halve": 5, "double": 8, "last": 8}
         check(px.get("last", {}).get("written") == 400 * 300 and all(px.get(k, {}).get("read") == n * px[k]["written"] for k, n in taps.items()),
               f"{renderer}: the pixels each step wrote and read: {px}")
+        ask(ctl, {"cmd": "set_material", "on": True, "last_step": False})
+        times("steps")
+        bench(12)
+        new = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("frame") or {}).get("n", 0) >= 12 and t, 10) or times()
+        read = {k: v["n"] for k, v in (new.get("card") or {}).items() if v}
+        check(sorted(read) == ["behind", "double", "frame", "halve"], f"{renderer}: without the old last step there is none: {read}")
+        ask(ctl, {"cmd": "set_material", "on": True, "last_step": True})
         times("one")
         bench(30)
         one = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("one") or {}).get("n", 0) >= 30 and t, 10) or times()
@@ -23401,6 +23410,86 @@ def card_times(renderer, target, work):
     finally:
         p.close()
         stop(comp, log)
+
+
+def blur_look(renderer, target, work):
+    """T1563: the blur made the new ways against the old way, in one compositor, over thin
+    stripes, noise, small white text on black and a smooth dark gradient, at scale 1, 1.5 and
+    2: no channel more than 2 of 255 apart anywhere, 0.5 in the middle, and, as the content
+    moves a pixel a frame, no more change from one frame to the next than the old way has."""
+    if renderer != "gles":
+        return
+    for scale in (1, 1.5, 2):
+        global SIZE
+        rt = os.path.join(work, f"{renderer}-blur-look-s{scale}")
+        os.mkdir(rt, 0o700)
+        size0, SIZE = SIZE, (round(SIZE[0] * scale), round(SIZE[1] * scale))
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-blur-look-s{scale}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                         ("--no-shell-folders", "--scale", str(scale)))
+        finally:
+            SIZE = size0
+        probes = []
+        try:
+            def settled(act):
+                f0 = frames(ctl)
+                act()
+                assert wait_for(lambda: frames(ctl) > f0, 10), "no frame drawn"
+                time.sleep(0.2)
+
+            def opened(line):
+                pr = Probe(target, cenv)
+                probes.append(pr)
+                before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
+                pr(line)
+                got = wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before and w["mapped"]), None), 5)
+                return pr, got
+
+            behind, _ = opened("toplevel 1100 700 202020")
+            front, at = opened("toplevel 620 420 00000000")
+            front("material win rects 0 0 620 420 0")
+            front("material win commit")
+            x0, y0, x1, y1 = (round(v * scale) for v in (at["x"], at["y"], at["x"] + at["width"], at["y"] + at["height"]))
+
+            def shown(old, keep=None):
+                settled(lambda: ask(ctl, {"cmd": "set_material", "on": True, "last_step": old}))
+                png = ask(ctl, {"cmd": "picture"}, timeout=30)["png"]
+                if PICTURES[0] and keep:
+                    with open(os.path.join(PICTURES[0], keep + ".png"), "wb") as f:
+                        f.write(png)
+                rows = png_rgba(png)[2]
+                return [bytes(rows[y][x0 * 4:x1 * 4]) for y in range(y0, y1)]
+
+            def apart(a, b):
+                """The largest and the mean difference of a color channel."""
+                most, total, n = 0, 0, 0
+                for ra, rb in zip(a, b):
+                    for c in (0, 1, 2):
+                        d = [abs(p - q) for p, q in zip(ra[c::4], rb[c::4])]
+                        most, total, n = max(most, max(d)), total + sum(d), n + len(d)
+                return most, total / n
+
+            for kind in ("stripes", "noise", "text", "ramp"):
+                settled(lambda: behind(f"paint {kind} 0"))
+                old, new = shown(True, f"{kind}-s{scale}-old"), shown(False, f"{kind}-s{scale}-new")
+                most, mean = apart(old, new)
+                check(most <= 2 and mean <= 0.5, f"{renderer} s{scale}: {kind}: the new blur is the old to sight: {most} of 255 at most (want 2), {mean:.3f} in the middle (want 0.5)")
+            for kind in ("stripes", "text"):
+                changes = {}
+                for old in (True, False):
+                    seen = []
+                    for shift in range(6):
+                        settled(lambda: behind(f"paint {kind} {shift}"))
+                        seen.append(shown(old))
+                    pairs = [apart(a, b) for a, b in zip(seen, seen[1:])]
+                    changes[old] = (max(p[0] for p in pairs), max(p[1] for p in pairs))
+                check(changes[False][0] <= changes[True][0] + 1 and changes[False][1] <= changes[True][1] + 0.05,
+                      f"{renderer} s{scale}: {kind} moving a pixel a frame: the picture changes by {changes[False][0]} of 255 at most, {changes[False][1]:.3f} in the middle; "
+                      f"the old way {changes[True][0]} and {changes[True][1]:.3f}")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
 
 
 def material_move(renderer, target, work):
@@ -25017,6 +25106,7 @@ STEP_SECONDS = {
     # T1512: on a hosted arm64 runner (gh-51684779131).
     "material_move": (38, 66),
     "card_times": (14, 42),
+    "blur_look": (0, 60),
     # T812: about 2 s on either renderer on the remote build machine but for
     # its waits, one and a half times that for a runner.
     "dark_fallback": (3, 3),
@@ -25267,7 +25357,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
