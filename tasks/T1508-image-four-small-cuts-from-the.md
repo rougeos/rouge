@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T23:53Z
+updated: 2026-12-25T00:10Z
 parent: T1342
 ---
 
@@ -31,3 +31,4 @@ What each is worth is in os/docs/perf-review/2026-12-24.md. None of them unblock
 - 2026-12-24T23:53Z Items 1 to 3 are ready on the same branch and read by the coordinator; item 4 was a look only.
   - The firmware updater looks 15 minutes after a start and then daily, each with up to an hour of random delay. It cannot remember its last look, since /var is new at every start.
   - The Nvidia image leaves that firmware out, and its build now fails if it comes back. It is a layer of its own, so the others should stay shared: to be read from the run.
+- 2026-12-25T00:10Z base/desktop-pin14 merged origin/main (ab7a8fe60) and is pushed at 91840365d, once, with no job word; one full run, 51691765923, is in progress.

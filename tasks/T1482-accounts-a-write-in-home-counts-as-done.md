@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T23:25Z
+updated: 2026-12-25T00:28Z
 parent: T1474
 ---
 
@@ -84,3 +84,7 @@ Measured by Apps in T1471.
   - Unit test red without it (both checks before the sign-out), green with it; 183 unit tests pass on the build machine.
   - HC7 now reports how many of the account's checks went first. The image tests have not run with this.
 - 2026-12-24T23:25Z The repair of the waiting order (2301bea38) is read by the coordinator and accepted. A request with a password that gets the account's lock while a sign-out waits gives it back until the sign-out is over. HC7 now says how many went first. It goes with this branch's next push and its second outside reading.
+- 2026-12-25T00:15Z Merged main (T1317, T1491) into base/direct-io, GB8 in the test's table, pushed once: d52011c6c, base run 51692390432 and accounts-root run 51692390281. Before the push on the build machine: 187 unit tests, the two new root tests of T178, the updater's self-test; the accounts table's check passes.
+- 2026-12-25T00:28Z The outside reading (Gemini) of the repairs and of the sign-out's turn found no order of requests in which two wait for each other. Three tests get firmer: several tries at once for the account that signs out, no fixed pauses in the unit test, and a disk left slow is a failure.
+  - T178's room for the metadata goes to a branch of its own; this one keeps direct I/O and the sign-out's turn.
+  - The next push comes once, with the second outside reading (T1487).

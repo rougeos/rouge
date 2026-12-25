@@ -5,7 +5,7 @@ status: in-progress
 owner: t1335-pin
 area: os
 created: 2026-12-24
-updated: 2026-12-24T23:53Z
+updated: 2026-12-25T00:10Z
 parent: T1482
 ---
 
@@ -29,3 +29,4 @@ It keeps no state, so it can be ended at once.
 - 2026-12-24T23:49Z Committed locally on base/desktop-pin14: KillSignal=SIGKILL and SuccessExitStatus=SIGKILL in the drop-in, in place of the 3 s; STOP_SLOW 4.5 to 2.0 s. Tried with systemd 259 on a unit that ignores SIGTERM: stopped in 0.01 s, inactive, result success; without SuccessExitStatus it is failed (result signal). The image itself and the test PC not tried yet.
 - 2026-12-24T23:53Z The change is ready on the fourteenth desktop build's branch and read by the coordinator: the helper is ended at once, and that counts as a success. In a trial with a program that ignores the request to end, the stop took 0.01 s.
   - The tests' limit for such a stop goes from 4.5 s to 2 s.
+- 2026-12-25T00:10Z base/desktop-pin14 merged origin/main (ab7a8fe60) and is pushed at 91840365d, once, with no job word; one full run, 51691765923, is in progress.

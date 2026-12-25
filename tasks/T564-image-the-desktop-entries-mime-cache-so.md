@@ -1,11 +1,11 @@
 ---
 id: T564
 title: Image: the desktop entries' MIME cache, so that an app's declared file kinds are found
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T02:26Z
+updated: 2026-12-25T00:39Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ Not part of this: who opens a kind by default (a design note of the desktop's, t
 ## Done when
 
 - [x] update-desktop-database is in the image; where it comes from is written down
-- [ ] The image's own entries have their cache, built with the image, the same bytes in two builds
+- [x] The image's own entries have their cache, built with the image, the same bytes in two builds
 - [x] An image test: an entry of ours that declares a kind is found for it by GIO
 - [x] An image test: after a Flatpak app is installed for a person, its declared kind is found
 
@@ -67,3 +67,10 @@ Not part of this: who opens a kind by default (a design note of the desktop's, t
 - 2026-12-23T02:26Z checked: An image test: an entry of ours that declares a kind is found for it by GIO
 - 2026-12-23T02:26Z checked: An image test: after a Flatpak app is installed for a person, its declared kind is found
 - 2026-12-23T02:26Z Coordinator: the Flatpak test's verdict read in the combined run's account job O: F10 PASS, the user installation's mimeinfo.cache names org.rouge.Test.desktop for its kind and gio lists it among the registered. Left open: the item on the same bytes in two builds, which no run has measured yet (the reproducibility check on main reads it)
+- 2026-12-25T00:39Z checked: The image's own entries have their cache, built with the image, the same bytes in two builds
+- 2026-12-25T00:39Z done
+
+## Result
+
+An app's declared file kinds are found, for the image's own entries and for an app installed for a person.
+- The cache is built with the image, and the image comes out the same when built again (runs 51668423135, 51683179520 and 51689640057).

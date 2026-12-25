@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T23:14Z
+updated: 2026-12-25T00:10Z
 parent: T1342
 ---
 
@@ -65,3 +65,6 @@ The aim: a full run without a new desktop in under 40 minutes, where it takes 45
   - Every ordinary sign-out in LV3 took 0.1 to 0.24 s; the unexplained one of 3.4 s did not come again, and the test now says what the machine did if it does.
   - What stays open here: the groups over 15 minutes, and the times of three full runs after it.
 - 2026-12-24T23:14Z On main as 6fee0646b. Main's run on it is 51684499768, the first of the three to be timed.
+- 2026-12-25T00:10Z The first of the three runs on main (51684499768): green, 250 pass and 6 recorded, 40 minutes from its first job to its last (45 to 60 before).
+  - Longest groups: accounts short-2 19.5 minutes, updates I 19.3, short-1 16.9, short-8 16.1. The image and its products take 18 minutes before any of them starts.
+  - So the next cut is in the groups over 15 minutes; it is planned once two more runs are read.

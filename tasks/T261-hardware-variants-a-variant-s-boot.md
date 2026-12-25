@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-24T22:32Z
+updated: 2026-12-25T00:10Z
 ---
 
 ## Goal
@@ -187,3 +187,4 @@ Lean: 1
 - 2026-12-24T22:12Z Run 51669691622, LV3: the compositor's call was over at once, the first program told to end 16 ms later; the 3.4 s are all after that. Nine other runs: 164 to 291 ms. Not this change; cause not recorded.
   - a slow sign-out now leaves its journal and the pressure in LV3's evidence (test only, local)
 - 2026-12-24T22:32Z LV3 repair is one local commit, b578fcf13 on base/lv3-repair (not pushed). Planted in a VM: a date that waits was ended 10 of 10, bash's own write 0 of 10; 50 of 50 without planting showed no fault on either.
+- 2026-12-25T00:10Z origin/main (T1317, T1495, T1491) merged and pushed (2d3fa1aad): the run the merge rests on has started.

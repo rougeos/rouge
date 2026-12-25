@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-24T22:38Z
+updated: 2026-12-25T00:18Z
 parent: T114
 ---
 
@@ -82,3 +82,7 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
   - The service is ready. It merges after the second outside reading (T1487) and after T1317, with the account service's call to it as the last commit.
   - The check of who is asking (os/peer) moves in that last commit too.
   - DL1 stays in the memory group: the longer run came from the sealing, not from the tests.
+- 2026-12-25T00:18Z Last commit pushed (2509a0693), main merged with T1317: sign-out calls Release first (1 s at most), the leader check is os/peer's for guard and account service, MG1 checks the call, the verdict wants MG1 and DL1 to DL5. Full run 51692563554 (the branch's fourth base run) and accounts-root 51692563460.
+- 2026-12-25T00:18Z The last change is read by the coordinator (2509a0693): a sign-out tells the guard first, so that what it had paused can end, and waits 1 s at most for it. The check of who asks is written once, for the guard and the account service.
+  - Full run: 51692563554. After it only the second outside reading is left (T1487).
+- 2026-12-25T00:18Z Coordinator read and accepted 2509a0693. For the next commit, not before: with no socket at all (pausing off) a sign-out writes nothing; the line stays for a guard that does not answer or says no (memory_guard.rs, its test, the README). At the merge: base/greeter uses check.rs's Real and leader(), base/direct-io changes own.rs beside the call.
