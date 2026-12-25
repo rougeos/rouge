@@ -1171,7 +1171,7 @@ def t_tpm_tries():
     finally:
         v.stop()
     before, after = (vmtest.Facts(r) for r in reads)
-    ok = (before.get("tries") == after.get("tries") and before.get("nvpcr_indices") == "0"
+    ok = (bool(before.get("tries")) and before.get("tries") == after.get("tries") and before.get("nvpcr_indices") == "0"
           and after.get("nvpcr_indices") == "0" and after.get("area") == "active" and not after.get("failed_units"))
     record("TT1", title, crit, ok, f"[first start]\n{reads[0]}\n[after three power cuts]\n{reads[1]}")
 
