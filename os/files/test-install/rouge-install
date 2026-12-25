@@ -85,6 +85,12 @@ import traceback
 # reserve 23/8 GiB, about 2.87 GiB. Until T262 gives the reserve a floor that
 # follows the image, a smaller disk cannot update.
 MIN_BYTES = 24 << 30
+# The least memory, as MemTotal, to install with: a computer of 1 GiB
+# installed (in the stick's mode, its temporary files on the target disk;
+# measured 2026-12-25, without the installer's screens, which are not built).
+MIN_MEMORY = 900 << 20
+MEMINFO = "/proc/meminfo"
+LOW_MEMORY = "this computer has too little memory: installing needs 1 GiB or more"
 ESP_BYTES = 1 << 30
 ROOT_TYPES = {"x86_64": "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709", "aarch64": "B921B045-1DF0-41C3-AF44-4C6F280D3FAE"}
 ESP_TYPE = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
@@ -124,7 +130,7 @@ OTHER_KINDS = ((r"dm-\d+", "a device-mapper device"), (r"md\d+|md_.+", "a softwa
 # absolute path.
 SAFE_PATH = "/usr/bin:/usr/sbin"
 TOOLS = ("blkdiscard", "blkid", "bootc", "btrfs", "lsblk", "lvm", "mkfs.btrfs", "mkfs.vfat", "mount",
-         "rouge-metadata-room", "sfdisk", "skopeo", "sync", "udevadm", "umount", "wipefs")
+         "rouge-metadata-room", "sfdisk", "skopeo", "sync", "udevadm", "umount", "unshare", "wipefs")
 TOOL = {}
 
 
@@ -1429,7 +1435,13 @@ class Install:
         # --skip-finalize: bootc's last step remounts the target read-only,
         # which the kernel refuses while this file system also holds the
         # image's storage.
-        r = sh("bootc", "install", "to-filesystem", f"--source-imgref=containers-storage:{local}",
+        # bootc runs as process 1 of a PID namespace of its own. It takes
+        # /var/tmp from process 1 wherever its own differs, which would put
+        # its copy of the layers back in this system's memory (874 MiB at most
+        # on a TEST image, and as large as the largest layer on another)
+        # instead of on the disk, where the mounts above put it.
+        r = sh("unshare", "--pid", "--fork", "--kill-child", "--mount-proc", "--",
+               TOOL["bootc"], "install", "to-filesystem", f"--source-imgref=containers-storage:{local}",
                f"--target-imgref={self.o['follow']}", "--generic-image", "--skip-finalize", target, check=False, tmp=tmp)
         if r.returncode:
             raise ToolFailed("bootc install failed",
@@ -1529,9 +1541,20 @@ def describe_min(path, parts=False):
 
 # -- the run in three parts, for both who ask: this command and the service --
 
+def memory_bytes():
+    with open(MEMINFO) as f:
+        return next((int(line.split()[1]) << 10 for line in f if line.startswith("MemTotal:")), 0)
+
+
+def check_memory():
+    if memory_bytes() < MIN_MEMORY:
+        raise Refuse(LOW_MEMORY)
+
+
 def check_computer(o):
-    """What this computer and this run need whatever the disk: every program,
-    the keys given, the security chip. Returns the keys."""
+    """What this computer and this run need whatever the disk: the memory,
+    every program, the keys given, the security chip. Returns the keys."""
+    check_memory()
     TOOL.update(resolve_tools(TOOLS))
     TOOL["keeper"] = KEEPER
     keys = parse_keys([read_key_file(k) for k in o["keys"]])

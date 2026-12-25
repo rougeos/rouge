@@ -2112,15 +2112,26 @@ def t_install():
 # arguments. At each named place it says so and waits for a line. The program
 # is the installer image's own, unchanged; only the function it runs other
 # programs with is wrapped, here.
-STOP_PY = """import importlib.machinery, importlib.util, sys
+STOP_PY = """import importlib.machinery, importlib.util, os, sys, threading, time
 loader = importlib.machinery.SourceFileLoader("ri", "/usr/bin/rouge-install")
 ri = importlib.util.module_from_spec(importlib.util.spec_from_loader("ri", loader))
 loader.exec_module(ri)
 stops, real, renamed = sys.argv[1].split(","), ri.sh, []
+def held():
+    # What is held in memory, in MiB: all memory-backed file systems and
+    # shared memory, and process 1's /var/tmp, where bootc would take it from.
+    v = os.statvfs("/proc/1/root/var/tmp")
+    shmem = [int(l.split()[1]) >> 10 for l in open("/proc/meminfo") if l.startswith("Shmem:")][0]
+    return (v.f_blocks - v.f_bfree) * v.f_frsize >> 20, shmem
+peak = []
+def sample():
+    while True:
+        peak.append(held())
+        time.sleep(0.3)
 def place(name, a):
     if name == "sfdisk" and "--wipe" in a: return "table"
     if name == "mkfs.vfat": return "marked"
-    if name == "bootc" and a[:1] == ("install",): return "install"
+    if name == "unshare" and "install" in a: return "install"
     if name == "rouge-metadata-room": return "checked"
     if name == "sfdisk" and "--part-label" in a:
         renamed.append(1)
@@ -2128,6 +2139,12 @@ def place(name, a):
     if name == "udevadm" and renamed: return "done"
 def sh(name, *a, **k):
     here = place(name, a)
+    if here == "install":
+        peak[:] = [held()]
+        threading.Thread(target=sample, daemon=True).start()
+    if here == "checked" and peak:
+        grew = [max(p[i] for p in peak) - peak[0][i] for i in (0, 1)]
+        print(f"\\nHELD var_tmp={grew[0]} shmem={grew[1]} samples={len(peak)}", flush=True)
     if here in stops:
         stops.remove(here)
         print("\\nSTOPPED-AT " + here.upper(), flush=True)
@@ -2137,6 +2154,9 @@ ri.sh = sh
 sys.exit(ri.main(sys.argv[2:]))
 """
 UNFINISHED_LINE = "An installation on this disk did not finish"
+# The most, in MiB, that memory-backed file systems may grow while bootc
+# installs.
+HELD_MAX = 400
 
 
 def gpt_names(path):
@@ -2188,8 +2208,8 @@ def t_install_cut():
     from integrity import Verdicts
     follow = f"{REGISTRY}/rouge-test:follow"
     V = Verdicts({
-        "I4": ["before the first write", "marked", "told and again", "cut while installing", "cut before the last write",
-               "cut after the last write"],
+        "I4": ["before the first write", "marked", "told and again", "cut while installing", "not held in memory",
+               "cut before the last write", "cut after the last write"],
         "I5": ["too small", "swap"],
         "I6": ["no chip", "no chip, asked for", "chip set up by another"],
         "I7": ["windows-like", "linux-like", "the other disk"],
@@ -2359,6 +2379,12 @@ def t_install_cut():
         on = go(v, "checked,rename", "c")
         text = on("checked", first=True)
         at_check = gpt_names(disks["c"])
+        # An installation must not need the memory of the computer: bootc
+        # once took /var/tmp from process 1 and put every layer there.
+        held = re.search(r"HELD var_tmp=(\d+) shmem=(\d+) samples=(\d+)", text)
+        V.note("I4", "not held in memory", bool(held) and int(held[1]) < HELD_MAX and int(held[2]) < HELD_MAX
+               and int(held[3]) > 20, f"grown during bootc install (MiB): {held[0] if held else 'not read'}; "
+               f"bound {HELD_MAX}")
         text = on("rename")
         v = cut(v)
         names = gpt_names(disks["c"])

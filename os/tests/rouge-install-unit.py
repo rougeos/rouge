@@ -724,5 +724,28 @@ ri.TOOL.clear()
 ri.TOOL.update(kept[0])
 ri.journal = kept[1]
 
+# Too little memory: refused before anything else is looked at.
+meminfo = os.path.join(tools, "meminfo")
+ri.MEMINFO = meminfo
+for kb, refused in ((500000, True), (956000, False)):
+    with open(meminfo, "w") as f:
+        f.write(f"MemTotal:    {kb} kB\n")
+    try:
+        ri.check_memory()
+        got = None
+    except ri.Refuse as e:
+        got = str(e)
+    check(f"{kb} kB of memory: {'refused' if refused else 'enough'}", got == (ri.LOW_MEMORY if refused else None), got)
+kept_resolve, ri.resolve_tools = ri.resolve_tools, lambda names: (_ for _ in ()).throw(AssertionError("looked further"))
+with open(meminfo, "w") as f:
+    f.write("MemTotal:    500000 kB\n")
+try:
+    ri.check_computer({"keys": [], "without_chip": False})
+    got = None
+except (ri.Refuse, AssertionError) as e:
+    got = str(e)
+check("check_computer asks for the memory", got == ri.LOW_MEMORY, got)
+ri.resolve_tools = kept_resolve
+
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)

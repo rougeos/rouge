@@ -91,9 +91,9 @@ ri.check_image = lambda o, arch: {"self": True, "verity": "v" * 64, "digest": No
 s.disk_names = lambda: sorted(disks)
 s.sequence = lambda name: disks[name]["diskseq"]
 s.sysfs_bytes = lambda name: disks[name]["size"]
-s.MEMINFO = os.path.join(tmp, "meminfo")
+ri.MEMINFO = os.path.join(tmp, "meminfo")
 s.EFI_DIR = tmp
-with open(s.MEMINFO, "w") as f:
+with open(ri.MEMINFO, "w") as f:
     f.write("MemTotal:    4000000 kB\n")
 s.FOLLOW_FILE = os.path.join(tmp, "follow")
 with open(s.FOLLOW_FILE, "w") as f:
@@ -182,6 +182,14 @@ chip["refusal"] = ri.NO_CHIP
 r = call(address, "Plan", {"disk": 7})
 check("no chip: ComputerRefused", error(r) == "ComputerRefused" and r["parameters"]["note"]["code"] == "no_chip", r)
 chip["refusal"] = None
+with open(ri.MEMINFO, "w") as f:
+    f.write("MemTotal:    500000 kB\n")
+r = call(address, "Plan", {"disk": 7})
+check("too little memory: ComputerRefused with the figures", error(r) == "ComputerRefused"
+      and r["parameters"]["note"]["code"] == "low_memory"
+      and r["parameters"]["note"]["names"] == {"needed_bytes": str(900 << 20), "memory_bytes": str(500000 << 10)}, r)
+with open(ri.MEMINFO, "w") as f:
+    f.write("MemTotal:    4000000 kB\n")
 kept_looked, s.looked = s.looked, lambda names: (_ for _ in ()).throw(OSError("a reading failed"))
 r = call(address, "Probe")
 check("a reading that fails: CannotCheck, not silence", error(r) == "CannotCheck", r)

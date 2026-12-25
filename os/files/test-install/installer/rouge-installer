@@ -36,7 +36,6 @@ import time
 ENGINE = "/usr/bin/rouge-install"
 FOLLOW_FILE = "/usr/lib/rouge/installer/follow"
 STATE_FILE = "/run/rouge-installer/state.json"
-MEMINFO = "/proc/meminfo"
 EFI_DIR = "/sys/firmware/efi"
 SCREENS_USER = "rouge-setup"
 INTERFACE = "com.rougeos.Installer"
@@ -140,8 +139,7 @@ def secure_boot():
 
 def computer():
     uefi = os.path.isdir(EFI_DIR)
-    with open(MEMINFO) as f:
-        memory = next((int(line.split()[1]) << 10 for line in f if line.startswith("MemTotal:")), 0)
+    memory = ri.memory_bytes()
     chip, refusal = "works", None
     try:
         ri.check_chip(False)
@@ -153,6 +151,8 @@ def computer():
         ri.journal(e.detail or str(e))
     if not uefi:
         refusal = note("not_uefi", "This computer starts in an old way (not UEFI), which is not supported.")
+    if memory < ri.MIN_MEMORY:
+        refusal = note("low_memory", ri.LOW_MEMORY, needed_bytes=str(ri.MIN_MEMORY), memory_bytes=str(memory))
     return {"uefi": uefi, "memory_bytes": memory, "secure_boot": secure_boot(), "chip": chip, "refusal": refusal}
 
 
