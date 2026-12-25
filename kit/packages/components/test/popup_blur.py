@@ -24,8 +24,8 @@ Each line is asserted to be bare before its menu opens: it is over the stripes a
   one picture leaving;
 - `<tag>.grows`: rows added while open: no picture shows the new part sharp;
 - `fitted.scale-<s>.<menu>`: at 1.5 and 2, a menu, a select's list and a submenu open at the size
-  they keep; `rescaled.menu`: the scale changed with a menu open, it stays and takes the size one
-  opened afterwards has from the start;
+  they keep; `rescaled.menu`: the scale changed under an app that runs, its open menu is dismissed
+  and the next one opens at the size it keeps;
 - `wire.*`, from the app's own requests (WAYLAND_DEBUG=client): a popup's rectangle is told before
   its first buffer; told again when the menu grows; our object is destroyed before the popup's
   surface, unless the compositor dismissed the popup, and nothing else is asked of it after; for a
@@ -313,23 +313,22 @@ def fitted(work, scale):
 
 
 def rescaled(work):
-    """The scale changed with a menu open: it stays, takes the size a menu opened afterwards has,
-    and that one opens at it."""
+    """The scale changed under an app that runs: our compositor dismisses its menu (scale.rs), and
+    the next one opens at the size it keeps."""
     sc = Scene(work, "rescaled", 1)
     try:
-        old = sizes(sc, open_menu, 1)
+        sizes(sc, open_menu, 1)
         r = ask(sc.ctl, {"cmd": "set_scale", "scale": 2})
         if not r.get("ok", True):
             raise RuntimeError(f"set_scale: {r}")
-        wait_for(lambda: old and told(sc, old[0], "resized"), 3, 0.05)
+        shut = wait_for(lambda: not menus.is_open(sc.a), 3, 0.05)
         menus.settle(sc.a)
-        kept = menus.is_open(sc.a)
-        was = old and (told(sc, old[0], "resized") or told(sc, old[0], "fitted"))[-1]
-        close_all(sc)
-        new = sizes(sc, open_menu, 1)
-        now = new and told(sc, new[0], "fitted")[-1]
-        check("rescaled.menu", bool(kept and now) and was == now and not told(sc, new[0], "resized"),
-              {"open": kept, "kept": was, "next": now})
+        # The screen has half the points it had: the window is where the compositor put it now.
+        ws = [w for w in ask(sc.ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
+        sc.w = next(w for w in ws if round(w["width"]) == 360)
+        ids = sizes(sc, open_menu, 1)
+        seen = [(told(sc, i, "fitted"), told(sc, i, "resized")) for i in ids]
+        check("rescaled.menu", bool(shut) and len(ids) == 1 and all(f and not r for f, r in seen), {"shut": shut, "next": seen, "window": sc.w})
     finally:
         sc.end()
 
