@@ -2134,6 +2134,29 @@ def sh(name, *a, **k):
         sys.stdin.readline()
     return real(name, *a, **k)
 ri.sh = sh
+# RED CHECK, reverted by the next commit.
+import glob, os
+ri.unfinished = lambda t: False
+inner = real
+def real(name, *a, **k):
+    if name == "sfdisk" and "--wipe" in a:
+        other = [d.split("/")[3] for d in glob.glob("/sys/block/nvme*/device/serial") if open(d).read().startswith("ic-other")]
+        for dev in [sys.argv[-1]] + ["/dev/" + x for x in other]:
+            fd = os.open(dev, os.O_WRONLY | os.O_SYNC)
+            os.write(fd, bytes(4096))
+            os.close(fd)
+    if name == "sfdisk" and "--part-label" in a:
+        return ri.Ran(0, "", "")
+    return inner(name, *a, **k)
+# The write is made before the stop at the first write.
+outer = ri.sh
+def early(name, *a, **k):
+    if name == "sfdisk" and "--wipe" in a:
+        fd = os.open(sys.argv[-1], os.O_WRONLY | os.O_SYNC)
+        os.write(fd, bytes(4096))
+        os.close(fd)
+    return outer(name, *a, **k)
+ri.sh = early
 sys.exit(ri.main(sys.argv[2:]))
 """
 UNFINISHED_LINE = "An installation on this disk did not finish"
