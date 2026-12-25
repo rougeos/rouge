@@ -1,14 +1,15 @@
 //! Telling the memory guard (os/memory-guard) that a person is signing out:
 //! it thaws what it paused of theirs, so that their programs can end and
 //! their service manager takes orders again, and leaves them alone. A guard
-//! that is not there, does not answer or says no holds up nothing.
+//! that does not answer or says no holds up nothing. Where there is no
+//! socket, pausing is off and there is nothing to tell.
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
-const SOCKET: &str = "/run/rouge/memory";
+const SOCKET: &str = "/run/rouge/memory-accounts";
 /// For everything, connecting included.
 const WAIT: Duration = Duration::from_secs(1);
 
@@ -33,7 +34,11 @@ fn release_at(socket: &str, uid: u32, wait: Duration) -> Result<(), String> {
 
 fn ask(socket: &str, uid: u32, wait: Duration) -> Result<(), String> {
     let io = |e: std::io::Error| e.to_string();
-    let mut s = UnixStream::connect(socket).map_err(io)?;
+    let mut s = match UnixStream::connect(socket) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(io(e)),
+    };
     s.set_read_timeout(Some(wait)).map_err(io)?;
     s.set_write_timeout(Some(wait)).map_err(io)?;
     let call = json!({"method": "com.rougeos.MemoryGuard.Release", "parameters": {"uid": uid}});
@@ -59,7 +64,7 @@ mod tests {
         let path = path.to_str().unwrap();
         let _ = std::fs::remove_file(path);
         let wait = Duration::from_millis(500);
-        assert!(release_at(path, 1000, wait).is_err(), "no socket");
+        assert_eq!(release_at(path, 1000, wait), Ok(()), "no socket: nothing to tell, nothing to say");
         let listener = UnixListener::bind(path).unwrap();
         // Nobody takes the call.
         let began = Instant::now();

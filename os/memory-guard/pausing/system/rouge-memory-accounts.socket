@@ -1,0 +1,13 @@
+# The account service's way to the memory guard, at each sign-out. Root's
+# own, so that nothing else can stand in front of it; the service answers the
+# account service alone there, and takes Release and nothing else.
+[Unit]
+Description=Memory guard (the account service's socket)
+
+[Socket]
+ListenStream=/run/rouge/memory-accounts
+SocketMode=0600
+DirectoryMode=0755
+FileDescriptorName=accounts
+Service=rouge-memory.service
+Accept=no

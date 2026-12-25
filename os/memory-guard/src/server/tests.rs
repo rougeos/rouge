@@ -33,10 +33,11 @@ fn others_are_one_line_without_names() {
 
 fn server() -> (Server, std::path::PathBuf) {
     let path = crate::cgroups::test_dir("server").join("socket");
-    (Server::new(UnixListener::bind(&path).unwrap()).unwrap(), path)
+    let accounts = UnixListener::bind(path.with_extension("accounts")).unwrap();
+    (Server::new(UnixListener::bind(&path).unwrap(), accounts).unwrap(), path)
 }
 
-fn person(_: &UnixStream) -> Option<Who> {
+fn person(_: &UnixStream, _: bool) -> Option<Who> {
     Some(Who::Person { uid: 1000, session: "1".into() })
 }
 
@@ -47,7 +48,7 @@ fn two_connections_a_session_and_none_for_a_stranger() {
     s.serve(Duration::ZERO, person);
     assert_eq!(s.connections.len(), 2);
     let mut stranger = UnixStream::connect(&path).unwrap();
-    s.serve(Duration::ZERO, |_| None);
+    s.serve(Duration::ZERO, |_, _| None);
     assert_eq!(s.connections.len(), 2);
     assert_eq!(stranger.read(&mut [0; 1]).unwrap(), 0, "closed");
 }
@@ -85,17 +86,30 @@ fn a_session_that_closed_a_connection_has_room_for_the_next() {
 }
 
 #[test]
-fn the_account_service_is_let_in_when_all_places_are_taken() {
+fn the_account_service_has_a_socket_of_its_own() {
     let (mut s, path) = server();
+    let who = |session: usize| {
+        move |_: &UnixStream, accounts: bool| {
+            Some(if accounts { Who::Accounts } else { Who::Person { uid: 1000, session: session.to_string() } })
+        }
+    };
+    // Every place of the desktop's socket is taken.
     let mut all = Vec::new();
     for n in 0..MOST {
         all.push(UnixStream::connect(&path).unwrap());
-        s.serve(Duration::ZERO, |_| Some(Who::Person { uid: 1000, session: n.to_string() }));
+        s.serve(Duration::ZERO, who(n));
     }
     let _one_more = UnixStream::connect(&path).unwrap();
-    s.serve(Duration::ZERO, person);
+    s.serve(Duration::ZERO, who(MOST));
     assert_eq!(s.connections.len(), MOST);
-    let _accounts = UnixStream::connect(&path).unwrap();
-    s.serve(Duration::ZERO, |_| Some(Who::Accounts));
-    assert_eq!(s.connections.len(), MOST + 1);
+    // Three sign-outs at once, as at a restart with three people signed in.
+    let releases: Vec<UnixStream> = (0..3)
+        .map(|n| {
+            let mut c = UnixStream::connect(path.with_extension("accounts")).unwrap();
+            write!(c, "{{\"method\":\"com.rougeos.MemoryGuard.Release\",\"parameters\":{{\"uid\":{n}}}}}\0").unwrap();
+            c
+        })
+        .collect();
+    assert_eq!(s.serve(Duration::ZERO, who(0)).len(), 3);
+    assert_eq!(s.connections.len(), MOST + releases.len());
 }

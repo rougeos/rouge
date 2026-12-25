@@ -40,6 +40,12 @@ pub const COOL: Duration = Duration::from_secs(60);
 /// After an order nothing is judged on what was read before it: the next
 /// look is this far off.
 const AFTER_ORDER: Duration = Duration::from_millis(100);
+/// A pressure trigger that fired is not listened to for this long: under
+/// pressure the kernel would otherwise wake the loop without end.
+const DEAF: Duration = Duration::from_secs(2);
+/// Meanwhile the looks are no further apart than this: what would have been
+/// heard is looked for.
+const DEAF_LOOK: Duration = Duration::from_millis(250);
 /// The next look after one that failed.
 const AFTER_FAILURE: Duration = Duration::from_secs(10);
 
@@ -136,6 +142,7 @@ pub struct Judge {
     stall: Stall,
     cool_until: Duration,
     next: Duration,
+    deaf_until: Duration,
 }
 
 impl Judge {
@@ -149,6 +156,15 @@ impl Judge {
         self.next.saturating_sub(at)
     }
 
+    /// The kernel's trigger fired.
+    pub fn fired(&mut self, at: Duration) {
+        self.deaf_until = at + DEAF;
+    }
+
+    pub fn listens(&self, at: Duration) -> bool {
+        at >= self.deaf_until
+    }
+
     /// The room and the stall's share of a reading; without one, or without
     /// pressure figures, nothing that could pause on what is missing.
     pub fn look(&mut self, at: Duration, reading: Option<&Reading>) -> (u64, f64) {
@@ -157,7 +173,8 @@ impl Judge {
             return (u64::MAX, 0.0);
         };
         let room = room(r);
-        self.next = at + interval(room);
+        let next = interval(room);
+        self.next = at + if self.listens(at) { next } else { next.min(DEAF_LOOK) };
         (room, r.full_us.map_or(0.0, |total| self.stall.share(at, total)))
     }
 

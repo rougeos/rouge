@@ -168,6 +168,7 @@ impl<M: Manager> Guard<M> {
             } else {
                 self.unwritable = false;
                 let mut tell: BTreeMap<u32, Vec<String>> = BTreeMap::new();
+                let mut failed = false;
                 for u in &new {
                     if self.tree.freeze(u.uid, &u.path, u.id, true).is_ok() {
                         tell.entry(u.uid).or_default().push(u.name().to_string());
@@ -175,7 +176,11 @@ impl<M: Manager> Guard<M> {
                         // Not frozen, so not listed: tried again at the
                         // next look.
                         self.frozen.remove(&(u.uid, u.path.clone()));
+                        failed = true;
                     }
+                }
+                if failed {
+                    self.save_or_say();
                 }
                 for (uid, names) in tell {
                     self.manager.tell(uid, Verb::Freeze, names);
@@ -266,6 +271,7 @@ fn thaw(tree: &Tree, manager: &mut impl Manager, units: &[Unit]) -> Vec<Unit> {
     for u in units {
         // The file first: it works with a manager that does not answer.
         let mut tries = 0;
+        let mut thawed = true;
         while let Err(e) = tree.freeze(u.uid, &u.path, u.id, false) {
             tries += 1;
             if is_gone(&e) || tries == 3 {
@@ -273,11 +279,16 @@ fn thaw(tree: &Tree, manager: &mut impl Manager, units: &[Unit]) -> Vec<Unit> {
                     eprintln!("uid {}: a unit could not be thawed: {e}", u.uid);
                     failed.push(u.clone());
                 }
+                thawed = false;
                 break;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        tell.entry(u.uid).or_default().push(u.name().to_string());
+        // The manager's thaw names a unit, not this control group: said only
+        // where this one was thawed.
+        if thawed {
+            tell.entry(u.uid).or_default().push(u.name().to_string());
+        }
     }
     for (uid, names) in tell {
         manager.tell(uid, Verb::Thaw, names);

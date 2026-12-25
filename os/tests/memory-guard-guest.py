@@ -16,6 +16,7 @@ import sys
 import time
 
 GUARD = "/run/rouge/memory"
+ACCOUNTS = "/run/rouge/memory-accounts"
 NAME = "com.rougeos.MemoryGuard."
 PAUSING = "/usr/share/rouge/memory-pausing"
 USER = "mg1"
@@ -24,11 +25,20 @@ DIR = "/run/mg1"
 LOAD = "/usr/libexec/rouge/test-memload"
 
 
-def connect():
+def connect(path=GUARD):
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(10)
-    s.connect(GUARD)
+    s.connect(path)
     return s
+
+
+def closed_to_us(path):
+    """Whether a connection there is closed before anything is sent."""
+    with connect(path) as s:
+        try:
+            return s.recv(4096) == b""
+        except ConnectionResetError:
+            return True
 
 
 def send(s, method, parameters=None, more=False):
@@ -255,7 +265,7 @@ class Test:
         self.check("shipped-pausing-files", not missing, f"missing under {PAUSING}: {missing}")
         self.check("shipped-watches", cmdline.split()[-1:] == ["watch"], cmdline)
         self.check("shipped-no-capability", status.split()[1::2] == ["0000000000000000"] * 2, status)
-        self.check("shipped-no-socket", not os.path.exists(GUARD), "nothing at " + GUARD)
+        self.check("shipped-no-socket", not os.path.exists(GUARD) and not os.path.exists(ACCOUNTS), f"nothing at {GUARD} or {ACCOUNTS}")
         # The kernel takes the pressure trigger, from inside the unit's sandbox.
         self.check("trigger", "no pressure trigger" not in journal(0), "the journal's lines so far")
         hog = self.app("Hog", LOAD, "fill", "100000", "--rate", "500", "--seed", "1")
@@ -276,13 +286,9 @@ class Test:
         self.check("pausing-starts", rc == 0 and status.split()[1::2] == ["0000000000000082"] * 2, f"{out} {status}")
         watching = self.wait(lambda: self.state().get("paused") is False, 20)
         self.check("leader-answered", watching, str(self.state()))
-        with connect() as s:
-            # Nothing is sent: it is closed before anything is read.
-            try:
-                said = s.recv(4096)
-            except ConnectionResetError:
-                said = b""
-        self.check("root-refused", said == b"", repr(said))
+        self.check("root-refused", closed_to_us(GUARD), "a program of root's on the desktop's socket")
+        mode = os.stat(ACCOUNTS).st_mode & 0o777 if os.path.exists(ACCOUNTS) else 0
+        self.check("accounts-socket-roots-own", mode == 0o600 and closed_to_us(ACCOUNTS), f"mode {mode:o}")
 
         self.part("a load of the machine's memory")
         each = str(meminfo("MemTotal") * 30 // 100)
@@ -363,7 +369,7 @@ class Test:
         self.end(hog)
         self.hold(True)
         held = self.frozen() and self.freezer_becomes(fine[0], "frozen")
-        run("systemctl", "stop", "rouge-memory", "rouge-memory.socket")
+        run("systemctl", "stop", "rouge-memory", "rouge-memory.socket", "rouge-memory-accounts.socket")
         self.check("stopped-leaves-nothing-frozen", held and not self.frozen() and self.freezer_becomes(fine[0], "running"),
                    f"{self.frozen()} {self.freezer(fine[0])}")
         run("systemctl", "start", "rouge-memory")
@@ -379,7 +385,9 @@ class Test:
         took = time.monotonic() - t
         self.check("sign-out", rc == 0 and took < 10, f"rc {rc} in {took:.1f} s {out[-200:]}")
         said = run("journalctl", "-b", "-o", "cat", "-u", "rouge-accounts.service", "--since", f"@{since}", "--no-pager")[1]
-        self.check("sign-out-told-the-guard", "memory guard was not told" not in said, said[-300:])
+        heard = journal(since)
+        self.check("sign-out-told-the-guard", f"uid {self.uid} is signing out" in heard and "memory guard was not told" not in said,
+                   f"{heard[-300:]} {said[-200:]}")
         self.check("nothing-left", run("pgrep", "-u", str(self.uid))[0] == 1, run("ps", "-u", str(self.uid), "-o", "comm=")[1])
         self.part("the end")
         print("journal of the guard:\n" + journal(0)[-3000:])

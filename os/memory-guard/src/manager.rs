@@ -170,7 +170,10 @@ impl Bus {
                 call: std::mem::transmute::<P, _>(sym(c"sd_bus_call_method")?),
                 error_free: std::mem::transmute::<P, _>(sym(c"sd_bus_error_free")?),
                 message_unref: std::mem::transmute::<P, _>(sym(c"sd_bus_message_unref")?),
-                close: std::mem::transmute::<P, _>(sym(c"sd_bus_flush_close_unref")?),
+                // Not the flushing one: every call has had its answer or
+                // its time, and a flush to a bus that never answers has no
+                // end.
+                close: std::mem::transmute::<P, _>(sym(c"sd_bus_close_unref")?),
             })
         }
     }

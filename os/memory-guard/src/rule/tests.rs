@@ -164,3 +164,19 @@ fn after_an_order_that_ends_the_pause() {
     assert_eq!(j.why(ms(25_100), PAUSE_ROOM / 2 - 1, 0.0), Some(Why::Room));
     assert_eq!(j.why(ms(25_000) + COOL, PAUSE_ROOM - 1, 0.0), Some(Why::Room));
 }
+
+#[test]
+fn while_the_trigger_is_not_listened_to_the_looks_are_close() {
+    let ms = Duration::from_millis;
+    let mut j = Judge::default();
+    let far = machine(8, 6000, 0);
+    j.look(ms(1000), Some(&far));
+    assert_eq!(j.wait(ms(1000)), ms(1000));
+    j.fired(ms(2000));
+    assert!(!j.listens(ms(3999)));
+    j.look(ms(2000), Some(&far));
+    assert_eq!(j.wait(ms(2000)), ms(250));
+    assert!(j.listens(ms(4000)));
+    j.look(ms(4000), Some(&far));
+    assert_eq!(j.wait(ms(4000)), ms(1000));
+}

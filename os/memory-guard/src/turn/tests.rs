@@ -11,6 +11,7 @@ impl Manager for Quiet {
 
 const A: &str = "app.slice/a.scope";
 const B: &str = "app.slice/b.scope";
+const C: &str = "app.slice/c.scope";
 
 fn core(name: &str, units: &[&str]) -> Core<Quiet> {
     let tree = fake::tree(name);
@@ -74,4 +75,47 @@ fn an_end_that_leaves_others_paused_does_not_refreeze_the_ended_one() {
     c.turn(ms(1100), false, &me(Call::End(id)), || None);
     c.turn(ms(2000), false, &[], || low(400));
     assert_eq!((frozen(&c, A), frozen(&c, B)), ("0".into(), "1".into()));
+}
+
+/// Person 1000 with A and B, person 1001 with C, all paused.
+fn two_people(name: &str) -> Core<Quiet> {
+    let mut c = core(name, &[A, B]);
+    unit(&c.guard.tree, 1001, C, 10);
+    c.turn(ms(1000), false, &[], || low(400));
+    c
+}
+
+fn others(c: &Core<Quiet>) -> String {
+    file(&c.guard.tree, 1001, C, "cgroup.freeze")
+}
+
+#[test]
+fn only_the_account_service_releases_and_it_does_nothing_else() {
+    let mut c = two_people("release-who");
+    let t = c.turn(ms(1100), false, &me(Call::Release(1001)), || None);
+    assert_eq!(t.replies[0], Some(server::error("NotAllowed")));
+    assert!(t.released.is_empty() && !t.stop_reclaim);
+    assert_eq!(others(&c), "1");
+    for call in [Call::Resume, Call::End(1), Call::Watch { more: false }] {
+        let t = c.turn(ms(1200), false, &[(Who::Accounts, Some(call))], || None);
+        assert_eq!(t.replies[0], Some(server::error("NotAllowed")));
+    }
+    assert_eq!(frozen(&c, A), "1");
+}
+
+#[test]
+fn a_release_thaws_that_person_only_and_the_last_one_ends_the_pause() {
+    let mut c = two_people("release");
+    let release = |uid| [(Who::Accounts, Some(Call::Release(uid)))];
+    let t = c.turn(ms(1100), false, &release(1000), || None);
+    assert_eq!(t.released, [1000]);
+    assert_eq!((frozen(&c, A), frozen(&c, B), others(&c)), ("0".into(), "0".into(), "1".into()));
+    assert!(c.guard.paused());
+    // What is pushed out begins again, with the rest only.
+    assert!(t.stop_reclaim);
+    assert_eq!(t.reclaim.unwrap().iter().map(|u| u.uid).collect::<Vec<_>>(), [1001]);
+    let t = c.turn(ms(1200), false, &release(1001), || None);
+    assert_eq!(others(&c), "0");
+    assert!(!c.guard.paused());
+    assert!(t.stop_reclaim && t.reclaim.is_none());
 }

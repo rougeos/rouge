@@ -2,7 +2,7 @@
 
 When memory runs out, apps are paused and the person chooses what to end (spec 32 section 2.2; D173, D197). The guard watches, pauses and goes on. It chooses no victim and ends nothing by itself.
 
-**As shipped, pausing is off.** The service only writes to the journal when it would pause apps and when it would go on. It has no capability and no socket: nothing listens at `/run/rouge/memory`. It is switched on when the desktop has the dialog.
+**As shipped, pausing is off.** The service only writes to the journal when it would pause apps and when it would go on. It has no capability and no socket: nothing listens at `/run/rouge/memory` or `/run/rouge/memory-accounts`. It is switched on when the desktop has the dialog.
 
 ## The rule
 
@@ -39,12 +39,12 @@ Still to be settled when it is switched on:
 
 ## The socket
 
-Varlink, interface `com.rougeos.MemoryGuard`, at `/run/rouge/memory`. A connection is answered only to the leader of a session that our sign-in opened, which hands it to the compositor, and to the account service. A session holds two connections: one to watch, one for orders.
+Varlink, interface `com.rougeos.MemoryGuard`, on two sockets. `/run/rouge/memory` is open to every local process and answered only to the leader of a session that our sign-in opened, which hands the connection to the compositor; a session holds two connections: one to watch, one for orders. `/run/rouge/memory-accounts` is root's own (0600), answered only to the account service, and takes `Release` alone.
 
 - `Watch` with `more`: `{"paused": bool, "units": [{"id", "app", "name", "kind", "bytes", "yours"}]}`, at once and at each change. `kind` is `app`, `container`, `service` or `scope`. The caller's own units are listed; everybody else's are one entry of kind `others` with a size. A watching connection takes no other call.
 - `End(id)`: ends one of the caller's own paused units (`cgroup.kill`).
 - `Resume()`: goes on. The limits are then halved for a minute.
-- `Release(uid)`: the account service's alone: that person is signing out. Their units are thawed and left alone until their slice is gone, or a minute. The account service calls it first in every sign-out and waits 1 s at most; no socket, no answer or an error is one line in its journal, and the sign-out goes on.
+- `Release(uid)`: the account service's, on its own socket: that person is signing out. Their units are thawed and left alone until their slice is gone, or a minute. The account service calls it first in every sign-out and waits 1 s at most; no answer or an error is one line in its journal, and the sign-out goes on. With no socket (pausing off) it says nothing.
 
 Errors: `NotAllowed`, `NotFound`, `Failed`, `InvalidCall`.
 
@@ -57,7 +57,7 @@ The service runs as root. With pausing off it has no capability, writes nothing 
 | `CAP_DAC_OVERRIDE` | `cgroup.freeze`, `cgroup.kill` and `memory.reclaim` of a person's units are that person's files |
 | `CAP_SETUID` | A person's bus takes the person alone: a thread takes their effective user ID while it connects. The socket is opened first, following no link and crossing no mount |
 
-Who can reach the socket: every local process may connect; a sandboxed app does not see `/run/rouge`. Everyone but a session's leader and the account service is closed before anything is read. Refusals are logged once in a hundred. A program that connects without end costs the service processor time, as it would cost any service.
+Who can reach the desktop's socket: every local process may connect; a sandboxed app does not see `/run/rouge`. Everyone but a session's leader is closed before anything is read. The account service's socket is apart, so that no one stands in front of a sign-out there. Refusals are logged once in a hundred. A program that connects without end costs the service processor time, as it would cost any service.
 
 | From | To it | Through it |
 | --- | --- | --- |

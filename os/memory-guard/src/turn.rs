@@ -40,11 +40,19 @@ impl<M: Manager> Core<M> {
         Core { guard, judge: Judge::default(), journal: Journal::default(), swept: Duration::ZERO, figures: (u64::MAX, 0.0) }
     }
 
+    /// Whether the pressure trigger is listened to.
+    pub fn listens(&self, at: Duration) -> bool {
+        self.judge.listens(at)
+    }
+
     /// `fired`: the pressure trigger did. `read` is asked for a reading only
     /// when a look is due.
     pub fn turn(&mut self, at: Duration, fired: bool, calls: &[(Who, Option<Call>)], read: impl FnOnce() -> Option<Reading>) -> Turn {
         let mut turn = Turn { replies: Vec::new(), released: Vec::new(), stop_reclaim: false, reclaim: None, wait: Duration::ZERO };
         self.guard.tick(at);
+        if fired {
+            self.judge.fired(at);
+        }
         let (mut ordered, mut over) = (false, false);
         for (who, call) in calls {
             let was = self.guard.paused();
@@ -75,6 +83,9 @@ impl<M: Manager> Core<M> {
                     Some(json!({"parameters": {}}))
                 }
                 (Who::Accounts, Some(Call::Release(uid))) => {
+                    // One line a sign-out: what a test and a reader of the
+                    // journal have to see that it arrived.
+                    eprintln!("uid {uid} is signing out: theirs is thawed and left alone");
                     self.guard.release(*uid, at);
                     turn.released.push(*uid);
                     ordered = true;

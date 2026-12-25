@@ -5,7 +5,8 @@
 //!   connection that watches takes no other call.
 //! - `End(id)`: end one of the caller's own paused units.
 //! - `Resume()`: go on.
-//! - `Release(uid)`: the account service's: that person is signing out.
+//! - `Release(uid)`: the account service's: that person is signing out. On a
+//!   socket of its own, `memory-accounts`, which takes nothing else.
 
 use crate::cgroups::Unit;
 use crate::names;
@@ -138,19 +139,25 @@ impl Connection {
 }
 
 pub struct Server {
+    /// The desktop's socket, open to every local process.
     listener: UnixListener,
+    /// Root's own, for the account service: nothing from outside stands in
+    /// front of a sign-out there.
+    accounts: UnixListener,
     pub connections: Vec<Connection>,
     refused: u64,
 }
 
 impl Server {
-    pub fn new(listener: UnixListener) -> io::Result<Server> {
+    pub fn new(listener: UnixListener, accounts: UnixListener) -> io::Result<Server> {
         listener.set_nonblocking(true)?;
-        Ok(Server { listener, connections: Vec::new(), refused: 0 })
+        accounts.set_nonblocking(true)?;
+        Ok(Server { listener, accounts, connections: Vec::new(), refused: 0 })
     }
 
     pub fn poll_fds(&self, fds: &mut Vec<libc::pollfd>) {
         fds.push(crate::sys::pollfd(&self.listener, libc::POLLIN));
+        fds.push(crate::sys::pollfd(&self.accounts, libc::POLLIN));
         for c in self.connections.iter().filter(|c| !c.dead) {
             let out = if c.output.is_empty() { 0 } else { libc::POLLOUT };
             fds.push(libc::pollfd { fd: c.stream.as_raw_fd(), events: libc::POLLIN | out, revents: 0 });
@@ -158,8 +165,9 @@ impl Server {
     }
 
     /// Take what has come and send what waits; the calls, each with the
-    /// index of its connection.
-    pub fn serve(&mut self, at: Duration, who: impl Fn(&UnixStream) -> Option<Who>) -> Vec<(usize, Option<Call>)> {
+    /// index of its connection. `who` is told whether the connection came on
+    /// the account service's socket.
+    pub fn serve(&mut self, at: Duration, who: impl Fn(&UnixStream, bool) -> Option<Who>) -> Vec<(usize, Option<Call>)> {
         self.connections.retain(|c| !c.dead);
         let mut calls = Vec::new();
         // What is there is read first: a session that closed a connection
@@ -167,9 +175,12 @@ impl Server {
         let old = self.connections.len();
         self.take(0, at, &mut calls);
         // A few at a time: the loop has other things to do.
-        for _ in 0..8 {
-            let Ok((stream, _)) = self.listener.accept() else { break };
-            self.add(stream, &who);
+        for accounts in [true, false] {
+            for _ in 0..8 {
+                let listener = if accounts { &self.accounts } else { &self.listener };
+                let Ok((stream, _)) = listener.accept() else { break };
+                self.add(stream, &|s| who(s, accounts));
+            }
         }
         self.take(old, at, &mut calls);
         calls
@@ -202,11 +213,12 @@ impl Server {
             self.refused += 1;
             return;
         };
-        let open = self.connections.iter().filter(|c| !c.dead);
-        let same = open.clone().filter(|c| c.who == who).count();
-        // The account service is let in however many sessions are connected.
-        let full = who != Who::Accounts && open.count() >= MOST;
-        if same >= PER_SESSION || full || stream.set_nonblocking(true).is_err() {
+        let accounts = who == Who::Accounts;
+        // Each socket's connections are counted apart. A session holds two;
+        // the account service one for each sign-out under way.
+        let open = self.connections.iter().filter(|c| !c.dead && (c.who == Who::Accounts) == accounts);
+        let same = open.clone().filter(|c| !accounts && c.who == who).count();
+        if same >= PER_SESSION || open.count() >= MOST || stream.set_nonblocking(true).is_err() {
             return;
         }
         self.connections.push(Connection { stream, who, watching: false, sent: None, input: Vec::new(), since: Duration::ZERO, output: Vec::new(), dead: false });
@@ -225,8 +237,13 @@ impl Server {
     }
 }
 
-pub fn who(stream: &UnixStream) -> Option<Who> {
-    session::caller(&session::Real::of(stream), &session::control_group)
+pub fn who(stream: &UnixStream, accounts: bool) -> Option<Who> {
+    let peer = session::Real::of(stream);
+    if accounts {
+        session::accounts(&peer, &session::control_group)
+    } else {
+        session::leader(&peer)
+    }
 }
 
 #[cfg(test)]

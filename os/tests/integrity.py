@@ -2234,7 +2234,7 @@ def t_memory():
 # Every check of os/tests/memory-guard-guest.py: one that was not reached fails.
 MG1_CHECKS = """
 account signed-in shipped-pausing-files shipped-watches shipped-no-capability shipped-no-socket trigger shipped-says
-shipped-freezes-nothing pausing-starts leader-answered root-refused healthy-load-not-paused
+shipped-freezes-nothing pausing-starts leader-answered root-refused accounts-socket-roots-own healthy-load-not-paused
 paused-and-listed frozen-not-ended says-pausing manager-answers manager-refuses-a-stop
 password-check still-paused end-gives-memory-back go-on-thaws paused-again killed-then-thawed
 stopped-leaves-nothing-frozen paused-before-sign-out sign-out sign-out-told-the-guard nothing-left

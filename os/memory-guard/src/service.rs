@@ -12,7 +12,7 @@ use crate::session;
 use crate::sys;
 use crate::turn::Core;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The list of what is paused (the unit's RuntimeDirectory=, kept across
 /// restarts).
@@ -30,14 +30,15 @@ struct Pausing {
 }
 
 fn pausing() -> std::io::Result<Pausing> {
-    let listener = rouge_peer::listen_activated()?;
+    let mut sockets = rouge_peer::listen_activated_named(&["desktop", "accounts"])?.into_iter();
+    let (Some(desktop), Some(accounts)) = (sockets.next(), sockets.next()) else { unreachable!("one for each name") };
     session::load();
     let mut teller = Teller::start();
     // What a run that crashed left frozen goes on first.
     let left = guard::recover(&Tree::default(), &mut teller, &PathBuf::from(LIST));
     let mut guard = Guard::new(Tree::default(), teller, LIST.into());
     guard.owe(left);
-    Ok(Pausing { core: Core::new(guard), server: Server::new(listener)?, reclaim: Reclaim::start()? })
+    Ok(Pausing { core: Core::new(guard), server: Server::new(desktop, accounts)?, reclaim: Reclaim::start()? })
 }
 
 /// Thaw what the list holds: what the unit runs after the service stops,
@@ -79,12 +80,15 @@ pub fn run(pause: bool) -> std::io::Result<()> {
     let tree = Tree::default();
     let trigger = sys::pressure_trigger().map_err(|e| eprintln!("no pressure trigger: {e}")).ok();
     let (mut judge, mut watch, mut journal) = (Judge::default(), Watch::default(), Journal::default());
-    let mut deaf_until = Duration::ZERO;
     let mut unread = false;
     let mut wait = Duration::ZERO;
     loop {
         let mut fds = Vec::new();
-        if let Some(t) = trigger.as_ref().filter(|_| sys::now() >= deaf_until) {
+        let listens = match &p {
+            Some(p) => p.core.listens(sys::now()),
+            None => judge.listens(sys::now()),
+        };
+        if let Some(t) = trigger.as_ref().filter(|_| listens) {
             fds.push(sys::pollfd(t, libc::POLLPRI));
         }
         let triggers = fds.len();
@@ -93,13 +97,11 @@ pub fn run(pause: bool) -> std::io::Result<()> {
         }
         sys::poll(&mut fds, wait);
         let at = sys::now();
-        // A trigger that fired is not listened to for a window: under
-        // pressure the kernel would otherwise wake the loop without end.
         let fired = fds[..triggers].iter().any(|f| f.revents != 0);
-        if fired {
-            deaf_until = at + Duration::from_secs(2);
-        }
         let Some(p) = &mut p else {
+            if fired {
+                judge.fired(at);
+            }
             if judge.due(at, fired) {
                 let (room, share) = judge.look(at, read(&sources, &mut unread).as_ref());
                 if let Some(event) = watch.step(at, room, share) {
@@ -126,9 +128,11 @@ pub fn run(pause: bool) -> std::io::Result<()> {
         if let Some(units) = turn.reclaim {
             p.reclaim.push(units);
         }
-        // The answer to a sign-out waits until their manager has heard.
+        // The answer to a sign-out waits until their manager has heard: one
+        // wait for all of this turn's, since each caller's time runs.
+        let until = Instant::now() + RELEASE_WAIT;
         for uid in turn.released {
-            p.core.guard.manager.wait(Some(uid), RELEASE_WAIT);
+            p.core.guard.manager.wait(Some(uid), until.saturating_duration_since(Instant::now()));
         }
         for (i, reply) in from.into_iter().zip(turn.replies) {
             if let Some(reply) = reply {

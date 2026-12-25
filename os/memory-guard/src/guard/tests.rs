@@ -187,3 +187,15 @@ fn a_thaw_that_failed_stays_listed_and_is_tried_again() {
     assert_eq!(g.manager.0, [(1000, Verb::Thaw, vec!["a.scope".into()])]);
     assert_eq!(fs::read_to_string(&g.list).unwrap(), "");
 }
+
+#[test]
+fn the_manager_is_not_asked_to_thaw_a_unit_that_is_another_now() {
+    let mut g = guard("another");
+    g.pause(s(1));
+    let dir = fake::dir(&g.tree, 1000, A);
+    fs::rename(&dir, dir.with_extension("gone")).unwrap();
+    unit(&g.tree, 1000, A, 10);
+    g.manager.0.clear();
+    g.resume();
+    assert!(g.manager.0.iter().all(|t| !t.2.contains(&"a.scope".to_string())), "{:?}", g.manager.0);
+}

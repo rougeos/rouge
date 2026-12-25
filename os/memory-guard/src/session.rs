@@ -1,7 +1,8 @@
-//! Who is answered: the leader of a session that our sign-in opened, which
-//! hands the connection to the compositor; and the account service, which
-//! says that a person is signing out. Nobody else, root's other programs
-//! included. The leader's check is os/peer's, the one the account service
+//! Who is answered: on the socket for the desktop, the leader of a session
+//! that our sign-in opened, which hands the connection to the compositor; on
+//! root's own socket, the account service, which says that a person is
+//! signing out. Nobody else on either, root's other programs included. The
+//! leader's check is os/peer's, the one the account service
 //! uses for a password.
 
 pub use rouge_peer::session::{load, Peer, Real, Session};
@@ -19,14 +20,20 @@ pub enum Who {
     Person { uid: u32, session: String },
 }
 
-/// `group`: `/proc/PID/cgroup` of a process.
-pub fn caller(peer: &dyn Peer, group: &dyn Fn(i32) -> Option<String>) -> Option<Who> {
-    let uid = peer.uid()?;
-    if uid == 0 {
-        let pid = peer.pid()?;
-        let is_accounts = group(pid)?.trim_end() == ACCOUNTS;
-        return (is_accounts && peer.pid() == Some(pid)).then_some(Who::Accounts);
+/// On the account service's socket. `group`: `/proc/PID/cgroup` of a
+/// process.
+pub fn accounts(peer: &dyn Peer, group: &dyn Fn(i32) -> Option<String>) -> Option<Who> {
+    if peer.uid()? != 0 {
+        return None;
     }
+    let pid = peer.pid()?;
+    let is_accounts = group(pid)?.trim_end() == ACCOUNTS;
+    (is_accounts && peer.pid() == Some(pid)).then_some(Who::Accounts)
+}
+
+/// On the desktop's socket.
+pub fn leader(peer: &dyn Peer) -> Option<Who> {
+    let uid = peer.uid()?;
     if !(1000..=60000).contains(&uid) {
         return None;
     }
@@ -42,10 +49,6 @@ pub fn control_group(pid: i32) -> Option<String> {
 mod tests {
     use super::*;
     use std::cell::Cell;
-
-    fn answered(peer: &Fake) -> Option<Who> {
-        super::caller(peer, &|_| Some("0::/x\n".into()))
-    }
 
     struct Fake {
         uid: u32,
@@ -67,34 +70,39 @@ mod tests {
         }
     }
 
-    fn leader() -> Fake {
+    fn fake() -> Fake {
         Fake { uid: 1000, pids: Cell::new(2), session: Session { id: "3".into(), service: "rouge-signin".into(), uid: 1000, leader: 42, state: "active".into() } }
     }
 
     #[test]
-    fn only_the_leader_of_our_sign_in_and_the_account_service() {
-        assert_eq!(answered(&leader()), Some(Who::Person { uid: 1000, session: "3".into() }));
-        let mut other = leader();
+    fn each_socket_answers_its_own_caller_only() {
+        assert_eq!(leader(&fake()), Some(Who::Person { uid: 1000, session: "3".into() }));
+        let mut other = fake();
         other.session.leader = 41;
-        assert_eq!(answered(&other), None, "another process of the session");
-        let mut other = leader();
+        assert_eq!(leader(&other), None, "another process of the session");
+        let mut other = fake();
         other.session.service = "sshd".into();
-        assert_eq!(answered(&other), None);
-        let mut other = leader();
+        assert_eq!(leader(&other), None);
+        let mut other = fake();
         other.session.uid = 1001;
-        assert_eq!(answered(&other), None);
-        let ended = leader();
+        assert_eq!(leader(&other), None);
+        let ended = fake();
         ended.pids.set(1);
-        assert_eq!(answered(&ended), None, "ended while it was checked");
-        let mut system = leader();
+        assert_eq!(leader(&ended), None, "ended while it was checked");
+        let mut system = fake();
         system.uid = 990;
         system.session.uid = 990;
-        assert_eq!(answered(&system), None);
-        let mut root = leader();
+        assert_eq!(leader(&system), None);
+        let mut root = fake();
         root.uid = 0;
-        assert_eq!(answered(&root), None, "another program of root's");
+        assert_eq!(leader(&root), None, "root leads nobody's session for us");
+        let other = |_| Some("0::/system.slice/other.service\n".into());
+        root.pids.set(2);
+        assert_eq!(accounts(&root, &other), None, "another program of root's");
         root.pids.set(2);
         let group = |_| Some("0::/system.slice/rouge-accounts.service\n".into());
-        assert_eq!(super::caller(&root, &group), Some(Who::Accounts));
+        assert_eq!(accounts(&root, &group), Some(Who::Accounts));
+        let person = fake();
+        assert_eq!(accounts(&person, &group), None, "nobody but root on that socket");
     }
 }

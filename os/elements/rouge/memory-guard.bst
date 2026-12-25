@@ -46,7 +46,7 @@ config:
   - |
     install -d "%{install-root}%{pausingdir}"
     cp -R memory-guard/pausing/. "%{install-root}%{pausingdir}/"
-    for f in system/rouge-memory.socket system/rouge-memory.service.d/60-rouge-pausing.conf \
+    for f in system/rouge-memory.socket system/rouge-memory-accounts.socket system/rouge-memory.service.d/60-rouge-pausing.conf \
              user/session.slice.d/60-rouge-memory.conf oomd.conf.d/60-rouge-memory.conf; do
       test -f "%{install-root}%{pausingdir}/$f" || { echo "not installed: $f"; exit 1; }
     done
