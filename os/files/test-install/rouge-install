@@ -103,6 +103,9 @@ OCI_ARCH = {"x86_64": "amd64", "aarch64": "arm64"}
 KEY_TYPES = {"ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521",
              "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com"}
 KEY_FILE_MAX = 64 << 10
+# What one reading of a disk may take. A stranger's disk, or a dying one, must
+# not stop the rest from being listed.
+READ_SECONDS = 30
 # Signatures of a member of a storage set: erasing one member damages the set
 # (any type ending in _member is one as well).
 MEMBER_TYPES = {"LVM2_member": "an LVM physical volume", "linux_raid_member": "a Linux RAID member",
@@ -119,7 +122,7 @@ OTHER_KINDS = ((r"dm-\d+", "a device-mapper device"), (r"md\d+|md_.+", "a softwa
 # Every program the run calls, found once in SAFE_PATH and called by that
 # absolute path.
 SAFE_PATH = "/usr/bin:/usr/sbin"
-TOOLS = ("blkdiscard", "blkid", "bootc", "btrfs", "lsblk", "mkfs.btrfs", "mkfs.vfat", "mount",
+TOOLS = ("blkdiscard", "blkid", "bootc", "btrfs", "lsblk", "lvm", "mkfs.btrfs", "mkfs.vfat", "mount",
          "rouge-metadata-room", "sfdisk", "skopeo", "sync", "udevadm", "umount", "wipefs")
 TOOL = {}
 
@@ -134,9 +137,22 @@ class Refuse(Exception):
         self.detail = detail
 
 
+class Why(str):
+    """A reason as its sentence, with the code a screen has its own words for."""
+
+    def __new__(cls, code, sentence):
+        w = super().__new__(cls, sentence)
+        w.code = code
+        return w
+
+
 class ToolFailed(Refuse):
     """A program this command runs failed: what it says is not for the person,
     who is told what could not be done."""
+
+
+class ToolHung(ToolFailed):
+    """A reading of a disk did not end in its time."""
 
 
 def to_terminal(name, text):
@@ -389,56 +405,182 @@ def unfinished(t):
     return any(p.get("label") == UNFINISHED for p in t.get("partitions", {}).values())
 
 
-def check_target(t, running, swap=0):
+def check_target(t, running, swap=0, sets=False):
     """Whether the disk described by facts t may be erased. running: the
     names of the disks the system runs from (empty means unknown); swap: the
-    bytes of the swap partition asked for."""
+    bytes of the swap partition asked for. sets: a member of a storage set is
+    not refused here (verdict() says what erasing it means), but for one of a
+    set the computer's firmware makes."""
     if not running:
-        return False, "the disk this system runs from cannot be told, so no disk is erased"
+        return False, Why("running_unknown", "the disk this system runs from cannot be told, so no disk is erased")
     if t["is_partition"]:
-        return False, f"{t['name']} is a partition, not a whole disk"
+        return False, Why("partition", f"{t['name']} is a partition, not a whole disk")
     if not t["plain"]:
-        return False, f"{t['name']} is {t['kind']}: only a plain physical disk is erased"
+        return False, Why("kind", f"{t['name']} is {t['kind']}: only a plain physical disk is erased")
     if t.get("sector") is None:
-        return False, f"the logical sector size of {t['name']} cannot be read"
+        return False, Why("unreadable", f"the logical sector size of {t['name']} cannot be read")
     if t["sector"] != 512:
-        return False, (f"{t['name']} has {t['sector']}-byte logical sectors, which are not supported yet: "
-                       "choose a disk with 512-byte sectors")
+        return False, Why("sector_size", (f"{t['name']} has {t['sector']}-byte logical sectors, which are not supported yet: "
+                       "choose a disk with 512-byte sectors"))
     if t["name"] in running:
-        return False, f"{t['name']} is the disk this system runs from"
+        return False, Why("running", f"{t['name']} is the disk this system runs from")
     if t.get("diskseq") is None:
-        return False, f"{t['name']} has no disk sequence number"
+        return False, Why("unreadable", f"{t['name']} has no disk sequence number")
     if t["size"] < MIN_BYTES + swap:
         needed = f"{MIN_BYTES >> 30} GiB" + (f" plus {swap >> 30} GiB of swap" if swap else "")
-        return False, (f"{t['name']} is too small ({t['size']} bytes): use a disk of at least {needed}, so that "
-                       "the system can update itself")
+        return False, Why("too_small", (f"{t['name']} is too small ({t['size']} bytes): use a disk of at least {needed}, so that "
+                       "the system can update itself"))
     if t["holders"]:
-        return False, f"{t['name']} is in use by {', '.join(sorted(t['holders']))} (device mapper, RAID or similar)"
+        return False, Why("in_use", f"{t['name']} is in use by {', '.join(sorted(t['holders']))} (device mapper, RAID or similar)")
     if t["mounted"]:
-        return False, f"{t['name']} has mounted file systems: {', '.join(sorted(t['mounted']))}"
+        return False, Why("in_use", f"{t['name']} has mounted file systems: {', '.join(sorted(t['mounted']))}")
     if t["swap"]:
-        return False, f"{t['name']} holds swap in use: {', '.join(sorted(t['swap']))}"
+        return False, Why("in_use", f"{t['name']} holds swap in use: {', '.join(sorted(t['swap']))}")
     if t["btrfs_members"]:
-        return False, f"{t['name']} holds a device of a mounted btrfs: {', '.join(sorted(t['btrfs_members']))}"
+        return False, Why("in_use", f"{t['name']} holds a device of a mounted btrfs: {', '.join(sorted(t['btrfs_members']))}")
     if t["loop_backing"]:
-        return False, f"{t['name']} backs a loop device: {', '.join(sorted(t['loop_backing']))}"
+        return False, Why("in_use", f"{t['name']} backs a loop device: {', '.join(sorted(t['loop_backing']))}")
     for dev, sig in sorted(t["signatures"].items()):
         if sig is None:
-            return False, f"{dev} cannot be read: check the disk's connection, or choose another disk"
+            return False, Why("unreadable", f"{dev} cannot be read: check the disk's connection, or choose another disk")
         for s in sig:
-            if s in MEMBER_TYPES or s.endswith("_member"):
+            if sets and firmware_raid(s):
+                return False, Why("firmware_raid", "This disk is part of a RAID set made by the computer's firmware; "
+                                                   "turn RAID off in the firmware's settings first.")
+            if not sets and (s in MEMBER_TYPES or s.endswith("_member")):
                 what = MEMBER_TYPES.get(s, f"a member of a storage set ({s})")
-                return False, f"{dev} is {what}: remove it from its set first, outside this command"
+                return False, Why("member", f"{dev} is {what}: remove it from its set first, outside this command")
     for dev, n in sorted(t["btrfs_devices"].items()):
         # A cut installation of ours can leave half a file system.
         if n is None and not unfinished(t):
-            return False, f"the btrfs on {dev} cannot be read, so it may be one disk of several: erase it outside this command if it is not"
-        if n is not None and n > 1:
-            return False, f"{dev} is one device of a btrfs of {n} devices: remove it from that file system first"
+            return False, Why("unreadable", f"the btrfs on {dev} cannot be read, so it may be one disk of several: erase it outside this command if it is not")
+        if not sets and n is not None and n > 1:
+            return False, Why("member", f"{dev} is one device of a btrfs of {n} devices: remove it from that file system first")
     for dev, ok in sorted(t["exclusive"].items()):
         if ok is not True:
-            return False, f"{dev} cannot be opened exclusively, because something else holds it: close what uses it, then try again"
+            return False, Why("in_use", f"{dev} cannot be opened exclusively, because something else holds it: close what uses it, then try again")
     return True, f"{t['name']} may be erased"
+
+
+# -- the three verdicts of the service (and a fourth: not offered) ------------
+# Partition types of Windows sets over several disks: dynamic disks (GPT's two
+# and MBR's 42) and Storage Spaces.
+WINDOWS_SETS = {"5808C8AA-7E8F-42E0-85D2-E1E90434CFB3", "AF9B60A0-1431-4F62-BC68-3311714A69AD",
+                "E75CAF8F-F680-4CEE-AFA3-B001E56EFC2D", "42"}
+WINDOWS_RESERVED = "E3C9E316-0B5C-4DB8-817D-F92DF00215AE"
+LINUX_FS = {"ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "swap"}
+SHARED = ("This disk belongs to a set; if the set has other disks, what is on them can be lost.")
+SHARED_UNCOUNTED = ("This disk belongs to a set (RAID); if the set has other disks, what is on them can be lost.")
+
+
+def firmware_raid(signature):
+    """A RAID the computer's firmware makes (Intel, DDF, AMD and others):
+    blkid's names end in _raid_member, Linux's own software RAID's too."""
+    return signature.endswith("_raid_member") and signature != "linux_raid_member"
+
+
+def set_kind(sigs, types):
+    """"uncounted" for a member of a set whose size is not read here, else
+    None (LVM and btrfs are counted, by set_counts)."""
+    if types & WINDOWS_SETS:
+        return "uncounted"
+    for s in sigs:
+        # Linux's own RAID, ZFS and every other *_member there is no count for.
+        if s in ("bcache", "ceph_bluestore") or (s.endswith("_member") and s != "LVM2_member" and not firmware_raid(s)):
+            return "uncounted"
+    return None
+
+
+def counted_shared(members):
+    """members: (set's ID, devices the set has) of every node of this disk that
+    belongs to one. True when a set has more devices than are on this disk."""
+    here = {}
+    for ident, total in members:
+        here.setdefault(ident, []).append(total)
+    return any(max(v) > len(v) for v in here.values())
+
+
+def lvm_member(node):
+    """(volume group's ID, its physical volumes) read from node alone, without
+    activating anything; None for a volume in no group; "uncounted" when lvm
+    cannot say."""
+    r = sh("lvm", "pvs", "--readonly", "--devices", node, "--noheadings", "--separator", "|",
+           "-o", "vg_uuid,pv_count", node, check=False, limit=READ_SECONDS)
+    f = [x.strip() for x in r.stdout.strip().split("|")]
+    if r.returncode or len(f) != 2:
+        return "uncounted"
+    if not f[0]:
+        return None
+    return (f[0], int(f[1])) if f[1].isdigit() else "uncounted"
+
+
+def partition_types(seq):
+    """The type of each partition in the disk's table; none without a table."""
+    r = sh("sfdisk", "--json", seq, check=False, limit=READ_SECONDS)
+    if r.returncode:
+        return set()
+    try:
+        return {p["type"].upper() for p in json.loads(r.stdout)["partitiontable"]["partitions"]}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return set()
+
+
+def holds(sigs, types):
+    """(code, sentence) naming what an erasable disk holds."""
+    if "crypto_LUKS" in sigs:
+        return "encrypted", "This disk holds encrypted data that cannot be looked into; all of it will be erased."
+    if "LVM2_member" in sigs:
+        return "lvm", "This disk holds Linux set up with LVM; all of it will be erased."
+    windows = bool({"ntfs", "BitLocker"} & sigs) or WINDOWS_RESERVED in types
+    linux = bool(LINUX_FS & sigs)
+    if windows and linux:
+        return "windows_linux", "This disk holds Windows and Linux; all of it will be erased."
+    if windows:
+        return "windows", "This disk holds Windows; all of it will be erased."
+    if linux:
+        return "linux", "This disk holds Linux; all of it will be erased."
+    return "files", "This disk holds files; all of them will be erased."
+
+
+def verdict(t, running, swap=0):
+    """(verdict, reason) for the disk described by t: "erase" (reason None),
+    "erase_named", "erase_shared" (other disks can lose data) or
+    "not_offered". The reason is a Why. A disk that cannot be read in time is
+    not offered."""
+    cannot = ("not_offered", Why("unreadable", "This disk cannot be read."))
+    try:
+        ok, why = check_target(t, running, swap, sets=True)
+        if not ok:
+            return "not_offered", why
+        if unfinished(t):
+            return "erase", None
+        sigs = {x for v in t["signatures"].values() for x in v or []}
+        if not t["partitions"] and not sigs - {"gpt", "dos", "PMBR"}:
+            return "erase", None
+        seq = f"/dev/disk/by-diskseq/{t['diskseq']}"
+        types = partition_types(seq)
+        if set_kind(sigs, types):
+            return "erase_shared", Why("set_raid", SHARED_UNCOUNTED)
+        members = []
+        for name, v in t["signatures"].items():
+            node = seq if name == t["name"] else f"{seq}-part{t['partitions'][name]['number']}"
+            if "LVM2_member" in (v or []):
+                m = lvm_member(node)
+                if m == "uncounted":
+                    return "erase_shared", Why("set_raid", SHARED_UNCOUNTED)
+                if m:
+                    members.append(m)
+            if "btrfs" in (v or []):
+                m = btrfs_super(node)
+                if m is None:
+                    return cannot
+                members.append(m)
+        if counted_shared(members):
+            return "erase_shared", Why("set", SHARED)
+        return "erase_named", Why(*holds(sigs, types))
+    except (OSError, Refuse, ValueError, KeyError) as e:
+        journal(f"/dev/{t.get('name')}: {getattr(e, 'detail', None) or e!r}")
+        return cannot
 
 
 def same_disk(before, now):
@@ -624,7 +766,7 @@ def kill_group(p):
         pass
 
 
-def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None):
+def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None, limit=None):
     """Run a program by its resolved path, in a session and process group of
     its own (a signal typed at the terminal does not reach it; the group is
     killed when it fails or when this command is stopped)."""
@@ -632,7 +774,11 @@ def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None):
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=child_env(tmp, proxy),
                          start_new_session=True, text=not binary, cwd="/")
     try:
-        out, err = p.communicate(inp)
+        out, err = p.communicate(inp, timeout=limit)
+    except subprocess.TimeoutExpired:
+        # A tool stuck in the kernel may outlive the kill; it is left behind.
+        kill_group(p)
+        raise ToolHung(f"{name} did not end", detail=f"{name} {' '.join(args)} did not end in {limit} s")
     except BaseException:
         kill_group(p)
         raise
@@ -733,7 +879,7 @@ def running_disks():
 def udev_props(sysdir):
     """udev's properties of the device at its sysfs folder; a disk udev
     cannot describe is refused."""
-    r = sh("udevadm", "info", "--query=property", f"--path={sysdir}", check=False)
+    r = sh("udevadm", "info", "--query=property", f"--path={sysdir}", check=False, limit=READ_SECONDS)
     if r.returncode:
         raise Refuse(f"{os.path.basename(sysdir)} cannot be described, so it is not offered: check the disk's connection",
                      detail=(r.stderr or r.stdout).strip()[-400:])
@@ -755,11 +901,11 @@ def signatures(node):
     the disk, can leave them), so where it names none every signature wipefs
     finds is taken, and a member of a storage set among them is still refused.
     None when neither can read it."""
-    r = sh("blkid", "-p", "-o", "export", node, check=False)
+    r = sh("blkid", "-p", "-o", "export", node, check=False, limit=READ_SECONDS)
     found = [l.split("=", 1)[1] for l in r.stdout.splitlines() if l.startswith(("TYPE=", "PTTYPE="))]
     if found and not r.returncode:
         return found
-    w = sh("wipefs", "--json", "--no-act", node, check=False)
+    w = sh("wipefs", "--json", "--no-act", node, check=False, limit=READ_SECONDS)
     if w.returncode:
         return None
     try:
@@ -768,10 +914,17 @@ def signatures(node):
         return None
 
 
-def btrfs_devices(node):
-    r = sh("btrfs", "inspect-internal", "dump-super", node, check=False)
+def btrfs_super(node):
+    """(file system's ID, how many devices it has), or None when unreadable."""
+    r = sh("btrfs", "inspect-internal", "dump-super", node, check=False, limit=READ_SECONDS)
     m = re.search(r"^num_devices\s+(\d+)", r.stdout, re.M)
-    return int(m.group(1)) if r.returncode == 0 and m else None
+    u = re.search(r"^fsid\s+([0-9a-f-]{36})", r.stdout, re.M)
+    return (u.group(1), int(m.group(1))) if r.returncode == 0 and m and u else None
+
+
+def btrfs_devices(node):
+    b = btrfs_super(node)
+    return b[1] if b else None
 
 
 def partition_name(sysdir):

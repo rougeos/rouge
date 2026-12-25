@@ -529,5 +529,127 @@ src = open(path).read()
 for step in ("erasing", "formatting", "copying", "installing", "verifying", "finishing"):
     check(f"the run says it is {step}", src.count(f'REPORT.step("{step}")') == 1)
 
+# -- the service's verdicts ------------------------------------------------------
+import json
+import time as clock
+
+
+def disk(sigs=None, parts=None, btrfs=None, labels=None, **more):
+    """A description of a plain 64 GiB disk. sigs: node -> signature types."""
+    sigs = sigs or {}
+    names = [n for n in sigs if n != "sdb"] or []
+    t = {"name": "sdb", "is_partition": False, "plain": True, "kind": "disk", "sector": 512, "diskseq": 7,
+         "size": 64 << 30, "holders": set(), "mounted": set(), "swap": set(), "btrfs_members": set(),
+         "loop_backing": set(), "signatures": dict(sigs), "btrfs_devices": btrfs or {},
+         "exclusive": {n: True for n in ["sdb", *names]},
+         "partitions": {n: {"number": int(n[3:]), "label": (labels or {}).get(n, "")} for n in names}}
+    t.update(more)
+    return t
+
+
+kept = dict(ri.TOOL), ri.journal
+heard = []
+ri.journal = heard.append
+tools = tempfile.mkdtemp(prefix="ri-verdict-")
+
+
+def tool(name, body):
+    p = os.path.join(tools, name)
+    with open(p, "w") as f:
+        f.write("#!/bin/sh\n" + body)
+    os.chmod(p, 0o755)
+    ri.TOOL[name] = p
+
+
+def table(*types):
+    tool("sfdisk", "echo '" + json.dumps({"partitiontable": {"partitions": [{"type": x} for x in types]}}) + "'\n")
+
+
+def pvs(answers):
+    """answers: the end of a node's path -> "vg|count"."""
+    cases = "".join(f"*{n}) echo '  {a}' ;;\n" for n, a in answers.items())
+    tool("lvm", f'for last; do :; done\ncase "$last" in\n{cases}*) exit 5 ;;\nesac\n')
+
+
+def supers(answers):
+    cases = "".join(f"*{n}) printf 'fsid\\t\\t{u}\\nnum_devices\\t{c}\\n' ;;\n" for n, (u, c) in answers.items())
+    tool("btrfs", f'for last; do :; done\ncase "$last" in\n{cases}*) exit 1 ;;\nesac\n')
+
+
+def says(name, t, want, code=None, sentence=None):
+    v, why = ri.verdict(t, {"sda"})
+    got = (v, getattr(why, "code", None), str(why) if why else None)
+    check(name, v == want and (code is None or got[1] == code) and (sentence is None or got[2] == sentence), got)
+
+
+U1, U2 = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"
+table()
+says("an empty disk", disk({"sdb": []}), "erase")
+says("a table with no partition", disk({"sdb": ["gpt"]}), "erase")
+says("our unfinished installation", disk({"sdb": ["gpt"], "sdb2": ["btrfs"]}, labels={"sdb2": ri.UNFINISHED}), "erase")
+table(ri.WINDOWS_RESERVED)
+says("Windows", disk({"sdb": ["gpt"], "sdb1": ["vfat"], "sdb3": ["ntfs"]}), "erase_named", "windows",
+     "This disk holds Windows; all of it will be erased.")
+says("BitLocker", disk({"sdb": ["gpt"], "sdb3": ["BitLocker"]}), "erase_named", "windows")
+table()
+says("Linux", disk({"sdb": ["gpt"], "sdb2": ["ext4"], "sdb3": ["swap"]}), "erase_named", "linux")
+says("Windows beside Linux", disk({"sdb": ["gpt"], "sdb1": ["ntfs"], "sdb2": ["ext4"]}), "erase_named", "windows_linux")
+says("files", disk({"sdb": ["gpt"], "sdb1": ["exfat"]}), "erase_named", "files")
+says("closed LUKS", disk({"sdb": ["gpt"], "sdb2": ["ext4"], "sdb3": ["crypto_LUKS"]}), "erase_named", "encrypted")
+pvs({"part2": "abc|1"})
+says("LVM, one volume", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_named", "lvm")
+pvs({"part2": "abc|2"})
+says("LVM, one of two", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_shared", "set", ri.SHARED)
+pvs({"part2": "abc|2", "part3": "abc|2"})
+says("LVM, both on this disk", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"], "sdb3": ["LVM2_member"]}),
+     "erase_named", "lvm")
+pvs({"part2": "|"})
+says("an LVM volume in no group", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_named", "lvm")
+pvs({})
+says("LVM that lvm cannot read", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_shared", "set_raid")
+supers({"part1": (U1, 1)})
+says("btrfs, one device", disk({"sdb": ["gpt"], "sdb1": ["btrfs"]}, btrfs={"sdb1": 1}), "erase_named", "linux")
+supers({"part1": (U1, 2)})
+says("btrfs, one of two", disk({"sdb": ["gpt"], "sdb1": ["btrfs"]}, btrfs={"sdb1": 2}), "erase_shared", "set")
+supers({"part1": (U1, 2), "part2": (U1, 2)})
+says("btrfs, both on this disk", disk({"sdb": ["gpt"], "sdb1": ["btrfs"], "sdb2": ["btrfs"]},
+                                      btrfs={"sdb1": 2, "sdb2": 2}), "erase_named")
+supers({"part1": (U1, 2), "part2": (U2, 2)})
+says("two sets, one device of each", disk({"sdb": ["gpt"], "sdb1": ["btrfs"], "sdb2": ["btrfs"]},
+                                          btrfs={"sdb1": 2, "sdb2": 2}), "erase_shared", "set")
+for sig in ("linux_raid_member", "zfs_member", "bcache"):
+    says(f"{sig}: a set, not counted", disk({"sdb": ["gpt"], "sdb1": [sig]}), "erase_shared", "set_raid",
+         ri.SHARED_UNCOUNTED)
+says("RAID on the disk itself", disk({"sdb": ["linux_raid_member"]}), "erase_shared", "set_raid")
+for kind in sorted(ri.WINDOWS_SETS):
+    table(kind)
+    says(f"a Windows set by partition type {kind}", disk({"sdb": ["gpt"], "sdb1": []}), "erase_shared", "set_raid")
+table()
+for sig in ("isw_raid_member", "ddf_raid_member", "nvidia_raid_member"):
+    says(f"firmware RAID ({sig})", disk({"sdb": [sig]}), "not_offered", "firmware_raid")
+says("too small", disk({"sdb": []}, size=16 << 30), "not_offered", "too_small")
+check("the stick itself", ri.verdict(disk({"sdb": []}), {"sdb"})[1].code == "running")
+says("in use", disk({"sdb": []}, holders={"md0"}), "not_offered", "in_use")
+says("unreadable", disk({"sdb": None}), "not_offered", "unreadable")
+check("the command still refuses a set", ri.check_target(disk({"sdb": ["linux_raid_member"]}), {"sda"})[1].code == "member")
+check("and a btrfs of two", ri.check_target(disk({"sdb": ["gpt"], "sdb1": ["btrfs"]}, btrfs={"sdb1": 2}),
+                                            {"sda"})[1].code == "member")
+ri.READ_SECONDS = 1
+tool("lvm", "/bin/sleep 20\n")
+began = clock.time()
+says("a tool that hangs", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "not_offered", "unreadable",
+     "This disk cannot be read.")
+check("and does not hold the rest up", clock.time() - began < 10, clock.time() - began)
+tool("blkid", "/bin/sleep 20\n")
+try:
+    ri.signatures("/dev/x")
+    check("a hung blkid ends", False)
+except ri.ToolHung:
+    check("a hung blkid ends", True)
+ri.READ_SECONDS = 30
+ri.TOOL.clear()
+ri.TOOL.update(kept[0])
+ri.journal = kept[1]
+
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)
