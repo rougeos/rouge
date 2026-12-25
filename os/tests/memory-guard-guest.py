@@ -373,10 +373,13 @@ class Test:
         hog = self.app("Hog4", LOAD, "fill", "100000", "--rate", "500", "--seed", "13")
         self.check("paused-before-sign-out", self.wait(lambda: self.paused_with(hog), 90), str(self.state()))
         print("the guard's memory:", run("sh", "-c", "grep -E '^(Vm(RSS|Lck)|Threads)' /proc/$(systemctl show -P MainPID rouge-memory)/status")[1])
+        since = int(time.time())
         t = time.monotonic()
         rc, out = run("rouge-accounts", "signout", USER, timeout=60)
         took = time.monotonic() - t
         self.check("sign-out", rc == 0 and took < 10, f"rc {rc} in {took:.1f} s {out[-200:]}")
+        said = run("journalctl", "-b", "-o", "cat", "-u", "rouge-accounts.service", "--since", f"@{since}", "--no-pager")[1]
+        self.check("sign-out-told-the-guard", "memory guard was not told" not in said, said[-300:])
         self.check("nothing-left", run("pgrep", "-u", str(self.uid))[0] == 1, run("ps", "-u", str(self.uid), "-o", "comm=")[1])
         self.part("the end")
         print("journal of the guard:\n" + journal(0)[-3000:])

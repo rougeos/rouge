@@ -79,6 +79,7 @@ mod serve;
 mod sys;
 mod wire;
 
+pub mod session;
 pub mod state;
 
 pub use serve::{listen_activated, serve};

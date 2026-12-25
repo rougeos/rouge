@@ -172,6 +172,10 @@ GROUPS = {
 # only when a test of its group needs it.
 NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo"}
 
+# The results a test must give, where one that is missing would otherwise go
+# unseen: the verdict fails without it (T1308).
+RECORDS = {"MG1": ("MG1",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5")}
+
 # Tests that boot no installed TEST disk of this run: those of the product
 # images (with P0, P1 and P2; task T084), and U3, which boots main's image and
 # seals this run's only as image B (T1491). A group made only of these does
@@ -270,6 +274,8 @@ def merge(out, only, dirs, half="all"):
         n = len(runs.get(t, []))
         if n != 1:
             problems.append(f"{t} was run by {n} jobs (must be exactly one)")
+    got = {r["id"] for r in results}
+    problems += [f"{i} gave no result" for t in want for i in RECORDS.get(t, ()) if i not in got]
     for t in runs:
         if t not in want:
             problems.append(f"{t} was run but not asked for")

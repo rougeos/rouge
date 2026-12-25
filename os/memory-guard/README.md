@@ -44,7 +44,7 @@ Varlink, interface `com.rougeos.MemoryGuard`, at `/run/rouge/memory`. A connecti
 - `Watch` with `more`: `{"paused": bool, "units": [{"id", "app", "name", "kind", "bytes", "yours"}]}`, at once and at each change. `kind` is `app`, `container`, `service` or `scope`. The caller's own units are listed; everybody else's are one entry of kind `others` with a size. A watching connection takes no other call.
 - `End(id)`: ends one of the caller's own paused units (`cgroup.kill`).
 - `Resume()`: goes on. The limits are then halved for a minute.
-- `Release(uid)`: the account service's alone: that person is signing out.
+- `Release(uid)`: the account service's alone: that person is signing out. Their units are thawed and left alone until their slice is gone, or a minute. The account service calls it first in every sign-out and waits 1 s at most; no socket, no answer or an error is one line in its journal, and the sign-out goes on.
 
 Errors: `NotAllowed`, `NotFound`, `Failed`, `InvalidCall`.
 

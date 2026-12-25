@@ -226,7 +226,7 @@ impl Server {
 }
 
 pub fn who(stream: &UnixStream) -> Option<Who> {
-    session::caller(&session::Real::of(stream))
+    session::caller(&session::Real::of(stream), &session::control_group)
 }
 
 #[cfg(test)]
