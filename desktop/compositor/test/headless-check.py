@@ -642,6 +642,68 @@ def popup_grabs(renderer, target, work):
         stop(comp, log)
 
 
+def held_menu(renderer, target, work):
+    """T1550: a popup grabbed while the button is down does not lose the release. While that button
+    is held, the client goes on hearing the pointer where nothing of its own is under it, and hears
+    it let go; after that the pointer is where it is. The press that closes the menu still reaches
+    no window."""
+    rt = os.path.join(work, renderer + "-held-menu")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-held-menu", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+    try:
+        a, b = Probe(target, cenv), Probe(target, cenv)
+        probes += [a, b]
+        b("toplevel 200 150 aa5533")
+        a("toplevel 300 200 3355aa")
+        wins = sorted((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), key=lambda w: w["id"])
+        wb, wa = wins
+        inside = lambda w, p: w["x"] <= p[0] < w["x"] + w["width"] and w["y"] <= p[1] < w["y"] + w["height"]  # noqa: E731
+        free = lambda w, o: next((x, y) for y in range(w["y"] + 2, w["y"] + w["height"], 4)  # noqa: E731
+                                 for x in range(w["x"] + 2, w["x"] + w["width"], 4) if not inside(o, (x, y)))
+        pa, pb, desk = free(wa, wb), free(wb, wa), (SIZE[0] - 10, SIZE[1] - 10)
+
+        def button(at, state):
+            r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state})
+            check(r.get("ok", True), f"{renderer}: held menu: the button is taken: {r} (T1550)")
+
+        def motion(at):
+            ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
+
+        buttons = lambda p: int(p("pointer").split()[3])  # noqa: E731
+        leaves = lambda p: int(p("leaves").split()[1])  # noqa: E731
+        dones = lambda: int(a("popup-done").split()[1])  # noqa: E731
+        for where, at in (("the desktop", desk), ("another client's window", pb)):
+            button(pa, "press")
+            r = a("popup 40 40 ff0000 grab last")
+            n, m, gone, other = buttons(a), leaves(a), dones(), buttons(b)
+            motion(at)
+            held = (leaves(a), a("pointer"))
+            button(at, "release")
+            check(r == "ok done 0" and held[0] == m and buttons(a) == n + 1 and dones() == gone and buttons(b) == other,
+                  f"{renderer}: held menu: the button down as the menu opened is let go over {where}: the client hears it, no other does, the menu stays: {r}, "
+                  f"leaves {m} -> {held[0]}, buttons {n} -> {buttons(a)}, the other's {other} -> {buttons(b)} (T1550)")
+            check(leaves(a) == m + 1, f"{renderer}: held menu: and then the pointer has left it: leaves {m} -> {leaves(a)} (T1550)")
+            n = buttons(a)
+            button(at, "press")
+            button(at, "release")
+            check(dones() == gone + 1 and buttons(a) == n and buttons(b) == other,
+                  f"{renderer}: held menu: the press that closes it over {where} reaches no window: done {gone} -> {dones()}, "
+                  f"buttons {n} -> {buttons(a)}, the other's {other} -> {buttons(b)} (T1550)")
+            a("popup-destroy")
+        # A menu opened with no button down: the pointer leaves as ever.
+        button(pa, "press")
+        button(pa, "release")
+        r = a("popup 40 40 ff0000 grab last")
+        m = leaves(a)
+        motion(desk)
+        check(r == "ok done 0" and leaves(a) == m + 1, f"{renderer}: held menu: with no button down the pointer leaves at once: {r}, leaves {m} -> {leaves(a)} (T1550)")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
 def popup_parents(renderer, target, work):
     """A popup's parents are walked by the compositor, at most 32 of them, and none may repeat:
     what a client asks for, each on a compositor of its own, whether that client is ended, and
@@ -24415,7 +24477,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
+    "held_menu": (3, 3), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
@@ -24620,7 +24682,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
+    steps = [run, protocol, popup_grabs, held_menu, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
