@@ -1020,34 +1020,6 @@ def held(work):
     finally:
         end(comp, log, log_path, a, "surface-held")
 
-    comp, log, log_path, ctl, a = session(work, True, "-held-many", more={"APP_MANY": "1"})
-    try:
-        if not lines(a, "surfaces of their own"):
-            return
-        w = window(ctl)
-        b = find(a.tree(), "edge-select")["bounds"]
-        at = (w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
-        button(ctl, at, "press")
-        if not wait_for(lambda: is_open(a), 5):
-            raise RuntimeError("a press opened no list")
-        settle(a)
-        p = placed(a, opened_ids(a)[-1])
-        # No option of this select is chosen, so its list opens at its end: the strip with more is on top.
-        strip = (w["x"] + p["x"] + p["w"] / 2, w["y"] + p["y"] + 12)
-        first = lambda: next((n["bounds"][1] for n in walk(a.tree()) if n.get("role") == "option"), None)
-        y0 = first()
-        glide(ctl, at, strip)
-        time.sleep(0.6)
-        moved = first() != y0
-        before = readout(a, "out-picked")
-        button(ctl, strip, "release")
-        time.sleep(0.3)
-        settle(a)
-        check("os.surface.held.strip", moved and is_open(a) and readout(a, "out-picked") == before,
-              {"scrolled": moved, "open": is_open(a), "picked": readout(a, "out-picked")})
-    finally:
-        end(comp, log, log_path, a, "surface-held-many")
-
     # Not built: the trigger is itself in a popup. The list stays open and is used by clicks.
     comp, log, log_path, ctl, a = session(work, True, "-held-inside", more={"APP_SELECT_INSIDE": "1"})
     try:

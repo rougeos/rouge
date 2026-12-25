@@ -9,8 +9,7 @@
 // counts for a few seconds: whether the window goes on while the system's own menu is open (T624).
 // Icons gives the context menu's items icons, and two destructive items after them, the second disabled.
 // Cut takes away the space the context menu is on, and so the menu with it.
-// With APP_MANY set the select has more options than the screen is tall, and with APP_SELECT_INSIDE
-// the button at the bottom right opens a popover with a select in it (T1550).
+// With APP_SELECT_INSIDE set the button at the bottom right opens a popover with a select in it (T1550).
 // With APP_STRIPES set it is instead the window behind (test/popup_blur.py): narrow stripes of red
 // and blue, sharp where nothing blurs them. With APP_SCROLL set, the button at the bottom right opens a popover with a
 // list that scrolls instead (a menu cannot scroll yet).
@@ -83,8 +82,6 @@ const SIZES = [
   { value: "larger", label: "Larger" },
   { value: "largest", label: "Largest" },
 ];
-
-const MANY = Array.from({ length: 100 }, (_, i) => ({ value: `n${i}`, label: `Number ${i}` }));
 
 //
 // Props.
@@ -228,7 +225,7 @@ const App: FC = () => {
         </ContextMenu>
       )}
       <Bottom>
-        <Select label="Size" options={process.env.APP_MANY ? MANY : SIZES} defaultValue="medium" width={120} onChange={setPicked} testID="edge-select" />
+        <Select label="Size" options={SIZES} defaultValue="medium" width={120} onChange={setPicked} testID="edge-select" />
         <Button testID="tick" onPress={tick}>Tick</Button>
         <Out id="out-ticks" v={ticks} />
         {process.env.APP_SCROLL || process.env.APP_SELECT_INSIDE ? <Button testID="edge" onPress={() => setIsScrollOpen(true)}>Edge</Button> : <Menu testID="edge" label="Edge" entries={isLong ? LONG : SHORT} onAction={setPicked} trigger={<Button>Edge</Button>} />}

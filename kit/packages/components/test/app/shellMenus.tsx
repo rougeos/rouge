@@ -1,6 +1,6 @@
 // Menus out of a bar of the shell (test/shell_menus.py; T879): a top bar 28 points tall that never
-// takes the keyboard, with a menu bar of two titles and two menus of their own (one with a submenu
-// and a disabled row); and a dock, the same
+// takes the keyboard, with a menu bar of two titles, two menus of their own (one with a submenu and
+// a disabled row) and one of 60 items; and a dock, the same
 // program's other surface, with a menu too (T808). Each row picked is said on standard error
 // ("shell-menus: picked=VALUE"). The file SHELL_TEST_STATE, read again every 100 ms, takes the bar
 // (`{"isShown": false}`) or the dock (`{"isDockShown": false}`) away, with whatever menu is open in
@@ -42,6 +42,9 @@ const DOCK: MenuEntry[] = [
   { value: "dock-three", label: "Three of Dock" },
 ];
 const MENUS = [{ title: "File", entries: FILE }, { title: "Edit", entries: EDIT }];
+// Longer than the screen leaves it, in a menu bar of its own so that Right and Left in the one above
+// stay what they are.
+const LONG = [{ title: "Long", entries: Array.from({ length: 60 }, (_, i) => ({ value: `long-${i + 1}`, label: `Item ${i + 1}` })) }];
 
 //
 // Props.
@@ -128,6 +131,7 @@ const App: FC = () => {
             <MenuBar menus={MENUS} testID="bar" title={menu => <Title label={String(menu.title)} />} onAction={pick} />
             <Menu label="Status" entries={STATUS} testID="status" trigger={<Title label="Status" />} onAction={pick} />
             <Menu label="More" entries={MORE} testID="more" trigger={<Title label="More" />} onAction={pick} />
+            <MenuBar menus={LONG} testID="long" title={menu => <Title label={String(menu.title)} />} onAction={pick} />
           </Bar>
         </ShellSurface>
       )}

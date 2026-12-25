@@ -5,8 +5,9 @@ a small window, with the app of test/app/longMenus.tsx: in the window, and in a 
 The inspect tree's bounds do not move with a scroll, so where the rows are is read from what is
 drawn: the highlighted row's band in a picture, and which row a press or Return picks.
 
-A press held from the trigger is checked in the window only: a menu in a surface of its own does not
-yet hear the moves and the release of such a press (T1550).
+The same items as a context menu's and a menu bar's, a submenu and a select's list are reached by
+each way too, and an assistive
+client on the accessibility bus is asked what it has of them.
 
     python3 packages/components/test/long_menus.py   # after building test/app/longMenus.tsx"""
 import functools, io, os, sys, tempfile, time
@@ -19,6 +20,8 @@ import overlay_surfaces as o  # noqa: E402
 from compositor import ask, wait_for  # noqa: E402
 from kitapp import find  # noqa: E402
 from verdicts import check, failures, not_judged  # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tests", "lib"))
+from atspi import Client  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "long_menus.mjs")
 FILES = os.environ.get("KIT_JOB_FILES") or o.OUT
@@ -43,6 +46,22 @@ def above_strip(m):
 
 def below_strip(m):
     return first_row(m) + ROW
+
+
+def strip_mark(rect, img, end):
+    """Whether the strip at `end` of the list at `rect` shows its mark in the picture `img`, and
+    whether anything else is drawn in it."""
+    x, y, w, h = rect
+    top = y + PAD if end == "top" else y + h - PAD - ROW
+    ground = img.getpixel((int(x + w - 12), int(top + ROW / 2)))
+
+    def differs(i, j):
+        return sum(abs(c - g) for c, g in zip(img.getpixel((i, j)), ground)) > 60
+
+    lines = range(int(top) + 2, int(top) + ROW - 2)
+    has_mark = any(differs(i, j) for j in lines for i in range(int(x + w / 2) - 8, int(x + w / 2) + 8))
+    has_row = any(differs(i, j) for j in lines for i in range(int(x) + 8, int(x + w / 2) - 14))
+    return has_mark, has_row
 
 
 class Run:
@@ -80,10 +99,14 @@ class Run:
         b = find(self.a.tree(), id)["bounds"]
         return self.w["x"] + b[0] + b[2] / 2, self.w["y"] + b[1] + b[3] / 2
 
-    def open(self, id, node):
-        """Opens by a press on `id`; keeps the list's rect on the screen."""
+    def open(self, id, node, button=None):
+        """Opens by a press on `id`, or one of `button`; keeps the list's rect on the screen."""
         before = set(o.opened_ids(self.a))
-        o.click(self.ctl, *self.trigger(id))
+        if button:
+            for state in ("press", "release"):
+                self.send({"cmd": "test_button", "x": self.trigger(id)[0], "y": self.trigger(id)[1], "state": state, "button": button})
+        else:
+            o.click(self.ctl, *self.trigger(id))
         if not wait_for(lambda: o.is_open(self.a, node), 5, 0.05):
             raise RuntimeError(f"{node} did not open")
         time.sleep(0.4)
@@ -131,19 +154,7 @@ class Run:
         return (top, end) if end - top >= 8 else None
 
     def mark(self, end, rect=None, img=None):
-        """Whether the strip at `end` shows its mark, and whether anything else is drawn in it."""
-        x, y, w, h = rect or self.rect
-        top = y + PAD if end == "top" else y + h - PAD - ROW
-        img = img or self.picture()
-        ground = img.getpixel((int(x + w - 12), int(top + ROW / 2)))
-
-        def differs(i, j):
-            return sum(abs(c - g) for c, g in zip(img.getpixel((i, j)), ground)) > 60
-
-        lines = range(int(top) + 2, int(top) + ROW - 2)
-        has_mark = any(differs(i, j) for j in lines for i in range(int(x + w / 2) - 8, int(x + w / 2) + 8))
-        has_row = any(differs(i, j) for j in lines for i in range(int(x) + 8, int(x + w / 2) - 14))
-        return has_mark, has_row
+        return strip_mark(rect or self.rect, img or self.picture(), end)
 
     def shown(self, rect=None, at=None):
         """The highlighted row's band, asked again until it is whole and clear or 2 s have gone:
@@ -289,8 +300,6 @@ def strips(r, path):
     check(f"long.{path}.rest-top-and-leave", moving and still, f"between the ends while resting={moving}, still once left={still}")
     r.shut("long-menu")
 
-    if r.surfaces:
-        return
     # A press held from the trigger.
     at = r.trigger("long")
     before = r.picked()
@@ -374,7 +383,7 @@ def select(r, path):
         y = r.trigger("pick")[1]
         ok = ok and abs((band[0] + band[1]) / 2 - y) <= 2
     check(f"long.{path}.select-open", ok, f"band={band} trigger-y={r.trigger('pick')[1]} rect={r.rect}")
-    r.key(UP, 25)
+    r.key(UP, 10)
     band, ok, _, _ = r.shown(at=below_strip)
     r.key(ENTER)
     time.sleep(0.4)
@@ -383,17 +392,22 @@ def select(r, path):
 
 def fits(r, path):
     rect = r.open("short", "short-menu")
-    a = r.picture("menu-fits")
-    r.wheel(rect[0] + rect[2] / 2, rect[1] + PAD + ROW / 2, 3)
-    r.wheel(rect[0] + rect[2] / 2, rect[1] + PAD + ROW / 2, -6)
-    r.move(1, 1)
-    time.sleep(0.4)
-    o.settle(r.a)
+    r.picture("menu-fits")
     check(f"long.{path}.fits", abs(rect[3] - (8 * ROW + 2 * PAD)) <= 2.5, f"rect={rect}")
-    r.move(rect[0] + rect[2] / 2, rect[1] + PAD + ROW / 2)
-    o.click(r.ctl, rect[0] + rect[2] / 2 + 1, rect[1] + PAD + ROW / 2)
-    time.sleep(0.4)
-    check(f"long.{path}.fits-wheel", r.picked() == "s1", f"the first row's place after the wheel both ways: {r.picked()}")
+    # The wheel one way and then the other, with a look at the second row's place after each: the
+    # first's would be a strip's if the menu scrolled, and a pointer resting there scrolls it back.
+    places = []
+    for notches in (3, -6):
+        if places:
+            r.open("short", "short-menu")
+        at = (rect[0] + rect[2] / 2, rect[1] + PAD + 1.5 * ROW)
+        r.wheel(*at, notches)
+        r.move(at[0] + 1, at[1])
+        o.click(r.ctl, at[0] + 1, at[1])
+        time.sleep(0.4)
+        places.append(r.picked())
+        r.shut("short-menu")
+    check(f"long.{path}.fits-wheel", places == ["s2", "s2"], f"the second row's place after the wheel down, then up: {places}")
 
 
 def strength(r, end, scale):
@@ -437,10 +451,132 @@ def ends(r, path, scale=1.0):
     r.shut("long-menu")
 
 
+def reach(r, path, kind, open_it, node, floor=200, value="v", count=60, before=()):
+    """Another way to a long list: it keeps to its room, and its last row is reached by the wheel,
+    by the pointer resting at the end and by End. `open_it` leaves the list open and its rect in
+    `r.rect`; `before`: the keys that hand it the keyboard."""
+    first, last = f"{value}1", f"{value}{count}"
+
+    def keys(*codes):
+        for code in (*before, *codes):
+            r.key(code)
+
+    def chosen():
+        time.sleep(0.4)
+        got = r.picked()
+        r.shut(node)
+        # Back to the first item, so that the next way has something to change.
+        open_it()
+        keys(HOME, ENTER)
+        time.sleep(0.4)
+        back = r.picked()
+        r.shut(node)
+        return got == last and back == first, f"picked={got}, then by Home {back}"
+
+    def press_last():
+        x, y, w, h = r.rect
+        at = (r.middle()[0], y + h - PAD - ROW / 2)
+        r.move(*at)
+        r.move(at[0] + 1, at[1])
+        o.click(r.ctl, *at)
+
+    open_it()
+    room(r, f"{path}.{kind}", node, floor)
+    mark = r.mark("bottom")
+    r.picture(f"{kind}-open")
+    # A select's list opens at its chosen row, with more on both sides: both marks.
+    above = r.mark("top") if kind == "list" else None
+    check(f"long.{path}.{kind}.mark", mark == (True, False) and above in (None, (True, False)), f"top={above} bottom={mark}")
+    r.wheel(*r.middle(), 200)
+    press_last()
+    check(f"long.{path}.{kind}.wheel", *chosen())
+    open_it()
+    x, y = r.strip("bottom")
+    r.move(x, y - 2)
+    r.move(x, y)
+    gone = wait_for(lambda: not r.mark("bottom")[0], 12, 0.1)
+    press_last()
+    ok, said = chosen()
+    check(f"long.{path}.{kind}.rest", bool(gone) and ok, f"mark gone={bool(gone)} {said}")
+    open_it()
+    keys(END)
+    # Enter picks the highlighted item whether or not it is in view: its row is looked for too.
+    band, seen, _, _ = r.shown(at=last_row)
+    r.picture(f"{kind}-end")
+    r.key(ENTER)
+    ok, said = chosen()
+    check(f"long.{path}.{kind}.end", seen and ok, f"band={band} rect={r.rect} {said}")
+
+
+def open_submenu(r):
+    """The long menu and, by the pointer on its third item, that one's submenu; its rect."""
+    node = "long-menu-v3-menu"
+    r.open("long", "long-menu")
+    row = (r.middle()[0], r.rect[1] + PAD + 2.5 * ROW)
+    before = set(o.opened_ids(r.a))
+    r.move(row[0], row[1] - 2)
+    r.move(*row)
+    if not wait_for(lambda: (set(o.opened_ids(r.a)) - before) if r.surfaces else find(r.a.tree(), node), 3):
+        raise RuntimeError("the submenu did not open")
+    # A popup of a popup is drawn a little after its parent says it is at rest.
+    time.sleep(0.6)
+    o.settle(r.a)
+    new = [i for i in o.opened_ids(r.a) if i not in before]
+    r.rect = o.rect_of(r.a, r.w, r.surfaces, new[0] if new else None, node)
+
+
+def others(r, path):
+    reach(r, path, "context", lambda: r.open("ctx", "ctx-menu", 273), "ctx-menu")
+    # Below its title: the room on that side.
+    reach(r, path, "menubar", lambda: r.open("bar-bar", "bar-bar-menu"), "bar-bar-menu")
+
+
+def nested(r, path):
+    """A submenu and a select's list, by the same three ways."""
+    reach(r, path, "sub", lambda: open_submenu(r), "long-menu", value="u", count=40, before=(RIGHT,))
+    reach(r, path, "list", lambda: r.open("pick", "pick-list"), "pick-list")
+
+
+def reader(r, path):
+    """What an assistive client has of the long menu."""
+    names = ["Zebra" if i == 49 else f"Item {i + 1}" for i in range(60)]
+    client = Client(r.a.p.pid)
+    attributes = lambda n: client.call(n["path"], "org.a11y.atspi.Accessible.GetAttributes")
+    r.open("short", "short-menu")
+    short = o.rows_read(client, [f"Row {i + 1}" for i in range(8)])
+    of_short = attributes(short[0]) if short else None
+    r.shut("short-menu")
+    r.open("long", "long-menu")
+    rows = o.rows_read(client, names)
+    of_long = [attributes(n) for n in (rows[0], rows[-1])] if rows else None
+    print(f"MEASURE long.{path}.reader attributes of a row, short menu={of_short} long menu first and last={of_long}", flush=True)
+    held = o.holders(client, rows) if rows else []
+    check(f"long.{path}.reader.items", [n["name"] for n in rows] == names and held == [("33", "Long")],
+          f"{len(rows)} rows, first {[n['name'] for n in rows[:2]]} last {[n['name'] for n in rows[-2:]]}, held by {held}")
+    focused = lambda n: o.FOCUSED in client.node(n["path"])["states"]
+    lost = []
+    if len(rows) == 60:
+        r.key(HOME)
+        for i in range(60):
+            if i:
+                r.key(DOWN)
+            if not wait_for(lambda: focused(rows[i]), 3, 0.05):
+                lost.append(names[i])
+        # The last row is far out of the first view: the reader's place followed it there.
+        r.key(HOME)
+        for code, i in ((END, 59), (HOME, 0)):
+            r.key(code)
+            if not wait_for(lambda: focused(rows[i]), 3, 0.05):
+                lost.append(f"by key {code}: {names[i]}")
+    check(f"long.{path}.reader.focus", len(rows) == 60 and not lost, f"not told of the focus: {lost[:5]} ({len(lost)})")
+    r.shut("long-menu")
+
+
 def run(work, surfaces, size, steps, scale="1"):
     path = "surface" if surfaces else "window"
     path += "" if scale == "1" else f"-{scale}"
-    name = f"-long-{size}" + ("" if scale == "1" else f"-{scale}")
+    # A session's folder is its own: two of one size and scale differ by their first step.
+    name = f"-long-{size}-{getattr(steps[0], 'func', steps[0]).__name__}" + ("" if scale == "1" else f"-{scale}")
     comp, log, log_path, ctl, a = o.session(work, surfaces, purpose=name, bundle=BUNDLE, size=size, scale=scale)
     try:
         r = Run(a, ctl, surfaces)
@@ -462,6 +598,14 @@ def main():
     work = tempfile.mkdtemp(prefix="long-menus-")
     for surfaces in (False, True):
         run(work, surfaces, "400x300", (keys, wheel, strips, ends, submenu, select))
+        run(work, surfaces, "400x300", (others,))
+        run(work, surfaces, "400x300", (nested,))
+        # A window keeps what it found of an assistive client at its start.
+        o.assistive(True)
+        try:
+            run(work, surfaces, "400x300", (reader,))
+        finally:
+            o.assistive(False)
         # A window with room for the menu that fits.
         run(work, surfaces, "400x600", (fits,))
         # Where a point is not a whole number of pixels, the end is still reached to the last one.

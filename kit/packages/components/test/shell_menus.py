@@ -33,6 +33,8 @@ opens in a surface of its own.
   one pressed by its id is picked;
 - `shell-menus.tree-of-the-second`: the same of a menu out of the program's other surface: its items
   are under its title in that surface and in no other, and `act` finds one there only;
+- `shell-menus.long.*`: a menu of 60 items keeps to the screen under the bar, and its last row is
+  reached by the wheel, by resting at its end and by End;
 - `shell-menus.reader`: what an assistive client has of a bar's menu through the accessibility bus
   (T535): `items`, its three items while it is open; `focus`, on the item Down moves to; `press`, an
   item pressed from the bus is picked and the menu closes; `gone`, then nothing of the menu is
@@ -51,7 +53,9 @@ where a missing one is a FAIL. Each check prints PASS or FAIL with what it saw; 
 the number of failures.
 
     python3 packages/components/test/shell_menus.py   # after building test/app/shellMenus.tsx and shell.tsx"""
-import json, os, re, shutil, signal, subprocess, sys, tempfile, time
+import io, json, os, re, shutil, signal, subprocess, sys, tempfile, time
+
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -63,6 +67,7 @@ from kitapp import App, CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # n
 from overlay_surfaces import DOWN, ENTER, ESC, RIGHT, assistive, fields, glide, press_row, rows_focused, rows_read, walk  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from long_menus import END, PAD, ROW, strip_mark  # noqa: E402
 
 BAR_APP = os.path.join(HERE, "app", "dist", "shell_menus.mjs")
 WINDOW_APP = os.path.join(HERE, "app", "dist", "shell.mjs")
@@ -117,6 +122,58 @@ def reader(pid, opened, closed, picked, key, show):
         check("shell-menus.reader.run", False, {"error": str(e)})
     finally:
         assistive(False)
+
+
+def long_menu(ctl, opened, closed, picked, key):
+    """A menu of the bar longer than the screen under it (T1543): it keeps to the screen, and its
+    last row is reached by the wheel, by the pointer resting at the end and by End."""
+    def send(req):
+        r = ask(ctl, req)
+        if not r.get("ok", True):
+            raise RuntimeError(f"{req}: {r}")
+        return r
+
+    def move(x, y):
+        send({"cmd": "test_motion", "x": x, "y": y})
+
+    mark = lambda p: strip_mark(p, Image.open(io.BytesIO(send({"cmd": "picture"})["png"])).convert("RGB"), "bottom")
+
+    def press_last(p):
+        at = (p[0] + p[2] / 2, p[1] + p[3] - PAD - ROW / 2)
+        move(*at)
+        move(at[0] + 1, at[1])
+        send({"cmd": "test_click", "x": at[0], "y": at[1]})
+
+    def by_wheel(p):
+        move(p[0] + p[2] / 2, p[1] + p[3] / 2)
+        for _ in range(200):
+            send({"cmd": "test_scroll", "source": "wheel", "dy": 15.0, "v120_y": 120.0})
+        time.sleep(0.5)
+        press_last(p)
+
+    def by_resting(p):
+        x, y = p[0] + p[2] * 0.8, p[1] + p[3] - PAD - ROW / 2
+        move(x, y - 2)
+        move(x, y)
+        if wait_for(lambda: not mark(p)[0], 12, 0.1):
+            press_last(p)
+
+    def by_end(p):
+        key(END)
+        # Enter picks the highlighted item whether or not it is in view: the menu has to be at its end.
+        if wait_for(lambda: not mark(p)[0], 3, 0.1):
+            key(ENTER)
+
+    for name, way in (("wheel", by_wheel), ("rest", by_resting), ("end", by_end)):
+        p = opened("long-long")
+        time.sleep(0.4)
+        fits = bool(p) and p[1] >= BAR_HEIGHT and p[1] + p[3] <= 800 and p[3] < 60 * ROW and mark(p) == (True, False)
+        got = picked(lambda: way(p)) if p else []
+        shut = closed()
+        check(f"shell-menus.long.{name}", fits and got == ["long-60"] and shut, {"place": p, "fits and marked": fits, "picked": got})
+        if not shut:
+            key(ESC)
+            closed()
 
 
 def main():
@@ -511,6 +568,7 @@ def main():
         # The compositor says each start of the bar's process, and starts one again that ends.
         started, errors = said("` started (pid "), [ln for ln in said("rror") if re.search(r"protocol error|panicked|wl_display", ln)]
         check("shell-menus.alive", len(started) == 1 and not errors and comp.poll() is None, {"started": len(started), "errors": errors[-4:]})
+        long_menu(ctl, opened, closed, picked, key)
     finally:
         if window:
             window.stop()
