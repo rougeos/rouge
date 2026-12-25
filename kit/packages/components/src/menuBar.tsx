@@ -121,6 +121,7 @@ export const MenuBar: FC<MenuBarProps> = props => {
           overlay={{ anchor: keyOf(open.i), side: "bottom", align: "start", gap: 2, modal: !hold.isHeld, fit: true }}
           initial={open.isByKeys ? menu.entries.filter(isMenuItem).find((e) => !e.isDisabled)?.value : undefined}
           size={MENU_SIZE}
+          openedAt={hold.openedAt}
           drive={hold.drive}
           testID={`${keyOf(open.i)}-menu`}
           extra={menus.map((m, j) => {

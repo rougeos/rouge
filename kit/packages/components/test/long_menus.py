@@ -390,6 +390,22 @@ def select(r, path):
     check(f"long.{path}.select-keys", ok and r.picked() == "v15", f"band={band} picked={r.picked()}")
 
 
+def still_pointer(r, path):
+    """A move to where the pointer was as a list opened is no move: after a key, the highlight stays
+    the key's (T1550)."""
+    at = r.trigger("pick")
+    # In one breath: the list is not there yet at the release, so it is told of no move by it.
+    r.send({"cmd": "test_click", "x": at[0], "y": at[1]})
+    wait_for(lambda: o.is_open(r.a, "pick-list"), 5, 0.05)
+    time.sleep(0.4)
+    r.key(HOME)
+    r.move(*at)
+    time.sleep(0.3)
+    r.key(ENTER)
+    time.sleep(0.4)
+    check(f"long.{path}.still-pointer", r.picked() == "v1", f"picked={r.picked()}")
+
+
 def fits(r, path):
     rect = r.open("short", "short-menu")
     r.picture("menu-fits")
@@ -597,7 +613,7 @@ def main():
         return 0
     work = tempfile.mkdtemp(prefix="long-menus-")
     for surfaces in (False, True):
-        run(work, surfaces, "400x300", (keys, wheel, strips, ends, submenu, select))
+        run(work, surfaces, "400x300", (keys, wheel, strips, ends, submenu, select, still_pointer))
         run(work, surfaces, "400x300", (others,))
         run(work, surfaces, "400x300", (nested,))
         # A window keeps what it found of an assistive client at its start.

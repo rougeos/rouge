@@ -66,6 +66,7 @@ export const Menu: FC<MenuProps> = props => {
           overlay={{ anchor: key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true }}
           size={MENU_SIZE}
           openSubmenu={defaultSubmenu}
+          openedAt={hold.openedAt}
           drive={hold.drive}
           testID={`${key}-menu`}
           onPick={(v) => { setIsOpen(false); onAction(v); }}

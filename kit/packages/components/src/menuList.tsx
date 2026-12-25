@@ -84,6 +84,9 @@ import type { Text } from "@rouge-kit/intl";
 //
 
 const TYPEAHEAD_MS = 1000;
+/** Two places of the pointer this near are one (points): the same place, told through a popup and
+ *  through the window, differs in the last bit. */
+const SAME_PLACE = 0.5;
 
 /** The stroke of a menu's icons, in units of their 24 unit grid. */
 const ICON_STROKE = 1.75;
@@ -130,6 +133,9 @@ export interface MenuListProps {
   /** Where its rows are scrolled to when it opens (a select's chosen row over its trigger); without
    *  it, to the highlighted item. */
   readonly initialScroll?: number;
+  /** Where the pointer was as the list opened, in window points, where its opener knows it: a move
+   *  to that place is none. A list at a point (`overlay.at`) was opened there. */
+  readonly openedAt?: Pt;
   /** A list box's chosen value: its row shows the check. */
   readonly selected?: string;
   readonly minWidth?: number;
@@ -311,7 +317,7 @@ const SubAnchor = tiwi.view`
 /** The popup: a modal overlay with the rows, the highlight, the keys and any submenu. */
 export const MenuList: FC<MenuListProps> = props => {
   const {
-    label, entries, role, overlay, control, initial, initialScroll, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
+    label, entries, role, overlay, control, initial, initialScroll, openedAt, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
     onPick, onClose, onBack, onPointerInside, onSide,
   } = props;
   const m = useMetrics(size);
@@ -448,7 +454,8 @@ export const MenuList: FC<MenuListProps> = props => {
   };
   const onMove = (at: { x: number; y: number }) => {
     // Rows scrolled under a pointer that has not moved leave the highlight where the keys put it.
-    if (!hasMoved.current && pointer.current?.[0] === at.x && pointer.current[1] === at.y) return;
+    const rested = pointer.current ?? openedAt ?? overlay.at;
+    if (!hasMoved.current && rested && Math.hypot(at.x - rested[0], at.y - rested[1]) < SAME_PLACE) return;
     pointer.current = [at.x, at.y];
     const dir = stripAt(pointer.current);
     scrollOn(dir);

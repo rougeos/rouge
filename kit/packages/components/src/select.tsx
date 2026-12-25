@@ -182,6 +182,7 @@ export const Select: FC<SelectProps> = props => {
           initialScroll={scrolled}
           minWidth={open.width + 2 * (LABEL_INSET - m.pad)}
           size={size}
+          openedAt={hold.openedAt}
           drive={hold.drive}
           testID={`${key}-list`}
           onPick={pick}

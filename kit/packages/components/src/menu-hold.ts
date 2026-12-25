@@ -50,11 +50,13 @@ export function useHold(ref: { current: any }, opts: { open: () => void; close: 
   const drive = useRef<MenuDrive | null>(null);
   const [isHeld, setIsHeld] = useState(false);
   const g = useRef<{ start: Pt; hasMoved: boolean } | null>(null);
+  const openedAt = useRef<Pt | undefined>(undefined);
   const quiet = useRef(0);
   const onTrack = (e: TrackEvent) => {
     if (e.phase === "down") {
       const r = ref.current ? native.rect(ref.current) : null;
       g.current = { start: [(r ? r[0] : 0) + e.x, (r ? r[1] : 0) + e.y], hasMoved: false };
+      openedAt.current = g.current.start;
       quiet.current = Number.POSITIVE_INFINITY;
       setIsHeld(true);
       opts.open();
@@ -84,5 +86,5 @@ export function useHold(ref: { current: any }, opts: { open: () => void; close: 
   };
   /** Whether a press of the trigger now is the gesture's own (and so does nothing more). */
   const isOurs = () => Date.now() < quiet.current;
-  return { drive, isHeld, onTrack, isOurs };
+  return { drive, isHeld, openedAt: openedAt.current, onTrack, isOurs };
 }
