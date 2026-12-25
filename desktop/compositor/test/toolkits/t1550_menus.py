@@ -62,8 +62,7 @@ def bbox(a, b):
 
 def run(binary, root, name, code):
     work = tempfile.mkdtemp(prefix="t1550-tk-")
-    comp, rt, control = tk.start_compositor(binary, work, 1)
-    ctl = control.ask
+    comp, rt, ctl = tk.start_compositor(binary, work, 1)
     env = tk.client_env(root, rt, [])
     py = sys.executable
     script = os.path.join(work, "app.py")
