@@ -19,7 +19,9 @@ Each line is asserted to be bare before its menu opens: it is over the stripes a
 - `<tag>.off`: the compositor's blur turned off with the menu open: it is painted opaque, and no
   picture after that has the stripes; `<tag>.on`: turned on again, blurred again;
 - `<tag>.off-first`: opened with the blur off: opaque from the first picture;
-- `<tag>.leaving`: the picture the compositor fades out, held at its start, keeps the blur;
+- `<tag>.leaving`, `<tag>.leaving-at-once`: the picture the compositor fades out of a menu closed at
+  rest, or at once after its first picture, held at its start, keeps the blur, and that menu is the
+  one picture leaving;
 - `<tag>.grows`: rows added while open: no picture shows the new part sharp;
 - `wire.*`, from the app's own requests (WAYLAND_DEBUG=client): a popup's rectangle is told before
   its first buffer; told again when the menu grows; our object is destroyed before the popup's
@@ -149,6 +151,15 @@ class Scene:
     def wait_state(self, line, want, timeout=6):
         wait_for(lambda: self.read(line)[0] == want, timeout, 0.02)
         return self.read(line)
+
+    def at_rest(self):
+        """Until the compositor has drawn no frame for a tenth of a second."""
+        last = [None]
+
+        def is_still():
+            was, last[0] = last[0], ask(self.ctl, {"cmd": "frames"})["frames"]["drawn"]
+            return was == last[0]
+        wait_for(is_still, 3, 0.1)
 
     def watch(self, line, act, seconds=0.5):
         """`act`, then every picture's reading from the first that is not bare, for `seconds`."""
@@ -295,18 +306,26 @@ def pictures(work, scale, dark, hidden):
             close_all(sc)
             sc.material(True)
 
-            open_menu(sc)
-            sc.wait_state(line, "blurred")
-            made = ask(sc.ctl, {"cmd": "leaving"})["leaving"]["stats"]["made"]
-            ask(sc.ctl, {"cmd": "hold_leaving", "ms": 0})
-            menus.key(sc.ctl, menus.ESC)
-            wait_for(lambda: not menus.is_open(sc.a), 3)
-            menus.settle(sc.a)
-            held = sc.read(line)
-            stats = ask(sc.ctl, {"cmd": "leaving"})["leaving"]["stats"]
-            ask(sc.ctl, {"cmd": "hold_leaving", "ms": None})
-            check(f"{tag}.leaving", stats["made"] == made + 1 and held[0] == "blurred", {"held": held, "leaving": stats})
-            wait_for(lambda: sc.read(line)[0] == "bare", 3, 0.02)
+            # Closed at once after its first picture, and after it has rested (T1560).
+            for name, is_rested in (("leaving-at-once", False), ("leaving", True)):
+                # A popup still fading out is held too, at full strength, under the next menu, which
+                # then shows that and not the stripes: none is left before the menu that is judged.
+                wait_for(lambda: not ask(sc.ctl, {"cmd": "leaving"})["leaving"]["leaving"], 3, 0.02)
+                open_menu(sc)
+                opened = sc.wait_state(line, "blurred")
+                made = ask(sc.ctl, {"cmd": "leaving"})["leaving"]["stats"]["made"]
+                if is_rested:
+                    sc.at_rest()
+                ask(sc.ctl, {"cmd": "hold_leaving", "ms": 0})
+                menus.key(sc.ctl, menus.ESC)
+                wait_for(lambda: not menus.is_open(sc.a), 3)
+                menus.settle(sc.a)
+                held = sc.read(line)
+                told = ask(sc.ctl, {"cmd": "leaving"})["leaving"]
+                ask(sc.ctl, {"cmd": "hold_leaving", "ms": None})
+                check(f"{tag}.{name}", opened[0] == "blurred" and len(told["leaving"]) == 1 and told["stats"]["made"] == made + 1 and held[0] == "blurred",
+                      {"open": opened, "held": held, "leaving": told})
+                wait_for(lambda: sc.read(line)[0] == "bare", 3, 0.02)
 
         close_all(sc)
         first(sc, tag, "select", open_select)

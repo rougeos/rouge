@@ -2628,7 +2628,12 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["popup-destroy"] => {
+            ["popup-destroy", how @ ..] => {
+                // `committed`: what is pending on it is committed in the same flush, so that no
+                // frame is drawn between the two.
+                if how == ["committed"] {
+                    popup.as_ref().unwrap().surface.commit();
+                }
                 // Its material object outlives it, inert (material.rs); a new
                 // popup gets a new one.
                 cx.state.material_popup = None;
