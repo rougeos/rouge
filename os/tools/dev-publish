@@ -239,7 +239,10 @@ def listed_here():
 
 def image_at(reg, ref):
     """(digests, {arch: labels}) of REF, an index or one image; None when the
-    registry says there is no such thing. Any other failure is a Fault."""
+    registry says there is no such thing. Any other failure is a Fault. In an
+    index the architecture is the one its entry's platform names, which is
+    what a computer picks by; entries for no linux (attestations) are not
+    images of ours."""
     try:
         body, m = reg.manifest(ref)
     except Fault as e:
@@ -247,12 +250,20 @@ def image_at(reg, ref):
             return None
         raise
     digests, labels = {sha(body)}, {}
-    for child in m.get("manifests") or [None]:
-        one = m
+    for child in m.get("manifests", [None]):
+        one, arch = m, None
         if child is not None:
             digests.add(child["digest"])
+            platform = child.get("platform") or {}
+            if platform.get("os") != "linux":
+                continue
+            arch = platform.get("architecture")
+            if not arch or arch in labels:
+                raise Fault(f"{ref}: its index names {arch or 'no architecture'} twice or not at all")
             one = reg.manifest(child["digest"])[1]
         cfg = json.loads(reg.blob(one["config"]["digest"]))
+        if arch is not None and cfg.get("architecture") != arch:
+            raise Fault(f"{ref}: the image its index names for {arch} says it is for {cfg.get('architecture')}")
         labels[cfg.get("architecture")] = cfg.get("config", {}).get("Labels") or {}
     return digests, labels
 
@@ -265,6 +276,25 @@ def lists_of(labels):
         raise Fault(f"a published list cannot be read: {e}")
 
 
+def dropped(old, new):
+    """The versions of the list `old` that `new` neither has nor replaces: a
+    replacement is a version `old` did not have, later than the one that goes
+    and earlier than the next of `old` that stays; one for each."""
+    added = [v for v in new if v not in old]
+    out = []
+    for i, v in enumerate(old):
+        if v in new:
+            continue
+        stays = next((x for x in old[i + 1:] if x in new), None)
+        take = next((a for a in added if rouge_version.compare(a, v) > 0
+                     and (stays is None or rouge_version.compare(a, stays) < 0)), None)
+        if take is None:
+            out.append(v)
+        else:
+            added.remove(take)
+    return out
+
+
 def steps_faults(steps, new, latest, held):
     """Why the image `new` may not become `latest`; [] when it may.
 
@@ -272,7 +302,11 @@ def steps_faults(steps, new, latest, held):
     new      {arch: labels} of the image to be published
     latest   {arch: labels} of what `latest` holds, None if there is none
     held     {version of the list: {arch: labels} under its tag, or None}"""
-    faults = []
+    faults = [f"the image has no {arch} image" for arch in sorted(set(ARCHES.values()) - set(new))]
+    for what, label in (("version", VERSION_LABEL), ("variant", VARIANT_LABEL)):
+        if len({x.get(label) for x in new.values()}) > 1:
+            faults.append(f"the image's architectures are not of one {what}")
+    faults += [f"{arch}: the image has no variant" for arch, x in sorted(new.items()) if not x.get(VARIANT_LABEL)]
     for arch, labels in sorted(new.items()):
         version = labels.get(VERSION_LABEL)
         try:
@@ -289,7 +323,7 @@ def steps_faults(steps, new, latest, held):
         if there is None:
             faults.append(f"{v}: not published (no version tag)")
             continue
-        for arch in sorted(set(ARCHES.values()) | set(new)):
+        for arch in sorted(ARCHES.values()):
             if arch not in there:
                 faults.append(f"{v}: no {arch} image")
             elif there[arch].get(VERSION_LABEL) != v:
@@ -297,9 +331,9 @@ def steps_faults(steps, new, latest, held):
             elif arch in new and there[arch].get(VARIANT_LABEL) != new[arch].get(VARIANT_LABEL):
                 faults.append(f"{v}: its {arch} image is of another variant")
     for old in lists_of(latest or {}):
-        if len(steps) < len(old) or any(rouge_version.compare(a, b) < 0 for a, b in zip(steps, old)):
-            faults.append(f"latest lists {','.join(old)}: one was dropped or moved back (a version that does not "
-                          f"start is replaced by a later one)")
+        for v in dropped(old, steps):
+            faults.append(f"latest lists {v}, which was dropped (a listed version only goes when a later one, before "
+                          f"the next that stays, takes its place)")
     return faults
 
 
@@ -735,9 +769,20 @@ def self_test():
             ("one architecture only", ([s1], img(now_v, s1), img(s3), {s1: {"amd64": img(s1)["amd64"]}}), "no arm64 image"),
             ("another version under the tag", ([s1], img(now_v, s1), img(s3), {s1: img(s2)}), "says it is"),
             ("of another variant", ([s1], img(now_v, s1), img(s3), {s1: img(s1, variant="apple")}), "another variant"),
-            ("dropped", ([], img(now_v), img(s3, s1), {}), "dropped or moved back"),
-            ("the older of two dropped", ([s2], img(now_v, s2), img(s3, f"{s1},{s2}"), {s2: img(s2)}), "dropped or moved"),
-            ("moved back", ([s1], img(now_v, s1), img(s3, s2), {s1: img(s1)}), "moved back"),
+            ("dropped", ([], img(now_v), img(s3, s1), {}), "was dropped"),
+            ("the older of two dropped", ([s2], img(now_v, s2), img(s3, f"{s1},{s2}"), {s2: img(s2)}), "was dropped"),
+            ("moved back", ([s1], img(now_v, s1), img(s3, s2), {s1: img(s1)}), "was dropped"),
+            ("dropped and another appended", ([s2, s3], img(now_v, f"{s2},{s3}"), img(s3, f"{s1},{s2}"),
+                                              {s2: img(s2), s3: img(s3)}), "was dropped"),
+            ("one inserted", ([s1, s2, s3], img(now_v, f"{s1},{s2},{s3}"), img(s3, f"{s1},{s3}"),
+                              {s1: img(s1), s2: img(s2), s3: img(s3)}), None),
+            ("replaced before one that stays", ([s2, s3], img(now_v, f"{s2},{s3}"), img(s3, f"{s1},{s3}"),
+                                                {s2: img(s2), s3: img(s3)}), None),
+            ("an image of one architecture", ([], {"amd64": img(now_v)["amd64"]}, None, {}), "no arm64 image"),
+            ("two versions in one image", ([], dict(img(now_v), arm64=img(s3)["arm64"]), None, {}), "one version"),
+            ("two variants in one image", ([], dict(img(now_v), arm64=img(now_v, variant="x")["arm64"]), None, {}),
+             "one variant"),
+            ("no variant", ([s1], img(now_v, s1, variant=""), None, {s1: img(s1, variant="")}), "no variant"),
             ("an image without a version", ([s1], img("0.1", s1), None, {s1: img(s1)}), "has no version")):
         got = steps_faults(*args)
         check(f"not to be skipped: {name}", not got if part is None else any(part in f for f in got), True)
@@ -755,12 +800,26 @@ def self_test():
             return body, self.at[ref]
 
         def blob(self, digest):
-            return json.dumps({"architecture": "amd64", "config": {"Labels": {VERSION_LABEL: s1}}}).encode()
+            return json.dumps({"architecture": self.says.get(digest, "amd64"),
+                               "config": {"Labels": {VERSION_LABEL: s1}}}).encode()
+
+        says = {D(52): "arm64"}
 
     one = {"config": {"digest": D(50)}}
-    tree = {s1: {"manifests": [{"digest": D(51)}]}, D(51): one}
+    on = lambda d, arch, system="linux": {"digest": d, "platform": {"os": system, "architecture": arch}}  # noqa: E731
+    attested = on(D(53), "unknown", "unknown")
+    tree = {s1: {"manifests": [on(D(51), "amd64"), attested]}, D(51): one}
     got = image_at(Held(tree), s1)
-    check("an index is read with its images", (D(51) in got[0], len(got[0]), got[1]), (True, 2, {"amd64": {VERSION_LABEL: s1}}))
+    check("an index is read with its images", (D(51) in got[0], D(53) in got[0], len(got[0]), got[1]), (True, True, 3, {"amd64": {VERSION_LABEL: s1}}))
+    for name, entries in (("a config that says another architecture", [on(D(54), "amd64")]),
+                          ("an architecture named twice", [on(D(51), "amd64"), on(D(55), "amd64")])):
+        there = {s1: {"manifests": entries}, D(51): one, D(54): {"config": {"digest": D(52)}}, D(55): one}
+        try:
+            image_at(Held(there), s1)
+            read = "read"
+        except Fault:
+            read = "refused"
+        check(f"refused: {name}", read, "refused")
     check("a tag that is not there is none", image_at(Held(tree), s2), None)
     kept = kept_for_ever(Held(tree), [s1], None)
     check("a listed version keeps its index and its images", kept, got[0])

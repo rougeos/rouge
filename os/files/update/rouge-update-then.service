@@ -3,10 +3,13 @@ Description=Finish an update that takes more than one restart (rouge-update --th
 Documentation=file:///usr/bin/rouge-update
 # Task T1489. It only finishes what a person or the timer already asked for: it
 # does nothing unless the record names a version still to come, it stages as
-# --auto does, once this start is good, and it restarts nothing.
+# --auto does, and it restarts nothing.
 ConditionPathExists=/var/lib/rouge/machine/update/record.json
-# Not before the system has started: nothing of the start waits for it.
-After=multi-user.target rouge-accounts.service rouge-boot-fallback.service
+# Not before the system has started: nothing of the start waits for it. On a
+# counted start, not before that start is marked good: systemd-bless-boot is
+# then part of the start (its generator), and ends only once the check has
+# passed. On a start that is not counted it is not, and this order says nothing.
+After=multi-user.target systemd-bless-boot.service rouge-accounts.service rouge-boot-fallback.service
 WantsMountsFor=/var/lib/rouge/machine
 
 [Service]
