@@ -59,7 +59,7 @@ The service runs as root. With pausing off it has no capability, writes nothing 
 
 Its loop runs before ordinary programs (`SCHED_FIFO` 1, set by the unit; the threads that talk to managers and push memory out do not). A loop that spun would take one processor, of which the kernel keeps 5 % for everything else.
 
-Who can reach the desktop's socket: every local process may connect; a sandboxed app does not see `/run/rouge`. Everyone but a session's leader is closed before anything is read. The account service's socket is apart, so that no one stands in front of a sign-out there. Refusals are logged once in a hundred. A program that connects without end costs the service processor time, as it would cost any service.
+Who can reach the desktop's socket: every local process may connect; a sandboxed app does not see `/run/rouge`. Everyone but a session's leader is closed before anything is read. The account service's socket is apart, so that no one stands in front of a sign-out there. Refusals are logged once in a hundred. A program that connects without end does not keep the loop awake: after eight callers in a row were turned away, the desktop's socket is not looked at for 50 ms; the account service's socket and the open connections go on.
 
 | From | To it | Through it |
 | --- | --- | --- |

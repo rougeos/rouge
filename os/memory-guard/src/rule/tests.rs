@@ -202,3 +202,22 @@ fn what_goes_in_now_is_priced_apart_from_the_average() {
     assert_eq!(room(&r, 0.75) / MIB, 1100);
     assert_eq!(room(&r, 1.0) / MIB, 100);
 }
+
+#[test]
+fn the_price_from_before_go_on_is_forgotten() {
+    let s = Duration::from_secs;
+    let r = |orig: u64| Reading {
+        available: 100 * MIB,
+        swap_total: 8000 * MIB,
+        swap_free: 4800 * MIB,
+        zram: Some((orig * MIB, (orig / 8 + orig.saturating_sub(1000)) * MIB)),
+        anon: u64::MAX,
+        full_us: None,
+    };
+    let mut j = Judge::default();
+    j.look(s(1), Some(&r(1000)));
+    assert_eq!(j.look(s(2), Some(&r(1128))).0, 100 * MIB, "none of the last compresses");
+    j.went_on(s(3));
+    assert!(j.look(s(4), Some(&r(1256))).0 > 1024 * MIB, "the average again");
+    assert_eq!(j.look(s(5), Some(&r(1384))).0, 100 * MIB);
+}

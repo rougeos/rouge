@@ -287,8 +287,10 @@ class Test:
         watching = self.wait(lambda: self.state().get("paused") is False, 20)
         self.check("leader-answered", watching, str(self.state()))
         self.check("root-refused", closed_to_us(GUARD), "a program of root's on the desktop's socket")
-        mode = os.stat(ACCOUNTS).st_mode & 0o777 if os.path.exists(ACCOUNTS) else 0
-        self.check("accounts-socket-roots-own", mode == 0o600 and closed_to_us(ACCOUNTS), f"mode {mode:o}")
+        there = os.stat(ACCOUNTS) if os.path.exists(ACCOUNTS) else None
+        roots = there is not None and there.st_mode & 0o777 == 0o600 and there.st_uid == 0
+        self.check("accounts-socket-roots-own", roots and closed_to_us(ACCOUNTS),
+                   f"mode {there.st_mode & 0o777:o}, owner {there.st_uid}" if there else "missing")
 
         # Three quarters of the machine's memory beside what the system has,
         # which leaves well over a GiB to have. (Three of 30 % each left less
@@ -319,8 +321,14 @@ class Test:
         # The loop goes before what takes the memory, and no other thread does
         # (60-rouge-pausing.conf).
         pid = run("systemctl", "show", "-P", "MainPID", "rouge-memory")[1].strip()
-        policies = {t: os.sched_getscheduler(int(t)) & 0xff for t in os.listdir(f"/proc/{pid}/task")}
-        first = policies.pop(pid, None) == os.SCHED_FIFO and all(p == os.SCHED_OTHER for p in policies.values())
+        policies = {}
+        for t in os.listdir(f"/proc/{pid}/task"):
+            try:
+                policies[t] = os.sched_getscheduler(int(t)) & 0xff
+            except ProcessLookupError:
+                pass  # it ended since the folder was read
+        first = (policies.pop(pid, None) == os.SCHED_FIFO and os.sched_getparam(int(pid)).sched_priority == 1
+                 and all(p == os.SCHED_OTHER for p in policies.values()))
         self.check("loop-first-in-line", first and len(policies) > 0, f"main {pid}, the others {policies}")
         # The manager is told after the freeze, on a thread of its own.
         told = self.freezer_becomes(hog, "frozen")
@@ -396,9 +404,12 @@ class Test:
         rc, out = run("rouge-accounts", "signout", USER, timeout=60)
         took = time.monotonic() - t
         self.check("sign-out", rc == 0 and took < 10, f"rc {rc} in {took:.1f} s {out[-200:]}")
+        # The journal is written behind the answer.
+        arrived = f"uid {self.uid} is signing out"
+        self.wait(lambda: arrived in journal(since), 10)
         said = run("journalctl", "-b", "-o", "cat", "-u", "rouge-accounts.service", "--since", f"@{since}", "--no-pager")[1]
         heard = journal(since)
-        self.check("sign-out-told-the-guard", f"uid {self.uid} is signing out" in heard and "memory guard was not told" not in said,
+        self.check("sign-out-told-the-guard", arrived in heard and "memory guard was not told" not in said,
                    f"{heard[-300:]} {said[-200:]}")
         self.check("nothing-left", run("pgrep", "-u", str(self.uid))[0] == 1, run("ps", "-u", str(self.uid), "-o", "comm=")[1])
         self.part("the end")
