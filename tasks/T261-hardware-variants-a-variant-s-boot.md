@@ -5,7 +5,8 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-25T01:27Z
+updated: 2026-12-25T03:32Z
+blocked: Finished; the updates group is green. It lands after the second outside reading, which waits for the owner's answer in T1487, and one full run.
 ---
 
 ## Goal
@@ -193,3 +194,10 @@ Lean: 1
 - 2026-12-25T01:27Z The run on 2d3fa1aad is read: one red, a bundle that was being written when the power went, shortened by the partition's check at the next start. It still had its marker, and the confirmed bundle was whole.
   - Decided: the check may shorten a bundle that has its marker, never a confirmed one or any other file. The sync flag stays out.
   - The two units get WantsMountsFor=/boot, so that the partition's check comes first. Not RequiresMountsFor=: /boot is let go after two idle minutes, and that stop would carry over to the unit whose stop is the write.
+- 2026-12-25T02:59Z Cut test: a shortened pending bundle is allowed (coordinator), sync flag stays out; 40 cuts in a local aarch64 VM: every confirmed bundle whole, nothing shortened (CI had 1 in about 15).
+  - both units WantsMountsFor=/boot, not Requires (idle unmount would run the write): check done before the program in every start; unit stays active over boot.mount's idle stop; start time unchanged (multi-user median 4.1 s with, 4.4 s without)
+  - pushed with [updates]
+- 2026-12-25T03:00Z Correction: multi-user median without the line is 4.2 s, not 4.4 (8 and 9 interleaved starts).
+- 2026-12-25T03:32Z Run 51713479044 on 4aa3a999a ([updates]): green, 33 passed, 0 failed; part E 14.8 min, 5 cuts with nothing shortened. The full run before the merge is still to come (after T1487).
+- 2026-12-25T03:32Z Run 51713479044 on 4aa3a999a counted by the coordinator; the units' change and the cut test's rule read and accepted.
+- 2026-12-25T03:32Z blocked: Finished; the updates group is green. It lands after the second outside reading, which waits for the owner's answer in T1487, and one full run.

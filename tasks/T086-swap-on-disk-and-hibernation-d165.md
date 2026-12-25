@@ -1,11 +1,11 @@
 ---
 id: T086
 title: Swap on disk and hibernation (D165)
-status: queued
-owner: os coordinator
+status: in-progress
+owner: t086-swap
 area: os
 created: 2026-12-17
-updated: 2026-12-17T21:58Z
+updated: 2026-12-25T05:38Z
 ---
 
 ## Goal
@@ -31,3 +31,17 @@ Open points are Q115 and Q162: which way to hibernation (carry an unmerged serie
 - [ ] Encrypted swap on disk works, with compressed memory in front of it, tested in every build
 - [ ] A laptop hibernates and resumes with Secure Boot and lockdown on, and moves from sleep to hibernation before its battery runs out
 - [ ] Specs 04, 21 and 22 say what was built
+
+## Log
+
+- 2026-12-25T05:24Z assigned: t086-swap
+- 2026-12-25T05:24Z started
+- 2026-12-25T05:24Z Reading done: specs, memory settings, space manager, kernel 7.4 source (zram, zswap, swap on btrfs). Now: the state of hibernation upstream, then small measurements.
+- 2026-12-25T05:36Z Measured in the shared Linux machine (noisy, 1 and 9 processors): swap files of 1 to 16 GiB are made, switched on and off empty in under 30 ms each; dm-crypt's work queues cost about 0.1 ms per 4 KiB write on one processor. Own devices removed afterwards.
+- 2026-12-25T05:38Z Design written (swap partition, key per start, zswap in front; hibernation: wait, reserve the room now) with three questions for the owner. Handed to the coordinator. Nothing built; T1520 with disk swap is not yet measured.
+- 2026-12-25T05:38Z The design is read (items 1 and 2). It is not a decision yet: one trial comes first, then the question goes to the owner.
+  - A partition of its own for swap, made at the installation, as large as the memory (8 to 32 GB). A swap file cannot be encrypted safely on our file system.
+  - It is encrypted with a new key at each start that is never stored, so nothing on it can be read once the computer is off.
+  - The compressed memory changes its form there (zswap instead of zram), because that one moves what does not compress to the disk by itself. Computers without the partition stay as they are.
+  - Hibernation: no version of Linux can do it with Secure Boot on yet. Two proposals are being discussed. We wait, and the partition is what has to be chosen today so that nothing on the disk changes later.
+  - The trial: whether this keeps a computer usable when its memory is full of data that does not compress (T1520).

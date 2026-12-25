@@ -5,7 +5,7 @@ status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T23:09Z
+updated: 2026-12-25T05:18Z
 parent: T820
 ---
 
@@ -84,6 +84,13 @@ The ideas come from public documentation and our own measurements; no code of an
 - 2026-12-24T23:09Z checked: What a pass costs is measured on a hosted runner and on real graphics cards, and the page says how much time is left before the refresh
 - 2026-12-24T23:09Z checked: No refresh is missed for it: a long pass, a second one in a row and a slow computer are cases of the check, and the pass goes back to an early start when it was once too late
 - 2026-12-24T23:09Z done
+- 2026-12-24T23:29Z Main's desktop run 51683899234 has one red line of 6,070 on arm64: 'after a second they wait again', 23 passes that had waited where 30 are asked for and every other run has 103. None was too late.
+  - Read so far, not shown yet: one more pass held up by the runner in that second makes the pause two seconds, as designed, and the check counted from a fixed 1.2 s.
+  - The check now counts from when the compositor says that passes wait (branch kit/t1390-again). Its trial, gh-51686466211, holds the compositor up on purpose with the old and the new check.
+- 2026-12-25T05:18Z The trial of the check that was red once on main (gh-51686466211), as it came out.
+  - The new check, which counts from when the passes say that they wait: 6 of 6 good, once at its second try. With the passes made never to wait again it is red, as it should be.
+  - My explanation of the red line is not shown. A pass held up within the second should have made the old check red too, and it stayed good, 3 of 3. So what the 23 came from is still a guess.
+  - The new check is taken all the same: it asks the question it means to ask.
 
 ## Result
 

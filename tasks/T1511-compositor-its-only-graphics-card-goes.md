@@ -1,11 +1,11 @@
 ---
 id: T1511
 title: Compositor: its only graphics card goes away and it stays, with an empty screen
-status: in-progress
-owner: t1511-card-gone
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T23:03Z
+updated: 2026-12-25T05:52Z
 parent: T1306
 ---
 
@@ -38,3 +38,18 @@ It happens on a computer whose graphics driver arrives late. The base starts the
 - 2026-12-24T23:02Z Reported to kit-coordinator.
 - 2026-12-24T23:03Z Read by the coordinator: the change is right, and the trial on a virtual card shows it (the old one never ended, the new one ends within a tenth of a second, in front, behind another session and started behind).
   - Added to it: a start that finds no card at all waits up to 10 s for one, so that a driver that takes its time does not leave the unit failed after three quick starts.
+- 2026-12-24T23:20Z Both points of the coordinator's review done, branch kit/t1511-card-gone at 2d9af2072.
+  - A start with no card waits 10 s at most on udev's word; SIGTERM ends it with exit 0. The new test stands above the next test's comment.
+  - Hosted run 51684261121: 0 of 6 rounds failed; with no wait, the 3 no-card rounds fail; with no signals in the wait, the order-to-end round fails (5.10 s). 358 unit tests, clippy, headless run and session_ready PASS.
+- 2026-12-24T23:20Z assigned: kit-coordinator
+- 2026-12-24T23:20Z Accepted by the coordinator at 2d9af2072 and in the fifteenth joint tree.
+  - When the card it draws on is taken away, the compositor ends within about a tenth of a second with an error that names it, and its unit starts it again.
+  - A start that finds no card at all waits up to 10 s for one. Ordered to end meanwhile, it ends at once.
+  - Tried on a virtual card (hosted run 51684261121): 0 of 6 rounds failed. Without the wait 3 failed, and with a wait that hears no signals 1.
+  - Not shown: a real card, the firmware's own framebuffer, the real unit, and a new card whose screen is not known yet, which still fails at once.
+- 2026-12-25T05:52Z done
+
+## Result
+
+On main in d8507cef9 and fc8df08db: the compositor ends with an error when its only graphics card goes away, so that its unit starts it again, and a start that finds no card waits up to ten seconds for one; kit run 51730465945 and desktop run 51732877608, read job by job.
+Shown with virtual cards in a hosted job, the picture on the next card included. Not shown: a real card, the firmware's own screen, and a card that has no connector yet. The OS side looks at a start with the firmware's screen alone.
