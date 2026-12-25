@@ -195,19 +195,20 @@ def keys(r, path):
     top, bottom = r.mark("top"), r.mark("bottom")
     r.picture("menu-open")
     check(f"long.{path}.strips-open", not top[0] and bottom == (True, False), f"top={top} bottom={bottom}")
-    bad, late, none = [], [], 0
+    bad, late, blank = [], [], []
     r.key(HOME)
     for code, count in ((DOWN, 59), (UP, 59)):
         for i in range(count):
             r.key(code)
             b, ok, took, missed = r.shown()
-            none += missed
+            if missed:
+                blank.append((code, i, missed))
             if not ok:
                 bad.append((code, i, b))
             elif took > 0.2:
                 late.append((code, i, round(took, 2)))
     check(f"long.{path}.arrows", not bad, f"{len(bad)} of 118 keys left the highlight out of view, first {bad[:3]}")
-    print(f"MEASURE long.{path}.arrows pictures-without-highlight={none} slower-than-200ms={len(late)} {late[:4]}", flush=True)
+    print(f"MEASURE long.{path}.arrows pictures-without-highlight={sum(b[2] for b in blank)} {blank[:4]} slower-than-200ms={len(late)} {late[:4]}", flush=True)
     for name, code, value, at in (("end", END, "v60", last_row), ("home", HOME, "v1", first_row), ("typed", KEY_Z, "v50", above_strip)):
         r.key(code)
         b, ok, took, missed = r.shown(at=at)
