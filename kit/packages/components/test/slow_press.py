@@ -7,6 +7,11 @@ bar of the shell (`.shell`). Each, TRIES times:
 - `.kept`: the press closes the menu and never reaches the button;
 - `.after`: a press made once the menu has gone does reach it.
 
+`.window-escape` and `.surface-escape`, and the `-chosen` pair, press the button right after Escape
+or Return, sent while the app is busy: that press is after the menu's and reaches the button once.
+`.window-submenu` and `.surface-submenu` press it with a submenu open: both close, and the button
+is not pressed.
+
 `.window-key`, `.surface-key` and `.shell-key` are the same with a key sent to the menu while the
 app is busy, so that the press has an answer to wait for.
 
@@ -24,7 +29,7 @@ from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "slow_press.mjs")
 TRIES = 5
-DOWN = 108
+ENTER, UP, DOWN, RIGHT = 28, 103, 108, 106
 
 
 def open_menus(said):
@@ -38,8 +43,9 @@ def open_menus(said):
     return open_
 
 
-def tries(name, ctl, said, busy_file, trigger, behind, is_open, key=None):
-    """`trigger`, `behind`: where they are on the screen."""
+def tries(name, ctl, said, busy_file, trigger, behind, is_open, key=None, closer=None, submenu=False):
+    """`trigger`, `behind`: where they are on the screen. `closer`: a key that closes the menu, so
+    that the press after it is an ordinary one."""
     got, after = [], []
     presses = lambda: len(said("slow-press: pressed"))
     for _ in range(TRIES):
@@ -48,13 +54,21 @@ def tries(name, ctl, said, busy_file, trigger, behind, is_open, key=None):
             check(f"slow-press.{name}.opens", False, "the menu did not open")
             return
         time.sleep(0.5)
+        if submenu:
+            # To the last row, which has the submenu, and into it.
+            for code in (UP, RIGHT):
+                o.key(ctl, code)
+                time.sleep(0.3)
+        if closer == ENTER:
+            o.key(ctl, DOWN)
+            time.sleep(0.3)
         n, busy = presses(), len(said("slow-press: busy"))
         open(busy_file, "w").close()
         if not wait_for(lambda: len(said("slow-press: busy")) > busy, 3, 0.005):
             check(f"slow-press.{name}.busy", False, "the app was not made busy")
             return
-        if key:
-            o.key(ctl, key)
+        if key or closer:
+            o.key(ctl, key or closer)
         o.click(ctl, *behind)
         time.sleep(1.2)
         got.append((not is_open(), presses() - n))
@@ -67,7 +81,8 @@ def tries(name, ctl, said, busy_file, trigger, behind, is_open, key=None):
         wait_for(lambda: presses() > n, 3, 0.02)
         time.sleep(0.3)
         after.append(presses() - n)
-    check(f"slow-press.{name}.kept", all(g == (True, 0) for g in got), f"(menu closed, button pressed) per try: {got}")
+    want = (True, 1 if closer else 0)
+    check(f"slow-press.{name}.{'passed' if closer else 'kept'}", all(g == want for g in got), f"(menu closed, button pressed) per try: {got}")
     check(f"slow-press.{name}.after", all(a == 1 for a in after), f"presses per try: {after}")
 
 
@@ -89,6 +104,9 @@ def window(work, surfaces):
         is_open = lambda: bool(open_menus(said)) if surfaces else find(a.tree(), "edge-menu") is not None
         tries(path, ctl, said, busy_file, trigger, behind, is_open)
         tries(f"{path}-key", ctl, said, busy_file, trigger, behind, is_open, key=DOWN)
+        tries(f"{path}-escape", ctl, said, busy_file, trigger, behind, is_open, closer=o.ESC)
+        tries(f"{path}-chosen", ctl, said, busy_file, trigger, behind, is_open, closer=ENTER)
+        tries(f"{path}-submenu", ctl, said, busy_file, trigger, behind, is_open, submenu=True)
     finally:
         o.end(comp, log, log_path, a, f"slow-{path}")
 
