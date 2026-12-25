@@ -2252,6 +2252,15 @@ def t_install_cut():
             return text
         return on
 
+    def drop(v):
+        """End the stopped program, and wait for the shell before typing: the
+        terminal throws away what was typed while it quits."""
+        mark = v.mark()
+        v.send("\x1c")
+        if v.wait(r"ENDED \d+", 120, since=mark)[0] is None:
+            raise RuntimeError(f"the stopped program did not end: {v.text()[-800:]}")
+        v.run("true")
+
     def cut(v):
         v.power_cut()
         time.sleep(3)
@@ -2286,8 +2295,7 @@ def t_install_cut():
                and parts[2]["size"] * 512 == 2 * GIB and parts[2]["type"] != "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F"
                and parts[1]["start"] + parts[1]["size"] == parts[2]["start"],
                f"26 GiB with --swap 2: {[(p['name'], p['size'], p['type']) for p in parts]}")
-        v.send("\x1c")
-        v.run("true")
+        drop(v)
 
         # I7: what other systems leave. The discard and the new table are
         # done when it stops; the rest of an installation does not depend on
@@ -2319,8 +2327,7 @@ def t_install_cut():
                    and names == ["EFI-SYSTEM", "rouge-incomplete"],
                    f"set up: {made.strip()[-500:]}\nplanted bytes there before: {before}; zeros after the discard: "
                    f"{zeroed}; partitions now: {names}\n{text[-900:]}")
-            v.send("\x1c")
-            v.run("true")
+            drop(v)
 
         # I4. Cut after the answer and before the first write.
         on = go(v, "table", "c")
@@ -2393,6 +2400,7 @@ def t_install_cut():
         rc, out = typed(v, f"rouge-install {F} --without-chip /dev/nvme0n1", "no", timeout=300)
         V.note("I6", "no chip, asked for", rc == 1 and "not confirmed" in out and "kept on the disk" in out
                and content_hash(blank) == h0, f"--without-chip reaches the question: status {rc}\n{out.strip()[-600:]}")
+        v.poweroff()
     except Exception as e:  # noqa: BLE001
         V.note("I6", "harness", False, f"harness error: {e!r}")
     finally:
