@@ -1,10 +1,11 @@
 // Menus and lists longer than the room a 400x300 window leaves them (test/long_menus.py, T1543): a
 // menu of 60 items, the third with a submenu of 40 and the fiftieth a name of its own, a select of
-// 60 options whose chosen one is the 40th, and a menu of eight, which fits.
+// 60 options whose chosen one is the 40th, and a menu of eight, which fits. The 60 items are also a
+// menu bar's menu at the top of the window, and a context menu's on an area at its bottom.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Menu, Select, type MenuEntry } from "../../src/index.ts";
+import { Button, ContextMenu, Menu, MenuBar, Select, type MenuEntry } from "../../src/index.ts";
 
 //
 // Constants.
@@ -34,6 +35,25 @@ const Page = tiwi.view`
   bg-surface-1
 `;
 
+// Out of the row's flow, so that the triggers stay where they are.
+const BarAt = tiwi.view`
+  absolute
+  top-1
+  left-3
+`;
+
+const AreaAt = tiwi.view`
+  absolute
+  bottom-1
+  left-3
+`;
+
+const Area = tiwi.view`
+  w-[80px]
+  h-[24px]
+  bg-surface-2
+`;
+
 const Readout = tiwi.text`
   text-xs
 `;
@@ -46,6 +66,14 @@ const App: FC = () => {
   const [picked, setPicked] = useState("none");
   return (
     <Page>
+      <BarAt>
+        <MenuBar testID="bar" menus={[{ title: "Bar", entries: ITEMS }]} title={() => <Button>Bar</Button>} onAction={setPicked} />
+      </BarAt>
+      <AreaAt>
+        <ContextMenu testID="ctx" label="Context" entries={ITEMS} onAction={setPicked}>
+          <Area />
+        </ContextMenu>
+      </AreaAt>
       <Menu testID="long" label="Long" entries={ITEMS} onAction={setPicked} trigger={<Button>Long</Button>} />
       <Select label="Pick" options={OPTIONS} defaultValue="v40" width={100} onChange={setPicked} testID="pick" />
       <Menu testID="short" label="Short" entries={SHORT} onAction={setPicked} trigger={<Button>Short</Button>} />

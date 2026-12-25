@@ -5,6 +5,9 @@ a small window, with the app of test/app/longMenus.tsx: in the window, and in a 
 The inspect tree's bounds do not move with a scroll, so where the rows are is read from what is
 drawn: the highlighted row's band in a picture, and which row a press or Return picks.
 
+The same items as a context menu's and a menu bar's are reached by each way too, and an assistive
+client on the accessibility bus is asked what it has of them.
+
 A press held from the trigger is checked in the window only: a menu in a surface of its own does not
 yet hear the moves and the release of such a press (T1550).
 
@@ -19,6 +22,8 @@ import overlay_surfaces as o  # noqa: E402
 from compositor import ask, wait_for  # noqa: E402
 from kitapp import find  # noqa: E402
 from verdicts import check, failures, not_judged  # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tests", "lib"))
+from atspi import Client  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "long_menus.mjs")
 FILES = os.environ.get("KIT_JOB_FILES") or o.OUT
@@ -43,6 +48,22 @@ def above_strip(m):
 
 def below_strip(m):
     return first_row(m) + ROW
+
+
+def strip_mark(rect, img, end):
+    """Whether the strip at `end` of the list at `rect` shows its mark in the picture `img`, and
+    whether anything else is drawn in it."""
+    x, y, w, h = rect
+    top = y + PAD if end == "top" else y + h - PAD - ROW
+    ground = img.getpixel((int(x + w - 12), int(top + ROW / 2)))
+
+    def differs(i, j):
+        return sum(abs(c - g) for c, g in zip(img.getpixel((i, j)), ground)) > 60
+
+    lines = range(int(top) + 2, int(top) + ROW - 2)
+    has_mark = any(differs(i, j) for j in lines for i in range(int(x + w / 2) - 8, int(x + w / 2) + 8))
+    has_row = any(differs(i, j) for j in lines for i in range(int(x) + 8, int(x + w / 2) - 14))
+    return has_mark, has_row
 
 
 class Run:
@@ -80,10 +101,14 @@ class Run:
         b = find(self.a.tree(), id)["bounds"]
         return self.w["x"] + b[0] + b[2] / 2, self.w["y"] + b[1] + b[3] / 2
 
-    def open(self, id, node):
-        """Opens by a press on `id`; keeps the list's rect on the screen."""
+    def open(self, id, node, button=None):
+        """Opens by a press on `id`, or one of `button`; keeps the list's rect on the screen."""
         before = set(o.opened_ids(self.a))
-        o.click(self.ctl, *self.trigger(id))
+        if button:
+            for state in ("press", "release"):
+                self.send({"cmd": "test_button", "x": self.trigger(id)[0], "y": self.trigger(id)[1], "state": state, "button": button})
+        else:
+            o.click(self.ctl, *self.trigger(id))
         if not wait_for(lambda: o.is_open(self.a, node), 5, 0.05):
             raise RuntimeError(f"{node} did not open")
         time.sleep(0.4)
@@ -131,19 +156,7 @@ class Run:
         return (top, end) if end - top >= 8 else None
 
     def mark(self, end, rect=None, img=None):
-        """Whether the strip at `end` shows its mark, and whether anything else is drawn in it."""
-        x, y, w, h = rect or self.rect
-        top = y + PAD if end == "top" else y + h - PAD - ROW
-        img = img or self.picture()
-        ground = img.getpixel((int(x + w - 12), int(top + ROW / 2)))
-
-        def differs(i, j):
-            return sum(abs(c - g) for c, g in zip(img.getpixel((i, j)), ground)) > 60
-
-        lines = range(int(top) + 2, int(top) + ROW - 2)
-        has_mark = any(differs(i, j) for j in lines for i in range(int(x + w / 2) - 8, int(x + w / 2) + 8))
-        has_row = any(differs(i, j) for j in lines for i in range(int(x) + 8, int(x + w / 2) - 14))
-        return has_mark, has_row
+        return strip_mark(rect or self.rect, img or self.picture(), end)
 
     def shown(self, rect=None, at=None):
         """The highlighted row's band, asked again until it is whole and clear or 2 s have gone:
@@ -437,6 +450,99 @@ def ends(r, path, scale=1.0):
     r.shut("long-menu")
 
 
+def reach(r, path, kind, id, node, button=None, floor=200):
+    """Another way to the long menu: it keeps to its room, and its last row is reached by the wheel,
+    by the pointer resting at the end and by End."""
+    def open_it():
+        r.open(id, node, button)
+
+    def chosen(want):
+        time.sleep(0.4)
+        got = r.picked()
+        r.shut(node)
+        # Back to the first item, so that the next way has something to change.
+        open_it()
+        r.key(HOME)
+        r.key(ENTER)
+        time.sleep(0.4)
+        first = r.picked()
+        r.shut(node)
+        return got == want and first == "v1", f"picked={got}, then by Home {first}"
+
+    def last_place():
+        x, y, w, h = r.rect
+        return r.middle()[0], y + h - PAD - ROW / 2
+
+    def press_last():
+        at = last_place()
+        r.move(*at)
+        r.move(at[0] + 1, at[1])
+        o.click(r.ctl, *at)
+
+    open_it()
+    room(r, f"{path}.{kind}", node, floor)
+    mark = r.mark("bottom")
+    r.picture(f"{kind}-open")
+    check(f"long.{path}.{kind}.mark", mark == (True, False), f"bottom={mark}")
+    r.wheel(*r.middle(), 200)
+    press_last()
+    check(f"long.{path}.{kind}.wheel", *chosen("v60"))
+    open_it()
+    x, y = r.strip("bottom")
+    r.move(x, y - 2)
+    r.move(x, y)
+    gone = wait_for(lambda: not r.mark("bottom")[0], 12, 0.1)
+    press_last()
+    ok, said = chosen("v60")
+    check(f"long.{path}.{kind}.rest", bool(gone) and ok, f"mark gone={bool(gone)} {said}")
+    open_it()
+    r.key(END)
+    r.picture(f"{kind}-end")
+    r.key(ENTER)
+    check(f"long.{path}.{kind}.end", *chosen("v60"))
+
+
+def others(r, path):
+    reach(r, path, "context", "ctx", "ctx-menu", button=273)
+    # Below its title: the room on that side.
+    reach(r, path, "menubar", "bar-bar", "bar-bar-menu")
+
+
+def reader(r, path):
+    """What an assistive client has of the long menu."""
+    names = ["Zebra" if i == 49 else f"Item {i + 1}" for i in range(60)]
+    client = Client(r.a.p.pid)
+    attributes = lambda n: client.call(n["path"], "org.a11y.atspi.Accessible.GetAttributes")
+    r.open("short", "short-menu")
+    short = o.rows_read(client, [f"Row {i + 1}" for i in range(8)])
+    of_short = attributes(short[0]) if short else None
+    r.shut("short-menu")
+    r.open("long", "long-menu")
+    rows = o.rows_read(client, names)
+    of_long = [attributes(n) for n in (rows[0], rows[-1])] if rows else None
+    print(f"MEASURE long.{path}.reader attributes of a row, short menu={of_short} long menu first and last={of_long}", flush=True)
+    held = o.holders(client, rows) if rows else []
+    check(f"long.{path}.reader.items", [n["name"] for n in rows] == names and held == [("33", "Long")],
+          f"{len(rows)} rows, first {[n['name'] for n in rows[:2]]} last {[n['name'] for n in rows[-2:]]}, held by {held}")
+    focused = lambda n: o.FOCUSED in client.node(n["path"])["states"]
+    lost = []
+    if len(rows) == 60:
+        r.key(HOME)
+        for i in range(60):
+            if i:
+                r.key(DOWN)
+            if not wait_for(lambda: focused(rows[i]), 3, 0.05):
+                lost.append(names[i])
+        # The last row is far out of the first view: the reader's place followed it there.
+        r.key(HOME)
+        for code, i in ((END, 59), (HOME, 0)):
+            r.key(code)
+            if not wait_for(lambda: focused(rows[i]), 3, 0.05):
+                lost.append(f"by key {code}: {names[i]}")
+    check(f"long.{path}.reader.focus", len(rows) == 60 and not lost, f"not told of the focus: {lost[:5]} ({len(lost)})")
+    r.shut("long-menu")
+
+
 def run(work, surfaces, size, steps, scale="1"):
     path = "surface" if surfaces else "window"
     path += "" if scale == "1" else f"-{scale}"
@@ -462,6 +568,13 @@ def main():
     work = tempfile.mkdtemp(prefix="long-menus-")
     for surfaces in (False, True):
         run(work, surfaces, "400x300", (keys, wheel, strips, ends, submenu, select))
+        run(work, surfaces, "400x300", (others,))
+        # A window keeps what it found of an assistive client at its start.
+        o.assistive(True)
+        try:
+            run(work, surfaces, "400x300", (reader,))
+        finally:
+            o.assistive(False)
         # A window with room for the menu that fits.
         run(work, surfaces, "400x600", (fits,))
         # Where a point is not a whole number of pixels, the end is still reached to the last one.
