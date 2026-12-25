@@ -549,7 +549,8 @@ def reader(r, path):
 def run(work, surfaces, size, steps, scale="1"):
     path = "surface" if surfaces else "window"
     path += "" if scale == "1" else f"-{scale}"
-    name = f"-long-{size}" + ("" if scale == "1" else f"-{scale}")
+    # A session's folder is its own: two of one size and scale differ by their first step.
+    name = f"-long-{size}-{getattr(steps[0], 'func', steps[0]).__name__}" + ("" if scale == "1" else f"-{scale}")
     comp, log, log_path, ctl, a = o.session(work, surfaces, purpose=name, bundle=BUNDLE, size=size, scale=scale)
     try:
         r = Run(a, ctl, surfaces)
