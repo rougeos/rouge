@@ -142,7 +142,7 @@ new is staged (bootc would copy its entry without the counter).
                  then takes the counter off the entry.
   boot note      after a good start: which PCI display devices have a driver
                  (RECORD_DIR/displays.json).
-  boot deadline  3 minutes after the kernel started, on a counted start only:
+  boot deadline  5 minutes after the kernel started, on a counted start only:
                  restarts, unless the start is good or a person is signed in.
   boot fallback  at every start: when the loader has given the newer version
                  up, records it as set aside (reason "did not start", only if

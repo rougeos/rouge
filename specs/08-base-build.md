@@ -475,7 +475,7 @@ Not run on aarch64: T8, T10, U1, U2, E1, P0, P1, the fs-verity reproduction matr
 
 - After staging (and after `--again` by bootc's rollback) `rouge-update` renames the new boot entry to `NAME+3.conf`, the boot loader's own counter. A version that has been good carries no counter, so an ordinary start writes nothing of this to the EFI system partition.
 - A start on trial is good when a person signs in, or when the system has finished starting and the machine's storage, the account service and the display drivers of the last good start are there for 10 s. `systemd-bless-boot` then takes the counter off.
-- A start on trial that is not good 3 minutes after the kernel's start is restarted, unless a person is signed in.
+- A start on trial that is not good 5 minutes after the kernel's start is restarted, unless a person is signed in.
 - After three starts the loader takes the version before. That version records the new one as set aside, reason "did not start" (only if `rouge-update` staged it), and runs bootc's rollback. D185's rules then apply to it.
 - Nothing new is staged while the version that runs is on trial.
 

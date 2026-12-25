@@ -118,7 +118,7 @@ The automatic form, `rouge-update --auto`, is what `rouge-update.timer` runs (st
 
 ### When a new version does not start (task T054; proposed)
 
-A version on its first starts is on trial. The boot loader tries it at most three times. It is good once a person signs in, or once the system has finished starting with its storage, its account service and its display drivers in place; the trial then ends. A start on trial that is not good 3 minutes after the kernel started is restarted, unless someone is signed in.
+A version on its first starts is on trial. The boot loader tries it at most three times. It is good once a person signs in, or once the system has finished starting with its storage, its account service and its display drivers in place; the trial then ends. A start on trial that is not good 5 minutes after the kernel started is restarted, unless someone is signed in.
 
 After three starts that were not good, the computer starts the version before, by itself. `rouge-update status` then shows the new version as set aside, with "did not start", and everything under "After going back" holds: it is not installed again by itself, a later version is, and `rouge-update --again` installs it anyway (on trial again).
 

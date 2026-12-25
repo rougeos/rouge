@@ -8,7 +8,7 @@ Before=shutdown.target
 
 [Timer]
 # From the kernel's start.
-OnBootSec=3min
+OnBootSec=5min
 AccuracySec=1s
 
 [Install]
