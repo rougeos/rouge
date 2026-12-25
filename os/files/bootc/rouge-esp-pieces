@@ -888,7 +888,7 @@ def selector_there():
 @contextlib.contextmanager
 def locked(wait=None):
     """One run at a time; after WAIT seconds another's lock is a refusal."""
-    with open(LOCK, "w") as lk:
+    with open(LOCK, "w", opener=lambda p, f: os.open(p, f, 0o600)) as lk:
         end = None if wait is None else time.monotonic() + wait
         while True:
             try:
