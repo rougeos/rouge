@@ -2255,6 +2255,15 @@ jobs:
           [ "$got" = "$a" ]
         done
         { echo '### Index'; echo '```'; cat out/index.txt; echo '```'; } >> out/summary.md
+    # Task T1489: before `latest` moves. A list that names a version that is
+    # not published, or drops one that `latest` has, stops the job here.
+    - name: The versions no computer may skip
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -o pipefail
+        os/tools/dev-publish steps $REG/rouge-dev $SHA ghcr.io/rougeos/rouge-dev | tee out/steps.txt
+        { echo '### Versions not to be skipped'; echo '```'; cat out/steps.txt; echo '```'; } >> out/summary.md
     - name: Move the tag latest, or say why not
       env:
         GH_TOKEN: ${{ github.token }}
