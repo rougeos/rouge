@@ -219,12 +219,13 @@ Wayland session, so it is X11.
   `os/files/product-absent`). It follows D190: given are the network,
   Wayland, sound (the PulseAudio socket), the graphics card, a private
   `/dev/shm`, the Documents and Flatpak portals, the file chooser and the
-  network monitor, and two style files to read (below). In a `#yes`
+  network monitor, the Secret portal (D196: a secret of the app's own,
+  `os/services/secrets/`), and two style files to read (below). In a `#yes`
   block, because no dialog can say yes yet: the user's folder and
   notifications. In an `#open` block, asked
   again: a short list of session bus names (the app menu registrar,
-  StatusNotifierWatcher, the screensaver's inhibit, FileManager1) and the other desktop-portal interfaces (Secret,
-  Settings and Trash among them). Everything else is refused: the whole
+  StatusNotifierWatcher, the screensaver's inhibit, FileManager1) and the other desktop-portal interfaces (Settings
+  and Trash among them). Everything else is refused: the whole
   session and system buses, host commands (`org.freedesktop.Flatpak`),
   other programs' names and portal names, the raw PipeWire socket, the
   ssh and GnuPG agents, the shared keyring, X11, `ipc`, 32-bit code,

@@ -8,6 +8,9 @@ to the outside: the apps come from a small signed repository made here
 
     fg.py all USER PASSWORD OTHER THIRD THIRD_PASSWORD
     fg.py f4 USER OTHER     (F4: a real install from Flathub; needs the network)
+    fg.py secrets USER OTHER              (F23, after `all`, which made the repository)
+    fg.py secrets-signed-out OTHER        (after a start of the machine)
+    fg.py secrets-after USER              (then, with USER signed in)
 
 THIRD is a signed-in user whose folder the repair tests change (review 1,
 item C).
@@ -18,6 +21,8 @@ manager (systemd-run --user), so it has the session's environment as a
 sign-in gives it.
 """
 import glob
+import hashlib
+import itertools
 import json
 import os
 import pwd
@@ -1738,6 +1743,208 @@ def delete_data(user):
     return res
 
 
+# --- F23: an app's own secret (T1536) -----------------------------------------
+
+SECRETS = "org.freedesktop.impl.portal.desktop.rouge-secrets"
+SECRETS_UNIT = "rouge-secrets.service"
+ASKED = "--user call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.Secret RetrieveSecret ha{sv} 3 0"
+# The same call to the backend itself, as if from its front end.
+DIRECT = (f"--user call {SECRETS} /org/freedesktop/portal/desktop org.freedesktop.impl.portal.Secret RetrieveSecret "
+          f"osha{{sv}} /x {APP} 3 0")
+# The descriptor the portal is given is the pipe to od, which ends when the
+# last holder of it has closed it: after the backend's answer.
+ASK = f"busctl {ASKED} 3>&1 1>/dev/null | od -An -tx1 -v"
+# A second app, which asks for nothing, and two ids that are no installed
+# app's: programs of the person's in a scope named after them.
+SECOND = "org.rouge.Test.Ask.None"
+NO_FOLDER, BY_HAND = "org.rouge.NoFolder", "org.rouge.ByHand"
+# Numbers for the scopes' names. Not the shell's `$$`: systemd-run's arguments
+# are a unit's command line, where that is a plain `$`.
+SCOPES = itertools.count()
+LOOK = r"""
+echo x > "$XDG_DATA_HOME/fg-mark" && [ -e "$XDG_DATA_HOME/fg-mark" ] && echo control=yes
+shopt -s nullglob dotglob
+for p in "$HOME/apps/$FLATPAK_ID/secret" "$XDG_DATA_HOME/../secret" /home/*/apps/*/secret /var/data/../secret "$HOME"/.var/app/*/secret; do
+  [ -e "$p" ] && echo "found=$p"
+done
+rm "$XDG_DATA_HOME/fg-mark"
+echo looked=yes
+"""
+
+
+def taken(out):
+    """What came down the pipe (od's lines; anything else is a command's words)."""
+    data = bytes.fromhex("".join(re.findall(r"^((?: [0-9a-f]{2})+) *$", out, re.M)).replace(" ", ""))
+    return {"n": len(data), "sha": hashlib.sha256(data).hexdigest() if data else None,
+            "words": "\n".join(l for l in out.splitlines() if not l.startswith(" "))[-600:]}
+
+
+def ask_as(user, app):
+    return taken(as_user(user, f'flatpak run --command=bash {app} -c "{ASK}"', timeout=240)[1])
+
+
+def ask_by_hand(user, app, to=""):
+    """The portal asked by a program of the person's in a scope named after
+    APP, for which the front end has a desktop entry: it takes it for APP. It
+    stays a second, for the front end to see whose it is."""
+    give = to or "3>&1"
+    return taken(as_user(user, f"systemd-run --user --scope --quiet --collect --unit=app-{app}-{next(SCOPES)}.scope "
+                               f"sh -c 'busctl {ASKED} {give} 1>/dev/null; sleep 1' | od -An -tx1 -v", timeout=240)[1])
+
+
+def front_knows(user, apps):
+    """Desktop entries for APPS where the front end looks, and it read them."""
+    uid = uid_of(user)
+    run = f"/run/user/{uid}"
+    entries = "".join(f"printf '[Desktop Entry]\\nType=Application\\nName=x\\nExec=true\\n' > {run}/fg-secrets/applications/{a}.desktop; "
+                      for a in apps)
+    return as_user(user, f"mkdir -p {run}/fg-secrets/applications {run}/systemd/user/xdg-desktop-portal.service.d && {entries}"
+                         f"printf '[Service]\\nEnvironment=XDG_DATA_HOME={run}/fg-secrets\\n' > "
+                         f"{run}/systemd/user/xdg-desktop-portal.service.d/90-fg-secrets.conf && "
+                         "systemctl --user daemon-reload && systemctl --user stop xdg-desktop-portal.service")
+
+
+def front_forgets(user):
+    run = f"/run/user/{uid_of(user)}"
+    return as_user(user, f"rm -r {run}/fg-secrets {run}/systemd/user/xdg-desktop-portal.service.d/90-fg-secrets.conf && "
+                         "systemctl --user daemon-reload && systemctl --user stop xdg-desktop-portal.service")
+
+
+def secrets_install(user, apps):
+    as_user(user, f"flatpak remote-add --user --if-not-exists --gpg-import={WORK}/repo-dir/key.gpg rouge-test "
+                  f"file://{WORK}/repo-dir/repo")
+    return as_user(user, f"flatpak install --user -y --noninteractive --or-update rouge-test {' '.join(apps)}", timeout=900)
+
+
+def secrets(user, other):
+    home = f"/home/{user}"
+    folder = f"{home}/apps/{APP}"
+    file = f"{folder}/secret"
+    res = {"install": secrets_install(user, [APP, SECOND]), "install_other": secrets_install(other, [APP])}
+
+    def ctl(what):
+        return as_user(user, f"systemctl --user {what}")
+
+    def pid():
+        return ctl(f"show -P MainPID {SECRETS_UNIT}")[1].strip()
+
+    def on_disk():
+        return sh(f"stat -c '%U %a %s %F' {file} && sha256sum {file} | cut -d' ' -f1")[1].split("\n")
+
+    res["offered"] = as_user(user, "busctl --user get-property org.freedesktop.portal.Desktop "
+                                   "/org/freedesktop/portal/desktop org.freedesktop.portal.Secret version")
+    res["first"], res["again"] = ask_as(user, APP), ask_as(user, APP)
+    res["file"] = on_disk()
+    res["second_app"], res["second_person"] = ask_as(user, SECOND), ask_as(other, APP)
+
+    # What the app itself sees and can call. The control of each refusal is
+    # in the same script or the same run.
+    script = f"{WORK}/look.sh"
+    with open(script, "w") as f:
+        f.write(LOOK)
+    os.chmod(script, 0o644)
+    res["inside"] = as_user(user, f"flatpak run --command=bash {APP} -c \"$(cat {script})\"", timeout=240)
+    prop = ("--object-path /org/freedesktop/portal/desktop --method org.freedesktop.DBus.Properties.Get")
+    front = (f"gdbus call --session --timeout 20 --dest org.freedesktop.portal.Desktop {prop} "
+             "org.freedesktop.portal.Secret version")
+    back = f"gdbus call --session --timeout 20 --dest {SECRETS} {prop} org.freedesktop.impl.portal.Secret version"
+    res["inside_front"] = as_user(user, f"flatpak run --command=bash {APP} -c '{front}'", timeout=240)
+    res["inside_back"] = as_user(user, f"flatpak run --command=bash {APP} -c '{back}'", timeout=240)
+    res["inside_back_asked"] = as_user(user, f"flatpak run --talk-name={SECRETS} --command=bash {APP} -c '{back}'", timeout=240)
+    res["person_back"] = as_user(user, back)
+    # The person's program calls the backend itself: only the front end is answered.
+    res["direct"] = taken(as_user(user, f"busctl {DIRECT} 3>&1 1>&2 | od -An -tx1 -v")[1])
+
+    res["known"] = front_knows(user, [NO_FOLDER, BY_HAND])
+    res["no_id"] = taken(as_user(user, f"busctl {ASKED} 3>&1 1>/dev/null | od -An -tx1 -v")[1])
+    res["no_folder"] = ask_by_hand(user, NO_FOLDER)
+    res["no_folder_made"] = os.path.exists(f"{home}/apps/{NO_FOLDER}")
+
+    # A full disk: the app's folder is a file system of one page, filled. The
+    # service is started again, to have the mount in its view of apps.
+    full = f"{home}/apps/{BY_HAND}"
+    gid = pwd.getpwnam(user).pw_gid
+    res["full_mount"] = sh(f"mkdir {full} && mount -t tmpfs -o size=4k,mode=700,uid={uid_of(user)},gid={gid} tmpfs {full} && "
+                           f"! dd if=/dev/zero of={full}/filler bs=1024 count=8 2>/dev/null")
+    ctl(f"restart {SECRETS_UNIT}")
+    res["full"] = ask_by_hand(user, BY_HAND)
+    res["full_left"] = sh(f"ls -A {full}")[1]
+    os.remove(f"{full}/filler")
+    res["full_freed"] = ask_by_hand(user, BY_HAND)
+
+    # A full pipe is a refusal at once, and the next app is answered.
+    fifo = f"/run/user/{uid_of(user)}/fg-secrets-fifo"
+    t = time.time()
+    out = as_user(user, f"mkfifo {fifo} && exec 7<>{fifo} && {{ dd if=/dev/zero of={fifo} oflag=nonblock bs=4096 count=64 "
+                        f"2>/dev/null; systemd-run --user --scope --quiet --collect --unit=app-{BY_HAND}-{next(SCOPES)}.scope "
+                        f"sh -c 'busctl {ASKED} 3>&7 1>/dev/null; sleep 1'; }}; rm {fifo}", timeout=240)
+    res["full_pipe"] = {"run": out, "seconds": round(time.time() - t, 1), "next": ask_as(user, APP)}
+    sh(f"umount {full} && rmdir {full}")
+    res["forgotten"] = front_forgets(user)
+
+    # The file replaced by a link to the right bytes, and cut short.
+    sh(f"mv {file} {folder}/fg-kept && ln -s fg-kept {file}")
+    res["link"] = {"asked": ask_as(user, APP), "after": sh(f"stat -c '%F' {file}; readlink {file}")[1].split("\n")}
+    sh(f"rm {file} && cp -p {folder}/fg-kept {file} && truncate -s 10 {file}")
+    res["short"] = {"asked": ask_as(user, APP), "after": sh(f"stat -c %s {file}")[1]}
+    sh(f"mv {folder}/fg-kept {file}")
+    res["restored_file"] = ask_as(user, APP)
+
+    # The service ended and started again.
+    before = pid()
+    res["kill"] = ctl(f"kill -s KILL {SECRETS_UNIT}")
+    res["killed"] = {"asked": ask_as(user, APP), "pids": [before, pid()]}
+    before = pid()
+    ctl(f"restart {SECRETS_UNIT}")
+    res["restarted"] = {"asked": ask_as(user, APP), "pids": [before, pid()]}
+
+    # What runs: its hardening, its view of the person's folder, its memory.
+    main = pid()
+    res["service"] = {
+        "exposure": as_user(user, f"systemd-analyze --user security --no-pager {SECRETS_UNIT} | tail -1")[1],
+        "status": sh(f"grep -E '^(NoNewPrivs|Seccomp|CapEff):' /proc/{main}/status; grep 'core file' /proc/{main}/limits")[1],
+        "home": sh(f"ls -A /proc/{main}/root{home}")[1].split(),
+        "memory": sh(f"grep -E '^Private_(Clean|Dirty):' /proc/{main}/smaps_rollup")[1],
+    }
+
+    # A snapshot of apps taken, the app's data deleted and the app installed
+    # again (a new secret), then its folder put back from the snapshot (the old).
+    snap = f"{home}/user/fg-secrets-snapshot"
+    res["snapshot"] = as_user(user, f"btrfs -q subvolume snapshot {home}/apps {snap}")
+    res["deleted"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP}")
+    res["deleted_left"] = os.path.exists(folder)
+    secrets_install(user, [APP])
+    res["reinstalled"] = ask_as(user, APP)
+    res["restore"] = as_user(user, f"rm -rf {folder} && cp -a {snap}/{APP} {folder}")
+    res["restored"] = ask_as(user, APP)
+    as_user(user, f"rm -rf {snap}")
+    res["journal"] = sh(f"journalctl -b --no-pager -o cat _UID={uid_of(user)} USER_UNIT={SECRETS_UNIT} | tail -40 | cut -c1-240")[1]
+    return res
+
+
+def secrets_signed_out(other):
+    """After a start of the machine, with OTHER not signed in: their manager
+    started all the same, and an app's name asked for. Nothing is written in
+    the folder that is not theirs yet."""
+    home = f"/home/{other}"
+
+    def look():
+        return sh(f"stat -c '%U %a %i' {home}; ls -A {home}")[1]
+    res = {"manager": sh(f"systemctl start user@{uid_of(other)}.service"), "before": look()}
+    res["known"] = front_knows(other, [NO_FOLDER])
+    res["asked"] = ask_by_hand(other, NO_FOLDER)
+    res["after"] = look()
+    front_forgets(other)
+    res["journal"] = sh(f"journalctl -b --no-pager -o cat _UID={uid_of(other)} USER_UNIT={SECRETS_UNIT} | tail -10 | cut -c1-240")[1]
+    res["stop"] = sh(f"systemctl stop user@{uid_of(other)}.service")
+    return res
+
+
+def secrets_after(user):
+    return {"manager": sh(f"systemctl start user@{uid_of(user)}.service"),
+            "app": ask_as(user, APP), "second_app": ask_as(user, SECOND)}
+
+
 def run(user):
     res = {}
     home = f"/home/{user}"
@@ -1939,6 +2146,11 @@ def main():
     os.makedirs(WORK, exist_ok=True)
     if sys.argv[1] == "f4":
         step("f4", lambda: f4(sys.argv[2], sys.argv[3]))
+        print(json.dumps(OUT))
+        return
+    parts = {"secrets": secrets, "secrets-signed-out": secrets_signed_out, "secrets-after": secrets_after}
+    if sys.argv[1] in parts:
+        step(sys.argv[1], lambda: parts[sys.argv[1]](*sys.argv[2:]))
         print(json.dumps(OUT))
         return
     cmd, user, pw, other, third, third_pw = sys.argv[1:7]

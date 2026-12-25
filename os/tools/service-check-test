@@ -220,7 +220,7 @@ PCONF = "usr/share/xdg-desktop-portal/rouge-portals.conf"
 PTEXT = {
     PBUS: "[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rouge\nExec=/bin/false\nSystemdService=rouge-portal.service\n",
     PPORTAL: "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.rouge\nInterfaces=org.freedesktop.impl.portal.Settings;\n",
-    PCONF: "# Which portals the desktop answers.\n[preferred]\ndefault=none\norg.freedesktop.impl.portal.Settings=rouge\n",
+    PCONF: "# Which backends answer the portals.\n[preferred]\ndefault=rouge;rouge-secrets\n",
 }
 
 
@@ -239,6 +239,35 @@ def portal(fx, where=None, old="", new="", gone=None):
     fx.write(fx.repo, "os/files/services/users", VREG + "rouge-portal person services/portal/portal.bst\n")
     fx.write(fx.repo, "os/elements/services/portal/portal.bst", "kind: manual\n")
     return fx.paths("rouge-portal", element="services/portal/portal.bst")
+
+
+SBUS = "usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rouge-secrets.service"
+SPORTAL = "usr/share/xdg-desktop-portal/portals/rouge-secrets.portal"
+
+
+def secrets(fx, where=None, old="", new="", extra=None):
+    """The Secret portal's backend as its element installs it."""
+    shutil.rmtree(fx.out)
+    files = {"usr/libexec/rouge-secrets/rouge-secrets": "x\n",
+             f"{USER_UNIT}/rouge-secrets.service": "[Service]\nType=dbus\nSystemCallFilter=~@aio\n",
+             SBUS: "[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rouge-secrets\nExec=/bin/false\nSystemdService=rouge-secrets.service\n",
+             SPORTAL: "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.rouge-secrets\nInterfaces=org.freedesktop.impl.portal.Secret;\n"}
+    if where:
+        assert old in files[where], (where, old)
+        files[where] = files[where].replace(old, new, 1)
+    if extra:
+        files[extra] = PTEXT[extra]
+    for rel, text in files.items():
+        fx.write(fx.out, rel, text)
+    fx.write(fx.repo, "os/files/services/secrets/allowed-paths", "".join(f + "\n" for f in files))
+    fx.write(fx.repo, "os/files/services/users", VREG + "rouge-secrets person services/secrets/secrets.bst\n")
+    fx.write(fx.repo, "os/elements/services/secrets/secrets.bst", "kind: manual\n")
+    return fx.paths("rouge-secrets", element="services/secrets/secrets.bst")
+
+
+def image_portal(fx, name):
+    fx.write(fx.root, f"usr/share/xdg-desktop-portal/portals/{name}", "[portal]\n")
+    return fx.users()
 
 
 def portal_link(fx):
@@ -397,13 +426,22 @@ CASES = [
     ("portal: portal: an interface that is no portal's", "", lambda fx: portal(fx, PPORTAL, "Settings;", "Settings;org.freedesktop.Notifications;"), 1, "org.freedesktop.Notifications is not an interface of org.freedesktop.impl.portal"),
     ("portal: portal: no interface", "", lambda fx: portal(fx, PPORTAL, "org.freedesktop.impl.portal.Settings;", ";"), 1, "lists no interface"),
     ("portal: portal: one more key", "", lambda fx: portal(fx, PPORTAL, "DBusName=", "UseIn=gnome\nDBusName="), 1, "UseIn= is not allowed in this file"),
-    ("portal: conf: another default", "", lambda fx: portal(fx, PCONF, "default=none", "default=gtk"), 1, "default= must be none"),
-    ("portal: conf: no default", "", lambda fx: portal(fx, PCONF, "default=none\n", ""), 1, "default= must be none"),
-    ("portal: conf: another's portal", "", lambda fx: portal(fx, PCONF, "Settings=rouge", "Settings=gtk"), 1, "Settings=gtk; it must be rouge"),
-    ("portal: conf: named and not implemented", "", lambda fx: portal(fx, PCONF, "default=none\n", "default=none\norg.freedesktop.impl.portal.FileChooser=rouge\n"), 1, "FileChooser is named, and"),
-    ("portal: conf: implemented and not named", "", lambda fx: portal(fx, PPORTAL, "Settings;", "Settings;org.freedesktop.impl.portal.FileChooser;"), 1, "does not name org.freedesktop.impl.portal.FileChooser"),
+    ("portal: conf: another default", "", lambda fx: portal(fx, PCONF, "default=rouge;rouge-secrets", "default=gtk"), 1, "default=gtk; it must be rouge;rouge-secrets"),
+    ("portal: conf: the desktop's alone", "", lambda fx: portal(fx, PCONF, ";rouge-secrets", ""), 1, "default=rouge; it must be"),
+    ("portal: conf: no default", "", lambda fx: portal(fx, PCONF, "default=rouge;rouge-secrets\n", ""), 1, "has no default="),
+    ("portal: conf: a portal of its own", "", lambda fx: portal(fx, PCONF, "secrets\n", "secrets\norg.freedesktop.impl.portal.Secret=gtk\n"), 1, "Secret= is not allowed in this file"),
+    ("portal: portal: the desktop's takes the secrets", "", lambda fx: portal(fx, PPORTAL, "Settings;", "Settings;org.freedesktop.impl.portal.Secret;"), 1, "nobody else answers it"),
     ("portal: one of the three files missing", "", lambda fx: portal(fx, gone=PCONF), 1, "is not there as a regular file"),
     ("portal: one of the three as a link", "", portal_link, 1, "is not there as a regular file"),
+    # The Secret portal's backend (T1536): a bus file and a .portal file, no settings.
+    ("ok: secrets: the Secret portal's backend passes", "", secrets, 0, ""),
+    ("secrets: the front end's settings", "", lambda fx: secrets(fx, extra=PCONF), 1, f"{PCONF}: outside the paths a service may use"),
+    ("secrets: the desktop's bus file", "", lambda fx: secrets(fx, extra=PBUS), 1, f"{PBUS}: outside the paths a service may use"),
+    ("secrets: a unit that is not its own", "", lambda fx: secrets(fx, SBUS, "rouge-secrets.service", "rouge-portal.service"), 1, "is not one of the service's own user units"),
+    ("secrets: one more interface", "", lambda fx: secrets(fx, SPORTAL, "Secret;", "Secret;org.freedesktop.impl.portal.FileChooser;"), 1, "and nothing else"),
+    # An image holds no portal backend but ours.
+    ("ok: portals: an image with ours", "", lambda fx: image_portal(fx, "rouge-secrets.portal"), 0, ""),
+    ("portals: an image with another's", "", lambda fx: image_portal(fx, "gtk.portal"), 1, "a portal backend that is not ours"),
     # Links.
     ("links: to an absolute path", "", lambda fx: link(fx, f"{LIBEXEC}/shadow", "/etc/shadow"), 1, "a link to the absolute path"),
     ("links: '..' in the middle", "", lambda fx: link(fx, f"{LIBEXEC}/mid", "a/../rouge-example"), 1, "'..' may only lead the target"),
