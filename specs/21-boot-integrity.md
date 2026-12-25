@@ -349,6 +349,7 @@ systemd has several ways to add content at boot. Each is a hole unless switched 
   - change the timeout;
   - corrupt the random seed. systemd-boot mixes the seed with other entropy rather than trusting it alone (**from memory, unverified**).
 - **What an attacker cannot do:** produce a bootable program.
+- **Proposed (task T054): the boot counters are hints.** What the ESP may decide is which of our signed versions the loader tries. The counters are not evidence of anything: what a version did is recorded on the machine's own storage, and a version is set aside only when that record says the machine staged it ([08](08-base-build.md) section 10).
 - **Today** ([08](08-base-build.md) section 6.3). The install path builds the D101 layout with `bootc install to-filesystem`: no BIOS-boot partition, UEFI boot only. The 1 GB ESP holds systemd-boot, signed, and the UKI. One UKI is 253 MB on x86_64, so the ESP holds three: the running version, its fallback and an update being written. Week one's `bootc install to-disk` layout no longer boots once the image is sealed. The installer should produce the D101 layout.
 
 ### 2.9 Kernel command-line editing
