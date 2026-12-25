@@ -24856,7 +24856,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
+    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
@@ -25021,6 +25021,78 @@ def warm_up(renderer, target, work):
     print(f"--- warm-up {renderer}: {time.monotonic() - t0:.1f} s (not a check)", flush=True)
 
 
+def frame_cost(renderer, target, work):
+    """T1567: what `frame_cost` counts of a frame, on two windows whose places say it: a window
+    behind another that draws all of itself again, a translucent third window over a part of it,
+    then a small change alone."""
+    rt = os.path.join(work, renderer + "-frame-cost")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-frame-cost", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = [Probe(target, cenv) for _ in range(3)]
+    a, b, veil = probes
+
+    def counted(mode):
+        """`mode` on, until ten frames are counted or some seconds pass; what was counted."""
+        ask(ctl, {"cmd": "frame_cost", "mode": mode, "age": 1})
+
+        def enough():
+            c = ask(ctl, {"cmd": "frame_cost"})["cost"]
+            n = c["passes"].get("output", {}).get("frames", 0) if mode == "pixels" else c["steps"].get("compose", {}).get("n", 0)
+            return c if n >= 10 else None
+        return wait_for(enough, 8) or ask(ctl, {"cmd": "frame_cost"})["cost"]
+
+    def animate(probe, side):
+        probe.p.stdin.write(f"damages 1 {side} 32 1000000\n")
+        probe.p.stdin.flush()
+
+    try:
+        a("toplevel 400 300 3355aa")
+        first = window(ctl)
+        b("toplevel 400 300 aa5533")
+        second = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] != first["id"])
+        # The pointer out of both windows: nothing of it is in what changes.
+        ask(ctl, {"cmd": "test_motion", "x": SIZE[0] - 1, "y": SIZE[1] - 1})
+        veil("toplevel 400 300 80000000")
+        third = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in (first["id"], second["id"]))
+
+        def over(p, q):
+            return max(0, min(p["x"], q["x"]) + 400 - max(p["x"], q["x"])) * max(0, min(p["y"], q["y"]) + 300 - max(p["y"], q["y"]))
+        # What of the first window the second hides, and what of it the third lies over.
+        hidden, veiled = over(first, second), over(first, third)
+        check(0 < hidden < 400 * 300 and 0 < veiled < 400 * 300,
+              f"{renderer}: the two windows in front lie over a part of the first: {[(w['x'], w['y']) for w in (first, second, third)]} (frame cost)")
+        time.sleep(0.3)
+        off = ask(ctl, {"cmd": "frame_cost"})
+        animate(a, 4096)
+        c = counted("pixels")
+        p = c["passes"].get("output", {"frames": 0, "sum": {}, "by_kind": {}, "under": {}})
+        n, s, whole = p["frames"], p["sum"], 400 * 300
+        check(n >= 10 and s["changed"] == n * whole and s["written"] == n * (whole + veiled) and p["by_kind"]["window"]["covered"] == n * hidden,
+              f"{renderer}: a window drawn again behind another: what is behind it is not drawn: {n} frames, {s}, {p['by_kind']}, {hidden} hidden (frame cost)")
+        check(n >= 10 and p["under"] == {"window": n * veiled} and s["written"] - s["once"] == n * veiled and s["blended"] == n * veiled,
+              f"{renderer}: what is drawn under a translucent window is counted as written twice, and by what covers it: {p['under']}, {s} (frame cost)")
+        t = counted("times")
+        check(all(k in t["steps"] for k in ("scene input", "compose", "render (damage and drawing)")) and not t["passes"] and "damage walk" not in t["steps"],
+              f"{renderer}: asked for times, the steps are timed and no pixels counted: {sorted(t['steps'])}, {list(t['passes'])} (frame cost)")
+        now = ask(ctl, {"cmd": "frame_cost", "mode": "off"})
+        then = ask(ctl, {"cmd": "frame_cost"})
+        check(off["on"] is False and now["on"] is False and then["on"] is False and "cost" not in off and "cost" not in then,
+              f"{renderer}: nothing is counted unless asked, nor after it is switched off (frame cost)")
+        a.p.kill()
+        time.sleep(0.3)
+        animate(b, 16)
+        c = counted("pixels")
+        p = c["passes"].get("output", {"frames": 0, "sum": {}})
+        n, s = p["frames"], p["sum"]
+        check(n >= 10 and s["changed"] == n * 256 and s["written"] == n * 256 and s["cleared"] == 0,
+              f"{renderer}: a change of 16 by 16 pixels is drawn as that and no more: {n} frames, {s} (frame cost)")
+    finally:
+        for pr in probes:
+            pr.p.kill()
+            pr.close()
+        stop(comp, log)
+
+
 def shard_of(units, spec):
     """The K-th of N parts of the (renderer, step) pairs, by spec "K/N". Every
     pair is put in exactly one part: the longest first, each into the part
@@ -25061,7 +25133,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

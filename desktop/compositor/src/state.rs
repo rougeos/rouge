@@ -277,6 +277,8 @@ pub struct Comp {
     /// from the backend at the start, lowered by `test_max_texture`).
     pub max_texture: i32,
     pub backend: Backend,
+    /// Set while the control socket looks at what a frame is made of (cost.rs).
+    pub cost: Option<std::cell::RefCell<crate::cost::Cost>>,
     pub control_path: Option<PathBuf>,
 
     pub next_window_id: u64,
@@ -554,6 +556,7 @@ impl Comp {
             scale_switch: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
             backend,
+            cost: None,
             control_path,
             next_window_id: 1,
             last_take_out: None,
