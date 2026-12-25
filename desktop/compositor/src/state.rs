@@ -3048,8 +3048,6 @@ impl Comp {
         pointer.frame(self);
     }
 
-    /// The mapped window a surface belongs to (itself, a subsurface, or a
-    /// popup of it).
     /// Whether a surface is a popup or a popup's subsurface.
     pub(crate) fn in_popup(&self, surface: &WlSurface) -> bool {
         let mut root = surface.clone();
@@ -3059,6 +3057,8 @@ impl Comp {
         self.popups.find_popup(&root).is_some()
     }
 
+    /// The mapped window a surface belongs to (itself, a subsurface, or a
+    /// popup of it).
     pub fn window_of(&self, surface: &WlSurface) -> Option<Window> {
         let mut root = surface.clone();
         while let Some(parent) = get_parent(&root) {
