@@ -78,7 +78,6 @@ pub(crate) fn scroll(at: Slot, ask: ScrollAsk) {
         return;
     }
     popups.asks.borrow_mut().push(ask);
-    popups.is_asked.set(true);
     popups.wake();
 }
 
@@ -167,10 +166,10 @@ struct Popups {
     laid: RefCell<Vec<(NodeId, [f32; 2])>>,
     #[allow(clippy::type_complexity, reason = "read once, in the order it was reported")]
     anchored: RefCell<Vec<(NodeId, Option<NodeId>, [f32; 4])>>,
-    /// What the app asked of scroll areas, kept while a popup that may hold the area is still to
-    /// open, and whether one was asked that the open popups have not run.
+    /// What the app asked of scroll areas that the open popups have not run, run once by each and
+    /// gone; and what they have run while a popup was still to open, run by that one as it opens.
     asks: RefCell<Vec<ScrollAsk>>,
-    is_asked: Cell<bool>,
+    waiting: RefCell<Vec<ScrollAsk>>,
     /// Something was reported since the popups last followed.
     is_dirty: Cell<bool>,
     /// The window the popups hang from, to wake its loop: a popup's new content is laid out, and
@@ -207,7 +206,7 @@ impl Popups {
             laid: RefCell::default(),
             anchored: RefCell::default(),
             asks: RefCell::default(),
-            is_asked: Cell::new(false),
+            waiting: RefCell::default(),
             is_dirty: Cell::new(false),
             window: RefCell::new(None),
             // A shell surface has it only once it is told so (`parent_focus`): a bar never is.
@@ -217,19 +216,25 @@ impl Popups {
         })
     }
 
-    /// Asks `popup` what the app asked of scroll areas.
-    fn ask(&self, host: &mut PopupHost, popup: PopupId) {
+    /// Asks an open popup what the app asked since the popups were last asked, and one just
+    /// opened (`is_new`) what waited for it too.
+    fn ask(&self, host: &mut PopupHost, popup: PopupId, is_new: bool) {
+        let waiting = self.waiting.borrow();
+        let waiting = if is_new { waiting.as_slice() } else { &[] };
         let asks = self.asks.borrow();
-        if !asks.is_empty() {
-            host.update_popup_tx(popup, |tx| asks.iter().for_each(|ask| ask.run(tx)));
+        if !waiting.is_empty() || !asks.is_empty() {
+            host.update_popup_tx(popup, |tx| waiting.iter().chain(asks.iter()).for_each(|ask| ask.run(tx)));
         }
     }
 
     /// The open popups have what was asked: it is kept only for one still to open.
     fn asked(&self, wanted: &HashMap<NodeId, Wanted>, shown: &HashMap<NodeId, Shown>) {
-        self.is_asked.set(false);
+        let asks = self.asks.take();
+        let mut waiting = self.waiting.borrow_mut();
         if wanted.keys().all(|id| shown.contains_key(id)) {
-            self.asks.borrow_mut().clear();
+            waiting.clear();
+        } else {
+            waiting.extend(asks);
         }
     }
 
@@ -736,6 +741,7 @@ fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corne
 /// layout, where the view has not run again).
 fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
     let Some(host) = s.host.as_mut() else { return };
+    let had_open = !s.shown.is_empty();
     // A new content is laid out in its popup at the window's next poll, and its size followed then.
     let mut woken = false;
     let is_at_bottom = crate::shell::is_at_bottom(popups.at);
@@ -793,7 +799,7 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
                         crate::material::popup_opened(popups.at, id, wayland, margin, size, w.corner);
                     }
                     host.set_content(handle.id(), root(popups.at, id, w.content.clone(), margin, None, w.corner, true));
-                    popups.ask(host, handle.id());
+                    popups.ask(host, handle.id(), true);
                     let asked = placement(&w.overlay, side, anchor, size, room, w.is_list);
                     s.shown.insert(id, Shown { popup: handle.id(), asked, size, margin, held: None });
                     woken = true;
@@ -811,12 +817,13 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
             }
             if !opening_only {
                 host.set_content(sh.popup, root(popups.at, id, w.content.clone(), sh.margin, sh.held, w.corner, false));
-                popups.ask(host, sh.popup);
+                popups.ask(host, sh.popup, false);
                 woken = true;
             }
         }
     }
-    if !opening_only && !s.shown.is_empty() {
+    // Asked of every open popup in this pass.
+    if !s.shown.is_empty() && (!opening_only || !had_open) {
         popups.asked(&s.wanted, &s.shown);
     }
     if woken {
@@ -1048,9 +1055,9 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
             }
         }
         // Asked with no new content to carry it (a list that scrolls on under a resting pointer).
-        if popups.is_asked.get() && !s.shown.is_empty() {
+        if !popups.asks.borrow().is_empty() && !s.shown.is_empty() {
             if let Some(host) = s.host.as_mut() {
-                s.shown.values().for_each(|sh| popups.ask(host, sh.popup));
+                s.shown.values().for_each(|sh| popups.ask(host, sh.popup, false));
             }
             popups.asked(&s.wanted, &s.shown);
         }
