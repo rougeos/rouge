@@ -134,6 +134,10 @@ It reads only what is on the machine, so it also answers offline.
 
 For an app with `in_image: true`, `update` is true only when the source has something **newer** than the copy that runs. Another build is not enough. The store compares no versions itself.
 
+**`open_mark`** is a mark of the builds that are open: see [When an open app ends or starts](#when-an-open-app-ends-or-starts).
+
+**An app counts as open** once Flatpak has written the process id of its start, the last thing it writes before the app runs.
+
 **`version`, `commit` and `date` are the installed build's**, the one that the next start uses. An app that was open during an update goes on with the build it was started with, and that one is in `open`. To see whether two builds are the same, compare `commit`, never `version`.
 
 **`installation`** is made at the install, stays through updates, and is another one after a reinstall. An app that was installed from a terminal has one too. Give it back to `Update` and `Remove` as it is, and do not keep it: it is made of the number and the birth time of the app's folder, so it changes without a reinstall when an account is restored or copied to another disk. The answer is then `Changed`: read `List` again.
@@ -358,6 +362,24 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 - An ended job stays in the list for ten minutes. A part of an `UpdateAll` stays as long as that one runs.
 - `Cancel` works until `installing` or `removing`, which are short and need no network. After that: `TooLate`. What a cancelled or failed job had downloaded goes.
 - **After a crash or a power cut** an app is the old build or the new one, never half of one. The job is in the list as `failed`, `Interrupted`. When its download was whole, the same call goes on from there, for a day.
+
+### When an open app ends or starts
+
+`Watch` also carries `open_mark`, beside `jobs`: a mark of what is open, of all apps of the account. `List` carries the same, of what its `apps` say. **If `Watch`'s is another one than your `List`'s, call `List` again.** Compare it and never read it: its form is not promised.
+
+- It is of the content, not a counter. So a build that was open for a moment, seen by your `List` and gone again before the service looked, is still told apart. It is the same after a restart of the service.
+- The service looks once a second, for all watchers together, and only while someone watches. So a change is heard within about a second, and at most one a second comes of it.
+- An app that ends and is started again with the same build changes nothing that `List` says, and may change no mark. The same number of copies of another build does change it.
+- `open_mark_missing: "not-known"`: what is open cannot be told. It does not mean that nothing is. Keep what you have.
+- A `List` that fails changes nothing either: show what you had as old, never as closed. Call again when `Watch` says another mark, when a new `Watch` begins, or when the person asks.
+- A service older than the field leaves out both.
+
+```ts
+// jobs: what `watch` last said; list: your last `list`.
+if (jobs.openMark !== list.openMark) readListAgain();
+```
+
+A job's `restart` is what was true when the job ended, and stays. What is true now is `List`'s.
 
 ### Install and Update
 

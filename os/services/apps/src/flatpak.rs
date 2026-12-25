@@ -57,6 +57,7 @@ mod ffi {
         pub fn g_set_printerr_handler(f: Option<Print>) -> Option<Print>;
         pub fn g_set_print_handler(f: Option<Print>) -> Option<Print>;
         pub fn g_list_free(l: *mut GList);
+        pub fn g_get_user_runtime_dir() -> Text;
         pub fn g_variant_new_from_data(kind: Text, data: *const c_void, size: usize, is_trusted: c_int, free: *const c_void, d: *mut c_void) -> *mut c_void;
         pub fn g_variant_ref_sink(v: *mut c_void) -> *mut c_void;
         pub fn g_variant_unref(v: *mut c_void);
@@ -477,12 +478,19 @@ pub fn arch() -> String {
 }
 
 /// An app that is open: one start of it, and the build that it is of.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Running {
     pub id: String,
     pub branch: String,
     /// Empty when Flatpak's note of the start does not say.
     pub commit: String,
+}
+
+/// The session's folder, as the library takes it.
+pub fn runtime_dir() -> PathBuf {
+    // SAFETY: a text of GLib's that stays for as long as the process.
+    let folder = unsafe { CStr::from_ptr(ffi::g_get_user_runtime_dir()) };
+    PathBuf::from(std::ffi::OsStr::from_bytes(folder.to_bytes()))
 }
 
 pub fn running() -> Vec<Running> {

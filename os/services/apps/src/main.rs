@@ -21,6 +21,7 @@ mod jobs;
 mod landlock;
 mod lock;
 mod names;
+mod open;
 mod permissions;
 mod refresh;
 mod reserved;
@@ -35,6 +36,7 @@ use apps::Apps;
 use flatpak::Half;
 use halves::Halves;
 use jobs::Jobs;
+use open::Marks;
 use refresh::Refreshes;
 use rouge_peer::{read_message, write_message, Caller, Slots};
 use std::os::fd::AsRawFd;
@@ -62,6 +64,8 @@ struct Service {
     refreshes: Arc<Refreshes>,
     jobs: Arc<Jobs>,
     watches: AtomicUsize,
+    /// Of the apps that are open, for `Watch`.
+    marks: Marks,
     /// Whose service this is.
     uid: u32,
     repeat: Duration,
@@ -128,8 +132,8 @@ impl Service {
         let _ = write_message(s, &result.unwrap_or_else(|reason| wire::error(name, reason)), WRITE_TIME);
     }
 
-    /// The whole list of jobs, once, or with `more` each time that it is
-    /// another one.
+    /// The whole list of jobs and the mark of the open apps, once, or with
+    /// `more` each time that either is another one.
     fn watch(&self, s: &mut UnixStream, name: &str, more: bool) {
         if self.watches.fetch_add(1, Ordering::SeqCst) >= WATCHES {
             self.watches.fetch_sub(1, Ordering::SeqCst);
@@ -137,7 +141,8 @@ impl Service {
         }
         let (mut seen, mut sent) = (None, Instant::now());
         loop {
-            let now = self.jobs.list();
+            let mut now = self.jobs.list();
+            now.open_mark = self.marks.get();
             if seen.as_ref() != Some(&now) || sent.elapsed() >= self.repeat {
                 let message = wire::answer(&now, more);
                 let is_last = !more || message.is_err();
@@ -244,7 +249,7 @@ fn main() {
     let halves = Halves { pull: sockets.join("pull"), place: sockets.join("place"), limits: Limits { silence: s(300), total: s(12 * 3600) }, place_time: s(3700) };
     let jobs = Arc::new(Jobs::new(worker.clone(), halves, sockets.join("bus"), state));
     jobs.begin().unwrap_or_else(|e| die("its threads", e));
-    let service = Service { worker, refreshes: Arc::default(), jobs, watches: AtomicUsize::new(0), uid, repeat: REPEAT };
+    let service = Service { worker, refreshes: Arc::default(), jobs, watches: AtomicUsize::new(0), marks: Marks::of_session(), uid, repeat: REPEAT };
     let e = rouge_peer::serve(&listener, &Slots::new(CONNECTIONS, CONNECTIONS), wire::error(wire::INTERFACE, Reason::NotAllowed), move |s, c| service.handle(s, c));
     die("accepting; stopping", e)
 }

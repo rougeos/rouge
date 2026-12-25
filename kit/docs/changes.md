@@ -29,6 +29,9 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **Note** (T1448): the apps service says in `Watch` when the open apps are another lot than in your
+  `List`: `open_mark`, in both ([os/docs/apps-service.md](../../os/docs/apps-service.md)).
+  `appsService` does not read it yet.
 - **New. A shell surface tells when it gets the keyboard and loses it** (T1504): `addWindowSignalListener`
   with the surface (`SurfaceContext`) hears `focus` and `blur`, as for a window. The word comes the same way as
   typed letters, so after them; the compositor's feed does not.

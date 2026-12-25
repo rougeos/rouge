@@ -1875,7 +1875,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 67  # so that one that is not reached fails
+APPS_CHECKS = 68  # so that one that is not reached fails
 
 
 def judge_would_get(lo):

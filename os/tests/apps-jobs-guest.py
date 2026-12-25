@@ -43,6 +43,21 @@ except OSError as e:
     last = [last, str(e)]
 print(json.dumps({"row": {}, "steps": steps, "last": last}))
 """
+# Holds a Watch until its mark of the open apps is another one than the given
+# one, and says that answer. "same" for each before it.
+MARKS = r"""
+import json, socket, sys
+path, mark, s, rest = sys.argv[1], sys.argv[2], socket.socket(socket.AF_UNIX), b""
+s.settimeout(60); s.connect(path); s.sendall(b'{"method":"com.rougeos.Apps.Watch","more":true}\0')
+while piece := s.recv(65536):
+    rest += piece
+    while b"\0" in rest:
+        message, rest = rest.split(b"\0", 1)
+        said = json.loads(message)["parameters"]
+        if said.get("open_mark") != mark:
+            sys.exit(print(json.dumps(said)))
+        print("same", flush=True)
+"""
 # One message to a socket, and whatever comes back.
 SAY = r"""
 import socket, sys
@@ -137,7 +152,7 @@ chmod -R a+rX "$repo"
 def changes(s, note, evidence, source, repo, work, port):
     user, home = s.user, f"/home/{s.user}"
     flat, run = f"{home}/config/flatpak", f"/run/user/{s.uid}"
-    for name, text in (("watch", WATCH), ("say", SAY), ("ways", WAYS), ("apps", APPS)):
+    for name, text in (("watch", WATCH), ("say", SAY), ("ways", WAYS), ("apps", APPS), ("marks", MARKS)):
         with open(f"{work}/{name}", "w") as f:
             f.write(text)
 
@@ -302,12 +317,34 @@ def changes(s, note, evidence, source, repo, work, port):
     end = do("UpdateAll")
     # The newest are listed first.
     rows = {j.get("id") or j.get("id_missing"): j for j in reversed(s.one("Watch", keep="watch-update-all")[0].get("jobs", []))}
-    now = {a["id"]: a for a in s.one("List", keep="list-open")[0].get("apps", [])}
+    listed = s.one("List", keep="list-open")[0]
+    now = {a["id"]: a for a in listed.get("apps", [])}
     note("UpdateAll updates what has something newer, and says what is open with the old build", published[0] == 0 and is_done(end, kind="update_all", id_missing="many", restart=True)
          and [rows.get(i, {}).get("restart") for i in (ONE, TWO)] == [True, False] and all(now[i]["commit"] != was["commit"] and now[i]["update"] is False for i in (ONE, TWO))
          and now[ONE]["restart"] is True and [o["commit"] for o in now[ONE]["open"]] == [was["commit"]] and guard(now[ONE]) == guard(was)
          and rows.get(MAKER, {}).get("kind") != "update", (end, rows, was, now))
-    spoke, new = end_open(), starts(ONE, "read v < /app/version; echo build $v")[1]
+    # A Watch held over the end of the open app (T1448).
+    mark = listed.get("open_mark", "")
+    fg.as_user(user, f"systemd-run --user --quiet --collect --unit=as-marks sh -c 'python3 -I {work}/marks {s.socket} {mark} > {run}/as-marks'")
+
+    def heard(last):
+        for _ in range(10):
+            lines = fg.as_user(user, f"cat {run}/as-marks")[1].split("\n")
+            if lines[-1].startswith(last):
+                break
+            time.sleep(0.5)
+        return lines
+    before = heard("same")
+    spoke = end_open()
+    said = heard("{")[-1]
+    told = json.loads(said) if said.startswith("{") else {}
+    after = s.one("List")[0]
+    ended = {a["id"]: a for a in after.get("apps", [])}.get(ONE, {})
+    note("a Watch and List carry one mark of the open apps, and the held Watch says another when the app has ended, as List then does, with the job as it was",
+         mark != "" and before[-1] == "same" and told.get("open_mark") == after.get("open_mark") not in (None, mark) and ended.get("open") == []
+         and ended.get("restart") is False and {j.get("id"): j for j in reversed(told.get("jobs", []))}.get(ONE) == rows.get(ONE), (mark, before, told, ended, rows))
+    fg.as_user(user, "systemctl --user stop as-marks")
+    new = starts(ONE, "read v < /app/version; echo build $v")[1]
     note("the open app keeps its build, and the next start has the new one", spoke == "build 1" and new == "build 2" and apps()[ONE]["restart"] is False, (spoke, new))
 
     # Removals. One of three on a runtime goes, with what was its own; the

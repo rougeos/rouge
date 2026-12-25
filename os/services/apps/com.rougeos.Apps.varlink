@@ -241,7 +241,12 @@ method List() -> (
   shared_disk: ?int,
   # not-measured
   shared_disk_missing: ?string,
-  sources: []Source
+  sources: []Source,
+  # As Watch's: a mark of the builds that are open, here the ones in `apps`.
+  # Compare it with Watch's, never read it: its form is not promised.
+  open_mark: ?string,
+  # not-known
+  open_mark_missing: ?string
 )
 
 # Asks the source.
@@ -336,7 +341,14 @@ method Watch() -> (
   updates: ?(on, off),
   # not-readable: what was saved cannot be read, and no updates are made until
   # it is set again
-  updates_missing: ?string
+  updates_missing: ?string,
+  # A mark of the builds that are open: another one than List's means that a
+  # new List says something else of them. Compare it, never read it.
+  # It is of the content and in both answers, so that a state that only one of
+  # the two saw, gone again since, is not missed.
+  open_mark: ?string,
+  # not-known: what is open cannot be told. Not "nothing is open".
+  open_mark_missing: ?string
 )
 
 method Settings() -> (
