@@ -55,7 +55,7 @@ use smithay::{
             CompositorClientState, CompositorHandler, CompositorState, get_children, get_parent, get_role, is_sync_subsurface, with_states,
         },
         cursor_shape::CursorShapeManagerState,
-        dmabuf::{DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
+        dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
         fractional_scale::{FractionalScaleHandler, FractionalScaleManagerState, with_fractional_scale},
         output::{OutputHandler, OutputManagerState},
         presentation::PresentationState,
@@ -241,6 +241,8 @@ pub struct Comp {
     pub shm_state: ShmState,
     pub dmabuf_state: DmabufState,
     pub dmabuf_global: Option<DmabufGlobal>,
+    /// The advice to an app that covers the screen (scanout.rs).
+    pub scanout: crate::scanout::Scanout,
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<Comp>,
     pub data_device_state: DataDeviceState,
@@ -536,6 +538,7 @@ impl Comp {
             shm_state,
             dmabuf_state,
             dmabuf_global,
+            scanout: crate::scanout::Scanout::from_environment(),
             output_manager_state,
             seat_state,
             data_device_state,
@@ -3251,10 +3254,21 @@ impl DmabufHandler for Comp {
 
     fn dmabuf_imported(&mut self, _global: &DmabufGlobal, dmabuf: Dmabuf, notifier: ImportNotifier) {
         if self.backend.import_dmabuf(&dmabuf) {
+            // The library shows an app's picture only when it knows the device it is of, and an
+            // app does not say: our renderer has just taken it on ours.
+            if self.scanout.is_on
+                && let Some(node) = self.backend.render_node()
+            {
+                dmabuf.set_node(node);
+            }
             let _ = notifier.successful::<Comp>();
         } else {
             notifier.failed();
         }
+    }
+
+    fn new_surface_feedback(&mut self, surface: &WlSurface, _global: &DmabufGlobal) -> Option<DmabufFeedback> {
+        self.scanout_feedback_for(surface)
     }
 }
 

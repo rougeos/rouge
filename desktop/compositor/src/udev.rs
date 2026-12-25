@@ -282,6 +282,12 @@ impl Udev {
 
     /// Every connector's display properties, with the CRTC and plane we
     /// drive named (display_props.rs). Queries only.
+    /// What an app's picture may be to be shown on the screen's own plane and still be
+    /// composed when it is not (scanout.rs).
+    pub fn scanout_formats(&self, renderer: &FormatSet) -> Option<FormatSet> {
+        on_output!(&self.screen, |o| o.with_compositor(|c| c.surface().plane_info().formats.intersection(renderer).copied().collect()))
+    }
+
     pub fn display_properties(&self) -> serde_json::Value {
         let ours = on_output!(&self.screen, |o| (o.crtc(), o.with_compositor(|c| c.plane())));
         let mut v = on_manager!(&self.screen, |m| crate::display_props::report(m.device(), ours));
@@ -753,11 +759,7 @@ impl UdevOpen {
         let mut screen = match &mut renderer {
             ScreenRenderer::Gles(r) => {
                 let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
-                let filter = match std::env::var_os("ROUGE_COMPOSITOR_TEST_SCANOUT") {
-                    Some(_) => smithay::backend::drm::exporter::gbm::NodeFilter::All,
-                    None => render_node.into(),
-                };
-                let exporter = GbmFramebufferExporter::new(gbm.clone(), filter);
+                let exporter = GbmFramebufferExporter::new(gbm.clone(), render_node.into());
                 // Without a hardware render node, linear buffers only: the
                 // software device maps them.
                 let formats: FormatSet = r
@@ -888,11 +890,14 @@ impl Comp {
         self.cost_step("before (callbacks)", t);
         let t = Instant::now();
         let pointer = self.scene_pointer();
+        let flags = self.scanout.refusal.flags(self.scanout.is_on);
         let input = scene_input!(self, pointer);
         crate::cost::step(input.cost, "scene input", t);
         let Backend::Udev(u) = &mut self.backend else { return };
         let (mut failed, mut spared, mut fence) = (None, None, None);
         let mut layout = None;
+        // Whether an app's own picture is the screen's: then we drew nothing into it.
+        let mut direct = false;
         let result = match (&mut u.renderer, &mut u.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output: Some(output), .. }) => {
                 let from = Instant::now();
@@ -907,8 +912,9 @@ impl Comp {
                 let res;
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
                     output
-                        .render_frame(r, elems, BG, FrameFlags::DEFAULT)
+                        .render_frame(r, elems, BG, flags)
                         .map(|f| {
+                            direct = matches!(f.primary_element, PrimaryPlaneElement::Element(_));
                             // Without usable fences, the frame must be finished
                             // before it is queued for scan-out.
                             if f.needs_sync()
@@ -1002,7 +1008,11 @@ impl Comp {
                     u.flip.queued(Instant::now());
                     self.launcher.queued(&states);
                     self.lock.queued();
-                    self.pass_took(t, fence);
+                    // An app's picture shown says nothing of how long our drawing takes:
+                    // pace.rs goes on from the frames we composed.
+                    if !direct {
+                        self.pass_took(t, fence);
+                    }
                     // Armed now, not at the next frame asked for: on an idle
                     // screen there may be none, and a completion that never
                     // comes would leave the screen as it is, without a word.
@@ -1014,6 +1024,13 @@ impl Comp {
                     // read (the process whose picture it showed has ended):
                     // it is read again, or every page flip would be refused.
                     let _ = on_output!(&u.screen, |o| o.with_compositor(|c| c.reset_state()));
+                    // The card took an app's picture at its test and not now: composed at
+                    // once, and no picture tried until the advice changes (scanout.rs).
+                    if self.scanout.refusal.commit_failed(direct) {
+                        tracing::warn!("queue frame: {e}: an app's picture was refused; composing instead");
+                        self.schedule_redraw();
+                        return;
+                    }
                     self.frame_failed(&format!("queue frame: {e}"));
                     return;
                 }

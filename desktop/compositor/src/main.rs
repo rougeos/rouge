@@ -54,6 +54,7 @@ mod lock;
 mod align;
 mod material;
 mod shape;
+mod scanout;
 mod shell;
 mod state;
 mod toolkit;
