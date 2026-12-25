@@ -60,16 +60,18 @@ print(json.dumps({"open": got, "WAYLAND_SOCKET": os.environ.get("WAYLAND_SOCKET"
 '''
 
 # Inside the app: asks the Flatpak portal for a sandbox of its own (--sandbox, flag 4) with the
-# display (sandbox flag 1), given the Python to read from and a folder to write to. busctl, as
+# display (sandbox flag 1), given one folder, with the Python in it, to write to. busctl, as
 # SPAWN in flatpak-guest.py, where the reason stands.
 SPAWN = r'''
 ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
 busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
   'ayaaya{uh}a{ss}ua{sv}' $(ay /) 3 $(ay bash) $(ay -c) $(ay "$1") 0 0 4 \
-  3 sandbox-flags u 1 sandbox-expose-ro as 1 g21 sandbox-expose as 1 g21out
+  2 sandbox-flags u 1 sandbox-expose as 1 g21
 '''
 INSIDE_SUB = ('export LD_LIBRARY_PATH={lent}/so PYTHONHOME={lent}; p="{lent}/bin/python3 -S -B {lent}/wayland.py"; '
-              '$p list > {out}/list 2> {out}/said; $p window g21-sub g21-sub 40 >> {out}/said 2>&1')
+              '$p list > {lent}/list 2> {lent}/said; $p window g21-sub g21-sub 40 >> {lent}/said 2>&1')
+# The portal says of each `flatpak run` it starts why it stopped only when it is verbose.
+VERBOSE = "/run/systemd/user/flatpak-portal.service.d"
 
 
 def load(name, file):
@@ -147,18 +149,22 @@ def main(user, app):
         app_instance = (seen["windows, waiting for g21-app"] or {}).get("g21-app") or {}
 
         # The sub-sandbox sees no file of the app's but what is exposed to it.
-        given, out = f"{sandbox}/g21", f"{sandbox}/g21out"
-        for folder in (given, out):
-            shutil.rmtree(folder, ignore_errors=True)
+        given = f"{sandbox}/g21"
+        shutil.rmtree(given, ignore_errors=True)
         shutil.copytree(lent.WORK, given)
-        os.makedirs(out)
         subprocess.run(["chown", "-R", f"{lent.UID}:{lent.USER.pw_gid}", sandbox], check=True, timeout=60)
-        seen["the portal's answer"] = run([*in_app, "-c", SPAWN, "-", INSIDE_SUB.format(lent=given, out=out)], 90)[-600:]
+        os.makedirs(VERBOSE, exist_ok=True)
+        with open(f"{VERBOSE}/g21-verbose.conf", "w") as f:
+            f.write("[Service]\nExecStart=\nExecStart=/usr/libexec/flatpak-portal --verbose\n")
+        for args in (["daemon-reload"], ["stop", "flatpak-portal.service"]):
+            run([*lent.AS_USER, "systemctl", "--user", *args])
+        since = time.time()
+        seen["the portal's answer"] = run([*in_app, "-c", SPAWN, "-", INSIDE_SUB.format(lent=given)], 90)[-600:]
         got = windows_with("g21-sub")
         sub = None
         for name in ("list", "said"):
             try:
-                with open(f"{out}/{name}") as f:
+                with open(f"{given}/{name}") as f:
                     text = f.read()
             except OSError as e:
                 text = str(e)
@@ -166,6 +172,10 @@ def main(user, app):
                 sub = last_json(text)
             seen[f"the sub-sandbox, {name}"] = sub if name == "list" else text[-600:]
         held_against("the portal's sub-sandbox", sub, "app")
+        if sub is None or "g21-sub" not in got:
+            # Without it a failure says nothing of its cause.
+            seen["the journal of the portal and its starts"] = run(
+                ["journalctl", "--no-pager", "-o", "cat", f"--since=@{since:.0f}", f"_UID={lent.UID}", "-n", "150"])[-7000:]
         checks["the sub-sandbox's window is known with the app's id and an instance of its own"] = (
             known("g21-sub", got) and got["g21-sub"]["instance"] != app_instance.get("instance"))
 
@@ -198,8 +208,11 @@ def main(user, app):
         except subprocess.TimeoutExpired:
             window.kill()
         seen["what the window's program said"] = window.stdout.read()[-600:]
-    for name in ("g21", "g21out"):
-        shutil.rmtree(f"{sandbox}/{name}", ignore_errors=True)
+    shutil.rmtree(f"{sandbox}/g21", ignore_errors=True)
+    if os.path.exists(f"{VERBOSE}/g21-verbose.conf"):
+        os.unlink(f"{VERBOSE}/g21-verbose.conf")
+        for args in (["daemon-reload"], ["stop", "flatpak-portal.service"]):
+            run([*lent.AS_USER, "systemctl", "--user", *args])
     if os.path.exists(lent.GRANT):
         os.unlink(lent.GRANT)
     if granted is not None:
