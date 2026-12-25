@@ -90,6 +90,9 @@ GROUPS = {
         # A restart while a person is signed in closes their folder in time
         # (T878): two starts, 54 s in run 51476908076.
         "LV1",
+        # The clock service stops at once though its lookup gets no answer
+        # (T1193): one boot.
+        "CK1",
         # The compositor's word before a sign-out, and at a restart (T1223):
         # two starts.
         "LV3",

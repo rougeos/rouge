@@ -31,6 +31,18 @@
 # its composefs digest, depends on them, and the same version gives the same
 # config and manifest.
 #
+# The kernel's steps below need the relink kit of the image's kernel in the
+# tools (usr/src/rouge-kernel-relink/<release>). A kernel built with an empty
+# certificate slot (CONFIG_SYSTEM_EXTRA_CERTIFICATE: ours, and a hardware
+# variant's) and no kit for it stops the sealing, as does a kernel whose
+# configuration cannot be read: sealed without them it would not start. The
+# steps are skipped, and the kernel sealed as it is, only
+#   - for a kernel with no such slot (freedesktop-sdk's, --option
+#     kernel=fdsdk: its modules are signed by its own build);
+#   - when the caller says the kernel is not ours, SEAL_KERNEL_NOT_OURS=1 in
+#     the environment (os/tools/swap-kernel without --kit).
+# Self-test: os/tools/seal-image-test.
+#
 # This is the signing step of spec 21 section 6.4, run with TEST keys. With
 # our kernel (built unsigned, with an empty certificate slot), it also
 # writes the module certificate into the kernel, rebuilds the kernel's boot
@@ -74,6 +86,17 @@ root=$(podman mount "${ctr}")
 echo "root: ${root}"
 sde=$(stat -c %Y "${root}/usr/lib/os-release")
 
+kver=$(ls "${root}/usr/lib/modules")
+[ "$(echo "${kver}" | wc -l)" = 1 ]
+kit="${tools}/usr/src/rouge-kernel-relink/${kver}"
+config="${root}/usr/lib/modules/${kver}/config"
+if [ ! -d "${kit}" ] && [ -z "${SEAL_KERNEL_NOT_OURS:-}" ] \
+  && { [ ! -f "${config}" ] || grep -qx 'CONFIG_SYSTEM_EXTRA_CERTIFICATE=y' "${config}"; }; then
+  held=$(ls "${tools}/usr/src/rouge-kernel-relink" 2>/dev/null | xargs) || true
+  echo "seal-image: no relink kit for the image's kernel ${kver} in the tools (kits held: ${held:-none}); seal with the tools of the image's own build" >&2
+  exit 1
+fi
+
 # Keep directory times as they were, so that the result depends only on
 # its inputs.
 keep_mtime() { touch -h -r "${work}/mtime-ref" "$1"; }
@@ -98,8 +121,6 @@ cp "${root}/${bootdir}/systemd-boot${efi}.efi.signed" "${work}/systemd-boot.sign
 keep_mtime "${root}/${bootdir}"
 
 # 3. Move the kernel and initramfs out: they go into the UKI.
-kver=$(ls "${root}/usr/lib/modules")
-[ "$(echo "${kver}" | wc -l)" = 1 ]
 touch -r "${root}/usr/lib/modules/${kver}" "${work}/mtime-ref"
 mkdir -p "${work}/kernel/${kver}"
 mv "${root}/usr/lib/modules/${kver}/vmlinuz" "${root}/usr/lib/modules/${kver}/initramfs.img" "${work}/kernel/${kver}/"
@@ -107,7 +128,6 @@ keep_mtime "${root}/usr/lib/modules/${kver}"
 
 # 3b. Our kernel: the module certificate, the signed modules and the
 #     initramfs made from them (spec 21 section 6.4, steps 2 and 3).
-kit="${tools}/usr/src/rouge-kernel-relink/${kver}"
 if [ -d "${kit}" ]; then
   for f in module.key module.crt module.der; do [ -f "${keys}/${f}" ] || { echo "seal-image: ${f} missing" >&2; exit 1; }; done
   t0=$(date +%s)
@@ -254,6 +274,7 @@ echo "initramfs_required=${required#"${here}/../"}"
 python3 -I "${here}/initramfs-check" \
   --required "${required}" \
   --modules-dep "${root}/usr/lib/modules/${kver}/modules.dep" \
+  --modules-builtin "${root}/usr/lib/modules/${kver}/modules.builtin" \
   "${work}/out/${kver}.efi" \
   || { echo "seal-image: the initramfs lacks a storage driver or a module's dependency" >&2; exit 1; }
 grep -q 'composefs.digest=v1-sha512-12:' <<<"${cmdline}"
