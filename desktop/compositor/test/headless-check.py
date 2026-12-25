@@ -21005,6 +21005,44 @@ def lock_start(renderer, target, rt, name, permit=None, extra_env=None, extra_ar
     return comp, ctl, cenv, log
 
 
+def typed_log(renderer, target, work):
+    """T1516: with the log at its loudest, what is typed is not in it: neither
+    a key's name nor its code, open or locked. The four keys have names that
+    are in no other line. It draws nothing of its own, so with gles it returns
+    at once."""
+    if renderer == "gles":
+        return
+    rt = os.path.join(work, renderer + "-typed-log")
+    os.mkdir(rt, 0o700)
+    MARKER = {39: "semicolon", 41: "grave", 26: "bracketleft", 43: "backslash"}
+    loud = {"ROUGE_COMPOSITOR_LOG": "trace,smithay::input::keyboard=trace", "XKB_LOG_LEVEL": "debug", "XKB_LOG_VERBOSITY": "10"}
+    comp, ctl, cenv, log = lock_start(renderer, target, rt, "wayland-typed-log", permit=30, extra_env=loud)
+    pr = Probe(target, cenv)
+
+    def typed():
+        """The marker's four keys, and how many the window was sent."""
+        n = int(pr("keys").split()[1])
+        for code in MARKER:
+            ask(ctl, {"cmd": "test_key", "code": code})
+        return int(pr("keys").split()[1]) - n
+
+    try:
+        pr("toplevel 300 200 ff0000")
+        n_open = typed()
+        ask(ctl, {"cmd": "test_lock", "event": "sleep"})
+        n_locked = typed()
+        stage = lock_state(ctl)["stage"]
+    finally:
+        pr.close()
+        stop(comp, log)
+    text = open(os.path.join(rt, "wayland-typed-log.log"), errors="replace").read()
+    loudest = sum(" TRACE " in l for l in text.splitlines())
+    check(n_open >= len(MARKER) and n_locked == 0 and stage == "locked" and loudest > 100,
+          f"{renderer}: the marker reaches the window while it is open ({n_open}), not under the lock ({n_locked}, {stage}), and the log is at its loudest: {loudest} lines (set-up) (T1516 log)")
+    names = [w for w in (*MARKER.values(), "keycode") if w in text.lower()]
+    check(not names, f"{renderer}: what was typed is not in the log, by name or by code: {names} (T1516 log)")
+
+
 def lock_table(renderer, target, work):
     """T1360: each cell of the lock's table (docs/proposals/lock-and-sign-in.md,
     section 4) that has no password, sleep or lock program in it: what an event
@@ -23698,6 +23736,8 @@ STEP_SECONDS = {
     "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
+    # T1516: not yet measured.
+    "typed_log": (2, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
     "session_ready": (11, 12),
     # T983: on a hosted arm64 runner (gh-51415848365).
@@ -23897,7 +23937,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
+    steps = [run, protocol, popup_grabs, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, typed_log, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

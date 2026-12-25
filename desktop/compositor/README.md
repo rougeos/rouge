@@ -2051,7 +2051,8 @@ a VT, with a logind session: `rouge-compositor --start open`. Options:
 ```
 
 Logs go to stderr (the journal under systemd). The filter is `ROUGE_COMPOSITOR_LOG`, by default
-`warn,rouge_compositor=info`. `STATE_DIRECTORY`, one folder by its whole path, is where the windows' places
+`warn,rouge_compositor=info`. Whatever it says, the libraries' modules that handle keys (Smithay's
+keyboard input, xkbcommon) write nothing below a warning (`log_to` in `src/main.rs`). `STATE_DIRECTORY`, one folder by its whole path, is where the windows' places
 are kept, if whoever starts the compositor sets it. Else, in a session (`NOTIFY_SOCKET`), they are in its own,
 `$XDG_STATE_HOME/rouge-compositor` or `~/.local/state/rouge-compositor`, made with the rights 0700. One that is
 there with other rights, of another owner, or as a link, is not used: a line in the log, and no places are kept.
@@ -2399,6 +2400,8 @@ back, is gone in the next frame. Twenty in one batch leave sixteen pictures; thr
 one. A client killed with its menu open leaves none, and one that cut the menu's pool before it
 destroyed the menu is ended alone (T588's case, met as the picture is made). An exit the protocol
 has not is a protocol error.
+
+With the log at its loudest, what is typed is not in it, open or locked (`typed_log`, T1516).
 
 And the lock (task T1360), in four steps, each started as on a screen, with a permission:
 

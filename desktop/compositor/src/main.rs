@@ -69,6 +69,7 @@ use smithay::{
     },
     utils::Transform,
 };
+use tracing_subscriber::{EnvFilter, filter::filter_fn, layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::{
     backend::{Backend, Headless, RendererChoice},
@@ -221,6 +222,24 @@ fn parse_args() -> Args {
     a
 }
 
+/// The libraries' modules that handle keys (`log_to`).
+const KEY_MODULES: [&str; 3] = ["smithay::input::keyboard", "smithay::wayland::seat::keyboard", "xkbcommon"];
+
+/// The log, on stderr. What is in it is what `asked` says
+/// (`ROUGE_COMPOSITOR_LOG`), or our own lines and the libraries' warnings where
+/// that is not set or cannot be read. But the modules that handle keys write
+/// nothing below a warning, whatever it says: that is a filter of its own, and a
+/// line has to pass both. As one more directive in the first it would not hold,
+/// since the narrowest directive wins there.
+fn log_to(asked: Option<&str>) -> impl tracing::Subscriber + Send + Sync + use<> {
+    let asked = asked.and_then(|a| EnvFilter::try_new(a).ok()).unwrap_or_else(|| EnvFilter::new("warn,rouge_compositor=info"));
+    let keys = filter_fn(|line| {
+        let is_in = |module: &&str| line.target().strip_prefix(*module).is_some_and(|rest| rest.is_empty() || rest.starts_with("::"));
+        *line.level() <= tracing::Level::WARN || !KEY_MODULES.iter().any(is_in)
+    });
+    tracing_subscriber::registry().with(asked).with(keys).with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr).with_ansi(false))
+}
+
 fn main() {
     let start = Instant::now();
     // Before any thread exists: the notify socket is ours alone, and the
@@ -231,9 +250,7 @@ fn main() {
         // SAFETY: still single-threaded.
         unsafe { std::env::set_var("LIBSEAT_BACKEND", "logind") };
     }
-    let filter = tracing_subscriber::EnvFilter::try_from_env("ROUGE_COMPOSITOR_LOG")
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn,rouge_compositor=info"));
-    tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).with_ansi(false).init();
+    log_to(std::env::var("ROUGE_COMPOSITOR_LOG").ok().as_deref()).init();
     if let Err(Failure { code, msg }) = run(parse_args(), start, notify, credentials) {
         tracing::error!("{msg}");
         std::process::exit(code);
@@ -546,4 +563,34 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     drop(event_loop);
     ran?;
     failure.map_or(Ok(()), |f| Err(f.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use tracing::{Level, enabled, subscriber::with_default};
+
+    /// No value of the variable lets the modules that handle keys write more
+    /// than a warning, and every other module still follows it.
+    #[test]
+    fn the_modules_that_handle_keys_write_warnings_at_most() {
+        for (asked, is_loud) in [
+            (None, false),
+            (Some("trace"), true),
+            (Some("trace,smithay::input::keyboard=trace,smithay::wayland::seat::keyboard=trace,xkbcommon=trace"), true),
+            (Some("trace,smithay::input::keyboard[input]=trace,[input{keycode}]=trace"), true),
+            (Some("smithay::input::keyboard::handle=trace"), false),
+            (Some("not a filter,,=="), false),
+        ] {
+            with_default(super::log_to(asked), || {
+                assert!(!enabled!(target: "smithay::input::keyboard", Level::INFO), "{asked:?}");
+                assert!(!enabled!(target: "smithay::input::keyboard", Level::TRACE), "{asked:?}");
+                assert!(!enabled!(target: "smithay::input::keyboard::handle", Level::TRACE), "{asked:?}");
+                assert!(!enabled!(target: "smithay::wayland::seat::keyboard", Level::TRACE), "{asked:?}");
+                assert!(!enabled!(target: "xkbcommon", Level::TRACE), "{asked:?}");
+                assert_eq!(enabled!(target: "smithay::input::pointer", Level::TRACE), is_loud, "{asked:?}");
+            });
+        }
+        with_default(super::log_to(Some("trace")), || assert!(enabled!(target: "smithay::input::keyboard", Level::WARN)));
+        with_default(super::log_to(Some("off")), || assert!(!enabled!(target: "smithay::input::keyboard", Level::ERROR)));
+    }
 }
