@@ -526,10 +526,17 @@ jobs:
     # T074), with the same guards on its entry.
     - name: Build the framework's native module alone
       id: kit-build
+      env:
+        KIT_HIT: ${{ steps.kit-cache.outputs.cache-hit }}
       run: |
         t0=$(date +%s)
         # Whether this run compiles it: only then does a branch hand it on.
-        was=$(sudo -E $BST show --deps none --format '%{state}' kit/node-host.bst | tail -n 1) || was=unknown
+        # Asked only without the exact entry, for it loads the whole project.
+        if [ "${KIT_HIT}" = true ]; then
+          was='exact entry'
+        else
+          was=$(sudo -E $BST show --deps none --format '%{state}' kit/node-host.bst | tail -n 1) || was=unknown
+        fi
         sudo -E os/tools/bst-fetch-retry $BST build kit/node-host.bst
         echo "KIT_WAS=${was}" >> "$GITHUB_ENV"
         echo "kit_before_build=${was}" | tee -a out/cache-${{ matrix.arch }}.txt
