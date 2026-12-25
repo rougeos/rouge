@@ -1,0 +1,19 @@
+[package]
+name = "rouge-metadata-room"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Gives the metadata of a computer's btrfs partition its room, once"
+publish = false
+
+[workspace]
+
+[dependencies]
+libc = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+debug = false

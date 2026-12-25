@@ -1,0 +1,198 @@
+use super::*;
+
+#[test]
+fn the_room_by_size() {
+    for (size, want) in [
+        (8 * GIB, 512 * MIB),
+        (16 * GIB, 512 * MIB),
+        (16 * GIB + MIB, 768 * MIB),
+        (24 * GIB, 768 * MIB),
+        (40 * GIB, GIB + 256 * MIB),
+        (64 * GIB, 2 * GIB),
+        (64 * GIB + MIB, 2 * GIB),
+        (256 * GIB - MIB, 2 * GIB),
+        (256 * GIB, 3 * GIB),
+        (1_000_000_000_000, 5 * GIB),
+        (1536 * GIB, 8 * GIB),
+        (8192 * GIB, 8 * GIB),
+    ] {
+        assert_eq!(wanted(size), want, "{size}");
+    }
+}
+
+#[test]
+fn the_reserve_is_the_account_services() {
+    assert_eq!(reserve(16 * GIB), 2 * GIB);
+    assert_eq!(reserve(32 * GIB), 4 * GIB);
+    assert_eq!(reserve(1024 * GIB), 4 * GIB);
+    assert_eq!(chunk_length(50 * GIB), 256 * MIB);
+    assert_eq!(chunk_length(50 * GIB + MIB), GIB);
+}
+
+/// A partition whose metadata takes a chunk every `per_chunk` pieces of
+/// filler, and where an anchor lands in the newest chunk not held.
+struct Fake {
+    size: u64,
+    free: u64,
+    unallocated: u64,
+    chunks: Vec<Chunk>,
+    anchors: Vec<u64>,
+    filler: u64,
+    writes: u64,
+    fail_fill: bool,
+}
+
+impl Fake {
+    fn new(gib: u64) -> Fake {
+        let size = gib * GIB;
+        let l = chunk_length(size);
+        Fake {
+            size,
+            free: size - 2 * l,
+            unallocated: size - 2 * l,
+            chunks: vec![Chunk { start: GIB, length: l }],
+            anchors: vec![],
+            filler: 0,
+            writes: 0,
+            fail_fill: false,
+        }
+    }
+    fn used(&self) -> u64 {
+        MIB + self.filler * 8 * MIB
+    }
+    fn total(&self) -> u64 {
+        self.chunks.iter().map(|c| c.length).sum()
+    }
+}
+
+impl Disk for Fake {
+    fn clear_filler(&mut self) -> Result<bool, String> {
+        let was = self.filler > 0;
+        if was {
+            self.filler = 0;
+            self.writes += 1;
+        }
+        Ok(was)
+    }
+    fn anchors(&mut self, _: &[Chunk]) -> Result<Vec<u64>, String> {
+        Ok(self.anchors.clone())
+    }
+    fn commit(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+    fn state(&mut self) -> Result<State, String> {
+        Ok(State {
+            size: self.size,
+            unallocated: self.unallocated,
+            free: self.free,
+            chunks: self.chunks.clone(),
+            metadata_free: self.total().saturating_sub(self.used()),
+        })
+    }
+    fn fill(&mut self) -> Result<bool, String> {
+        if self.fail_fill {
+            return Err("no".into());
+        }
+        self.writes += 1;
+        self.filler += 1;
+        if self.used() > self.total() {
+            let l = chunk_length(self.size);
+            if self.unallocated < 2 * l {
+                return Ok(false);
+            }
+            let start = self.chunks.last().unwrap().start + l;
+            self.chunks.push(Chunk { start, length: l });
+            self.unallocated -= 2 * l;
+            self.free -= 2 * l;
+        }
+        Ok(true)
+    }
+    fn try_anchor(&mut self, missing: &[Chunk]) -> Result<Option<u64>, String> {
+        let newest = *self.chunks.last().unwrap();
+        // The newest chunk the filler has reached, else the first.
+        let at = if self.used() > self.total() - newest.length {
+            newest
+        } else {
+            self.chunks[0]
+        };
+        Ok(missing.contains(&at).then(|| {
+            self.anchors.push(at.start);
+            at.start
+        }))
+    }
+    fn reclaim(&mut self) -> Result<(), String> {
+        let l = chunk_length(self.size);
+        let anchors = self.anchors.clone();
+        let before = self.chunks.len();
+        let mut first = true;
+        self.chunks
+            .retain(|c| std::mem::take(&mut first) || anchors.iter().any(|&a| c.holds(a)));
+        let gone = (before - self.chunks.len()) as u64;
+        self.unallocated += gone * 2 * l;
+        self.free += gone * 2 * l;
+        Ok(())
+    }
+}
+
+#[test]
+fn made_then_nothing_to_do() {
+    let mut f = Fake::new(40);
+    let want = wanted(40 * GIB);
+    assert_eq!(
+        make(&mut f),
+        Ok(Outcome::Made {
+            held: want,
+            want,
+            added: want
+        })
+    );
+    assert_eq!((f.filler, f.total(), f.anchors.len()), (0, want, 5));
+    let writes = f.writes;
+    assert_eq!(make(&mut f), Ok(Outcome::Had { held: want, want }));
+    assert_eq!(f.writes, writes);
+}
+
+#[test]
+fn the_reserve_stays_free() {
+    let mut f = Fake::new(40);
+    // Room for two chunks above the reserve, and no third.
+    f.free = reserve(f.size) + 4 * 256 * MIB + MIB;
+    match make(&mut f).unwrap() {
+        Outcome::NoRoom { held, .. } => assert_eq!(held, 3 * 256 * MIB),
+        o => panic!("{o:?}"),
+    }
+    assert_eq!(f.filler, 0);
+    assert!(f.free >= reserve(f.size));
+    // The next start, with room again, ends the work and keeps what is held.
+    f.free = 20 * GIB;
+    assert!(matches!(make(&mut f), Ok(Outcome::Made { added, .. }) if added == 2 * 256 * MIB));
+}
+
+#[test]
+fn too_little_unallocated_takes_nothing() {
+    let mut f = Fake::new(40);
+    f.unallocated = 2 * 256 * MIB - MIB;
+    match make(&mut f).unwrap() {
+        // The chunk that is there is still held.
+        Outcome::NoRoom { held, added, .. } => assert_eq!((held, added), (256 * MIB, 256 * MIB)),
+        o => panic!("{o:?}"),
+    }
+    assert_eq!((f.total(), f.filler), (256 * MIB, 0));
+}
+
+#[test]
+fn a_cut_runs_filler_goes_first_and_a_failure_leaves_none() {
+    let mut f = Fake::new(40);
+    f.filler = 100;
+    f.fail_fill = true;
+    assert_eq!(make(&mut f), Err("no".into()));
+    assert_eq!(f.filler, 0);
+}
+
+#[test]
+fn held_counts_each_chunk_once() {
+    let c = [Chunk { start: 0, length: 10 }, Chunk { start: 10, length: 20 }];
+    assert_eq!(held(&c, &[]), 0);
+    assert_eq!(held(&c, &[9, 3]), 10);
+    assert_eq!(held(&c, &[10, 30]), 20);
+}
