@@ -1,0 +1,502 @@
+#!/usr/bin/env python3
+"""G20's part in the guest (task T1306): the TEST image's sign-in screen, its
+rules (rouge-screen) and the account service's answers to it (greet.rs). Run
+as root, the sign-in screen on the screen. Each check is a line
+`check NAME: True|False ...`.
+
+The service answers the sign-in screen's compositor alone there, so for those
+checks this file plays that compositor (`greeter`) and a person's (`session`),
+by drop-ins: the image's compositor has no sign-in words and says no `shown N`
+yet. `ask` is one request by whoever runs it.
+"""
+
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+RUN = "/run/g20"
+USER = "g20"
+OTHER = "g20b"
+PASSWORD = "g20-trial-12345"
+
+
+def sh(cmd, timeout=120, env=None):
+    p = subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, timeout=timeout,
+                       env=dict(os.environ, **(env or {})))
+    return p.returncode, p.stdout.strip()
+
+
+def out(cmd):
+    return sh(cmd)[1]
+
+
+def check(name, ok, detail=""):
+    print(f"check {name}: {bool(ok)} {' | '.join(str(detail).splitlines())[-400:]}", flush=True)
+
+
+def wait(cond, limit):
+    t = time.monotonic()
+    while time.monotonic() - t < limit:
+        if cond():
+            return True
+        time.sleep(0.1)
+    return cond()
+
+
+def active(unit):
+    return out(f"systemctl is-active {unit}") == "active"
+
+
+def front():
+    return out("cat /sys/class/tty/tty0/active")
+
+
+def greeter_front():
+    return active("rouge-greeter.service") and front() == "tty1"
+
+
+def open_folder():
+    return sh(f"mountpoint -q /home/{USER}")[0] == 0
+
+
+def session():
+    return f"rouge-session@{USER}.service"
+
+
+def state():
+    return (f"front={front()} greeter={out('systemctl is-active rouge-greeter')} "
+            f"session={out('systemctl is-active ' + session())} folder={'open' if open_folder() else 'closed'} "
+            f"permit={os.path.exists(f'/run/rouge-session/{USER}.permit')}")
+
+
+def drop_in(unit, name, text):
+    d = f"/run/systemd/system/{unit}.d"
+    os.makedirs(d, exist_ok=True)
+    with open(f"{d}/{name}.conf", "w") as f:
+        f.write(text)
+    sh("systemctl daemon-reload")
+
+
+def undo(unit, name):
+    os.unlink(f"/run/systemd/system/{unit}.d/{name}.conf")
+    sh("systemctl daemon-reload")
+
+
+# --- the rules ------------------------------------------------------------
+
+def start():
+    """What the start left."""
+    check("greeter in front at the start", wait(greeter_front, 30), state())
+    sid = out("loginctl show-seat seat0 -p ActiveSession --value")
+    s = dict(x.split("=", 1) for x in out(f"loginctl show-session {sid} -p Class -p Name -p Service -p Type -p VTNr").split())
+    check("its session", s == {"Class": "greeter", "Name": "rouge-greeter", "Service": "rouge-greeter",
+                               "Type": "wayland", "VTNr": "1"}, s)
+    pid = out("systemctl show -P MainPID rouge-greeter")
+    st = dict(x.split(":", 1) for x in out(f"grep -E '^(Uid|CapEff|CapBnd):' /proc/{pid}/status").splitlines())
+    check("its process has no root and no capability",
+          "0" not in st.get("Uid", "0").split() and {st.get("CapEff", "").strip(), st.get("CapBnd", "").strip()} == {"0" * 16}, st)
+    uid = out("id -u rouge-greeter")
+    sound = out(f"pgrep -u {uid} -a 'pipewire|wireplumber|mpris-proxy'")
+    check("its user's manager runs, with no sound", active(f"user@{uid}.service") and not sound, sound)
+    said = out(f"journalctl -b -u systemd-pcrlogin@{uid} -o cat --no-pager")
+    check("its user's record is not measured", "exec-condition" in said, said)
+    check("no text login", not active("getty@tty1.service") and not os.path.exists("/run/rouge-text-login"),
+          out("systemctl is-active getty@tty1"))
+
+
+def kills():
+    """Six kills in a row, the last with the restart's longest pause: back each
+    time, the unit never failed."""
+    times = []
+    for _ in range(6):
+        pid = out("systemctl show -P MainPID rouge-greeter")
+        if pid in ("", "0"):
+            times.append(None)
+            break
+        t = time.monotonic()
+        os.kill(int(pid), 9)
+        back = wait(lambda: active("rouge-greeter") and out("systemctl show -P MainPID rouge-greeter") not in (pid, "0"), 20)
+        times.append(round(time.monotonic() - t, 1) if back else None)
+    check("greeter back after each of six kills, within 12 s", all(t is not None and t <= 12 for t in times), times)
+    check("greeter in front after them", wait(greeter_front, 5), state())
+
+
+def signin():
+    return sh(f"rouge-accounts signin {USER}", env={"PASSWORD": PASSWORD})[0] == 0
+
+
+def leaving():
+    """A session ends, crashes past its limit, and is signed out."""
+    sh(f"rouge-accounts create {USER} --size 2G", env={"NEWPASSWORD": PASSWORD})
+    ok = signin() and sh(f"rouge-session start {USER}")[0] == 0
+    check("a session starts over the greeter", ok and wait(lambda: front() == "tty8", 10), state())
+    sh(f"systemctl start rouge-screen@{USER}.service")
+    check("a late call for that person's last session does not come over this one", front() == "tty8", state())
+    sh(f"systemctl stop {session()}")
+    check("its end brings the greeter back", wait(greeter_front, 20), state())
+
+    sh(f"rouge-session start {USER}")
+    for _ in range(12):
+        if out(f"systemctl is-failed {session()}") == "failed":
+            break
+        pid = out(f"systemctl show -P MainPID {session()}")
+        sh(f"systemctl kill -s KILL {session()}")
+        wait(lambda: out(f"systemctl is-failed {session()}") == "failed"
+             or (active(session()) and out(f"systemctl show -P MainPID {session()}") not in (pid, "0")), 30)
+    failed = out(f"systemctl is-failed {session()}") == "failed"
+    check("a session killed past its limit leaves the greeter in front", failed and wait(greeter_front, 30), state())
+    sh(f"systemctl reset-failed {session()}")
+
+    sh(f"rouge-accounts create {OTHER} --size 1G", env={"NEWPASSWORD": PASSWORD})
+    ok = sh(f"rouge-accounts signin {OTHER}", env={"PASSWORD": PASSWORD})[0] == 0 and sh(f"rouge-session start {OTHER}")[0] == 0
+    wait(lambda: front() == "tty8", 10)
+    sh(f"systemctl restart rouge-screen.service; systemctl start rouge-screen@{USER}.service")
+    check("the screen does not come over another person's session", ok and front() == "tty8", state())
+    sh(f"rouge-accounts signout {OTHER}")
+    check("and comes when that session has left", wait(greeter_front, 20), state())
+
+    def signout():
+        signin()
+        sh(f"rouge-session start {USER}")
+        wait(lambda: front() == "tty8", 10)
+        t = time.monotonic()
+        rc = sh(f"rouge-accounts signout {USER}")[0]
+        return rc, round(time.monotonic() - t, 2)
+
+    rc, took = signout()
+    check("a sign-out leaves the greeter in front", rc == 0 and wait(greeter_front, 10), f"rc={rc} {took} s {state()}")
+    # What the wait adds is told against a screen's unit that returns at once.
+    drop_in("rouge-screen@.service", "g20", "[Service]\nExecStart=\nExecStart=/usr/bin/true\n")
+    _, usual = signout()
+    drop_in("rouge-screen@.service", "g20", "[Service]\nExecStart=\nExecStart=/usr/bin/sleep 60\n")
+    rc, broken = signout()
+    check("a sign-out with the screen's unit hanging takes 2 s more at most, and succeeds",
+          rc == 0 and not open_folder() and 1.5 <= broken - usual <= 3.5, f"rc={rc} {broken} s, usual {usual} s")
+    sh(f"systemctl stop rouge-screen@{USER}.service")
+    undo("rouge-screen@.service", "g20")
+    sh("systemctl start rouge-screen.service")
+    sh("chvt 1")
+
+
+def failing():
+    """The rules when something they stand on fails."""
+    # The login service names a session in front and cannot say all of it: on
+    # an empty terminal, so that only its answers hold the screen back.
+    screen = "/usr/libexec/rouge-test/session/rouge-screen"
+    os.makedirs(f"{RUN}/bin", exist_ok=True)
+    for what, cls in (("class", "exit 1"), ("name", "echo user-early")):
+        with open(f"{RUN}/bin/loginctl", "w") as f:
+            f.write('#!/bin/sh\ncase "$*" in\n'
+                    'show-seat*) echo c999 ;;\n'
+                    f'*"-p Class"*) {cls} ;;\n'
+                    '*"-p Name"*) exit 1 ;;\n'
+                    '*) exec /usr/bin/loginctl "$@" ;;\nesac\n')
+        os.chmod(f"{RUN}/bin/loginctl", 0o755)
+        sh("chvt 5")
+        sh(f"PATH={RUN}/bin:$PATH sh {screen}")
+        check(f"a session in front whose {what} cannot be asked counts as somebody's", front() == "tty5", state())
+    sh("systemctl start rouge-screen.service; chvt 1")
+
+    # Killed once: run again.
+    with open(f"{RUN}/once", "w") as f:
+        f.write(f"#!/bin/sh\n[ -e {RUN}/killed ] || {{ : >{RUN}/killed; kill -KILL $$; }}\nexec {screen}\n")
+    drop_in("rouge-screen.service", "g20", f"[Service]\nExecStart=\nExecStart=/bin/sh {RUN}/once\n")
+    sh("chvt 5; systemctl restart rouge-screen.service")
+    ran = wait(lambda: front() == "tty1" and active("rouge-screen.service"), 15)
+    check("the rules' script, killed, is run again", ran and os.path.exists(f"{RUN}/killed"), state())
+    undo("rouge-screen.service", "g20")
+
+    # A sign-in screen that cannot start.
+    drop_in("rouge-greeter.service", "g20", "[Service]\nExecStart=\nExecStart=/usr/bin/false\n")
+    sh("systemctl stop rouge-greeter; systemctl restart rouge-screen.service")
+    login = wait(lambda: active("getty@tty1.service") and front() == "tty1", 40)
+    check("a sign-in screen that cannot start ends in the text login", login, state())
+    sh("systemctl start rouge-screen-late.service")
+    check("the late call leaves that text login alone",
+          active("getty@tty1.service") and os.path.exists("/run/rouge-text-login")
+          and not active("rouge-greeter.service"), state())
+    undo("rouge-greeter.service", "g20")
+    # The text login of this image logs root in, over which nothing comes.
+    sh("systemctl stop getty@tty1; systemctl reset-failed rouge-greeter; systemctl restart rouge-screen.service")
+    check("and the sign-in screen comes again once it can", wait(greeter_front, 30), state())
+
+
+# --- the helper, with stand-ins --------------------------------------------
+
+def command(value):
+    try:
+        os.unlink(f"{RUN}/out")
+    except FileNotFoundError:
+        pass
+    with open(f"{RUN}/cmd.new", "w") as f:
+        json.dump(value, f)
+    os.chmod(f"{RUN}/cmd.new", 0o666)
+    os.replace(f"{RUN}/cmd.new", f"{RUN}/cmd")
+
+
+def lines():
+    try:
+        with open(f"{RUN}/out") as f:
+            return f.read().splitlines()
+    except OSError:
+        return []
+
+
+def try_password(password):
+    command({"op": "signin", "user": USER, "password": password})
+    # The stand-in writes "end" when the helper has closed the connection,
+    # which it outlives the stop of its unit to do.
+    wait(lambda: "end" in lines(), 60)
+    got = [json.loads(x) for x in lines() if x.startswith("{")]
+    return got[-1] if got else None
+
+
+def noted():
+    """What the session's stand-in was given as its permission, at each start."""
+    try:
+        with open(f"{RUN}/permit") as f:
+            return f.read().split()
+    except OSError:
+        return []
+
+
+def clean():
+    return (greeter_front() and not open_folder() and not active(session())
+            and not os.path.exists(f"/run/rouge-session/{USER}.permit")
+            and not os.path.exists("/run/rouge/accounts/try"))
+
+
+def helper():
+    os.makedirs(RUN, exist_ok=True)
+    os.chmod(RUN, 0o777)
+    me = os.path.abspath(__file__)
+    for unit, role in (("rouge-greeter.service", "greeter"), ("rouge-session@.service", "session")):
+        drop_in(unit, "g20", f"[Service]\nExecStart=\nExecStart=/usr/bin/python3 {me} {role}\n")
+    sh("systemctl restart rouge-greeter")
+    wait(greeter_front, 20)
+
+    uid, other = out("id -u rouge-greeter"), out(f"id -u {OTHER}")
+    ask = f"python3 {me} ask"
+    for who, cmd in (("root", ask),
+                     ("another program of the greeter's user",
+                      f"setpriv --reuid={uid} --regid={uid} --clear-groups {ask}")):
+        got = sh(f"{cmd} 2>&1")[1]
+        check(f"{who} is not answered", got == "closed", got)
+    got = sh(f"setpriv --reuid={other} --regid={other} --clear-groups {ask} 2>&1")[1]
+    check("a person cannot connect", got == "PermissionError", got)
+    command({"op": "child"})
+    wait(lambda: "end" in lines(), 20)
+    check("a program in the greeter's own session that does not lead it is not answered", "closed" in lines(), lines())
+
+    command({"op": "list"})
+    wait(lambda: any(USER in x for x in lines()), 10)
+
+    def listed():
+        got = [json.loads(x[5:]) for x in lines() if x.startswith("list {")]
+        return next((a for a in got[-1]["accounts"] if a["user"] == USER), None) if got else None
+
+    check("the list has the account", listed() and listed()["state"] == "inactive", listed())
+    signin()
+    wait(lambda: (listed() or {}).get("state") == "active", 10)
+    os.makedirs("/run/rouge/accounts/closing", exist_ok=True)
+    with open(f"/run/rouge/accounts/closing/{USER}", "w") as f:
+        f.write("data_may_be_lost")
+    sh(f"rouge-accounts signout {USER}")
+    wait(lambda: (listed() or {}).get("unsaved") and listed()["state"] == "inactive", 10)
+    check("a list opened before a sign-out that could not save ends with the account marked",
+          (listed() or {}).get("state") == "inactive" and listed()["unsaved"], listed())
+    sh("systemctl restart rouge-greeter")
+    wait(greeter_front, 20)
+
+    a = try_password("not-the-password")
+    check("a wrong password", a and a.get("answer") == "wrong" and clean(), f"{a} {state()}")
+    def logged():
+        """The sign-ins and sign-outs of USER that the operations log says ended well."""
+        with open("/run/rouge/accounts/ops.log") as f:
+            ends = [json.loads(x) for x in f if '"end"' in x]
+        return [e["op"] for e in ends if e.get("event") == "end" and e.get("user") == USER and e.get("ok")]
+
+    before = len(logged())
+    command({"op": "signin", "user": USER, "password": PASSWORD, "leave": True})
+    did = wait(lambda: logged()[before:] == ["signin", "signout"], 30)
+    check("a try taken back while the folder opens opens it and closes it again, and leaves nothing",
+          did and wait(clean, 20), f"{logged()[before:]} {state()}")
+    for mark, at, text in (("no-frame", "frame", "a session that shows no frame"),
+                           ("no-ready", "ready", "a session that never gets ready")):
+        open(f"{RUN}/{mark}", "w").close()
+        t = time.monotonic()
+        a = try_password(PASSWORD)
+        took = round(time.monotonic() - t, 1)
+        os.unlink(f"{RUN}/{mark}")
+        check(f"{text}: failed at {at}, nothing left", a == {"answer": "failed", "at": at} and wait(clean, 15),
+              f"{a} in {took} s {state()}")
+        wait(greeter_front, 20)
+
+    # The service ends with a session started and not yet shown.
+    open(f"{RUN}/no-ready", "w").close()
+    command({"op": "signin", "user": USER, "password": PASSWORD})
+    started = wait(lambda: out(f"systemctl is-active {session()}") == "activating", 30)
+    sh("systemctl kill -s KILL rouge-accounts")
+    undone = wait(lambda: active("rouge-accounts") and clean(), 40)
+    check("the service ended between a session's start and its frame: the try is undone at its next start",
+          started and undone, state())
+    os.unlink(f"{RUN}/no-ready")
+    sh("systemctl restart rouge-greeter")
+    wait(greeter_front, 20)
+
+    before = len(noted())
+    a = try_password(PASSWORD)
+    check("the right password: the session in front, the greeter gone",
+          a == {"answer": "done"} and wait(lambda: front() == "tty8" and not active("rouge-greeter"), 10),
+          f"{a} {state()}")
+    # A time of the clock since the start, in microseconds, still to come when
+    # it was read.
+    got = noted()[before:]
+    check("the session was given the permission to open", len(got) == 1 and got[0].split(":")[0].isdigit()
+          and int(got[0].split(":")[0]) > int(got[0].split(":")[1]), got)
+    sh(f"rouge-session stop {USER}; rouge-session start {USER}")
+    check("and a start that is no sign-in is given none", noted()[-1].startswith("none:"), noted()[-1:])
+    logs = f"{{ journalctl -b -o cat --no-pager; cat /run/rouge/accounts/ops.log; }} | grep -c -F -e {PASSWORD} -e not-the-password"
+    check("neither password, right or wrong, is in a journal or a log of the service",
+          os.path.getsize("/run/rouge/accounts/ops.log") > 0 and out(logs) == "0", out(logs))
+    # The greeter was stopped by the sign-in.
+    if os.path.exists(f"{RUN}/ended"):
+        os.unlink(f"{RUN}/ended")
+    sh(f"rouge-accounts signout {USER}")
+    check("its sign-out brings the greeter back", wait(greeter_front, 20), state())
+    try:
+        with open(f"{RUN}/ended") as f:
+            ended = f.read().split()
+    except OSError:
+        ended = []
+    check("and the greeter was in front before the session was told to end", ended[:1] == ["tty1"], ended)
+    for unit in ("rouge-greeter.service", "rouge-session@.service"):
+        undo(unit, "g20")
+    # The stand-in still runs, and draws nothing: the image's own again, for the
+    # picture that is taken next.
+    sh("systemctl restart rouge-greeter")
+    check("the image's own greeter is in front again", wait(greeter_front, 20), state())
+    print("journal:")
+    print(out("journalctl -b -u rouge-accounts -o cat --no-pager | grep -i 'greet' | tail -20"))
+
+
+def ask():
+    """One `list` asked of the helper: closed, answered, or cannot connect."""
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(5)
+    try:
+        s.connect("/run/rouge/greet")
+    except PermissionError:
+        print("PermissionError")
+        return
+    try:
+        s.sendall(b'{"op":"list"}\n')
+        print("answered" if s.recv(100) else "closed")
+    except (ConnectionResetError, BrokenPipeError):
+        print("closed")
+
+
+# --- the stand-ins ----------------------------------------------------------
+
+def notify(text):
+    a = os.environ["NOTIFY_SOCKET"]
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+        s.sendto(text.encode(), "\0" + a[1:] if a[0] == "@" else a)
+
+
+def stand_greeter():
+    """The sign-in screen's compositor: ready, then each command of RUN/cmd,
+    its answers as lines of RUN/out."""
+    def say(x):
+        with open(f"{RUN}/out", "a") as f:
+            f.write(x + "\n")
+
+    notify("READY=1")
+    lists, rest = None, b""
+    while True:
+        time.sleep(0.05)
+        if lists:
+            try:
+                rest += lists.recv(65536)
+                *whole, rest = rest.split(b"\n")
+                for line in whole:
+                    say("list " + line.decode())
+            except BlockingIOError:
+                pass
+        try:
+            with open(f"{RUN}/cmd") as f:
+                c = json.load(f)
+            os.unlink(f"{RUN}/cmd")
+        except (OSError, ValueError):
+            continue
+        if c["op"] == "child":
+            # In this session's scope, and not its leader.
+            say(subprocess.run([sys.executable, __file__, "ask"], capture_output=True, text=True).stdout.strip())
+            say("end")
+            continue
+        s = socket.socket(socket.AF_UNIX)
+        s.connect("/run/rouge/greet")
+        if c["op"] == "list":
+            s.sendall(b'{"op":"list"}\n')
+            s.setblocking(False)
+            lists = s
+            continue
+        pw = c["password"].encode()
+        s.sendall(json.dumps({"op": "signin", "user": c["user"], "length": len(pw)}).encode() + b"\n" + pw)
+        if c.get("leave"):
+            # Gone once the folder is being opened: the derivation takes
+            # longer than this by far, and a check not yet begun is given up.
+            say(s.makefile().readline().strip())
+            time.sleep(0.3)
+            s.close()
+            continue
+        # The helper stops this unit after `done`: read to the end first.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        for line in s.makefile():
+            say(line.strip())
+            if '"done"' in line:
+                break
+        say("end")
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        if '"done"' in "".join(lines()):
+            return
+
+
+def stand_session():
+    """A person's compositor: its permission noted, ready, and `shown N` each
+    time its session comes to the front."""
+    try:
+        with open(f"{os.environ['CREDENTIALS_DIRECTORY']}/permit") as f:
+            permit = f.read()
+    except (KeyError, OSError):
+        permit = "unread"
+    with open(f"{RUN}/permit", "a") as f:
+        f.write(f"{permit}:{time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1000}\n")
+    def end(*_):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        # Read here: a program started now would be ended with us.
+        with open("/sys/class/tty/tty0/active") as f, open(f"{RUN}/ended", "a") as to:
+            to.write(f.read())
+        os._exit(0)
+
+    signal.signal(signal.SIGTERM, end)
+    if os.path.exists(f"{RUN}/no-ready"):
+        time.sleep(1000)
+    notify("READY=1")
+    n, was = 0, False
+    while True:
+        here = out(f"loginctl show-session {os.environ['XDG_SESSION_ID']} -p Active --value") == "yes"
+        if here and not was and not os.path.exists(f"{RUN}/no-frame"):
+            n += 1
+            notify(f"STATUS=shown {n}")
+        was = here
+        time.sleep(0.05)
+
+
+if __name__ == "__main__":
+    {"start": start, "kills": kills, "leaving": leaving, "failing": failing, "helper": helper,
+     "greeter": stand_greeter, "session": stand_session, "ask": ask}[sys.argv[1]]()

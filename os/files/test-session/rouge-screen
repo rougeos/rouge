@@ -1,0 +1,117 @@
+#!/bin/sh
+# TEST IMAGE ONLY (task T1306): what is on the screen when no person's session
+# is. One place for the rules, run as root by three units:
+#   rouge-screen            a graphics card was announced (70-rouge-screen.rules)
+#   rouge-screen --late     10 s after the start (rouge-screen.timer)
+#   rouge-screen NAME       NAME's session has left, or is being signed out
+# The greeter comes forward; where none is wanted, or it does not come, the
+# text login of terminal 1.
+set -u
+late= name=
+case "${1:-}" in --late) late=1 ;; *) name=${1:-} ;; esac
+# One at a time: its three callers would otherwise act on what another is
+# changing. Given back when the script ends.
+exec 9>/run/rouge-screen.lock
+flock 9
+[ "$(systemctl is-system-running 2>/dev/null)" != stopping ] || exit 0
+
+# Terminal 1 to the front, unless somebody else is there or coming: no person's
+# session unit runs or starts (NAME's own counts too, unless the account service
+# says NAME is being signed out), and what is in front is nobody's session or
+# NAME's. What cannot be asked counts as somebody.
+may_come_forward() {
+  units=$(systemctl list-units --state=active,activating,reloading --no-legend --plain 'rouge-session@*.service') || return 1
+  if [ -n "$name" ] && [ -e "/run/rouge-session/$name.leaving" ]; then
+    units=$(printf '%s\n' "$units" | grep -v -F "rouge-session@$name.service ")
+  fi
+  [ -z "$units" ] || return 1
+  s=$(loginctl show-seat seat0 -p ActiveSession --value) || return 1
+  [ -n "$s" ] || return 0
+  class=$(loginctl show-session "$s" -p Class --value) || return 1
+  who=$(loginctl show-session "$s" -p Name --value) || return 1
+  [ -n "$class" ] && [ -n "$who" ] || return 1
+  # user, and user-early (root at a text login).
+  case "$class" in
+    user*) [ "$who" = "$name" ] ;;
+  esac
+}
+
+# getty@tty1.service starts only with this file (50-rouge-screen.conf), so that
+# no prompt shows before the greeter.
+text_login() {
+  : >/run/rouge-text-login
+  systemctl start --no-block getty@tty1.service
+}
+
+# A graphics card; with "any", the firmware's framebuffer counts too.
+card() {
+  for c in /sys/class/drm/card*; do
+    case "${c##*/}" in *-*) continue ;; esac
+    [ -e "$c" ] || continue
+    [ "${1:-}" = any ] || [ "$(basename "$(readlink -f "$c/device/driver")")" != simple-framebuffer ] || continue
+    return 0
+  done
+  return 1
+}
+
+# The sign-in screen comes only where it is asked for, by the credential
+# rouge.test.greeter (os/docs/dev-image.md), until it can take a password. From
+# the firmware it is in @system, from a file on the ESP in @encrypted; only its
+# presence is read. 50-rouge-screen.conf asks the same.
+if [ ! -e /run/credentials/@system/rouge.test.greeter ] &&
+   [ ! -e /run/credentials/@encrypted/rouge.test.greeter ]; then
+  text_login
+  # At the start terminal 1 is in front already, and a later card changes nothing.
+  [ -z "$name" ] || { may_come_forward && chvt 1; }
+  exit 0
+fi
+
+# At the timer a greeter that runs or starts is left as it is, since the person
+# may have switched away, and so is a text login that a caller before fell back
+# to.
+if [ -n "$late" ]; then
+  [ ! -e /run/rouge-text-login ] || exit 0
+  case "$(systemctl is-active rouge-greeter.service)" in active | activating | reloading) exit 0 ;; esac
+fi
+
+if [ -n "$late" ] && ! card; then
+  # No driver's card came. The kernel does not load the firmware's framebuffer
+  # by itself.
+  card any || { modprobe simpledrm && udevadm settle -t 5; }
+  card any || { text_login; exit 0; }
+elif [ -z "$late" ] && ! card any; then
+  # Nothing to draw on yet: the card's event or the timer comes back here.
+  [ -z "$name" ] || { text_login; may_come_forward && chvt 1; }
+  exit 0
+fi
+
+# Asked first, so that a greeter does not take terminal 1 from a text login
+# (Conflicts=), and again before the act.
+may_come_forward || exit 0
+# Left by a text login before: with it a later start of the getty would end the
+# greeter.
+rm -f /run/rouge-text-login
+
+# Seconds since the start, by a clock that nobody sets.
+now() { cut -d. -f1 /proc/uptime; }
+
+# Not the start job's result: systemd starts a greeter that failed again, and
+# one of those may come up. One that goes between two questions is asked again.
+systemctl start --no-block rouge-greeter.service
+end=$(($(now) + 20))
+while :; do
+  if systemctl -q is-active rouge-greeter.service; then
+    may_come_forward || exit 0
+    pid=$(systemctl show -P MainPID rouge-greeter.service)
+    sid=$(sed -n 's#^0::/user\.slice/user-[0-9]*\.slice/session-\([0-9a-z]*\)\.scope$#\1#p' "/proc/$pid/cgroup" 2>/dev/null)
+    [ -n "$sid" ] && loginctl activate "$sid" && exit 0
+  fi
+  [ "$(now)" -lt "$end" ] || break
+  sleep 0.2
+done
+echo "rouge-screen: the sign-in screen did not come in 20 s; the text login instead"
+# Stopped, or its next start would end the text login (Conflicts=).
+systemctl stop rouge-greeter.service
+text_login
+may_come_forward && chvt 1
+exit 0

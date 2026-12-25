@@ -139,6 +139,8 @@ GROUPS = {
         # sandboxed app that keeps the screen on (G18, T1119), and what our
         # compositor offers and keeps there (G19, T426).
         "G7",
+        # The sign-in screen and its helper (T1306): two boots.
+        "G20",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.

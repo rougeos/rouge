@@ -40,6 +40,7 @@ import random
 import re
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -2090,6 +2091,44 @@ def _in(user, ctx):
 def _gb_signout(user):
     ok, reply, secs = signout(user)
     return {"ok": ok, "client_seconds": round(secs, 2), **{k: reply.get(k) for k in ("error", "outcome", "shrink", "image_allocated")}}
+
+
+def cmd_notes(user, other):
+    """What the sign-in screen's list reads of the service (task T1306): the
+    last sign-in and the note of what was not saved."""
+    def listed():
+        return {u["user"]: {k: u.get(k) for k in ("state", "last_signin", "unsaved")} for u in fe("list")[1]["users"]}
+
+    # A second account of its own: those of the run's setup are not all left.
+    theirs = _account(other)
+
+    def signin(name=user):
+        return fe("signin", name, env={"PASSWORD": theirs if name == other else S["users"][name]["pw"]})[0]
+
+    signin()
+    signout(user)
+    signin(other)
+    signout(other)
+    res = {"later_other": listed()}
+    signin()
+    signout(user)
+    res["later_user"] = listed()
+    # A sign-out that could not save. The service's own mark of a close cut
+    # short after its flush failed (folder.rs) makes it end that way.
+    signin()
+    before = listed()[user]["last_signin"]
+    os.makedirs("/run/rouge/accounts/closing", exist_ok=True)
+    with open(f"/run/rouge/accounts/closing/{user}", "w") as f:
+        f.write("data_may_be_lost")
+    ok, reply, _ = signout(user)
+    res["lost_signout"] = reply.get("data_may_be_lost")
+    res["unsaved"] = listed()[user]
+    res["unsaved_same_place"] = res["unsaved"]["last_signin"] == before
+    signin()
+    res["after_next_signin"] = listed()[user]
+    signout(user)
+    fe("wipe", other)
+    return res
 
 
 def cmd_pam_closing(user):
@@ -4446,6 +4485,8 @@ def main():
         res = cmd_pam(*args)
     elif cmd == "pam-closing":
         res = cmd_pam_closing(*args)
+    elif cmd == "notes":
+        res = cmd_notes(*args)
     elif cmd == "binding":
         res = cmd_binding()
     elif cmd == "hostile":

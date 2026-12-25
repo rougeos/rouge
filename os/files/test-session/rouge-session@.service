@@ -23,13 +23,13 @@ After=getty@tty8.service
 AssertPathIsMountPoint=/home/%i
 # Terminal 1 comes forward when the session has ended, for good or ill, and
 # never between two restarts (RestartMode=direct below).
-OnSuccess=rouge-session-front.service
-OnFailure=rouge-session-front.service
-# Three starts within 90 seconds, the first included; the fourth is refused.
-# A start that hangs is killed after 15 s and session-down may take 10 s more,
-# so three of them, with RestartSec=, take up to 78 s and reach the limit too.
+OnSuccess=rouge-screen@%i.service
+OnFailure=rouge-screen@%i.service
+# Three starts within 105 seconds, the first included; the fourth is refused.
+# A start that hangs is killed after 20 s and session-down may take 10 s more,
+# so three of them, with RestartSec=, take up to 92 s and reach the limit too.
 StartLimitBurst=3
-StartLimitIntervalSec=90
+StartLimitIntervalSec=105
 
 [Service]
 User=%i
@@ -69,9 +69,6 @@ NotifyAccess=main
 # fails a start that has no file.
 LoadCredential=permit:/run/rouge-session/%i.permit
 SetCredential=permit:none
-# The screen shows the session's terminal, so logind makes the session the
-# active one (root, before PAM; chvt from kbd).
-ExecStartPre=+/usr/bin/chvt 8
 # --start open: a test session starts unlocked. The product's line has no such
 # word, and starts locked but for the permission (T1360).
 ExecStart=/usr/libexec/rouge-compositor --control --start open --cursor-theme /usr/share/icons/rouge
@@ -92,8 +89,9 @@ RestartMode=direct
 RestartPreventExitStatus=69
 # A start that hangs is killed at once, without TimeoutStopSec= on top, so
 # that three of them fit in StartLimitIntervalSec=. Ready takes well under a
-# second on the test PC.
-TimeoutStartSec=15
+# second on the test PC; a compositor with no graphics card yet waits up to
+# 10 s for one (T1511).
+TimeoutStartSec=20
 TimeoutStartFailureMode=kill
 # For the compositor at a stop, and then for the whole of session-down, which
 # waits for the desktop's helpers to stop. A sign-out does not wait for this

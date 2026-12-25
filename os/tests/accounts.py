@@ -644,6 +644,18 @@ def part_o():
     good = b.ag("pam", "u1", u1["pw"])["result"]
     gate = b.ag("pam-closing", "u1", timeout=600)["result"]
     b.ag("prep", "u1", "out")
+    notes = b.ag("notes", "u1", "u32", timeout=600)["result"]
+    one, two = notes.get("later_other", {}), notes.get("later_user", {})
+    record("O32", "The last sign-in and what a sign-out could not save",
+           "`list` ranks by last sign-in whoever signed in last and says of neither that anything was not saved; after "
+           "a sign-out that says data_may_be_lost it says so of that account, its place unchanged, until the "
+           "account's next sign-in",
+           one.get("u32", {}).get("last_signin", 0) > (one.get("u1", {}).get("last_signin") or 0) > 0
+           and two.get("u1", {}).get("last_signin", 0) > (two.get("u32", {}).get("last_signin") or 0) > 0
+           and not any(two.get(u, {}).get("unsaved") for u in ("u1", "u32"))
+           and notes.get("lost_signout") is True and notes.get("unsaved", {}).get("unsaved") is True
+           and notes.get("unsaved", {}).get("state") == "inactive" and notes.get("unsaved_same_place") is True
+           and notes.get("after_next_signin", {}).get("unsaved") is False, json.dumps(notes))
     record("O31", "No session begins in a folder that is closing",
            "the account step of PAM passes while the folder is open, is refused while a sign-out is held before the "
            "unmount and once the folder is closed, and the sign-out then ends well",
@@ -2973,7 +2985,7 @@ def stressed(name, run, short=None, full=None, lines=None):
 # job of its own.
 TABLE = [
     # The ordinary path (500 s) and speaker protection (45 s).
-    Part("O", part_o, "O", "O", ids=numbered("O", 30, (24,))),
+    Part("O", part_o, "O", "O", ids=numbered("O", 32, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
     Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("SPC7",)),
