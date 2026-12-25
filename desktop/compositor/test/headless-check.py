@@ -25,6 +25,7 @@ Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
 """
 import argparse
 import contextlib
+import ctypes
 import gc
 import io
 import itertools
@@ -11768,6 +11769,63 @@ def control_file(renderer, target, work):
         check(rc == -sig and not left, f"{name}: a compositor that dies of {sig.name} removes its control socket: exit {rc}, left {left} (the task's list)")
         if left:
             os.unlink(path)
+
+
+SCHED_CALLS = {"x86_64": (314, 315), "aarch64": (274, 275)}
+
+
+class SchedAttr(ctypes.Structure):
+    """The kernel's struct sched_attr, since 5.3."""
+    _fields_ = [("size", ctypes.c_uint32), ("policy", ctypes.c_uint32), ("flags", ctypes.c_uint64), ("nice", ctypes.c_int32),
+                ("priority", ctypes.c_uint32), ("runtime", ctypes.c_uint64), ("deadline", ctypes.c_uint64), ("period", ctypes.c_uint64),
+                ("util_min", ctypes.c_uint32), ("util_max", ctypes.c_uint32)]
+
+
+def speed(renderer, target, work):
+    """T1513: the compositor asks for a fast core for the thread that draws,
+    and for nothing else: none of its other threads and none of the programs
+    it starts has the request. A kernel without the option refuses it, which
+    is said once and is no fault."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    set_nr, get_nr = SCHED_CALLS[os.uname().machine]
+    size = ctypes.sizeof(SchedAttr)
+
+    def least(tid):
+        """The least speed that a thread asks for, and its nice value."""
+        a = SchedAttr()
+        if libc.syscall(get_nr, tid, ctypes.byref(a), size, 0) != 0:
+            raise OSError(ctypes.get_errno(), f"sched_getattr {tid}")
+        return a.util_min, a.nice
+
+    # What this kernel takes: asked for this thread itself, with the policy and the values it has
+    # (flags: keep policy, keep params, a least speed), and none as the least.
+    a = SchedAttr(size=size, flags=0x08 | 0x10 | 0x20)
+    takes = libc.syscall(set_nr, 0, ctypes.byref(a), 0) == 0
+    rt = os.path.join(work, renderer + "-speed")
+    os.mkdir(rt, 0o700)
+    name = renderer
+    comp, ctl, _, log = start(renderer, target, rt, name, None, ("--shell", "sleep 60"))
+    try:
+        if not wait_for(lambda: os.path.exists(ctl) and ask(ctl, {"cmd": "info"}).get("ok"), 15):
+            raise RuntimeError("speed: the compositor did not start")
+
+        def children():
+            with open(f"/proc/{comp.pid}/task/{comp.pid}/children") as f:
+                return [int(p) for p in f.read().split()]
+
+        if not wait_for(children, 10):
+            raise RuntimeError("speed: the program it was to start is not there")
+        main, nice = least(comp.pid)
+        others = {int(t): least(int(t))[0] for t in os.listdir(f"/proc/{comp.pid}/task") if int(t) != comp.pid}
+        started = {p: least(p)[0] for p in children()}
+        said = [line for line in open(log.name) if "fast core" in line or "core's speed" in line]
+        want = 512 if takes else 0
+        check(main == want and nice == least(0)[1] and len(said) == 1 and ("no request" in said[0]) != takes,
+              f"{name}: the thread that draws asks for half the fastest core's speed where the kernel takes it ({takes}): {main}, nice {nice}, said {said} (T1513)")
+        check((others or renderer == "pixman") and started and not any(others.values()) and not any(started.values()),
+              f"{name}: none of its {len(others)} other threads and none of the {len(started)} programs it started has the request: {others} {started} (T1513)")
+    finally:
+        stop(comp, log)
 
 
 def first_click(renderer, target, work):
@@ -24220,7 +24278,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
+    "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
@@ -24425,7 +24483,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
+    steps = [run, protocol, popup_grabs, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

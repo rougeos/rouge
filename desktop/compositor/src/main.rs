@@ -234,6 +234,11 @@ fn main() {
     let filter = tracing_subscriber::EnvFilter::try_from_env("ROUGE_COMPOSITOR_LOG")
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn,rouge_compositor=info"));
     tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).with_ansi(false).init();
+    // Before the first thread, so that every other one starts without it.
+    match session::ask_for_speed() {
+        Ok(()) => tracing::info!("the thread that draws asks for a fast core while it runs"),
+        Err(e) => tracing::info!("the kernel takes no request for a core's speed: {e}"),
+    }
     if let Err(Failure { code, msg }) = run(parse_args(), start, notify, credentials) {
         tracing::error!("{msg}");
         std::process::exit(code);

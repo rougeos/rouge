@@ -1080,6 +1080,12 @@ shares no build with the renderer.
   that much earlier; one that needs more than what is left of the refresh misses far fewer. Only a
   window that is drawing all the time waits for callbacks: one at rest draws at once on a press,
   before and after alike.
+- **The thread that draws asks for a fast core** (T1513, `src/session.rs`, `ask_for_speed`). It rests until
+  something moves and then has to be quick at once; by its past the kernel would take it for a thread with
+  little to do, and a processor with slow and fast cores would run it on a slow one. So at its start it asks
+  for at least half the fastest core's speed, once, for itself alone: other threads and the programs it
+  starts do not inherit it. It counts only while the thread runs, so nothing is spent at rest. It needs no
+  privilege, only a kernel built with `CONFIG_UCLAMP_TASK`; any other refuses, which the log says once.
 - **A pass draws as late as its own work allows** (T1390, `src/pace.rs`). A pass that drew at the
   refresh had nothing of what a client draws in answer to it, and that came to the screen a whole
   refresh later than it could. So the refresh and the pass come apart. At the refresh the clients are
@@ -2769,7 +2775,9 @@ clients; a window back from fullscreen keeps its bar on the output; a fullscreen
 frame; a covered window's callback asks no further wake-up; the pointer's focus after a popup under
 it goes and at the end of a move; a client's move on a maximized window takes it out; and the
 control socket's file taken over when stale, removed at a clean stop and at a death by SIGSEGV,
-SIGABRT and SIGBUS, and a connection to it let go of as soon as it has ended. In `stuck`, a
+SIGABRT and SIGBUS, and a connection to it let go of as soon as it has ended. In `speed` (T1513) the
+thread that draws has its request for a fast core where the kernel takes one, and no other thread of the
+compositor and no program it starts has it; a kernel that refuses is named once in the log. In `stuck`, a
 translucent rounded window's corners and a rounded window smaller than the spinner.
 
 Then the first click (T275's C1, D213, `first_click`): a press on an inactive window reaches its
