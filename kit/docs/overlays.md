@@ -251,6 +251,9 @@ Its price, from the press to the menu's first frame, against the same menu drawn
   window refocused first it stays). No one uses lavapipe; the figure that decides is a real
   GPU's.
 
+With our compositor's blur behind the menu against its opaque form (hosted run gh-51762719137,
+medians of 20): CPU painter 22.2 against 22.1 ms, software GPU (lavapipe) 25.0 against 24.6 ms.
+
 Its limits today:
 
 - Our compositor, since T583: the press that closes a menu reaches no window, and the keyboard

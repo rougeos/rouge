@@ -250,6 +250,13 @@ jobs:
     - &src-flatpak-ceiling-lint
       name: Self-test of os/tools/flatpak-ceiling-lint
       run: python3 -I os/tools/flatpak-ceiling-lint self-test
+    # What the compositor offers, the list against its table at the pinned
+    # commit, which is fetched (task T611; os/docs/apps.md).
+    - &src-offered-globals
+      name: The list of what the compositor offers is its table
+      run: |
+        python3 -I os/tools/offered-globals-check self-test
+        python3 -I os/tools/offered-globals-check
     # rouge-install's decisions on each case, with no disk (task T214).
     - &src-rouge-install
       name: Unit tests of rouge-install
@@ -1633,6 +1640,7 @@ jobs:
     - *src-desktop-entries-check
     - *src-not-opened-kinds
     - *src-flatpak-ceiling-lint
+    - *src-offered-globals
     - *src-rouge-install
     - *src-accounts-table
     - *src-kit-module
@@ -1757,6 +1765,8 @@ jobs:
         python3 -I os/tests/test_machine_secret.py
         # Where a variant's keeper may be (os/tools/variant-check, rule 4).
         python3 -I os/tests/test_variant_check.py
+        # What the list of wake devices takes and does not (D166).
+        python3 -I os/tests/test_wake_holders.py
         # The node_modules the desktop's elements lay out in the build sandbox
         # from the repository's npm workspace (os/files/kit-launcher/
         # node-modules.mjs; T257, T244): folders, one trailing /*, refusals.

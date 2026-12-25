@@ -955,7 +955,7 @@ def sv14(V):
     that start is killed once with a copy made and once just after the
     exchange."""
     rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} rouge-accounts.service bluetooth.service "
-                    "rouge-crash-logs.service", 120)
+                    "rouge-crash-logs.service upower.service", 120)
     V.note("SV14", "stopped", rc == 0, f"rc={rc} {err[-200:]}")
     with open(f"{AREA}/shared/sv14-marker", "w") as f:
         f.write("sv14\n")

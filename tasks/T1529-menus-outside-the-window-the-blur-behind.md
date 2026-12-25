@@ -1,11 +1,11 @@
 ---
 id: T1529
 title: Menus outside the window: the blur behind them
-status: in-progress
-owner: t1529-menu-blur
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T09:52Z
+updated: 2026-12-25T10:44Z
 parent: T535
 ---
 
@@ -21,11 +21,11 @@ Not in it: a menu out of the menu bar (the compositor keeps that request and doe
 
 ## Done when
 
-- [ ] A menu, a select's list, a context menu and a submenu that leave their window show the desktop's blur behind them on our compositor, from their first frame
-- [ ] Where the compositor does not draw it (switched off, another compositor, a menu out of the menu bar), the menu keeps the opaque form, and changes when the answer changes while it is open
-- [ ] A closing menu keeps its look until it is gone, and nothing is told of a surface that has gone
-- [ ] Each new check seen to fail with its fault put back; the whole framework run and the desktop's read
-- [ ] The price from the press to the first frame, with and without the blur, measured the same way as in kit/docs/overlays.md
+- [x] A menu, a select's list, a context menu and a submenu that leave their window show the desktop's blur behind them on our compositor, from their first frame
+- [x] Where the compositor does not draw it (switched off, another compositor, a menu out of the menu bar), the menu keeps the opaque form, and changes when the answer changes while it is open
+- [x] A closing menu keeps its look until it is gone, and nothing is told of a surface that has gone
+- [x] Each new check seen to fail with its fault put back; the whole framework run and the desktop's read
+- [x] The price from the press to the first frame, with and without the blur, measured the same way as in kit/docs/overlays.md
 
 ## Log
 
@@ -59,3 +59,17 @@ Not in it: a menu out of the menu bar (the compositor keeps that request and doe
   - `kit/joint-r` at 0ca825699 holds main, this piece (90f0b8e32), T1441 (ef7535aba), T100 (518b9e76a) and the new pin.
   - I looked at the pictures of the hosted job: the menu and its submenu blur what lies behind them, half over the window and half over the one behind; with the blur off the menu is opaque; the same menu inside its window is as before.
   - Plain tests on that tree: 0 failed. The whole kit run is 51766002857, the desktop run 51766005923. It lands on a green reading of both.
+- 2026-12-25T10:22Z assigned: kit-coordinator
+- 2026-12-25T10:22Z Accepted by the coordinator at 90f0b8e32. On the joint tree the arm64 and macOS jobs of kit run 51766002857 are read: 0 FAIL, main's counts and 44 new checks of this piece; the desktop run 51766005923 is green on both processor types. The x86_64 jobs are still running.
+- 2026-12-25T10:44Z checked: A menu, a select's list, a context menu and a submenu that leave their window show the desktop's blur behind them on our compositor, from their first frame
+- 2026-12-25T10:44Z checked: Where the compositor does not draw it (switched off, another compositor, a menu out of the menu bar), the menu keeps the opaque form, and changes when the answer changes while it is open
+- 2026-12-25T10:44Z checked: A closing menu keeps its look until it is gone, and nothing is told of a surface that has gone
+- 2026-12-25T10:44Z checked: Each new check seen to fail with its fault put back; the whole framework run and the desktop's read
+- 2026-12-25T10:44Z checked: The price from the press to the first frame, with and without the blur, measured the same way as in kit/docs/overlays.md
+- 2026-12-25T10:44Z done
+
+## Result
+
+On main in 7d6724d79: a menu, a select's list, a context menu and a submenu that leave their window have the desktop's blur behind them from the first frame, and are opaque where nothing draws it; kit run 51766002857 and desktop run 51766005923, read job by job.
+From the press to the first frame it costs nothing that can be measured on a hosted runner (CPU 22.2 against 22.1 ms, software GPU 25.0 against 24.6 ms).
+Menus still stay in their window by default (T535). Left for that: a frame at 60 Hz on the laptop, the owner's look, and a menu out of the menu bar, whose blur the compositor does not draw yet. When the blur is turned off under an open menu, what lies behind shows sharp for a frame or so.

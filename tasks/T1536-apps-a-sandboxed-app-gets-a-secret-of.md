@@ -5,7 +5,8 @@ status: in-progress
 owner: t402-secrets
 area: os
 created: 2026-12-25
-updated: 2026-12-25T09:51Z
+updated: 2026-12-25T10:33Z
+blocked: Finished and green. It lands after the second outside reading, which waits for the owner's answer in T1487.
 parent: T402
 ---
 
@@ -47,3 +48,12 @@ Only the TEST and development images carry it at first, as the other portal serv
 - 2026-12-25T09:51Z Second image run stopped before any test: the service checker asked for a key in the desktop's portal file, which the image takes from the desktop's pinned commit.
   - The requirement and the edit of the desktop's file are taken out.
   - Main is merged, local checks pass, and the third image run is started.
+- 2026-12-25T10:33Z Third image run is green, the whole run.
+  - F23 passes on all its 26 verdicts, and the rest of its part passes.
+  - The service holds about 0.3 MB of private memory at rest on the image.
+  - Its element builds in a little over 2 minutes.
+  - The new start of the test machine adds under half a minute.
+  - Left before the merge: the two outside readings.
+- 2026-12-25T10:33Z Its test is green on the image (51765940841), and I have read it: each sandboxed app gets a secret of its own through the portal, the same one after a kill, a restart of the service and a start of the computer; another app and another person get a different one; with nobody signed in nothing is written.
+  - It lands after the second outside reading, which waits for the owner's answer in T1487. After that, a real app is tried by hand on the test PC.
+- 2026-12-25T10:33Z blocked: Finished and green. It lands after the second outside reading, which waits for the owner's answer in T1487.

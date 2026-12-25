@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-25T09:52Z
+updated: 2026-12-25T10:44Z
 blocked: Item 4 alone: where the setting is stored and who may change it, with the Settings app's design (T372, with the owner)
 ---
 
@@ -138,3 +138,4 @@ Placed behind the session's bar, dock and Settings app.
 - 2026-12-25T08:00Z blocked: Item 4 alone: where the setting is stored and who may change it, with the Settings app's design (T372, with the owner)
 - 2026-12-25T08:00Z Run on the test PC by the OS coordinator, with the image of main at 9ce7eb480. The machine is as it was before: the Qt app and what it brought are removed.
 - 2026-12-25T09:52Z The portal's file gets the line `UseIn=rouge` (0ca825699 on `kit/joint-r`). Flatpak's own helper reads the file too and logged an error at each start without it. The front end goes by `rouge-portals.conf`, so nothing is chosen otherwise. The OS side's check of that file admits the line in the commit that moves the image's pin.
+- 2026-12-25T10:44Z The portal's file names its desktop now (`UseIn=rouge`), so that Flatpak's helper no longer logs an error for it. On main in d177985c8; the portal's 415 checks passed with it. The OS side's own two files follow in its commit that moves the pin.

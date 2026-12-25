@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-25T10:21Z
+updated: 2026-12-25T12:25Z
 ---
 
 ## Goal
@@ -22,10 +22,10 @@ Rule 3 and rule 1 need nothing from the desktop; rule 2 needs to know about inpu
 
 ## Done when
 
-- [ ] Rule 3: the mark is written and cleared, and a start-up after a failed sleep records it; tested in a VM in every build
+- [x] Rule 3: the mark is written and cleared, and a start-up after a failed sleep records it; tested in a VM in every build
 - [ ] Rule 1: after start-up only the listed devices hold the right to wake, per machine profile; checked on the lab desktop with the remote keyboard that woke it
 - [ ] Rule 2: a wake with no input returns to sleep after the chosen time; the time and the exceptions written in spec 22
-- [ ] Spec 22 says what was built
+- [x] Spec 22 says what was built
 
 ## Log
 
@@ -55,3 +55,8 @@ Rule 3 and rule 1 need nothing from the desktop; rule 2 needs to know about inpu
 - 2026-12-25T09:39Z Review's four points done and pushed: e062b714c, run 51764175284 ([lint] [integrity:tamper-1]).
   - The address lost in the aarch64 VM: reproduced with sleeps 0.3 to 2 s apart; 16 sleeps 7 s apart kept it.
 - 2026-12-25T10:21Z First run red on SR1: its sleeps used rtcwake, which does not go through systemd; its no-TPM start spent 4 minutes in the firmware's network boot; no QEMU card can wake. Test fixed: 53a64fdf4, run 51769601175.
+- 2026-12-25T10:49Z Run 51769601175 green (53a64fdf4): SR1 passes in 152 s; tamper-1 took 13.8 min. Ready for the coordinator.
+- 2026-12-25T11:42Z The record of each sleep and the list of what may wake the computer are finished: their test SR1 is green (51769601175). They are on the combined branch (T1549), whose full run is going, and land with it. After that: read on the test PC, then the third rule, back to sleep after a wake that nobody follows.
+- 2026-12-25T11:55Z checked: Rule 3: the mark is written and cleared, and a start-up after a failed sleep records it; tested in a VM in every build
+- 2026-12-25T12:25Z checked: Spec 22 says what was built
+- 2026-12-25T12:25Z Rules 1 and 3 are on main. Left: rule 1 seen on the test PC, and rule 2, back to sleep after a wake that nobody follows.

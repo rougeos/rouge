@@ -1,30 +1,22 @@
-From 45ac7fbe3da9cffd02d39760568f63cff9dddf3f Mon Sep 17 00:00:00 2001
-From: Rouge <rouge@users.noreply.github.com>
-Date: Fri, 25 Dec 2026 04:46:58 -0800
 Subject: [PATCH] popup: a host can run a closure with a popup's own Tx
 
 A popup's runtime hears a scroll, a focus or any other Tx request only from its own handlers, so a
-host that wants a list in a popup scrolled can only ask from inside it, after the frame that
-already shows the new selection.
+host that wants a list in a popup scrolled could only ask from inside it, a frame after the one that
+already showed the new selection.
 
-`PopupHost::update_popup_tx` runs a closure with the popup's Tx, for any content. The next commit
+PopupHost::update_popup_tx runs a closure with the popup's Tx, for any content. The next commit
 applies it together with content set just before.
----
- changelog/unreleased/2026-12-25-popup-tx.md |  1 +
- crates/rune-shell/src/popup/host/content.rs | 28 ++++++++++++++++++++-
- crates/rune-shell/src/popup/host/runtime.rs |  7 +++++-
- 3 files changed, 34 insertions(+), 2 deletions(-)
- create mode 100644 changelog/unreleased/2026-12-25-popup-tx.md
+
 
 diff --git a/changelog/unreleased/2026-12-25-popup-tx.md b/changelog/unreleased/2026-12-25-popup-tx.md
 new file mode 100644
-index 00000000..0f81b32a
+index 000000000..0f81b32ac
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-25-popup-tx.md
 @@ -0,0 +1 @@
 +- **A popup host can run a closure with a popup's own `Tx` (`rune-shell`).** `PopupHost::update_popup_tx` asks of a popup what a window is asked from outside its handlers, such as a scroll; it lands in the frame that draws a content set just before.
 diff --git a/crates/rune-shell/src/popup/host/content.rs b/crates/rune-shell/src/popup/host/content.rs
-index 0f6ba784..10a9ead9 100644
+index 0f6ba7846..10a9ead93 100644
 --- a/crates/rune-shell/src/popup/host/content.rs
 +++ b/crates/rune-shell/src/popup/host/content.rs
 @@ -7,7 +7,7 @@ use crate::el::Shell;
@@ -77,7 +69,7 @@ index 0f6ba784..10a9ead9 100644
      /// dirty. Calling this on a popup opened with [`Self::open_stateful`] drops and clears its
      /// prior typed `S` runtime state. Returns `false` if `id` is not open.
 diff --git a/crates/rune-shell/src/popup/host/runtime.rs b/crates/rune-shell/src/popup/host/runtime.rs
-index df6d1b51..66744ebd 100644
+index df6d1b519..66744ebd0 100644
 --- a/crates/rune-shell/src/popup/host/runtime.rs
 +++ b/crates/rune-shell/src/popup/host/runtime.rs
 @@ -7,7 +7,7 @@ use crate::input::host_events::{WheelInput, WheelOutcome, wheel_core};
