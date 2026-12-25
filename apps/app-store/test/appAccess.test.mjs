@@ -311,15 +311,15 @@ const source = { name: "store", title: "Store", ours: true, state: "on", branch:
   catalogue: { path: "/generated/apps", asked: 50 } };
 const active = { id, source: "previous", commit: "old", place: "account", disk: 425,
   in_image: true, running: true, update_missing: "unknown-source" };
-const inventory = { apps: [active], sources: [source], shared_disk_missing: "not-measured" };
+const inventory = { apps: [active], sources: [source], shared_disk_missing: "not-measured", open_mark: "one" };
 const page = { id, offer };
 const offline = { kind: "failed", error: "io.rouge.Apps.Offline", parameters: {} };
 
-const available = { apps: [], image_apps: "known", sources: [source, { ...source, name: "second" }] };
+const available = { apps: [], image_apps: "known", sources: [source, { ...source, name: "second" }], open_mark: "one" };
 const offered = { ...listing, can: "yes" };
 const selectedJob = { id, source: "store", kind: "install", job: "ours", by: "person", step: "waiting" };
 const completed = { ...selectedJob, step: "done", changed: true, restart: false };
-const snapshot = (...jobs) => ({ jobs, updates: "on" });
+const snapshot = (...jobs) => ({ jobs, updates: "on", open_mark: "one" });
 
 async function installing(t, readerCount) {
   const s = await session(t, useStoreActions, readerCount);

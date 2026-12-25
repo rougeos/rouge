@@ -5,6 +5,7 @@ use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
 use crate::{reserved, rules};
 use crate::sources::{self, Folders, Source};
+use crate::open;
 use crate::wire::{AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Open, Or, Other, Place, Reason, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
@@ -279,7 +280,10 @@ impl Apps {
             }
         };
 
-        let running = flatpak::running();
+        // One reading for the mark and for what is said of each app.
+        let running = open::now();
+        let open_mark = running.as_deref().map(open::mark).map_err(|why| *why);
+        let running = running.unwrap_or_default();
         let (ours, theirs) = (current(&account), current(image.as_deref().unwrap_or_default()));
         let ids: BTreeSet<&str> = ours.keys().chain(theirs.keys()).copied().collect();
         let apps = ids
@@ -337,7 +341,7 @@ impl Apps {
                 catalogue: remotes.iter().find(|r| r.name == s.name).and_then(catalogue).ok_or("never-fetched"),
             })
             .collect();
-        Ok(ListAnswer { apps, image_apps: image.map_or_else(|why| why, |_| "known"), shared_disk: shared.ok_or("not-measured"), sources })
+        Ok(ListAnswer { apps, image_apps: image.map_or_else(|why| why, |_| "known"), shared_disk: shared.ok_or("not-measured"), sources, open_mark })
     }
 
     pub fn look(&self, id: &str, source: &str) -> Result<LookAnswer, Reason> {

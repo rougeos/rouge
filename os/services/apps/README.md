@@ -12,6 +12,7 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/worker.rs` | the process of its own that answers each call, and its time limits |
 | `src/wire.rs` | the calls and answers, held to the interface file by a test |
 | `src/apps.rs` | List, Look, Access and Refresh |
+| `src/open.rs` | which apps are open, and the mark of it that `List` and `Watch` carry |
 | `src/flatpak.rs` | the thirty or so functions of Flatpak's library it uses, and all the `unsafe` code that goes with them |
 | `src/sources.rs` | the sources the image names, and whether the account still checks them |
 | `src/refresh.rs` | one refresh at a time, shared by its callers |
@@ -48,6 +49,7 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
 - **Who can reach the socket.** The person's own programs: the folder is 0700 and the socket 0600. A Flatpak app does not see it. One that was given the folder is refused by `rouge-peer`'s check, before anything it sent is read.
 - **What it can do that its caller cannot.** Nothing. An install, too, is what `flatpak install` does for the same person. It runs as the person, and any unsandboxed program of theirs can write the same Flatpak folder and ask the same sources. That is why only those programs may call. A sandboxed App Store gets its own line later, with its own reading (T516).
 - **What a caller controls.** One message of at most 4,096 bytes, parsed straight into its type. An app's id and a source's name are held to Flatpak's own rules before they are used, and a source must be one the image names. No address, path or option can be given. A build is 64 digits, a job and an installation are 64 characters at the most.
+- **What the service itself reads of an open app.** While someone watches, it has Flatpak's library read the instance folder of the session once a second: each start's `info`, which holds what the app says of itself (its metadata), its `pid` and `bwrapinfo.json`. Flatpak writes these outside the app's sandbox, which sees them to read only.
 - **What a source controls.**
   - Its list and its catalogue. Both are signed, and Flatpak's library checks them. The service asks only a source whose checks are still on in the account; for one of ours, only at the image's address and with the image's keys (D406).
   - What Flatpak's library reads before a signature is checked: the answers of its server, over HTTPS.

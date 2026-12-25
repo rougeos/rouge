@@ -57,6 +57,7 @@ mod ffi {
         pub fn g_set_printerr_handler(f: Option<Print>) -> Option<Print>;
         pub fn g_set_print_handler(f: Option<Print>) -> Option<Print>;
         pub fn g_list_free(l: *mut GList);
+        pub fn g_get_user_runtime_dir() -> Text;
         pub fn g_variant_new_from_data(kind: Text, data: *const c_void, size: usize, is_trusted: c_int, free: *const c_void, d: *mut c_void) -> *mut c_void;
         pub fn g_variant_ref_sink(v: *mut c_void) -> *mut c_void;
         pub fn g_variant_unref(v: *mut c_void);
@@ -140,6 +141,7 @@ mod ffi {
         pub fn flatpak_instance_get_app(i: Object) -> Text;
         pub fn flatpak_instance_get_branch(i: Object) -> Text;
         pub fn flatpak_instance_get_commit(i: Object) -> Text;
+        pub fn flatpak_instance_get_pid(i: Object) -> c_int;
         pub fn flatpak_instance_is_running(i: Object) -> c_int;
         pub fn flatpak_installation_cleanup_local_refs_sync(i: Object, c: Object, e: Failure) -> c_int;
         pub fn flatpak_installation_prune_local_repo(i: Object, c: Object, e: Failure) -> c_int;
@@ -476,7 +478,7 @@ pub fn arch() -> String {
 }
 
 /// An app that is open: one start of it, and the build that it is of.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Running {
     pub id: String,
     pub branch: String,
@@ -484,11 +486,21 @@ pub struct Running {
     pub commit: String,
 }
 
+/// The session's folder, as the library takes it.
+pub fn runtime_dir() -> PathBuf {
+    // SAFETY: a text of GLib's that stays for as long as the process.
+    let folder = unsafe { CStr::from_ptr(ffi::g_get_user_runtime_dir()) };
+    PathBuf::from(std::ffi::OsStr::from_bytes(folder.to_bytes()))
+}
+
 pub fn running() -> Vec<Running> {
     // SAFETY: an array of FlatpakInstance that is ours; their texts are
     // their own.
     let Some(all) = NonNull::new(unsafe { ffi::flatpak_instance_get_all() }) else { return Vec::new() };
-    let is_open = |i: &Object| unsafe { ffi::flatpak_instance_is_running(i.ptr()) != 0 };
+    // Without a pid it is not open: a start writes its pid last, and one that
+    // died before has none. Flatpak's own question then asks after pid 0,
+    // which is there for ever.
+    let is_open = |i: &Object| unsafe { ffi::flatpak_instance_get_pid(i.ptr()) > 0 && ffi::flatpak_instance_is_running(i.ptr()) != 0 };
     let open = objects(all).into_iter().filter(is_open).filter_map(|i| unsafe {
         let get = |f: unsafe extern "C" fn(*mut c_void) -> *const c_char| text(f(i.ptr()));
         let id = get(ffi::flatpak_instance_get_app)?;
