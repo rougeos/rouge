@@ -34,6 +34,18 @@ Each entry says what changed, and one of:
   your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. When `watch`'s is
   missing, keep what you have
   ([os/docs/apps-service.md](../../os/docs/apps-service.md), "When an open app ends or starts").
+- **Note. A test can read which presented frame first showed which rows** (T1441). `KIT_FIRST_ROWS=FILE`
+  writes a window's first frames with the rows each drew and when it reached the screen, for a check that times
+  a start and has to know that the listing was right. For generated folders only. How to read it:
+  [backend.md](backend.md), "Which frame first showed the rows".
+- **New**: `cursor-*` classes name the pointer's shape over any element (`cursor-grab`,
+  `cursor-col-resize`, `cursor-crosshair` ...), by CSS's names, under `disabled:`, `dark:` and the
+  other conditions; an element inside takes it unless it names its own. What each system lacks:
+  `packages/style/README.md`, "Pointer shapes". Controls keep the arrow (T100).
+- **Act**: the `cursor` prop and the `Cursor` type of `@rouge-kit/react` are gone. Write the class
+  (`cursor="col-resize"` is `cursor-col-resize`).
+- **Note**: `cursor-default` used to do nothing and now gives the arrow, also over what inherits
+  another shape; on a text field it takes the I-beam away.
 
 ## 2026-12-24
 

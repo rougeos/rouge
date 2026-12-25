@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-24n   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-25o   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -379,6 +379,8 @@ Patches added after this base, with the checks their authors named (not reverted
 | A macOS window drawn on the CPU says when a frame was shown (`macos-cpu-after-presented.patch`, `34f1f335`, and `macos-cpu-after-presented-unchanged.patch`, `f17fb003`, in the pin from `f17fb003`): one frame asked for is one frame drawn | macOS job `os.mac.present.cpu.*` | T843 |
 | A window at rest draws nothing once `after_presented` has answered (`after-presented-quiet.patch`, `378b346e`, in the pin from `378b346e`): one frame for each that somebody waits on | behaviour `presented`: `presented.gpu.window.asked`, `presented.gpu.window.chain` | T1377 |
 | A layer surface rests although its compositor draws nothing of its own (`overlay-rests-with-compositor.patch`, `707e8c59`, in the pin from `707e8c59`): the menu bar, the launcher and the dock draw one frame for each that somebody waits on | behaviour `presented`: `presented.strip.asked`, `presented.strip.chain` |
+| A popup's runtime takes the app's presence, wheel and text settings (`popup-runtime-settings.patch`, `47666740`, in the pin from `a49ff3f1`): a menu that leaves its window is whole in its first frame, a list in a popup glides, and on macOS its letters are the window's | behaviour `popup-blur`: `blur.*.first`, `flick.glides`; the letters by hand on a macOS runner | T1529 |
+| An element can ask for the context-menu and vertical-text pointer shapes (`element-cursor-context-menu-vertical-text.patch`, `a49ff3f1`, in the pin from `a49ff3f1`) | behaviour `cursor-shapes`, those two kinds | T100 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -477,6 +479,8 @@ This is the renderer's part of the running list of patches that their own projec
 | A macOS window drawn on the CPU answers `after_presented` (`macos-cpu-after-presented.patch`, `34f1f335`, with `macos-cpu-after-presented-unchanged.patch`, `f17fb003`) | yes | a plain fault: the callback is never called, and the window goes on drawing |
 | A window at rest draws nothing once `after_presented` has answered (`after-presented-quiet.patch`, `378b346e`) | yes | a plain slip: a method that asks, called where the one that acts was meant |
 | A layer surface rests although its compositor draws nothing of its own (`overlay-rests-with-compositor.patch`, `707e8c59`) | yes | an overlay with an effect compositor attached never rests; the rule is the one a window has |
+| A popup's runtime takes the app's presence, wheel and text settings (`popup-runtime-settings.patch`, `47666740`) | yes | an option an app sets for its windows is lost in its popups; nothing changes without the call |
+| An element can ask for the context-menu and vertical-text pointer shapes (`element-cursor-context-menu-vertical-text.patch`, `a49ff3f1`) | yes | two of CSS's kinds that the window layer already has |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -1713,6 +1717,31 @@ that fades or moves", below, is its successor, written anew (T1123).
   driver: 60 frames and 33.3 ms between two without it, 30 and 16.7 ms with it.
 - **Upstream**: a candidate: an overlay with an effect compositor attached never rests.
 - **In the pin** since 2026-12-24: `707e8c59` (tag `pin-2026-12-24n`), on `378b346e`.
+
+### A popup's runtime takes the app's presence, wheel and text settings
+
+- **What**: `popup-runtime-settings.patch`. `PopupHost::set_settings` takes a `PopupSettings` (presence opt-in,
+  trackpad momentum, font smoothing) and gives it to every popup runtime the host makes from then on, before
+  its first content. Without the call nothing changes.
+- **Why**: T1529. A popup in a surface of its own has a runtime of its own, made with the renderer's defaults
+  whatever the app chose for its windows. So a menu that leaves its window faded in over a blur that was there
+  at once, a flick in a popup's list stopped at the lift, and on macOS its letters were smoothed by the
+  system's rules and not by its window's. On Linux the renderer's default for text is already ours.
+- **Tests**: none in the renderer. In the framework: behaviour `popup-blur` (`blur.*.first` fails without
+  presence opt-in, `flick.glides` without the momentum). The letters were compared once on a macOS runner: a
+  row in a popup is the window's with the setting, and about 210 of its 1,600 pixels differ without it.
+- **Upstream**: a candidate: an option of `App` that its popups lose.
+- **In the pin** since 2026-12-25: `47666740` (tag `pin-2026-12-25o`), on `707e8c59`.
+
+### An element can ask for the context-menu and vertical-text pointer shapes
+
+- **What**: `element-cursor-context-menu-vertical-text.patch`. The element's `Cursor` has `ContextMenu` and
+  `VerticalText`, by CSS's names, through winit's icon and through cursor-shape in a layer surface.
+- **Why**: T100. The window layer has both, on macOS by a public interface and on Wayland by the protocol,
+  and an element could not name them: both showed the plain arrow.
+- **Tests**: none in the renderer. In the framework: behaviour `cursor-shapes`, those two kinds.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-25: `a49ff3f1` (tag `pin-2026-12-25o`), on `47666740`.
 
 ### Scrolling: a finger scroll in surface points, one for one
 

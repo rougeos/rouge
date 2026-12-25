@@ -780,7 +780,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.filled) w.filled = true;
   }
   if (p.window) w.window = wireWindow(p.window);
-  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell", "cursor"]) if (p[k] != null) w[k] = p[k];
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell"]) if (p[k] != null) w[k] = p[k];
   // Its handle is another element's prop (`handle_of`), sent by `syncHandles`.
   if (p.draggable) w.draggable = { grab: p.draggable.grab, constraints: p.draggable.constraints, drives: p.draggable.drives };
   if (p.image) w.image = wireImage(p.image);

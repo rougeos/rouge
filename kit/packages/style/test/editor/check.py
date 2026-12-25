@@ -37,7 +37,7 @@ export const Card = tiwi.view`
   bg-
   ${{
     isUrgent: "shadow-red-200 bg-",
-    size: { small: "p-3 text-sm bg-", large: "p-5 cursor-pointer" },
+    size: { small: "p-3 text-sm bg-", large: "p-5 cursor-hand" },
   }}
 `;
 
@@ -134,8 +134,8 @@ try:
     c.open(probe_ts)
     r = c.wait_note(lambda m, p: m == "textDocument/publishDiagnostics" and p["uri"] == uri(probe_ts), since, 20)
     ds = r[1]["diagnostics"] if r else []
-    want_line = TS[:TS.index("cursor-pointer")].count("\n")
-    want_col = len(TS[:TS.index("cursor-pointer")].split("\n")[-1])
+    want_line = TS[:TS.index("cursor-hand")].count("\n")
+    want_col = len(TS[:TS.index("cursor-hand")].split("\n")[-1])
     hits = [d for d in ds if d["range"]["start"]["line"] == want_line and d["range"]["start"]["character"] == want_col]
     res["own_checker"] = {
         "passed": bool(hits) and all(d["severity"] == 1 for d in hits),

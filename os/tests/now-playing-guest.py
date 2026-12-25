@@ -735,10 +735,12 @@ def limits(player):
 
 
 def large_answer(player):
-    """A player with a very large answer. The program refuses it, or runs into its limit and ends."""
+    """A player with a very large answer, under the bus's limit of 16 MiB: the program refuses it, or
+    runs into its limit and ends. And one over that limit, from a player of its own, which the bus
+    disconnects."""
     others = lambda: user("systemctl", "--user", "show", "-P", "MainPID", "-P", "NRestarts", "dbus.service").stdout.split()
     before, watch = others(), Watch()
-    got, s = ask(player.says("a large answer", INSIDE, more=7 << 20))
+    got, s = ask(player.says("a large answer", INSIDE, more=7 << 18))  # 8 bytes each: 14 MiB
     taken = watch.end()
     killed = taken["ended for memory"]
     was = ("refused" if got == b"none\n" and killed == 0 else
@@ -748,6 +750,19 @@ def large_answer(player):
     CHECKS["and nothing else: the bus is the same process, the player is there, no run is left"] = (
         len(before) == 2 and int(before[0]) > 0 and others() == before and player.proc.poll() is None and quiet() is not None)
     player.says("a small answer", INSIDE)
+    over = Player("made-up-over", an_app("player-over"), HERE, f"{WORK}/player.py")
+    listed = lambda: user("busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                          "NameHasOwner", "s", over.unique).stdout.strip()
+    try:
+        was_listed = listed()  # before the song: the session's bar may ask for it too
+        got, s = ask(over.says("an answer over the bus's limit", INSIDE, more=9 << 18))  # 18 MiB
+        SEEN["a player's answer over the bus's limit"] = [got[:40].decode("latin-1"), s, was_listed, listed(), others()]
+        CHECKS["a player's answer over the bus's limit: none, in under 5 seconds"] = got == b"none\n" and s < 5
+        CHECKS["and the bus has closed that player's connection, and is the same process"] = (
+            was_listed == "b true" and listed() == "b false" and others() == before)
+    finally:
+        over.ends()
+    one("a picture from the first player right after", player.says("after the large answers", INSIDE), "picture")
 
 
 # The control: the same socket with systemd's own limit on starts and none on polling.

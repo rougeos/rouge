@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-25T06:16Z
+updated: 2026-12-25T08:35Z
 blocked: Its first item is finished. It lands after the second outside reading, which waits for the owner's answer in T1487. The other items keep their place before a first release.
 ---
 
@@ -100,3 +100,5 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - After that it goes onto the joint branch (T1521).
 - 2026-12-25T06:15Z Metadata room: a limited run that got nowhere is no longer tried at each start, and test GB makes the room for its grown disk in a start that is not timed. Committed on base/metadata-room, not pushed. Unit tests 14 of 14 and root tests 5 of 5 pass.
 - 2026-12-25T06:16Z blocked: Its first item is finished. It lands after the second outside reading, which waits for the owner's answer in T1487. The other items keep their place before a first release.
+- 2026-12-25T08:34Z Metadata room: the second reading's four points done, one commit on base/metadata-room, not pushed. Unit tests 16 of 16, root tests 5 of 5, service-check and its test pass. SV15 and test GB not yet run.
+- 2026-12-25T08:35Z The repairs after the second reading are read and accepted (OS coordinator, 2026-12-25). They join the pieces' joint branch (T1521) after its run in progress; test GB there makes the room through the unit, inside its own limits.

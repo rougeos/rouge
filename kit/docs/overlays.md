@@ -206,6 +206,11 @@ changes for a component or an app.
 - It is built in by default (the backend's `overlay-surfaces` feature) and turned on at run time
   with `KIT_OVERLAY_SURFACES=1`. Without the switch, every overlay is drawn in its window, as
   above.
+- **Its material** is our compositor's blur, told per popup (the design, section 8): the menu
+  paints its translucent tint over it, and its opaque form wherever no one draws it.
+- **A popup's runtime** is given what a window's is (`platform::popup_settings`): without it a
+  menu's content faded in, a flick in a list stopped at the lift, and on macOS its letters would be
+  smoothed by other rules than its window's.
 - Not in the image yet: its element builds the module without default features, so the popup
   path reaches the image by a change of that element when the switch's default changes.
 - Dialogs and their scrim stay in the window. The default waits for the list in the design's
@@ -222,6 +227,9 @@ Its price, from the press to the menu's first frame, against the same menu drawn
   frames (each under 1 ms in that span) and not the window taking the keyboard back (with the
   window refocused first it stays). No one uses lavapipe; the figure that decides is a real
   GPU's.
+
+With our compositor's blur behind the menu against its opaque form (hosted run gh-51762719137,
+medians of 20): CPU painter 22.2 against 22.1 ms, software GPU (lavapipe) 25.0 against 24.6 ms.
 
 Its limits today:
 

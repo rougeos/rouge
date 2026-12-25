@@ -126,6 +126,10 @@ export function parseShadows(v) {
   return { list: out };
 }
 
+/** The pointer shapes `cursor-*` names: the core's `Cursor` (crates/core/src/surface.rs), by CSS's names. */
+const CURSORS = ["default", "none", "context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text", "vertical-text", "alias", "copy", "move", "not-allowed", "grab", "grabbing", "col-resize", "row-resize", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize", "zoom-in", "zoom-out"];
+export const NO_CURSOR = `no pointer shape of this name; the kinds are ${CURSORS.join(", ")}`;
+
 /** CSS property -> mapper. A mapper returns {ok: partialStyle} or {no: reason}. */
 export const PROPS = {
   // `hidden: false` makes `md:flex` undo a base `hidden`. Every box lays out as flex here, so
@@ -372,7 +376,7 @@ export const PROPS = {
     return no(`numeric font variants (${t.join(" ")})`);
   },
   "-webkit-font-smoothing": () => IGNORE, "-moz-osx-font-smoothing": () => IGNORE,
-  cursor: (v) => (v.trim() === "default" ? IGNORE : no("the cursor follows the element's role (only cursor-default is accepted)")),
+  cursor: (v) => (CURSORS.includes(v.trim()) ? r({ cursor: v.trim() }) : no(NO_CURSOR)),
   "user-select": (v) => r({ select: v.trim() !== "none" }),
   "-webkit-user-select": (v) => r({ select: v.trim() !== "none" }),
   "pointer-events": () => no("pointer-events"),
