@@ -588,7 +588,7 @@ def t_startup():
             "any *-wait-online.service unit was started before the boot finished; every enabled system and user unit "
             "is enabled by a rule of our preset files, every 'enable' rule of ours names an enabled unit, and our "
             "10-rouge.preset files end with 'disable *'; only what LISTENERS names listens on the network; none of the ConditionNeedsUpdate units (" + ", ".join(NEEDS_UPDATE) +
-            ") ran, and the journal's catalog is readable; the login banner names Rouge and its version, not the "
+            ") ran, and the journal's catalog is readable; the login banner names Rouge and its variant, not the "
             "platform (T076); nothing in the start waits for a graphics card's driver: status lines only when "
             "something fails, no splash, dm_crypt loaded without waiting, text prompts after the account service "
             "(T1495); userspace start-up is at most " + str(USERSPACE_LIMIT) + " s in each of the boots; "
@@ -1515,7 +1515,7 @@ def t_product():
         auto = bool(re.search(r"automatic login", v.text()))
         named, named_ev = banner(v)
         record("P0", "Product image, sealed, Secure Boot on: boots to a login prompt, no automatic login",
-               "A login prompt appears; no automatic login; the banner above it names Rouge and its version (T076)",
+               "A login prompt appears; no automatic login; the banner above it names Rouge and its variant (T076)",
                p is not None and not auto and named,
                f"login prompt: {p is not None}; automatic login: {auto}\n{named_ev}\n{tail(v, 12)}")
         # P2 (D157): the product image restarts 10 s after a kernel panic and
@@ -1701,13 +1701,14 @@ def sleep_vars(st):
 
 
 # T076: the login banner (agetty's issue file, `\\S \\n \\l`) names the OS
-# and its version from os-release, not the platform the image is built on.
-BANNER = re.compile(r"^Rouge \d+(\.\d+)* .*\btty\S+$")
+# and its variant from os-release (no version: T568), not the platform the
+# image is built on.
+BANNER = re.compile(r"^Rouge \(.*\) .*\btty\S+$")
 
 
 def banner(v):
     """The banner lines agetty printed on the serial console, and whether
-    each names Rouge and a version, with no line naming freedesktop-sdk's
+    each names Rouge and its variant, with no line naming freedesktop-sdk's
     platform. Returns (ok, evidence)."""
     text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", v.text().replace("\r", ""))
     lines = text.splitlines()
