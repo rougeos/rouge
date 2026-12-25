@@ -20,9 +20,9 @@
 - **D120, TPM binding (2026-12-11).** Each user's folder key is bound to the TPM as well as the password, with a recovery key; recovery keys are to be held through cloud services the project will introduce (section 3.4).
 - **D121, signing keys (2026-12-11).** The first signing key is a private key held as a GitHub secret; machines trust two keys so that keys can be rotated; signing moves to a cloud-held key over time (section 12, question 6). **D125:** the second key's private half is generated and kept offline by the owner, never placed in GitHub.
 
-This document is the design behind those decisions. **The rest of Q104 is now designed in section 6 (2026-12-11), as a proposal awaiting the owner:** which keys exist, how they are created, the protected signing job, rotation on installed machines, what a user's folder key is bound to with Secure Boot on or off, recovery keys until a cloud service exists, rollback protection in the first signed release, and whether a developer mode remains. **What the owner will be asked to do is listed in section 6.0.** Nothing in section 6 is built or tested, and no real key exists.
+This document is the design behind those decisions. **The rest of Q104 is now designed in section 6 (2026-12-11), as a proposal awaiting the owner:** which keys exist, how they are created, the protected signing job, rotation on installed machines, what a user's folder key is bound to with Secure Boot on or off, recovery keys until a cloud service exists, rollback protection in the first signed release, and whether a developer mode remains. **What the owner will be asked to do is listed in section 6.0.** Of section 6, only TEST forms are built: the lab image is signed in a job on `main` with a key held as a GitHub secret (D133, `.github/workflows/lab.yml`, `os/tools/seal-image`). The rest is not built, and no real key exists.
 
-The owner questions it raises are section 12, questions 12 to 21. Smaller open choices are also listed in section 12. Related: Q33 (enrollment), Q114 (the guarantee on Apple Silicon Macs, which are among the first hardware, D117). Related: Q33 (enrollment), Q114 (the guarantee on Apple Silicon Macs, which are among the first hardware, D117).
+The owner questions it raises are section 12, questions 12 to 21. Smaller open choices are also listed in section 12. Related: Q33 (enrollment), Q114 (the guarantee on Apple Silicon Macs, which are among the first hardware, D117).
 
 Research date: 2026-12-10. The design was written as desk research. Since then, part of the chain has been built and tested on x86_64, in GitHub Actions, with throwaway test keys only ([08](08-base-build.md), week two). The start of section 2 lists what is built and tested; the rest of this document is still the proposal. Claims about outside projects carry links. Anything I could not confirm from a primary source is marked **(unverified)**. Where only a search summary or an abstract was read, it says so.
 
@@ -216,17 +216,23 @@ This is the precise meaning of "hard guarantee" here. **Content** is guaranteed.
 
 ## 2. The chain, link by link
 
-The current state of our build, as measured in week two ([08](08-base-build.md) sections 6 to 10). **Every result here is from x86_64, in GitHub Actions, under QEMU with KVM, OVMF with Secure Boot on, and a software TPM. The only keys enrolled are throwaway test keys, made in each CI job and deleted at its end** ([08](08-base-build.md) section 7.3). No real key exists yet.
+The state of our build, first measured in week two ([08](08-base-build.md) sections 6 to 10). **Every result here is from x86_64, in GitHub Actions, under QEMU with KVM, OVMF with Secure Boot on, and a software TPM. The only keys enrolled are throwaway test keys, made in each CI job and deleted at its end** ([08](08-base-build.md) section 7.3). No real key exists yet.
 
 - bootc 1.17.6 with its composefs backend, and systemd-boot.
 - **The D101 layout**: an EFI system partition plus one btrfs partition, the OS in its own subvolume (`@os`), no BIOS-boot partition. The signed command line cannot name a disk, so the root is found by its partition type and the command line adds `rootflags=subvol=@os`. The sealed image therefore boots only from that layout ([08](08-base-build.md) section 6.3).
-- **A sealed UKI**: kernel, initramfs and command line in one file, signed with the test db key. systemd-boot is signed with the same key. Sealing runs in CI after the build, outside BuildStream ([08](08-base-build.md) section 7.1). The initramfs is still generic, so one UKI is 253 MB.
+- **A sealed UKI**: kernel, initramfs and command line in one file, signed with the test db key. systemd-boot is signed with the same key. Sealing runs in CI after the build, outside BuildStream ([08](08-base-build.md) section 7.1). The initramfs holds only what finds the disk, so one UKI is about 45 MB on x86_64 ([24](24-performance.md) section 12.12).
 - **The OS fingerprint on the signed command line** (2.5): `composefs.digest=v1-sha512-12:<hex>`, with the older `composefs=<hex>` as a fallback. The sealing step refuses a command line whose digest carries the `?` that would make fs-verity optional.
 - **Our own kernel**: every module signed, unsigned modules refused (`MODULE_SIG_FORCE`), and `lockdown=integrity` and `module.sig_enforce=1` on the signed command line (2.4).
 - **`/etc` and `/var` in memory** (2.6).
 - **Section 9's tamper tests, automated** and passing (9.1).
 
-Not built yet: the TPM layer (section 3), rollback protection (section 5), the signing job and real keys (section 6), enrollment on real machines (section 7), the failure screens (3.5), and all of this on aarch64. aarch64 images are built but not booted in sealed form (D104).
+Built since, in part:
+
+- **The TPM layer** (section 3): the machine's ID and the machine area's key come from the TPM. Binding them to the measured start-up state is not built (Q138).
+- **Rollback protection** (section 5): the updater refuses an older version by its number (D194). The same check at start-up is not built (T246).
+- **The signing job** (section 6): for the lab's TEST images only (D133).
+
+Not built: real keys, enrollment on real machines (section 7), the failure screens (3.5), and all of this on aarch64. aarch64 images are built but not booted in sealed form (D104).
 
 So on x86_64, with test keys, the chain from the firmware to every OS file read is active: the signed boot loader, the signed UKI, the fingerprint on its command line, per-file verification, lockdown and signed modules. What is missing is everything that depends on the TPM or on held keys. One problem is open: the kernel logs fs-verity errors on correct data (2.5, Q109).
 
@@ -349,20 +355,20 @@ systemd has several ways to add content at boot. Each is a hole unless switched 
   - change the timeout;
   - corrupt the random seed. systemd-boot mixes the seed with other entropy rather than trusting it alone (**from memory, unverified**).
 - **What an attacker cannot do:** produce a bootable program.
-- **Today** ([08](08-base-build.md) section 6.3). The install path builds the D101 layout with `bootc install to-filesystem`: no BIOS-boot partition, UEFI boot only. The 1 GB ESP holds systemd-boot, signed, and the UKI. One UKI is 253 MB on x86_64, so the ESP holds three: the running version, its fallback and an update being written. Week one's `bootc install to-disk` layout no longer boots once the image is sealed. The installer should produce the D101 layout.
+- **Today** ([08](08-base-build.md) section 6.3). The install path builds the D101 layout with `bootc install to-filesystem`: no BIOS-boot partition, UEFI boot only. The 1 GB ESP holds systemd-boot, signed, and the UKI. One UKI is about 45 MB on x86_64 ([24](24-performance.md) section 12.12), so the ESP has ample room for the three it must hold: the running version, its fallback and an update being written. Week one's `bootc install to-disk` layout no longer boots once the image is sealed. The installer should produce the D101 layout.
 
 ### 2.9 Kernel command-line editing
 
 - **Under Secure Boot.** A UKI's command line is fixed by its signature, and anything passed from the menu is ignored (2.7).
 - **Without Secure Boot.** Anything goes, the command line passed in is measured into PCR 12, and the TPM refuses.
-- **Proposed sealed command line, beyond bootc's digest option (2.5).** Built so far, on x86_64 with test keys: `lockdown=integrity`, `module.sig_enforce=1` and `systemd.volatile=state` ([08](08-base-build.md) section 2). Tamper test T7a confirms that options given by the boot loader are ignored under Secure Boot.
+- **Proposed sealed command line, beyond bootc's digest option (2.5).** Built: `lockdown=integrity`, `module.sig_enforce=1`, `systemd.volatile=state`, `rd.shell=0 rd.emergency=reboot` and `systemd.import_credentials=no` (`os/files/bootc/*.toml`). Tamper test T7a confirms that options given by the boot loader are ignored under Secure Boot.
   - `lockdown=integrity`;
   - `module.sig_enforce=1`, redundant with the build option;
   - `rd.shell=0 rd.emergency=reboot`;
   - `systemd.import_credentials=no` (built, T218);
   - (not `systemd.image_policy=`: systemd 261.5's sysext and confext do not read it; the policy is a drop-in in the image, 2.7);
   - `systemd.volatile=` as chosen in 2.6.
-- **Every option the kernel and systemd accept is a decision.** The build lints the command line against an allowlist.
+- **Every option the kernel and systemd accept is a decision.** A lint of the whole command line against an allowlist is not built; the build checks `systemd.import_credentials=` (`os/tools/kargs.py`).
 
 ### 2.10 Firmware updates
 
@@ -1003,7 +1009,7 @@ So the guarantee holds with Microsoft's keys present **only if** user folders ar
 - **The risk the recommendation named now comes with the decision:** on a machine whose firmware loses its settings, Secure Boot can go off without the user acting, and the guarantee lapses. The notice is the only mitigation decided. It is not proof, since a modified system can omit it (3.5); only a TPM secret sealed to PCR 7 refusing to open is.
 - **Still open:** whether a separate developer mode survives at all, now that installing without Secure Boot needs none; debug images are covered by D107 (2.11). Section 6.9 recommends none (question 17).
 - **Measured with Secure Boot off** (tamper test T10, x86_64, GitHub Actions, test keys; [08](08-base-build.md) section 9). The same installed disk, booted with stock firmware variables and no keys, boots and runs normally. Nothing stops a modified UKI or boot loader. PCR 7 differs from the Secure Boot boot; PCR 11 is the same. Only a secret sealed to PCR 7 in the TPM would notice, and none exists yet.
-- **What this means for Q104.** Today the guarantee rests entirely on Secure Boot staying on: with it off, a modified system would run, and nothing on the machine would refuse it. Secure Boot is not mandatory (D106). User folders are bound to the TPM (D120), so a system booted with Secure Boot off cannot open them if the binding includes the Secure Boot state (3.4). What the binding is tied to on a machine that runs with Secure Boot off all the time is proposed in section 6.6 (question 14): bind to the state found at setup, with PCR 4 standing in for the signature check when Secure Boot is off. Until a TPM-held secret exists, tamper test T10 has no pass criterion it can check.
+- **What this means for Q104.** Today the guarantee rests entirely on Secure Boot staying on: with it off, a modified system would run, and nothing on the machine would refuse it. Secure Boot is not mandatory (D106). D120 binds user folders to the TPM; that is not built. With it, a system booted with Secure Boot off cannot open them if the binding includes the Secure Boot state (3.4). What the binding is tied to on a machine that runs with Secure Boot off all the time is proposed in section 6.6 (question 14): bind to the state found at setup, with PCR 4 standing in for the signature check when Secure Boot is off. Until a secret is bound to the boot state, tamper test T10 records what it sees and judges nothing (`os/tests/integrity.py`).
 
 ### 7.3 Machines without a TPM
 
@@ -1041,25 +1047,23 @@ TPM 2.0 has been required by Windows 11, so most PCs sold in recent years have o
 
 ## 8. Update integrity
 
-A downloaded update is checked four times before it can affect the machine. Each check is independent of the others.
+A downloaded update is to be checked four times before it can affect the machine. Each check is independent of the others.
 
-1. **Transport and content addressing.** bootc pulls by digest. Each layer's digest is checked against the manifest, and composefs stores objects by their own hash.
-2. **Our image signature, before anything is staged.** Our update service sets `containers-policy.json` to require our image key and calls bootc with `--enforce-container-sigpolicy`. bootc's default does **not** enforce a policy ([bootc switch](https://bootc.dev/bootc/man/bootc-switch.8.html); a third-party advisory says the shipped default accepts anything, [SentinelOne](https://www.sentinelone.com/vulnerability-database/cve-2026-16487/), **unverified**). Whether `bootc upgrade` honours the policy without the flag is **unverified**: a tamper test checks it.
-3. **Version.** The update service refuses an image whose version or SVN is lower than the running one. This stops an attacker who controls the registry, or the network, from serving an old, validly signed image as an "update".
+1. **Transport and content addressing. Built.** bootc pulls by digest. Each layer's digest is checked against the manifest, and composefs stores objects by their own hash.
+2. **Our image signature, before anything is staged. Not built.** The image's `containers-policy.json` is to require our image key. Every pull obeys that file, bootc's included; bootc's default does **not** require a signature ([bootc switch](https://bootc.dev/bootc/man/bootc-switch.8.html)). `--enforce-container-sigpolicy` is not the way: bootc 1.17.6 refuses it together with `--target-imgref`, which `os/files/update/rouge-update` passes.
+3. **Version.** The update service is to refuse an image whose version or SVN is lower than the running one, so that an old, validly signed image is not taken as an update. Built by version number (D194, `os/files/update/rouge-update`); the SVN is not built.
 4. **At the next boot, the chain itself.**
    - The new UKI is signed or the firmware refuses it.
    - Its composefs digest must match the imported tree, or the root does not mount.
    - Every file is checked on read.
-   - The SVN check applies.
+   - The SVN check applies (not built).
 
-   A download modified so that it still passes steps 1–3 is impossible without our keys. Even then, step 4 fails without the Secure Boot key.
+**If a download is damaged or tampered with:**
 
-**If a download is tampered with:**
+- A check that fails stages nothing: the running system is unchanged.
+- A tampered layer that somehow got staged fails at boot. The previous version stays bootable (`os/files/update/rouge-update`). Returning to it by itself needs boot counting: not built (Q156).
 
-- Steps 1–2 reject it. Nothing is staged, the running system is unchanged, and the update is retried later.
-- A tampered layer that somehow got staged fails at boot. The previous version stays bootable, and boot counting returns to it automatically.
-
-**Not built yet: check 2.** The first updates over a network, on the lab machine ([25](25-hardware-lab.md) section 6.3), stage an image with no check of our signature. They rely on TLS to the registry and on who may push to it, and then on check 4 at boot. With Secure Boot off, as on that machine for now, check 4 does not hold against someone who can write the disk. This is acceptable for a lab channel carrying TEST images and not for a product channel (Q132).
+**Until check 2 is built, an update channel carries TEST images only,** never a product image (Q132). It is in its first tests (T1546).
 
 **Freeze attacks.** Someone who controls the network can withhold updates. Releases can carry an expiry date in their signed metadata, so that a machine that sees no newer release for a long time tells the user. That is a later addition (**proposal**).
 
@@ -1102,8 +1106,9 @@ T1–T9 and T14–T16 can run before any TPM work. T10–T13 and T17 need the TP
 **Status: automated on x86_64** ([08](08-base-build.md) section 9, run by `integrity.yml` in GitHub Actions). The tests use throwaway test keys, not production certificates, since none exist yet. They run on the sealed test image with our kernel, in the D101 layout, under KVM, with Secure Boot on and a software TPM. Each test starts from a fresh copy of the installed disk. A refusal counts only if the untouched disk (B0) boots in the same run. Spec 08 holds the exact changes, its pass criteria (narrower than the ones above where the failure screens, boot counting or the TPM are not built) and the run links.
 
 - **Pass:** T1 to T6; T7 for options given by the boot loader and for a separate unsigned kernel entry; T8 for a stripped module, a module signed with another key, and writes to `/dev/mem`; T9 (spec 08's E1).
-- **Recorded, not judged:** T10, because no TPM-held secret exists (7.2).
-- **Not built:** the add-on, credential and SMBIOS parts of T7; the `/tmp` module and kexec parts of T8; T11 to T17.
+- **Recorded, not judged:** T10, because no secret is bound to the boot state yet (7.2).
+- **Built as separate tests:** the add-on, credential, SMBIOS and fw_cfg parts of T7 (PA, PC and PE, 2.7).
+- **Not built:** the `/tmp` module and kexec parts of T8; T11 to T17.
 - **Also run:** an update and a fall-back to the previous version, and a factory reset that recreates the users' subvolume; both pass ([08](08-base-build.md) section 10).
 - **Not covered:** aarch64 (D104), physical attacks, and changes to the disk while the system runs.
 

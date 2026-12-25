@@ -5,7 +5,7 @@ status: in-progress
 owner: t1521-joint
 area: os
 created: 2026-12-25
-updated: 2026-12-25T14:23Z
+updated: 2026-12-25T17:20Z
 blocked: Ready. It waits for the outside readings, and they wait for the owner's answer in T1487.
 parent: T1487
 ---
@@ -67,3 +67,18 @@ So they are merged into one branch ahead of time, on this side only. Nothing is 
 - 2026-12-25T14:09Z Main of today (defba65e6) is merged in: f5f9cc765. Six conflicts, both sides kept in each, read by the OS coordinator. Its full run starts now, to find trouble early; it does not land before the answer in T1487.
   - New for these pieces: the tests' power cut now takes the security chip's power too.
 - 2026-12-25T14:23Z Correction: the full run is 51797336034. The number logged before, 51797335967, is the account service's own tests on the same commit; they passed.
+- 2026-12-25T15:11Z Full run on f5f9cc765 ended: one red test, G20, where an old check does not fit the newer way of turning the measurement off; nothing changed yet. All power-cut and timing tests passed. Some groups took over 15 minutes.
+- 2026-12-25T15:13Z The full run on the merged branch, 51797336034: 283 pass, 6 recorded, 1 fail, read by the OS coordinator.
+  - The one that failed is a check of the sign-in screen's test (G20). It looked for the old reason why a measurement is skipped; since T1548 it is skipped for everyone. What the check is about still holds.
+  - The check is changed to ask for the outcome, and the sign-in screen's own switch, now without effect, goes.
+  - The stricter power cut caused nothing: every power-cut test passed.
+  - Next full run: after the desktop's eighteenth build is on main and merged in, so that one run covers both.
+- 2026-12-25T15:13Z G20's check now asks for the outcome, and the greeter's own drop-in is gone. Committed on base/joint-1, not pushed.
+- 2026-12-25T15:13Z Next: once base/joint-3 is on main, main is merged in, and one full run covers that merge and the G20 fix.
+- 2026-12-25T15:55Z Main at c4fd385c8 is merged into base/joint-1 with no conflicts, and T10's message is corrected. Local checks pass. Not pushed.
+- 2026-12-25T16:16Z Main (c4fd385c8, with the desktop's eighteenth build) is merged in without a conflict, and the sign-in screen's check asks for the outcome. Read by the OS coordinator and pushed as a33eb7a95. Full run: 51813054083.
+- 2026-12-25T17:07Z Full run 51813054083: 282 pass, 6 recorded, 2 fail, read by the OS coordinator.
+  - The sign-in screen's test (G20): a slip in the corrected test. A new variable hides a helper of the same name. Everything after it in the test passed.
+  - One question about the disk's space took 2.7 s, over its limit of 2. It waited for a folder that was being resized on a full disk. That is as old as main, where it took up to 1.6 s; it is repaired here, and the limit stays.
+- 2026-12-25T17:20Z The two red tests of the last run are repaired on base/joint-1, not pushed: G20's check and T1556.
+- 2026-12-25T17:20Z Both red tests are repaired (bb3e8a3a9, 41a2a0833), read by the OS coordinator and pushed; the full run on 41a2a0833 is on its way.
