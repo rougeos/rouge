@@ -261,7 +261,7 @@ def timeline(p, seen):
     with open(p.app.err_path) as err:
         traced = [json.loads(line) for line in err if line.startswith('{"event":"trace-window","side":"backend"')]
     lines = [(t["at"], " ".join([t["what"], *(f"{k}={v}" for k, v in t.items() if k not in ("event", "side", "what", "at"))]))
-             for t in traced if t["what"] in ("keyboard", "focus", "dismiss", "window-left")]
+             for t in traced if t["what"] == "keyboard"]
     return [f"{at:.0f} {what}" for at, what in sorted(lines + seen)]
 
 
