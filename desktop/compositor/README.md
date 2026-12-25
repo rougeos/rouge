@@ -1154,7 +1154,7 @@ shares no build with the renderer.
   before the library sees the request. The menu keeps the keyboard and is not closed by us; when the
   drag is over, one still open takes the pointer again, so that a press outside closes it. The same
   holds for a drag begun with the press that opened the menu. A request that no press or touch
-  answers is told so: its source is cancelled. Checked by `menu_drag` (a finger's grab is not: the
+  answers, or one that names a press sent to another app, is told so: its source is cancelled. Checked by `menu_drag` (a finger's grab is not: the
   check has no touch).
 - **Escape ends a drag of data** (T1523), whichever app began it and whichever has the keyboard: it
   is cancelled, so the source is told so and the window under the pointer has its leave and no drop.

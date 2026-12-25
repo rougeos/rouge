@@ -844,7 +844,8 @@ def menu_drag(renderer, target, work):
             keys = a("kfocus")
             b("heard")  # (what it takes the drag with is sent at its next look)
             button(over, "release")
-            landed = wait_for(lambda: dropped(b) == got + 1, 3)
+            # (More than one: it is told once for each data device it has made.)
+            landed = wait_for(lambda: dropped(b) > got, 3)
             check(r == "ok" and came and landed,
                   f"{renderer}: menu drag: {what} enters the other window and drops there: {r}, {b('dragged')}, from entered {seen} dropped {got} (T1551)")
             return keys, dones() - n
@@ -940,6 +941,13 @@ def menu_drag(renderer, target, work):
         r = a("popup 100 60 22aa22 grab last")
         press = number(a, "serial")
         refused("another app's request for the press that opened the menu", b, f"drag {press}")
+        button(over, "release")
+
+        # With no menu at all: the press held in one app, asked for by another.
+        a("popup-destroy")
+        button(on_a, "press")
+        press = number(a, "serial")
+        refused("another app's request for a press in a window", b, f"drag {press}")
         button(over, "release")
     finally:
         for p in probes:

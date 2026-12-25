@@ -2207,7 +2207,11 @@ impl Comp {
         let grab_serial = pointer.with_grab(|s, g| g.is::<PopupPointerGrab<Comp>>().then_some(s)).flatten();
         let menu = self.client_grab.as_ref().filter(|g| grab_serial == Some(g.serial)).and_then(|g| Some((g.serial, g.popup.clone()?)));
         let allowed = match &menu {
-            None => pointer.has_grab(serial) || self.seat.get_touch().is_some_and(|t| t.has_grab(serial)),
+            // And the press was sent to the app that asks.
+            None => {
+                (pointer.has_grab(serial) || self.seat.get_touch().is_some_and(|t| t.has_grab(serial)))
+                    && !self.recent_input.iter().any(|(s, c)| *s == serial && origin.client().is_none_or(|o| o.id() != *c))
+            }
             Some((menu_serial, _)) => self.last_press.as_ref().is_some_and(|p| {
                 p.serial == serial
                     && self.buttons_down.contains(&p.button)
