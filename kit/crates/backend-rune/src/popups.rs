@@ -89,7 +89,7 @@ pub(crate) fn pressed(at: Slot, id: NodeId, d: &rune::Drag) {
         rune::Phase::Down if on_wayland() && !popups.owners.borrow().contains_key(&id) => {
             let is_rtl = d.direction() == rune::Direction::Rtl;
             let down = [if is_rtl { d.w - d.x } else { d.x }, d.y];
-            popups.press.set(Some(Press { id, at: d.window, down, size: [d.w, d.h], is_rtl, has_own: false }));
+            popups.press.set(Some(Press { id, at: d.window, down, size: [d.w, d.h], is_rtl, has_own: false, is_escaped: false }));
         }
         rune::Phase::Up => popups.press.set(None),
         _ => {}
@@ -180,6 +180,8 @@ struct Press {
     is_rtl: bool,
     /// A button has gone down in a popup since: the next release there is that one's.
     has_own: bool,
+    /// Escape was pressed in a popup: to be cancelled.
+    is_escaped: bool,
 }
 
 #[derive(Default)]
@@ -238,8 +240,6 @@ struct Popups {
     open: Cell<Option<NodeId>>,
     /// The press held on a trigger of this window, or shell surface.
     press: Cell<Option<Press>>,
-    /// Escape was pressed in a popup while `press` was held.
-    is_escaped: Cell<bool>,
 }
 
 thread_local! {
@@ -270,7 +270,6 @@ impl Popups {
             focused_at: Cell::new(None),
             open: Cell::new(None),
             press: Cell::new(None),
-            is_escaped: Cell::new(false),
         })
     }
 
@@ -812,8 +811,12 @@ fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corne
     let sized = match of(at).press.get() {
         Some(_) => sized.on_escape(move |_h: &mut Host, tx: &mut Tx| {
             let popups = of(at);
-            popups.is_escaped.set(true);
-            popups.wake();
+            // Marked on the press itself: one that has ended meanwhile takes the mark with it.
+            if let Some(mut press) = popups.press.get() {
+                press.is_escaped = true;
+                popups.press.set(Some(press));
+                popups.wake();
+            }
             tx.live_only();
         }),
         None => sized,
@@ -1089,7 +1092,7 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
         notes
     });
     let _ = host.schedule_retry_wake(tx);
-    if popups.is_escaped.take() {
+    if popups.press.get().is_some_and(|p| p.is_escaped) {
         tx.cancel_pointer();
     }
     let mut changed = false;
