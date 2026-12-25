@@ -345,11 +345,13 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
         e = e.hidden(true)
     }
     // Paint
-    // A material in a popup's surface, which has nothing under it to blur (popups.rs).
+    // A material in a popup's surface, which has nothing under it to blur: the compositor blurs
+    // behind it, or it is painted opaque (popups.rs).
     #[cfg(feature = "overlay-surfaces")]
-    let is_solid = s.bblur.is_some() && crate::popups::is_building_in_one();
+    let popup = crate::popups::blur_behind();
     #[cfg(not(feature = "overlay-surfaces"))]
-    let is_solid = false;
+    let popup: Option<bool> = None;
+    let is_solid = s.bblur.is_some() && popup == Some(false);
     if let Some(c) = &s.fill {
         e = e.fill(if is_solid { color(kit_core::theme::over_content(c.resolve(dark), dark)) } else { cv(c, dark) })
     }
@@ -407,7 +409,7 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     if let Some(b) = s.blur {
         e = e.blur(b)
     }
-    if let Some(b) = s.bblur.filter(|_| !is_solid) {
+    if let Some(b) = s.bblur.filter(|_| popup.is_none()) {
         e = match s.bsat {
             Some(k) if k != 1.0 => e.backdrop_blur(rune::BackdropBlur::new(b).saturate(k)),
             _ => e.backdrop_blur(b),

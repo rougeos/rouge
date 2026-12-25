@@ -37,7 +37,11 @@
 //! popup was placed (`kit: overlay-placed`).
 //!
 //! A popup's elements are in the inspect tree, under the element it opened from (`held`), and the
-//! renderer tells a screen reader of them on Linux (T535). Not here yet: the material request (T530).
+//! renderer tells a screen reader of them on Linux (T535).
+//!
+//! A popup has nothing of its window under it, so a menu's backdrop blur is our compositor's to
+//! draw behind it, told of its rectangle (material.rs). Where it draws it, the menu keeps its
+//! translucent tint; anywhere else it is painted opaque (paint.rs).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -48,6 +52,7 @@ use std::time::Instant;
 use kit_core::NodeId;
 use kit_core::overlay::{Align, Overlay, Side};
 use kit_core::protocol::Event;
+use kit_core::style::Env;
 use rune::popup::{
     PopupAnchorEdge, PopupAnchorRect, PopupConstraintAdjustment, PopupDismissReason, PopupGrabPolicy, PopupGravity, PopupHost, PopupId,
     PopupNotification, PopupOutcome, PopupParent, PopupPlacement, PopupSpec,
@@ -90,6 +95,9 @@ struct Wanted {
     /// Its element has an exit: the compositor shows it leaving (popup_exit.rs).
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     leaves: bool,
+    /// The corners its blur is told with, if its element is a material (material.rs).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    corner: Option<i32>,
 }
 
 /// An overlay shown in a popup.
@@ -162,8 +170,11 @@ thread_local! {
     static ALL: RefCell<HashMap<Slot, Rc<Popups>>> = RefCell::new(HashMap::new());
     /// Whose view is running, or ran last.
     static BUILT_FOR: Cell<Slot> = const { Cell::new(OWN_WINDOW) };
-    /// The overlays being built, outermost first, each with whether it goes to a popup.
-    static BUILDING: RefCell<Vec<(NodeId, bool)>> = const { RefCell::new(Vec::new()) };
+    /// The overlays being built, outermost first, each with whether it goes to a popup, and whether
+    /// its element there is a material.
+    static BUILDING: RefCell<Vec<(NodeId, bool, bool)>> = const { RefCell::new(Vec::new()) };
+    /// Whether the compositor draws the blur behind popups, in the view running or run last.
+    static BLURRED: Cell<bool> = const { Cell::new(false) };
 }
 
 impl Popups {
@@ -249,19 +260,29 @@ pub(crate) fn rect_in_window(id: NodeId, r: [f32; 4]) -> [f32; 4] {
 }
 
 /// The view starts building node `id`, an overlay when `o` is given (view.rs).
-pub(crate) fn enter(id: NodeId, o: Option<&Overlay>) {
+pub(crate) fn enter(h: &Host, id: NodeId, o: Option<&Overlay>, env: &Env) {
     if let Some(o) = o {
         let popup = wants(o);
-        BUILDING.with(|b| b.borrow_mut().push((id, popup)));
+        let is_material = popup && corner(h, id, env).is_some();
+        BUILDING.with(|b| b.borrow_mut().push((id, popup, is_material)));
     }
     // Inside a popup's overlay: its points are that popup's; outside, the window's.
-    let owner = BUILDING.with(|b| b.borrow().last().filter(|(_, popup)| *popup).map(|(o, _)| *o));
+    let owner = building_in().map(|(o, _)| o);
     let popups = now();
     let mut owners = popups.owners.borrow_mut();
     match owner {
         Some(owner) => owners.insert(id, owner),
         None => owners.remove(&id),
     };
+}
+
+/// The popup overlay being built in, and whether its element is a material.
+fn building_in() -> Option<(NodeId, bool)> {
+    BUILDING.with(|b| b.borrow().last().filter(|(_, popup, _)| *popup).map(|(o, _, is_material)| (*o, *is_material)))
+}
+
+fn corner(h: &Host, id: NodeId, env: &Env) -> Option<i32> {
+    crate::material::popup_corner(&h.overrides().effective_style(&h.tree(), id, env).0)
 }
 
 /// What an open popup holds, for the inspect tree.
@@ -317,11 +338,17 @@ pub(crate) fn act(at: Slot, key: &str, action: kit_core::inspect::Action) -> Opt
     took
 }
 
-/// Whether what is being built goes to a popup. A popup's surface has nothing under it, so a
-/// material's blur there blurs nothing, and what is behind the popup would show through sharp: it is
-/// painted opaque instead (paint.rs), until the compositor blurs behind popups (T530).
-pub(crate) fn is_building_in_one() -> bool {
-    BUILDING.with(|b| b.borrow().last().is_some_and(|(_, popup)| *popup))
+/// Whether what is being built goes to a popup, and if so whether the compositor blurs behind it.
+/// A popup's surface has nothing under it, so the renderer's blur there blurs nothing, and without the
+/// compositor's what is behind the popup would show through sharp: a material is then painted
+/// opaque (paint.rs).
+pub(crate) fn blur_behind() -> Option<bool> {
+    building_in().map(|(_, is_material)| is_material && BLURRED.get())
+}
+
+/// What the view's memos are told of popups: whether theirs paint the translucent form.
+pub(crate) fn is_blurred() -> bool {
+    BLURRED.get()
 }
 
 /// The view has built the node `enter` was given.
@@ -342,6 +369,7 @@ pub(crate) fn built_in_but_off() {
 /// The window `slot` is made: its popups hang from it.
 pub(crate) fn bind(slot: Slot, window: &WindowHandle) {
     let mut host = PopupHost::new();
+    host.set_settings(crate::platform::popup_settings());
     host.bind_window(window.clone());
     host.set_waker(move || poll_soon(slot));
     host.set_accessibility_waker(move || poll_soon(slot));
@@ -355,6 +383,7 @@ pub(crate) fn bind(slot: Slot, window: &WindowHandle) {
 /// that, a new one each time it is shown, so this is said once, before the first.
 pub(crate) fn bind_shell(slot: Slot, overlay: &OverlayHandle<Host>) {
     let mut host = PopupHost::new();
+    host.set_settings(crate::platform::popup_settings());
     host.bind_overlay(overlay);
     host.set_waker(move || poll_soon(slot));
     host.set_accessibility_waker(move || poll_soon(slot));
@@ -374,6 +403,7 @@ pub(crate) fn wants(o: &Overlay) -> bool {
 /// stay wanted while their nodes are in the tree with their overlay (`after_build`).
 pub(crate) fn before_build(h: &Host) {
     BUILT_FOR.set(h.slot);
+    BLURRED.set(enabled() && crate::material::popups_blurred(h.slot));
     // A window's are kept from its first view on, with a host or none: an overlay drawn in the window is
     // traced from the view to the frame that shows it (`note_in_window`, `frame_drawn`).
     if !crate::shell::active() {
@@ -401,7 +431,7 @@ fn still_wanted(h: &Host, id: NodeId) -> bool {
 /// For one inside another popup's overlay, the watch is laid out in that popup.
 pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: El) -> El {
     // Inside an overlay that goes to a popup: built by `child` for that overlay's content.
-    let parent = BUILDING.with(|b| b.borrow().last().filter(|(_, popup)| *popup).map(|(p, _)| *p));
+    let parent = building_in().map(|(p, _)| p);
     let popups = now();
     {
         let mut s = popups.state.borrow_mut();
@@ -409,7 +439,7 @@ pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: 
             s.since.insert(id, Instant::now());
             eprintln!("kit: overlay-step id={id} view ms=0.00 wall={:.1}", crate::now_ms());
         }
-        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content, leaves: false });
+        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content, leaves: false, corner: None });
     }
     let (at, key) = (popups.at, anchor);
     watch.inert().on_layout_any(move |_r, tx: &mut Tx| {
@@ -629,12 +659,17 @@ const FITTED_MAX: (f32, f32) = (2048.0, 2048.0);
 /// shadow needs) at the size it takes, held to `held` points high when the display server gave
 /// it less than that, with an overlay layer of its own for what the element puts in one. Its
 /// laid-out size is reported for the overlay `id` of `at` (`apply`).
-fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>) -> El {
+fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corner: Option<i32>) -> El {
+    #[cfg(not(target_os = "linux"))]
+    let _ = corner;
     let content = match held {
         Some(h) => content.max_h(h),
         None => content,
     };
     let fit = el().key("kit-popup-content").pin(Some(margin), Some(margin), None, None).child(content).on_layout_any(move |r, tx: &mut Tx| {
+        // Now, in the frame that has this size, so that its commit carries it.
+        #[cfg(target_os = "linux")]
+        crate::material::popup_laid(at, id, margin, [r[2], r[3]], corner);
         let popups = of(at);
         popups.laid.borrow_mut().push((id, [r[2], r[3]]));
         popups.is_dirty.set(true);
@@ -699,8 +734,13 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
                     if w.leaves {
                         crate::popup_exit::tell(host, handle.id(), true);
                     }
-                    host.set_content(handle.id(), root(popups.at, id, w.content.clone(), margin, None));
                     let size = [fitted.0, fitted.1];
+                    // Before the popup has a buffer: its first frame has the blur.
+                    #[cfg(target_os = "linux")]
+                    if let Some(wayland) = host.wayland_surface(handle.id()) {
+                        crate::material::popup_opened(popups.at, id, wayland, margin, size, w.corner);
+                    }
+                    host.set_content(handle.id(), root(popups.at, id, w.content.clone(), margin, None, w.corner));
                     let asked = placement(&w.overlay, side, anchor, size, room);
                     s.shown.insert(id, Shown { popup: handle.id(), asked, size, margin, held: None });
                     woken = true;
@@ -717,7 +757,7 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
                 sh.asked = asked;
             }
             if !opening_only {
-                host.set_content(sh.popup, root(popups.at, id, w.content.clone(), sh.margin, sh.held));
+                host.set_content(sh.popup, root(popups.at, id, w.content.clone(), sh.margin, sh.held, w.corner));
                 woken = true;
             }
         }
@@ -782,6 +822,7 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         s.wanted.retain(|id, _| still_wanted(h, *id));
         for (id, w) in &mut s.wanted {
             w.leaves = h.env.get().is_some_and(|env| h.overrides().effective_style(&h.tree(), *id, &env).0.exit.is_some());
+            w.corner = h.env.get().and_then(|env| corner(h, *id, &env));
         }
         let Some(host) = s.host.as_mut() else { break 'built (None, Vec::new()) };
         // Gone from the tree: closed.
@@ -795,6 +836,7 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         }
         for id in gone {
             if let Some(sh) = s.shown.remove(&id) {
+                crate::material::popup_gone(popups.at, id);
                 host.dismiss(sh.popup, PopupDismissReason::Programmatic);
                 if tracing() {
                     eprintln!("kit: overlay-closed id={id}");
@@ -916,6 +958,7 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                 PopupNotification::Dismissed { id: popup, reason } => {
                     let Some(node) = s.shown.iter().find(|(_, sh)| sh.popup == popup).map(|(n, _)| *n) else { continue };
                     s.shown.remove(&node);
+                    crate::material::popup_gone(popups.at, node);
                     if let Some(f) = frames().get_mut(&popups.at) {
                         f.frames.remove(&node);
                     }
@@ -940,7 +983,7 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
         if let Some(host) = s.host.as_mut() {
             for node in reheld {
                 if let (Some(sh), Some(w)) = (s.shown.get(&node), s.wanted.get(&node)) {
-                    host.set_content(sh.popup, root(popups.at, node, w.content.clone(), sh.margin, sh.held));
+                    host.set_content(sh.popup, root(popups.at, node, w.content.clone(), sh.margin, sh.held, w.corner));
                 }
             }
         }
@@ -995,6 +1038,7 @@ pub(crate) fn parent_focus(at: Slot, focused: bool) {
 
 /// The window `slot` closed: every popup of its goes with it.
 pub(crate) fn parent_closed(slot: Slot) {
+    crate::material::popups_gone(slot);
     if let Some(host) = of(slot).state.borrow_mut().host.as_mut() {
         host.handle_parent_closed()
     }
@@ -1014,6 +1058,7 @@ pub(crate) fn forget(slot: Slot) {
 pub(crate) fn surface_closing(h: &Host) {
     let Some(popups) = ALL.with(|all| all.borrow_mut().remove(&h.slot)) else { return };
     frames().remove(&h.slot);
+    crate::material::popups_gone(h.slot);
     let s = &mut *popups.state.borrow_mut();
     if let Some(host) = s.host.as_mut() {
         host.handle_parent_closed()
