@@ -3031,13 +3031,17 @@ impl Comp {
 
     /// The pointer's motion to `pos`, where `under` is, for every focus the
     /// compositor itself finds. While a button that was down as a popup grab
-    /// began is still down (`held_press`), and nothing of its client is under
-    /// the pointer, the events go to the surface it was pressed on, as the
-    /// protocol's implicit grab has it, which the popup grab replaced. So the
-    /// client hears the release wherever it is: a menu pressed open, dragged
-    /// away from and let go.
+    /// began is still down (`held_press`), and the pointer is over neither the
+    /// surface it was pressed on nor a popup of that client, the events go to
+    /// that surface, as the protocol's implicit grab has it, which the popup
+    /// grab replaced: a menu is the one exception. So the client hears the
+    /// release wherever it is: a menu pressed open, dragged away from and let
+    /// go.
     fn pointer_motion(&mut self, pointer: &smithay::input::pointer::PointerHandle<Self>, pos: Point<f64, Logical>, under: Option<(WlSurface, Point<f64, Logical>)>, time: smithay::backend::input::InputTime) {
-        let kept = self.held_down().filter(|h| h.on.0.alive() && !under.as_ref().is_some_and(|(s, _)| s.client().is_some_and(|c| c.id() == h.client)));
+        let kept = self.held_down().filter(|h| {
+            let is_its = |s: &WlSurface| *s == h.on.0 || (s.client().is_some_and(|c| c.id() == h.client) && self.in_popup(s));
+            h.on.0.alive() && !under.as_ref().is_some_and(|(s, _)| is_its(s))
+        });
         let under = kept.map(|h| h.on.clone()).or(under).map(|(s, p)| (s.into(), p));
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });

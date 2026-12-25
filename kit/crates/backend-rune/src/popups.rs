@@ -81,6 +81,43 @@ pub(crate) fn scroll(at: Slot, ask: ScrollAsk) {
     popups.wake();
 }
 
+/// The drag `d` of `id`, a trigger that opens a popup. One inside a popup is not followed: its
+/// points are that popup's.
+pub(crate) fn pressed(at: Slot, id: NodeId, d: &rune::Drag) {
+    let popups = of(at);
+    match d.phase {
+        rune::Phase::Down if on_wayland() && !popups.owners.borrow().contains_key(&id) => {
+            let is_rtl = d.direction() == rune::Direction::Rtl;
+            let down = [if is_rtl { d.w - d.x } else { d.x }, d.y];
+            popups.press.set(Some(Press { id, at: d.window, down, size: [d.w, d.h], is_rtl, has_own: false }));
+        }
+        rune::Phase::Up => popups.press.set(None),
+        _ => {}
+    }
+}
+
+/// A button went down, or up, at `p` in the popup of `node`, while a press on a trigger is held.
+/// Its release there ends that press: told to the app as the trigger's own, in window points, and
+/// ended here, as no release will reach the window.
+fn button_on_popup(h: &Host, popups: &Popups, node: NodeId, is_pressed: bool, p: [f32; 2], tx: &mut Tx) {
+    let Some(mut press) = popups.press.get() else { return };
+    if is_pressed || press.has_own {
+        press.has_own = is_pressed;
+        popups.press.set(Some(press));
+        return;
+    }
+    let Some((origin, margin)) = frames().get(&popups.at).and_then(|f| f.frames.get(&node).copied()) else { return };
+    popups.press.set(None);
+    let [x, y] = surface_to_window(origin, margin, p);
+    let dx = if press.is_rtl { press.at[0] - x } else { x - press.at[0] };
+    let dy = y - press.at[1];
+    let input = crate::drags::input(press.id, "up", 0.0);
+    let early = crate::signals::early(h, tx, 1);
+    let ([down_x, down_y], [width, height]) = (press.down, press.size);
+    emit(Event::Track { id: press.id, phase: "up", x: down_x + dx, y: down_y + dy, w: width, h: height, dx, dy, canceled: false, input, early });
+    tx.cancel_pointer();
+}
+
 /// Whether anchored overlays open in a surface of their own: always in a shell surface, and in a
 /// window with the switch, read once. On our desktop (Wayland popups) and on macOS (the renderer's
 /// child panels).
@@ -128,6 +165,21 @@ struct Shown {
     /// The content's height as the display server last gave it, when shorter than asked: the
     /// content is held to it, and scrolls (`fit`).
     held: Option<f32>,
+}
+
+/// A press held on a trigger that opens a popup. The popup's surface is another one than the
+/// press's, and where the button is let go may be in it, which only the popup hears.
+#[derive(Clone, Copy)]
+struct Press {
+    /// The trigger.
+    id: NodeId,
+    /// Where it was pressed, in window points, and in the trigger's own as `track` tells them.
+    at: [f32; 2],
+    down: [f32; 2],
+    size: [f32; 2],
+    is_rtl: bool,
+    /// A button has gone down in a popup since: the next release there is that one's.
+    has_own: bool,
 }
 
 #[derive(Default)]
@@ -184,6 +236,8 @@ struct Popups {
     /// The modal overlay whose popup is open, as the other shell surfaces were last told
     /// (`tell_others`): a press on any of them closes it.
     open: Cell<Option<NodeId>>,
+    /// The press held on a trigger of this window, or shell surface.
+    press: Cell<Option<Press>>,
 }
 
 thread_local! {
@@ -213,6 +267,7 @@ impl Popups {
             is_focused: Cell::new(!crate::shell::active()),
             focused_at: Cell::new(None),
             open: Cell::new(None),
+            press: Cell::new(None),
         })
     }
 
@@ -693,6 +748,11 @@ fn placement(o: &Overlay, side: Side, anchor: [f32; 4], size: [f32; 2], window: 
 /// menu (presses are dropped while the window is drawn busy) until it answers, or until a press
 /// on another app's window. Wayland only: elsewhere the press may reach the popup's host alone.
 fn closes_in_order() -> bool {
+    on_wayland()
+}
+
+/// Whether the popups are Wayland's: each takes the pointer's input itself.
+fn on_wayland() -> bool {
     cfg!(target_os = "linux") && ["WAYLAND_DISPLAY", "WAYLAND_SOCKET"].iter().any(|v| std::env::var_os(v).is_some())
 }
 
@@ -928,6 +988,7 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
                 crate::popup_exit::tell(host, sh.popup, false);
             }
         }
+        let has_gone = !gone.is_empty();
         for id in gone {
             if let Some(sh) = s.shown.remove(&id) {
                 crate::material::popup_gone(popups.at, id);
@@ -938,6 +999,11 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
             }
             s.anchors.remove(&id);
             s.since.remove(&id);
+        }
+        // The app closed the menu (Escape) with the button down: nothing is left to choose. Not
+        // before one has closed: the press is told to the app before its menu is in the tree.
+        if has_gone && s.wanted.is_empty() {
+            popups.press.set(None);
         }
         // Which popup each node of this view is drawn in, for its points (`point_in_window`).
         let owners = {
@@ -1056,9 +1122,15 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                         eprintln!("kit: overlay-dismissed id={node} reason={reason:?}");
                     }
                     if reason != PopupDismissReason::Programmatic {
+                        // The menu went under the held press: there is nothing left to choose.
+                        popups.press.set(None);
                         emit(Event::Dismiss { id: node });
                         changed = true;
                     }
+                }
+                PopupNotification::PointerButtonOnPopup { id: popup, pressed, x, y, .. } => {
+                    let Some(node) = s.shown.iter().find(|(_, sh)| sh.popup == popup).map(|(n, _)| *n) else { continue };
+                    button_on_popup(h, &popups, node, pressed, [x, y], tx);
                 }
                 PopupNotification::KeyboardFocusChanged { id: popup, focused } if tracing() => {
                     eprintln!("kit: overlay-keyboard popup={popup:?} focused={focused} wall={:.1}", crate::now_ms());
