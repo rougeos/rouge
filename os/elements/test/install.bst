@@ -24,6 +24,7 @@ config:
   - install -Dm755 installer/rouge-installer "%{install-root}%{libexecdir}/rouge/installer/rouge-installer"
   - install -Dm644 installer/com.rougeos.Installer.varlink "%{install-root}%{datadir}/rouge/installer/com.rougeos.Installer.varlink"
   - install -Dm755 installer/rouge-stick-generator "%{install-root}%{indep-libdir}/systemd/system-generators/rouge-stick-generator"
+  - install -Dm755 installer/rouge-stick-mask "%{install-root}%{libexecdir}/rouge/installer/rouge-stick-mask"
   - install -Dm644 installer/may-run "%{install-root}%{indep-libdir}/rouge/installer/may-run"
   - install -Dm644 installer/follow "%{install-root}%{indep-libdir}/rouge/installer/follow"
   - install -Dm644 -t "%{install-root}%{unitdir}" installer/rouge-stick.target installer/rouge-stick-screen.service installer/rouge-installer.socket installer/rouge-installer.service

@@ -24,7 +24,9 @@ type Disk (
   transport: ?string,
   # erase_shared: other disks can lose data; the screens ask for one more tick.
   verdict: (erase, erase_named, erase_shared, not_offered),
-  # What is on it, or why not. erase: null.
+  # What is on it, for erase_named and erase_shared; else empty.
+  holds: [](windows, linux, lvm, encrypted, files, unknown),
+  # Why a disk is shared or not offered; else null.
   note: ?Note
 )
 

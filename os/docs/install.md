@@ -111,12 +111,29 @@ The machine starts to a console, with root logged in; there is no sign-in screen
 
 ## The stick's mode and the installer's service (task T1561, not yet a stick)
 
-Started with `rouge.installer=1 systemd.unit=rouge-stick.target` on the kernel's command line, the TEST image is a stick and not a computer to use:
+Started with `rouge.installer=1 systemd.unit=rouge-stick.target noresume systemd.swap=0` on the kernel's command line, the TEST image is a stick and not a computer to use:
 
 - Only what `/usr/lib/rouge/installer/may-run` names is started: no console sign-in, no SSH, no account service, no machine area, no updater, no network. A generator masks every other unit that something would start by itself.
 - udevd does not put RAID or LVM sets together, so that a stranger's disks are looked at and never started.
 - The screens are not built yet. A line on the first terminal says so.
 - The service `rouge-installer` answers `com.rougeos.Installer` (`/usr/share/rouge/installer/`) on `/run/rouge-installer/installer`, to the screens' user `rouge-setup` alone: `Probe`, `Plan`, `Start`, `Watch`, `Restart`. Nothing that crosses it is a path, an image name, a key or an option. The system it installs is the stick's own, and the name it follows is in `/usr/lib/rouge/installer/follow`.
+
+**The mode fails closed.** `rouge-stick-generator` (a few lines of shell, which look at the command line and do nothing else on every other start) first writes a `rouge-stick.target` that only says the stick cannot start and switches the computer off, makes `emergency.target` and `rescue.target` lead to the same, and masks every shell and sign-in. Its Python half (`rouge-stick-mask`) masks the rest and, as its last act, removes that target. If it fails in any way, the closed one stays.
+
+What the image's generators make on a stick (they run at the same time as ours, so their output is not read; what must not run is masked by name):
+
+| Generator | On a stick |
+| --- | --- |
+| `rouge-data-mounts` | the users' and machine's subvolumes: masked |
+| `systemd-gpt-auto-generator` | looks only at the disk the system runs from: the stick's ESP at `/boot` (kept) |
+| `systemd-fstab-generator` | `/` and `/var` in memory; the image's `/etc/fstab` names no disk |
+| `systemd-getty-generator` | a sign-in on the serial console: masked |
+| `systemd-hibernate-resume-generator` | in the initramfs only; it would resume from a swap the firmware names, on any disk: `noresume` on the stick's command line |
+| `bootc-systemd-generator` | bootc's own preparations of `/etc` and users |
+| `zram` swap, set up by its unit | memory only |
+| `cryptsetup`, `veritysetup`, `integritysetup` | nothing (no table, no argument); their units are masked |
+| `bless-boot`, `tpm2`, `ssh`, `rc-local` | masked (ssh's and imds's generators are masked in the image already) |
+| `debug`, `run`, `import`, `factory-reset`, `system-update`, `podman`, `ostree` | nothing without an argument, a credential or a file the image does not have |
 
 The signed boot image that carries the argument, and the stick itself, are not made by the build yet.
 

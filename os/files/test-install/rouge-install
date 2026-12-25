@@ -74,6 +74,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 
@@ -138,11 +139,12 @@ class Refuse(Exception):
 
 
 class Why(str):
-    """A reason as its sentence, with the code a screen has its own words for."""
+    """A reason as its sentence, with the code a screen has its own words for
+    and what goes into those words (names: strings)."""
 
-    def __new__(cls, code, sentence):
+    def __new__(cls, code, sentence, **names):
         w = super().__new__(cls, sentence)
-        w.code = code
+        w.code, w.names = code, {k: str(v) for k, v in names.items()}
         return w
 
 
@@ -420,16 +422,17 @@ def check_target(t, running, swap=0, sets=False):
     if t.get("sector") is None:
         return False, Why("unreadable", f"the logical sector size of {t['name']} cannot be read")
     if t["sector"] != 512:
-        return False, Why("sector_size", (f"{t['name']} has {t['sector']}-byte logical sectors, which are not supported yet: "
-                       "choose a disk with 512-byte sectors"))
+        return False, Why("sector_size", (f"{t['name']} has {t['sector']}-byte logical sectors, which are not supported "
+                                          "yet: choose a disk with 512-byte sectors"), sector_bytes=t["sector"])
     if t["name"] in running:
         return False, Why("running", f"{t['name']} is the disk this system runs from")
     if t.get("diskseq") is None:
         return False, Why("unreadable", f"{t['name']} has no disk sequence number")
     if t["size"] < MIN_BYTES + swap:
         needed = f"{MIN_BYTES >> 30} GiB" + (f" plus {swap >> 30} GiB of swap" if swap else "")
-        return False, Why("too_small", (f"{t['name']} is too small ({t['size']} bytes): use a disk of at least {needed}, so that "
-                       "the system can update itself"))
+        return False, Why("too_small", (f"{t['name']} is too small ({t['size']} bytes): use a disk of at least "
+                                        f"{needed}, so that the system can update itself"),
+                          needed_bytes=MIN_BYTES + swap, size_bytes=t["size"])
     if t["holders"]:
         return False, Why("in_use", f"{t['name']} is in use by {', '.join(sorted(t['holders']))} (device mapper, RAID or similar)")
     if t["mounted"]:
@@ -446,7 +449,8 @@ def check_target(t, running, swap=0, sets=False):
         for s in sig:
             if sets and firmware_raid(s):
                 return False, Why("firmware_raid", "This disk is part of a RAID set made by the computer's firmware; "
-                                                   "turn RAID off in the firmware's settings first.")
+                                                   "take the set apart in the firmware's settings first. What is on "
+                                                   "the set is lost then.")
             if not sets and (s in MEMBER_TYPES or s.endswith("_member")):
                 what = MEMBER_TYPES.get(s, f"a member of a storage set ({s})")
                 return False, Why("member", f"{dev} is {what}: remove it from its set first, outside this command")
@@ -480,14 +484,18 @@ def firmware_raid(signature):
 
 
 def set_kind(sigs, types):
-    """"uncounted" for a member of a set whose size is not read here, else
-    None (LVM and btrfs are counted, by set_counts)."""
+    """The kind of a set whose size is not read here ("raid", "zfs",
+    "windows" or "other"), else None (LVM and btrfs are counted, by
+    counted_shared)."""
     if types & WINDOWS_SETS:
-        return "uncounted"
+        return "windows"
+    if "linux_raid_member" in sigs:
+        return "raid"
+    if "zfs_member" in sigs:
+        return "zfs"
     for s in sigs:
-        # Linux's own RAID, ZFS and every other *_member there is no count for.
         if s in ("bcache", "ceph_bluestore") or (s.endswith("_member") and s != "LVM2_member" and not firmware_raid(s)):
-            return "uncounted"
+            return "other"
     return None
 
 
@@ -525,59 +533,138 @@ def partition_types(seq):
         return set()
 
 
-def holds(sigs, types):
-    """(code, sentence) naming what an erasable disk holds."""
-    if "crypto_LUKS" in sigs:
-        return "encrypted", "This disk holds encrypted data that cannot be looked into; all of it will be erased."
+# What a disk holds, in the order a screen names them.
+HOLDS = {"windows": "Windows or files from Windows", "linux": "Linux or files from Linux",
+         "lvm": "Linux set up with LVM", "encrypted": "encrypted data that cannot be looked into",
+         "files": "files", "unknown": "something that was not recognised"}
+# How a disk with no signature is looked at: its two ends and places between.
+SAMPLE_END = 1 << 20
+SAMPLE_PLACES = 64
+SAMPLE_PLACE = 4 << 10
+
+
+def holds_sentence(holds):
+    """The first two of holds in English, for the journal and the tests."""
+    return f"This disk holds {' and '.join(HOLDS[h] for h in holds[:2])}; all of it will be erased."
+
+
+def sample_zeros(path, size, ends):
+    """Whether the samples of the device or file at path are all zeros. ends:
+    its first and last MiB too (left out where a partition table lives)."""
+    fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC)
+    try:
+        end = min(SAMPLE_END, size)
+        places = [(0, end), (size - end, end)] if ends else []
+        inner = max(size - 2 * end - SAMPLE_PLACE, 0)
+        places += [(end + inner * i // (SAMPLE_PLACES - 1) // 512 * 512, SAMPLE_PLACE) for i in range(SAMPLE_PLACES)
+                   if size > 2 * end]
+        for offset, length in places:
+            data = os.pread(fd, length, offset)
+            if data.count(0) != len(data):
+                return False
+            if len(data) < min(length, size - offset):
+                raise OSError(f"{path}: a short read at {offset}")
+        return True
+    finally:
+        os.close(fd)
+
+
+def zeros(path, size, ends=True):
+    """sample_zeros with the time limit of every reading."""
+    box = []
+
+    def run():
+        try:
+            box.append((True, sample_zeros(path, size, ends)))
+        except OSError as e:
+            box.append((False, e))
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(READ_SECONDS)
+    if not box:
+        raise ToolHung("the disk did not answer a read", detail=f"{path}: no answer in {READ_SECONDS} s")
+    ok, value = box[0]
+    if not ok:
+        raise value
+    return value
+
+
+def what_it_holds(sigs, types, unknown):
+    """The list of what an erasable disk holds, in HOLDS' order."""
+    found = set()
+    if {"ntfs", "BitLocker"} & sigs or WINDOWS_RESERVED in types:
+        found.add("windows")
+    if LINUX_FS & sigs:
+        found.add("linux")
     if "LVM2_member" in sigs:
-        return "lvm", "This disk holds Linux set up with LVM; all of it will be erased."
-    windows = bool({"ntfs", "BitLocker"} & sigs) or WINDOWS_RESERVED in types
-    linux = bool(LINUX_FS & sigs)
-    if windows and linux:
-        return "windows_linux", "This disk holds Windows and Linux; all of it will be erased."
-    if windows:
-        return "windows", "This disk holds Windows; all of it will be erased."
-    if linux:
-        return "linux", "This disk holds Linux; all of it will be erased."
-    return "files", "This disk holds files; all of them will be erased."
+        found.add("lvm")
+    if "crypto_LUKS" in sigs:
+        found.add("encrypted")
+    other = sigs - LINUX_FS - {"ntfs", "BitLocker", "LVM2_member", "crypto_LUKS", "gpt", "dos", "PMBR"}
+    other = {x for x in other if not x.endswith("_member") and x not in ("bcache", "ceph_bluestore")}
+    # A FAT beside Windows or Linux is its boot partition, not someone's files.
+    if found & {"windows", "linux", "lvm", "encrypted"}:
+        other -= {"vfat"}
+    if other:
+        found.add("files")
+    if unknown:
+        found.add("unknown")
+    return [h for h in HOLDS if h in found]
 
 
 def verdict(t, running, swap=0):
-    """(verdict, reason) for the disk described by t: "erase" (reason None),
+    """(verdict, holds, why) for the disk described by t. verdict: "erase",
     "erase_named", "erase_shared" (other disks can lose data) or
-    "not_offered". The reason is a Why. A disk that cannot be read in time is
-    not offered."""
-    cannot = ("not_offered", Why("unreadable", "This disk cannot be read."))
+    "not_offered". holds: what is on it, for the two in the middle. why: a
+    Why, for erase_shared and not_offered. A disk that cannot be read in time
+    is not offered."""
+    cannot = ("not_offered", [], Why("unreadable", "This disk cannot be read."))
     try:
         ok, why = check_target(t, running, swap, sets=True)
         if not ok:
-            return "not_offered", why
+            return "not_offered", [], why
         if unfinished(t):
-            return "erase", None
+            return "erase", [], None
+        seq = f"/dev/disk/by-diskseq/{t['diskseq']}"
         sigs = {x for v in t["signatures"].values() for x in v or []}
         if not t["partitions"] and not sigs - {"gpt", "dos", "PMBR"}:
-            return "erase", None
-        seq = f"/dev/disk/by-diskseq/{t['diskseq']}"
+            # No signature says nothing: an unknown encryption, or raw data,
+            # has none either.
+            if zeros(seq, t["size"], ends=not sigs):
+                return "erase", [], None
+            return "erase_named", ["unknown"], None
         types = partition_types(seq)
-        if set_kind(sigs, types):
-            return "erase_shared", Why("set_raid", SHARED_UNCOUNTED)
+        unknown = False
+        for name, p in t["partitions"].items():
+            if not t["signatures"].get(name) and not unknown:
+                unknown = not zeros(f"{seq}-part{p['number']}", p["size"] * 512)
+        holds = what_it_holds(sigs, types, unknown)
+        kind = set_kind(sigs, types)
+        uncounted = Why("set_raid", SHARED_UNCOUNTED, kind=kind or "lvm")
+        if kind:
+            return "erase_shared", holds, uncounted
         members = []
         for name, v in t["signatures"].items():
             node = seq if name == t["name"] else f"{seq}-part{t['partitions'][name]['number']}"
             if "LVM2_member" in (v or []):
                 m = lvm_member(node)
                 if m == "uncounted":
-                    return "erase_shared", Why("set_raid", SHARED_UNCOUNTED)
+                    return "erase_shared", holds, uncounted
                 if m:
-                    members.append(m)
+                    members.append(("lvm", m))
             if "btrfs" in (v or []):
                 m = btrfs_super(node)
                 if m is None:
                     return cannot
-                members.append(m)
-        if counted_shared(members):
-            return "erase_shared", Why("set", SHARED)
-        return "erase_named", Why(*holds(sigs, types))
+                members.append(("btrfs", m))
+        for k in ("lvm", "btrfs"):
+            if counted_shared([m for kind_, m in members if kind_ == k]):
+                return "erase_shared", holds, Why("set", SHARED, kind=k)
+        if not holds:
+            # A table and empty partitions, or only places that read as zeros.
+            return "erase", [], None
+        return "erase_named", holds, None
     except (OSError, Refuse, ValueError, KeyError) as e:
         journal(f"/dev/{t.get('name')}: {getattr(e, 'detail', None) or e!r}")
         return cannot

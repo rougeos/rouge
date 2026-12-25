@@ -542,7 +542,7 @@ def disk(sigs=None, parts=None, btrfs=None, labels=None, **more):
          "size": 64 << 30, "holders": set(), "mounted": set(), "swap": set(), "btrfs_members": set(),
          "loop_backing": set(), "signatures": dict(sigs), "btrfs_devices": btrfs or {},
          "exclusive": {n: True for n in ["sdb", *names]},
-         "partitions": {n: {"number": int(n[3:]), "label": (labels or {}).get(n, "")} for n in names}}
+         "partitions": {n: {"number": int(n[3:]), "label": (labels or {}).get(n, ""), "size": 2048} for n in names}}
     t.update(more)
     return t
 
@@ -576,68 +576,141 @@ def supers(answers):
     tool("btrfs", f'for last; do :; done\ncase "$last" in\n{cases}*) exit 1 ;;\nesac\n')
 
 
-def says(name, t, want, code=None, sentence=None):
-    v, why = ri.verdict(t, {"sda"})
-    got = (v, getattr(why, "code", None), str(why) if why else None)
-    check(name, v == want and (code is None or got[1] == code) and (sentence is None or got[2] == sentence), got)
+def says(name, t, want, holds=None, code=None, sentence=None, kind=None):
+    v, got_holds, why = ri.verdict(t, {"sda"})
+    got = (v, got_holds, getattr(why, "code", None), str(why) if why else None, getattr(why, "names", None))
+    good = v == want and (holds is None or got_holds == holds) and got[2] == code
+    good = good and (sentence is None or got[3] == sentence) and (kind is None or got[4].get("kind") == kind)
+    check(name, good, got)
 
 
+# Which places read as zeros: a path's end -> false. Everything else is zeros.
+written = set()
+ends_asked = {}
+
+
+def fake_zeros(path, size, ends=True):
+    ends_asked[path] = ends
+    return not any(path.endswith(w) for w in written)
+
+
+real_zeros, ri.zeros = ri.zeros, fake_zeros
 U1, U2 = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"
 table()
-says("an empty disk", disk({"sdb": []}), "erase")
-says("a table with no partition", disk({"sdb": ["gpt"]}), "erase")
-says("our unfinished installation", disk({"sdb": ["gpt"], "sdb2": ["btrfs"]}, labels={"sdb2": ri.UNFINISHED}), "erase")
+says("an empty disk", disk({"sdb": []}), "erase", [])
+check("with no signature the two ends are read too", ends_asked["/dev/disk/by-diskseq/7"] is True, ends_asked)
+says("a table with no partition", disk({"sdb": ["gpt"]}), "erase", [])
+check("where a table lives is not read", ends_asked["/dev/disk/by-diskseq/7"] is False, ends_asked)
+written = {"/7"}
+says("no signature, but something written", disk({"sdb": []}), "erase_named", ["unknown"])
+says("a table with no partition, but something written", disk({"sdb": ["gpt"]}), "erase_named", ["unknown"])
+written = set()
+says("our unfinished installation", disk({"sdb": ["gpt"], "sdb2": ["btrfs"]}, labels={"sdb2": ri.UNFINISHED}), "erase", [])
+says("an empty partition", disk({"sdb": ["gpt"], "sdb1": []}), "erase", [])
+written = {"part1"}
+says("a partition with no signature but data", disk({"sdb": ["gpt"], "sdb1": []}), "erase_named", ["unknown"])
+says("LUKS beside an unknown partition", disk({"sdb": ["gpt"], "sdb1": [], "sdb2": ["crypto_LUKS"]}), "erase_named",
+     ["encrypted", "unknown"])
+written = set()
 table(ri.WINDOWS_RESERVED)
-says("Windows", disk({"sdb": ["gpt"], "sdb1": ["vfat"], "sdb3": ["ntfs"]}), "erase_named", "windows",
-     "This disk holds Windows; all of it will be erased.")
-says("BitLocker", disk({"sdb": ["gpt"], "sdb3": ["BitLocker"]}), "erase_named", "windows")
+says("Windows", disk({"sdb": ["gpt"], "sdb1": ["vfat"], "sdb3": ["ntfs"]}), "erase_named", ["windows"])
+says("BitLocker", disk({"sdb": ["gpt"], "sdb3": ["BitLocker"]}), "erase_named", ["windows"])
+says("LUKS beside Windows", disk({"sdb": ["gpt"], "sdb3": ["ntfs"], "sdb4": ["crypto_LUKS"]}), "erase_named",
+     ["windows", "encrypted"])
 table()
-says("Linux", disk({"sdb": ["gpt"], "sdb2": ["ext4"], "sdb3": ["swap"]}), "erase_named", "linux")
-says("Windows beside Linux", disk({"sdb": ["gpt"], "sdb1": ["ntfs"], "sdb2": ["ext4"]}), "erase_named", "windows_linux")
-says("files", disk({"sdb": ["gpt"], "sdb1": ["exfat"]}), "erase_named", "files")
-says("closed LUKS", disk({"sdb": ["gpt"], "sdb2": ["ext4"], "sdb3": ["crypto_LUKS"]}), "erase_named", "encrypted")
+says("Linux", disk({"sdb": ["gpt"], "sdb2": ["ext4"], "sdb3": ["swap"]}), "erase_named", ["linux"])
+says("Windows beside Linux", disk({"sdb": ["gpt"], "sdb1": ["ntfs"], "sdb2": ["ext4"]}), "erase_named",
+     ["windows", "linux"])
+says("files", disk({"sdb": ["gpt"], "sdb1": ["exfat"]}), "erase_named", ["files"])
+says("Windows and files", disk({"sdb": ["gpt"], "sdb1": ["ntfs"], "sdb2": ["exfat"]}), "erase_named",
+     ["windows", "files"])
+says("only a FAT", disk({"sdb": ["gpt"], "sdb1": ["vfat"]}), "erase_named", ["files"])
+says("closed LUKS", disk({"sdb": ["gpt"], "sdb2": ["ext4"], "sdb3": ["crypto_LUKS"]}), "erase_named",
+     ["linux", "encrypted"])
+check("the sentence names the first two", ri.holds_sentence(["windows", "linux", "files"])
+      == "This disk holds Windows or files from Windows and Linux or files from Linux; all of it will be erased.",
+      ri.holds_sentence(["windows", "linux", "files"]))
 pvs({"part2": "abc|1"})
-says("LVM, one volume", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_named", "lvm")
+says("LVM, one volume", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_named", ["lvm"])
 pvs({"part2": "abc|2"})
-says("LVM, one of two", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_shared", "set", ri.SHARED)
+says("LVM, one of two", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_shared", ["lvm"], "set", ri.SHARED, "lvm")
 pvs({"part2": "abc|2", "part3": "abc|2"})
 says("LVM, both on this disk", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"], "sdb3": ["LVM2_member"]}),
-     "erase_named", "lvm")
+     "erase_named", ["lvm"])
 pvs({"part2": "|"})
-says("an LVM volume in no group", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_named", "lvm")
+says("an LVM volume in no group", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_named", ["lvm"])
 pvs({})
-says("LVM that lvm cannot read", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_shared", "set_raid")
+says("LVM that lvm cannot read", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_shared", ["lvm"], "set_raid",
+     ri.SHARED_UNCOUNTED, "lvm")
 supers({"part1": (U1, 1)})
-says("btrfs, one device", disk({"sdb": ["gpt"], "sdb1": ["btrfs"]}, btrfs={"sdb1": 1}), "erase_named", "linux")
+says("btrfs, one device", disk({"sdb": ["gpt"], "sdb1": ["btrfs"]}, btrfs={"sdb1": 1}), "erase_named", ["linux"])
 supers({"part1": (U1, 2)})
-says("btrfs, one of two", disk({"sdb": ["gpt"], "sdb1": ["btrfs"]}, btrfs={"sdb1": 2}), "erase_shared", "set")
+says("btrfs, one of two", disk({"sdb": ["gpt"], "sdb1": ["btrfs"]}, btrfs={"sdb1": 2}), "erase_shared", ["linux"], "set",
+     kind="btrfs")
 supers({"part1": (U1, 2), "part2": (U1, 2)})
 says("btrfs, both on this disk", disk({"sdb": ["gpt"], "sdb1": ["btrfs"], "sdb2": ["btrfs"]},
                                       btrfs={"sdb1": 2, "sdb2": 2}), "erase_named")
 supers({"part1": (U1, 2), "part2": (U2, 2)})
 says("two sets, one device of each", disk({"sdb": ["gpt"], "sdb1": ["btrfs"], "sdb2": ["btrfs"]},
-                                          btrfs={"sdb1": 2, "sdb2": 2}), "erase_shared", "set")
-for sig in ("linux_raid_member", "zfs_member", "bcache"):
-    says(f"{sig}: a set, not counted", disk({"sdb": ["gpt"], "sdb1": [sig]}), "erase_shared", "set_raid",
-         ri.SHARED_UNCOUNTED)
-says("RAID on the disk itself", disk({"sdb": ["linux_raid_member"]}), "erase_shared", "set_raid")
-for kind in sorted(ri.WINDOWS_SETS):
-    table(kind)
-    says(f"a Windows set by partition type {kind}", disk({"sdb": ["gpt"], "sdb1": []}), "erase_shared", "set_raid")
+                                          btrfs={"sdb1": 2, "sdb2": 2}), "erase_shared", ["linux"], "set")
+for sig, kind in (("linux_raid_member", "raid"), ("zfs_member", "zfs"), ("bcache", "other"), ("x_member", "other")):
+    says(f"{sig}: a set, not counted", disk({"sdb": ["gpt"], "sdb1": [sig]}), "erase_shared", [], "set_raid",
+         ri.SHARED_UNCOUNTED, kind)
+says("a set beside Windows", disk({"sdb": ["gpt"], "sdb1": ["ntfs"], "sdb2": ["linux_raid_member"]}), "erase_shared",
+     ["windows"], "set_raid", kind="raid")
+says("RAID on the disk itself", disk({"sdb": ["linux_raid_member"]}), "erase_shared", [], "set_raid", kind="raid")
+for part_type in sorted(ri.WINDOWS_SETS):
+    table(part_type)
+    says(f"a Windows set by partition type {part_type}", disk({"sdb": ["gpt"], "sdb1": []}), "erase_shared", [],
+         "set_raid", kind="windows")
 table()
 for sig in ("isw_raid_member", "ddf_raid_member", "nvidia_raid_member"):
-    says(f"firmware RAID ({sig})", disk({"sdb": [sig]}), "not_offered", "firmware_raid")
-says("too small", disk({"sdb": []}, size=16 << 30), "not_offered", "too_small")
-check("the stick itself", ri.verdict(disk({"sdb": []}), {"sdb"})[1].code == "running")
-says("in use", disk({"sdb": []}, holders={"md0"}), "not_offered", "in_use")
-says("unreadable", disk({"sdb": None}), "not_offered", "unreadable")
+    says(f"firmware RAID ({sig})", disk({"sdb": [sig]}), "not_offered", [], "firmware_raid")
+check("firmware RAID: the way out and its price", "take the set apart" in str(ri.verdict(
+    disk({"sdb": ["isw_raid_member"]}), {"sda"})[2]) and "lost" in str(ri.verdict(disk({"sdb": ["isw_raid_member"]}),
+                                                                                  {"sda"})[2]))
+says("too small", disk({"sdb": []}, size=16 << 30), "not_offered", [], "too_small")
+check("too small says the size needed", ri.verdict(disk({"sdb": []}, size=16 << 30), {"sda"})[2].names
+      == {"needed_bytes": str(ri.MIN_BYTES), "size_bytes": str(16 << 30)})
+check("the stick itself", ri.verdict(disk({"sdb": []}), {"sdb"})[2].code == "running")
+says("in use", disk({"sdb": []}, holders={"md0"}), "not_offered", [], "in_use")
+says("unreadable", disk({"sdb": None}), "not_offered", [], "unreadable")
+
+
+def cannot_read(path, size, ends=True):
+    raise OSError(5, "Input/output error")
+
+
+ri.zeros = cannot_read
+says("a disk that does not read", disk({"sdb": []}), "not_offered", [], "unreadable")
+ri.zeros = real_zeros
+
+# The samples themselves, on files.
+sample = os.path.join(tools, "sample")
+
+
+def written_at(offset, size=200 << 20, ends=True):
+    with open(sample, "wb") as f:
+        f.truncate(size)
+        if offset is not None:
+            f.seek(offset)
+            f.write(b"x")
+    return ri.zeros(sample, size, ends)
+
+
+check("a file of zeros", written_at(None))
+check("a byte at the start", not written_at(100))
+check("a byte at the end", not written_at((200 << 20) - 1))
+check("a byte at the first place between", not written_at(1 << 20))
+check("the ends left out", written_at(100, ends=False) and written_at((200 << 20) - 1, ends=False))
+check("a small file", not written_at(5000, size=1 << 20) and written_at(None, size=4096))
 check("the command still refuses a set", ri.check_target(disk({"sdb": ["linux_raid_member"]}), {"sda"})[1].code == "member")
 check("and a btrfs of two", ri.check_target(disk({"sdb": ["gpt"], "sdb1": ["btrfs"]}, btrfs={"sdb1": 2}),
                                             {"sda"})[1].code == "member")
 ri.READ_SECONDS = 1
 tool("lvm", "/bin/sleep 20\n")
 began = clock.time()
-says("a tool that hangs", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "not_offered", "unreadable",
+says("a tool that hangs", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "not_offered", [], "unreadable",
      "This disk cannot be read.")
 check("and does not hold the rest up", clock.time() - began < 10, clock.time() - began)
 tool("blkid", "/bin/sleep 20\n")

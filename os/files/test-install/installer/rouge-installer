@@ -46,9 +46,11 @@ REQUEST_SECONDS = 10
 CONNECTIONS = 8
 WATCHERS = 4
 SEND_SECONDS = 5
-# What describing one disk may take in all; each tool has its own limit.
-DISK_SECONDS = 120
+# What looking at all the disks may take, together: a dying one must not keep
+# the person waiting for the others. Each tool has its own limit too.
+DISK_SECONDS = 45
 TEXT_MAX = 64
+SENTENCE_MAX = 300
 
 FAILED = {
     "erasing": "The disk could not be erased",
@@ -80,12 +82,15 @@ class Error(Exception):
 
 
 def note(code, sentence, **names):
-    return {"code": code, "names": names, "sentence": sentence}
+    """A Note. A sentence or a name can hold text from a disk (a label), so
+    each is cut and made printable like the model and serial."""
+    return {"code": code, "names": {k: cut(v) or "" for k, v in names.items()},
+            "sentence": cut(sentence, SENTENCE_MAX)}
 
 
-def cut(text):
+def cut(text, most=TEXT_MAX):
     """Text from a disk: printable only, and short."""
-    return ri.printable(text)[:TEXT_MAX] if text else None
+    return ri.printable(text)[:most] if text else None
 
 
 def facts(t):
@@ -155,57 +160,93 @@ def disk_names():
     return sorted(n for n in os.listdir("/sys/block") if ri.DISK_NAME.fullmatch(n))
 
 
-def within(seconds, function, *args):
-    """function's result, or TimeoutError: a disk that does not answer a read
-    must not keep the others from being listed. The thread is left behind."""
-    box = []
+def together(seconds, jobs):
+    """jobs: functions, run at once. Each one's (True, result) or (False,
+    exception), or None for one that had not ended when seconds were up; its
+    thread is left behind."""
+    boxes = [[] for _ in jobs]
 
-    def run():
+    def run(job, box):
         try:
-            box.append((True, function(*args)))
+            box.append((True, job()))
         except BaseException as e:  # noqa: BLE001 (handed to the caller)
             box.append((False, e))
 
-    thread = threading.Thread(target=run, daemon=True)
-    thread.start()
-    thread.join(seconds)
-    if not box:
+    threads = [threading.Thread(target=run, args=(j, b), daemon=True) for j, b in zip(jobs, boxes)]
+    for t in threads:
+        t.start()
+    end = time.monotonic() + seconds
+    for t in threads:
+        t.join(max(end - time.monotonic(), 0))
+    return [b[0] if b else None for b in boxes]
+
+
+def within(seconds, function, *args):
+    """function's result, or TimeoutError."""
+    got = together(seconds, [lambda: function(*args)])[0]
+    if got is None:
         raise TimeoutError
-    ok, value = box[0]
+    ok, value = got
     if not ok:
         raise value
     return value
 
 
+def sequence(name):
+    """The disk's kernel sequence number, or None."""
+    try:
+        with open(f"/sys/class/block/{name}/diskseq") as f:
+            return int(f.read())
+    except (OSError, ValueError):
+        return None
+
+
+def sysfs_bytes(name):
+    try:
+        with open(f"/sys/class/block/{name}/size") as f:
+            return int(f.read()) * 512
+    except (OSError, ValueError):
+        return 0
+
+
 def look(path, running):
     """(description or None, the Disk of the interface or None) for /dev/X."""
-    try:
-        t = within(DISK_SECONDS, ri.describe, path)
-        if t.get("diskseq") is None or not t.get("size"):
-            return None, None
-        v, why = within(DISK_SECONDS, ri.verdict, t, running)
-    except (OSError, ValueError, KeyError, TimeoutError, ri.Refuse) as e:
-        ri.journal(f"{path}: {getattr(e, 'detail', None) or e!r}")
-        name = os.path.basename(path)
-        try:
-            with open(f"/sys/class/block/{name}/diskseq") as f:
-                seq = int(f.read())
-            with open(f"/sys/class/block/{name}/size") as f:
-                size = int(f.read()) * 512
-        except (OSError, ValueError):
-            return None, None
-        return None, {"id": seq, "model": None, "serial": None, "size_bytes": size, "transport": None,
-                      "verdict": "not_offered", "note": note("unreadable", NO_DISK_READ)}
+    t = ri.describe(path)
+    if t.get("diskseq") is None or not t.get("size"):
+        return None, None
+    v, holds, why = ri.verdict(t, running)
+    if holds:
+        ri.journal(f"{path}: {v}: {ri.holds_sentence(holds)}")
     return t, {"id": t["diskseq"], "model": cut(t.get("model")), "serial": cut(t.get("serial")),
-               "size_bytes": t["size"], "transport": cut(t.get("transport")), "verdict": v,
-               "note": note(why.code, str(why)) if why else None}
+               "size_bytes": t["size"], "transport": cut(t.get("transport")), "verdict": v, "holds": holds,
+               "note": note(why.code, str(why), **why.names) if why else None}
 
 
-def looked():
-    """Every disk a person could mean."""
+def unread(name):
+    """The Disk of one that could not be described, from sysfs alone."""
+    seq, size = sequence(name), sysfs_bytes(name)
+    if seq is None or not size:
+        return None
+    return {"id": seq, "model": None, "serial": None, "size_bytes": size, "transport": None,
+            "verdict": "not_offered", "holds": [], "note": note("unreadable", NO_DISK_READ)}
+
+
+def looked(names):
+    """[(description or None, Disk)] of the disks named, all looked at at
+    once."""
     running = ri.running_disks()
-    found = [look(f"/dev/{name}", running) for name in disk_names()]
-    return [(t, d) for t, d in found if d]
+    got = together(DISK_SECONDS, [lambda n=n: look(f"/dev/{n}", running) for n in names])
+    found = []
+    for name, answer in zip(names, got):
+        if answer and answer[0]:
+            t, d = answer[1]
+        else:
+            ri.journal(f"/dev/{name}: " + ("no answer in time" if answer is None
+                                           else f"{getattr(answer[1], 'detail', None) or answer[1]!r}"))
+            t, d = None, unread(name)
+        if d:
+            found.append((t, d))
+    return found
 
 
 # -- the service's state ------------------------------------------------------
@@ -259,7 +300,7 @@ class Service:
     def Probe(self):
         with self.working:
             self.idle_only()
-            return {"computer": computer(), "disks": [d for _, d in looked()]}
+            return {"computer": computer(), "disks": [d for _, d in looked(disk_names())]}
 
     def Plan(self, disk):
         with self.working:
@@ -268,7 +309,7 @@ class Service:
             machine = computer()
             if machine["refusal"]:
                 raise Error("ComputerRefused", note=machine["refusal"])
-            found = next(((t, d) for t, d in looked() if d["id"] == disk), None)
+            found = next(((t, d) for t, d in looked([n for n in disk_names() if sequence(n) == disk])), None)
             if not found:
                 raise Error("UnknownDisk")
             t, d = found

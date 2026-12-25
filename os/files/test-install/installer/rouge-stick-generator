@@ -1,112 +1,54 @@
-#!/usr/bin/python3
-"""The stick's mode (task T1561), a systemd generator. It does nothing unless
-the kernel was given rouge.installer=1.
+#!/bin/sh
+# The stick's mode (task T1561), a systemd generator. It does nothing, and
+# starts no interpreter, unless the kernel was given rouge.installer=1.
+#
+# The mode fails closed. systemd runs generators at once and ignores how they
+# end, so the first thing written here is a rouge-stick.target that starts
+# nothing but a unit that says the stick cannot start and powers off, with
+# every way to a shell masked. rouge-stick-mask masks the rest, and as its
+# LAST act takes that target away, which uncovers the image's own. Whatever
+# goes wrong before then leaves the closed one.
+set -eu
+read -r cmdline < "${ROUGE_STICK_CMDLINE:-/proc/cmdline}" || true
+case " ${cmdline} " in
+  *" rouge.installer=1 "*) ;;
+  *) exit 0 ;;
+esac
+early=$2
 
-Then it masks every unit that something would start by itself (wanted or
-required by the start's targets, or asked for by a udev rule) and that is not
-in the list of what may run on the stick. So a unit added to the image is off
-on the stick until somebody writes its name there. What comes in another way
-(Requires=, the message bus) is caught by the test, which compares what is
-active with the same list.
+# What says it and powers off. Nothing it needs can be masked: no default
+# dependencies, no journal, no bus.
+cat > "${early}/rouge-stick-closed.service" <<'UNIT'
+[Unit]
+Description=The stick cannot start
+DefaultDependencies=no
+SuccessAction=poweroff-force
+FailureAction=poweroff-force
 
-It also has udevd, before it starts, mask the rules that put disk sets
-together: the stick looks at strangers' disks and must not start their RAID or
-LVM. (The initramfs has neither those rules nor their programs, and the kernel
-assembles nothing by itself: md is a module.)
-"""
-import glob
-import os
-import re
-import sys
+[Service]
+Type=oneshot
+StandardOutput=tty
+TTYPath=/dev/console
+ExecStart=/usr/bin/echo "This stick cannot start. The computer is switched off; nothing on it was changed."
+ExecStart=/usr/bin/sleep 20
+UNIT
+# The mode's own target, and the two systemd falls back to when something
+# fails: all three lead there.
+for target in rouge-stick emergency rescue; do
+  cat > "${early}/${target}.target" <<'UNIT'
+[Unit]
+Description=The stick cannot start
+DefaultDependencies=no
+AllowIsolate=yes
+Requires=rouge-stick-closed.service
+After=rouge-stick-closed.service
+UNIT
+done
+# No shell and no sign-in, whatever else happens.
+for unit in emergency.service rescue.service debug-shell.service systemd-ask-password-console.path \
+    systemd-ask-password-console.service systemd-ask-password-wall.path systemd-ask-password-wall.service \
+    autovt@.service getty@.service serial-getty@.service console-getty.service; do
+  ln -s /dev/null "${early}/${unit}"
+done
 
-MAY_RUN = "usr/lib/rouge/installer/may-run"
-TARGETS = ("sysinit", "basic", "sockets", "timers", "paths", "local-fs", "local-fs-pre", "swap", "getty", "slices",
-           "cryptsetup", "integritysetup", "veritysetup", "remote-fs", "bluetooth", "sound", "printer", "smartcard",
-           "usb-gadget", "tpm2", "network", "network-online", "nss-lookup")
-UNIT_DIRS = ("etc/systemd/system", "run/systemd/system", "usr/lib/systemd/system")
-# The kinds that run something. Targets, slices and mounts only group or mount.
-KINDS = (".service", ".socket", ".timer", ".path", ".automount", ".swap")
-# Asked for by logind, not by a target: a console's sign-in.
-ALSO = ("autovt@.service", "getty@.service", "serial-getty@.service", "console-getty.service")
-ASSEMBLY_RULES = ("64-md-raid-assembly.rules", "69-dm-lvm.rules")
-
-
-def is_stick(cmdline):
-    return "rouge.installer=1" in cmdline.split()
-
-
-def listed(text):
-    return {line.split("#")[0].strip() for line in text.splitlines()} - {""}
-
-
-def template(name):
-    """name@.kind for an instance, else the name."""
-    return re.sub(r"@.+(\.[a-z]+)$", r"@\1", name)
-
-
-def wanted(root, early_dirs=()):
-    """Every unit something would start by itself."""
-    found = set(ALSO)
-    dirs = [os.path.join(root, d) for d in UNIT_DIRS] + list(early_dirs)
-    for target in TARGETS:
-        for d in dirs:
-            for kind in ("wants", "requires"):
-                folder = f"{d}/{target}.target.{kind}"
-                if os.path.isdir(folder):
-                    found.update(os.listdir(folder))
-            for p in [f"{d}/{target}.target", *glob.glob(f"{d}/{target}.target.d/*.conf")]:
-                if not os.path.isfile(p):
-                    continue
-                with open(p) as f:
-                    for line in f:
-                        key, _, value = line.strip().partition("=")
-                        if key in ("Wants", "Requires"):
-                            found.update(value.split())
-    for d in ("etc/udev/rules.d", "usr/lib/udev/rules.d"):
-        for p in glob.glob(os.path.join(root, d, "*.rules")):
-            with open(p, errors="replace") as f:
-                for value in re.findall(r'SYSTEMD_WANTS\}?\+?="([^"]*)"', f.read()):
-                    found.update(value.split())
-    return {u for u in found if u.endswith(KINDS)}
-
-
-def to_mask(units, may_run):
-    masked = set()
-    for u in units:
-        t = template(u)
-        if u not in may_run and t not in may_run:
-            masked.add(t)
-    return masked
-
-
-def udevd_dropin():
-    lines = ["# Before udevd reads its rules: no disk set is put together on the stick.", "[Service]",
-             "ExecStartPre=/usr/bin/mkdir -p /run/udev/rules.d"]
-    lines += [f"ExecStartPre=/usr/bin/ln -sfn /dev/null /run/udev/rules.d/{r}" for r in ASSEMBLY_RULES]
-    return "\n".join(lines) + "\n"
-
-
-def generate(root, early, other_dirs=()):
-    with open(os.path.join(root, MAY_RUN)) as f:
-        may_run = listed(f.read())
-    for unit in sorted(to_mask(wanted(root, other_dirs), may_run)):
-        link = os.path.join(early, unit)
-        if not os.path.lexists(link):
-            os.symlink("/dev/null", link)
-    os.makedirs(os.path.join(early, "systemd-udevd.service.d"), exist_ok=True)
-    with open(os.path.join(early, "systemd-udevd.service.d", "50-rouge-stick.conf"), "w") as f:
-        f.write(udevd_dropin())
-
-
-def main(argv):
-    with open("/proc/cmdline") as f:
-        if not is_stick(f.read()):
-            return 0
-    # systemd gives three folders: normal, early, late. Early is over /etc.
-    normal, early, late = argv
-    generate("/", early, [normal, late])
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+exec "${ROUGE_STICK_MASK:-/usr/libexec/rouge/installer/rouge-stick-mask}" "$@"

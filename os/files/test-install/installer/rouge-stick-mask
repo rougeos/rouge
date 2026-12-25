@@ -1,0 +1,130 @@
+#!/usr/bin/python3
+"""The stick's mode (task T1561): the second half of rouge-stick-generator,
+which runs it only when the kernel was given rouge.installer=1, after it has
+made the mode closed.
+
+It masks every unit that something would start by itself (wanted or required
+by the start's targets, or asked for by a udev rule) and that is not in the
+list of what may run on the stick, and by name what the image's generators
+make (they run at the same time as this, so their output is not read). So a
+unit added to the image is off on the stick until somebody writes its name in
+the list. What comes in another way (Requires=, the message bus) is caught by
+the test, which compares what is active with the same list.
+
+It also has udevd, before it starts, mask the rules that put disk sets
+together: the stick looks at strangers' disks and must not start their RAID or
+LVM. (The initramfs has neither those rules nor their programs, and the kernel
+assembles nothing by itself: md is a module.)
+
+Its last act takes away the closed rouge-stick.target. Any failure before that
+(no list, a list with nothing in it, a link that cannot be made) leaves it.
+"""
+import glob
+import os
+import re
+import sys
+
+MAY_RUN = "usr/lib/rouge/installer/may-run"
+TARGETS = ("sysinit", "basic", "sockets", "timers", "paths", "local-fs", "local-fs-pre", "swap", "getty", "slices",
+           "cryptsetup", "integritysetup", "veritysetup", "remote-fs", "bluetooth", "sound", "printer", "smartcard",
+           "usb-gadget", "tpm2", "network", "network-online", "nss-lookup")
+UNIT_DIRS = ("etc/systemd/system", "run/systemd/system", "usr/lib/systemd/system")
+# The kinds that run something. Targets, slices and mounts only group or mount.
+KINDS = (".service", ".socket", ".timer", ".path", ".automount", ".swap")
+# What the image's generators make, by name (os/docs/install.md says which
+# generator makes what). Mounts are here: the stick mounts nothing but itself,
+# not its own users' and machine's subvolumes either.
+# Not masked: the stick's own ESP at /boot and /var in memory, which are the
+# only other mounts they make from anything the stick starts from.
+GENERATED = ("home.mount", "var-lib-rouge-homes.mount", "var-lib-rouge-machine.mount", "srv.mount", "var-tmp.mount",
+             "systemd-hibernate-resume.service", "systemd-cryptsetup@.service", "systemd-veritysetup@.service",
+             "systemd-integritysetup@.service", "systemd-growfs-root.service", "systemd-growfs@.service",
+             "systemd-bless-boot.service", "rc-local.service", "systemd-tpm2-setup.service",
+             "systemd-ssh@.service")
+ASSEMBLY_RULES = ("64-md-raid-assembly.rules", "69-dm-lvm.rules")
+
+
+def listed(text):
+    return {line.split("#")[0].strip() for line in text.splitlines()} - {""}
+
+
+def template(name):
+    """name@.kind for an instance, else the name."""
+    return re.sub(r"@.+(\.[a-z]+)$", r"@\1", name)
+
+
+def wanted(root):
+    """Every unit of the image that something would start by itself, and what
+    its generators make."""
+    found = set(GENERATED)
+    dirs = [os.path.join(root, d) for d in UNIT_DIRS]
+    for target in TARGETS:
+        for d in dirs:
+            for kind in ("wants", "requires"):
+                folder = f"{d}/{target}.target.{kind}"
+                if os.path.isdir(folder):
+                    found.update(os.listdir(folder))
+            for p in [f"{d}/{target}.target", *glob.glob(f"{d}/{target}.target.d/*.conf")]:
+                if not os.path.isfile(p):
+                    continue
+                with open(p) as f:
+                    for line in f:
+                        key, _, value = line.strip().partition("=")
+                        if key in ("Wants", "Requires"):
+                            found.update(value.split())
+    for d in ("etc/udev/rules.d", "usr/lib/udev/rules.d"):
+        for p in glob.glob(os.path.join(root, d, "*.rules")):
+            with open(p, errors="replace") as f:
+                for value in re.findall(r'SYSTEMD_WANTS\}?\+?="([^"]*)"', f.read()):
+                    found.update(value.split())
+    return {u for u in found if u.endswith(KINDS) or u in GENERATED}
+
+
+def to_mask(units, may_run):
+    masked = set()
+    for u in units:
+        t = template(u)
+        if u not in may_run and t not in may_run:
+            masked.add(t)
+    return masked
+
+
+def udevd_dropin():
+    lines = ["# Before udevd reads its rules: no disk set is put together on the stick.", "[Service]",
+             "ExecStartPre=/usr/bin/mkdir -p /run/udev/rules.d"]
+    lines += [f"ExecStartPre=/usr/bin/ln -sfn /dev/null /run/udev/rules.d/{r}" for r in ASSEMBLY_RULES]
+    return "\n".join(lines) + "\n"
+
+
+def mask(early, unit):
+    """unit masked in early; anything else already there is a failure."""
+    link = os.path.join(early, unit)
+    if os.path.islink(link) and os.readlink(link) == "/dev/null":
+        return
+    os.symlink("/dev/null", link)
+
+
+def generate(root, early):
+    with open(os.path.join(root, MAY_RUN)) as f:
+        may_run = listed(f.read())
+    # The installer itself is in every list that can be meant: an empty or
+    # cut list is not one.
+    if "rouge-installer.socket" not in may_run:
+        raise SystemExit("rouge-stick-mask: the list of what may run is empty or not whole")
+    for unit in sorted(to_mask(wanted(root), may_run)):
+        mask(early, unit)
+    os.makedirs(os.path.join(early, "systemd-udevd.service.d"), exist_ok=True)
+    with open(os.path.join(early, "systemd-udevd.service.d", "50-rouge-stick.conf"), "w") as f:
+        f.write(udevd_dropin())
+    # Last: the mode opens.
+    os.unlink(os.path.join(early, "rouge-stick.target"))
+
+
+def main(argv):
+    # systemd gives three folders: normal, early, late. Early is over /etc.
+    generate("/", argv[1])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
