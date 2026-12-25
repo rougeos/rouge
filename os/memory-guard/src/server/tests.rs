@@ -113,3 +113,29 @@ fn the_account_service_has_a_socket_of_its_own() {
     assert_eq!(s.serve(Duration::ZERO, who(0)).len(), 3);
     assert_eq!(s.connections.len(), MOST + releases.len());
 }
+
+#[test]
+fn a_caller_without_end_shuts_the_desktops_socket_for_a_moment() {
+    let ms = Duration::from_millis;
+    let (mut s, path) = server();
+    let listened = |s: &Server, at| {
+        let mut fds = Vec::new();
+        s.poll_fds(at, &mut fds);
+        fds.len() - s.connections.len()
+    };
+    let who = |_: &UnixStream, accounts: bool| accounts.then_some(Who::Accounts);
+    let _many: Vec<UnixStream> = (0..AT_ONCE + 1).map(|_| UnixStream::connect(&path).unwrap()).collect();
+    assert_eq!((listened(&s, ms(0)), s.shut_for(ms(0))), (2, None));
+    s.serve(ms(1000), who);
+    assert_eq!(s.refused, AT_ONCE as u64);
+    assert_eq!((listened(&s, ms(1010)), s.shut_for(ms(1010))), (1, Some(ms(40))));
+    // The one that waits stays where it is; the account service is let in.
+    let _release = UnixStream::connect(path.with_extension("accounts")).unwrap();
+    s.serve(ms(1010), who);
+    assert_eq!((s.refused, s.connections.len()), (AT_ONCE as u64, 1));
+    assert_eq!((listened(&s, ms(1050)), s.shut_for(ms(1050))), (2, None));
+    s.serve(ms(1050), who);
+    assert_eq!(s.refused, AT_ONCE as u64 + 1);
+    // Fewer than that many shut nothing.
+    assert_eq!(s.shut_for(ms(1050)), None);
+}

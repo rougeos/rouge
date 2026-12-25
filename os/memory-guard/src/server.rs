@@ -138,6 +138,13 @@ impl Connection {
     }
 }
 
+/// Callers taken from a socket at one serve: the loop has other things to do.
+const AT_ONCE: usize = 8;
+/// How long the desktop's socket is not looked at after that many in a row
+/// were turned away. The loop goes before other programs, so one that
+/// connects without end must not keep it awake.
+const SHUT: Duration = Duration::from_millis(50);
+
 pub struct Server {
     /// The desktop's socket, open to every local process.
     listener: UnixListener,
@@ -146,22 +153,31 @@ pub struct Server {
     accounts: UnixListener,
     pub connections: Vec<Connection>,
     refused: u64,
+    /// The desktop's socket is left alone until then.
+    shut_until: Duration,
 }
 
 impl Server {
     pub fn new(listener: UnixListener, accounts: UnixListener) -> io::Result<Server> {
         listener.set_nonblocking(true)?;
         accounts.set_nonblocking(true)?;
-        Ok(Server { listener, accounts, connections: Vec::new(), refused: 0 })
+        Ok(Server { listener, accounts, connections: Vec::new(), refused: 0, shut_until: Duration::ZERO })
     }
 
-    pub fn poll_fds(&self, fds: &mut Vec<libc::pollfd>) {
-        fds.push(crate::sys::pollfd(&self.listener, libc::POLLIN));
+    pub fn poll_fds(&self, at: Duration, fds: &mut Vec<libc::pollfd>) {
+        if at >= self.shut_until {
+            fds.push(crate::sys::pollfd(&self.listener, libc::POLLIN));
+        }
         fds.push(crate::sys::pollfd(&self.accounts, libc::POLLIN));
         for c in self.connections.iter().filter(|c| !c.dead) {
             let out = if c.output.is_empty() { 0 } else { libc::POLLOUT };
             fds.push(libc::pollfd { fd: c.stream.as_raw_fd(), events: libc::POLLIN | out, revents: 0 });
         }
+    }
+
+    /// How long until a socket that is left alone is looked at again.
+    pub fn shut_for(&self, at: Duration) -> Option<Duration> {
+        self.shut_until.checked_sub(at).filter(|d| !d.is_zero())
     }
 
     /// Take what has come and send what waits; the calls, each with the
@@ -174,12 +190,18 @@ impl Server {
         // and opened another has room for it.
         let old = self.connections.len();
         self.take(0, at, &mut calls);
-        // A few at a time: the loop has other things to do.
         for accounts in [true, false] {
-            for _ in 0..8 {
+            if !accounts && at < self.shut_until {
+                continue;
+            }
+            let mut turned_away = 0;
+            for _ in 0..AT_ONCE {
                 let listener = if accounts { &self.accounts } else { &self.listener };
                 let Ok((stream, _)) = listener.accept() else { break };
-                self.add(stream, &|s| who(s, accounts));
+                turned_away += usize::from(!self.add(stream, &|s| who(s, accounts)));
+            }
+            if !accounts && turned_away == AT_ONCE {
+                self.shut_until = at + SHUT;
             }
         }
         self.take(old, at, &mut calls);
@@ -204,14 +226,15 @@ impl Server {
         }
     }
 
-    fn add(&mut self, stream: UnixStream, who: &impl Fn(&UnixStream) -> Option<Who>) {
+    /// Whether the caller was let in.
+    fn add(&mut self, stream: UnixStream, who: &impl Fn(&UnixStream) -> Option<Who>) -> bool {
         let Some(who) = who(&stream) else {
             // Said for the first and one in a hundred: nobody fills the journal.
             if self.refused % 100 == 0 {
                 eprintln!("a caller was refused ({} so far)", self.refused + 1);
             }
             self.refused += 1;
-            return;
+            return false;
         };
         let accounts = who == Who::Accounts;
         // Each socket's connections are counted apart. A session holds two;
@@ -219,9 +242,10 @@ impl Server {
         let open = self.connections.iter().filter(|c| !c.dead && (c.who == Who::Accounts) == accounts);
         let same = open.clone().filter(|c| !accounts && c.who == who).count();
         if same >= PER_SESSION || open.count() >= MOST || stream.set_nonblocking(true).is_err() {
-            return;
+            return false;
         }
         self.connections.push(Connection { stream, who, watching: false, sent: None, input: Vec::new(), since: Duration::ZERO, output: Vec::new(), dead: false });
+        true
     }
 
     /// Tell each watcher what changed for them.

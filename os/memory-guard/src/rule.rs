@@ -90,7 +90,7 @@ impl Price {
             self.seen.pop_front();
         }
         // Against the latest look that saw enough less in there.
-        let price = self.seen.iter().rev().find(|s| orig >= s.1.saturating_add(PRICE_FROM));
+        let price = self.seen.iter().rev().find(|s| orig.saturating_sub(s.1) >= PRICE_FROM);
         let price = price.map_or(0.0, |s| (used.saturating_sub(s.2) as f64 / (orig - s.1) as f64).min(1.0));
         self.seen.push_back((at, orig, used));
         price
@@ -221,10 +221,12 @@ impl Judge {
     }
 
     /// The person's order ended the pause: the limits are halved for a
-    /// while, and the stall from before it is not held against what follows.
+    /// while, and neither the stall nor the price from before it is held
+    /// against what follows.
     pub fn went_on(&mut self, at: Duration) {
         self.cool_until = at + COOL;
         self.stall = Stall::default();
+        self.price = Price::default();
         self.ordered(at);
     }
 }

@@ -93,7 +93,9 @@ pub fn run(pause: bool) -> std::io::Result<()> {
         }
         let triggers = fds.len();
         if let Some(p) = &p {
-            p.server.poll_fds(&mut fds);
+            let at = sys::now();
+            p.server.poll_fds(at, &mut fds);
+            wait = p.server.shut_for(at).map_or(wait, |d| wait.min(d));
         }
         sys::poll(&mut fds, wait);
         let at = sys::now();
@@ -140,6 +142,7 @@ pub fn run(pause: bool) -> std::io::Result<()> {
             }
         }
         p.server.publish(p.core.guard.paused(), &p.core.guard.units());
-        wait = turn.wait;
+        // Counted from the turn's look, not from after the wait above.
+        wait = turn.wait.saturating_sub(sys::now().saturating_sub(at));
     }
 }
