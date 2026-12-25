@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-25
 
+- **Note** A menu, a submenu, a context menu, a menu bar's menu and a select's list longer than the
+  room they have now scroll, with a mark at an end that has more (T1543, [overlays.md](overlays.md)).
+  A native `<scroll>` takes `endStrips`, any element takes `inert`, and `native.fling` scrolls an
+  area on by itself.
+
+
 - **Note. A test can read which presented frame first showed which rows** (T1441). `KIT_FIRST_ROWS=FILE`
   writes a window's first frames with the rows each drew and when it reached the screen, for a check that times
   a start and has to know that the listing was right. For generated folders only. How to read it:

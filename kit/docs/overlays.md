@@ -166,8 +166,9 @@ Checked by `packages/components/test/menu_exit.py`, and `os.surface.exit` for a 
   anchor, with `side: end, align: start, gap: 0`; the list then has the chosen row over the
   trigger, its label exactly on the trigger's label, and is as wide as the trigger plus the room to
   line the labels up. Near the window's top or bottom edge it shifts to stay 8 pt inside, and the chosen row is then no
-  longer over the trigger, as AppKit moves a pop-up menu onto the screen (it scrolls one taller
-  than the screen; ours cannot scroll yet, below). The placement below the trigger was put to the
+  longer over the trigger, as AppKit moves a pop-up menu onto the screen. A list longer than the
+  room starts at the room's top, scrolled so that the chosen row is still over the trigger where
+  there is that much to scroll ("A menu longer than its room"). The placement below the trigger was put to the
   owner beside it and is gone (T125: "The select should be over the trigger, like on macOS").
 - Context menu: `{at: pointer, side: end, align: start, modal, restore: false}`.
 - Popover: `{anchor, side: bottom, gap: 4, modal}`, closed by a press outside or Escape.
@@ -183,6 +184,28 @@ Checked by `packages/components/test/menu_exit.py`, and `os.surface.exit` for a 
 
 In a canvas preview (`<Preview>`), an overlay shown open is not modal, so the canvas's own
 controls keep working; a dialog draws in place, over its stage.
+
+## A menu longer than its room
+
+A menu, a submenu, a context menu, a menu bar's menu and a select's list are never longer than
+the window leaves them (8 pt from its edges) or, in a surface of their own, the screen. What does
+not fit scrolls (T1543). One that fits takes no scroll, and nothing about it changes.
+
+- The wheel and two fingers scroll it. It does not bounce at an end, and nothing is passed on to
+  what lies under it.
+- An end with more shows a chevron in a strip of its own, a row high (the row's height, so that a
+  strip is as easy to rest on as an item). No row is drawn there. The list scrolls on while the
+  pointer rests on the strip, at 400 pt a second (`SCROLL_SPEED`: about seventeen rows, quick
+  enough to cross a long list and slow enough to stop on a name). A press or a release there
+  chooses nothing.
+- The arrows, Home, End and typing a name bring the highlighted row into view, clear of the
+  strips.
+- A submenu closes when its item leaves the view.
+- A select opens with the chosen row in view: over its trigger in the window. In a surface of its
+  own the screen's room is not known when it is placed, so it is only in view.
+
+The core owns the position (a scroll area with `endStrips`); React only asks. A scroll asked of an
+area in a popup is asked from inside the popup (`popups.rs`).
 
 ## Rune mapping (in `crates/backend-rune/src/overlay.rs`)
 
@@ -258,7 +281,5 @@ The canvas draws ours on a Mac too, and so does any app started with `KIT_SYSTEM
 - `over` as a side of its own (placing a descendant of the popup over the anchor, read from the
   popup's layout in the same pass). The select's over placement works around it with the point
   inside the trigger, which assumes rows of the trigger's height.
-- Scrolling inside a popup that is longer than the room (`fit` limits the length; the style has
-  no one-axis `overflow-y-auto` yet).
 - Near the window's end edge, the over placement flips to the start of its point rather than
   shifting.
