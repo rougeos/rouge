@@ -7,8 +7,8 @@ bar of the shell (`.shell`). Each, TRIES times:
 - `.kept`: the press closes the menu and never reaches the button;
 - `.after`: a press made once the menu has gone does reach it.
 
-`.window-key` is `.window` with a key sent to the menu while the app is busy, so that the press
-waits for an answer to it.
+`.window-key`, `.surface-key` and `.shell-key` are the same with a key sent to the menu while the
+app is busy, so that the press has an answer to wait for.
 
     python3 packages/components/test/slow_press.py   # after building test/app/slowPress.tsx"""
 import os, re, signal, subprocess, sys, tempfile, time
@@ -88,8 +88,7 @@ def window(work, surfaces):
         trigger, behind = at("edge"), at("behind")
         is_open = lambda: bool(open_menus(said)) if surfaces else find(a.tree(), "edge-menu") is not None
         tries(path, ctl, said, busy_file, trigger, behind, is_open)
-        if not surfaces:
-            tries("window-key", ctl, said, busy_file, trigger, behind, is_open, key=DOWN)
+        tries(f"{path}-key", ctl, said, busy_file, trigger, behind, is_open, key=DOWN)
     finally:
         o.end(comp, log, log_path, a, f"slow-{path}")
 
@@ -126,7 +125,9 @@ def shell(work):
             return
         time.sleep(1)
         trigger, behind = [(b[0] + b[2] / 2, b[1] + b[3] / 2) for b in got]
-        tries("shell", ctl, said, busy_file, trigger, behind, lambda: bool(open_menus(said)))
+        is_open = lambda: bool(open_menus(said))
+        tries("shell", ctl, said, busy_file, trigger, behind, is_open)
+        tries("shell-key", ctl, said, busy_file, trigger, behind, is_open, key=DOWN)
     finally:
         comp.send_signal(signal.SIGTERM)
         try:
