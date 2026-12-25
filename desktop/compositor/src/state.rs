@@ -908,7 +908,7 @@ impl Comp {
         if let Some(hit) = layer_hit(Layer::Overlay) {
             return Some(hit);
         }
-        let front_full = self.mode_front_fullscreen();
+        let front_full = self.mode_front_fullscreen(screen);
         if !front_full && let Some(hit) = layer_hit(Layer::Top) {
             return Some(hit);
         }
