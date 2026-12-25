@@ -396,10 +396,39 @@ def fits(r, path):
     check(f"long.{path}.fits-wheel", r.picked() == "s1", f"the first row's place after the wheel both ways: {r.picked()}")
 
 
-def run(work, surfaces, size, steps):
+def ends(r, path, is_seen=True):
+    """A list a fraction of a point short of an end, as a stopped scroll or a touchpad leaves it:
+    the pointer resting on that strip takes it the rest of the way. `is_seen`: the mark is looked
+    for in a picture too, which is read in points at scale 1 alone."""
+    r.open("long", "long-menu")
+    for end, side, notches in (("bottom", "below", 200), ("top", "above", -200)):
+        left = lambda: r.a.inspect.call("value", name=f"long-menu-rows.{side}")
+        x, y = r.strip(end)
+        r.wheel(*r.middle(), notches)
+        r.send({"cmd": "test_axis", "source": "finger", "dy": -0.3 if notches > 0 else 0.3})
+        r.send({"cmd": "test_axis", "source": "finger", "stop_y": True})
+        time.sleep(0.5)
+        o.settle(r.a)
+        short = left()
+        r.move(x, y - 2)
+        r.move(x, y)
+        wait_for(lambda: left() == 0, 3, 0.05)
+        time.sleep(0.2)
+        after, is_marked = left(), is_seen and r.mark(end)[0]
+        check(f"long.{path}.rest-short-{end}", bool(short) and short <= 0.5 and after == 0 and not is_marked,
+              f"points left {short} then {after}, mark={is_marked}")
+    r.shut("long-menu")
+
+
+def ends_unseen(r, path):
+    ends(r, path, is_seen=False)
+
+
+def run(work, surfaces, size, steps, scale="1"):
     path = "surface" if surfaces else "window"
-    name = f"-long-{size}"
-    comp, log, log_path, ctl, a = o.session(work, surfaces, purpose=name, bundle=BUNDLE, size=size)
+    path += "" if scale == "1" else f"-{scale}"
+    name = f"-long-{size}" + ("" if scale == "1" else f"-{scale}")
+    comp, log, log_path, ctl, a = o.session(work, surfaces, purpose=name, bundle=BUNDLE, size=size, scale=scale)
     try:
         r = Run(a, ctl, surfaces)
         for step in steps:
@@ -419,9 +448,12 @@ def main():
         return 0
     work = tempfile.mkdtemp(prefix="long-menus-")
     for surfaces in (False, True):
-        run(work, surfaces, "400x300", (keys, wheel, strips, submenu, select))
+        run(work, surfaces, "400x300", (keys, wheel, strips, ends, submenu, select))
         # A window with room for the menu that fits.
         run(work, surfaces, "400x600", (fits,))
+        # Where a point is not a whole number of pixels, the end is still reached to the last one.
+        for scale in ("1.25", "1.5"):
+            run(work, surfaces, "400x300", (ends_unseen,), scale)
     return len(failures)
 
 

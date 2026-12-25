@@ -136,7 +136,7 @@ def readout(a, id):
     return json.dumps(n)[:120]
 
 
-def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None):
+def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None, scale="1"):
     """Our compositor, and the app in it with the menu's path chosen. `sandbox`: the app comes through
     a socket of its own, as from a sandbox (headless-check.py, `Sandbox`)."""
     path = ("sandboxed" if sandbox else "surface" if surfaces else "window") + purpose
@@ -147,7 +147,7 @@ def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None
     env.pop("NOTIFY_SOCKET", None)
     log_path = os.path.join(rt, "compositor.log")
     log = open(log_path, "w")
-    comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{SCREEN[0]}x{SCREEN[1]}", "--scale", "1", "--renderer", "pixman",
+    comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{SCREEN[0]}x{SCREEN[1]}", "--scale", scale, "--renderer", "pixman",
                              "--socket", path, "--control", "--no-shell-folders"], cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, path + ".control")
     if not wait_for(lambda: os.path.exists(ctl), 15):

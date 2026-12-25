@@ -365,12 +365,14 @@ export const MenuList: FC<MenuListProps> = props => {
   const pointer = useRef<Pt | null>(null);
   const restingDir = useRef(0);
   // The strip at `p`: only at an end that has more, which the core says, as it draws the mark by it.
+  // However little more: a strip drawn at all scrolls, or a fling stopped within the last half
+  // point leaves the list there, with a row hidden and no way on.
   const stripAt = (p: Pt | null) => {
     if (!p || !own.current || !list.current) return 0;
     const view = native.rect(list.current);
     if (!view || !isInside(native.rect(own.current), p)) return 0;
-    if (p[1] < view[1] + m.height) return (native.value(`${lk}-rows.above`) ?? 0) > 0.5 ? -1 : 0;
-    if (p[1] >= view[1] + view[3] - m.height) return (native.value(`${lk}-rows.below`) ?? 0) > 0.5 ? 1 : 0;
+    if (p[1] < view[1] + m.height) return (native.value(`${lk}-rows.above`) ?? 0) > 0 ? -1 : 0;
+    if (p[1] >= view[1] + view[3] - m.height) return (native.value(`${lk}-rows.below`) ?? 0) > 0 ? 1 : 0;
     return 0;
   };
   // A pointer's press on a strip lands on the row hidden under it, which the pointer then rests
