@@ -20,7 +20,7 @@
 #      version is never taken, a later one is;
 #   G  a version on trial (task T054, spec 08): a good update leaves no
 #      counter and the next start writes nothing to the EFI partition; a
-#      kernel that panics, and (GN) a version that never gets good, are left
+#      kernel that panics (GP), and (GN) a version that never gets good, are left
 #      after three starts and not taken again by themselves; power cuts.
 # Sealed with THROWAWAY test keys made in this job (as integrity.yml); the
 # images are served from a registry on the runner (os/tests/oci-registry.py).
@@ -28,7 +28,7 @@
 # Jobs side by side, each on its own overlays of its own disk A: F (the image
 # that hangs) and FN (the image whose root cannot be mounted), MS
 # (measurements and sequences), R (room for an update), I (the install
-# command), P (power cuts), B (after going back), G and GN (a version on
+# command), P (power cuts), B (after going back), G, GP and GN (a version on
 # trial); each seals
 # only the images its tests use. A last job, verdict, merges their results
 # into one report, report-updates-x86_64, and fails if a test did not pass or
@@ -87,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","FN","MS","R","I","P","B","G","GN"]' || '["MS","R","I","P","B","G","GN"]')) }}
+        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","FN","MS","R","I","P","B","G","GP","GN"]' || '["MS","R","I","P","B","G","GP","GN"]')) }}
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -152,7 +152,7 @@ jobs:
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# install-test two\n' | tee out/variant-two.txt
           variants=(a ours two)
-        elif [ "$PART" = G ]; then
+        elif [ "$PART" = G ] || [ "$PART" = GP ]; then
           # A version on trial (task T054): two is a good later version;
           # panic's init stops the kernel.
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
@@ -166,15 +166,13 @@ jobs:
           # stall never gets good: a unit that never ends holds
           # multi-user.target back. Its image gives the shipped deadline 60 s,
           # so that three starts fit the job (A keeps 5 min; G3 reads it).
-          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
-            --append /usr/lib/bootc/install/00-rouge.toml $'\n# trial-test two\n' | tee out/variant-two.txt
           printf '[Unit]\nDescription=Update test: never ends\nBefore=multi-user.target\n[Service]\nType=oneshot\nExecStart=/usr/bin/sleep infinity\n' > /var/tmp/stall.service
           printf 'kargs = ["systemd.wants=rouge-test-stall.service"]\n' > /var/tmp/stall.toml
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/stall \
             --add /usr/lib/systemd/system/rouge-test-stall.service 644 /var/tmp/stall.service \
             --append /usr/lib/systemd/system/rouge-boot-deadline.timer $'\n[Timer]\nOnBootSec=\nOnBootSec=60s\n' \
             --add /usr/lib/bootc/kargs.d/99-rouge-test-stall.toml 644 /var/tmp/stall.toml
-          variants=(a two stall)
+          variants=(a stall)
         else
           # Images that do not boot (F tests; part F takes hang, part FN
           # noroot). hang: the new image's init
@@ -215,11 +213,10 @@ jobs:
           seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel 1.20000101.3
         elif [ "$PART" = P ]; then
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
-        elif [ "$PART" = G ]; then
+        elif [ "$PART" = G ] || [ "$PART" = GP ]; then
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
           seal localhost/rouge-test:unsigned-panic localhost/rouge-test:panic "$k" panic
         elif [ "$PART" = GN ]; then
-          seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
           seal localhost/rouge-test:unsigned-stall localhost/rouge-test:stall "$k" stall
         elif [ "$PART" = I ] || [ "$PART" = B ]; then
           # B (task T265): ours and two are the two later versions.
@@ -296,6 +293,8 @@ jobs:
           args=(--fail noroot)
         elif [ "$PART" = G ]; then
           args=(--trial good)
+        elif [ "$PART" = GP ]; then
+          args=(--trial panic)
         elif [ "$PART" = GN ]; then
           args=(--trial never)
         elif [ "$PART" = I ]; then
@@ -383,7 +382,7 @@ jobs:
         if [ -n "$PARTS" ]; then
           picked=
           for t in $want; do
-            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; I*) p=I;; P-*) p=P;; B*) p=B;; G3) p=GN;; G*) p=G;; *) p=;; esac
+            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; I*) p=I;; P-*) p=P;; B*) p=B;; G3) p=GN;; G2) p=GP;; G1) p=G;; *) p=;; esac
             echo "$PARTS" | jq -e --arg p "$p" 'index($p) != null' >/dev/null && picked="$picked $t"
           done
           want=$picked
