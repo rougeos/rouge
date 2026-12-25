@@ -76,6 +76,9 @@ pub(crate) fn scroll(at: Slot, ask: ScrollAsk) {
     if popups.state.try_borrow().is_ok_and(|s| s.host.is_none()) {
         return;
     }
+    if tracing() {
+        eprintln!("kit: overlay-scroll-asked wall={:.1}", crate::now_ms());
+    }
     popups.asks.borrow_mut().push(ask);
     popups.is_asked.set(true);
     popups.wake();
@@ -726,9 +729,14 @@ fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corne
     // whose width tells each new list of asks from the last.
     let popups = of(at);
     let asks = popups.asks.borrow().clone();
-    let width = if asks.is_empty() { 1.0 } else { 2.0 + (popups.asked_times.get() % 2) as f32 };
-    let mark = el().key("kit-popup-scrolls").pin(Some(0.0), Some(0.0), None, None).w(width).h(1.0).inert();
-    let mark = mark.on_layout_any(move |_r, tx: &mut Tx| asks.iter().for_each(|ask| ask.run(tx)));
+    let times = if asks.is_empty() { 0 } else { 1 + popups.asked_times.get() };
+    let mark = el().key(format!("kit-popup-scrolls-{times}")).pin(Some(0.0), Some(0.0), None, None).w(1.0).h(1.0).inert();
+    let mark = mark.on_layout_any(move |_r, tx: &mut Tx| {
+        if tracing() && !asks.is_empty() {
+            eprintln!("kit: overlay-scrolls id={id} asks={} wall={:.1}", asks.len(), crate::now_ms());
+        }
+        asks.iter().for_each(|ask| ask.run(tx))
+    });
     crate::signals::notes_presses(el().key("kit-popup-root").w_full().h_full(), false).child(mark).child(fit.child(sized)).child(crate::overlay::layer())
 }
 

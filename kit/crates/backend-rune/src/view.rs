@@ -203,7 +203,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if let Some(strip) = p.end_strips {
                 // A menu's list: nothing bounces or goes on to what is under it, and at an end with
                 // more the strip's room is clear, cut hard, by the offset of the frame drawn.
-                let clip = rune::ScrollFade::reveal(strip, 0.0, 0.01).stops(&[(0.999, 0.0)]);
+                let clip = rune::ScrollFade::strength(strip).full_at(0.5).stops(&[(0.999, 0.0)]);
                 s = s.overscroll_behavior(rune::OverscrollBehavior::None).scroll_fade(clip).scroll_margin(strip);
             }
             s

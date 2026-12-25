@@ -93,8 +93,12 @@ class Run:
         """The highlighted row's top and bottom on the screen, near the list's end edge."""
         x, y, w, h = rect or self.rect
         img = self.picture()
-        rows = [j for j in range(max(0, int(y)), min(img.height, int(y + h)))
-                if (lambda p: p[2] - p[0] > 80)(img.getpixel((int(x + w - 20), j)))]
+        # The highlight stops 4 pt inside the list's sides: inside it against beside it.
+        def lit(j):
+            inside, beside = img.getpixel((int(x + w - 10), j)), img.getpixel((int(x + 2), j))
+            return sum(abs(p - q) for p, q in zip(inside, beside)) > 18
+
+        rows = [j for j in range(max(0, int(y) + 2), min(img.height, int(y + h) - 2)) if lit(j)]
         return (rows[0], rows[-1] + 1) if rows else None
 
     def mark(self, end, rect=None):
@@ -130,18 +134,19 @@ class Run:
         return x + w / 2, y + PAD + ROW / 2 if end == "top" else y + h - PAD - ROW / 2
 
 
-def room(r, name, node):
+def room(r, name, node, floor=200):
     x, y, w, h = r.rect
     if r.surfaces:
         check(f"long.{name}.room", y >= 0 and y + h <= o.SCREEN[1] and h < 60 * ROW, f"rect={r.rect}")
     else:
         top = r.w["y"]
-        check(f"long.{name}.room", y >= top + 7 and y + h <= top + 300 - 7 and h > 200, f"rect={r.rect} window-top={top}")
+        check(f"long.{name}.room", y >= top + 7 and y + h <= top + 300 - 7 and h > floor, f"rect={r.rect} window-top={top}")
 
 
 def keys(r, path):
     r.open("long", "long-menu")
-    room(r, f"{path}.menu", "long-menu")
+    # Below its trigger: the room on that side.
+    room(r, f"{path}.menu", "long-menu", 100)
     top, bottom = r.mark("top"), r.mark("bottom")
     r.picture("menu-open")
     check(f"long.{path}.strips-open", not top[0] and bottom == (True, False), f"top={top} bottom={bottom}")
