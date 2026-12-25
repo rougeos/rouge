@@ -3067,41 +3067,56 @@ fn report_on(read: impl FnOnce() -> Res<(u64, u64)>, check: bool, only: Option<&
     // others' total (review 6, item 8).
     let allocs: BTreeMap<String, u64> = open.iter().filter_map(|(u, id)| image_of(u, *id).map(|i| (u.clone(), allocated_bytes(&i)))).collect();
     let held: u64 = allocs.values().fold(0u64, |a, b| a.saturating_add(*b));
-    for (u, id) in open.iter().filter(|(u, _)| only.is_none_or(|o| o == u)) {
-        // The image alone for its own numbers and the walk; the folder's
-        // directory only under its lock, waited for until `until` (spec
-        // 26 section 10, "The locks"): a folder being resized or closed is
-        // shown as busy.
-        let Some(img) = image_of(u, *id) else { continue };
-        let alloc = allocs.get(u).copied().unwrap_or(0);
-        let wait = until.saturating_duration_since(Instant::now());
-        let read = |o: &Open| {
-            let size = dev_info(&o.dir);
-            // A size that cannot be read is an unknown gap, never 0.
-            let gap = check.then(|| size.clone().and_then(|(s, _)| gap_map(&img, DATA_OFFSET, DATA_OFFSET.saturating_add(s), false)));
-            (size.map(|s| s.0).unwrap_or(0), statfs(&o.dir).unwrap_or((0, 0)).1, gap)
-        };
-        let Some((size, free, gap)) = with_folder_within(u, *id, wait, read) else {
-            // Busy, or no longer watched once its lock was had (closed).
-            if is_registered(u) {
-                users.insert(u.clone(), json!({"busy": true, "image_allocated": alloc}));
+    // A report that was asked for goes through the folders twice: every one
+    // tried once and read at once, so that no free one is read behind the
+    // wait for a busy one; then the busy ones waited for.
+    let passes: &[bool] = if check { &[false, true] } else { &[false] };
+    for &waiting in passes {
+        for (u, id) in open.iter().filter(|(u, _)| only.is_none_or(|o| o == u)) {
+            // The image alone for its own numbers and the walk; the folder's
+            // directory only under its lock, waited for until `until` (spec
+            // 26 section 10, "The locks"): a folder being resized or closed is
+            // shown as busy.
+            // One that closed since it was found busy leaves the answer.
+            let Some(img) = image_of(u, *id) else {
+                users.remove(u);
+                continue;
+            };
+            if waiting && users.get(u).is_none_or(|v| v["busy"] != true) {
+                continue;
             }
-            continue;
-        };
-        let can_add = (above / n).min(max_fs(&img).unwrap_or(0).saturating_sub(size));
-        let usable = free.saturating_add(can_add);
-        let mut v = json!({"fs_size": size, "free": free, "image_allocated": alloc, "can_add": can_add,
-                           "usable": usable, "level": level(usable, psize)});
-        if let Some(g) = gap {
-            match g {
-                Ok(g) => {
-                    v["rule_gap"] = json!(g.holes);
-                    v["rule_pending"] = json!(g.pending);
+            let alloc = allocs.get(u).copied().unwrap_or(0);
+            let wait = if waiting { until.saturating_duration_since(Instant::now()) } else { Duration::ZERO };
+            let read = |o: &Open| {
+                let size = dev_info(&o.dir);
+                // A size that cannot be read is an unknown gap, never 0.
+                let gap = check.then(|| size.clone().and_then(|(s, _)| gap_map(&img, DATA_OFFSET, DATA_OFFSET.saturating_add(s), false)));
+                (size.map(|s| s.0).unwrap_or(0), statfs(&o.dir).unwrap_or((0, 0)).1, gap)
+            };
+            let Some((size, free, gap)) = with_folder_within(u, *id, wait, read) else {
+                // Busy, or no longer watched once its lock was had (closed).
+                if is_registered(u) {
+                    users.insert(u.clone(), json!({"busy": true, "image_allocated": alloc}));
+                } else {
+                    users.remove(u);
                 }
-                Err(e) => v["rule_gap"] = json!(format!("unknown: {e}")),
+                continue;
+            };
+            let can_add = (above / n).min(max_fs(&img).unwrap_or(0).saturating_sub(size));
+            let usable = free.saturating_add(can_add);
+            let mut v = json!({"fs_size": size, "free": free, "image_allocated": alloc, "can_add": can_add,
+                               "usable": usable, "level": level(usable, psize)});
+            if let Some(g) = gap {
+                match g {
+                    Ok(g) => {
+                        v["rule_gap"] = json!(g.holes);
+                        v["rule_pending"] = json!(g.pending);
+                    }
+                    Err(e) => v["rule_gap"] = json!(format!("unknown: {e}")),
+                }
             }
+            users.insert(u.clone(), v);
         }
-        users.insert(u.clone(), v);
     }
     for (u, v) in users.iter_mut() {
         let mine = v["image_allocated"].as_u64().unwrap_or(0);
@@ -4527,22 +4542,20 @@ mod root {
         let vk = create("ma", 3 << 30);
         sign_in("ma", &vk).unwrap();
         assert!(is_registered("ma"));
-        // The report asked again while a step holds the folder (one of 2 s
-        // here, longer than a report waits) gets its numbers once it ends.
+        // The `space` report waits for a folder's short step (one of 300 ms
+        // here) rather than say busy.
         let (tx, rx) = std::sync::mpsc::channel();
         let step = std::thread::spawn(move || {
             let fl = folder_lock("ma");
             let _f = fl.lock().unwrap();
             tx.send(()).unwrap();
-            std::thread::sleep(Duration::from_secs(2));
+            std::thread::sleep(Duration::from_millis(300));
         });
         rx.recv().unwrap();
-        let end = Instant::now() + Duration::from_secs(10);
-        let mut r = report_with(true, None);
-        while r["open"]["ma"]["busy"] == true && Instant::now() < end {
-            r = report_with(true, None);
-        }
+        let r = report_with(true, None);
         step.join().unwrap();
+        // The report answered once the lock was had: both numbers there.
+        assert!(r["open"]["ma"]["busy"].is_null(), "{r}");
         assert!(r["open"]["ma"]["rule_gap"].is_u64() && r["open"]["ma"]["rule_pending"].is_u64(), "{r}");
         let c = folder::close("ma").unwrap();
         assert!(!is_registered("ma"), "still watched after its close");
@@ -4559,11 +4572,14 @@ mod root {
     #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
     fn a_held_folder_is_busy_in_a_report_that_does_not_wait_for_it() {
         let _torn = Torn(setup("report-busy", "6G"));
-        for u in ["held", "free"] {
+        for u in ["one", "two"] {
             let vk = create(u, 1 << 30);
             sign_in(u, &vk).unwrap();
         }
-        let fl = folder_lock("held");
+        // The one a report meets first is held.
+        let order: Vec<String> = listed(None).into_iter().map(|(u, _)| u).collect();
+        let (first, second) = (order[0].as_str(), order[1].as_str());
+        let fl = folder_lock(first);
         let held = fl.lock().unwrap();
         let t0 = Instant::now();
         // From another thread, as a request is: a lock is not had twice.
@@ -4571,12 +4587,13 @@ mod root {
         let took = t0.elapsed();
         drop(held);
         // `space` and `status` have 2 s (os/tests/request_times.py).
-        assert!(took >= REPORT_WAIT && took < Duration::from_secs(2), "answered after {took:?}");
-        assert!(r["open"]["held"]["busy"] == true && r["open"]["held"]["fs_size"].is_null(), "{r}");
+        // `try_lock_for` looks every 10 ms.
+        assert!(took >= REPORT_WAIT - Duration::from_millis(10) && took < Duration::from_secs(2), "answered after {took:?}");
+        assert!(r["open"][first]["busy"] == true && r["open"][first]["fs_size"].is_null(), "{r}");
         for n in ["fs_size", "free", "rule_gap", "rule_pending"] {
-            assert!(r["open"]["free"][n].is_u64(), "{n}: {r}");
+            assert!(r["open"][second][n].is_u64(), "{n}: {r}");
         }
-        for u in ["held", "free"] {
+        for u in ["one", "two"] {
             sign_out(u);
         }
     }
