@@ -261,6 +261,12 @@ const SelectRoom = tiwi.view`
   h-[140px]
 `;
 
+// What a long menu and its submenu cover, so that the note beside them is not under them.
+const LongRoom = tiwi.view`
+  shrink-0
+  w-[440px]
+`;
+
 const ContextRoom = tiwi.view`
   h-[120px]
 `;
@@ -574,28 +580,36 @@ export const MenuBarOpen = entry("Menu bar", () => (
   </Stage>
 ), { group: "Components/Menu", size: [640, 580], keywords: ["dropdown"] });
 
+// Both are as tall as the snapshot's window, the room a menu is held to there, so that a picture
+// shows both ends of the list.
 export const MenuLong = entry("Menu: long", () => (
   <Stage>
-    <Note>A menu longer than the room it has scrolls. An end with more shows a mark in a strip one row high; the menu scrolls there while the pointer rests on it, and the mark goes at the end. Two fingers or a wheel scroll it too, and the arrow keys, Home, End and typing bring their item into view. To try: rest at the bottom mark, then at the top one; open Font and do the same in the submenu; press Arrange again and drag into the menu with the button held.</Note>
-    <Line4>
-      <Menu label="Arrange" entries={MANY} onAction={() => {}} defaultSubmenu="fonts" testID="long"
-        trigger={<Button>Arrange</Button>} />
-    </Line4>
+    <Top6>
+      <LongRoom>
+        <Line4>
+          <Menu label="Arrange" entries={MANY} onAction={() => {}} defaultSubmenu="fonts" testID="long"
+            trigger={<Button>Arrange</Button>} />
+        </Line4>
+      </LongRoom>
+      <Note>A menu longer than the room it has scrolls. An end with more shows a mark in a strip one row high; the menu scrolls there while the pointer rests on it, and the mark goes at the end. Two fingers or a wheel scroll it too, and the arrow keys, Home, End and typing bring their item into view. To try: rest at the bottom mark, then at the top one; open Font and do the same in the submenu; press Arrange again and drag into the menu with the button held.</Note>
+    </Top6>
   </Stage>
-), { group: "Components/Menu", size: [640, 480], keywords: ["dropdown", "scroll"] });
+), { group: "Components/Menu", size: [1000, 1096], keywords: ["dropdown", "scroll"] });
 
 export const SelectLong = entry("Select: long", () => (
   <Stage>
-    <Note>A list longer than its room opens scrolled so that the chosen row is over the trigger, where the room allows. Shown already open here, it only brings the chosen row into view: press Escape, then the trigger, to see it open as it does in an app.</Note>
     <Top6>
-      <Labeled>
-        <Text $weight="medium">Font</Text>
-        <OpenRoom />
-        <Select label="Font" options={MANY_FONTS} defaultValue="f40" width={140} isInitiallyOpen testID="long-select" />
-      </Labeled>
+      <LongRoom>
+        <Labeled>
+          <Text $weight="medium">Font</Text>
+          <OpenRoom />
+          <Select label="Font" options={MANY_FONTS} defaultValue="f60" width={140} isInitiallyOpen testID="long-select" />
+        </Labeled>
+      </LongRoom>
+      <Note>A list longer than its room opens scrolled so that the chosen row is over the trigger, where the room allows. Shown already open here, it only brings the chosen row into view: press Escape, then the trigger, to see it open as it does in an app.</Note>
     </Top6>
   </Stage>
-), { group: "Components/Select", size: [640, 480], keywords: ["dropdown", "scroll"] });
+), { group: "Components/Select", size: [1000, 1096], keywords: ["dropdown", "scroll"] });
 
 // The list opens over its trigger, as AppKit's pop-up button: the chosen row over the trigger,
 // its label where the trigger's is.
