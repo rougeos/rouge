@@ -482,6 +482,11 @@ def reach(r, path, kind, open_it, node, floor=200, value="v", count=60, before=(
 
     open_it()
     room(r, f"{path}.{kind}", node, floor)
+    # A select's list in a surface of its own opens at its end here: the chosen row is the 40th and
+    # the screen's room is not known (docs/overlays.md). Wheeled to the top, so that the ways down
+    # have somewhere to go.
+    if not r.mark("bottom")[0]:
+        r.wheel(*r.middle(), -200)
     mark = r.mark("bottom")
     r.picture(f"{kind}-open")
     check(f"long.{path}.{kind}.mark", mark == (True, False), f"bottom={mark}")
