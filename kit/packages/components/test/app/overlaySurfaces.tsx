@@ -9,6 +9,8 @@
 // counts for a few seconds: whether the window goes on while the system's own menu is open (T624).
 // Icons gives the context menu's items icons, and two destructive items after them, the second disabled.
 // Cut takes away the space the context menu is on, and so the menu with it.
+// With APP_STRIPES set it is instead the window behind (test/popup_blur.py): narrow stripes of red
+// and blue, sharp where nothing blurs them.
 import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-kit/icons";
 import { useRef, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
@@ -32,6 +34,8 @@ const LONGER_AFTER_MS = 1500;
 // The submenu's labels change this long after the press on Wider: past a right-click the check
 // makes again (3 s) and the hover that opens the submenu.
 const WIDER_AFTER_MS = 4500;
+// Stripes a point wide times four, enough to cover the window behind.
+const STRIPES = Array.from({ length: 100 }, (_, i) => i);
 // Tick counts TICKS times, one every TICK_MS.
 const TICK_MS = 50;
 const TICKS = 80;
@@ -127,6 +131,27 @@ const Readout = tiwi.text`
   text-xs
 `;
 
+const Behind = tiwi.view`
+  flex
+  flex-row
+  w-full
+  h-full
+`;
+
+const Red = tiwi.view`
+  w-1
+  h-full
+  shrink-0
+  bg-[#ff0000]
+`;
+
+const Blue = tiwi.view`
+  w-1
+  h-full
+  shrink-0
+  bg-[#0000ff]
+`;
+
 //
 // Component.
 //
@@ -192,4 +217,10 @@ const App: FC = () => {
   );
 };
 
-render(<App />);
+const Stripes: FC = () => (
+  <Behind>
+    {STRIPES.flatMap((i) => [<Red key={`r${i}`} />, <Blue key={`b${i}`} />])}
+  </Behind>
+);
+
+render(process.env.APP_STRIPES ? <Stripes /> : <App />);
