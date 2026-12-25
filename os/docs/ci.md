@@ -190,6 +190,17 @@ When a run of `main` is red on a test that its change does not touch (a flake), 
 - Seen on base run 50711155166 (base/delivery-install, 2026-12-21): the first attempt failed in one integrity group; the second ran that group (its matrix entry built again from the plan job's output, kept from the first attempt), the integrity verdict, which read the call's result as `success`, and the job `lab tag` (skipped there because a branch has no lab job). Nothing needed changing.
 - A second attempt long after the first moves the tags only if no newer commit holds them (the rule never moves them backwards).
 
+## The native module from a branch's run
+
+A new desktop build moves `kit/node-host.bst`, and main's cache has no entry for it, though the branch compiled it: a run cannot read another branch's cache, but it can read another run's artifact (task T1491).
+
+- A branch's image job that **compiled** the module uploads it as `module-<KIT_KEY>` (5 days). One that restored it from a cache never does: an earlier commit could have filled that cache.
+- On `main`, when the cache has no exact entry, `os/tools/kit-module take` uses it only if: the run is this repository's `base.yml`, started by a push or by hand; its commit is a head that main merged; the key and the file's checksum match; the image job that made it succeeded. Anything else, an API failure included, compiles it. `cache-ARCH.txt` says which (`kit_module=`, `kit_before_build=`).
+- The check draws the line at what was read and merged, no further: whoever can fill a branch's cache with a tampered build input can also push a branch that gets merged.
+- A branch pushed several times may leave main to compile: only the merged head's run counts.
+- A taken module is compared by the reproducibility check up to a day later, after it is published: main saves it to its cache, and the group `rust` builds it again.
+- A difference shows as `kit/node-host.bst: DIFFERENT` in that job's `report.txt`.
+
 ## GitHub's cache: the families
 
 Each image job restores, then saves when needed, these entries (`ARCH` is `x86_64` or `aarch64`; sizes compressed):

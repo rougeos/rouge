@@ -308,6 +308,8 @@ Write our own files; do not copy CachyOS-Settings (GPL-3.0, its metadata contrad
 - **Reject, because they touch security:** `kernel.unprivileged_userns_clone` (ours depends on the agent sandbox design in [05](05-agent-runtime.md)), split-lock mitigation off, `kernel.sysrq=1` beyond what spec 21 allows.
 - **Process priorities:** instead of ananicy-cpp and its rule lists, the compositor knows which app has focus and which agent desktops are in the background; it can set cgroup CPU and I/O weights through systemd slices directly (inferred; ties into S1). `gamemode` is in fdsdk if apps ask for it.
 
+Since T513 the image turns off the loading of unused kernel modules by a socket (`os/files/hardening`): netlink families and Bluetooth's protocols that nothing uses are not loaded, and a Bluetooth adapter's protocols load when it appears.
+
 ### 7.5 What reaches Flatpak apps
 
 Apps and their runtimes come built from Flathub (D21, D124). They get: the kernel and its configuration, the scheduler, memory and I/O settings, cgroup weights, and run-time dispatch inside their own libraries. They do not get our compiler flags or processor level (sourced for the model: D132 record; inferred for the list). Flathub's runtimes are freedesktop-sdk-based and built at the same baseline as ours (inferred from section 2.1).

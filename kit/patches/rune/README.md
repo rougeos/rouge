@@ -180,7 +180,9 @@ the current base. Each move comes with a dated reading of upstream's direction i
    some point." It says what the range did (by commits, files and the people who wrote them),
    what it changed in what we use, its licences, its security posture, what a fork would cost,
    and a verdict, with commit ids for each claim, and ends with D215's tripwires: whether the
-   range crossed each.
+   range crossed each. The owner expects a fork of our own at some point (2026-12-24, D215), so
+   it also says what following cost this time, and what we would do differently in the renderer
+   if it were ours alone.
 7. Update "Upstream base today" below.
 8. When the pin lands on `main`, `patched` follows the new line without a force-push, by a merge
    that keeps the new line's tree, and the pinned commit gets its tag:

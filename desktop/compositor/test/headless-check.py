@@ -3082,6 +3082,96 @@ def drag_picture(renderer, target, work):
                 return [int(v) for v in probe(what).split()[1::2]]
 
             start_at = (wb["x"] + 200, wb["y"] + 120)
+
+            def escape_ends_a_drag():
+                """T1523: Escape cancels a drag of data, whoever has the
+                keyboard, and the key and the held button reach no app."""
+                ESC, CTRL, ALT, LOGO = 1, 29, 56, 125
+                at_a = (wa["x"] + 12, wa["y"] + 72)
+
+                def holds(w, p):
+                    return w["x"] <= p[0] < w["x"] + w["width"] and w["y"] <= p[1] < w["y"] + w["height"]
+
+                def key(code, state=None):
+                    r = ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
+                    check(r.get("ok", True), f"{at}: the key is taken: {r} (set-up) (T1523)")
+
+                def keys():
+                    """Each app's key presses and releases."""
+                    return [count(p, "keys")[::2] for p in (a, b)]
+
+                check(holds(wa, at_a) and not holds(wb, at_a) and holds(wb, start_at),
+                      f"{at}: a point of the first window's own, one of the second's (set-up) (T1523)")
+                a("accept")
+                ask(ctl, {"cmd": "test_focus", "id": wb["id"]})
+                k0 = keys()
+                key(ESC)
+                check(wait_for(lambda: keys() == [k0[0], [k0[1][0] + 1, k0[1][1] + 1]], 2) is not None,
+                      f"{at}: with no drag, Escape reaches the app that has the keyboard: {k0}, then {keys()} (T1523)")
+
+                for i, (who, typed, window) in enumerate((("the app that began it", b, wb), ("another app", a, wa))):
+                    whose = f"{at}: {who} has the keyboard"
+                    ask(ctl, {"cmd": "test_focus", "id": wb["id"]})
+                    press(start_at)
+                    over, serial = count(a, "dragged")[0], b("serial").split()[-1]
+                    b("drag-icon 00ffff 64 64")
+                    check(is_drawn(start_at, CYAN), f"{whose}: a drag starts (set-up) (T1523)")
+                    move(at_a)
+                    check(wait_for(lambda: count(a, "dragged")[0] > over, 2) is not None, f"{whose}: it is over the other window (set-up) (T1523)")
+                    ask(ctl, {"cmd": "test_focus", "id": window["id"]})
+                    cancelled, left, dropped = count(b, "drag-cancelled")[0], count(a, "drag-left")[0], count(a, "dragged")[1]
+
+                    for mod in (CTRL, ALT, LOGO):
+                        n = count(typed, "keys")[0]
+                        key(mod, "press")
+                        key(ESC)
+                        key(mod, "release")
+                        got = count(typed, "keys")[0] - n
+                        check(got == 2 and is_drawn(at_a, CYAN) and count(b, "drag-cancelled")[0] == cancelled,
+                              f"{whose}: with modifier {mod} held it is not that key: the app has it ({got} of 2), the drag goes on (T1523)")
+
+                    def pointed():
+                        """Each app's pointer enters and button events."""
+                        return [count(p, "pointer")[:2] for p in (a, b)]
+
+                    k0, p0 = keys(), pointed()
+                    key(ESC, "press")
+                    check(is_gone(at_a, CYAN), f"{whose}: Escape: the picture is gone, the button still held (T1523)")
+                    key(ESC, "release")
+                    told = lambda: (count(b, "drag-cancelled")[0] - cancelled, count(a, "drag-left")[0] - left)
+                    wait_for(lambda: told() == (1, 1), 2)
+                    check(told() == (1, 1), f"{whose}: Escape: the source is told it is canceled, the window under the pointer has its leave: {told()} (T1523)")
+                    check(count(a, "dragged")[1] == dropped, f"{whose}: Escape: nothing is dropped: {a('dragged')} after {dropped} (T1523)")
+                    check(keys() == k0, f"{whose}: Escape: no app is sent the key's press or release: {k0}, then {keys()} (T1523)")
+
+                    move((at_a[0] + 3, at_a[1] + 3))
+                    time.sleep(0.2)
+                    check(pointed() == p0, f"{whose}: the button still held, no window has the pointer: {p0}, then {pointed()} (T1523)")
+                    if i == 0:
+                        # (With the press's own serial: a key's begins none anyway.)
+                        over = count(a, "dragged")[0]
+                        b(f"drag {serial}")
+                        move((at_a[0] + 5, at_a[1] + 5))
+                        time.sleep(0.2)
+                        check(count(a, "dragged")[0] == over, f"{whose}: and it begins no other drag: {a('dragged')} after {over} (T1523)")
+                    button(at_a, "release")
+                    wait_for(lambda: pointed()[0][0] > p0[0][0], 2)
+                    p1 = pointed()
+                    check([n for _, n in p1] == [n for _, n in p0] and p1[0][0] == p0[0][0] + 1,
+                          f"{whose}: its release goes to nobody, and the window under the pointer has it back: {p0}, then {p1} (T1523)")
+
+                    # The next drag drops as ever.
+                    ask(ctl, {"cmd": "test_focus", "id": wb["id"]})
+                    press(start_at)
+                    over = count(a, "dragged")[0]
+                    b("drag-icon 00ffff 64 64")
+                    move(at_a)
+                    # (It takes the drag as it reads of it.)
+                    wait_for(lambda: count(a, "dragged")[0] > over, 2)
+                    button(at_a, "release")
+                    check(wait_for(lambda: count(a, "dragged")[1] == dropped + 1, 2) is not None and is_gone(at_a, CYAN),
+                          f"{whose}: the next drag is dropped where it is let go: {a('dragged')} after {dropped} (T1523)")
+
             # What is under each place, before anything is dragged.
             move((5, out[1] - 5))
             base = pic()
@@ -3218,6 +3308,9 @@ def drag_picture(renderer, target, work):
             time.sleep(0.2)
             check(is_gone((start_at[0] + 2, start_at[1]), CYAN), f"{at}: and leaves no picture")
             button(start_at, "release")
+
+            if scale == 1:
+                escape_ends_a_drag()
 
             # The screen locked in the middle of a drag (lock.rs).
             ask(ctl, {"cmd": "test_focus", "id": wb["id"]})
@@ -16669,6 +16762,50 @@ def activation(renderer, target, work):
         p(f"toplevel {size} {rgb} {flags}".strip())
         return p, next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
 
+    def at_a_start():
+        """T1523: before the person's first press or key, a window that came
+        with no token is not marked. A session of its own, as any press of
+        this one's set-up would count."""
+        comp, ctl, env, log = start(renderer, target, rt, "wayland-quiet", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+        env = {k: v for k, v in env.items() if k != "PROBE_CONTROL"}
+        mine = []
+
+        def windows():
+            return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+
+        def another():
+            p = Probe(target, env)
+            mine.append(p)
+            before = {w["id"] for w in windows()}
+            p("toplevel 200 150 3355aa")
+            return p, next(w["id"] for w in windows() if w["id"] not in before)
+
+        def now():
+            """(the focused windows, the order, bottom to top, the marked)"""
+            w = windows()
+            return [x["id"] for x in w if x["focused"]], [x["id"] for x in w], sorted(x["id"] for x in w if x["attention"])
+
+        try:
+            (x, ix), (y, iy) = another(), another()
+            check(now() == ([ix], [iy, ix], []), f"{renderer}: at a session's start a second window opens behind the first, not marked: {now()} (T1523)")
+            r = ask(ctl, {"cmd": "test_motion", "x": 40, "y": 40})
+            _, iz = another()
+            check(r.get("ok", True) and now() == ([ix], [iy, iz, ix], []), f"{renderer}: the pointer's movement is no press: {now()} (T1523)")
+            t = y("token none").split()[-1]
+            y(f"activate {t}")
+            wait_for(lambda: now()[2] == [iy], 2)
+            check(now() == ([ix], [iy, iz, ix], [iy]), f"{renderer}: a client that asks with a token that opens nothing is marked all the same: {now()} (T1523)")
+            n = int(x("keys").split()[1])
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            check(wait_for(lambda: int(x("keys").split()[1]) == n + 1, 2) is not None, f"{renderer}: the person's first key reaches the window (set-up) (T1523)")
+            _, iw = another()
+            check(now() == ([ix], [iy, iz, iw, ix], sorted([iy, iw])), f"{renderer}: after it, a window that comes with no token is marked: {now()} (T1523)")
+        finally:
+            for p in mine:
+                p.close()
+            stop(comp, log)
+
+    at_a_start()
     try:
         try:
             strip = ShellProbe(listener)
@@ -24879,7 +25016,7 @@ STEP_SECONDS = {
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1516: on the remote build machine.
-    "typed_log": (1, 0), "lock_password": (8, 9), "lock_check": (39, 0),
+    "typed_log": (1, 0), "lock_password": (9, 30), "lock_check": (39, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
     "session_ready": (11, 12),
     # T983: on a hosted arm64 runner (gh-51415848365).
@@ -24941,7 +25078,7 @@ STEP_SECONDS = {
     "buffers_held": (8, 8),
     "sandboxed": (3, 3), "copied_types": (2, 2),
     # T1393: 39.7 s with each renderer on a hosted arm64 runner (gh-51649061251), 36 s on x86_64.
-    "drag_picture": (40, 40),
+    "drag_picture": (52, 56),
     # T1514: 20.3 s pixman, 20.6 s gles on an arm64 runner (run 51688007786).
     "callback_times": (21, 21),
     "late_pass": (16, 16),

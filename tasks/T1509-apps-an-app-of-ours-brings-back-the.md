@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-25T05:23Z
+updated: 2026-12-25T06:50Z
 blocked: Built and checked; waiting for kit-coordinator to accept (report: agentcom 10138) and for step 3 to land first. No agent work is running.
 parent: T426
 ---
@@ -49,3 +49,6 @@ The design is in `kit/docs/proposals/restoring-apps.md`, "What an app of ours wr
   - Item 5: 12 faults put back, each caught by its line (51685145475).
   - It lands after step 3 (T426), which waits for its outside reading.
 - 2026-12-25T05:23Z assigned: kit-coordinator
+- 2026-12-25T06:50Z Two races to look at when this lands, from T1522's agent (read in the code, not run):
+  - The compositor goes away during the one question of the thread `kit-restore`, while the renderer closes its own display.
+  - The same for the thread `kit-material`, left open since T623.

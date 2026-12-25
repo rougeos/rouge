@@ -1,11 +1,11 @@
 ---
 id: T1522
 title: Apps: an app of ours crashes again when its compositor goes away under it
-status: in-progress
-owner: t1522-display-gone
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T05:48Z
+updated: 2026-12-25T07:51Z
 parent: T426
 ---
 
@@ -42,3 +42,26 @@ A crash costs a core dump at each sign-out, so time and memory for a moment.
 - 2026-12-25T05:35Z checked: The same check, seen to fail with today's code
 - 2026-12-25T05:35Z checked: Every module that keeps objects of its own on the window's connection is looked at, and says how it lets go of them
 - 2026-12-25T05:48Z Kit run 51731332668 (7d1d0fa3d): red in behaviour-1, window-names (names.at-once and after: 'the GPU adapter can't present to this window'), in the check of the module I changed. All other arm64 jobs and macOS passed; x86_64 did not run. Taken as ours until shown otherwise: a job now runs window_names.py 15 times with the repaired file and 15 with main's.
+- 2026-12-25T06:05Z Job 51734609145, window_names.py 15 rounds a side in turn: with 7d1d0fa3d's window_names.rs 15 of 15 red, with main's 15 of 15 green (21 PASS each). The fault was mine. The compositor answered 'the session has a toplevel of that name' and ended the connection; the GPU lines came after.
+- 2026-12-25T06:05Z Why: for a further window, windows.rs gone() calls forget before the release hook (or without it). window_names.rs relied on dropping the entry to destroy the name; with Held that drop forgets it. Fixed in 292d3382b: forget releases first, as material.rs does.
+- 2026-12-25T06:05Z Correction to the shape.rs line above: a further window's shape object is not destroyed when it closes (shape::forget drops into Held before the release; rouge_window_shape_v1#69, #83, #72 have no destroy in the job's log, the material ones have). Since T623, on main. No crash and no check red from it; not changed here.
+- 2026-12-25T06:05Z Out: job 51736723741 (window_names.py 15 rounds, then compositor_gone.py, on 292d3382b) and a new whole kit run.
+- 2026-12-25T06:07Z How shape.rs lets go (correcting the lines above): a window's Shaped is in Held; it is destroyed as the window is released, and, since 4392879a6, by shape::forget as a further window goes (the renderer may say 'released' only later). material.rs did that already, window_names.rs since 292d3382b. popup_exit.rs cannot leave one behind: it has one object for the whole app, in no window's entry, taken out as any window is released.
+  - 4392879a6 also adds names.let-go-of to window_names.py (a further window opened and closed: every shape, material and name object destroyed before the window) and gives compositor-gone's named case a further window.
+  - Out: job 51736965206 (the head, then each of the three releases taken out, then main's window_names.rs on the named case) and the whole kit run.
+- 2026-12-25T06:50Z Done on 4392879a6. Kit run 51736953380: all jobs green, arm64, macOS and x86_64; compositor-gone 12 PASS and names 22 PASS on each architecture (the UNJUDGED lines are four launches ones on each, not of this change).
+  - Job 51736965206: names 5 of 5 rounds 22 PASS; compositor-gone 12 of 12. Each release taken out turns names.let-go-of red (name, shape, material objects kept); main's window_names.rs turns the four named cases of compositor-gone red (SIGSEGV).
+  - Job 51736723741 (292d3382b): window_names.py 15 of 15 green.
+  - Waits for the coordinator to land.
+- 2026-12-25T06:50Z assigned: kit-coordinator
+- 2026-12-25T06:50Z Accepted by the coordinator at 4392879a6: each diff read, the whole kit run 51736953380 read job by job (green on both processor types and on macOS), and the fault job 51736965206.
+  - With the code of main put back, the app ends by a crash in 80 of 80 rounds. With the repair, in none.
+  - Each of the three releases taken out alone turns `names.let-go-of` red, and it names the object that stayed.
+  - It is in the next joint build (kit/joint-q).
+- 2026-12-25T07:51Z done
+
+## Result
+
+On main in 3608a7625: an app of ours ends with a status of its own and says why when its compositor goes away, also with windows that the desktop knows by name; kit run 51744978387 and desktop run 51740838218, read job by job.
+With the code before, it crashed in 80 of 80 rounds. A closed window's name and its shape are let go of with it now, which the shape was not since T623.
+Read in the code and not run: two threads that could still be reading as the renderer closes its display (written on T1509).

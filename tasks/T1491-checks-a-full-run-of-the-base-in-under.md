@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-25T02:48Z
+updated: 2026-12-25T07:04Z
 parent: T1342
 ---
 
@@ -105,3 +105,4 @@ The aim: a full run without a new desktop in under 40 minutes, where it takes 45
   - Product images 3 to 7 min, loading 2 to 3, sealing 4 to 5, installing 3 to 4, tests 4 to 5; waiting for a runner under half a minute.
   - The longest group of tests ends at about the same time, so a shorter chain would take 1.4 min on average off a run's end.
   - What is left to gain is the image itself: the module take-over, with the desktop's fifteenth build.
+- 2026-12-25T07:04Z The take-over of the framework's module from the branch's run lands with T1524. The run of that landing on main is the first real trial: it shows how much shorter a run with a new desktop is.

@@ -1173,6 +1173,13 @@ shares no build with the renderer.
   it is there only while the button is held. An app that destroys its data source has cancelled the
   drag (what a toolkit does at Escape), and the pointer's grab is ended; the screen's lock ends it
   too. Checked by `drag_picture`.
+- **Escape ends a drag of data** (T1523), whichever app began it and whichever has the keyboard: it
+  is cancelled, so the source is told so and the window under the pointer has its leave and no drop.
+  The key is the compositor's: no app is sent its press or its release, so it closes no menu or
+  panel. With Command, Control or Option held it is not this key. The button still down starts
+  nothing, no other drag either, and its release goes to nobody. A move or a resize of a window is
+  no drag of data: Escape goes to the app with the keyboard, and the window goes on moving.
+  Checked by `drag_picture`.
 - **The session's side.**
   - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
     the compositor first listens on its socket. Then it runs `systemctl --user set-environment
@@ -1695,7 +1702,10 @@ What a client can and cannot do today:
      there. A dialog of another app's window gets it by none of 3, 4 and 5.
 
   Any other opens directly under the window that has the keyboard, or a dialog directly over its
-  parent, and is marked as asking for attention. A window is not focused when it maps while a menu
+  parent, and is marked as asking for attention. **Not before the person's first press or key** in the
+  compositor's session (T1523): what a session's start brings back by itself, behind another window,
+  is not marked, though a client that asks outright with a token that opens nothing is. The pointer's
+  movement is no press. A window is not focused when it maps while a menu
   or a move holds the input, and a maximize does not raise or activate a window in the background.
   - What stays open: when nothing has the keyboard (after a press on the desktop, or once the last
     window is closed), any client's new window takes it.

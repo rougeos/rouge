@@ -971,6 +971,7 @@ BT_STATE = "; ".join([
     'echo "stranger-known $(test -d $F/$A/$C && echo yes || echo no)"',
     'echo "stranger-written-down $(test -e $F/$A/cache/$C && echo yes || echo no)"',
     'echo "people $(loginctl list-users --no-legend | awk "{print \\$2}" | tr "\\n" " ")"',
+    'echo "protocols $(ls -d /sys/module/rfcomm /sys/module/bnep /sys/module/hidp 2>/dev/null | wc -l)"',
     'echo "log $(journalctl -b -o cat --no-pager -u bluetooth.service | tail -4 | tr "\\n" "|")"'])
 
 
@@ -981,7 +982,8 @@ def t_bluetooth():
     title = "A Bluetooth device stays paired over a restart, with nobody signed in"
     crit = ("Three virtual controllers of BlueZ's own (btvirt) see each other; the first pairs with the second. BlueZ "
             f"keeps its folder in the machine area ({BT_KEPT}, root's alone), with the pairing's key. After a restart, "
-            "with no account signed in but the console's root, the same device is paired, by the same record")
+            "with no account signed in but the console's root, the same device is paired, by the same record. The adapter "
+            "brings RFCOMM, BNEP and HIDP with it (task T513)")
     title2 = "A Bluetooth device that was only near is not remembered after a restart"
     crit2 = ("The third controller was seen by the first one's search and never paired: BlueZ writes it down (cache/), and "
              "after a restart nothing of it is left in the machine area, while the paired device is")
@@ -1010,7 +1012,7 @@ def t_bluetooth():
             v.poweroff()
     f, g = esp_fields(one), esp_fields(two)
     paired = (f.get("paired") == "b true" and f.get("key", "0") != "0" and "pair rc=0" in pair)
-    ok = (paired and again and f.get("folder") == BT_KEPT and f.get("folder-mode") == "700:root" and f.get("folder-on") == "btrfs"
+    ok = (paired and again and f.get("protocols") == "3" and f.get("folder") == BT_KEPT and f.get("folder-mode") == "700:root" and f.get("folder-on") == "btrfs"
           and g.get("paired") == "b true" and g.get("folder") == BT_KEPT and g.get("key") == f.get("key")
           and g.get("info") == f.get("info") and g.get("people", "").split() == ["root"] and g.get("service") == "active success")
     ev = f"{up1}\n{pair}\n[paired]\n{one}\n[after the restart{'' if again else ': NO LOGIN'}]\n{up2}\n{two or tail(v)}"
@@ -2319,7 +2321,7 @@ def t_session():
              "to clients across a restart. (h) The menu bar, a piece of the shell and ours' child, is one process "
              "before the kill and one again after it, a new one, the new compositor's child. In a new session, the "
              "third death within "
-             "90 seconds (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
+             "120 seconds (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
              "display session for the user, the screen on virtual terminal 1, no Wayland socket, no menu bar process "
              "and nothing in any session's cgroup of the user, and sign-out exits 0 "
              "and unmounts. (f) Ours failing before ready on its first start (given a DRM device that does not "
@@ -6679,6 +6681,35 @@ def check_attach(v):
            ok, f"{sysctl}\n{out}")
 
 
+def check_kernel_reach(v):
+    """KR1, in N1's machine: a program without rights reads nothing of the
+    kernel's log and loads no module by opening a socket (files/hardening,
+    task T513); root and an administrator go on reading the log."""
+    title = "A program without rights reads no kernel log and loads no unused module by a socket"
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "kernel-reach-guest.py"), "/run/kernel-reach-guest.py")
+    _, root = v.run("echo restrict=$(cat /proc/sys/kernel/dmesg_restrict); "
+                    "echo \"set_by=$(grep -l '^kernel.dmesg_restrict' /usr/lib/sysctl.d/*.conf /etc/sysctl.d/*.conf 2>/dev/null | tr '\\n' ' ')\"; "
+                    "echo root_dmesg=$(dmesg | wc -l); "
+                    "echo admin_journal=$(setpriv --reuid=65534 --regid=65534 --groups=wheel journalctl -k -b -q --no-pager | wc -l); "
+                    "echo other_journal=$(setpriv --reuid=65534 --regid=65534 --clear-groups journalctl -k -b -q --no-pager 2>/dev/null | wc -l)")
+    _, out = v.run("setpriv --reuid=65534 --regid=65534 --clear-groups python3 -I /run/kernel-reach-guest.py", timeout=120)
+    s, k = kv(root), kv(out)
+    count = lambda t: int(s.get(t) or 0)
+    ok = (s.get("restrict") == "1" and s.get("set_by", "").split() == ["/usr/lib/sysctl.d/60-rouge-kernel-log.conf"]
+          and count("root_dmesg") > 0 and count("admin_journal") > 0 and s.get("other_journal") == "0"
+          and k.get("uid") == "65534" and k.get("dmesg", "0") != "0" and k.get("kmsg") == "EPERM"
+          and k.get("control") == "ok" and k.get("loaded") == ""
+          # What this kernel does have modules for must include these, or the line above says little.
+          and not {"qrtr", "rfcomm", "scsi_transport_iscsi", "nbd", "algif_aead"} & set(k.get("no_module", "").split()))
+    record("KR1", title,
+           "kernel.dmesg_restrict reads 1, set by our file under /usr/lib/sysctl.d alone; as a user that is not root, "
+           "dmesg fails and /dev/kmsg does not open (EPERM); root's dmesg and a member of wheel's `journalctl -k` show "
+           "the kernel's lines, another user's journalctl none; asking for a kind left on (WireGuard) still loads its "
+           "module, and none for CAN, Bluetooth's protocols, NFC, QRTR, the netlink families of iSCSI, crypto, IPVS, "
+           "NBD and NFC, or AF_ALG's authenticated ciphers and random numbers",
+           ok, f"{root}\n{out}")
+
+
 def t_node():
     """N1 (task T231): Node in the TEST image, built from source
     (rouge/nodejs.bst), runs what the desktop's shell and apps use; and
@@ -6739,6 +6770,7 @@ def t_node():
                          "echo \"emoji_char=$(fc-match ':charset=1f600')\"; du -sh /usr/share/fonts/* 2>/dev/null", timeout=120)
         ev.append(f"-- fonts (recorded)\n{fonts}")
         check_attach(v)
+        check_kernel_reach(v)
         v.poweroff()
     record("N1", "Node from source runs ES modules, SQLite, crypto, compression, Intl, workers, sockets and a native module; the framework's launcher refuses what it must",
            crit, ok, "\n".join(ev))
@@ -7543,7 +7575,7 @@ TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its 
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE
 TESTS["PD"] = t_product_dev_door  # the product refuses it
-TESTS["N1"] = t_node  # Node from source in the TEST image (task T231); records N1 and AT1 (only a parent may attach to a running program)
+TESTS["N1"] = t_node  # Node from source in the TEST image (task T231); records N1, AT1 (only a parent may attach to a running program) and KR1 (the kernel's log and modules by a socket)
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
