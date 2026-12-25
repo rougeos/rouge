@@ -316,6 +316,12 @@ class Test:
         self.check("frozen-not-ended", self.of(hog, "cgroup.freeze") == "1" and "populated 1" in self.of(hog, "cgroup.events"),
                    self.of(hog, "cgroup.events"))
         self.check("says-pausing", "pausing apps" in journal(since), journal(since)[-300:])
+        # The loop goes before what takes the memory, and no other thread does
+        # (60-rouge-pausing.conf).
+        pid = run("systemctl", "show", "-P", "MainPID", "rouge-memory")[1].strip()
+        policies = {t: os.sched_getscheduler(int(t)) & 0xff for t in os.listdir(f"/proc/{pid}/task")}
+        first = policies.pop(pid, None) == os.SCHED_FIFO and all(p == os.SCHED_OTHER for p in policies.values())
+        self.check("loop-first-in-line", first and len(policies) > 0, f"main {pid}, the others {policies}")
         # The manager is told after the freeze, on a thread of its own.
         told = self.freezer_becomes(hog, "frozen")
         t = time.monotonic()

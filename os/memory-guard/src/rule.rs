@@ -28,6 +28,13 @@ pub const RATIO_UNKNOWN: f64 = 2.0;
 /// Below 1 compressed memory would cost memory; above 3 the figure is not
 /// to be trusted for what comes next (pages of zeros compress without end).
 pub const RATIO_MOST: f64 = 3.0;
+/// What goes out now can compress far worse than what went out before, and
+/// the average hides it. So the price of the moment is taken too: what zram's
+/// memory grew by for what it took in, counted once it took in this much
+/// (from 16 MiB, two of the recorded healthy loads were paused)...
+pub const PRICE_FROM: u64 = 64 * MIB;
+/// ...since no longer ago than this.
+const PRICE_WINDOW: Duration = Duration::from_secs(10);
 /// "Go on" is said once room is back over this and the stall under
 /// `GO_STALL` for `GO_AFTER`: well above the pause, so that the two do not
 /// follow each other.
@@ -66,10 +73,35 @@ pub struct Reading {
     pub full_us: Option<u64>,
 }
 
+/// The price of the moment: the bytes of memory that a byte going into zram
+/// costs now, from 0 to 1.
+#[derive(Default)]
+pub struct Price {
+    /// zram's two figures at earlier looks.
+    seen: VecDeque<(Duration, u64, u64)>,
+}
+
+impl Price {
+    /// Takes zram's figures at `at`; 0 while too little has gone in lately to
+    /// say.
+    pub fn take(&mut self, at: Duration, zram: Option<(u64, u64)>) -> f64 {
+        let Some((orig, used)) = zram else { return 0.0 };
+        while self.seen.front().is_some_and(|s| at.saturating_sub(s.0) > PRICE_WINDOW) {
+            self.seen.pop_front();
+        }
+        // Against the latest look that saw enough less in there.
+        let price = self.seen.iter().rev().find(|s| orig >= s.1.saturating_add(PRICE_FROM));
+        let price = price.map_or(0.0, |s| (used.saturating_sub(s.2) as f64 / (orig - s.1) as f64).min(1.0));
+        self.seen.push_back((at, orig, used));
+        price
+    }
+}
+
 /// What can still be had: what is available, and what moving memory into
-/// zram would give back. Free swap that there is no memory to move into
-/// (the rest is a driver's, the kernel's or locked) is not room.
-pub fn room(r: &Reading) -> u64 {
+/// zram would give back, at the worse of its average price and `now`, the
+/// price of the moment. Free swap that there is no memory to move into (the
+/// rest is a driver's, the kernel's or locked) is not room.
+pub fn room(r: &Reading, now: f64) -> u64 {
     let Some((orig, used)) = r.zram else { return r.available };
     let ratio = if orig >= RATIO_FROM && used > 0 {
         (orig as f64 / used as f64).clamp(1.0, RATIO_MOST)
@@ -77,7 +109,7 @@ pub fn room(r: &Reading) -> u64 {
         RATIO_UNKNOWN
     };
     let usable = r.swap_free.saturating_sub((r.swap_total as f64 * SWAP_KEPT) as u64).min(r.anon);
-    r.available + (usable as f64 * (1.0 - 1.0 / ratio)) as u64
+    r.available + (usable as f64 * (1.0 - now.max(1.0 / ratio))) as u64
 }
 
 /// The share of the last `STALL_WINDOW` in which everything was stalled.
@@ -140,6 +172,7 @@ pub enum Event {
 #[derive(Default)]
 pub struct Judge {
     stall: Stall,
+    price: Price,
     cool_until: Duration,
     next: Duration,
     deaf_until: Duration,
@@ -172,7 +205,7 @@ impl Judge {
             self.next = at + AFTER_FAILURE;
             return (u64::MAX, 0.0);
         };
-        let room = room(r);
+        let room = room(r, self.price.take(at, r.zram));
         let next = interval(room);
         self.next = at + if self.listens(at) { next } else { next.min(DEAF_LOOK) };
         (room, r.full_us.map_or(0.0, |total| self.stall.share(at, total)))

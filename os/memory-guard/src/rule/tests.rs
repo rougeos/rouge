@@ -3,10 +3,12 @@ use super::*;
 /// A recorded trial: its readings, and the swap the machine had.
 fn replay(text: &str, halved: bool) -> Option<(f64, Why)> {
     let total: u64 = text.lines().filter_map(|l| l.split("SwapTotal ").nth(1)).next().unwrap().trim().parse().unwrap();
+    let mut price = Price::default();
     text.lines().filter(|l| !l.starts_with('#')).find_map(|l| {
         let f: Vec<f64> = l.split_whitespace().map(|w| w.parse().unwrap()).collect();
         let (avail, free, ratio, stall) = (f[1] as u64, f[2] as u64, f[3], f[4] / 100.0);
-        let orig = 1000 * MIB;
+        // Not recorded either: zram holds what swap has taken.
+        let orig = (total - free) * MIB;
         let r = Reading {
             available: avail * MIB,
             swap_total: total * MIB,
@@ -16,7 +18,7 @@ fn replay(text: &str, halved: bool) -> Option<(f64, Why)> {
             anon: u64::MAX,
             full_us: None,
         };
-        judge(room(&r), stall, halved).map(|w| (f[0], w))
+        judge(room(&r, price.take(Duration::from_secs_f64(f[0]), r.zram)), stall, halved).map(|w| (f[0], w))
     })
 }
 
@@ -60,19 +62,19 @@ fn machine(gib: u64, available: u64, used: u64) -> Reading {
 #[test]
 fn larger_machines_act_later_in_proportion() {
     for (gib, last_fine) in [(8, 5000), (16, 13000), (32, 13000)] {
-        assert_eq!(judge(room(&machine(gib, 100, last_fine)), 0.0, false), None, "{gib} GiB");
+        assert_eq!(judge(room(&machine(gib, 100, last_fine), 0.0), 0.0, false), None, "{gib} GiB");
     }
     // Swap but for the tenth oomd keeps: only what is available is left.
-    assert_eq!(judge(room(&machine(8, 100, 7500)), 0.0, false), Some(Why::Room));
-    assert_eq!(judge(room(&machine(16, 100, 14800)), 0.0, false), Some(Why::Room));
-    assert_eq!(judge(room(&machine(32, 100, 14800)), 0.0, false), Some(Why::Room));
+    assert_eq!(judge(room(&machine(8, 100, 7500), 0.0), 0.0, false), Some(Why::Room));
+    assert_eq!(judge(room(&machine(16, 100, 14800), 0.0), 0.0, false), Some(Why::Room));
+    assert_eq!(judge(room(&machine(32, 100, 14800), 0.0), 0.0, false), Some(Why::Room));
 }
 
 #[test]
 fn room_without_zram_is_what_is_available() {
     let mut r = machine(8, 900, 0);
     r.zram = None;
-    assert_eq!(room(&r), 900 * MIB);
+    assert_eq!(room(&r, 0.0), 900 * MIB);
 }
 
 #[test]
@@ -80,13 +82,13 @@ fn zram_ratio_is_held_and_unknown_while_it_holds_little() {
     let mut r = machine(8, 0, 0);
     r.swap_total = 1000 * MIB;
     r.swap_free = 600 * MIB;
-    let at = |orig: u64, used: u64| room(&Reading { zram: Some((orig * MIB, used * MIB)), ..r }) / MIB;
+    let at = |orig: u64, used: u64| room(&Reading { zram: Some((orig * MIB, used * MIB)), ..r }, 0.0) / MIB;
     assert_eq!(at(63, 1), 250, "too little stored: 2");
     assert_eq!(at(400, 100), 333, "4 is held to 3");
     assert_eq!(at(100, 200), 0, "under 1 is held to 1");
     assert_eq!(at(400, 200), 250);
     r.swap_free = 50 * MIB;
-    assert_eq!(room(&r) / MIB, 0, "under the tenth oomd keeps");
+    assert_eq!(room(&r, 0.0) / MIB, 0, "under the tenth oomd keeps");
 }
 
 #[test]
@@ -140,8 +142,8 @@ fn free_swap_that_nothing_can_move_into_is_not_room() {
     // A driver's or the kernel's memory fills the machine, and zram is empty.
     let mut r = machine(8, 50, 0);
     r.anon = 100 * MIB;
-    assert_eq!(room(&r), 100 * MIB);
-    assert_eq!(judge(room(&r), 0.0, false), Some(Why::Room));
+    assert_eq!(room(&r, 0.0), 100 * MIB);
+    assert_eq!(judge(room(&r, 0.0), 0.0, false), Some(Why::Room));
 }
 
 #[test]
@@ -179,4 +181,24 @@ fn while_the_trigger_is_not_listened_to_the_looks_are_close() {
     assert!(j.listens(ms(4000)));
     j.look(ms(4000), Some(&far));
     assert_eq!(j.wait(ms(4000)), ms(1000));
+}
+
+#[test]
+fn what_goes_in_now_is_priced_apart_from_the_average() {
+    let s = Duration::from_secs;
+    let zram = |orig: u64, used: u64| Some((orig * MIB, used * MIB));
+    let mut p = Price::default();
+    assert_eq!(p.take(s(1), zram(1000, 100)), 0.0);
+    assert_eq!(p.take(s(2), zram(1063, 163)), 0.0, "too little to say");
+    assert_eq!(p.take(s(3), zram(1128, 228)), 1.0, "none of it compresses");
+    assert_eq!(p.take(s(4), zram(1256, 260)), 0.25);
+    assert_eq!(p.take(s(5), zram(900, 200)), 0.0, "nothing went in");
+    assert_eq!(p.take(s(20), zram(2000, 1300)), 0.0, "the looks before are too old");
+    assert_eq!(p.take(s(21), None), 0.0);
+    // The room counts the free swap at the worse of the two.
+    let r = Reading { available: 100 * MIB, swap_total: 8000 * MIB, swap_free: 4800 * MIB, zram: zram(3000, 500), anon: u64::MAX, full_us: None };
+    assert_eq!(room(&r, 0.0) / MIB, 100 + 4000 * 2 / 3);
+    assert_eq!(room(&r, 0.2) / MIB, 100 + 4000 * 2 / 3);
+    assert_eq!(room(&r, 0.75) / MIB, 1100);
+    assert_eq!(room(&r, 1.0) / MIB, 100);
 }
