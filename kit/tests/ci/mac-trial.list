@@ -1,0 +1,8 @@
+# What this branch tries: see mac-trial beside this file. T1529: a popup's letters are smoothed as
+# its window's, with the renderer's popup settings, and not without that one.
+patches=(popup-runtime-settings.patch)
+keep=(kit/build/letters/{window,surface,taken}-{light,dark}.png)
+parts() {
+  bundle overlaySurfaces.tsx overlay_surfaces.mjs
+  part os.mac.popup-letters 400 python3 kit/packages/components/test/popup_letters_mac.py
+}

@@ -113,7 +113,8 @@ pub(crate) fn popup_settings() -> rune::popup::PopupSettings {
     rune::popup::PopupSettings {
         presence_opt_in: true,
         trackpad_momentum: Some(true),
-        font_smoothing: OWN_TEXT.load(Ordering::Relaxed).then_some(FontSmoothing::WindfoilChromium),
+        // A trial only: KIT_FAULT=smooth takes it back.
+        font_smoothing: (std::env::var("KIT_FAULT").as_deref() != Ok("smooth") && OWN_TEXT.load(Ordering::Relaxed)).then_some(FontSmoothing::WindfoilChromium),
     }
 }
 
