@@ -5,7 +5,7 @@ status: in-progress
 owner: t402-secrets
 area: os
 created: 2026-12-25
-updated: 2026-12-25T09:25Z
+updated: 2026-12-25T09:51Z
 parent: T402
 ---
 
@@ -43,3 +43,7 @@ Only the TEST and development images carry it at first, as the other portal serv
   - The front end and the secrets service now start with the session.
   - The test counts every byte, shares no name with the older check, and reads the service's own journal lines (it read only the manager's before).
   - All commits pushed together; the second image run is running.
+- 2026-12-25T09:50Z Run 51762559730 stopped at the image's check of its files, before any test: the check asked for a line in a file of the desktop's that only comes with its next build. The check is taken back, and the line goes to the desktop.
+- 2026-12-25T09:51Z Second image run stopped before any test: the service checker asked for a key in the desktop's portal file, which the image takes from the desktop's pinned commit.
+  - The requirement and the edit of the desktop's file are taken out.
+  - Main is merged, local checks pass, and the third image run is started.

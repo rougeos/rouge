@@ -239,6 +239,10 @@ What the compositor offers a sandboxed app, held to a list in the repository in 
 
 What a person sees when the computer cannot start (T1540): the design is started on 2026-12-25. It has to be settled before the sign-in screen goes into the product image, where nobody has a login prompt to fall back to.
 
+Which signers a computer accepts at start-up, and what keeps an older signed version from being started again (T246, with T248): a design with the owner's questions, begun on 2026-12-25; nothing is built. It is a security foundation, and it has to be settled before the first real key signs anything. It has to fit two rules that stand: after a rollback the last version that worked still starts (D185), and a version may name the oldest one that can go to it directly (T1489).
+
+Beside it, a small one: a fetch of a Rust program's crates checks their digest every time (T585). Every input of the build is pinned, and this is the one place found where the check can be passed over.
+
 Small things placed on 2026-12-24. A low-power mode for a MacBook Air (T1186) is prepared and waits for the owner's word on a small fork, since the program is under the GPL. Refusing an app that needs a newer framework than the image has (T1183) is part of the pin that started on 2026-12-24 (T1240). Five small repairs that needed nobody's answer are on `main` since 2026-12-25, with the desktop's sixteenth version (T1533) and in the same test run: the clock service that held a shut-down for five seconds in 2 of 100 (T1193), a plugin list that could keep an old entry after an update (T1157), two checks that said the wrong thing (T358, T397), and what the product image enabled without needing it (T247). That run found one more: a short look at a person's folder can leave a read error in the kernel's log, with nothing damaged (T1539). Its repair goes with the finished pieces.
 
 Riding with changes that already run the tests they touch: the base's placeholder namespaces move to `com.rougeos` (the owner's answer for app ids, D227, applied to the base's service names too; T534).
