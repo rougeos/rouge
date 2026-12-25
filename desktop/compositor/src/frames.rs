@@ -45,6 +45,7 @@ use smithay::{
 
 use crate::{
     painter::{Appearance, Key, RADIUS_MAX, SHADOW, SPINNER, SPINNER_CELL_MAX, SPINNER_COLUMNS, SPINNER_PHASES},
+    screens::ScreenId,
     state::{Comp, WinData},
 };
 
@@ -469,7 +470,7 @@ impl Comp {
                 Ok(vec![Rectangle::from_size((n, n).into())])
             });
             *holds = Some((want, copied));
-            self.frames.spinner_copies += 1;
+            self.screens[ScreenId::ONLY].frames.spinner_copies += 1;
         }
         let drawn = holds.is_some_and(|(_, copied)| copied);
         Some((buf.clone(), drawn))

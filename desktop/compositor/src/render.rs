@@ -56,6 +56,7 @@ use smithay::reexports::pixman;
 use crate::app_scale::{AppSurface, Placed};
 use crate::blur::MaterialDraw;
 use crate::damage::{App, Counted};
+use crate::screens::ScreenId;
 use crate::state::Comp;
 
 /// How often a surface shown nowhere gets its frame callbacks.
@@ -2373,15 +2374,19 @@ impl Comp {
     }
 
     /// Ask for a frame. Nothing is drawn until something asks.
+    ///
+    /// It asks every screen for one, which with one screen is what each caller means. A caller that
+    /// knows its screen is to say so once there are more (step 2): a pass that finds nothing to draw
+    /// on one screen still takes time from the others', all of them on this thread.
     pub fn schedule_redraw(&mut self) {
-        self.dirty = true;
-        if self.render_queued {
+        self.screens[ScreenId::ONLY].dirty = true;
+        if self.screens[ScreenId::ONLY].render_queued {
             return;
         }
-        self.render_queued = true;
+        self.screens[ScreenId::ONLY].render_queued = true;
         self.handle.insert_idle(|state| {
-            state.render_queued = false;
-            if state.dirty {
+            state.screens[ScreenId::ONLY].render_queued = false;
+            if state.screens[ScreenId::ONLY].dirty {
                 state.render();
             }
         });
@@ -2394,20 +2399,20 @@ impl Comp {
     /// could not be made. No frame asked for meanwhile is drawn sooner: for a refresh, or for
     /// the wait after a frame that failed.
     pub fn render_after(&mut self, delay: Duration) -> bool {
-        if self.render_queued {
+        if self.screens[ScreenId::ONLY].render_queued {
             return true;
         }
         let ok = self
             .handle
             .insert_source(Timer::from_duration(delay), |_, _, state| {
-                state.render_queued = false;
-                if state.dirty {
+                state.screens[ScreenId::ONLY].render_queued = false;
+                if state.screens[ScreenId::ONLY].dirty {
                     state.render();
                 }
                 TimeoutAction::Drop
             })
             .is_ok();
-        self.render_queued = ok;
+        self.screens[ScreenId::ONLY].render_queued = ok;
         ok
     }
 
@@ -2415,10 +2420,10 @@ impl Comp {
         // Passes that draw nothing (commits without damage) at most one a
         // refresh interval.
         let frame = self.frame_duration();
-        if let Some(t) = self.last_empty_pass
+        if let Some(t) = self.screens[ScreenId::ONLY].last_empty_pass
             && let Some(wait) = frame.checked_sub(t.elapsed()).filter(|w| !w.is_zero())
         {
-            self.dirty = true;
+            self.screens[ScreenId::ONLY].dirty = true;
             self.render_after(wait);
             return;
         }
@@ -2430,7 +2435,7 @@ impl Comp {
         // The materials want another frame (blur.rs: a blur owed, a picture
         // behind one that changed, a grab's end): the next refresh.
         if self.backend.material_refresh() {
-            self.dirty = true;
+            self.screens[ScreenId::ONLY].dirty = true;
             self.render_after(frame);
         }
         // The blur's programs could not be made, or it failed: the clients are told; and told
@@ -2447,15 +2452,15 @@ impl Comp {
         // On a timer of its own: `render_after`'s would hold back every frame asked for until then.
         // (None while the session is away or locked, which draws no material: the desktop's return
         // draws, and comes here again.)
-        if !self.material_timer
+        if !self.screens[ScreenId::ONLY].material_timer
             && self.is_in_front()
             && !self.lock.is_shut()
             && let Some(wait) = self.backend.material_wakes_in()
         {
-            self.material_timer = self
+            self.screens[ScreenId::ONLY].material_timer = self
                 .handle
                 .insert_source(Timer::from_duration(wait.max(frame)), |_, _, state| {
-                    state.material_timer = false;
+                    state.screens[ScreenId::ONLY].material_timer = false;
                     state.schedule_redraw();
                     TimeoutAction::Drop
                 })
@@ -2467,8 +2472,8 @@ impl Comp {
     /// failed (`draw_sparing`): counted, and said in the log at first and
     /// then at each power of two, since a client can cause it at will.
     pub fn frame_spared(&mut self, why: &str) {
-        self.frames.spared += 1;
-        let n = self.frames.spared;
+        self.screens[ScreenId::ONLY].frames.spared += 1;
+        let n = self.screens[ScreenId::ONLY].frames.spared;
         if n <= 3 || n.is_power_of_two() {
             tracing::warn!("a frame's draw failed on one element ({why}): drawn again at once without it ({n} since start)");
         }
@@ -2477,13 +2482,13 @@ impl Comp {
     /// A frame could not be drawn: draw again later (sooner at first). No
     /// client waits on it: the frame callbacks went out at its start.
     pub fn frame_failed(&mut self, why: &str) {
-        self.render_failures = self.render_failures.saturating_add(1);
-        if self.render_failures <= 3 || self.render_failures.is_power_of_two() {
-            tracing::error!("frame not drawn ({} in a row): {why}", self.render_failures);
+        self.screens[ScreenId::ONLY].render_failures = self.screens[ScreenId::ONLY].render_failures.saturating_add(1);
+        if self.screens[ScreenId::ONLY].render_failures <= 3 || self.screens[ScreenId::ONLY].render_failures.is_power_of_two() {
+            tracing::error!("frame not drawn ({} in a row): {why}", self.screens[ScreenId::ONLY].render_failures);
         }
-        self.pace.drew_nothing();
-        self.dirty = true;
-        let delay = (self.frame_duration() * (1u32 << self.render_failures.min(6))).min(Duration::from_secs(1));
+        self.screens[ScreenId::ONLY].pace.drew_nothing();
+        self.screens[ScreenId::ONLY].dirty = true;
+        let delay = (self.frame_duration() * (1u32 << self.screens[ScreenId::ONLY].render_failures.min(6))).min(Duration::from_secs(1));
         if !self.render_after(delay) {
             tracing::error!("cannot schedule a retry: the next event draws");
         }
@@ -2534,22 +2539,23 @@ impl Comp {
     pub fn pass_draws(&mut self) -> bool {
         // Before all else: what asks for another frame meanwhile (a glide's step, the painter's
         // new set, taken up as the pieces shown change) is not undone (T867).
-        self.dirty = false;
-        let turn = self.pace.turn(Instant::now(), self.frame_duration());
+        self.screens[ScreenId::ONLY].dirty = false;
+        let frame = self.frame_duration();
+        let turn = self.screens[ScreenId::ONLY].pace.turn(Instant::now(), frame);
         if turn.tell {
             self.before_frame();
         } else if turn.answer {
             self.send_frame_callbacks();
         }
         let Some(at) = turn.wait_until else { return true };
-        if !self.pace_timer {
+        if !self.screens[ScreenId::ONLY].pace_timer {
             // Its own timer: one for a later time (`render_after`) does not stand in its way.
-            self.pace_timer = self
+            self.screens[ScreenId::ONLY].pace_timer = self
                 .handle
                 .insert_source(Timer::from_deadline(at), |_, _, state| {
-                    state.pace_timer = false;
-                    state.frames.pace_wakes += 1;
-                    if state.dirty {
+                    state.screens[ScreenId::ONLY].pace_timer = false;
+                    state.screens[ScreenId::ONLY].frames.pace_wakes += 1;
+                    if state.screens[ScreenId::ONLY].dirty {
                         state.render();
                     }
                     TimeoutAction::Drop
@@ -2557,10 +2563,10 @@ impl Comp {
                 .is_ok();
         }
         // (Without a timer it draws at once.)
-        if self.pace_timer {
-            self.dirty = true;
+        if self.screens[ScreenId::ONLY].pace_timer {
+            self.screens[ScreenId::ONLY].dirty = true;
         }
-        !self.pace_timer
+        !self.screens[ScreenId::ONLY].pace_timer
     }
 
     /// How long the pass that began at `began` took, the card's work included: known as the card
@@ -2581,32 +2587,33 @@ impl Comp {
 
     fn pass_done(&mut self, began: Instant) {
         let took = began.elapsed();
-        self.pace.took(took);
-        if self.frames.whole.len() == 64 {
-            self.frames.whole.pop_front();
+        self.screens[ScreenId::ONLY].pace.took(took);
+        if self.screens[ScreenId::ONLY].frames.whole.len() == 64 {
+            self.screens[ScreenId::ONLY].frames.whole.pop_front();
         }
         let at = self.ms_since_start();
-        self.frames.whole.push_back([at, took.as_micros() as f64]);
+        self.screens[ScreenId::ONLY].frames.whole.push_back([at, took.as_micros() as f64]);
     }
 
     /// A picture came to the screen at `at`, by the screen's own clock or not: where passes wait
     /// the clients are told that they may draw, and the next pass is asked for.
     pub fn refreshed(&mut self, at: Instant, is_by_clock: bool) {
         let frame = self.frame_duration();
-        if self.pace.shown(at, is_by_clock, frame) && self.pace.late.is_power_of_two() {
+        if self.screens[ScreenId::ONLY].pace.shown(at, is_by_clock, frame) && self.screens[ScreenId::ONLY].pace.late.is_power_of_two() {
             tracing::info!(
                 "a picture came a refresh late for having waited for the clients: passes draw at once for a while ({} of {} since start)",
-                self.pace.late,
-                self.pace.waited
+                self.screens[ScreenId::ONLY].pace.late,
+                self.screens[ScreenId::ONLY].pace.waited
             );
         }
-        (self.frames.waited, self.frames.late) = (self.pace.waited, self.pace.late);
-        let (worst, wait) = self.pace.report(Instant::now(), frame);
-        (self.frames.worst_us, self.frames.wait_us) = (worst.as_micros() as f64, wait.map(|w| w.as_micros() as f64));
-        if self.pace.tells(Instant::now(), frame, self.dirty) {
+        (self.screens[ScreenId::ONLY].frames.waited, self.screens[ScreenId::ONLY].frames.late) = (self.screens[ScreenId::ONLY].pace.waited, self.screens[ScreenId::ONLY].pace.late);
+        let (worst, wait) = self.screens[ScreenId::ONLY].pace.report(Instant::now(), frame);
+        (self.screens[ScreenId::ONLY].frames.worst_us, self.screens[ScreenId::ONLY].frames.wait_us) = (worst.as_micros() as f64, wait.map(|w| w.as_micros() as f64));
+        let is_dirty = self.screens[ScreenId::ONLY].dirty;
+        if self.screens[ScreenId::ONLY].pace.tells(Instant::now(), frame, is_dirty) {
             self.before_frame();
         }
-        if self.dirty {
+        if self.screens[ScreenId::ONLY].dirty {
             self.render();
         }
     }
@@ -2617,7 +2624,7 @@ impl Comp {
     /// window). A client that commits without damage cannot make us spin by it: passes that draw
     /// nothing are at most one a refresh (`render`).
     pub fn before_frame(&mut self) {
-        self.pass_began = self.clock.now();
+        self.screens[ScreenId::ONLY].pass_began = self.clock.now();
         // (Its step before the callbacks: the app draws it in that frame.)
         self.glide_frame();
         self.send_frame_callbacks();
@@ -2626,13 +2633,13 @@ impl Comp {
     /// After a frame, drawn or with nothing to draw.
     pub fn after_frame(&mut self, drawn: bool) {
         if !drawn {
-            self.pace.drew_nothing();
+            self.screens[ScreenId::ONLY].pace.drew_nothing();
         }
         self.glide_next(drawn);
-        self.render_failures = 0;
+        self.screens[ScreenId::ONLY].render_failures = 0;
         self.keep_awake_look();
         self.frames_shown();
-        self.last_empty_pass = (!drawn).then(Instant::now);
+        self.screens[ScreenId::ONLY].last_empty_pass = (!drawn).then(Instant::now);
         // A popup that leaves (leaving.rs), the cover that comes or goes
         // (lock.rs): the next frame, at the next refresh (on the screen, once
         // this one's page flip is done).
@@ -2659,8 +2666,8 @@ impl Comp {
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut look);
         }
-        if owed && !(drawn && self.pace.flip_tells()) {
-            let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.pass_began.into());
+        if owed && !(drawn && self.screens[ScreenId::ONLY].pace.flip_tells()) {
+            let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.screens[ScreenId::ONLY].pass_began.into());
             self.arm_overdue((self.start.elapsed() + self.frame_duration()).saturating_sub(ago));
         }
         self.space.refresh();
@@ -2749,21 +2756,21 @@ impl Comp {
     /// hand of a wake-up removed here: that one is later than `at`, and `at`
     /// is later than the beginning of the pass, or than now.
     fn arm_overdue(&mut self, at: Duration) {
-        if let Some((token, when)) = self.overdue_timer {
+        if let Some((token, when)) = self.screens[ScreenId::ONLY].overdue_timer {
             if when <= at {
                 return;
             }
             self.handle.remove(token);
-            self.overdue_timer = None;
+            self.screens[ScreenId::ONLY].overdue_timer = None;
         }
         let wait = at.saturating_sub(self.start.elapsed()).max(Duration::from_millis(1));
         match self.handle.insert_source(Timer::from_duration(wait), |_, _, state| {
-            state.overdue_timer = None;
-            state.frames.overdue_wakes += 1;
+            state.screens[ScreenId::ONLY].overdue_timer = None;
+            state.screens[ScreenId::ONLY].frames.overdue_wakes += 1;
             state.send_frame_callbacks();
             TimeoutAction::Drop
         }) {
-            Ok(token) => self.overdue_timer = Some((token, at)),
+            Ok(token) => self.screens[ScreenId::ONLY].overdue_timer = Some((token, at)),
             Err(e) => tracing::warn!("frame callbacks: the wake-up for covered surfaces could not be set ({e}); tried again at the next frame"),
         }
     }

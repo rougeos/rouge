@@ -1,12 +1,104 @@
-//! The screens, and which windows each shows (docs/proposals/several-screens.md, T985). There is one
-//! today. Whoever needs windows asks one of two questions, by its name:
+//! The screens, what is kept for each, and which windows each shows (docs/proposals/several-screens.md,
+//! T985). There is one today. Whoever needs windows asks one of two questions, by its name:
 //! - **every window there is** ([`Comp::windows`]): a change of scale, the room, a window found by its
 //!   number;
 //! - **the windows in sight on a screen** ([`Comp::windows_shown`]): drawing, the pointer, the keyboard.
 
-use smithay::{desktop::Window, output::Output};
+use std::{
+    ops::{Index, IndexMut},
+    time::{Duration, Instant},
+};
 
-use crate::state::Comp;
+use smithay::{
+    desktop::Window,
+    output::Output,
+    reexports::calloop::RegistrationToken,
+    utils::{Monotonic, Time},
+};
+
+use crate::{render::FrameLog, state::Comp};
+
+/// Which screen is meant. There is one today, so whoever has not been told which says `ONLY`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ScreenId(());
+
+impl ScreenId {
+    pub const ONLY: ScreenId = ScreenId(());
+}
+
+/// What is kept once for each screen.
+pub struct ScreenState {
+    pub frames: FrameLog,
+    /// Something changed on screen since the last frame.
+    pub dirty: bool,
+    /// A render is queued as an idle callback or a timer.
+    pub render_queued: bool,
+    /// Renders that failed in a row: the retry waits longer each time.
+    pub render_failures: u32,
+    /// When the last pass that drew nothing ran (a flood of commits
+    /// without damage gets one pass a refresh interval).
+    pub last_empty_pass: Option<Instant>,
+    /// When the last pass began: what clients are told of a frame's time
+    /// where the hardware does not say.
+    pub pass_began: Time<Monotonic>,
+    /// Frame callbacks of surfaces shown nowhere (covered), sent when
+    /// overdue even if nothing is drawn meanwhile (render.rs).
+    pub overdue_timer: Option<(RegistrationToken, Duration)>,
+    /// When, within a refresh, a pass draws (pace.rs), and whether a wake-up for one is set.
+    pub pace: crate::pace::Pace,
+    pub pace_timer: bool,
+    /// Whether a wake-up is set for the frame that tries the blur again while it is off, or lets a
+    /// wide picture go (blur.rs, `Cache::wakes_in`).
+    pub material_timer: bool,
+    /// The screen's time of its last refresh, in microseconds, where it gives
+    /// one.
+    pub last_refresh_us: Option<u64>,
+}
+
+impl ScreenState {
+    /// A screen that has drawn nothing yet, so is owed its first frame.
+    pub fn new(now: Time<Monotonic>) -> ScreenState {
+        ScreenState {
+            frames: FrameLog::default(),
+            dirty: true,
+            render_queued: false,
+            render_failures: 0,
+            last_empty_pass: None,
+            pass_began: now,
+            overdue_timer: None,
+            pace: crate::pace::Pace::new(),
+            pace_timer: false,
+            material_timer: false,
+            last_refresh_us: None,
+        }
+    }
+}
+
+/// Every screen's own state, by its `ScreenId`. A field of `Comp` of its own, so that one screen's
+/// can be written while the rest of the compositor is read.
+pub struct Screens {
+    only: ScreenState,
+}
+
+impl Screens {
+    pub fn new(only: ScreenState) -> Screens {
+        Screens { only }
+    }
+}
+
+impl Index<ScreenId> for Screens {
+    type Output = ScreenState;
+
+    fn index(&self, _: ScreenId) -> &ScreenState {
+        &self.only
+    }
+}
+
+impl IndexMut<ScreenId> for Screens {
+    fn index_mut(&mut self, _: ScreenId) -> &mut ScreenState {
+        &mut self.only
+    }
+}
 
 impl Comp {
     /// Every window there is, back to front, but those yet to show their first picture (`unmapped`).

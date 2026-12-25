@@ -47,7 +47,7 @@ use smithay::{
             protocol::{wl_buffer::WlBuffer, wl_data_device, wl_data_source::WlDataSource, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
         },
     },
-    utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size, Time},
+    utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size},
     wayland::{
         Dispatch2, GlobalDispatch2,
         buffer::BufferHandler,
@@ -85,7 +85,7 @@ use crate::{
     activation::Stroke,
     backend::Backend,
     grabs::{self, MoveGrab, ResizeGrab},
-    render::FrameLog,
+    screens::{ScreenId, ScreenState, Screens},
 };
 
 /// What the compositor keeps per window (in the window's user data).
@@ -225,6 +225,8 @@ pub struct Comp {
     pub space: crate::placed::PlacedWindows,
     pub popups: PopupManager,
     pub output: Output,
+    /// What is kept once for each screen (screens.rs).
+    pub screens: Screens,
     /// Toplevels that have not shown anything yet: placed on their first
     /// commit with content.
     pub unmapped: Vec<Window>,
@@ -278,31 +280,9 @@ pub struct Comp {
     /// How much damage each app has sent since the last frame (damage.rs).
     pub redrawn: crate::damage::Shares,
     pub backend: Backend,
-    pub frames: FrameLog,
     pub control_path: Option<PathBuf>,
 
     pub next_window_id: u64,
-    /// Something changed on screen since the last frame.
-    pub dirty: bool,
-    /// A render is queued as an idle callback or a timer.
-    pub render_queued: bool,
-    /// Renders that failed in a row: the retry waits longer each time.
-    pub render_failures: u32,
-    /// When the last pass that drew nothing ran (a flood of commits
-    /// without damage gets one pass a refresh interval).
-    pub last_empty_pass: Option<Instant>,
-    /// When the last pass began: what clients are told of a frame's time
-    /// where the hardware does not say.
-    pub pass_began: Time<Monotonic>,
-    /// Frame callbacks of surfaces shown nowhere (covered), sent when
-    /// overdue even if nothing is drawn meanwhile (render.rs).
-    pub overdue_timer: Option<(RegistrationToken, std::time::Duration)>,
-    /// When, within a refresh, a pass draws (pace.rs), and whether a wake-up for one is set.
-    pub pace: crate::pace::Pace,
-    pub pace_timer: bool,
-    /// Whether a wake-up is set for the frame that tries the blur again while it is off, or lets a
-    /// wide picture go (blur.rs, `Cache::wakes_in`).
-    pub material_timer: bool,
     /// The person's last take-out of fullscreen (mode.rs: the quiet time).
     pub last_take_out: Option<Instant>,
     /// What is under a still pointer may have changed since the loop's last
@@ -395,9 +375,6 @@ pub struct Comp {
     /// (glide.rs).
     pub glides: crate::glide::Glides,
     pub glide_of: crate::glide::GlideOf,
-    /// The screen's time of its last refresh, in microseconds, where it gives
-    /// one.
-    pub last_refresh_us: Option<u64>,
     /// Which toolkit each client draws with (toolkit.rs).
     pub toolkits: crate::toolkit::Reads,
     /// The touchpad's hold or pinch in progress, as sent to clients (scroll.rs).
@@ -562,6 +539,7 @@ impl Comp {
             space,
             popups: PopupManager::default(),
             output,
+            screens: Screens::new(ScreenState::new(pass_began)),
             unmapped: Vec::new(),
             compositor_state,
             xdg_shell_state,
@@ -593,18 +571,8 @@ impl Comp {
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
             redrawn: Default::default(),
             backend,
-            frames: FrameLog::default(),
             control_path,
             next_window_id: 1,
-            dirty: true,
-            render_queued: false,
-            render_failures: 0,
-            last_empty_pass: None,
-            pass_began,
-            overdue_timer: None,
-            pace: crate::pace::Pace::new(),
-            pace_timer: false,
-            material_timer: false,
             last_take_out: None,
             pointer_recheck: false,
             behind: Default::default(),
@@ -638,7 +606,6 @@ impl Comp {
             scroll_rest: Default::default(),
             glides: Default::default(),
             glide_of: Default::default(),
-            last_refresh_us: None,
             holds: Default::default(),
             touchpads: crate::touchpad::Pads::new(crate::touchpad::Settings::DEFAULT),
             pings: Default::default(),
@@ -2784,8 +2751,8 @@ impl Comp {
         let client = window.toplevel().and_then(|t| t.wl_surface().client());
         let is_first = client.and_then(|c| Some(!c.get_data::<ClientState>()?.has_shown.swap(true, Ordering::Relaxed))).unwrap_or(false);
         self.space.map_element(window.clone(), loc, false);
-        if self.frames.first_window_ms.is_none() {
-            self.frames.first_window_ms = Some(self.ms_since_start());
+        if self.screens[ScreenId::ONLY].frames.first_window_ms.is_none() {
+            self.screens[ScreenId::ONLY].frames.first_window_ms = Some(self.ms_since_start());
         }
         // What closes with a hold does before it is seen what grabs the input.
         self.hold_begins(window, in_front.is_some());

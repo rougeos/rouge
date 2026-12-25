@@ -80,6 +80,7 @@ use crate::{
     backend::{Backend, RendererChoice},
     render::{BG, OutElem, ShrinkCache, compose_gles, compose_pixman},
     scene_input,
+    screens::ScreenId,
     scroll::{Kind, Step},
     state::Comp,
 };
@@ -890,7 +891,7 @@ impl Comp {
             }
             _ => Err("no output, or renderer and screen do not match".to_string()),
         };
-        self.frames.sharp = u.shrink.sharp_seen();
+        self.screens[ScreenId::ONLY].frames.sharp = u.shrink.sharp_seen();
         if let Some(why) = spared {
             self.frame_spared(&why);
         }
@@ -938,9 +939,9 @@ impl Comp {
         }
         if drawn {
             let (ms, hw) = (self.ms_since_start(), self.has_window());
-            self.frames.drawn(ms, t.elapsed(), hw);
+            self.screens[ScreenId::ONLY].frames.drawn(ms, t.elapsed(), hw);
         } else {
-            self.frames.empty += 1;
+            self.screens[ScreenId::ONLY].frames.empty += 1;
             if let Backend::Udev(u) = &mut self.backend
                 && let Some(line) = u.flip.empty_pass()
             {
@@ -954,7 +955,7 @@ impl Comp {
         let frame = self.frame_duration();
         // With no time from the hardware, when the frame's pass began: not
         // now, which some virtual screens make the moment its drawing ended.
-        let began = self.pass_began;
+        let began = self.screens[ScreenId::ONLY].pass_began;
         let (time, flags) = match meta.as_ref().map(|m| m.time) {
             Some(DrmEventTime::Monotonic(tp)) if !tp.is_zero() => (
                 tp.into(),
@@ -964,7 +965,7 @@ impl Comp {
             ),
             _ => (began, wp_presentation_feedback::Kind::Vsync),
         };
-        self.last_refresh_us = flags.contains(wp_presentation_feedback::Kind::HwClock).then(|| std::time::Duration::from(time).as_micros() as u64);
+        self.screens[ScreenId::ONLY].last_refresh_us = flags.contains(wp_presentation_feedback::Kind::HwClock).then(|| std::time::Duration::from(time).as_micros() as u64);
         let seq = meta.as_ref().map(|m| m.sequence).unwrap_or(0) as u64;
         // When it was shown, on our own clock: this may be read later.
         let now = Instant::now();
@@ -991,9 +992,9 @@ impl Comp {
         if let Some(t) = u.flip_watchdog.take() {
             self.handle.remove(t);
         }
-        self.frames.flips += 1;
-        if self.frames.first_flip_ms.is_none() {
-            self.frames.first_flip_ms = Some(self.ms_since_start());
+        self.screens[ScreenId::ONLY].frames.flips += 1;
+        if self.screens[ScreenId::ONLY].frames.first_flip_ms.is_none() {
+            self.screens[ScreenId::ONLY].frames.first_flip_ms = Some(self.ms_since_start());
         }
         self.refreshed(shown, flags.contains(wp_presentation_feedback::Kind::HwClock));
     }
@@ -1019,7 +1020,7 @@ impl Comp {
         if let Some(Ok(Some(Some(mut fb)))) = done {
             fb.discarded();
         }
-        self.pace.forget();
+        self.screens[ScreenId::ONLY].pace.forget();
         self.schedule_redraw();
     }
 
@@ -1211,7 +1212,7 @@ impl Comp {
         if let Some(t) = u.flip_watchdog.take() {
             self.handle.remove(t);
         }
-        self.dirty = true;
+        self.screens[ScreenId::ONLY].dirty = true;
         self.render();
         Ok(())
     }
@@ -1246,8 +1247,8 @@ impl Comp {
         }
         tracing::info!("the session is in front for the first time: the screen is set up on {}", u.connector_name);
         let (at, has_window) = (self.ms_since_start(), self.has_window());
-        self.frames.drawn(at, t.elapsed(), has_window);
-        self.frames.first_flip_ms.get_or_insert(at);
+        self.screens[ScreenId::ONLY].frames.drawn(at, t.elapsed(), has_window);
+        self.screens[ScreenId::ONLY].frames.first_flip_ms.get_or_insert(at);
         self.after_frame(true);
         // The next pass tells the clients what is shown where.
         self.schedule_redraw();
