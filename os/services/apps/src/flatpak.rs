@@ -140,6 +140,7 @@ mod ffi {
         pub fn flatpak_instance_get_app(i: Object) -> Text;
         pub fn flatpak_instance_get_branch(i: Object) -> Text;
         pub fn flatpak_instance_get_commit(i: Object) -> Text;
+        pub fn flatpak_instance_get_pid(i: Object) -> c_int;
         pub fn flatpak_instance_is_running(i: Object) -> c_int;
         pub fn flatpak_installation_cleanup_local_refs_sync(i: Object, c: Object, e: Failure) -> c_int;
         pub fn flatpak_installation_prune_local_repo(i: Object, c: Object, e: Failure) -> c_int;
@@ -488,7 +489,10 @@ pub fn running() -> Vec<Running> {
     // SAFETY: an array of FlatpakInstance that is ours; their texts are
     // their own.
     let Some(all) = NonNull::new(unsafe { ffi::flatpak_instance_get_all() }) else { return Vec::new() };
-    let is_open = |i: &Object| unsafe { ffi::flatpak_instance_is_running(i.ptr()) != 0 };
+    // Without a pid it is not open: a start writes its pid last, and one that
+    // died before has none. Flatpak's own question then asks after pid 0,
+    // which is there for ever.
+    let is_open = |i: &Object| unsafe { ffi::flatpak_instance_get_pid(i.ptr()) > 0 && ffi::flatpak_instance_is_running(i.ptr()) != 0 };
     let open = objects(all).into_iter().filter(is_open).filter_map(|i| unsafe {
         let get = |f: unsafe extern "C" fn(*mut c_void) -> *const c_char| text(f(i.ptr()));
         let id = get(ffi::flatpak_instance_get_app)?;

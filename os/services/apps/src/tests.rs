@@ -1898,3 +1898,43 @@ fn a_watch_hears_of_a_change() {
     assert_eq!(call(&service, r#"{"method":"com.rougeos.Apps.Watch"}"#)[0].0, json!({"parameters": {"jobs": [], "updates": "off"}}));
     assert_eq!(call(&service, r#"{"method":"com.rougeos.Apps.Cancel","parameters":{"job":"1-1"}}"#)[0].0, json!({"error": "com.rougeos.Apps.UnknownJob", "parameters": {}}));
 }
+
+// A start that has said what it is of and not yet its pid, or that died
+// there, is not open. The library reads the folder of the session, which it
+// asks for once: the reading is in a process of its own.
+#[test]
+fn an_instance_without_a_pid_is_not_open() {
+    const INSIDE: &str = "ROUGE_APPS_TEST_INSTANCES";
+    if std::env::var_os(INSIDE).is_some() {
+        let open: Vec<String> = crate::flatpak::running().into_iter().map(|r| r.id).collect();
+        assert_eq!(open, ["org.example.Open"]);
+        return;
+    }
+    let dir = fresh("runtime");
+    let mut ended = Command::new("true").spawn().unwrap();
+    let dead = ended.id();
+    ended.wait().unwrap();
+    instance(&dir, 1, "Open", Some(std::process::id()));
+    instance(&dir, 2, "Starting", None);
+    instance(&dir, 3, "Ended", Some(dead));
+    in_session(&dir, INSIDE, "an_instance_without_a_pid_is_not_open");
+}
+
+/// What Flatpak writes of one start of an app, in a session's folder.
+fn instance(runtime: &Path, number: u32, name: &str, pid: Option<u32>) {
+    let folder = runtime.join(format!(".flatpak/{number}"));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("info"), format!("[Application]\nname=org.example.{name}\n\n[Instance]\nbranch=stable\napp-commit=c{number}\n")).unwrap();
+    if let Some(pid) = pid {
+        std::fs::write(folder.join("pid"), pid.to_string()).unwrap();
+    }
+}
+
+/// Runs one test again in a process whose session's folder is this one, with
+/// `inside` set.
+fn in_session(runtime: &Path, inside: &str, test: &str) {
+    let out = Command::new(std::env::current_exe().unwrap()).args([test, "--test-threads", "1"]).env("XDG_RUNTIME_DIR", runtime).env(inside, "1").output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
+}
+
