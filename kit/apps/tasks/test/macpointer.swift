@@ -48,20 +48,16 @@ func mouse(_ type: CGEventType, _ p: CGPoint, clicks: Int64 = 1, button: CGMouse
     e?.flags = []
     post(e)
 }
-// Lets the button go, and sees to it that the system has it. A posted release is now and then lost
-// (macOS 27 on a hosted runner, T1497): the system then takes the button for held, and the app
-// rightly for a press not let go, so a menu stays without the focus. One not seen in 100 ms is
-// posted again.
+// Lets the button go, and stays until the system has it. A program that only posted the release and
+// ended lost it now and then (macOS 27 on a hosted runner, T1497): the system went on taking the
+// button for held, and the app rightly for a press not let go, so a menu never took the focus.
 func release(_ type: CGEventType, _ p: CGPoint, clicks: Int64 = 1, button: CGMouseButton = .left) {
-    for again in 0..<10 {
-        mouse(type, p, clicks: clicks, button: button)
-        for _ in 0..<20 {
-            if !CGEventSource.buttonState(.combinedSessionState, button: button) { return }
-            usleep(5_000)
-        }
-        FileHandle.standardError.write("macpointer: the release at \(p.x) \(p.y) was lost, posting it again (\(again + 1))\n".data(using: .utf8)!)
+    mouse(type, p, clicks: clicks, button: button)
+    for _ in 0..<200 {
+        if !CGEventSource.buttonState(.combinedSessionState, button: button) { return }
+        usleep(5_000)
     }
-    FileHandle.standardError.write("macpointer: the system never took the release\n".data(using: .utf8)!)
+    FileHandle.standardError.write("macpointer: the system never took the release at \(p.x) \(p.y)\n".data(using: .utf8)!)
     exit(1)
 }
 func num(_ i: Int) -> Double { Double(a[i])! }

@@ -39,8 +39,6 @@ class Window:
         if front != str(self.app.p.pid):
             raise Stopped("another app is in front", {"front": front, "ours": self.app.p.pid, "not posted": args})
         done = self.run(*args)
-        if done.stderr:
-            print(done.stderr.strip(), flush=True)
         if done.returncode != 0:
             raise RuntimeError(f"macpointer {args}: {done.stdout.strip()} {done.stderr.strip()[-300:]}")
 
