@@ -5,7 +5,7 @@ status: in-progress
 owner: t086-swap
 area: os
 created: 2026-12-17
-updated: 2026-12-25T09:42Z
+updated: 2026-12-25T20:09Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -74,3 +74,4 @@ Lean: 1
   - So it is not built yet. The room for it is another matter, since it can only be set aside at the installation: that goes to the owner now.
 - 2026-12-25T09:42Z asked: How much of the disk may Rouge set aside for swap? It is decided when Rouge is installed and is hard to change later. Hibernation will need it too. A person doesn't see that space as free. On a 256 GB disk, a computer with 16 GB of memory gives up 16 GB of it. I recommend the first: it leaves room for hibernation, which you asked for. Swap itself is not switched on yet: a trial showed that the computer can still stop answering for some seconds when memory is full, and that has to be solved first. (1: As much as the computer's memory, between 8 and 32 GB; nothing on disks under 128 GB (Recommended); 2: Half the memory, at most 16 GB; hibernation would often not fit; 3: Nothing: compressed memory only, as today, and no hibernation)
 - 2026-12-25T09:42Z Correction to the entry before: the session went silent for more than 2 seconds in 12 of 27 runs, not 11.
+- 2026-12-25T20:09Z The installer's first stage (T1559) can make a swap partition when asked, last on the disk, with a type of our own: BC2FDF53-86F8-4C70-8013-660B36E36A98. Confirmed by the OS coordinator as the type for our swap. Its size stays none until the owner's answer.

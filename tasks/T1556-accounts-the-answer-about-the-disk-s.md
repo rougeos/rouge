@@ -5,7 +5,8 @@ status: in-progress
 owner: t1521-joint
 area: os
 created: 2026-12-25
-updated: 2026-12-25T17:20Z
+updated: 2026-12-25T19:36Z
+blocked: Finished. Lands with the joint branch (T1521), which waits for the second outside reader (T1487).
 parent: T1521
 ---
 
@@ -19,9 +20,9 @@ Nobody sees it in the desktop: Settings reads a file that is kept up to date. Th
 
 ## Done when
 
-- [ ] The answer waits one second at most for all folders together, and says of a folder it did not get that it is busy
-- [ ] A test holds a folder's lock for longer than that and gets the answer in time
-- [ ] The account tests that need a folder's numbers ask again while it is busy
+- [x] The answer waits one second at most for all folders together, and says of a folder it did not get that it is busy
+- [x] A test holds a folder's lock for longer than that and gets the answer in time
+- [x] The account tests that need a folder's numbers ask again while it is busy
 
 ## Log
 
@@ -30,3 +31,10 @@ Nobody sees it in the desktop: Settings reads a file that is kept up to date. Th
 - 2026-12-25T17:20Z Repaired in 41a2a0833 on the joint branch: the answer waits 1 s in all, then says which folder is busy.
   - A new test holds one folder's lock and gets the answer within 2 s, with the other folder's numbers whole.
   - All 65 tests that need root and 218 unit tests of the account service pass on the build machine. The full run in an image is on its way.
+- 2026-12-25T17:41Z Read by the first outside reader. One finding holds and is being repaired: the folders nobody holds are read first, and only then is a busy one waited for.
+- 2026-12-25T17:54Z A report now reads the free folders before it waits for a busy one. Committed on base/joint-1, not pushed.
+- 2026-12-25T17:56Z checked: The answer waits one second at most for all folders together, and says of a folder it did not get that it is busy
+- 2026-12-25T17:56Z checked: A test holds a folder's lock for longer than that and gets the answer in time
+- 2026-12-25T17:56Z checked: The account tests that need a folder's numbers ask again while it is busy
+- 2026-12-25T17:56Z In the full run the slowest answer about the disk's space took 1.0 s, against 2.7 s before. Lands with the joint branch.
+- 2026-12-25T19:36Z blocked: Finished. Lands with the joint branch (T1521), which waits for the second outside reader (T1487).
