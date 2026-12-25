@@ -1,11 +1,11 @@
 ---
 id: T322
 title: Image size: cuts that lose nothing
-status: queued
-owner: coordinator
+status: in-progress
+owner: t322-smaller
 area: os
 created: 2026-12-21
-updated: 2026-12-21T11:39Z
+updated: 2026-12-25T23:15Z
 ---
 
 ## Goal
@@ -28,3 +28,10 @@ Needs the owner's word, not asked yet (not urgent: 2.2 GB for the installer 'isn
 ## Log
 
 - 2026-12-21T11:39Z Coordinator: the published aarch64 installer disk went from 1,873,515,221 to 1,893,981,175 bytes (+20.5 MB) between main's runs of 6d69538f and 847f901f, while the x86_64 one grew by 40 KB for the same change (the Flatpak patch). So the aarch64 disk's compressed size moves by tens of megabytes for reasons other than content: to look at when this task starts (how the disk is filled and whether its free space is written as zeros). Room left under the job's 1.9 GiB limit: 146 MB
+- 2026-12-25T23:14Z assigned: t322-smaller
+- 2026-12-25T23:14Z Started now: the critical path waits for outside readings, and the installer copies this image, so each megabyte is time at every install and update.
+  - First: each cut measured again on today's image, with what links or calls the thing removed.
+  - Then the cuts that lose nothing, on a branch, with a check that keeps them out.
+  - The three choices for the owner (dictionaries, firmware for ARM laptops, translations) stay out of it.
+- 2026-12-25T23:15Z started
+- 2026-12-25T23:15Z Stage 1 started: measuring on today's images from CI's last main run, nothing built on the Mac.

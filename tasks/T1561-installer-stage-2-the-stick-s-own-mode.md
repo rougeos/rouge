@@ -5,7 +5,7 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-25T22:44Z
+updated: 2026-12-25T23:13Z
 parent: T1558
 ---
 
@@ -55,3 +55,6 @@ It is the second stage of the installer's design (T1558), after the engine (T155
 - 2026-12-25T21:37Z Run of pieces a to e: the images and all update tests pass; lint fails on both processors on the setup user's register row, fixed locally.
 - 2026-12-25T22:11Z Trial of the mode: /etc is transient on the image, so the branch's files are laid into a copy of the run's image and sealed locally; building.
 - 2026-12-25T22:44Z Trial of the mode: it starts and Probe is right. The install ran out of space: bootc put its copy of the layers (over 4 GB) in the stick's memory, not on the target disk. A fix in the engine is being tried.
+- 2026-12-25T23:01Z With the fix, the install in the mode ends installed on a 4 GiB VM: memory in use grew by about 440 MiB, memory-backed file systems by nothing. A smaller machine is being tried.
+- 2026-12-25T23:11Z Smallest memory tried: an install in the mode ends installed on a 1 GiB VM, so the refusal is under 900 MiB (to be measured again with the screens). A mount that fails: the stick says it cannot start and powers off.
+- 2026-12-25T23:13Z Correction of the space finding: the over 4 GB was my trial image, squashed into one layer. With the image's own layers the old call held 874 MiB in memory; with the fix, nothing. The new I4 check reads red on the old call.
