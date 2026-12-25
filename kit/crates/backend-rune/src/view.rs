@@ -199,7 +199,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 (true, false) => row().scroll_x(),
                 _ => col().scroll(ScrollSpec::default()),
             };
-            reports_scroll(s.min_h(0.0), id, p)
+            let mut s = reports_scroll(s.min_h(0.0), id, p);
+            if let Some(strip) = p.end_strips {
+                // A menu's list: nothing bounces or goes on to what is under it, and at an end with
+                // more the strip's room is clear, cut hard, by the offset of the frame drawn.
+                let clip = rune::ScrollFade::reveal(strip, 0.0, 0.01).stops(&[(0.999, 0.0)]);
+                s = s.overscroll_behavior(rune::OverscrollBehavior::None).scroll_fade(clip).scroll_margin(strip);
+            }
+            s
         }
         Kind::VList => {
             let count = p.count.unwrap_or(0);
@@ -502,6 +509,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         && let Some(offset) = crate::draggable::built(h.slot, id, n.parent)
     {
         e = e.live_offset(&offset);
+    }
+    if p.inert {
+        e = e.inert();
     }
     let is_parent_of_dragged = n.children.iter().any(|c| tree.nodes.get(c).is_some_and(|c| c.props.draggable.is_some()));
     if p.listens(listen::MEASURE) || p.measure || p.draggable.is_some() || is_parent_of_dragged || p.handle_of.is_some() {
@@ -843,6 +853,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
 /// a shared value (`scroll_value`), and kept for the `scroll` request.
 fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
     let report = p.listens(listen::SCROLL);
+    let has_strips = p.end_strips.is_some();
     if p.scroll_value.is_none() && !report {
         return e;
     }
@@ -853,7 +864,11 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
         let mut sh = shared();
         sh.scrolls.insert(id, pos.offset);
         if let Some(name) = &name {
-            sh.set_value(name, pos.offset[1], true)
+            sh.set_value(name, pos.offset[1], true);
+            if has_strips {
+                sh.set_value(&format!("{name}.above"), pos.offset[1], true);
+                sh.set_value(&format!("{name}.below"), pos.max[1] - pos.offset[1], true);
+            }
         }
         drop(sh);
         if report {
@@ -876,7 +891,12 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     match overlay {
         Some(o) => {
             let place = h.program.overlays.borrow().place(c);
-            overlay::attach(parent, built, o, c, h.field_under(c), place, node.is_some_and(|n| n.props.listens(listen::DISMISS)))
+            // A menu or a select's list is never longer than the window leaves it; what is in it
+            // then scrolls. In a surface of its own the screen is its room instead (popups.rs).
+            let room = node
+                .filter(|n| matches!(n.props.role, Some(Role::Menu | Role::ListBox)))
+                .map(|_| env.height - 2.0 * o.margin);
+            overlay::attach(parent, built, o, c, h.field_under(c), place, node.is_some_and(|n| n.props.listens(listen::DISMISS)), room)
         }
         None => parent.child(built),
     }

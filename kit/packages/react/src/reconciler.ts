@@ -795,6 +795,8 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.panning === "free") w.panning = "free";
   if (p.scrollBar === false) w.no_scroll_bar = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
+  if (p.endStrips != null) w.end_strips = p.endStrips;
+  if (p.inert) w.inert = true;
   if (p.initialScroll != null) w.scroll_start = wirePlace(p.initialScroll);
   if (p.followEnd) w.follow_end = true;
   // Dev mode: where the element was written, and where the component that rendered it was used
@@ -1968,6 +1970,9 @@ export const native = {
    *  fully visible. At once, in the frame that draws this update: called from a layout effect, it
    *  travels with the commit that added the element. (A template list's row: `show`.) */
   reveal: (n: HostNode) => { ops.push(["rv", n.id]); scheduleFlush(); },
+  /** Scrolls a scroll area on by itself at this many points a second (positive: further from its
+   *  start) until it reaches that end or something else moves it; 0 stops it where it is. */
+  fling: (n: HostNode, speed: number) => { ops.push(["fl", n.id, speed]); scheduleFlush(); },
   /** Gives the keyboard's focus to an element, or to the first thing inside it that can take it,
    *  and brings the element you name into view, as `reveal` does. Resolves to whether there was
    *  one: with none, neither the focus nor any scroll moves. The focus ring shows if the last

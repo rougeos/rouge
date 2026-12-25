@@ -506,6 +506,13 @@ pub struct Props {
     /// Draw no scroll bar on this scroll area or list (`scrollBar={false}`); every scrolling
     /// element draws one by default ([`crate::theme::scroll_bar`]).
     pub no_scroll_bar: bool,
+    /// A scroll area that shows its ends by strips this many points high, as a long menu does: it
+    /// does not bounce or pass a scroll on, what lies under a strip at an end with more is not
+    /// drawn, a row brought into view stops clear of the strips, and the points hidden at each end
+    /// are published as the shared values `<scroll_value>.above` and `.below`.
+    pub end_strips: Option<f32>,
+    /// Drawn, and passed through by the pointer, the keyboard and assistive tools.
+    pub inert: bool,
     /// Publish the drawn rectangle for [`crate::protocol::Request::Rect`].
     pub measure: bool,
     /// What an `icon` element draws.

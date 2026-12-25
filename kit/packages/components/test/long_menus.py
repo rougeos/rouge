@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+"""A menu or a list longer than its room scrolls (T1543, docs/overlays.md), under our compositor in
+a 400x300 window, with the app of test/app/longMenus.tsx: in the window, and in a surface of its own.
+
+The inspect tree's bounds do not move with a scroll, so where the rows are is read from what is
+drawn: the highlighted row's band in a picture, and which row a press or Return picks.
+
+    python3 packages/components/test/long_menus.py   # after building test/app/longMenus.tsx"""
+import io, os, sys, tempfile, time
+
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import overlay_surfaces as o  # noqa: E402
+from compositor import ask, wait_for  # noqa: E402
+from kitapp import find  # noqa: E402
+from verdicts import check, failures, not_judged  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "app", "dist", "long_menus.mjs")
+FILES = os.environ.get("KIT_JOB_FILES") or o.OUT
+ESC, ENTER, HOME, UP, END, DOWN, RIGHT, KEY_Z = 1, 28, 102, 103, 107, 108, 106, 44
+# A row and a strip, and the room the list keeps above and below its rows (py-1).
+ROW, PAD = 24, 4
+
+
+class Run:
+    def __init__(self, a, ctl, surfaces):
+        self.a, self.ctl, self.surfaces = a, ctl, surfaces
+        self.w = o.window(ctl)
+        self.rect = None
+
+    def send(self, req):
+        r = ask(self.ctl, req)
+        if not r.get("ok", True):
+            raise RuntimeError(f"{req}: {r}")
+        return r
+
+    def key(self, code, times=1):
+        for _ in range(times):
+            self.send({"cmd": "test_key", "code": code})
+            self.a.inspect.idle(3)
+
+    def move(self, x, y):
+        self.send({"cmd": "test_motion", "x": x, "y": y})
+
+    def button(self, x, y, state):
+        self.send({"cmd": "test_button", "x": x, "y": y, "state": state})
+
+    def wheel(self, x, y, notches):
+        self.move(x, y)
+        for _ in range(abs(notches)):
+            d = 1 if notches > 0 else -1
+            self.send({"cmd": "test_scroll", "source": "wheel", "dy": 15.0 * d, "v120_y": 120.0 * d})
+        time.sleep(0.5)
+        o.settle(self.a)
+
+    def trigger(self, id):
+        b = find(self.a.tree(), id)["bounds"]
+        return self.w["x"] + b[0] + b[2] / 2, self.w["y"] + b[1] + b[3] / 2
+
+    def open(self, id, node):
+        """Opens by a press on `id`; keeps the list's rect on the screen."""
+        before = set(o.opened_ids(self.a))
+        o.click(self.ctl, *self.trigger(id))
+        if not wait_for(lambda: o.is_open(self.a, node), 5, 0.05):
+            raise RuntimeError(f"{node} did not open")
+        time.sleep(0.4)
+        o.settle(self.a)
+        new = [i for i in o.opened_ids(self.a) if i not in before]
+        self.rect = o.rect_of(self.a, self.w, self.surfaces, new[0] if new else None, node)
+        return self.rect
+
+    def shut(self, node):
+        for _ in range(3):
+            if o.is_open(self.a, node):
+                self.key(ESC)
+                wait_for(lambda: not o.is_open(self.a, node), 2)
+        time.sleep(0.4)
+        o.settle(self.a)
+
+    def picked(self):
+        return o.readout(self.a, "out-picked")
+
+    def picture(self, name=None):
+        png = ask(self.ctl, {"cmd": "picture"})["png"]
+        if name:
+            os.makedirs(FILES, exist_ok=True)
+            open(os.path.join(FILES, f"{'surface' if self.surfaces else 'window'}-{o.PAINTER}-{name}.png"), "wb").write(png)
+        return Image.open(io.BytesIO(png)).convert("RGB")
+
+    def band(self, rect=None):
+        """The highlighted row's top and bottom on the screen, near the list's end edge."""
+        x, y, w, h = rect or self.rect
+        img = self.picture()
+        rows = [j for j in range(max(0, int(y)), min(img.height, int(y + h)))
+                if (lambda p: p[2] - p[0] > 80)(img.getpixel((int(x + w - 20), j)))]
+        return (rows[0], rows[-1] + 1) if rows else None
+
+    def mark(self, end, rect=None):
+        """Whether the strip at `end` shows its mark, and whether anything else is drawn in it."""
+        x, y, w, h = rect or self.rect
+        top = y + PAD if end == "top" else y + h - PAD - ROW
+        img = self.picture()
+        ground = img.getpixel((int(x + w - 12), int(top + ROW / 2)))
+
+        def differs(i, j):
+            return sum(abs(c - g) for c, g in zip(img.getpixel((i, j)), ground)) > 60
+
+        lines = range(int(top) + 2, int(top) + ROW - 2)
+        has_mark = any(differs(i, j) for j in lines for i in range(int(x + w / 2) - 8, int(x + w / 2) + 8))
+        has_row = any(differs(i, j) for j in lines for i in range(int(x) + 8, int(x + w / 2) - 14))
+        return has_mark, has_row
+
+    def is_clear(self, band):
+        """The band is a whole row, in the view and under no strip that shows."""
+        if not band:
+            return False
+        x, y, w, h = self.rect
+        top = y + PAD + (ROW if self.mark("top")[0] else 0)
+        bottom = y + h - PAD - (ROW if self.mark("bottom")[0] else 0)
+        return abs(band[1] - band[0] - ROW) <= 1 and band[0] >= top - 1 and band[1] <= bottom + 1
+
+    def middle(self):
+        x, y, w, h = self.rect
+        return x + w / 2, y + h / 2
+
+    def strip(self, end):
+        x, y, w, h = self.rect
+        return x + w / 2, y + PAD + ROW / 2 if end == "top" else y + h - PAD - ROW / 2
+
+
+def room(r, name, node):
+    x, y, w, h = r.rect
+    if r.surfaces:
+        check(f"long.{name}.room", y >= 0 and y + h <= o.SCREEN[1] and h < 60 * ROW, f"rect={r.rect}")
+    else:
+        top = r.w["y"]
+        check(f"long.{name}.room", y >= top + 7 and y + h <= top + 300 - 7 and h > 200, f"rect={r.rect} window-top={top}")
+
+
+def keys(r, path):
+    r.open("long", "long-menu")
+    room(r, f"{path}.menu", "long-menu")
+    top, bottom = r.mark("top"), r.mark("bottom")
+    r.picture("menu-open")
+    check(f"long.{path}.strips-open", not top[0] and bottom == (True, False), f"top={top} bottom={bottom}")
+    bad = []
+    r.key(HOME)
+    for code, count in ((DOWN, 59), (UP, 59)):
+        for i in range(count):
+            r.key(code)
+            b = r.band()
+            if not r.is_clear(b):
+                bad.append((code, i, b))
+    check(f"long.{path}.arrows", not bad, f"{len(bad)} of 118 keys left the highlight out of view, first {bad[:3]}")
+    for name, code, value in (("end", END, "v60"), ("home", HOME, "v1"), ("typed", KEY_Z, "v50")):
+        r.key(code)
+        b = r.band()
+        ok = r.is_clear(b)
+        r.picture(f"menu-{name}")
+        r.key(ENTER)
+        time.sleep(0.3)
+        check(f"long.{path}.{name}", ok and r.picked() == value, f"band={b} rect={r.rect} picked={r.picked()}")
+        r.shut("long-menu")
+        r.open("long", "long-menu")
+    r.shut("long-menu")
+
+
+def wheel(r, path):
+    def press_at(y, notches):
+        r.open("long", "long-menu")
+        x = r.middle()[0]
+        if notches:
+            r.wheel(x, r.middle()[1], notches)
+        at = (x, y(r.rect))
+        r.move(*at)
+        r.move(at[0] + 1, at[1])
+        o.click(r.ctl, *at)
+        time.sleep(0.4)
+        got = r.picked()
+        r.shut("long-menu")
+        return got
+
+    middle = lambda m: m[1] + m[3] / 2
+    first = press_at(middle, 0)
+    then = press_at(middle, 3)
+    check(f"long.{path}.wheel", then != first and int(then[1:]) > int(first[1:]), f"the middle held {first}, after the wheel {then}")
+    last = press_at(lambda m: m[1] + m[3] - PAD - ROW / 2, 200)
+    check(f"long.{path}.wheel-end", last == "v60", f"the last row's place after the wheel to the end: {last}")
+
+
+def strips(r, path):
+    r.open("long", "long-menu")
+    before = r.picked()
+    o.click(r.ctl, *r.strip("bottom"))
+    time.sleep(0.4)
+    is_open = o.is_open(r.a, "long-menu")
+    check(f"long.{path}.strip-press", is_open and r.picked() == before, f"open={is_open} picked={before}->{r.picked()}")
+    r.shut("long-menu")
+
+    r.open("long", "long-menu")
+    x, y = r.strip("bottom")
+    r.move(x, y - 2)
+    start = time.time()
+    r.move(x, y)
+    gone = wait_for(lambda: not r.mark("bottom")[0], 12, 0.1)
+    took = time.time() - start
+    top = r.mark("top")
+    check(f"long.{path}.rest-bottom", bool(gone) and 1.5 < took < 9 and top == (True, False), f"mark gone={bool(gone)} after {took:.1f}s, top={top}")
+    r.picture("menu-at-end")
+    x, y = r.strip("top")
+    r.move(x, y + 2)
+    r.move(x, y)
+    time.sleep(0.6)
+    moving = r.mark("top")[0] and r.mark("bottom")[0]
+    r.move(*r.middle())
+    time.sleep(0.3)
+    a = r.picture()
+    time.sleep(0.5)
+    still = a.tobytes() == r.picture().tobytes()
+    check(f"long.{path}.rest-top-and-leave", moving and still, f"between the ends while resting={moving}, still once left={still}")
+    r.shut("long-menu")
+
+    # A press held from the trigger.
+    r.open("long", "long-menu")
+    r.shut("long-menu")
+    at = r.trigger("long")
+    before = r.picked()
+    r.button(*at, "press")
+    if not wait_for(lambda: o.is_open(r.a, "long-menu"), 5, 0.05):
+        raise RuntimeError("the held press opened nothing")
+    time.sleep(0.4)
+    x, y = r.strip("bottom")
+    r.move(x, y - 3)
+    r.move(x, y)
+    gone = wait_for(lambda: not r.mark("bottom")[0], 12, 0.1)
+    r.move(x, r.strip("top")[1])
+    time.sleep(0.3)
+    r.button(x, r.strip("top")[1], "release")
+    time.sleep(0.4)
+    is_open = o.is_open(r.a, "long-menu")
+    check(f"long.{path}.held-strip", bool(gone) and is_open and r.picked() == before, f"reached the end={bool(gone)} open={is_open} picked={r.picked()}")
+    r.shut("long-menu")
+    r.button(*at, "press")
+    wait_for(lambda: o.is_open(r.a, "long-menu"), 5, 0.05)
+    time.sleep(0.4)
+    r.move(x, y - 3)
+    r.move(x, y)
+    time.sleep(1.0)
+    r.move(x, r.middle()[1])
+    time.sleep(0.3)
+    r.button(x, r.middle()[1], "release")
+    time.sleep(0.4)
+    got = r.picked()
+    check(f"long.{path}.held-row", got.startswith("v") and int(got[1:]) > 12, f"picked={got}")
+    r.shut("long-menu")
+
+
+def submenu(r, path):
+    r.open("long", "long-menu")
+    node = "long-menu-v3-menu"
+    # From the top: the third row's centre.
+    row = (r.middle()[0], r.rect[1] + PAD + 2.5 * ROW)
+
+    def hover():
+        before = set(o.opened_ids(r.a))
+        r.move(row[0], row[1] - 2)
+        r.move(*row)
+        opened = wait_for(lambda: (set(o.opened_ids(r.a)) - before) if r.surfaces else find(r.a.tree(), node), 3)
+        time.sleep(0.3)
+        o.settle(r.a)
+        return opened, before
+
+    opened, before = hover()
+    new = [i for i in o.opened_ids(r.a) if i not in before]
+    sub = o.rect_of(r.a, r.w, r.surfaces, new[0] if new else None, node) if opened else None
+    if not sub:
+        check(f"long.{path}.submenu", False, "it did not open")
+    else:
+        r.key(RIGHT)
+        r.key(END)
+        r.picture("submenu")
+        menu, r.rect = r.rect, sub
+        band = r.band()
+        ok = r.is_clear(band)
+        r.rect = menu
+        r.key(ENTER)
+        time.sleep(0.4)
+        check(f"long.{path}.submenu", ok and sub[3] < 40 * ROW and r.picked() == "u40", f"rect={sub} band={band} picked={r.picked()}")
+    r.shut("long-menu")
+    r.open("long", "long-menu")
+    opened, _ = hover()
+    r.wheel(*row, 8)
+    time.sleep(0.8)
+    o.settle(r.a)
+    check(f"long.{path}.submenu-leaves", bool(opened) and find(r.a.tree(), node) is None, f"opened={bool(opened)} still in the tree={find(r.a.tree(), node) is not None}")
+    r.shut("long-menu")
+
+
+def select(r, path):
+    r.open("pick", "pick-list")
+    room(r, f"{path}.select", "pick-list")
+    band = r.band()
+    r.picture("select-open")
+    ok = r.is_clear(band)
+    if not r.surfaces:
+        y = r.trigger("pick")[1]
+        ok = ok and abs((band[0] + band[1]) / 2 - y) <= 2
+    check(f"long.{path}.select-open", ok, f"band={band} trigger-y={r.trigger('pick')[1]} rect={r.rect}")
+    r.key(UP, 25)
+    band = r.band()
+    ok = r.is_clear(band)
+    r.key(ENTER)
+    time.sleep(0.4)
+    check(f"long.{path}.select-keys", ok and r.picked() == "v15", f"band={band} picked={r.picked()}")
+
+
+def fits(r, path):
+    rect = r.open("short", "short-menu")
+    a = r.picture("menu-fits")
+    r.wheel(rect[0] + rect[2] / 2, rect[1] + PAD + ROW / 2, 3)
+    r.wheel(rect[0] + rect[2] / 2, rect[1] + PAD + ROW / 2, -6)
+    r.move(1, 1)
+    time.sleep(0.4)
+    o.settle(r.a)
+    check(f"long.{path}.fits", abs(rect[3] - (3 * ROW + 2 * PAD)) <= 1.5, f"rect={rect}")
+    r.move(rect[0] + rect[2] / 2, rect[1] + PAD + ROW / 2)
+    o.click(r.ctl, rect[0] + rect[2] / 2 + 1, rect[1] + PAD + ROW / 2)
+    time.sleep(0.4)
+    check(f"long.{path}.fits-wheel", r.picked() == "s1", f"the first row's place after the wheel both ways: {r.picked()}")
+
+
+def run(work, surfaces):
+    path = "surface" if surfaces else "window"
+    comp, log, log_path, ctl, a = o.session(work, surfaces, purpose="-long", bundle=BUNDLE, size="400x300")
+    try:
+        r = Run(a, ctl, surfaces)
+        for step in (keys, wheel, strips, submenu, select, fits):
+            try:
+                step(r, path)
+            except Exception as e:
+                check(f"long.{path}.{step.__name__}", False, f"stopped: {e!r}")
+                for node in ("long-menu", "pick-list", "short-menu"):
+                    r.shut(node)
+    finally:
+        o.end(comp, log, log_path, a, path + "-long")
+
+
+def main():
+    if not os.path.exists(o.COMPOSITOR):
+        not_judged("long", "no compositor", o.COMPOSITOR)
+        return 0
+    work = tempfile.mkdtemp(prefix="long-menus-")
+    for surfaces in (False, True):
+        run(work, surfaces)
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

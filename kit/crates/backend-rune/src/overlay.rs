@@ -154,7 +154,8 @@ pub(crate) fn closes_outside(h: &crate::Host) -> bool {
 /// the other overlays ([`Opened::place`]). Closing, it gives the focus back to `field`, the text field
 /// a menu opened over, or to what it is placed against. `hears_dismiss`: its owner listens for the
 /// dismissal.
-pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, field: Option<String>, place: i16, hears_dismiss: bool) -> El {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, field: Option<String>, place: i16, hears_dismiss: bool, room: Option<f32>) -> El {
     // What it is placed against: a node, a point (through a zero-size stand-in at that point in
     // the layer, so the placement flips and shifts at the window's edges as for a node), or
     // nothing (laid out by its own style).
@@ -182,11 +183,14 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, fi
         // in one commit against the same anchor would take the old watch's place and be told
         // nothing (a submenu the pointer opened, handed to the keyboard).
         let watch = el().key(format!("kit-watch-{id}")).w(0.0).h(0.0).anchored(key.clone(), side(o.side), align(o.align), o.gap);
-        return owner.portal(LAYER, crate::popups::want(id, o, key, content, watch));
+        return owner.portal(LAYER, crate::popups::want(id, o, key, content, watch, room.is_some()));
     }
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::note_in_window(id);
     content = content.paint_order(place);
+    if let Some(room) = room {
+        content = content.max_h(room);
+    }
     if o.passive {
         content = content.inert()
     }

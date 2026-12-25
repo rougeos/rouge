@@ -156,6 +156,33 @@ pub(crate) struct Left {
     pub presenting: Option<Rc<Presenting>>,
 }
 
+/// A scroll the app asks of a scroll area: of the window's, or of one in a popup of its own, whose
+/// runtime hears only what is asked from inside it (popups.rs).
+#[derive(Clone)]
+pub(crate) enum ScrollAsk {
+    Reveal(String),
+    /// So many points from the start, up and down.
+    To(String, f32),
+    /// On by itself at this speed (points a second) to the end that way; 0 stops it.
+    Fling(String, f32),
+}
+
+impl ScrollAsk {
+    pub(crate) fn run(&self, tx: &mut Tx) {
+        match self {
+            Self::Reveal(key) => tx.scroll_into_view(key.clone()),
+            Self::To(key, y) => tx.scroll_to_y(key.clone(), *y),
+            Self::Fling(key, speed) if *speed == 0.0 => tx.stop_scroll(key.clone()),
+            // So small a deceleration that the speed stays as asked for as long as any menu is
+            // long. The fling's velocity is the content's, so it is the offset's turned round.
+            Self::Fling(key, speed) => {
+                let steady = rune::ScrollFling::deceleration(0.01).keep_under_reduced_motion(true);
+                tx.fling_with(key.clone(), [0.0, -speed], steady)
+            }
+        }
+    }
+}
+
 /// Answers what a batch asked of roots that nothing draws.
 pub(crate) fn unanswered(effects: Vec<Effect>) {
     for effect in effects {
@@ -678,6 +705,12 @@ impl Host {
         self.editors.keys().copied().collect::<Vec<_>>().into_iter().for_each(|id| self.forget_input(id));
     }
 
+    fn scroll_ask(&self, ask: ScrollAsk, tx: &mut Tx) {
+        ask.run(tx);
+        #[cfg(feature = "overlay-surfaces")]
+        crate::popups::scroll(self.slot, ask);
+    }
+
     pub(crate) fn effect(&mut self, fx: Effect, tx: &mut Tx) {
         match fx {
             // Focus the app moves (a list a click selected in, a field a dialog opens on) shows
@@ -714,7 +747,9 @@ impl Host {
                 kit_core::props::ScrollPlace::Start => tx.scroll_to_y(self.scroller(key, id), 0.0),
                 kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(self.scroller(key, id)),
                 kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(x)) if self.is_sideways(id) => tx.scroll_to_x(key, x),
-                kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(y)) => tx.scroll_to_y(self.scroller(key, id), y),
+                kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(y)) => {
+                    self.scroll_ask(ScrollAsk::To(self.scroller(key, id), y), tx)
+                }
                 // By the call that leaves out a way the area does not scroll: `scroll_to_x` and
                 // `scroll_to_y` move the nearest area around it that does.
                 kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
@@ -729,7 +764,8 @@ impl Host {
                 }
             },
             // Any element, in the nearest scroll areas around it, both ways.
-            Effect::Reveal(key) => tx.scroll_into_view(key),
+            Effect::Reveal(key) => self.scroll_ask(ScrollAsk::Reveal(key), tx),
+            Effect::Fling(key, speed) => self.scroll_ask(ScrollAsk::Fling(key, speed), tx),
             // The renderer finds the first in the node by the same rule; the core's answer says
             // whether there is one, so that nothing scrolls when there is none. A column that
             // comes in with its motion takes the focus once it shows.

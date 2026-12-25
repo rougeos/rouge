@@ -57,6 +57,7 @@ fn round_trips_through_the_encoder() {
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: Some(8.0) } },
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: None } },
             Op::Reveal { id: 1 },
+            Op::Fling { id: 1, speed: -400.0 },
             Op::FocusFirst { id: 1, ask: 12 },
             Op::FocusPlace { id: 1, ask: 13 },
             Op::SetValue { name: "table-1:name".into(), value: -12.5 },

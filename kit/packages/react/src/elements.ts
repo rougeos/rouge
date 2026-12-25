@@ -123,6 +123,8 @@ export interface BaseProps {
   /** Shared-element transition id: an element leaving and one arriving with the same id morph into each other. */
   matched?: string;
   bind?: Binding[];
+  /** Drawn, and passed through by the pointer, the keyboard and assistive tools. */
+  inert?: boolean;
   /** Drag this element; it springs back on release and publishes its travel as `value`. */
   drag?: { axis?: "x" | "y" | "xy"; value?: string; spring?: [number, number] };
   /** The user drags this element (docs/drags.md): the interface thread draws it where its
@@ -438,6 +440,11 @@ export interface ScrollProps extends BaseProps {
   scrollBar?: boolean;
   /** Publish the vertical offset as a shared value for `bind`. */
   scrollValue?: string;
+  /** Ends shown by strips this many points high, as a long menu's: no bounce and nothing passed
+   *  on; under a strip at an end with more, nothing is drawn; a row brought into view stops clear
+   *  of them; and the points hidden at each end are the shared values `<scrollValue>.above` and
+   *  `.below`. */
+  endStrips?: number;
   /** It scrolled: how far its content is from its start, each way. `initialScroll` takes it back as
    *  `{ offset: pos }`. */
   onScroll?: (pos: { x: number; y: number }) => void;

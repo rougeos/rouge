@@ -31,6 +31,8 @@ export interface SelectOption {
 const LIST_PAD = 4.5;
 /** From the surface's outer edge to a row's label: the 0.5 pt edge, the row's inset and side padding. */
 const LABEL_INSET = 0.5 + 4 + 10;
+/** What an overlay keeps from the window's edges (docs/overlays.md). */
+const ROOM_MARGIN = 8;
 
 //
 // Props.
@@ -116,7 +118,7 @@ export const Select: FC<SelectProps> = props => {
   const m = useMetrics(size);
   const [own, setOwn] = useState(defaultValue ?? value ?? "");
   const current = value ?? own;
-  const [open, setOpen] = useState<{ width: number } | undefined>(isInitiallyOpen ? { width: width ?? 0 } : undefined);
+  const [open, setOpen] = useState<{ width: number; y?: number } | undefined>(isInitiallyOpen ? { width: width ?? 0 } : undefined);
   const key = useAnchorKey(testID);
   const ref = useRef<any>(null);
   const items = options.filter((o): o is SelectOption => "value" in o);
@@ -126,7 +128,7 @@ export const Select: FC<SelectProps> = props => {
   // drawn so its first frame is the right size (D70).
   const show = () => {
     const r = ref.current ? native.rect(ref.current) : null;
-    setOpen({ width: r ? r[2] : width ?? 0 });
+    setOpen({ width: r ? r[2] : width ?? 0, y: r?.[1] });
   };
   const hold = useHold(ref, { open: () => show(), close: () => setOpen(undefined) });
   const pick = (v: string) => {
@@ -143,6 +145,11 @@ export const Select: FC<SelectProps> = props => {
     above += "separator" in o ? 8.5 : m.height;
   }
   const at = { abs: [m.pad - LABEL_INSET, -(LIST_PAD + above)] };
+  // A list longer than its room starts at the room's top, scrolled so that the chosen row is still
+  // over the trigger, and clear of the strip there. One that fits takes no scroll, whatever is
+  // asked (the core holds the offset to what there is to scroll).
+  const top = ROOM_MARGIN + LIST_PAD;
+  const scrolled = open?.y === undefined ? undefined : Math.max(0, top + above - Math.max(open.y, top + m.height));
   const host = usePressable({
     label, isDisabled, forceState, testID, popup: "listbox", isOpen: !!open,
     onPress: () => { if (!hold.isOurs()) show(); }, onTrack: hold.onTrack,
@@ -172,6 +179,7 @@ export const Select: FC<SelectProps> = props => {
           overlay={{ anchor: `${key}-at`, side: "end", align: "start", gap: 0, modal: !hold.isHeld, restore: false }}
           initial={current || undefined}
           selected={current}
+          initialScroll={scrolled}
           minWidth={open.width + 2 * (LABEL_INSET - m.pad)}
           size={size}
           drive={hold.drive}

@@ -12,6 +12,12 @@
 // Space choose, Escape, Tab and a press outside close. Focus goes into the popup when it opens
 // and back to the trigger when it closes.
 //
+// A menu longer than the room it has scrolls (docs/overlays.md, "A menu longer than its room"). An
+// end with more shows a mark in a strip of its own, a row high, and the menu scrolls on while the
+// pointer rests there; a press or a release on a strip chooses nothing. The wheel scrolls it, and
+// every key that moves the highlight brings its row into view, clear of the strips. The core owns
+// the position; what is here only asks it (`endStrips`).
+//
 // Submenus, as AppKit's menus behave (measured in the macOS test VM, an NSMenu driven by
 // synthetic pointer and key events; build/comp/vm/subprobe.swift):
 //   - An item with a submenu opens it 200 ms after it is highlighted, by the pointer (resting or
@@ -62,12 +68,12 @@
 // list draws nothing: it asks for the system's menu once, as its entries are then, and that
 // menu's answer is its onPick or onClose. Not in a preview, nor for a menu bar's menus.
 import { formatShortcut } from "@rouge-kit/commands";
-import { check, chevronRight } from "@rouge-kit/icons";
+import { check, chevronDown, chevronRight, chevronUp } from "@rouge-kit/icons";
 import { native, SurfaceContext, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Icon, IconContext } from "./icon.tsx";
-import { isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
+import { isMenuItem, SCROLL_SPEED, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
 import { useInPreview } from "./preview.tsx";
 import { labelStyle, useMetrics, type ControlSize } from "./scale.ts";
@@ -78,6 +84,8 @@ import type { Text } from "@rouge-kit/intl";
 //
 
 const TYPEAHEAD_MS = 1000;
+/** A separator's height: its hairline and 4 pt each side. */
+const SEPARATOR_HEIGHT = 8.5;
 
 /** The stroke of a menu's icons, in units of their 24 unit grid. */
 const ICON_STROKE = 1.75;
@@ -121,6 +129,9 @@ export interface MenuListProps {
   readonly control?: string;
   /** The item highlighted when it opens. */
   readonly initial?: string;
+  /** Where its rows are scrolled to when it opens (a select's chosen row over its trigger); without
+   *  it, to the highlighted item. */
+  readonly initialScroll?: number;
   /** A list box's chosen value: its row shows the check. */
   readonly selected?: string;
   readonly minWidth?: number;
@@ -175,10 +186,41 @@ const Surface = tiwi.view`
   exit-scale
 `;
 
-// The rows' column.
-const Rows = tiwi.view`
+// The rows and the strips over their ends: as long as the rows, or as the menu's room.
+const Frame = tiwi.view`
+  relative
   flex
   flex-col
+  shrink
+  min-h-0
+`;
+
+// The rows' column, which scrolls when the menu has no room for all of them.
+const Rows = tiwi.scroll`
+  flex
+  flex-col
+  shrink
+  min-h-0
+`;
+
+// An end with more: the mark in the strip's room, where no row is drawn. It shows by the offset
+// alone, and the pointer goes through it, to the menu that decides (`stripAt`).
+const Strip = tiwi.view`
+  absolute
+  start-0
+  end-0
+  flex
+  items-center
+  justify-center
+  text-secondary
+  opacity-0
+
+  ${{
+    end: {
+      top: "top-0",
+      bottom: "bottom-0",
+    },
+  }}
 `;
 
 // Rows as tall as a control of the menu's size (MENU_SIZE: regular, 24 pt; a select's list takes
@@ -271,7 +313,7 @@ const SubAnchor = tiwi.view`
 /** The popup: a modal overlay with the rows, the highlight, the keys and any submenu. */
 export const MenuList: FC<MenuListProps> = props => {
   const {
-    label, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
+    label, entries, role, overlay, control, initial, initialScroll, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
     onPick, onClose, onBack, onPointerInside, onSide,
   } = props;
   const m = useMetrics(size);
@@ -319,6 +361,48 @@ export const MenuList: FC<MenuListProps> = props => {
     return native.openSystemMenu(menu, (v) => (v === undefined ? answer.current.onClose() : answer.current.onPick(v)), surface);
   }, []);
 
+  // The scroll area of the rows: where it is scrolled to, as the core last told, and the strip the
+  // pointer rests on (-1 the top one, 1 the bottom one, 0 neither).
+  const list = useRef<any>(null);
+  const offset = useRef(initialScroll ?? 0);
+  const pointer = useRef<Pt | null>(null);
+  const resting_ = useRef(0);
+  const length = entries.reduce((sum, e) => sum + ("separator" in e ? SEPARATOR_HEIGHT : m.height), 0);
+  // The strip at `p`: only at an end that has more.
+  const stripAt = (p: Pt | null) => {
+    if (!p || !own.current || !list.current) return 0;
+    const view = native.rect(list.current);
+    if (!view || !isInside(native.rect(own.current), p)) return 0;
+    if (p[1] < view[1] + m.height) return offset.current > 0.5 ? -1 : 0;
+    if (p[1] >= view[1] + view[3] - m.height) return length - view[3] - offset.current > 0.5 ? 1 : 0;
+    return 0;
+  };
+  const scrollOn = (dir: number) => {
+    if (dir === resting_.current) return;
+    resting_.current = dir;
+    if (list.current) native.fling(list.current, dir * SCROLL_SPEED);
+  };
+  // A row the keys moved to comes into view; the pointer's never does.
+  const bringIn = (v: string) => {
+    resting_.current = 0;
+    if (rows.current[v]) native.reveal(rows.current[v]);
+  };
+  useLayoutEffect(() => {
+    if (initialScroll === undefined && initial !== undefined) bringIn(initial);
+  }, []);
+  const onScroll = ({ y }: { y: number }) => {
+    offset.current = y;
+    const dir = stripAt(pointer.current);
+    const hasStopped = !dir && resting_.current !== 0;
+    scrollOn(dir);
+    // The end reached under a resting pointer: the row there is the pointer's again.
+    if (hasStopped) { const e = pointer.current ? rowAt(pointer.current) : undefined; if (e) hoverAny(e, true); }
+    // A submenu whose row is no longer in view closes.
+    const open = openSubNow.current && rows.current[openSubNow.current.value];
+    const r = open ? native.rect(open) : null, view = native.rect(list.current);
+    if (r && view && (r[1] + r[3] / 2 < view[1] || r[1] + r[3] / 2 > view[1] + view[3])) { showSub(null); setAreKeysInSub(false); }
+  };
+
   const itemOf = (v: string | null) => (v == null ? undefined : items.find((i) => i.value === v));
   const clearOpen = () => { if (t.current.open) clearTimeout(t.current.open); t.current.open = null; };
   const clearGrace = () => { if (t.current.grace) clearTimeout(t.current.grace); t.current.grace = null; };
@@ -353,6 +437,7 @@ export const MenuList: FC<MenuListProps> = props => {
   const hasMoved = useRef(false);
   const resting = useRef<string | null>(null);
   const onRowHover = (v: string, isOver: boolean) => {
+    if (isOver && stripAt(pointer.current)) return;
     if (!hasMoved.current) {
       resting.current = isOver ? v : resting.current === v ? null : resting.current;
       return;
@@ -360,6 +445,14 @@ export const MenuList: FC<MenuListProps> = props => {
     hoverRow(v, isOver);
   };
   const onMove = (at: { x: number; y: number }) => {
+    pointer.current = [at.x, at.y];
+    const dir = stripAt(pointer.current);
+    scrollOn(dir);
+    if (dir) {
+      hasMoved.current = true;
+      highlight(null);
+      return;
+    }
     if (!hasMoved.current) {
       hasMoved.current = true;
       if (resting.current) hoverRow(resting.current, true);
@@ -428,15 +521,17 @@ export const MenuList: FC<MenuListProps> = props => {
     const at = enabled.findIndex((i) => i.value === hi);
     const next = at < 0 ? (by > 0 ? 0 : enabled.length - 1) : Math.min(enabled.length - 1, Math.max(0, at + by));
     highlight(enabled[next].value);
+    bringIn(enabled[next].value);
   };
+  const show = (v: string) => { highlight(v); bringIn(v); };
   const onKey = (e: KeyDownEvent) => {
     if (openSubNow.current && areKeysInSub && childKeys.current) return childKeys.current(e);
     const it = itemOf(hi);
     switch (e.key) {
       case "ArrowDown": return move(1);
       case "ArrowUp": return move(-1);
-      case "Home": return enabled.length && highlight(enabled[0].value);
-      case "End": return enabled.length && highlight(enabled[enabled.length - 1].value);
+      case "Home": return enabled.length && show(enabled[0].value);
+      case "End": return enabled.length && show(enabled[enabled.length - 1].value);
       // The end and start directions: right and left while text runs left to right (Q86).
       case "ArrowRight":
         if (hi && it?.submenu && !it.isDisabled) openSub(hi, true);
@@ -462,7 +557,7 @@ export const MenuList: FC<MenuListProps> = props => {
     const at = enabled.findIndex((i) => i.value === hi);
     const order = [...enabled.slice(at + (ty.text.length === 1 ? 1 : 0)), ...enabled.slice(0, at + (ty.text.length === 1 ? 1 : 0))];
     const found = order.find((i) => String(i.label).toLowerCase().startsWith(ty.text));
-    if (found) highlight(found.value);
+    if (found) show(found.value);
   };
 
   if (keysTo) keysTo.current = onKey;
@@ -491,6 +586,9 @@ export const MenuList: FC<MenuListProps> = props => {
       },
       up: (p) => {
         if (isSystem) return "inside";
+        const isOnStrip = stripAt(p) !== 0;
+        scrollOn(0);
+        if (isOnStrip) return "inside";
         const r = childDrive.current?.up(p) ?? "none";
         if (r !== "none") return r;
         if (!isInside(own.current ? native.rect(own.current) : null, p)) return "none";
@@ -512,6 +610,7 @@ export const MenuList: FC<MenuListProps> = props => {
       overlay={isPreview ? { ...overlay, modal: false } : overlay}
       onDismiss={overlay.modal ? onClose : undefined}
       onPointerMove={onMove}
+      onHoverChange={(isOver: boolean) => { if (!isOver) { pointer.current = null; scrollOn(0); } }}
       role={role}
       aria-label={label}
       testID={testID}
@@ -523,7 +622,8 @@ export const MenuList: FC<MenuListProps> = props => {
     >
       {/* The rows sit in the menu itself: with a group between, VoiceOver's press does not reach
           them (T535). */}
-      <Rows role="none">
+      <Frame role="none">
+      <Rows role="none" ref={list} measure scrollBar={false} scrollValue={`${lk}-rows`} endStrips={m.height} initialScroll={initialScroll === undefined ? undefined : { offset: initialScroll }} onScroll={onScroll} testID={`${lk}-rows`}>
         <IconContext.Provider value={{ size: m.icon, stroke: ICON_STROKE }}>
           {entries.map((e, k) => {
             if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;
@@ -545,7 +645,7 @@ export const MenuList: FC<MenuListProps> = props => {
                 disabled={e.isDisabled}
                 focusable={false}
                 onHoverChange={(isOver: boolean) => { if (!e.isDisabled) onRowHover(e.value, isOver); else onDisabledHover(e.value, isOver); }}
-                onPress={e.isDisabled ? undefined : () => (e.submenu ? openSub(e.value, false) : onPick(e.value))}
+                onPress={e.isDisabled ? undefined : () => { if (!stripAt(pointer.current)) e.submenu ? openSub(e.value, false) : onPick(e.value); }}
                 testID={`${lk}-${e.value}`}
                 ref={(n: any) => { rows.current[e.value] = n; }}
                 measure
@@ -562,6 +662,13 @@ export const MenuList: FC<MenuListProps> = props => {
           })}
         </IconContext.Provider>
       </Rows>
+      <Strip $end="top" inert role="none" style={{ h: m.height }} bind={[{ p: "opacity", src: `${lk}-rows.above`, i: [0, 0.5], o: [0, 1] }]} testID={`${lk}-more-above`}>
+        <Icon icon={chevronUp} size={m.icon} stroke={ICON_STROKE} />
+      </Strip>
+      <Strip $end="bottom" inert role="none" style={{ h: m.height }} bind={[{ p: "opacity", src: `${lk}-rows.below`, i: [0, 0.5], o: [0, 1] }]} testID={`${lk}-more-below`}>
+        <Icon icon={chevronDown} size={m.icon} stroke={ICON_STROKE} />
+      </Strip>
+      </Frame>
       {sub && subItem?.submenu ? (
         <MenuList
           key={`${sub.value}${sub.hasKeys ? "-keys" : ""}`}

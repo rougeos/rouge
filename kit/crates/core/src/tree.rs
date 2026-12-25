@@ -80,6 +80,8 @@ pub enum Effect {
     Edit(NodeId, FieldEdit),
     /// Bring the node with this key into view, by the smallest move on each axis.
     Reveal(String),
+    /// Scroll the area with this key on by itself at this speed ([`crate::protocol::Op::Fling`]).
+    Fling(String, f32),
     /// Focus this node or the first thing in it that can take the focus, bring the node into
     /// view, and answer the ask with whether there was one ([`Tree::first_focusable`]).
     FocusFirst(NodeId, u64),
@@ -542,6 +544,12 @@ impl Tree {
             Op::Show { id, place } => {
                 if let Some(n) = self.nodes.get(&id) {
                     self.effects.push((About::Node(id), Effect::Show(n.key.clone(), id, place)))
+                }
+                Ok(false)
+            }
+            Op::Fling { id, speed } => {
+                if let Some(n) = self.nodes.get(&id) {
+                    self.effects.push((About::Node(id), Effect::Fling(n.key.clone(), speed)))
                 }
                 Ok(false)
             }

@@ -27,6 +27,10 @@ export const isMenuItem = (e: MenuEntry): e is MenuItem => "value" in e;
  *  context menu, submenu and menu bar menu (the owner, 2026-12-18, T125). */
 export const MENU_SIZE: ControlSize = "regular";
 
+/** How fast a menu longer than its room scrolls while the pointer rests at an end of it, in points
+ *  a second: about seventeen rows, quick enough to cross a long list and slow enough to stop on a
+ *  name. */
+export const SCROLL_SPEED = 400;
 /** An item's submenu opens this long after the item is highlighted (AppKit: 207 to 215 ms). */
 export const SUBMENU_OPEN_MS = 200;
 /** On the way to an open submenu, a pointer that stops over another item hands it the highlight
