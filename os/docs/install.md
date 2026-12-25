@@ -122,7 +122,7 @@ A version on its first starts is on trial. The boot loader tries it at most thre
 
 After three starts that were not good, the computer starts the version before, by itself. `rouge-update status` then shows the new version as set aside, with "did not start", and everything under "After going back" holds: it is not installed again by itself, a later version is, and `rouge-update --again` installs it anyway (on trial again).
 
-While the version that runs is on trial, `rouge-update` installs nothing; try again a few minutes later. `rouge-update back` works at any time. A version installed with the updater's own command (`bootc`) is not on trial.
+While the version that runs is on trial, `rouge-update` installs nothing; try again a few minutes later. `rouge-update back` works at any time. A version installed with the updater's own command (`bootc`) is not on trial. Nor is any version on a computer whose firmware does not let the system read the boot loader's counting: `rouge-update` says so in one line when it installs.
 
 `rouge-update` removes a default boot entry (`LoaderEntryDefault`) when it installs a version: a default chosen by name would override the trial.
 
