@@ -163,8 +163,9 @@ pub fn held() -> u64 {
 // btrfs hands out the partition in chunks, for data or for metadata, and a new
 // metadata chunk can come only from space no chunk holds (unallocated); free
 // space inside data chunks, which `statfs` counts too, does not serve. So the
-// partition keeps a metadata chunk's room free: folders do not grow into it,
-// and an update is let in beside it. Never by a balance.
+// partition keeps a metadata chunk's room free: folders do not grow into it
+// (it is kept above the reserve), and an update is let in beside it. Never by
+// a balance.
 
 /// The partition's space as btrfs has handed it out.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -205,15 +206,6 @@ impl Chunks {
             0
         } else {
             chunk * self.copies
-        }
-    }
-
-    /// The most the folders' optional growth may take, so that the room stays:
-    /// data takes the free space in its chunks first, then the unallocated.
-    pub fn growth(&self) -> u64 {
-        match self.metadata_room() {
-            0 => u64::MAX,
-            room => (self.data.saturating_sub(self.data_used) + self.unallocated).saturating_sub(room),
         }
     }
 
@@ -299,34 +291,26 @@ fn took_back_within(t: Duration) -> bool {
 pub struct Floor {
     pub reserve: u64,
     pub held: u64,
-    /// The most the metadata's room lets the folders grow (`Chunks::growth`).
-    pub growth: u64,
+    /// `Chunks::metadata_room`: kept from growth above the reserve.
+    pub metadata: u64,
 }
 
 impl Floor {
     pub fn now(partition: u64) -> Floor {
-        Floor { growth: chunks().map_or(u64::MAX, |c| c.growth()), ..Floor::with(partition, held()) }
+        Floor { metadata: chunks().map_or(0, |c| c.metadata_room()), ..Floor::with(partition, held()) }
     }
 
     pub fn with(partition: u64, held: u64) -> Floor {
-        Floor { reserve: reserve(partition), held, growth: u64::MAX }
-    }
-
-    /// The same, with `taken` bytes of the chunks' room spoken for already
-    /// (a folder's holes, set aside before it grows).
-    pub fn after(self, taken: u64) -> Floor {
-        Floor { growth: if self.growth == u64::MAX { u64::MAX } else { self.growth.saturating_sub(taken) }, ..self }
-    }
-
-    /// Of `free` bytes on the partition, what optional growth may take.
-    pub fn optional(&self, free: u64) -> u64 {
-        free.saturating_sub(self.kept()).min(self.growth)
+        Floor { reserve: reserve(partition), held, metadata: 0 }
     }
 
     /// What no folder's optional growth comes from: the reserve, or the
-    /// floor held.
+    /// floor held, and the metadata's room beside it. `statfs` counts at most
+    /// what the data chunks have free and what is unallocated, so this much
+    /// free leaves the room to the metadata, but for holes too scattered for
+    /// data.
     pub fn kept(&self) -> u64 {
-        self.reserve.max(self.held)
+        self.reserve.max(self.held).saturating_add(self.metadata)
     }
 
     /// What a plan may give the folders (positive) or must take back from
@@ -337,7 +321,7 @@ impl Floor {
     pub fn avail(&self, free: i64) -> i64 {
         let (r, k) = (self.reserve as i64, self.kept() as i64);
         if free >= k {
-            (free - k).min(self.growth.min(i64::MAX as u64) as i64)
+            free - k
         } else if free >= r {
             0
         } else {
@@ -346,8 +330,9 @@ impl Floor {
     }
 }
 
-/// What the partition keeps free from the folders' growth now.
-#[cfg(test)]
+/// What the partition keeps free from the folders' growth now (an
+/// account's creation reads it once, for the optional part of its first
+/// file system; never less than `MIN_FS`).
 pub fn kept(partition: u64) -> u64 {
     Floor::now(partition).kept()
 }
@@ -484,7 +469,7 @@ pub fn room_verdict(now: u64, bytes: u64, busy: bool, failed: bool, late: bool) 
 /// above the reserve, or the floor held for an update (G2); for what it
 /// needs: above the reserve, as if no hold existed).
 pub fn signin_rooms(fl: &Floor, free: i64) -> (i64, i64) {
-    ((free - fl.kept() as i64).min(fl.growth.min(i64::MAX as u64) as i64), free - fl.reserve as i64)
+    (free - fl.kept() as i64, free - fl.reserve as i64)
 }
 
 /// A sign-in's growth: its share where the room allows it, and at least
@@ -778,7 +763,7 @@ pub fn hold_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), ser
     let on_the_way = || moved_since(moving, state().on_their_way());
     let names: Vec<String> = open.iter().map(|(u, _)| u.clone()).collect();
     let numbers = |pfree: u64, have: &[Have], give: u64| {
-        json!({"needed": bytes - beside, "wanted": want - beside, "metadata_room": beside, "partition_free": pfree, "folders_can_give": give, "headroom": head, "open_count": open.len(),
+        json!({"needed": bytes, "wanted": want, "metadata_room": beside, "partition_free": pfree, "folders_can_give": give, "headroom": head, "open_count": open.len(),
                "folders_used": have.iter().fold(0u64, |a, h| a.saturating_add(h.size.saturating_sub(h.free)))})
     };
     if bytes > psize {
@@ -804,7 +789,9 @@ pub fn hold_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), ser
         };
         return Err(err(kind, why, numbers(pfree, &hv, give)));
     }
-    let hold = Hold::insert(bytes, end);
+    // The floor held is the update's own: the metadata's room is kept beside
+    // any floor (`Floor::kept`).
+    let hold = Hold::insert(bytes - beside, end);
     let p = take_back_passes(
         &names,
         head,
@@ -821,11 +808,11 @@ pub fn hold_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), ser
     };
     match room_verdict(now, bytes, p.busy || p.exhausted || on_the_way(), p.failed, p.late) {
         "ok" => {
-            let kept = now.min(want);
+            let kept = now.saturating_sub(beside).min(want - beside);
             hold.set(kept);
             waits(false);
             eprintln!("space: {kept} bytes held free for an update ({bytes} needed, {want} wanted, {now} free; {:?})", p.taken);
-            Ok((hold, json!({"held": kept, "needed": bytes - beside, "wanted": want - beside, "metadata_room": beside, "partition_free": now, "taken_back": p.taken, "headroom": head,
+            Ok((hold, json!({"held": kept, "needed": bytes, "wanted": want, "metadata_room": beside, "partition_free": now, "taken_back": p.taken, "headroom": head,
                              "seconds": t0.elapsed().as_secs_f64()})))
         }
         kind => {
@@ -2267,7 +2254,11 @@ fn punch_beyond(o: &Open, t: u64, stop: &dyn Fn() -> bool) -> Res<u64> {
 pub fn rebalance() -> Vec<String> {
     let mut done = {
         let _g = lock();
-        rebalance_with(0)
+        // Here only, so that no request waits for it; and not while an
+        // update is writing into its room.
+        let mut done = if held() == 0 { take_back_for_metadata(&listed(None)) } else { Vec::new() };
+        done.extend(rebalance_with(0));
+        done
     };
     done.extend(after_refusals());
     done
@@ -2436,14 +2427,10 @@ fn shrink_watched(u: &str, o: &Open, to: u64, keep: u64, budget: Duration) -> Re
 fn rebalance_pass(need: u64) -> Vec<String> {
     let mut done = Vec::new();
     let open = listed(None);
-    // Nobody waits for room, and no update is writing into its own.
-    if need == 0 && held() == 0 {
-        done.extend(take_back_for_metadata(&open));
-    }
-    let growth = |d: i64, free: i64, line: i64| {
-        let room = if took_back_within(RETURN_TIME) { 0 } else { chunks().map_or(u64::MAX, |c| c.growth()) };
-        round_down((d.max(0) as u64).min((free - line).max(0) as u64).min(room))
-    };
+    // What was taken back for the metadata is not grown into again before
+    // btrfs has returned its chunks.
+    let waiting = took_back_within(RETURN_TIME);
+    let growth = |d: i64, free: i64, line: i64| if waiting { 0 } else { round_down((d.max(0) as u64).min((free - line).max(0) as u64)) };
     let look = |p: Res<(u64, u64)>| {
         let (psize, pfree) = p.ok()?;
         let (have, refused): (Vec<Have>, Vec<bool>) =
@@ -2591,8 +2578,6 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
         return Err(format!("Busy: the folder of {user} is still being written to disk; try again"));
     }
     let holes_now = g.holes;
-    // The holes are set aside first, growth or not.
-    let fl = fl.after(holes_now);
     let min_free = min_free_for(max);
     let my_free = sb.size.saturating_sub(sb.used);
     // The partition's free space less this folder's holes, before the
@@ -3198,7 +3183,7 @@ fn report_on(read: impl FnOnce() -> Res<(u64, u64)>, check: bool, only: Option<&
     let n = open.len().max(1) as u64;
     // What folders could still be given: above the reserve, or above a floor
     // held for an update.
-    let above = fl.optional(pfree);
+    let above = pfree.saturating_sub(fl.kept());
     let mut users = serde_json::Map::new();
     // One measurement per image, used for both its own number and the
     // others' total (review 6, item 8).
@@ -3247,7 +3232,7 @@ fn report_on(read: impl FnOnce() -> Res<(u64, u64)>, check: bool, only: Option<&
     }
     json!({"partition_size": psize, "partition_free": pfree, "reserve": r, "free_above_reserve": above,
            "band": band(psize), "min_free": settings().min_free, "open": users, "open_count": open.len(),
-           "held_by_open_folders": held, "held_for_update": fl.held, "kept_from_folders": fl.kept(), "metadata_room": chunks().map_or(0, |c| c.metadata_room()), "machine_level": if pfree < r || fl.growth == 0 { "below_reserve" } else { "ok" }})
+           "held_by_open_folders": held, "held_for_update": fl.held, "kept_from_folders": fl.kept(), "metadata_room": fl.metadata, "machine_level": if pfree < r { "below_reserve" } else { "ok" }})
 }
 
 /// Logs (service log and operations log) every change of level since the
@@ -3901,21 +3886,16 @@ mod tests {
     #[test]
     fn folders_do_not_grow_into_the_metadatas_room() {
         const G: u64 = 1 << 30;
-        let c = |unallocated, data_free| Chunks { size: 200 * G, unallocated, data: 100 * G, data_used: 100 * G - data_free, metadata: G, metadata_used: G, copies: 2 };
-        assert_eq!(c(3 * G, 4 * G).growth(), 5 * G);
-        assert_eq!(c(G, 0).growth(), 0);
-        // Nothing is asked: no bound.
-        assert_eq!(Chunks { metadata_used: 0, ..c(0, 0) }.growth(), u64::MAX);
-        let fl = Floor { reserve: 4 * G, held: 0, growth: 5 * G };
-        assert_eq!(fl.avail(20 * G as i64), 5 * G as i64);
-        assert_eq!(fl.avail(6 * G as i64), 2 * G as i64);
+        let fl = Floor { reserve: 4 * G, held: 0, metadata: 2 * G };
+        assert_eq!(fl.kept(), 6 * G);
+        assert_eq!(Floor { held: 5 * G, ..fl }.kept(), 7 * G);
+        assert_eq!(fl.avail(20 * G as i64), 14 * G as i64);
+        // Between the reserve and the room, nothing either way.
+        assert_eq!(fl.avail(5 * G as i64), 0);
         // Below the reserve the ordinary rule takes back.
         assert_eq!(fl.avail(3 * G as i64), -(G as i64));
-        assert_eq!(fl.optional(20 * G), 5 * G);
-        assert_eq!(fl.after(2 * G).growth, 3 * G);
-        assert_eq!(Floor { growth: u64::MAX, ..fl }.after(2 * G).growth, u64::MAX);
-        // A sign-in's optional growth is bounded; what it needs is not.
-        assert_eq!(signin_rooms(&fl, 20 * G as i64), (5 * G as i64, 16 * G as i64));
+        // A sign-in's optional growth stays out; what it needs does not.
+        assert_eq!(signin_rooms(&fl, 20 * G as i64), (14 * G as i64, 16 * G as i64));
     }
 
     #[test]
