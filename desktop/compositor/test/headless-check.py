@@ -25023,8 +25023,8 @@ def warm_up(renderer, target, work):
 
 def frame_cost(renderer, target, work):
     """T1567: what `frame_cost` counts of a frame, on two windows whose places say it: a window
-    behind another that draws all of itself again, a translucent layer over a part of it, then a
-    small change alone."""
+    behind another that draws all of itself again, a translucent third window over a part of it,
+    then a small change alone."""
     rt = os.path.join(work, renderer + "-cost")
     os.mkdir(rt, 0o700)
     comp, ctl, cenv, log = start(renderer, target, rt, "wayland-cost", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
@@ -25052,22 +25052,25 @@ def frame_cost(renderer, target, work):
         second = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] != first["id"])
         # The pointer out of both windows: nothing of it is in what changes.
         ask(ctl, {"cmd": "test_motion", "x": SIZE[0] - 1, "y": SIZE[1] - 1})
-        x, y, x2, y2 = first["x"], first["y"], second["x"], second["y"]
-        hidden = max(0, x + 400 - x2) * max(0, y + 300 - y2)
-        check(hidden > 0 and (x2 >= x + 20 or y2 >= y + 16),
-              f"{renderer}: the second window lies over a part of the first, not its top left corner: {(x, y)}, {(x2, y2)} (frame cost)")
-        # Over the first window's top left 20 by 16, which the second does not cover.
-        veil(f"layer veil overlay 20 16 80000000 anchor=tl margin={y},0,0,{x}")
+        veil("toplevel 400 300 80000000")
+        third = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in (first["id"], second["id"]))
+
+        def over(p, q):
+            return max(0, min(p["x"], q["x"]) + 400 - max(p["x"], q["x"])) * max(0, min(p["y"], q["y"]) + 300 - max(p["y"], q["y"]))
+        # What of the first window the second hides, and what of it the third lies over.
+        hidden, veiled = over(first, second), over(first, third)
+        check(0 < hidden < 400 * 300 and 0 < veiled < 400 * 300,
+              f"{renderer}: the two windows in front lie over a part of the first: {[(w['x'], w['y']) for w in (first, second, third)]} (frame cost)")
         time.sleep(0.3)
         off = ask(ctl, {"cmd": "frame_cost"})
         animate(a, 4096)
         c = counted("pixels")
         p = c["passes"].get("output", {"frames": 0, "sum": {}, "by_kind": {}, "under": {}})
         n, s, whole = p["frames"], p["sum"], 400 * 300
-        check(n >= 10 and s["changed"] == n * whole and s["written"] == n * (whole + 20 * 16) and p["by_kind"]["window"]["covered"] == n * hidden,
+        check(n >= 10 and s["changed"] == n * whole and s["written"] == n * (whole + veiled) and p["by_kind"]["window"]["covered"] == n * hidden,
               f"{renderer}: a window drawn again behind another: what is behind it is not drawn: {n} frames, {s}, {p['by_kind']}, {hidden} hidden (frame cost)")
-        check(n >= 10 and p["under"] == {"layer veil": n * 20 * 16} and s["written"] - s["once"] == n * 20 * 16 and s["blended"] == n * 20 * 16,
-              f"{renderer}: what is drawn under a translucent layer is counted as written twice, and by what covers it: {p['under']}, {s} (frame cost)")
+        check(n >= 10 and p["under"] == {"window": n * veiled} and s["written"] - s["once"] == n * veiled and s["blended"] == n * veiled,
+              f"{renderer}: what is drawn under a translucent window is counted as written twice, and by what covers it: {p['under']}, {s} (frame cost)")
         t = counted("times")
         check(all(k in t["steps"] for k in ("scene input", "compose", "render (damage and drawing)")) and not t["passes"] and "damage walk" not in t["steps"],
               f"{renderer}: asked for times, the steps are timed and no pixels counted: {sorted(t['steps'])}, {list(t['passes'])} (frame cost)")

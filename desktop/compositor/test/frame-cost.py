@@ -20,6 +20,7 @@ import argparse
 import importlib.util
 import json
 import os
+import socket
 import tempfile
 import time
 
@@ -66,9 +67,10 @@ class Scene:
             p.close()
 
 
-def animate(probe, side, step=32):
-    """The window drawn again at each of its frame callbacks, `side` pixels of it changed."""
-    probe.p.stdin.write(f"damages 1 {side} {step} {FRAMES}\n")
+def animate(probe, side, at=(0, 0)):
+    """The window drawn again at each of its frame callbacks: a square of `side` pixels of its
+    buffer changed, its corner `at`."""
+    probe.p.stdin.write(f"damages 1 {side} 32 {FRAMES} {at[0]} {at[1]}\n")
     probe.p.stdin.flush()
 
 
@@ -79,7 +81,7 @@ def make(scene, name, points):
     if name == "rest":
         scene.window(pw // 2, ph // 2, "2e5a88")
         p, _ = scene.window(*large, "f2f2f2")
-        animate(p, 16)
+        animate(p, 16, (large[0] // 3, large[1] // 3))
     elif name == "drag":
         scene.window(*large, "2e5a88")
         scene.window(pw // 2, ph // 2, "88502e")
@@ -98,7 +100,7 @@ def make(scene, name, points):
         if name == "full-video":
             animate(p, 8192)
         else:
-            animate(p, 16)
+            animate(p, 16, (pw // 3, ph // 3))
     return None
 
 
@@ -180,14 +182,24 @@ def headless(target, names, seconds):
                 os.mkdir(rt, 0o700)
                 hc.SIZE = size
                 args = ("--no-shell-folders", "--scale", str(scale), *(("--scale-way", way) if way else ()))
+                # The bar and the dock are a shell piece's: only those have layers.
+                path = os.path.join(rt, "shell.sock")
+                listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                listener.bind(path)
+                listener.listen(4)
+                probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+                args = (*args, "--shell", f"{probe} --connect {path}")
                 comp, ctl, cenv, log = hc.start("gles", target, rt, "wayland-cost", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, args, plain=False)
                 scene = Scene(target, cenv, ctl)
                 title = f"{name}, {size[0]}x{size[1]} at {scale}" + (f", {way}" if way else "")
                 try:
                     points = (int(size[0] / scale), int(size[1] / scale))
-                    shell = scene.probe()
-                    shell("layer bar top 0 28 cc222222 anchor=tlr exclusive=28 keyboard=none")
-                    shell(f"layer dock top {points[0] // 2} 64 cc333333 anchor=b margin=8 keyboard=none")
+                    shell = hc.ShellProbe(listener)
+                    for line in ("layer bar top 0 28 cc222222 anchor=tlr exclusive=28 keyboard=none",
+                                 f"layer dock top {points[0] // 2} 64 cc333333 anchor=b margin=8 keyboard=none"):
+                        answer = shell(line)
+                        if not answer.startswith("configured"):
+                            raise RuntimeError(f"{line}: {answer}")
                     window = make(scene, name, points)
                     time.sleep(1.0)
                     got = read(ctl, window, seconds, True)
@@ -196,6 +208,7 @@ def headless(target, names, seconds):
                 finally:
                     scene.close()
                     hc.stop(comp, log)
+                    listener.close()
     return out
 
 
