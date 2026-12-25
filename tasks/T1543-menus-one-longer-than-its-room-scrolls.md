@@ -5,8 +5,11 @@ status: in-progress
 owner: t1543-long-menus
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T14:35Z
+updated: 2026-12-25T18:18Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T535
+preview: canvas kit/t1543-long-menus: Menu: long; Select: long
 ---
 
 ## Goal
@@ -16,6 +19,25 @@ A menu that is longer than the room it has is shortened to that room, and the it
 It matters more than it did. A select with many choices is short of room in any small window, and menus that may leave their window (T535) are only as good as the longest one.
 
 The behavior follows the classic Mac's (D63): a menu that is too long shows at each end that has more that there is more, and scrolls there while the pointer rests on it. Two fingers or a wheel scroll it. The arrow keys bring each item into view.
+
+## Choice
+
+A menu that is longer than the room it has now scrolls. Before, the items past its end could not be reached with the pointer at all. Is this how it should look and move?
+
+An end with more items has a small arrow in a strip as high as one item. Rest the pointer on it and the menu scrolls until you leave or it reaches the end, where the arrow goes away. This is the classic Mac's way.
+
+Two fingers or the wheel scroll it too, without a bounce at the ends. The arrow keys, Home, End and typing bring their item into view.
+
+A drop-down list opens with the chosen item over its button, where there is room for that.
+
+To try it, press Open Preview. It shows a long menu with a long submenu, and a long drop-down list; a switch at the top goes between them. The menus there are ours, not the Mac's own.
+
+What I would most like to hear: whether the arrow is visible enough (it has the size and color of a submenu's arrow), and whether the speed is right (400 points a second, about 17 items).
+
+1. Yes, ship it
+2. Not yet: I say what to change
+
+Lean: 1
 
 ## Done when
 
@@ -83,3 +105,41 @@ The behavior follows the classic Mac's (D63): a menu that is too long shows at e
   - The next desktop build goes on without the long menus; they follow when these repeats and their own whole run are green.
 - 2026-12-25T14:35Z Thirty repeats with the scroll repair read (hosted job gh-51795489348): 40 of 40 menu checks on both painters, and a press outside a menu right 29 times of 30. The shared base without the long menus had 20 of 20.
   - One cause is gone, the general fault is the rest of it. T1553 is repaired first, on the same branch, and T1543 lands with it.
+- 2026-12-25T16:02Z Open before the whole run: a menu that scrolls under a resting pointer can stop short of the end (long.surface.rest-bottom).
+  - Red in two hosted jobs (gh-51789719882, gh-51805275311), in the second on both painters. Green in 22 repeats made to catch it, with traces on (gh-51807209074, gh-51808795318).
+  - It was red only where other checks had run before it. That order is repeated now, with traces (gh-51811271951).
+  - The press that closes a menu (T1553) is proven: main lets it through in 10 of 10 tries with a slow app, this branch in none (gh-51808805872).
+- 2026-12-25T16:31Z Found why a menu that scrolls under a resting pointer sometimes keeps its arrow at the end (long.surface.rest-bottom).
+  - It did reach the end, but for 0.1 to 0.3 pt: in the pictures of the three red runs the arrow is drawn at 28, 39 and 65 % of its strength, and the last row is hidden under it.
+  - The menu stops the scroll once half a point or less is left, and the arrow goes only when nothing is left. A frame that lands in between, with a quick answer, rests there for good.
+  - The repair: an arrow that is drawn at all works, and the end itself ends the scroll. A check that puts the list in that half point comes first, red without the repair.
+- 2026-12-25T16:32Z rest-bottom cause (kit-coordinator, from the red runs' pictures): the list rested a fraction of a point short of its end, where stripAt read 'nothing more' (> 0.5) while the strip was still drawn, and stopped the fling. Repair 5117b17f7; check gh-51815056572.
+- 2026-12-25T16:54Z The repair of the arrow that stayed at an end is proven (gh-51816306420): with the pointer resting on it, a list a fraction of a point short of an end stayed there in 24 of 24 cases before, and reached the end in 24 of 24 after, in the window and in a surface of its own, at three display scales, on both painters. The check's last bound was too strict for a ground that is not one flat color and is corrected; the whole run is next.
+- 2026-12-25T17:13Z The two canvas entries (Menu: long, Select: long) looked at in light and dark, at 1x and 2x: the arrows at an end and the chosen row are right. The whole run is on, 51819934759, on the branch's head; the first one stopped at a unit test that lacked a new argument. The module for a preview on the Mac is made meanwhile.
+- 2026-12-25T17:14Z kit-coordinator allowed one native module build on the Mac, so the owner's preview opens at once; build-mac runs in the worktree, then both long entries are drawn off-screen (no window). Whole kit run 51819934759 on 0702806fe is under way.
+- 2026-12-25T17:17Z Mac module of the branch built (0702806fe) and both long entries drawn off-screen at 2x (build/t1543/mac-pictures in the agent's worktree): notes fit, marks right. No window opened.
+- 2026-12-25T17:17Z preview: canvas kit/t1543-long-menus: Menu: long; Select: long
+- 2026-12-25T17:17Z asked: - (1: Yes, ship it; 2: Not yet: I say what to change)
+- 2026-12-25T17:18Z reworded: A menu that is longer than the room it has now scrolls. Before, the items past its end could not be reached with the pointer at all. Is this how it should look and move? An end with more items has a small arrow in a strip as high as one item. Rest the pointer on it and the menu scrolls until you leave or it reaches the end, where the arrow goes away. This is the classic Mac's way. Two fingers or the wheel scroll it too, without a bounce at the ends. The arrow keys, Home, End and typing bring their item into view. A drop-down list opens with the chosen item over its button, where there is room for that. To try it, press Open Preview. It shows a long menu with a long submenu, and a long drop-down list; a switch at the top goes between them. The menus there are ours, not the Mac's own. What I would most like to hear: whether the arrow is visible enough (it has the size and color of a submenu's arrow), and whether the speed is right (400 points a second, about 17 items). (1: Yes, ship it; 2: Not yet: I say what to change)
+- 2026-12-25T17:35Z The whole run on the branch's head (51819934759) has two red jobs on arm64; the x86_64 half does not start after that.
+  - The two new canvas entries: a layout check wants the note on the menu's center line. The entry changes, not the check.
+  - A menu that fades out at twice the scale shows no blur behind it (popup-blur, 2 lines). It was green in eight earlier runs, so it is this branch or a race that the branch makes visible.
+  - The likely cause is the check: it turns the blur on and opens the next menu while the last one is still fading. A guess until twenty rounds of the old and the new step, on this branch and on main, have shown it.
+- 2026-12-25T17:35Z A third red job in 51819934759 (behaviour-1): the new check of a list a hair short of its end, at the top, in the window, at three scales. The repair works there: the arrow goes from 201 to 255 down to 0 to 3. The check compares with a picture taken as the wheel's scroll ends, which still reads 9 to 12. That picture is to be taken once the list rests.
+- 2026-12-25T17:37Z Not judged in 51819934759: 752 picture checks. The pictures job stops at its first stage when an entry's layout check fails, so the comparisons after it did not run. They are to be seen green before the next whole run is read as one.
+- 2026-12-25T17:46Z The missing blur is the check's fault, not a menu's: main shows it too, once in 40 (gh-51823002951).
+  - The check holds fading menus at their start to look at one. The menu closed just before, nearly gone by then, is held as well and comes back whole, under the new one, which then blurs a plain panel.
+  - The step takes about 268 ms and a fade 250, so a few milliseconds decide it. The coordinator's first guess, the wrong menu read, was wrong.
+  - The check is to wait until the compositor says that nothing is fading. Read in the code; to be shown by a trial that makes the fault happen every time.
+- 2026-12-25T17:48Z Trial gh-51822978351 read: the examples' note passes the layout check in its new place.
+  - The blur check's old step fails in 35 of 40 rounds on this branch and in none of 40 on main; the repaired step is still to be proven.
+  - At the top of a long menu in the window, a wheel seems to leave the list one or two hundredths of a point short, every time. Nobody sees that, but the first item may then lie under an arrow that is not drawn. Whether one click still chooses it is checked next.
+- 2026-12-25T17:48Z The 12 at the top end is no scroll that stops short, as the agent sees in the picture: a submenu is open beside the menu there, and its shadow lies on the pixel that the check takes for the ground. The check now reads clear of it. If it still reads more than 2 %, the scroll is looked at. One job now proves the three repairs together, with all the pictures.
+- 2026-12-25T18:09Z Proof job gh-51824430307 read.
+  - Good: the pictures part runs through, with the examples' notes in their new place. The held older menu makes the blur check red in 20 of 20, so that cause is proven.
+  - Not good: with that repaired, a menu closed right after it opened still leaves without its blur in 14 of 40 tries, the stripes behind it sharp. One menu is leaving then, so this is no fault of the check. It is taken for a real one until shown otherwise.
+  - Open: which of the compositor's three reasons it is, and whether main has it too. The whole run waits for that.
+  - At the bottom end of a list the check's pointer lay on the mark; moved.
+- 2026-12-25T18:16Z Trial gh-51826878198 read: the check of a list a hair short of its end is green in 36 of 36, in the window and in a surface, at three scales, on both painters. The missing blur is seen pixel by pixel: every stripe behind the closing menu is sharp, in 11 of 20 tries. The cause is what the two running trials print.
+- 2026-12-25T18:18Z The missing blur is not this branch's: main loses it as often (gh-51826979177: 20 of 40 when a menu is closed at once, 0 of 40 after 0.3 s). It has its own task, T1560.
+  - Here the check lets the menu rest before it closes it, and says why. Then the whole run starts.
