@@ -81,7 +81,10 @@ that is over, or has already brought a window forward, counts as none here.
 
 ## What a window without one does
 
-It opens at its usual place, **directly under the window that has the keyboard**, and asks for attention. If the
+It opens at its usual place, **directly under the window that has the keyboard**, and asks for attention (but not
+before the person's first press or key in the compositor's session, T1523: until then there is nothing they are
+busy with, and a session brings back its apps by itself; a client that asks with a token that opens nothing is
+marked all the same). If the
 person is in a dialog, it opens under the window that the dialog belongs to. A dialog that nobody asked for opens
 directly over its own parent.
 
