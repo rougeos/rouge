@@ -369,6 +369,7 @@ pub(crate) fn built_in_but_off() {
 /// The window `slot` is made: its popups hang from it.
 pub(crate) fn bind(slot: Slot, window: &WindowHandle) {
     let mut host = PopupHost::new();
+    host.set_settings(crate::platform::popup_settings());
     host.bind_window(window.clone());
     host.set_waker(move || poll_soon(slot));
     host.set_accessibility_waker(move || poll_soon(slot));
@@ -382,6 +383,7 @@ pub(crate) fn bind(slot: Slot, window: &WindowHandle) {
 /// that, a new one each time it is shown, so this is said once, before the first.
 pub(crate) fn bind_shell(slot: Slot, overlay: &OverlayHandle<Host>) {
     let mut host = PopupHost::new();
+    host.set_settings(crate::platform::popup_settings());
     host.bind_overlay(overlay);
     host.set_waker(move || poll_soon(slot));
     host.set_accessibility_waker(move || poll_soon(slot));

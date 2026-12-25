@@ -10,7 +10,8 @@
 // Icons gives the context menu's items icons, and two destructive items after them, the second disabled.
 // Cut takes away the space the context menu is on, and so the menu with it.
 // With APP_STRIPES set it is instead the window behind (test/popup_blur.py): narrow stripes of red
-// and blue, sharp where nothing blurs them.
+// and blue, sharp where nothing blurs them. With APP_MANY set, the menu has more rows than a screen
+// holds, to be scrolled.
 import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-kit/icons";
 import { useRef, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
@@ -46,6 +47,9 @@ const LONG: MenuEntry[] = [
   { value: "hotel", label: "Hotel" },
   { value: "india", label: "India" },
 ];
+
+// More rows than the check's screen holds.
+const MANY: MenuEntry[] = Array.from({ length: 80 }, (_, i) => ({ value: `row-${i}`, label: `Row ${i}` }));
 
 const CLIPBOARD: MenuEntry[] = [
   { value: "cut", label: "Cut", shortcut: "Mod+X" },
@@ -211,7 +215,7 @@ const App: FC = () => {
         <Select label="Size" options={SIZES} defaultValue="medium" width={120} onChange={setPicked} testID="edge-select" />
         <Button testID="tick" onPress={tick}>Tick</Button>
         <Out id="out-ticks" v={ticks} />
-        <Menu testID="edge" label="Edge" entries={isLong ? LONG : SHORT} onAction={setPicked} trigger={<Button>Edge</Button>} />
+        <Menu testID="edge" label="Edge" entries={process.env.APP_MANY ? MANY : isLong ? LONG : SHORT} onAction={setPicked} trigger={<Button>Edge</Button>} />
       </Bottom>
     </Page>
   );

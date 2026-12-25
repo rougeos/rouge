@@ -15,7 +15,7 @@ output's picture, along a line in its padding, past its window's edge:
 Each line is asserted to be bare before its menu opens: it is over the stripes and nothing covers it.
 
 - `<tag>.<menu>.first`: the menu, a context menu, its submenu and a select's list, each blurred in
-  every picture from the first that shows it;
+  every picture from the first that shows it, with its content whole from that one;
 - `<tag>.off`: the compositor's blur turned off with the menu open: it is painted opaque, and no
   picture after that has the stripes; `<tag>.on`: turned on again, blurred again;
 - `<tag>.off-first`: opened with the blur off: opaque from the first picture;
@@ -26,6 +26,8 @@ Each line is asserted to be bare before its menu opens: it is over the stripes a
   surface, unless the compositor dismissed the popup, and nothing else is asked of it after; for a
   menu chosen from, closed by Escape, by a press on its window or on the desktop, and by its window
   closing with it open;
+- `flick`: a finger's flick in a menu longer than the screen goes on after the lift;
+- `letters.*`: a row's letters are the same in the popup and in the menu drawn in its window;
 - `gone`: the compositor killed with a menu open: the app ends as with no menu (status 1, T1522).
 
 Pictures of each, and of the same menu drawn in its window, are kept in tests/results/popup-blur/.
@@ -59,7 +61,7 @@ LONGER_S = 1.8
 class Scene:
     """Our compositor, the striped window, and the menus' window in front of it."""
 
-    def __init__(self, work, name, scale=1, dark=False, hidden=False, surfaces=True, debug=False):
+    def __init__(self, work, name, scale=1, dark=False, hidden=False, surfaces=True, debug=False, menu_env=None):
         self.scale, self.name = scale, name
         rt = os.path.join(work, name)
         os.mkdir(rt, 0o700)
@@ -77,7 +79,7 @@ class Scene:
             raise RuntimeError("the compositor did not start: " + open(self.log_path, errors="replace").read()[-1500:])
         base = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name}
         self.behind = self.open(dict(base, APP_STRIPES="1", KIT_OVERLAY_SURFACES="0"), BEHIND, 0)
-        more = {"WAYLAND_DEBUG": "client"} if debug else {}
+        more = dict({"WAYLAND_DEBUG": "client"} if debug else {}, **(menu_env or {}))
         self.a = self.open(dict(base, KIT_OVERLAY_TRACE="1", KIT_OVERLAY_SURFACES="1" if surfaces else "0", **more), menus.WINDOW, 1,
                            ("--title-bar", "hidden") if hidden else ())
         self.a.surfaces = surfaces
@@ -250,6 +252,11 @@ def open_submenu(sc):
     return 2
 
 
+def is_whole(got):
+    """Every reading is the last one: the menu's content did not fade in."""
+    return bool(got) and all(s == got[-1][0] and abs(n[1] - got[-1][1][1]) <= 4 for s, n in got)
+
+
 def first(sc, tag, name, open_it, prepare=None, act=None):
     """The menu `name`: blurred from the first picture that shows it. `open_it` opens it all; where that is in steps, `prepare` and then `act`, whose frame is the one watched."""
     r = learn(sc, lambda: open_it(sc))
@@ -261,7 +268,7 @@ def first(sc, tag, name, open_it, prepare=None, act=None):
     if prepare:
         prepare()
     got = sc.watch(line, act or (lambda: open_it(sc)))
-    check(f"{tag}.{name}.first", states(got) == ["blurred"], {"seen": few(got), "n": len(got), "menu": r})
+    check(f"{tag}.{name}.first", states(got) == ["blurred"] and is_whole(got), {"seen": few(got), "n": len(got), "menu": r, "last": got[-1:]})
     return line
 
 
@@ -285,7 +292,7 @@ def pictures(work, scale, dark, hidden):
 
             sc.material(False)
             got = sc.watch(line, lambda: open_menu(sc))
-            check(f"{tag}.off-first", states(got) == ["opaque"], {"seen": few(got), "n": len(got)})
+            check(f"{tag}.off-first", states(got) == ["opaque"] and is_whole(got), {"seen": few(got), "n": len(got), "last": got[-1:]})
             close_all(sc)
             sc.material(True)
 
@@ -488,6 +495,77 @@ def gone(work):
         sc.end()
 
 
+def flick(work):
+    """A finger's flick in a menu longer than the screen: it goes on after the lift."""
+    sc = Scene(work, "flick", menu_env={"APP_MANY": "1"})
+    try:
+        before = set(menus.opened_ids(sc.a))
+        open_menu(sc)
+        id = new_id(sc, before)
+        r = placed_rect(sc, id)
+        ask(sc.ctl, {"cmd": "test_motion", "x": r[0] + r[2] / 2, "y": r[1] + r[3] / 2})
+        time.sleep(0.3)
+        rect = [round(v) for v in r]
+
+        def rows():
+            return ask(sc.ctl, {"cmd": "picture", "rect": rect})["png"]
+
+        start = rows()
+        for _ in range(8):
+            ask(sc.ctl, {"cmd": "test_scroll", "source": "finger", "dy": 14.0, "time_us": int(time.monotonic() * 1e6)})
+            time.sleep(0.008)
+        ask(sc.ctl, {"cmd": "test_scroll", "source": "finger", "dy": 0.0, "time_us": int(time.monotonic() * 1e6)})
+        time.sleep(0.08)
+        lifted = rows()
+        time.sleep(0.4)
+        later = rows()
+        sc.picture("menu")
+        check("flick.moves", start != lifted, {"menu": r})
+        check("flick.glides", lifted != later, {"menu": r})
+    finally:
+        sc.end()
+
+
+def coverage(sc, rect):
+    """How much of each pixel of `rect` is letter: 0 the ground, 1 the darkest or lightest."""
+    rows = png_rows(ask(sc.ctl, {"cmd": "picture", "rect": rect})["png"])
+    lum = [sum(row[i:i + 3]) / 3 for row in rows for i in range(0, len(row), 4)]
+    ground = statistics.median(lum)
+    far = max((abs(v - ground) for v in lum), default=0)
+    return [abs(v - ground) / far for v in lum] if far > 40 else []
+
+
+def letters(work, scale, dark):
+    """A row's letters in a popup and in the same menu drawn in its window."""
+    name = f"letters-scale-{scale}-{'dark' if dark else 'light'}"
+    got, offset = {}, None
+    for surfaces in (False, True):
+        sc = Scene(work, f"{name}-{int(surfaces)}", scale, dark, surfaces=surfaces)
+        try:
+            sc.material(False)
+            before = set(menus.opened_ids(sc.a))
+            open_menu(sc)
+            if surfaces:
+                menu = placed_rect(sc, new_id(sc, before))
+            else:
+                wait_for(lambda: menus.is_open(sc.a), 3)
+                menus.settle(sc.a)
+                t = sc.a.tree()
+                m, b = find(t, "edge-menu")["bounds"], find(t, "edge-menu-charlie")["bounds"]
+                menu = [sc.w["x"] + m[0], sc.w["y"] + m[1]]
+                offset = (b[0] - m[0], b[1] - m[1], b[3])
+            time.sleep(0.4)
+            rect = [round(v * scale) for v in (menu[0] + offset[0], menu[1] + offset[1], 80, offset[2])]
+            got[surfaces] = coverage(sc, rect)
+            sc.picture("menu")
+        finally:
+            sc.end()
+    a, b = got[False], got[True]
+    d = [abs(x - y) for x, y in zip(a, b)]
+    check(f"{name}.same", bool(a) and len(a) == len(b) and max(d) <= 0.06,
+          {"pixels": [len(a), len(b)], "most": round(max(d, default=1), 3), "mean": round(sum(d) / len(d), 4) if d else None})
+
+
 def price(work):
     """From the press to the menu's first frame, with the blur offered and not, the same app."""
     sc = Scene(work, "price")
@@ -518,7 +596,8 @@ def main():
         runs = [(f"blur.scale-{s}.{'dark' if d else 'light'}", lambda s=s, d=d, h=h: pictures(work, s, d, h))
                 for s, d, h in ((1, False, False), (1, True, True), (2, False, True), (2, True, False))]
         runs += [(f"window.scale-{s}.dark-{d}", lambda s=s, d=d: in_window(work, s, d)) for s in (1, 2) for d in (False, True)]
-        runs += [("wire", lambda: wire(work)), ("gone", lambda: gone(work))]
+        runs += [("wire", lambda: wire(work)), ("gone", lambda: gone(work)), ("flick", lambda: flick(work))]
+        runs += [(f"letters.scale-{s}.dark-{d}", lambda s=s, d=d: letters(work, s, d)) for s in (1, 2) for d in (False, True)]
         if not PART:
             runs.append(("price", lambda: price(work)))
         only = os.environ.get("BLUR_ONLY")
