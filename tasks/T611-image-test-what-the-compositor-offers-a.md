@@ -5,7 +5,7 @@ status: in-progress
 owner: t611-offered
 area: os
 created: 2026-12-23
-updated: 2026-12-25T10:28Z
+updated: 2026-12-25T11:01Z
 ---
 
 ## Goal
@@ -44,3 +44,10 @@ It goes with the next compositor pin, which is also T609's before: the material 
 - 2026-12-25T10:18Z Run 51764499308 passed the 40-minute end of the wait: the image job took 32 minutes, the play group started at 10:11 UTC and is still running, lint (sources) is green. Waiting once more, 15 minutes at most.
 - 2026-12-25T10:28Z Run 51764499308: every check of G21 green but the two of the portal's sub-sandbox, which left no file and no window; the cause is not in the evidence. G21 took 17 s, about 15 of them that wait; the play tests 512 s, the group's job 15.2 minutes.
   - Repaired once and pushed: one folder for the sub-sandbox, and on a failure the verbose portal's journal in the evidence.
+- 2026-12-25T11:01Z The second run (51770613730) was red on the same two checks, and its log said why: the fault is the test's.
+  - The test asks Flatpak's portal for the stricter sandbox through systemd, which replaced parts of the script before it ran. So the portal was asked to start an empty command.
+  - Everything the list is for passed: a program and a sandboxed app are offered exactly what the list says, and an app does not get round it.
+  - Repaired in one line. The full run of the combined branch (T1549) shows it.
+- 2026-12-25T11:01Z Run 51770613730 is red in the same two checks of G21, and its journal gives the cause: a fault in the test. systemd-run replaces ${...} in the script given to it as an argument, so the words asked of the portal were empty. The sub-sandbox started through the security context and ran the app's own command.
+  - Seen with systemd-run on the build machine: run from a file the words come out as written, given as an argument they do not.
+  - The repair is committed and not pushed: a second red goes to the OS coordinator first.

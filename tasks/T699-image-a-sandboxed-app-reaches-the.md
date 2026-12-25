@@ -5,7 +5,7 @@ status: in-progress
 owner: t611-offered
 area: os
 created: 2026-12-23
-updated: 2026-12-25T09:39Z
+updated: 2026-12-25T11:19Z
 ---
 
 ## Goal
@@ -39,3 +39,4 @@ Starts when the protocol is on main and in a pin of the desktop's elements.
   - G21 is written to show the app's id for flatpak run and the portal's sub-sandbox, the offered list, and the failure without the protocol; no box is ticked until a run shows it.
   - The ceiling's lint now refuses inherit-wayland-socket in any ceiling (self-test passes): this socket is never given.
   - The box on file permissions stays open: F9 of the accounts tests refuses xdg-run and /run lines in a ceiling and a grant file, but no test tries the compositor's own two sockets.
+- 2026-12-25T11:19Z Built together with T611. Its checks passed in both runs of today: a sandboxed app's window is known as its sandbox's, with the app's id, and neither a start option nor an override gives an app the ordinary socket. It lands with the combined branch (T1549), whose full run is going.

@@ -1,11 +1,11 @@
 ---
 id: T1548
 title: Security chip: a power cut does not count as a failed try
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t246-signers
 area: os
 created: 2026-12-25
-updated: 2026-12-25T10:47Z
+updated: 2026-12-25T11:02Z
 parent: T246
 ---
 
@@ -23,3 +23,8 @@ The chip counts failed tries and refuses to answer for a while after too many. S
 - [ ] The part that causes it is off, or no longer counts, and what else used it is named
 - [ ] A test cuts the power several times and the count stays the same
 - [ ] The count is read on the test PC before and after a power cut
+
+## Log
+
+- 2026-12-25T11:01Z assigned: t246-signers
+- 2026-12-25T11:02Z started

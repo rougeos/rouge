@@ -1,11 +1,11 @@
 ---
 id: T1520
 title: Memory: the computer keeps answering when what fills it does not compress
-status: in-progress
+status: done
 owner: t1308-guard
 area: os
 created: 2026-12-25
-updated: 2026-12-25T09:42Z
+updated: 2026-12-25T11:22Z
 parent: T1308
 ---
 
@@ -47,3 +47,13 @@ Found by the trials of T1308. It has to be settled before pausing is switched on
   - Now: a short series for the open point on T1308 (memory going into and out of compressed swap at once).
 - 2026-12-25T09:42Z Swap on disk was tried as a way out (T086). It does not end the silences: more than 2 seconds in 11 of 27 runs. An earlier reserve made the worst one shorter and let the guard act in every run, but did not reach the goal, on few runs. What is left is to find what the person's session waits for in those seconds, before another setting is tried.
 - 2026-12-25T09:42Z Correction to the entry before: 12 of 27 runs, not 11.
+- 2026-12-25T11:05Z Measuring what the person's session waits for while it does not answer: thread states and kernel stacks from a recorder locked in memory, on swap on disk and on compressed swap.
+- 2026-12-25T11:21Z What the session waits for, measured with kernel stacks, three runs each on swap on disk and compressed swap.
+  - The session's ticker never stopped for 1 s, so the long silences seen before are not explained.
+  - The slow one was the password check (worst 18 s on disk, 8 s compressed): the kernel makes it free memory itself before it gets new pages. Session pages were not read back.
+  - A ceiling on the apps' memory, tried once each: worst 2 s on disk, 4 s compressed. One run each is not proof.
+- 2026-12-25T11:22Z done
+
+## Result
+
+Measured, not cured. The guard's turn and its price rule are on its branch (T1308). What keeps a person waiting while memory is full is the password check, which has to free memory itself; the session's own programs keep answering. The long silences seen before did not come back in six runs, and are not explained: they went with a pause that came late or never. What is left is in T1542: the pause in time, and a ceiling on the apps' memory as a candidate.

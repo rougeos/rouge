@@ -237,6 +237,13 @@ A place for a person's secrets (T402), and the battery's history (T379): taken u
 
 What the compositor offers a sandboxed app, held to a list in the repository in every build (T611, with T699): started on 2026-12-25. It waited for the desktop to tell a sandboxed app apart, which it does now. It comes before the next desktop versions, since those bring new things that an app could be offered.
 
+Beside it, small pieces that need nobody's answer, started on 2026-12-25 while the finished work waits for its second reading:
+
+- An app that opens the camera directly could ask first, instead of never getting it (T1545). A reading and a design only; giving an app a kind of device is the owner's ruling (D184).
+- A power cut must not count as a failed try on the security chip (T1548).
+- What a person's session waits for when memory runs full (T1520): measured on 2026-12-25. The session keeps answering; a password check waits up to 18 seconds. What is left goes with the memory guard's pausing (T1542).
+- A network address lost after several quick sleeps (T1547) was seen in a virtual machine only: the test PC kept its address through 24 of them. It waits.
+
 What a person sees when the computer cannot start (T1540): the design is started on 2026-12-25. It has to be settled before the sign-in screen goes into the product image, where nobody has a login prompt to fall back to.
 
 Which signers a computer accepts at start-up, and what keeps an older signed version from being started again (T246, with T248): designed and tried on virtual firmware on 2026-12-25. The owner is asked whether the online key may be issued by an offline one. Nothing is built. Two tasks stand behind it, both before the first release for people who are not us: the check of an update's signature before it is staged (T1546), and a power cut that the security chip counts as a failed try (T1548). It is a security foundation, and it has to be settled before the first real key signs anything. It has to fit two rules that stand: after a rollback the last version that worked still starts (D185), and a version may name the oldest one that can go to it directly (T1489).

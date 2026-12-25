@@ -1,11 +1,11 @@
 ---
 id: T1545
 title: Permissions: ask before an app opens the camera directly, instead of never allowing it
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1545-camera
 area: os
 created: 2026-12-25
-updated: 2026-12-25T10:02Z
+updated: 2026-12-25T11:26Z
 parent: T277
 ---
 
@@ -28,3 +28,11 @@ This is a reading and a design first. A device given to an app is the owner's ru
 - [ ] How a package names the device kinds it wants, without a change that only our Flatpak understands if there is a way around it
 - [ ] The camera's sign in the menu bar (T110) shows such an app like any other
 - [ ] The owner has the choice, with a recommendation
+
+## Log
+
+- 2026-12-25T11:01Z assigned: t1545-camera
+- 2026-12-25T11:01Z started
+- 2026-12-25T11:03Z Counted from the stored Flathub metadata (x86_64): 811 of 4224 apps ask for all devices, 46 for input, 2 for usb. Sorted the 60 most installed of them by the device each is after (a judgment, not a test).
+- 2026-12-25T11:17Z Trials in a VM of our image (kernel 7.4): seccomp can hold an open and answer it; fanotify permission events never fire for a device node; a CUSE device refuses mmap; a node can be bound into a running sandbox, but an open file outlives taking it back. Read: our runtime's PipeWire is built without the V4L2 shim. Next: try a loopback camera in a throwaway Fedora VM.
+- 2026-12-25T11:26Z Reading and design done and handed to the coordinator. Recommendation: a stand-in camera per app (a loopback device), black until the person says yes; tried in part in a throwaway Fedora VM. Not tried: that module on our 7.4 image, a PipeWire feed, a real app or camera. Two questions for the owner are written. Nothing built into the image, nothing pushed.
