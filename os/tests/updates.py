@@ -1323,6 +1323,19 @@ def t_order(v, V, tags, works, set_aside):
 
 # -- a version that may not be skipped (task T1489) ----------------------------
 
+def then_times(v):
+    """This start, in seconds of its monotonic clock: when it was marked good
+    (0: never), and when rouge-update-then.service wrote its first line and
+    that it had staged (None: no such line)."""
+    _, out = v.run("systemctl show -P ActiveEnterTimestampMonotonic systemd-bless-boot.service")
+    times = [int(out.split()[0]) / 1e6]
+    for said in (": rouge-update: ", ": Staged "):
+        _, out = v.run(f"journalctl -b -u rouge-update-then.service -o short-monotonic --no-pager | grep -m1 '{said}'")
+        at = re.search(r"\[\s*(\d+\.\d+)\]", out)
+        times.append(float(at[1]) if at else None)
+    return times
+
+
 def t_between(between, newest, later):
     """ST1 to ST3: the machine was installed following the tag `follow`, and
     runs A, which has no version and so is older than every version. The tags
@@ -1331,7 +1344,8 @@ def t_between(between, newest, later):
     for under its number."""
     from integrity import Verdicts
     V = Verdicts({"ST1": ["follows", "said", "nothing staged"],
-                  "ST2": ["between staged", "two restarts", "runs", "newest staged by itself", "runs newest"],
+                  "ST2": ["between staged", "two restarts", "runs", "newest staged by itself", "after the good mark",
+                          "runs newest"],
                   "ST3": ["straight", "not looked for"]})
     tid = "ST"
     m = Machine(tid, overlay(tid))
@@ -1372,6 +1386,12 @@ def t_between(between, newest, later):
         st = update_status(v)
         V.note("ST2", "newest staged by itself", staged_image(v) == n and st.get("then") is None,
                f"rouge-update-then.service: staged {staged_image(v) or 'nothing'}, then {st.get('then')}\n{log}")
+        # The start BETWEEN is on was counted: what the service says it does
+        # comes after the start was marked good, by this start's own clock.
+        good_at, began, staged = then_times(v)
+        V.note("ST2", "after the good mark", None not in (began, staged) and 0 < good_at < began <= staged,
+               f"seconds since the kernel started: marked good at {good_at or 'never'}; rouge-update-then.service's "
+               f"first line at {began}, staged at {staged}")
         ok = restart(v, V.ev["ST2"], "the newest")
         st = update_status(v)
         V.note("ST2", "runs newest", ok and image_digest(v) == n and kept_of(st) == b and st.get("then") is None,
@@ -1395,8 +1415,8 @@ def t_between(between, newest, later):
              f"`rouge-update` exits 1 with the one sentence that {version} is needed and cannot be found, and stages nothing"),
             ("ST2", "An update over a version that may not be skipped",
              f"`rouge-update` stages {between} ({version}) and says two restarts, `status --json` names the newest as still "
-             f"to come; after the restart rouge-update-then.service stages the newest by itself; after one more restart "
-             f"it runs, {between} is kept and nothing is left to come"),
+             f"to come; after the restart rouge-update-then.service stages the newest by itself, once that start has been "
+             f"marked good; after one more restart it runs, {between} is kept and nothing is left to come"),
             ("ST3", "A computer that is new enough goes straight",
              f"with a later version listing the same {version}, and no tag for it: staged directly, and {version} is "
              f"never asked for")):
