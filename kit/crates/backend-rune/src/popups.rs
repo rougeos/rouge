@@ -57,7 +57,7 @@ use rune::popup::{
     PopupAnchorEdge, PopupAnchorRect, PopupConstraintAdjustment, PopupDismissReason, PopupGrabPolicy, PopupGravity, PopupHost, PopupId,
     PopupNotification, PopupOutcome, PopupParent, PopupPlacement, PopupSpec,
 };
-use rune::{Cx, El, OverlayHandle, OverlayTarget, Tx, WindowHandle, el};
+use rune::{Cx, El, OverlayHandle, OverlayTarget, Tx, WindowHandle, col, el};
 
 use crate::emit;
 use crate::host::{OWN_WINDOW, ScrollAsk, Slot};
