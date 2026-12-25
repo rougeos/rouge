@@ -110,16 +110,18 @@ def run(binary, root, name, code):
             return bbox(closed, shot(), w["y"] + 44)
         click(at)
         b = box()
-        print(f"{name} click: opens, changed box {b}", flush=True)
         if not b:
-            return
+            raise RuntimeError("a click opened no menu")
+        print(f"{name} click: opens, changed box {b}", flush=True)
         # The menu is what lies below the button.
         top = max(b[1], w["y"] + 44)
         item = lambda k: ((b[0] + b[2]) / 2, top + (b[3] - top) * (k + 0.5) / 3)
         n = len(said)
         click(item(2))
         print(f"{name} click then click item 3: {said[n:]}", flush=True)
-        for label, way in (("held to item 3", [item(2)]), ("held into the menu, released on the desktop", [item(1), desk])):
+        if "picked three" not in said[n:]:
+            raise RuntimeError(f"a click on the third item chose {said[n:]}: the script's points are wrong")
+        for label, way in (("held to item 3", [item(2)]), ("held, let go outside at once", [desk]), ("held into the menu, released on the desktop", [item(1), desk])):
             n = len(said)
             move(at); time.sleep(0.3); button(at, "press"); time.sleep(0.5)
             p = at
@@ -140,9 +142,12 @@ def run(binary, root, name, code):
 
 root = os.path.abspath(sys.argv[sys.argv.index("--root") + 1])
 binary = os.path.abspath(sys.argv[-1])
+bad = 0
 for name, code in (("gtk4", GTK), ("qt", QT)):
     try:
         run(binary, os.path.join(root, "root"), name, code)
     except Exception as e:
+        bad += 1
         print(f"{name} ERROR {type(e).__name__}: {str(e)[:900]}", flush=True)
-print("DONE", flush=True)
+print(f"DONE, {bad} with no result", flush=True)
+sys.exit(1 if bad else 0)
