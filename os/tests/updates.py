@@ -413,6 +413,18 @@ def control(machine, ctl, stop):
         time.sleep(0.5)
 
 
+# What each image that does not boot says on its console: the F tests judge
+# the way back only when it was really tried.
+FAILS_WITH = {"hang": "update test: this image hangs on purpose",
+              "noroot": "Failed to mount Root Partition"}
+
+
+def console_text(path):
+    """A serial log's text without the colour codes."""
+    with open(path, "rb") as f:
+        return re.sub(r"\x1b\[[0-9;:]*m", "", f.read().decode("utf-8", "replace"))
+
+
 def t_fail(tag):
     tid = f"F-{tag}"
     ctl = tempfile.mkdtemp(prefix="lab-ctl-", dir=A.work)
@@ -475,7 +487,9 @@ def t_fail(tag):
                  "typed_lines": m.typed, "typed_before_power_cycle": m.typed_before_cycle}
         ev.append(f"lines typed on the console through LAB_TYPE: {m.typed} on image A (the dev image takes the key "
                   f"itself), {m.typed_before_cycle} at the machine hung on the new image, before the power cycle")
-        ok = (r.returncode == 1 and "UPDATE FAILED" in r.stdout and b == a and m.typed == 0)
+        tried = FAILS_WITH[tag] in console_text(m.log)
+        ev.append(f"the new image's own line on the console ({FAILS_WITH[tag]!r}): {'there' if tried else 'NOT THERE'}")
+        ok = (tried and r.returncode == 1 and "UPDATE FAILED" in r.stdout and b == a and m.typed == 0)
         m.vm.poweroff()
     except Exception as e:  # noqa: BLE001
         ok = False
@@ -485,7 +499,8 @@ def t_fail(tag):
         m.stop()
     shutil.rmtree(keydir, ignore_errors=True)
     record(tid, f"lab/update.sh to an image that does not boot ({tag})",
-           "The script reports the failure (exit 1, UPDATE FAILED) and the machine runs A again, "
+           "The new image was started (its own line is on the console), the script reports the failure "
+           "(exit 1, UPDATE FAILED) and the machine runs A again, "
            "with no person involved and nothing typed on its console while it runs A (the key given through SMBIOS, task T216)",
            "pass" if ok else "fail", "\n".join(ev), **extra)
 
@@ -2193,7 +2208,7 @@ def t_trial_never():
         x = layout_blobs("stall")[0]
         _, out = v.run("systemctl show -P TimersMonotonic rouge-boot-deadline.timer")
         ev.append(f"the deadline shipped: {out}")
-        ok &= "OnBootUSec=3min" in out
+        ok &= "OnBootUSec=5min" in out
         ok &= follow_to(v, "stall", ev)
         mk = v.mark()
         t0 = time.time()
@@ -2223,7 +2238,7 @@ def t_trial_never():
     finally:
         m.stop()
     record(tid, "A version that never gets good is left at its deadline; a sign-in keeps it",
-           "The deadline shipped is 3 minutes; three starts each ending at the deadline, then A runs and status says "
+           "The deadline shipped is 5 minutes; three starts each ending at the deadline, then A runs and status says "
            "the version did not start; on a later try a person signs in: the start is good, and there is no restart",
            "pass" if ok else "fail", "\n".join(ev))
 
