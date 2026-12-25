@@ -259,6 +259,11 @@ jobs:
     - &src-accounts-table
       name: Every part of the accounts test has a row in its table
       run: python3 os/tests/accounts.py check
+    # What main may take from a branch's run instead of compiling it (task
+    # T1491): each condition broken once.
+    - &src-kit-module
+      name: Self-test of os/tools/kit-module
+      run: python3 -I os/tools/kit-module self-test
     # The dev image's publishing and start check (D189, task T214): where it
     # may write, the index, what is pruned; what a clean start is.
     - &src-dev-publish
@@ -1577,6 +1582,7 @@ jobs:
     - *src-flatpak-ceiling-lint
     - *src-rouge-install
     - *src-accounts-table
+    - *src-kit-module
     - *src-dev-publish
     - *src-dev-start-py
     - *src-rouge-update
