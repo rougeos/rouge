@@ -280,6 +280,11 @@ struct LoopConfig {
 /// that (nor is it durable before a flush), and nothing is cached twice. A
 /// kernel that cannot do this goes through the cache without an error: said
 /// in the log, and the device is used all the same.
+///
+/// It comes back with a lock on it (`unlock_loop`), taken before it is bound:
+/// udev does not probe a device someone holds locked, and a probe that reads
+/// while the device is being bound or let go gets an I/O error from the
+/// kernel. A lock that cannot be had is done without.
 pub fn loop_from(image: &File, label: &str) -> Res<(File, String)> {
     let ctl = std::fs::OpenOptions::new().read(true).write(true).open("/dev/loop-control")
         .map_err(|e| format!("/dev/loop-control: {e}"))?;
@@ -313,6 +318,8 @@ pub fn loop_from(image: &File, label: &str) -> Res<(File, String)> {
         for (i, b) in label.bytes().take(63).enumerate() {
             cfg.info.lo_file_name[i] = b;
         }
+        // SAFETY: flock takes an open descriptor.
+        unsafe { libc::flock(dev.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
         // SAFETY: LOOP_CONFIGURE reads one loop_config.
         if unsafe { libc::ioctl(dev.as_raw_fd(), LOOP_CONFIGURE, &cfg as *const LoopConfig) } == 0 {
             match direct_io(&dev) {
@@ -330,6 +337,13 @@ pub fn loop_from(image: &File, label: &str) -> Res<(File, String)> {
         // Taken by someone else between the two calls: try the next one.
     }
     Err(format!("loop device for {label}: every free one was taken"))
+}
+
+/// Let udev probe the loop device `loop_from` gave: once what is on it is
+/// open. One that is closed instead needs no call.
+pub fn unlock_loop(dev: &File) {
+    // SAFETY: flock takes an open descriptor.
+    unsafe { libc::flock(dev.as_raw_fd(), libc::LOCK_UN) };
 }
 
 /// Whether the kernel reads and writes the loop device's file with direct I/O.

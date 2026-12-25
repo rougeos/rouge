@@ -4197,6 +4197,24 @@ mod root {
         assert!(lost > 0, "no pass beside {rounds} creations and sign-ins had to ask again: this test shows nothing");
     }
 
+    // The loop device is locked, so that udev leaves it alone, from before it
+    // is bound until its volume is open.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn the_loop_is_locked_until_its_volume_is_open() {
+        let _t = Torn(setup("loop-lock", "3G"));
+        let vk = create("lo", 1 << 30);
+        // No probe of an earlier loop device is left to hold one.
+        sh("udevadm settle -t 10");
+        let dev = disk().device("lo").unwrap();
+        let other = File::open(out(&format!("losetup -nO NAME -j {}/lo.home", folder::IMAGES)).trim()).unwrap();
+        // SAFETY: flock takes an open descriptor.
+        let shared = || unsafe { libc::flock(other.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) };
+        assert_ne!(shared(), 0, "udev could probe the loop device before its volume is open");
+        dev.activate_with_key(&folder::new_dm_name("lo").unwrap(), &vk).unwrap();
+        assert_eq!(shared(), 0, "the loop device is still locked with its volume open");
+    }
+
     // D155, the new Part C in miniature: the partition full (data and
     // metadata) while a folder is open. A large write gets ENOSPC from
     // write(); syncfs and the sign-out succeed; nothing written is lost;

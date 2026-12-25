@@ -416,6 +416,7 @@ impl Device {
         if r < 0 {
             return Err(pass_err(&format!("open {}", self.path), r));
         }
+        self.unlock_loop();
         Ok(r as u32)
     }
 
@@ -430,7 +431,15 @@ impl Device {
         if r < 0 {
             return Err(err(&format!("open {}", self.path), r));
         }
+        self.unlock_loop();
         Ok(())
+    }
+
+    /// The volume is open and holds the loop device: udev may probe it.
+    fn unlock_loop(&self) {
+        if let Some(dev) = &self._loop {
+            crate::sys::unlock_loop(dev);
+        }
     }
 
     /// The turn for one derivation that takes much memory (turns.rs), for the
