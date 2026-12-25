@@ -497,6 +497,7 @@ impl Comp {
             self.press_kept(b);
         }
         self.menu_presses.clear();
+        self.held_press = None;
         // Nothing pressed before opens or asks for anything, also after it.
         self.recent_input.clear();
         self.activation.forget();
