@@ -27,7 +27,7 @@ MANAGER, SHELL_ONLY, NOT_FOR_APPS = "xdg_session_manager_v1", "zwlr_layer_shell_
 TITLE, NAME = "g19-title-that-is-never-kept", "g19-window"
 
 CLIENT = r'''
-import json, os, socket, struct, sys
+import json, os, socket, struct, sys, time
 path = os.environ["WAYLAND_DISPLAY"]
 if not path.startswith("/"): path = os.path.join(os.environ["XDG_RUNTIME_DIR"], path)
 s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect(path)
@@ -100,7 +100,9 @@ send(surface, 6)
 done = new(); send(1, 0, num(done))
 until(lambda o, op: o == done)
 print("shown " + string(made, 0)[0], flush=True)
-sys.stdin.read()
+# It holds its window until its input ends, or for the seconds given where it has none (G21).
+if len(sys.argv) > 4: time.sleep(float(sys.argv[4]))
+else: sys.stdin.read()
 '''
 
 
