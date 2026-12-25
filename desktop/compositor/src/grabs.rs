@@ -245,6 +245,44 @@ impl PointerGrab<Comp> for MoveGrab {
     }
 }
 
+/// What is left of a drag of data that Escape ended with its button still
+/// down (drag.rs): no surface is told of the pointer until the last button
+/// is up, so that the button starts nothing and its release goes to nobody,
+/// as in the drag itself. The library still counts the button, so the grab
+/// takes its release.
+pub struct SpentGrab(pub GrabStartData<Comp>);
+
+impl PointerGrab<Comp> for SpentGrab {
+    fn motion(
+        &mut self,
+        data: &mut Comp,
+        handle: &mut PointerInnerHandle<'_, Comp>,
+        _focus: Option<(crate::app_scale::Under, Point<f64, Logical>)>,
+        event: &MotionEvent,
+    ) {
+        handle.motion(data, None, event);
+        // Not what the drag's app set for it.
+        data.grab_cursor = Some("default");
+    }
+
+    fn button(&mut self, data: &mut Comp, handle: &mut PointerInnerHandle<'_, Comp>, event: &ButtonEvent) {
+        handle.button(data, event);
+        if handle.current_pressed().is_empty() {
+            handle.unset_grab(self, data, event.serial, event.time, true);
+        }
+    }
+
+    pass_through!();
+
+    fn start_data(&self) -> &GrabStartData<Comp> {
+        &self.0
+    }
+
+    fn unset(&mut self, data: &mut Comp) {
+        data.grab_cursor = None;
+    }
+}
+
 const TOP: u32 = 1;
 const BOTTOM: u32 = 2;
 const LEFT: u32 = 4;
