@@ -6,6 +6,8 @@ which moves and resizes windows as a person does by their frames (its control so
 
 - `names.first-commit`: the desktop is told a window's name before the window's first commit, for the
   app's own window and for a further one.
+- `.let-go-of`: a further window, opened and closed some times, leaves nothing behind: each object made
+  for it (its shape, its material, its name) is destroyed before the window is.
 - `.closed`: moved, resized, closed and opened again, a window is where it was, from its first picture.
 - `.two`: each by its own `id`, whichever opens first.
 - `.at-once`: several times in a row, too, also before the desktop has heard anything. `.let-go`: it lets go of
@@ -221,6 +223,15 @@ def windows_of_one_start(work, desk):
         s.again(B, A)
         got = desk.comes("a", was), desk.comes("b", other)
         judge("two", got == (was, other) and other == (second[0] + 120, second[1] + 60, second[2] - 50, second[3] + 20), {"opened": second, "was": [was, other], "is": got}, s)
+
+        # Slowly, so that no name is asked for while anything of the last window is left.
+        for _ in range(3):
+            s.set(A)
+            wait_for(lambda: desk.at("b") is None, 5, 0.01)
+            s.set(A, B)
+            desk.comes("b")
+        asked = shape.outlived(s.a.err_path)
+        judge("let-go-of", min(asked["made"].values()) > 3 and not asked["kept"] and not asked["late"], asked, s)
 
         s.again(A, B)
         for n in range(5):
