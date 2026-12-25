@@ -2,10 +2,10 @@
 id: T1516
 title: Lock: the compositor takes the password and has it checked (T1276, step 3)
 status: in-progress
-owner: lock-password
+owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-25T07:18Z
+updated: 2026-12-25T08:47Z
 parent: T1276
 ---
 
@@ -71,3 +71,16 @@ The lock screen's approved look comes later, with a program of its own (step 5).
   - After the sixteenth build is on main, main is merged in, one time in the check's table is corrected, and both whole runs go again.
   - The second outside reading is done on that head (T1487, or 26 December).
   - Then it lands. The menu bar's own line for locking is a piece of its own after it.
+- 2026-12-25T07:53Z assigned: kit-coordinator
+- 2026-12-25T07:53Z The sixteenth build is merged into the branch by the coordinator (072488219), and the check's time for lock_password with gles is what the workflow measured, 30 s. Two conflicts, both plain.
+  - Read for what the two pieces mean together: an order to lock ends a drag, which a check holds already, and Escape at the lock goes to the password and to nothing else.
+  - Both whole runs go again on this head, on both processor types. It stays off main until the second outside reading (T1487).
+- 2026-12-25T08:12Z The desktop run on the merged branch (51750804543, 072488219) is red by one line of about 12,700, on x86_64 only: the frame time with two hundred stuck windows on pixman, p95 5.37 ms where 5.0 is allowed.
+  - The same line is 0.8 to 1.3 ms in the three runs before, on both processor types, and 1.2 ms on arm64 in this run.
+  - The machine that ran it was slower than the others at everything that takes the processor, 1.3 to 1.5 times. That alone does not explain three times, so it is not put down to the machine yet.
+  - The step runs now from this branch and from main in turn, eight times each, on one hosted x86_64 machine (gh-51753232211).
+  - Everything else is green: 6,353 checks a processor type and one more on arm64.
+- 2026-12-25T08:47Z The red line is the machine's, not the branch's: on one hosted x86_64 machine, this branch and main in turn, eight times each (gh-51754904286), the same step takes 1.04 to 1.06 ms with the branch and 1.03 to 1.07 ms with main.
+  - An earlier job (gh-51753232211) ended green and had measured main alone: the branch's build had failed in it. It counts for nothing.
+  - The framework run on the merged branch (51750801193) is green on arm64, x86_64 and both macOS versions, 0 FAIL. One check was not judged, the canvas's switch on a slow x86_64 runner; arm64 judged it.
+  - The desktop run is not repeated now. The tree that lands gets both whole runs again, after the second outside reading, and lands only on green ones.

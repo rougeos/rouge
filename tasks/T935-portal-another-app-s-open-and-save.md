@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-25T08:26Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -193,3 +193,6 @@ Lean: 1
 - 2026-12-23T22:44Z checked: The backend's half, with a stand-in for Files: open one, open several, open a folder, save, save several; canceled, closed, and a Files that stalls or ends
 - 2026-12-23T22:44Z checked: Both outside readers on the code before it merges
 - 2026-12-23T22:44Z The service, the framework's half and the page are on main. Files does not serve the dialogs yet (T659), and the image does not offer them (T341). Read by both outside readers, page and code.
+- 2026-12-25T08:26Z From the base system: the file that says which program answers a portal (rouge-portals.conf) becomes the image's own, with ours as the first for everything (T402).
+  - So the file chooser is served as soon as rouge.portal names it, and its line in that file is no longer a step here.
+  - It lands after outside readings, not before 26 December.

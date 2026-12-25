@@ -1,11 +1,11 @@
 ---
 id: T1531
 title: Checks: reading a program's threads stops when one of them has just ended
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T07:40Z
+updated: 2026-12-25T08:23Z
 ---
 
 ## Goal
@@ -20,10 +20,10 @@ A related weak place, from T1525's agent: `several.ours.two` in `several_surface
 
 ## Done when
 
-- [ ] A thread that ends between the list and the reading is left out, in each of the five files
+- [x] A thread that ends between the list and the reading is left out, in each of the ten check files that read them
 - [x] The fault is shown first: a program whose threads come and go stops the old reading, and not the new one
-- [ ] several.ours.two waits for what it reads, with a bound, and no longer for a fixed time
-- [ ] A whole framework run on both processor types is green with it
+- [x] several.ours.two waits for what it reads, with a bound, and no longer for a fixed time
+- [x] A whole framework run on both processor types is green with it
 
 ## Log
 
@@ -35,3 +35,19 @@ A related weak place, from T1525's agent: `several.ours.two` in `several_surface
   - Another user's program is refused with an error, as before.
   - several.ours.two and its neighbors now wait for their picture, 5 s at most, instead of 0.3 s.
 - 2026-12-25T07:40Z checked: The fault is shown first: a program whose threads come and go stops the old reading, and not the new one
+- 2026-12-25T08:03Z reworded item 1 of 'Done when'; it was: A thread that ends between the list and the reading is left out, in each of the five files
+- 2026-12-25T08:03Z checked: A thread that ends between the list and the reading is left out, in each of the ten check files that read them
+- 2026-12-25T08:03Z checked: several.ours.two waits for what it reads, with a bound, and no longer for a fixed time
+- 2026-12-25T08:03Z Read before landing: every other check that reads a program's threads already leaves out one that has ended (kitapp.py, drawn_on.py, probe_log.py, canvas_checks.py, the portal's and the compositor's own).
+  - Rebased on main, 453dbb415: its code is the tree of the run in progress, to the byte.
+  - That run is green on arm64 and on macOS, with main's counts of checks. The x86_64 jobs are still to come, and nothing lands before they are read.
+- 2026-12-25T08:23Z checked: A whole framework run on both processor types is green with it
+- 2026-12-25T08:23Z Landed on main as 774c666a1. The whole run 51749149677 was read, every job: green on arm64, x86_64 and both macOS versions, 0 FAIL, and the same 5,687 checks by name as main's own run of the same day.
+  - The plain tests ran again on the tree that landed: 0 failures in its three groups.
+- 2026-12-25T08:23Z done
+
+## Result
+
+On main (774c666a1). A check that reads a program's threads no longer stops when one of them has just ended. The reading is in one place now, kit/tests/lib/threads.py, and ten check files use it.
+
+The three checks of several surfaces wait for the picture they read, five seconds at most, and no longer for a fixed time.
