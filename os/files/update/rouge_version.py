@@ -36,7 +36,7 @@ import re
 import subprocess
 import sys
 
-FORM = re.compile(r"1\.(\d{8})\.([1-9]\d{0,9})")
+FORM = re.compile(r"1\.(\d{8})\.([1-9]\d{0,9})", re.ASCII)
 UNVERSIONED = "unversioned"
 # The label bootc reads (bootc 1.17.6, bootc_composefs/status.rs).
 LABEL = "org.opencontainers.image.version"
@@ -194,6 +194,22 @@ def self_test():
             check(f"steps refused: {name}", "taken", "refused")
         except ValueError:
             check(f"steps refused: {name}", "refused", "refused")
+    check("only ASCII digits", parse("1.\u0662\u0660\u0662\u0666\u0661\u0662\u0662\u0661.5"), None)
+    # os/tools/seal-image's part that writes the label (in a checkout only).
+    seal = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "tools", "seal-image")
+    if os.path.exists(seal):
+        with open(seal) as f:
+            part = f.read().split("# list:begin\n", 1)[1].split("# list:end", 1)[0]
+        with tempfile.TemporaryDirectory() as d:
+            def sealing(root):
+                return subprocess.run(["bash", "-euc", f'labels=()\n{part}printf "%s" "${{labels[*]-}}"'], capture_output=True,
+                                      text=True, env=dict(os.environ, version=c, root=root, here=os.path.dirname(seal)))
+            check("sealing: a versioned image with no list file fails", sealing(d).returncode != 0, True)
+            os.makedirs(os.path.join(d, "usr/lib/rouge/update"))
+            with open(os.path.join(d, "usr/lib/rouge/update/steps"), "w") as f:
+                f.write(f"{a}\n")
+            r = sealing(d)
+            check("sealing: the list becomes the label", (r.returncode, r.stdout), (0, f"org.rouge.update.steps={a}"))
     for bad in (0, -1, True, "5"):
         try:
             make(1797897600, bad)
