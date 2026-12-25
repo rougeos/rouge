@@ -196,6 +196,58 @@ benchmark uses wtype, which is right for a platform test but slow and needs a co
 way to choose the painter, and the counters `stats` gives. A scroll by id and an appearance
 switch have since been added (`scroll`, `appearance`, above). The rest can be added as needed.
 
+## Which frame first showed the rows
+
+For a check that times an app's start and has to know that the frame it timed had the right listing (T1441):
+`KIT_FIRST_ROWS=FILE` writes, for each opening of each window, its first 60 drawn frames to FILE, a JSON line
+each. It is in the shipped build, so that the test PC can read an installed app. **For generated folders
+only:** the lines hold the rows' keys, which for a list of files are their names.
+
+```json
+{"window": null, "open": 1, "frame": 1, "encodedAt": 1766650000123.4, "presentedAt": 1766650000131.0,
+ "lists": [{"id": "files-table", "count": 200, "rows": [{"i": 0, "key": "new-000", "whole": true, "seen": true}]}]}
+```
+
+- `window`: null for the app's own, else `window-N`. `open`: its opening, from 1. `frame`: the renderer's
+  number for the frame, which its presentation carries too.
+- `lists`: each virtual list (a `Table`, a `List`) with an element in this frame; `count` is how many rows it
+  has in all. `rows` are the ones it built: `i` their place, `key` the record's key (a list whose rows the app
+  renders: the row element's `testID` or inspect key), `whole` false for a slot with no row in it.
+- `seen`: some of the row is inside every clip around it and inside the window, its opacity is over 0 and it
+  is not on its way out. A list builds rows past its edge: they are there with `seen` false.
+- `presentedAt` is null when the display system threw the frame away or gave no time. In our check the
+  second frame of a window's opening, drawn by the processor's painter, has none; it changes nothing on the
+  screen, which is the likely reason. A frame it never answers for has no line, unless a later one was answered.
+
+**Reading it.** The first frame of an opening with `presentedAt` set is the first the person can have seen.
+Judge its `seen` rows: none built (`rows` or `lists` empty), built and none seen, an earlier listing, or
+the one wanted. The first presented frame whose seen keys are the wanted ones is the one to time.
+
+**The clock.** Both times are wall-clock milliseconds since 1970, the caller's own on the same machine.
+`presentedAt` is the display system's time of the presentation, on its monotonic clock, carried over to the
+wall clock as the answer is read; `encodedAt` is when the drawing thread had encoded the frame, carried over
+the same way. Carrying over costs microseconds; a clock that is set between the two ends of a measurement
+moves it by as much. Where each measurement starts is the caller's: the record has no start of its own.
+
+- A cold start: the time taken just before the process is started, given to it as `KIT_LAUNCHED_AT` too, so
+  that `KIT_TRACE_LAUNCH`'s lines count from it.
+- A window of a process that runs already: the time taken just before `Activate` is called. It includes the
+  bus's way to the app.
+
+**What it cannot say.** What is over the row: an element of the window drawn on it, another window, or
+anything else the compositor puts there. What the row painted: its text and pictures are not read, nor an
+opacity or a color of something inside the row that would hide it. That the light left the screen: the time is
+the display system's word. Shell surfaces and popups of their own are not recorded, and on macOS it has not
+been checked.
+
+**Cost.** Without the variable: it is read once a process, each frame tests one flag, and the display system
+is asked about no frame on the record's account (`first-rows.off`). With it, the renderer asks about every frame the window draws, and
+the first 60 are read element by element, which makes those frames slower: time the app with
+`KIT_TRACE_LAUNCH` or the `present` request, not with this on, or say that it was on.
+
+`packages/components/test/first_rows.py` is an example: an app whose rows are right at once, come late, follow
+an earlier listing or are drawn with no opacity, cold and opened again.
+
 ## Motion
 
 The rule the framework promises is in `docs/protocol.md` ("Motion") and
