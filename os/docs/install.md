@@ -96,7 +96,7 @@ Once the image is installed, it gives the new partition's metadata its room, wit
 
 Every refusal and failure is one sentence that says what happened and what to do; what another program said is in the journal (`journalctl -t rouge-install`).
 
-If it stops before the end, or the power goes, the disk is either as it was (the new table not written yet) or its root partition is still named `rouge-incomplete`. The earlier contents are gone from that moment, and the disk is not to be started: nothing yet stops a machine from starting one cut very late. Run the same command again: it says that an installation on this disk did not finish, asks for the disk's name as before and installs from the beginning. There is no going on from the middle.
+If it stops before the end, or the power goes, the disk is either as it was (the new table not written yet) or its root partition is still named `rouge-incomplete`. The earlier contents are gone from that moment, and the disk is not to be started. Nothing yet stops that: a disk cut after the system was installed and before the last write starts, and may lack your keys. Run the same command again: it says that an installation on this disk did not finish, asks for the disk's name as before and installs from the beginning. There is no going on from the middle.
 
 What it does not check:
 

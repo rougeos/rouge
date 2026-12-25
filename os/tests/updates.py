@@ -2214,7 +2214,9 @@ def t_install_cut():
     for n, path in disks.items():
         drives += ["-drive", f"file={path},format=raw,if=none,id={n},discard=unmap", "-device",
                    f"nvme,serial=ic-{n},drive={n}"]
-    m = Machine("IC", overlay("IC"), extra_args=drives)
+    # The installer's disk is what the firmware starts: a target cut late in
+    # an installation can be started too.
+    m = Machine("IC", overlay("IC"), extra_args=drives + ["-global", "virtio-blk-pci.bootindex=0"])
     state = {"digest": None, "dev": {}}
     F = f"--follow {follow} --from-self"
     hashes = {n: content_hash(disks[n]) for n in ("c", "small", "other")}
@@ -2417,15 +2419,18 @@ def t_install_cut():
         _, sb = v.run("bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p'")
         V.note("I8", "secure boot", sb.strip().startswith("enabled"), f"Secure Boot: {sb.strip()}")
         v.run(INSECURE)
-        off = os.path.getsize(A.reglog)
+        # The registry's log is made at its first request.
+        off = os.path.getsize(A.reglog) if os.path.exists(A.reglog) else 0
         _, out = v.run("rouge-update 2>&1; echo RC=$?", timeout=900)
-        blobs = [r["path"] for r in registry_since(off) if "/blobs/" in r["path"]]
+        reqs = registry_since(off) if os.path.exists(A.reglog) else []
+        asked = [r["path"] for r in reqs if "/manifests/" in r["path"]]
+        blobs = [r["path"] for r in reqs if "/blobs/" in r["path"]]
         layers = {l["digest"] for l in layout_blobs("follow")[1]["layers"]}
         fetched = [p for p in blobs if p.rsplit("/", 1)[-1] in layers]
         _, st = v.run("bootc status --json | python3 -c 'import json,sys; print(\"STAGED\", "
                       "bool(json.load(sys.stdin)[\"status\"][\"staged\"]))'")
         V.note("I8", "nothing to fetch", "RC=0" in out and "nothing to update" in out and not fetched
-               and "STAGED False" in st, f"rouge-update:\n{out.strip()[-600:]}\nlayers asked for: {fetched}; blobs: {blobs}; {st.strip()}")
+               and asked and "STAGED False" in st, f"rouge-update:\n{out.strip()[-600:]}\nlayers asked for: {fetched}; blobs: {blobs}; {st.strip()}")
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         V.note("I8", "harness", False, f"harness error: {e!r}")
