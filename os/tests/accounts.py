@@ -2885,7 +2885,7 @@ def stressed(name, run, short=None, full=None, lines=None):
 # job of its own.
 TABLE = [
     # The ordinary path (500 s) and speaker protection (45 s).
-    Part("O", part_o, "O", "O", ids=numbered("O", 30, (24,))),
+    Part("O", part_o, "O", "O", ids=numbered("O", 32, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
     Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18))),
