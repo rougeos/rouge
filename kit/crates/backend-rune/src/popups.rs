@@ -1180,7 +1180,7 @@ mod tests {
     fn a_submenu_overlapping_its_menu_is_a_valid_placement() {
         // A positioner's gap may not be negative: the overlap narrows the anchor instead.
         let o = Overlay { side: Side::End, gap: -4.0, ..Default::default() };
-        let p = placement(&o, o.side, [10.0, 40.0, 150.0, 24.0], [120.0, 90.0], (160.0, 115.0));
+        let p = placement(&o, o.side, [10.0, 40.0, 150.0, 24.0], [120.0, 90.0], (160.0, 115.0), false);
         assert!(p.is_valid());
         assert_eq!(p.anchor_rect().to_array(), [14.0, 40.0, 142.0, 24.0]);
     }
