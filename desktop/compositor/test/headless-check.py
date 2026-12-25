@@ -663,7 +663,7 @@ def held_menu(renderer, target, work):
                                  for x in range(w["x"] + 2, w["x"] + w["width"], 4) if not inside(o, (x, y)))
         # The menu below is centered on (10, 10) of the first window: a point of the second clear
         # of both, at its far side.
-        pa, pb, desk = free(wa, wb), (wb["x"] + wb["width"] - 4, wb["y"] + 2), (SIZE[0] - 10, SIZE[1] - 10)
+        pa, pb, desk = (wa["x"] + 150, wa["y"] + 150), (wb["x"] + wb["width"] - 4, wb["y"] + 2), (SIZE[0] - 10, SIZE[1] - 10)
 
         def button(at, state):
             r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state})
@@ -683,13 +683,17 @@ def held_menu(renderer, target, work):
             button(pa, "press")
             r = a("popup 40 40 ff0000 grab last")
             n, m, gone, other = buttons(a), leaves(a), dones(), buttons(b)
+            motion((wa["x"] + 10, wa["y"] + 10))  # over the menu first
             motion(at)
-            held = (leaves(a), a("pointer"))
+            # Where the client hears it: from the corner of the window pressed on, not the menu's.
+            heard, want = a("pointer").split()[5:], [str(int(at[0] - wa["x"])), str(int(at[1] - wa["y"]))]
+            check(heard == want, f"{renderer}: held menu: over {where} the surface pressed on hears the pointer: at {heard}, want {want} (T1550)")
+            held = leaves(a)
             button(at, "release")
-            check(r == "ok done 0" and held[0] == m and buttons(a) == n + 1 and dones() == gone and buttons(b) == other,
+            check(r == "ok done 0" and held == m + 2 and buttons(a) == n + 1 and dones() == gone and buttons(b) == other,
                   f"{renderer}: held menu: the button down as the menu opened is let go over {where}: the client hears it, no other does, the menu stays: {r}, "
                   f"leaves {m} -> {held[0]}, buttons {n} -> {buttons(a)}, the other's {other} -> {buttons(b)} (T1550)")
-            check(leaves(a) == m + 1, f"{renderer}: held menu: and then the pointer has left it: leaves {m} -> {leaves(a)} (T1550)")
+            check(leaves(a) == m + 3, f"{renderer}: held menu: and then the pointer has left it: leaves {m} -> {leaves(a)} (T1550)")
             n = buttons(a)
             button(at, "press")
             button(at, "release")
