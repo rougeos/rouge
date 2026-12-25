@@ -692,7 +692,7 @@ def held_menu(renderer, target, work):
             button(at, "release")
             check(r == "ok done 0" and held == m + 2 and buttons(a) == n + 1 and dones() == gone and buttons(b) == other,
                   f"{renderer}: held menu: the button down as the menu opened is let go over {where}: the client hears it, no other does, the menu stays: {r}, "
-                  f"leaves {m} -> {held[0]}, buttons {n} -> {buttons(a)}, the other's {other} -> {buttons(b)} (T1550)")
+                  f"leaves {m} -> {held}, buttons {n} -> {buttons(a)}, the other's {other} -> {buttons(b)} (T1550)")
             check(leaves(a) == m + 3, f"{renderer}: held menu: and then the pointer has left it: leaves {m} -> {leaves(a)} (T1550)")
             n = buttons(a)
             button(at, "press")
