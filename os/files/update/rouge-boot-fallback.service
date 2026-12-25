@@ -11,6 +11,9 @@ Before=rouge-update.service rouge-esp-pieces.service rouge-esp-pieces-confirm.se
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/rouge-update boot fallback
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

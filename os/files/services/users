@@ -40,6 +40,7 @@ rouge-now-playing        person   services/now-playing/now-playing.bst
 # cannot fall behind.
 reserved rouge-accounts
 reserved rouge-apple
+reserved rouge-boot
 reserved rouge-compositor
 reserved rouge-crash-logs
 reserved rouge-dev-apps

@@ -11,6 +11,9 @@ WantsMountsFor=/var/lib/rouge/machine
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/rouge-update boot check
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
 
 [Install]
 RequiredBy=boot-complete.target

@@ -8,3 +8,6 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/rouge-update boot deadline
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
