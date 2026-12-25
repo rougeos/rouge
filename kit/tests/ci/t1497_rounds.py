@@ -26,7 +26,8 @@ def keyboard_said(app, timeout=5.0):
 
 
 def one(pointer, variant):
-    app = App(bundle=em.BUNDLE, size=em.SIZE, painter="shipped", env={"KIT_SYSTEM_MENUS": "0", "KIT_TRACE_WINDOW": "1"})
+    app = App(bundle=em.BUNDLE, size=em.SIZE, painter="shipped", env={"KIT_SYSTEM_MENUS": "0", "KIT_TRACE_WINDOW": "1", "KIT_HOLD_TRACE": "1",
+                                                                   **({"KIT_INPUT_HOLD": "0"} if variant == "no-hold" else {})})
     seen, got, p = [], None, None
     try:
         app.wait_first_frame(30)
@@ -40,11 +41,13 @@ def one(pointer, variant):
         p = em.Person(app, em.MacHand(window))
         got, more = em.no_field(p)
         seen += more
-        lines = em.timeline(p, seen)
+        lines = em.timeline(p, seen + getattr(window, "said", []))
     except (em.Stuck, Stopped, RuntimeError) as e:
         got = f"{type(e).__name__}: {e} {getattr(e, 'seen', '')}"
         lines = em.timeline(p, seen) if p else [str(s) for s in seen]
     finally:
+        with open(app.err_path) as err:
+            lines += [l.strip()[:200] for l in err if "hold" in l.lower()][-12:]
         app.stop()
     return got, lines
 

@@ -120,6 +120,9 @@ case "move":
 case "click":
     let p = CGPoint(x: num(1), y: num(2))
     let count = a.count > 3 ? Int(a[3])! : 1
+    let seen = { CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseUp) }
+    let ups = seen()
+    defer { print("ups seen by the system \(seen() - ups), button held \(CGEventSource.buttonState(.combinedSessionState, button: .left))") }
     mouse(.mouseMoved, p)
     usleep(80_000)
     for i in 1...count {

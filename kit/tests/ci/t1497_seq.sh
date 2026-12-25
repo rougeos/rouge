@@ -8,6 +8,6 @@ echo "reduce motion before: $(defaults read com.apple.universalaccess reduceMoti
 [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] && defaults write com.apple.universalaccess reduceMotion -bool false
 echo "reduce motion now: $(defaults read com.apple.universalaccess reduceMotion 2>&1 | head -1)"
 failed=0
-python3 kit/tests/ci/t1497_rounds.py 150 quiet as-main || failed=1
+python3 kit/tests/ci/t1497_rounds.py 150 quiet as-main no-hold || failed=1
 
 exit $failed
