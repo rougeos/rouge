@@ -287,6 +287,8 @@ function read(base, { before, after, window, cores }) {
   const js = key => ends.counted.js[key] - begins.counted.js[key], native = key => ends.counted.native[key] - begins.counted.native[key];
   const card = before.card === undefined || after.card === undefined || !frames.length ? undefined : (after.card - before.card) / 1e6 / frames.length;
   return {
+    // Each frame's own work of the processor by step: the two waits for the card are left out.
+    work: frames.map(f => ({ view: f.view, commit: f.commit, layout: f.layout, text: f.text, paint: f.paint, apply: f.apply, upload: f.upload, record: f.encode, submit: f.submit })),
     changed: frames.filter(f => f.change).length, asked: asked.filter(at => at >= begins.at && at <= ends.at).length, times, window: `${window.width}x${window.height}`, report: ends.report,
     frames: frames.length, seconds: (ends.ns - begins.ns) / 1e9,
     batches: js("commits"), ops: js("ops"), bytes: js("bytes"), views: native("views"), built: native("built"),
@@ -324,6 +326,12 @@ function table(size, scene, runs) {
   const middle = key => at(runs.flatMap(r => r[key]), 0.5);
   const cards = runs.map(r => r.card).filter(v => v !== undefined), desktop = runs.map(r => r.desktopPx).filter(v => v !== undefined);
   const why = runs.flatMap(r => r.why), damage = runs.flatMap(r => r.damage), cores = runs.flatMap(r => r.cores);
+  // Which step makes the slow tail: the hundredth of the frames with the most work of the processor's own.
+  const work = runs.flatMap(r => r.work), total = f => sum(Object.values(f)) / 1e6;
+  const slow = [...work].sort((a, b) => total(b) - total(a)).slice(0, Math.max(1, Math.ceil(work.length / 100)));
+  const mean = (list, key) => sum(list.map(f => f[key] ?? 0)) / list.length / 1e6;
+  const steps = Object.keys(work[0]).map(k => [k, mean(slow, k), mean(work, k)]).sort((a, b) => b[1] - b[2] - (a[1] - a[2])).slice(0, 3);
+  lines.push(`   the slowest hundredth (${slow.length} frames), where it is above an average frame: ${steps.map(([k, s, all]) => `${k} ${s.toFixed(2)} (${all.toFixed(2)})`).join(", ")}`);
   lines.push(
     `   a frame: ${each("batches")} batches, ${each("ops")} ops, ${each("bytes")} bytes, ${each("views")} views run, ${each("built")} elements built`,
     `   in the window (middle): ${middle("nodes")} nodes, ${middle("shaped")} texts shaped, ${middle("instances")} shapes handed to the card; nodes laid out again: not told`,
