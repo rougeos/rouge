@@ -53,8 +53,9 @@ What it reports, for each path:
   of its own with the client there first: `items`, its rows in their order; `menu`, each row held by
   the menu itself, with no group between (VoiceOver's press needs it); `focus`, on the row Down
   moves to; `press`, a row pressed from the bus is picked; `gone`, the closed menu's rows answer
-  nothing; `held`, a press held from the trigger: the menu holds its rows, the row under the held
-  pointer is the one told as focused, and the release on it chooses; `select`, a select's options
+  nothing; `hover` and `held`, the pointer over rows of a menu opened by a click, and in a
+  press held from the trigger: the menu holds its rows, the row under the pointer is the one told as
+  focused, and a press or the release on it chooses; `select`, a select's options
   held by the list box itself, where Down only moves and a row pressed from the bus is chosen; `submenu-focus`, on a submenu's row as Right opens it and Down
   moves in it, and on the first menu's row again once Left has closed it; `submenu`, the submenu's
   rows, one of them pressed from the bus.
@@ -1143,33 +1144,40 @@ def read(work, surfaces):
         check(f"os.{path}.reader.gone", bool(rows) and shut and bool(wait_for(lambda: not answers(), 3)), {"still answer": answers()})
         close_all(a, ctl)
 
-        # A press held from the trigger (T1550): the reader is told of the row under the held pointer.
+        # The pointer over two rows of a menu opened by a click, and in a press held from the
+        # trigger (T1550): the reader is told the same in both.
         def middle(n):
             return w["x"] + n["bounds"][0] + n["bounds"][2] / 2, w["y"] + n["bounds"][1] + n["bounds"][3] / 2
 
-        at = middle(find(a.tree(), "edge"))
-        ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
-        button(ctl, at, "press")
-        rows = rows_read(client, names)
-        held = holders(client, rows)
-        shown = wait_for(lambda: (lambda m: m if len(m) == 5 else None)(
-            {n.get("label"): middle(n) for n in walk(a.tree()) if n.get("role") == "menuitem"}), 5) or {}
-        moves = []
-        for name in ("Bravo", "Delta"):
-            if name not in shown:
-                break
+        for way in ("hover", "held"):
+            at = middle(find(a.tree(), "edge"))
+            ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
+            button(ctl, at, "press")
+            if way == "hover":
+                time.sleep(0.1)
+                button(ctl, at, "release")
+            rows = rows_read(client, names)
+            held = holders(client, rows)
+            shown = wait_for(lambda: (lambda m: m if len(m) == 5 else None)(
+                {n.get("label"): middle(n) for n in walk(a.tree()) if n.get("role") == "menuitem"}), 5) or {}
+            moves = []
+            for name in ("Bravo", "Delta"):
+                if name not in shown:
+                    break
+                settle(a)
+                glide(ctl, at, shown[name])
+                at = shown[name]
+                moves.append((name, bool(wait_for(lambda: rows_focused(client, rows) == [name], 3)), rows_focused(client, rows)))
+            if way == "hover":
+                button(ctl, at, "press")
+            button(ctl, at, "release")
+            shut = bool(wait_for(lambda: not is_open(a), 3))
             settle(a)
-            glide(ctl, at, shown[name])
-            at = shown[name]
-            moves.append((name, bool(wait_for(lambda: rows_focused(client, rows) == [name], 3)), rows_focused(client, rows)))
-        button(ctl, at, "release")
-        shut = bool(wait_for(lambda: not is_open(a), 3))
-        settle(a)
-        gone = bool(wait_for(lambda: not [n for n in rows if client.prop(n["path"], "Accessible", "Name")], 3))
-        check(f"os.{path}.reader.held", held == [("33", "Edge")] and len(moves) == 2 and all(ok for _, ok, _ in moves)
-              and shut and gone and readout(a, "out-picked") == "delta",
-              {"held by": held, "moves": moves, "closed": shut, "rows gone": gone, "picked": readout(a, "out-picked")})
-        close_all(a, ctl)
+            gone = bool(wait_for(lambda: not [n for n in rows if client.prop(n["path"], "Accessible", "Name")], 3))
+            check(f"os.{path}.reader.{way}", held == [("33", "Edge")] and len(moves) == 2 and all(ok for _, ok, _ in moves)
+                  and shut and gone and readout(a, "out-picked") == "delta",
+                  {"held by": held, "moves": moves, "closed": shut, "rows gone": gone, "picked": readout(a, "out-picked")})
+            close_all(a, ctl)
 
         # A select's list: held by the list box itself, the arrows only move, a press chooses.
         b = find(a.tree(), "edge-select")["bounds"]
