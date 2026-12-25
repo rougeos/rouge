@@ -20,6 +20,9 @@
 //!                       test input only)
 //!   {"cmd":"picture"}   the output as PNG: a header line
 //!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
+//!   {"cmd":"frame_cost","mode":"pixels"}  what a frame is made of (cost.rs):
+//!                       "times" or "pixels" from now on, "off"; without
+//!                       `mode`, what was counted, and the screen's formats
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
 //!                       times, the last frames, the last frame's filters
 //!   {"cmd":"display_properties"}  each connector of the screen's device:
@@ -178,6 +181,9 @@ enum Request {
     /// of it, cut to the output (a check sampling frames quickly).
     Picture { rect: Option<[i32; 4]> },
     Frames,
+    /// What a frame is made of (cost.rs): `mode` "off", "times" or "pixels" switches the
+    /// looking; without it, what was counted. Nothing drawn changes.
+    FrameCost { mode: Option<String>, age: Option<usize> },
     /// Each output's scale, its default and why.
     Scale,
     /// The screen's connectors, their CRTC and primary plane: their
@@ -1079,6 +1085,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
+        Request::FrameCost { mode, age } => state.frame_cost(mode.as_deref(), age),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestScroll { .. }
             | Request::TestAxis { .. }

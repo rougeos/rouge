@@ -279,6 +279,8 @@ pub struct Comp {
     pub redrawn: crate::damage::Shares,
     pub backend: Backend,
     pub frames: FrameLog,
+    /// Set while the control socket looks at what a frame is made of (cost.rs).
+    pub cost: Option<std::cell::RefCell<crate::cost::Cost>>,
     pub control_path: Option<PathBuf>,
 
     pub next_window_id: u64,
@@ -594,6 +596,7 @@ impl Comp {
             redrawn: Default::default(),
             backend,
             frames: FrameLog::default(),
+            cost: None,
             control_path,
             next_window_id: 1,
             dirty: true,

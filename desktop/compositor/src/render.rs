@@ -189,6 +189,19 @@ pub struct SceneInput<'a> {
     pub front_full: bool,
     /// The lock's cover, while any of it is seen (lock.rs).
     pub cover: Option<crate::lock::CoverDraw<'a>>,
+    /// Looking at what this frame is made of (cost.rs): none, mostly.
+    pub cost: Option<&'a std::cell::RefCell<crate::cost::Cost>>,
+}
+
+/// Says what `elems` are, when the frame's cost is looked at (cost.rs).
+fn tag<R>(s: &SceneInput<'_>, elems: &[OutElem<R>], kind: &str)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if let Some(cost) = s.cost.filter(|c| crate::cost::counts(c)) {
+        cost.borrow_mut().labels.extend(elems.iter().map(|e| (e.id().clone(), kind.to_string())));
+    }
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
@@ -227,6 +240,7 @@ macro_rules! scene_input {
             gone: &$c.leaving.gone,
             front_full: $c.mode_front_fullscreen(),
             cover: $c.lock.cover(),
+            cost: $c.cost.as_ref(),
         }
     }};
 }
@@ -343,6 +357,7 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = cursor(r, s, s.scale);
+    tag(s, &out, "pointer");
     out.extend(content(r, s, s.scale));
     out
 }
@@ -877,6 +892,12 @@ fn relative(rects: impl IntoIterator<Item = Rectangle<i32, Physical>>, at: Point
         .into_iter()
         .map(|r| Rectangle::new((r.loc.x.saturating_sub(at.x), r.loc.y.saturating_sub(at.y)).into(), r.size))
         .collect()
+}
+
+impl<E> Rounded<E> {
+    pub fn corner_squares(&self) -> Vec<Rectangle<i32, Physical>> {
+        self.clip.squares()
+    }
 }
 
 impl<E: Element> Element for Rounded<E> {
@@ -1550,8 +1571,12 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
             cache.clear();
             let mut elems = scene(r, s);
             if let Some(px) = pass_px(s) {
-                elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+                let wall = cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full);
+                tag(s, wall.as_slice(), "wallpaper");
+                elems.extend(wall);
+                let t = Instant::now();
                 crate::blur::prepass_gles(r, &mut elems, s.scale, px, &mut cache.blur_gles);
+                crate::cost::step(s.cost, "blur passes (in compose)", t);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
             return Composed { elems, inner: None, failed: None, whole };
@@ -1567,8 +1592,12 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         let mut tex = cache.gles.clone().ok_or("no picture")?;
         let mut inner = content(r, s, s.scale);
         let px = (inner_size.w, inner_size.h).into();
-        inner.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+        let wall = cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full);
+        tag(s, wall.as_slice(), "wallpaper");
+        inner.extend(wall);
+        let t = Instant::now();
         crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
+        crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
         let (damage, states) = {
             let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
@@ -1578,14 +1607,18 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         };
         cache.drawn(damage);
         cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
+        crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
         Ok((tex, states))
     })();
     match made {
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
+            tag(s, &elems, "pointer");
             crate::damage::share(&mut elems, outer);
-            elems.push(OutElems::Full(cache.element(r.context_id(), tex, &plan)));
+            let picture = OutElems::Full(cache.element(r.context_id(), tex, &plan));
+            tag(s, std::slice::from_ref(&picture), "shrunk picture");
+            elems.push(picture);
             Composed { elems, inner: Some(states), failed: None, whole }
         }
         Err(e) => fallback_gles(r, s, cache, e, screen),
@@ -1638,8 +1671,12 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
             cache.clear();
             let mut elems = scene(r, s);
             if let Some(px) = pass_px(s) {
-                elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+                let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
+                tag(s, wall.as_slice(), "wallpaper");
+                elems.extend(wall);
+                let t = Instant::now();
                 crate::blur::prepass_pixman(r, &mut elems, s.scale, px, &mut cache.blur_pixman);
+                crate::cost::step(s.cost, "blur passes (in compose)", t);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
             return Composed { elems, inner: None, failed: None, whole };
@@ -1676,8 +1713,12 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
         let image = || unsafe { pixman::Image::from_raw_mut(format, w, h, bits, w * 4, false) }.map_err(|_| "pixman: no image".to_string());
         let mut inner = content(r, s, s.scale);
         let px = (w as i32, h as i32).into();
-        inner.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
+        tag(s, wall.as_slice(), "wallpaper");
+        inner.extend(wall);
+        let t = Instant::now();
         crate::blur::prepass_pixman(r, &mut inner, s.scale, px, &mut cache.blur_pixman);
+        crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
         let (damage, states) = {
             let mut img = image()?;
@@ -1688,14 +1729,18 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
         };
         cache.drawn(damage);
         cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
+        crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
         Ok((PixmanTexture::from(image()?), states))
     })();
     match made {
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
+            tag(s, &elems, "pointer");
             crate::damage::share(&mut elems, outer);
-            elems.push(OutElems::Full(cache.element(r.context_id(), tex, &plan)));
+            let picture = OutElems::Full(cache.element(r.context_id(), tex, &plan));
+            tag(s, std::slice::from_ref(&picture), "shrunk picture");
+            elems.push(picture);
             Composed { elems, inner: Some(states), failed: None, whole }
         }
         Err(e) => fallback_pixman(r, s, cache, e, screen),
@@ -1713,6 +1758,7 @@ where
     let outer = s.output.current_scale().fractional_scale();
     let whole = outer_filter(r, s, cache, outer, true, screen);
     let mut elems = cursor(r, s, outer);
+    tag(s, &elems, "pointer");
     elems.extend(content(r, s, outer));
     Composed { elems, inner: None, failed: Some(why), whole }
 }
@@ -1817,7 +1863,9 @@ where
                 .into_iter()
                 .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, k)))),
         );
+        tag(s, &out, "drag picture");
     }
+    let before = out.len();
     for (buf, (pw, ph), at) in s.pieces {
         let loc = at.loc.to_f64().to_physical(scale);
         // The piece's own size as the source, stretched to its place.
@@ -1827,6 +1875,7 @@ where
             Err(e) => tracing::warn!("piece: {e:?}"),
         }
     }
+    tag(s, &out[before..], "shell piece");
     // As Smithay's space draws it (space_render_elements), with frames:
     // the layers above windows, the windows from the top, the layers below.
     let Some(out_geo) = s.space.output_geometry(s.output) else { return out };
@@ -1840,7 +1889,9 @@ where
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
             let app = App::of(l.wl_surface());
+            let before = out.len();
             out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+            tag(s, &out[before..], &format!("layer {}", l.namespace()));
             // A layer's material behind it, its fill first (its popups' are not drawn yet).
             let parts = crate::blur::parts_px(l.wl_surface(), loc, scale);
             out.extend(crate::fill::FillElement::new(l.wl_surface(), crate::material::fill_of(l.wl_surface()), parts.clone(), None, s.tint).map(OutElems::Fill));
@@ -1862,6 +1913,7 @@ where
         for l in bar {
             layer(r, &mut out, l);
         }
+        let before = out.len();
         for p in desktop_corners(s, scale) {
             let size = Size::<i32, Logical>::from(((p.at.size.w as f64 / scale).round() as i32, (p.at.size.h as f64 / scale).round() as i32));
             // The whole picture as the source (its own pixels), drawn one for one on its square.
@@ -1871,6 +1923,7 @@ where
                 Err(e) => tracing::warn!("desktop corner: {e:?}"),
             }
         }
+        tag(s, &out[before..], "desktop corner");
         for l in rest {
             layer(r, &mut out, l);
         }
@@ -1878,6 +1931,7 @@ where
     for w in s.space.elements().rev() {
         // Its grips' tint over it, when shown: placed from the output's
         // origin in the pass's pixels (grips_show.rs).
+        let before = out.len();
         for (geo, buf) in s.grip_tints.get(&crate::state::win_id(w)).filter(|t| t.at(scale)).map_or(&[][..], |t| &t.pieces[..]) {
             let size = Size::<i32, Logical>::from(((geo.size.w as f64 / scale).round() as i32, (geo.size.h as f64 / scale).round() as i32));
             let src = Rectangle::from_size((geo.size.w as f64, geo.size.h as f64).into());
@@ -1886,6 +1940,7 @@ where
                 Err(e) => tracing::warn!("grips' tint: {e:?}"),
             }
         }
+        tag(s, &out[before..], "grip tint");
         let Some(loc) = s.space.element_location(w) else { continue };
         // The client chooses its geometry and its surfaces' places: sums
         // with them are made on values brought into range (shape.rs).
@@ -1916,11 +1971,13 @@ where
         match frame {
             None => {
                 let app = w.toplevel().map(|tl| App::of(tl.wl_surface())).unwrap_or_default();
+                let before = out.len();
                 out.extend(
                     w.render_elements::<WaylandSurfaceRenderElement<R>>(r, at.surfaces, Scale::from(at.scale), 1.0)
                         .into_iter()
                         .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, at.k)))),
                 );
+                tag(s, &out[before..], "window");
             }
             Some(f) => window_framed(r, &mut out, w, f, &at, scale, s),
         }
@@ -2001,11 +2058,13 @@ fn window_framed<R>(
     for (popup, offset) in &popups {
         crate::leaving::draw(r, out, s.gone, surface, render_loc, drawn, |from| from == popup.wl_surface());
         let place = popup_px(render_loc, popup_from(w, popup, *offset), drawn);
+        let before = out.len();
         out.extend(
             render_elements_from_surface_tree(r, popup.wl_surface(), place, drawn, 1.0, Kind::Unspecified)
                 .into_iter()
                 .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, at.k)))),
         );
+        tag(s, &out[before..], "popup");
         // A popup's material behind it: what is behind it may be its
         // window, another window or the desktop (blur.rs). Its fill first.
         let parts = crate::blur::parts_px(popup.wl_surface(), place, drawn);
@@ -2083,14 +2142,17 @@ fn window_framed<R>(
             }
         }
         let n = out.len() - before;
+        tag(s, &out[before..], "shadow");
         if let Some(OutElems::Material(m)) = at.and_then(|i| out.get_mut(i)) {
             m.skip = n;
         }
     };
+    let before = out.len();
     memory(r, out, &f.bar);
     if let Some(s) = &f.spinner {
         memory(r, out, std::slice::from_ref(s));
     }
+    tag(s, &out[before..], "title bar");
     let tree = |r: &mut R| -> Vec<AppSurface<R>> {
         render_elements_from_surface_tree(r, surface, render_loc, drawn, 1.0, Kind::Unspecified).into_iter().map(|e| AppSurface::new(e, at.k)).collect()
     };
@@ -2107,6 +2169,7 @@ fn window_framed<R>(
         };
         let clip = clip_of(round.rect, round.radius, round.bottom_only);
         let was = round.was.map(|(rect, radius, bottom_only)| clip_of(rect, radius, bottom_only));
+        let before = out.len();
         let cut = match f.clip {
             Some(c) => round.rect.intersection(c).map(placed).unwrap_or_default(),
             None => clip.rect,
@@ -2154,6 +2217,7 @@ fn window_framed<R>(
                 out.push(OutElems::Rounded(Counted::new(app, Rounded { inner: e, clip, was, hidden, outside_only: false, at })));
             }
         }
+        tag(s, &out[before..], "window");
         shadow_behind(r, out, behind());
         if let Some((at, buf)) = &f.backdrop {
             let geo = placed(*at);
@@ -2166,10 +2230,12 @@ fn window_framed<R>(
         out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
     }
     // Cut to what the mode lets be seen.
+    let before = out.len();
     match f.clip.map(placed) {
         Some(rect) => out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(|e| OutElems::Crop(Counted::new(app, e)))),
         None => out.extend(tree(r).into_iter().map(|e| OutElems::Surface(Counted::new(app, e)))),
     }
+    tag(s, &out[before..], "window");
     shadow_behind(r, out, behind());
     if let Some((at, buf)) = &f.backdrop {
         let geo = placed(*at);

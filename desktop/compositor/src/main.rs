@@ -12,6 +12,7 @@ mod clients;
 mod control;
 mod copied;
 mod corners;
+mod cost;
 mod cursor;
 mod damage;
 mod decorations;
