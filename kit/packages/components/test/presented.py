@@ -18,6 +18,8 @@ hands nothing over, so the app's own count would say two.
 - **presented.<which>.meanwhile**: a change that is asked about, and another one a little later that
   is not, before the word, around it and after it: the later one is what the desktop shows. What drew too
   little would keep the first one's color.
+- **presented.<which>.picture**: a picture of ready pixels, put there PICTURES times as a new element, gets
+  one frame each. A second, with the same pixels, came of asking where the element was laid out (T1506).
 
 The app is test/app/presented.tsx. Needs our compositor's binary, as the painter's check (painter.py):
 UNJUDGED without it, except where the run must have one.
@@ -43,7 +45,8 @@ COLORS = [(0xC0, 0x20, 0x20), (0x20, 0xA0, 0x20), (0x20, 0x40, 0xC0), (0xD0, 0xB
 STILL_S = 0.5
 # More than any frame that a word sets off takes to come.
 AFTER_S = 0.15
-ASKED, CHAIN = 10, 30
+ASKED, CHAIN, PICTURES = 10, 30, 5
+PICTURE = (0xC0, 0x20, 0xC0)
 # Around the refresh of 16.7 ms at which the first of the two is shown.
 MEANWHILE_MS = [0, 1, 3, 5, 7, 9, 11, 13, 15, 17, 20, 30]
 
@@ -58,7 +61,7 @@ def drawn_by(ctl, act):
 
 
 def judge(name, inspect, sock, ctl, of_it):
-    """The four checks of what is drawn at the point `of_it`, by the app that serves `inspect` and `sock`."""
+    """The five checks of what is drawn at the point `of_it`, by the app that serves `inspect` and `sock`."""
     shown = lambda: pixel(png_rows(ask(ctl, {"cmd": "picture", "rect": [*of_it, 1, 1]})["png"]), 0, 0)
     if not wait_for(lambda: near(shown(), COLORS[0]), 10, 0.05):
         check(name, False, {"shown at first": shown(), "not": COLORS[0], "at": of_it})
@@ -86,6 +89,11 @@ def judge(name, inspect, sock, ctl, of_it):
         if not wait_for(lambda: near(shown(), COLORS[last % len(COLORS)]), 1, 0.02):
             wrong[after] = {"shown": shown(), "not": COLORS[last % len(COLORS)]}
     check(f"{name}.meanwhile", not wrong, {"wrong": wrong, "after_ms": MEANWHILE_MS, "at": of_it})
+
+    frames = [drawn_by(ctl, lambda: line_call(sock, {"cmd": "picture"}))[1] for _ in range(PICTURES)]
+    # 28 points to the right of the point that shows the color.
+    at = pixel(png_rows(ask(ctl, {"cmd": "picture", "rect": [of_it[0] + 28, of_it[1], 1, 1]})["png"]), 0, 0)
+    check(f"{name}.picture", frames == [1] * PICTURES and near(at, PICTURE), {"frames": frames, "shown": at, "not": PICTURE})
 
 
 def window(painter, work):
