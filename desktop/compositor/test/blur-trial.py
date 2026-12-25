@@ -169,6 +169,9 @@ def table(title, rows):
         print(f"{name}: the steps' medians add up to {total:.2f} ms, the one query's median is {whole:.2f} ms")
         if not steps["software"] and abs(total - whole) > 0.1 * whole:
             print(f"{name}: THE SPLIT BETWEEN THE STEPS IS NOT TO BE TRUSTED: they differ from the one query by more than a tenth")
+        pass_ms = (steps.get("whole") or {}).get("median")
+        if not steps["software"] and pass_ms and total > 1.1 * pass_ms:
+            print(f"{name}: THE STEPS ARE NOT TO BE TRUSTED: they add up to more than the whole pass, {pass_ms:.2f} ms")
         for key in ("skipped", "disjoint"):
             if steps.get(key):
                 print(f"{name}: {steps[key]} frames {key}")

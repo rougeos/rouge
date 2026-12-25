@@ -23311,8 +23311,9 @@ def card_times(renderer, target, work):
         said = reblur(True)
         time.sleep(0.3)
         every = bench(4)
-        check(said.get("reblur") is True and (kept, every) == (0, 4),
-              f"{renderer}: blurred in every frame at rest once asked: {said}; {kept} blurs in 4 frames kept, {every} with the kept picture off")
+        # Each bench asks for a real frame after its own: with the kept picture off that one blurs too.
+        check(said.get("reblur") is True and (kept, every) == (0, 5),
+              f"{renderer}: blurred in every frame at rest once asked: {said}; {kept} blurs with the picture kept, {every} in 4 benched frames and the one after with it off")
         f0, b0 = frames(ctl), blurs()
         time.sleep(1.0)
         check((frames(ctl) - f0, blurs() - b0) == (0, 0), f"{renderer}: the kept picture off asks for no frame: {frames(ctl) - f0} frames, {blurs() - b0} blurs in a second")
@@ -23347,14 +23348,23 @@ def card_times(renderer, target, work):
         times("one")
         bench(30)
         one = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("one") or {}).get("n", 0) >= 30 and t, 10) or times()
-        others = [k for k, v in (one.get("card") or {}).items() if v and k != "one"]
-        times("steps")
-        bench(30)
-        parts = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("frame") or {}).get("n", 0) >= 30 and t, 10) or times()
-        total = sum(v["median"] for k, v in (parts.get("card") or {}).items() if v and k != "one")
-        whole = ((one.get("card") or {}).get("one") or {}).get("median") or 0
-        check(not others and whole > 0 and 0.5 * whole <= total <= 1.5 * whole,
-              f"{renderer}: the steps add up to about the whole: {total:.3f} ms against one query's {whole:.3f} ms (other steps in that run: {others})")
+        read = {k: v["n"] for k, v in (one.get("card") or {}).items() if v}
+        check(list(read) == ["one"] and read["one"] >= 30, f"{renderer}: one query round the whole pass, and no other: {read}")
+        # The blur's steps against what the blur adds to a benched frame, waited for. The software painter's
+        # timers hold within one of its own batches only, so that its `frame` and `one` say nothing
+        # (card_times.rs): the sum of the blur's own steps is what can be held against a clock.
+        def benched(material):
+            ask(ctl, {"cmd": "set_material", "on": material})
+            times("steps")
+            bench(30)
+            return wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("frame") or {}).get("n", 0) >= 30 and t, 10) or times()
+
+        floor, parts = benched(False), benched(True)
+        total = sum(((parts.get("card") or {}).get(k) or {}).get("median", 0) for k in ("behind", "halve", "double", "last"))
+        added = parts["whole"]["median"] - floor["whole"]["median"]
+        check(added > 0 and 0.6 * added <= total <= 1.6 * added,
+              f"{renderer}: the blur's steps add up to about what it adds to a frame: {total:.3f} ms against {added:.3f} ms "
+              f"({parts['whole']['median']:.3f} with the material, {floor['whole']['median']:.3f} without)")
         times("off")
         bench(3)
         t = times()

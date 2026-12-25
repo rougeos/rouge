@@ -10,6 +10,10 @@
 //!   against the sum of the steps. A card that draws in tiles does its work a
 //!   render target at a time, and may move it past a query's end: where the two
 //!   disagree, the split between the steps is not to be trusted.
+//! - **Where a query ends**: one round a frame of the library's ends after that frame was flushed.
+//!   A driver is to count it all the same. The software painter's does not (its time runs on into
+//!   its next batch, or holds its last one only), so its `frame` and `one` say nothing; the trial
+//!   holds the sum against `one` and against the whole pass, to catch a driver that does so.
 //! - **A query never splits a render target**: it begins and ends between them.
 //!   Those round a frame of the library's are begun through `with_context`, which
 //!   flushes: what was drawn into other targets is handed over a little sooner.
