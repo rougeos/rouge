@@ -37,7 +37,6 @@ use smithay::{
         },
     },
     desktop::Window,
-    output::Output,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     backend::renderer::element::solid::SolidColorBuffer,
     utils::{Logical, Physical, Point, Rectangle, Size, Transform},
@@ -293,7 +292,7 @@ impl WinFrame {
 impl Comp {
     /// Build each framed window's frame for the next picture of `screen`, at
     /// `scale` (before each frame; asks the painter for what is missing).
-    pub fn frames_prepare(&mut self, screen: &Output, scale: f64) {
+    pub fn frames_prepare(&mut self, screen: ScreenId, scale: f64) {
         self.leaving_prepare();
         self.frame_draws.clear();
         let s120 = (scale * 120.0).round() as u32;
@@ -366,7 +365,7 @@ impl Comp {
         // its own (asking from here would be undone by the frame being
         // drawn); never while nothing is spinning.
         if spinning && !self.spin.timer {
-            let wait = self.frame_duration();
+            let wait = self.frame_duration(screen);
             let timer = smithay::reexports::calloop::timer::Timer::from_duration(wait);
             self.spin.timer = self
                 .handle
@@ -388,7 +387,7 @@ impl Comp {
     /// when there is no sheet. Nothing here waits on the painter, and
     /// nothing looks at other windows (S5). True if this window's spinner
     /// turns: a sheet, motion not reduced, and the spinner on `screen`.
-    fn stuck_prepare(&mut self, w: &Window, data: &RefCell<WinData>, screen: &Output, scale: f64, s120: u32, frame: &mut Frame) -> bool {
+    fn stuck_prepare(&mut self, w: &Window, data: &RefCell<WinData>, screen: ScreenId, scale: f64, s120: u32, frame: &mut Frame) -> bool {
         let Some(loc) = self.space.element_location(w) else { return false };
         let content = Rectangle::new(loc + frame.offset, crate::shape::geometry(w).size);
         let content = match frame.clip {
@@ -426,7 +425,7 @@ impl Comp {
         );
         let Some(shown) = at.intersection(content) else { return false };
         let side = ((SPINNER_SIDE as f64 * scale).round() as u32).clamp(1, SPINNER_CELL_MAX);
-        let turning = !self.reduced_motion && self.space.output_geometry(screen).is_some_and(|area| area.overlaps(shown));
+        let turning = !self.reduced_motion && self.space.output_geometry(&self.screens[screen].output).is_some_and(|area| area.overlaps(shown));
         let Some((buf, sheet)) = self.spinner_cell(false, side, s120) else { return false };
         // The part of the cell shown, in its pixels.
         let k = side as f64 / SPINNER_SIDE as f64;
@@ -556,8 +555,8 @@ impl Comp {
 impl Comp {
     /// After a frame drawn on the output: how each window was cut in it is
     /// what the next frame's change is measured from.
-    pub fn frames_shown(&mut self) {
-        for w in self.windows_shown(&self.output) {
+    pub fn frames_shown(&mut self, screen: ScreenId) {
+        for w in self.windows_shown(screen) {
             if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
                 let mut d = d.borrow_mut();
                 d.frame.round_shown = d.frame.round_now;

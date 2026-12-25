@@ -412,11 +412,11 @@ impl Comp {
             },
             _ => {}
         };
-        for screen in self.space.outputs() {
+        for screen in self.screens.ids() {
             for w in self.windows_shown(screen) {
                 w.with_surfaces(&mut look);
             }
-            for l in layer_map_for_output(screen).layers() {
+            for l in layer_map_for_output(&self.screens[screen].output).layers() {
                 l.with_surfaces(&mut look);
             }
         }

@@ -684,7 +684,7 @@ pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zo
     if state.ready_wait.is_none() {
         return;
     }
-    let u = state.usable_rect();
+    let u = state.usable_rect(state.main_screen());
     tracing::info!(
         "session: shell process `{}`: a layer surface committed (first {first}, buffer {buffer}, exclusive zone {zone:?}); usable area {},{} {}x{}",
         state.shell[i].name,
@@ -735,7 +735,7 @@ fn send_ready(state: &mut Comp, why: &str) {
     }
     match crate::session::notify(&w.notify, &format!("READY=1\nSTATUS={}", w.status)) {
         Ok(()) => {
-            let u = state.usable_rect();
+            let u = state.usable_rect(state.main_screen());
             tracing::info!(
                 "session: READY=1 sent {:.0} ms after start ({why}); usable area {},{} {}x{}",
                 state.ms_since_start(),

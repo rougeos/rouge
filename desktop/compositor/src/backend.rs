@@ -429,7 +429,7 @@ impl Comp {
     }
 
     pub fn render_headless(&mut self) {
-        let frame = self.frame_duration();
+        let frame = self.frame_duration(ScreenId::ONLY);
         let Backend::Headless(h) = &mut self.backend else { return };
         // Paced at the output's refresh, as a screen would be: a pass begins
         // when the last frame is shown.
@@ -528,7 +528,7 @@ impl Comp {
             self.frame_spared(&why);
         }
         if let Some(why) = failed {
-            self.shrink_failed(why);
+            self.shrink_failed(ScreenId::ONLY, why);
             // The next frame, at the exact scale; a failed frame's own retry
             // keeps its backoff (frame_failed).
             if result.is_ok() {
@@ -583,7 +583,7 @@ impl Comp {
         }
         let time: Time<Monotonic> = Duration::from(self.clock.now()).saturating_sub(at.elapsed()).into();
         let flags = wp_presentation_feedback::Kind::Vsync | wp_presentation_feedback::Kind::HwClock;
-        fb.presented(time, Refresh::fixed(self.frame_duration()), seq, flags);
+        fb.presented(time, Refresh::fixed(self.frame_duration(ScreenId::ONLY)), seq, flags);
         self.launcher.on_screen(time.into());
         self.lock.on_screen();
         self.refreshed(at, true);
@@ -666,7 +666,7 @@ impl Comp {
             h.shrink.reset();
         }
         if let Some(why) = failed {
-            self.shrink_failed(why);
+            self.shrink_failed(ScreenId::ONLY, why);
         }
         self.schedule_redraw();
         run.map(|()| times)
@@ -713,7 +713,7 @@ impl Comp {
                     }
                 };
                 if let Some(why) = failed {
-                    self.shrink_failed(why);
+                    self.shrink_failed(ScreenId::ONLY, why);
                     self.schedule_redraw();
                 }
                 Ok((size.w as u32, size.h as u32, data?))
