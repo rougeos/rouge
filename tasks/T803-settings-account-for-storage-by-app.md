@@ -5,7 +5,7 @@ status: in-progress
 owner: t803-space
 area: os
 created: 2026-12-23
-updated: 2026-12-25T00:10Z
+updated: 2026-12-25T01:10Z
 parent: T498
 ---
 
@@ -103,3 +103,4 @@ Start with what the current platform can measure. Never expose another accountâ€
   - Red: F2 and F4 (they counted the new files as an app's writes), LK1 (its first look caught a loop device not yet gone). Both repaired in the tests, committed, not pushed.
 - 2026-12-24T22:40Z Coordinator accepted the two commits. LK1 repair taken out (made in base/checks-short). Not pushed: the merge of main, the SPC rows and the full run wait for T1317 and T1491 on main.
 - 2026-12-25T00:10Z main merged once (T1317, T1491; no conflict, nothing of this part had to follow), the space checks' IDs in the wanted lists, pushed 792fb9020. Unit 195 passed, host tests pass. Runs: base 51691657564, accounts-root 51691657463.
+- 2026-12-25T01:10Z Full run on 792fb9020 green: base 51691657564 (every job), accounts-root 51691657463. Accounts: 152 pass, 2 recorded, nothing else; SPC2 to SPC9 (no SPC1 row: unit tests), SPC7 and SPC7c among them; 10 stress parts pass. The merge waits only for the second outside reading (T1487).

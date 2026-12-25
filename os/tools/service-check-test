@@ -548,6 +548,8 @@ CASES = [
     ("shell piece: wrong name (desktop's own shell.shell)", "", lambda fx: shell_piece(fx, rel="usr/share/rouge/shell.d/shell.shell"), 1, "outside the paths a service may use"),
     ("shell piece: wrong name (without rouge- prefix)", "", lambda fx: shell_piece(fx, rel="usr/share/rouge/shell.d/example.shell"), 1, "outside the paths a service may use"),
     ("shell piece: a machine service with a shell piece", "", lambda fx: shell_piece(fx, person=False), 1, "only a service that runs as the person may install a shell piece"),
+    ("ok: shell piece: one that shows nothing passes", "", lambda fx: shell_piece(fx, text=SHELL_TEXT + "shows = no\n"), 0, ""),
+    ("shell piece: shows neither yes nor no", "", lambda fx: shell_piece(fx, text=SHELL_TEXT + "shows = never\n"), 1, "shows must be yes or no"),
     ("shell piece: an unknown key (keys = system)", "", lambda fx: shell_piece(fx, text=SHELL_TEXT + "keys = system\n"), 1, "keys is not allowed in a service's shell piece"),
     ("shell piece: an unknown key (reserves = yes)", "", lambda fx: shell_piece(fx, text=SHELL_TEXT + "reserves = yes\n"), 1, "reserves is not allowed in a service's shell piece"),
     ("shell piece: an unknown key (foo = bar)", "", lambda fx: shell_piece(fx, text=SHELL_TEXT + "foo = bar\n"), 1, "foo is not allowed in a service's shell piece"),

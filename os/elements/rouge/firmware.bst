@@ -77,6 +77,14 @@ public:
         (>):
         - '%{firmware-notes}'
         - '%{firmware-notes}/**'
+      # nouveau's firmware, a split of its own so that rouge-nvidia, which
+      # blacklists nouveau, leaves it out (oci/nvidia/filesystem.bst, T1508).
+      # It is a layer of its own (the firmware is cut by directory,
+      # layerkeep), so the two images still share every other layer. The
+      # driver's own firmware comes from nvidia/userspace.bst, not from here.
+      nouveau-firmware:
+      - '%{indep-libdir}/firmware/nvidia'
+      - '%{indep-libdir}/firmware/nvidia/**'
       # As linux-firmware's own rule.
       doc:
         (>):

@@ -139,7 +139,7 @@ The review's other stages move code and change no behaviour, so they wait for a 
 
 Everything waited in the middle of a start on a computer with an Nvidia card (T1495, from the same review). Found: the driver holds the kernel's console lock while it starts the card, and the service manager, the journal and the login service all opened the console meanwhile; the boot splash program we do not use made them. The repair is small, and done: on the test PC the stretch is gone with the image as built ([24-performance.md](24-performance.md), section 12.13).
 
-The rest of the week's review ([its page](../os/docs/perf-review/2026-12-24.md)): four small cuts (T1508), among them the firmware updater's hourly look for a newer catalogue and 114 MB of firmware that the Nvidia image never loads. They unblock nobody, so they ride along with a change that builds the image anyway: the first three are in the fourteenth desktop build's change (T1515), with a sign-out that no longer waits up to 3 s for the Bluetooth helper (T1518).
+The rest of the week's review ([its page](../os/docs/perf-review/2026-12-24.md)): four small cuts (T1508), among them the firmware updater's hourly look for a newer catalogue and 114 MB of firmware that the Nvidia image never loads. They unblock nobody, so they ride along with a change that builds the image anyway: the first three landed with the fourteenth desktop build (T1515), with a sign-out that no longer waits up to 3 s for the Bluetooth helper (T1518).
 
 A program may ask for a faster core (the kernel's `CONFIG_UCLAMP_TASK`; T1513, the desktop's): in the Mac's kernel on `main` since 2026-12-24, after a reading on the laptop that shows a gain for the compositor and no cost at rest. The generic kernel gets it with its next version (T1519), not as a build of its own.
 
@@ -161,7 +161,7 @@ The one after that, Kit's tenth joint build, 076c9059, with the ninth inside it 
 
 The one after that, Kit's twelfth joint build, 443b9a1d, with the eleventh inside it (T1483), is on `main` since 2026-12-24. The compositor on a screen now starts locked, and the locked screen has its cover (T1360); the test and development images say `--start open`, and an image test fails when that option is missing. The larger text of GTK apps is on (T761). Settings can read where the disk's space is, once the account service writes it (T1379, T803). An app that uses its activation token has the keyboard as its window opens, proven with a Flatpak app from the launcher (T1397).
 
-Its thirteenth, 981737e6 (T1496), is on `main` since 2026-12-24: an app opened from the launcher has the keyboard at once, and a GTK app's menu stays open. Next is its fourteenth, 4380ce65 (T1515), in its full run; with it a start of the desktop no longer waits for the power service's piece (T1505).
+Its thirteenth, 981737e6 (T1496), is on `main` since 2026-12-24: an app opened from the launcher has the keyboard at once, and a GTK app's menu stays open; it was looked at on the test PC on 2026-12-25. Its fourteenth, 4380ce65 (T1515), is on `main` since 2026-12-25: a start of the desktop no longer waits for the power service's piece (T1505), and what an app answers is on the screen one refresh sooner (T1390). Next is its fifteenth, with the end of the compositor when its graphics card goes (T1511).
 
 With the desktop pin that holds its T609: a sandboxed app is known to the compositor as what it is, by the protocol Flatpak already speaks, and the image test fails if the compositor does not offer it (T699).
 

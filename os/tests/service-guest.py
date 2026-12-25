@@ -116,11 +116,11 @@ def sh(cmd, timeout=60):
 # 50-rouge-user-stop.conf, T878): a fault
 # of the skeleton or of the session, so the phase's "stops" check fails and
 # carries which unit it was (run 50706252622: user@60000 took over 60 s, with
-# systemd's own 90 s). It lies between those 5 s and the 3 s that mpris-proxy
-# is known to take now and then (3.6 s with this check's own steps, run
-# 51356638630); every other stop there took 0.5 s at most.
+# systemd's own 90 s). It lies under those 5 s and well over what a stop
+# takes: 0.5 s at most, mpris-proxy being killed at once (T1518; it held a
+# stop for the 3 s it had before, 3.2 s in run 51675902011).
 STOPS = []
-STOP_SLOW = 4.5
+STOP_SLOW = 2.0
 
 
 def stop_user(uid):
@@ -190,8 +190,8 @@ def quick_stops(V):
     started and stopped at once, QUICK_PAIRS times (fewer if they take
     more than QUICK_BUDGET seconds). A session unit that ignores SIGTERM
     just after its start holds such a stop for its stop timeout (5 s by
-    default; mpris-proxy's is bounded to 3 s). Prints how many took over
-    2 s and the longest; a stop over STOP_SLOW fails, as in "stops"."""
+    default; mpris-proxy is killed at once, T1518). Prints how many took
+    over 2 s and the longest; a stop over STOP_SLOW fails, as in "stops"."""
     name = "svquick"
     rc, _, err = sh(f"getent passwd {name} >/dev/null || useradd -M -d /nonexistent {name}")
     if rc != 0:

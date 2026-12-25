@@ -5,7 +5,7 @@ status: in-progress
 owner: t1335-pin
 area: os
 created: 2026-12-24
-updated: 2026-12-25T00:10Z
+updated: 2026-12-25T01:27Z
 parent: T1482
 ---
 
@@ -30,3 +30,4 @@ It keeps no state, so it can be ended at once.
 - 2026-12-24T23:53Z The change is ready on the fourteenth desktop build's branch and read by the coordinator: the helper is ended at once, and that counts as a success. In a trial with a program that ignores the request to end, the stop took 0.01 s.
   - The tests' limit for such a stop goes from 4.5 s to 2 s.
 - 2026-12-25T00:10Z base/desktop-pin14 merged origin/main (ab7a8fe60) and is pushed at 91840365d, once, with no job word; one full run, 51691765923, is in progress.
+- 2026-12-25T01:27Z Run 51691765923 is green. The thirty quick stops (SV10): 0 over 2 s, longest 0.2 s; main's run 51691488671: longest 0.3 s, so neither run met the hang itself.

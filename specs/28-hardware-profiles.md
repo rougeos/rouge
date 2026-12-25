@@ -247,7 +247,7 @@ The owner asked whether adding Nvidia changes anything beyond the added files: g
 | VDPAU | `GL/vdpau` is a link to Mesa's `default/vdpau` (seen) | `libvdpau_nvidia` goes in that directory, as above |
 | Suspend and resume | Nvidia's package has systemd units and a sleep hook (`nvidia-suspend`, `nvidia-resume`, a `systemd-suspend.service` drop-in). Release 620 turns on the kernel's suspend notifiers by default (`NVreg_UseKernelSuspendNotifiers=1`, Nvidia's changelog), which may make them unnecessary | To decide with the desktop and sleep work (D119); not in the lab proof |
 | nouveau | Stays in both images. In the Nvidia image it is turned off for the cards the open driver supports. Mesa's Vulkan driver for nouveau stays installed and unused there | A modprobe rule generated from Nvidia's machine-readable list (`supported-gpus/supported-gpus.json`) |
-| Firmware | New directory `nvidia/620.85.02/`. linux-firmware's `nvidia/<chip>/gsp/` files, used by nouveau, are untouched | No clash |
+| Firmware | New directory `nvidia/620.85.02/`. linux-firmware's `nvidia/<chip>/` files are nouveau's: the base image keeps them, and `rouge-nvidia`, which turns nouveau off, leaves them out (T1508), so the rule for older cards above would have to bring them back | No clash |
 | Kernel command line, users and groups, the base's units | Unchanged | |
 | The composefs digest and the UKI | Differ by definition | Sealed separately (section 8.3) |
 | Other elements of the build | None depends on the Nvidia elements, so nothing else is rebuilt | |
