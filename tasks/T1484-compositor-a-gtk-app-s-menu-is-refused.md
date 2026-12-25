@@ -2,10 +2,11 @@
 id: T1484
 title: Compositor: a GTK app's menu is refused its hold, and a scaled GTK window ends one pixel short at its right edge
 status: in-progress
-owner: t1484-gtk-menu
+owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T20:02Z
+updated: 2026-12-24T21:42Z
+blocked: Its code is on main since the thirteenth build. What is left is one look on the test PC, with a real GTK app and an image that holds that build (T1496).
 parent: T761
 ---
 
@@ -58,3 +59,5 @@ Seen on a real machine with Calculator (GTK 4) at three quarters of its size, as
 - 2026-12-24T20:02Z checked: Checks on both processor types, each seen to fail with its fault put in
 - 2026-12-24T20:02Z On main in 35a88b193; kit run 51653501697 on arm64 and macOS, and desktop run 51653505813 on both processor types, read job by job.
   - Open: item 1, the refusal made to happen with a real GTK app. In every trial a plain click was allowed; only the test PC has shown it. It is looked at there with an image that has this build.
+- 2026-12-24T21:42Z assigned: kit-coordinator
+- 2026-12-24T21:42Z blocked: Its code is on main since the thirteenth build. What is left is one look on the test PC, with a real GTK app and an image that holds that build (T1496).

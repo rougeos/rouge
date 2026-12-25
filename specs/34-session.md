@@ -1,6 +1,6 @@
 # 34. A signed-in user's graphical session
 
-**Status: proposed by the session agent (task T208, brick 1 of [os-plan.md](os-plan.md)), 2026-12-18; sections 1 to 3, 5 and 8 rewritten by task T1317, 2026-12-24, where the session's system unit runs the compositor itself (proposed until the OS and desktop coordinators have read it). Built in the TEST image and tested in every build (integrity tests G3 to G6). The contract the desktop builds on (section 3) was agreed with the desktop coordinator on 2026-12-18 (section 7); the rest is a proposal until the OS coordinator decides it.**
+**Status: proposed by the session agent (task T208, brick 1 of [os-plan.md](os-plan.md)), 2026-12-18; sections 1 to 3, 5 and 8 rewritten by task T1317, 2026-12-24, where the session's system unit runs the compositor itself (read and agreed by the OS and desktop coordinators; on `main` since 2026-12-25 UTC). Built in the TEST image and tested in every build (integrity tests G3 to G6). The contract the desktop builds on (section 3) was agreed with the desktop coordinator on 2026-12-18 (section 7); the rest is a proposal until the OS coordinator decides it.**
 
 The desktop (compositor, shell, apps; kit, T074) needs a place to run on our image. This spec is that place: what exists after a user signs in, what runs as whom, under which names, and what the compositor is given. It is the contract the desktop builds on. It builds no sign-in screen, display manager, daemon or setting; section 6 says how a sign-in screen will fit.
 

@@ -801,7 +801,7 @@ The initrd is about 0.15 s shorter and the switch about 0.07 s, on single runs o
 
 The four files are in `os/files/presets/`, installed by `os/elements/rouge/presets.bst`. Test S1 checks all of it in every full run.
 
-**The result.** Tried on the test PC with these settings laid over a test image: in three starts of three, each recorded, the stretch was gone. The kernel's switch for every module (`module.async_probe`) gave the same, so only the one module is named.
+**The result.** On the test PC, with the image as built, the stretch is gone: a start after the update and three more after it agree within 0.03 s, and the sign-in is there sooner by the whole of the stretch. Before that, the settings were tried one after the other, laid over a test image, and each start recorded. The kernel's switch for every module (`module.async_probe`) gave the same, so only the one module is named.
 
 **What is given up.** On a healthy start the screen and the serial line no longer list every unit; a start that fails still does. Ctrl+Alt+F3 no longer brings up a login prompt, and the first terminal's comes a moment later.
 

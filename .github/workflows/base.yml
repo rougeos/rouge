@@ -254,6 +254,11 @@ jobs:
     - &src-rouge-install
       name: Unit tests of rouge-install
       run: python3 os/tests/rouge-install-unit.py
+    # Every part of the accounts test has its row in the one table that
+    # accounts.yml asks (task T1498).
+    - &src-accounts-table
+      name: Every part of the accounts test has a row in its table
+      run: python3 os/tests/accounts.py check
     # The dev image's publishing and start check (D189, task T214): where it
     # may write, the index, what is pruned; what a clean start is.
     - &src-dev-publish
@@ -618,7 +623,9 @@ jobs:
           mkdir -p fdsdk-cache/buildstream
           # Over what is there: a ref that was saved without one of its objects
           # is mended by the element's new artifact (T264).
-          sudo cp -a fdsdk-new/buildstream/. fdsdk-cache/buildstream/
+          # --remove-destination: a file here can be a hard link to one of
+          # BuildStream's own (own-cache import), which must not be rewritten.
+          sudo cp -a --remove-destination fdsdk-new/buildstream/. fdsdk-cache/buildstream/
           sudo rm -rf fdsdk-new
           echo "raw_bytes_with_restored=$(sudo du -sb fdsdk-cache | cut -f1)" | tee -a "$f"
           awk '{ print "ref", $2 }' /tmp/built-refs >> "$f"
@@ -1150,7 +1157,11 @@ jobs:
       if: env.OWN_CACHE_SAVE == 'true'
       run: |
         t0=$(date +%s)
-        sudo -E os/tools/bst-fetch-retry $BST build ${PRODUCT_IMAGES}
+        # Two elements at once (T1491): the two images share no step, and each
+        # is one long element that was built after the other (2:29 and 2:36 of
+        # this step's 7:28, run 51664624215). This job alone: it composes and
+        # compiles nothing.
+        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build ${PRODUCT_IMAGES}
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # What this job built: only the product images' own elements, none that
     # the TEST image also uses (those were built by the image job and are in
@@ -1565,6 +1576,7 @@ jobs:
     - *src-not-opened-kinds
     - *src-flatpak-ceiling-lint
     - *src-rouge-install
+    - *src-accounts-table
     - *src-dev-publish
     - *src-dev-start-py
     - *src-rouge-update

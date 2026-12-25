@@ -11,6 +11,8 @@ machine area's key comes from it).
 
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
+    os/tests/accounts.py check | jobs | args --job JOB | wanted
+        [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19 and F20, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
@@ -38,6 +40,7 @@ result is not a pass.
 """
 import argparse
 import base64
+import functools
 import glob
 import json
 import os
@@ -2853,18 +2856,156 @@ def part_tr():
     b.poweroff()
 
 
-UNSTRESSED = ("O", "FP", "F4", "SV", "CT", "AD", "HC", "GB", "TR")  # parts with no stress line
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "HC": part_hc, "GB": part_gb, "TR": part_tr, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
-         "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
-         "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
+# --- the parts --------------------------------------------------------------
+# The one table of the parts (task T1498). A part is one row: its function,
+# the job of the short test that runs it, the job of the full test (run by
+# hand), and what the verdict wants from it, a line in stress-results.txt for
+# each name in `stress`, or else a result for each test ID in `ids`.
+# accounts.yml asks this file for its matrix (`jobs`), each job's arguments
+# (`args`) and the verdict's wanted list (`wanted`); `check` fails a part
+# without a row (lint). A job runs its parts in the table's order.
+
+class Part:
+    def __init__(self, name, run, short=None, full=None, stress=(), ids=()):
+        self.name, self.run, self.short, self.full = name, run, short, full
+        self.stress, self.ids = tuple(stress), tuple(ids)
+
+
+def numbered(prefix, last, leave_out=()):
+    return tuple(f"{prefix}{i}" for i in range(1, last + 1) if i not in leave_out)
+
+
+def stressed(name, run, short=None, full=None, lines=None):
+    return Part(name, run, short, full, stress=lines or (name,))
+
+
+# The short test's jobs run side by side, each at most about 15 minutes with
+# its preparation (T1491), by the parts' times in base runs of 2026-12-24
+# (seconds, in each row's note). P-power and FP are longer alone; each is a
+# job of its own.
+TABLE = [
+    # The ordinary path (500 s) and speaker protection (45 s).
+    Part("O", part_o, "O", "O", ids=numbered("O", 30, (24,))),
+    Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
+    # The Flatpak tests (640 s).
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18))),
+    # Part P's power cuts (790 s).
+    stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
+    # Part P's kills (310 s) and Part A (190 s).
+    stressed("P-kill", functools.partial(part_p, "kill", "P-kill"), "short-3"),
+    stressed("A", part_a, "short-3", "A"),
+    # 400 s and 160 s.
+    stressed("B-power", functools.partial(part_b, "power"), "short-4", "B-power"),
+    stressed("B-frontend", functools.partial(part_b, "frontend"), "short-4", "B-frontend"),
+    # 350 to 500 s.
+    stressed("CDE", part_cde, "short-5", "CDE", ("C", "D", "E")),
+    # The requests at the moments when they are most likely to be slow, with
+    # the lock screen's checks (370 s), and containers (150 s).
+    Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6)),
+    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 9)),
+    # What a sign-out gives back (420 s), and F4, the Flatpak test with the
+    # network: a real Flathub install (80 s).
+    Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 7)),
+    Part("F4", part_f4, "short-7", "O", ids=("F4",)),
+    # The two layouts of a folder (370 s), and the services, by the skeleton
+    # rouge-example (190 s).
+    Part("TR", part_tr, "short-8", "O", ids=numbered("TR", 3) + ("F21",)),
+    Part("SV", part_sv, "short-8", "O", ids=numbered("SV", 14)),
+    # Part F (350 s) and the account service restarted during requests
+    # (150 s).
+    stressed("F", part_f, "short-9", "F"),
+    stressed("B-restart", functools.partial(part_b, "restart"), "short-9", "B-restart"),
+]
 for _j in (1, 2, 3):
-    PARTS[f"P-power-{_j}"] = (lambda j: lambda: part_p("power", f"P-power-{j}"))(_j)
+    TABLE.append(stressed(f"P-power-{_j}", functools.partial(part_p, "power", f"P-power-{_j}"), full=f"P-power-{_j}"))
 for _j in (1, 2):
-    PARTS[f"P-kill-{_j}"] = (lambda j: lambda: part_p("kill", f"P-kill-{j}"))(_j)
+    TABLE.append(stressed(f"P-kill-{_j}", functools.partial(part_p, "kill", f"P-kill-{_j}"), full=f"P-kill-{_j}"))
+PARTS = {p.name: p for p in TABLE}
+FULL_ORDER = ("O", "A", "B-power", "B-restart", "B-frontend", "CDE", "F",
+              "P-power-1", "P-power-2", "P-power-3", "P-kill-1", "P-kill-2")
+
+
+def job_names(mode, asked=""):
+    """The jobs of a run: the matrix of accounts.yml. `asked` is the input
+    `parts` of a run by hand, a JSON list, which only the full test reads."""
+    if mode == "full":
+        return json.loads(asked) if asked else list(FULL_ORDER)
+    return sorted({p.short for p in TABLE if p.short}, key=lambda j: (j != "O", j))
+
+
+def job_parts(mode, job):
+    """The parts a job runs: those whose row names it, or, for a part asked
+    for by hand, that part alone."""
+    in_full = [p for p in TABLE if p.full == job]
+    in_short = [p for p in TABLE if p.short == job]
+    rows = in_full if mode == "full" and in_full else in_short or in_full
+    return rows or [PARTS[job]]
+
+
+def job_args(mode, job):
+    rows = job_parts(mode, job)
+    args = ["--parts", ",".join(p.name for p in rows)]
+    # The short counts, for a job of the short test that has a stress part.
+    if any(p.short == job and p.stress for p in rows):
+        args.append("--short")
+    return args
+
+
+def wanted(mode, asked=""):
+    """What the verdict wants a result for: ("stress", name) a line of
+    stress-results.txt, ("id", ID) a test's result."""
+    rows = [p for job in job_names(mode, asked) for p in job_parts(mode, job)]
+    return ([("stress", n) for p in rows for n in p.stress]
+            + [("id", i) for p in rows for i in p.ids])
+
+
+def table_faults():
+    faults = []
+    if len(PARTS) != len(TABLE):
+        faults.append("a part has two rows")
+    used = {getattr(p.run, "func", p.run) for p in TABLE}
+    faults += [f"{n} has no row in the table" for n, f in sorted(globals().items())
+               if re.fullmatch(r"part_[a-z0-9]+", n) and f not in used]
+    for p in TABLE:
+        if not callable(p.run):
+            faults.append(f"the row {p.name} has no part")
+        if not (p.short or p.full):
+            faults.append(f"the part {p.name} is in no job")
+        if bool(p.stress) == bool(p.ids):
+            faults.append(f"the part {p.name} needs either a stress line or test IDs")
+    ids = [i for p in TABLE for i in p.ids]
+    faults += [f"the test ID {i} is in two rows" for i in sorted({i for i in ids if ids.count(i) > 1})]
+    faults += [f"the full test's job {j} has no part" for j in FULL_ORDER if not any(p.full == j for p in TABLE)]
+    faults += [f"the full job {j} is not in FULL_ORDER" for j in sorted({p.full for p in TABLE if p.full} - set(FULL_ORDER))]
+    return faults
+
+
+def ask(argv):
+    """The table's answers, for accounts.yml and the lint."""
+    ap = argparse.ArgumentParser()
+    ap.add_argument("question", choices=["check", "jobs", "args", "wanted"])
+    ap.add_argument("--mode", default="short", choices=["short", "full"])
+    ap.add_argument("--job")
+    ap.add_argument("--parts", default="")
+    a = ap.parse_args(argv)
+    if a.question == "check":
+        faults = table_faults()
+        print("\n".join(faults) or f"{len(TABLE)} parts, each with its row")
+        return 1 if faults else 0
+    if a.question == "jobs":
+        print(json.dumps(job_names(a.mode, a.parts)))
+    elif a.question == "args":
+        print(" ".join(job_args(a.mode, a.job)))
+    else:
+        for kind, name in wanted(a.mode, a.parts):
+            print(kind, name)
+    return 0
 
 
 def main():
     global A, COUNTS
+    if sys.argv[1:2] and sys.argv[1] in ("check", "jobs", "args", "wanted"):
+        sys.exit(ask(sys.argv[1:]))
     ap = argparse.ArgumentParser()
     ap.add_argument("--disk", required=True)
     ap.add_argument("--out", required=True)
@@ -2899,10 +3040,11 @@ def main():
     for part in A.parts.split(","):
         t0 = time.time()
         try:
-            PARTS[part]()
+            PARTS[part].run()
         except Exception:
-            record(f"S-{part}" if part not in UNSTRESSED else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in UNSTRESSED else None
+            unstressed = part in PARTS and not PARTS[part].stress
+            record(part if unstressed else f"S-{part}", f"{part} (harness error)", "-", "error", traceback.format_exc())
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if not unstressed else None
         if part != "AD":  # it makes no request to the account service
             record_times(part)
         record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}",
