@@ -471,6 +471,16 @@ Not run on aarch64: T8, T10, U1, U2, E1, P0, P1, the fs-verity reproduction matr
 
 **Decided since (D185, the owner, 2026-12-21); rules 1 and 4 built on 2026-12-22 in `rouge-update` (`back`, `--again`, `status`; tests B1 to B6 of `updates.py`; the guide is `os/docs/install.md`, section 7), Settings' warning and the report not built:** after a rollback the machine never updates by itself to the version it left; Settings still offers that version with a warning and without prompting; what went wrong is reported with the exact version (D138, Q129); when a later version is published, automatic updates resume and the last version known to work is kept as the way back. People are never shown the updater's own commands: one update command of ours decides, for people, Settings and the timer (task T265). The owner's further direction, with its open points in Q172: a reported error signature, and automatic updates only to an image whose list of fixes includes it.
 
+**Proposed (task T054, stage 1): a version that does not start is left by the machine itself.** Only a version on trial is counted:
+
+- After staging (and after `--again` by bootc's rollback) `rouge-update` renames the new boot entry to `NAME+3.conf`, the boot loader's own counter. A version that has been good carries no counter, so an ordinary start writes nothing of this to the EFI system partition. Where the running system cannot read the loader's counting, no version is counted.
+- A start on trial is good when a person signs in, or when the system has finished starting and the machine's storage, the account service and the display drivers noted when the version was installed are there for 10 s. `systemd-bless-boot` then takes the counter off.
+- A start on trial that is not good 5 minutes after the kernel's start is restarted, unless a person is signed in. That is a few lines of shell, with nothing of the updater in it.
+- After three starts the loader takes the version before. That version records the new one as set aside, reason "did not start" (only if `rouge-update` staged it), and runs bootc's rollback. D185's rules then apply to it.
+- Nothing new is staged while the version that runs is on trial, and no version is closed as superseded by a later one until that one has been good.
+
+Not in this stage: counting a version that has already been good, a watchdog and lockup detectors. How it is used: `os/docs/install.md`, section 7. Tests G1 to G3 of `updates.py`.
+
 Run by `integrity.py` (U1, U2) on the sealed test image, x86_64, Secure Boot on, our kernel. Image B is the same image sealed again with a stamp file (`/usr/lib/rouge/stamp`, "image B"), so its composefs digest and UKI differ. It is served to the VM as an OCI layout on a second, read-only disk: a local transport, no registry.
 
 **U1, update and fall back:**
