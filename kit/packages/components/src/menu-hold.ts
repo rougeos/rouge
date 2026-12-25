@@ -60,6 +60,7 @@ export function useHold(ref: { current: any }, opts: { open: () => void; close: 
       opts.open();
       return;
     }
+    if (e.phase !== "move") console.error("T1543 track", e.phase, e.canceled, e.dx, e.dy, !!g.current);
     const s = g.current;
     if (!s) return;
     const p: Pt = [s.start[0] + e.dx, s.start[1] + e.dy];

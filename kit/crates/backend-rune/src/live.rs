@@ -21,6 +21,9 @@ pub enum Slot {
 
 #[derive(Default)]
 pub struct Shared {
+    /// The scroll areas with end strips, each with the name it publishes under: a menu's values go
+    /// with it (host.rs `forget_deleted`).
+    pub strips: HashMap<NodeId, String>,
     pub values: HashMap<String, f32>,
     pub targets: HashMap<(NodeId, BindTarget), (Bind, Slot)>,
     pub offsets: HashMap<NodeId, Live<[f32; 2]>>,

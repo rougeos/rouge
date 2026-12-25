@@ -95,7 +95,7 @@ class Run:
         img = self.picture()
         # The highlight stops 4 pt inside the list's sides: inside it against beside it.
         def lit(j):
-            inside, beside = img.getpixel((int(x + w - 10), j)), img.getpixel((int(x + 3), j))
+            inside, beside = img.getpixel((int(x + w - 14), j)), img.getpixel((int(x + w - 3), j))
             return sum(abs(p - q) for p, q in zip(inside, beside)) > 18
 
         rows = [j for j in range(max(0, int(y) + 2), min(img.height, int(y + h) - 2)) if lit(j)]
@@ -277,7 +277,7 @@ def strips(r, path):
     r.button(x, r.middle()[1], "release")
     time.sleep(0.4)
     got = r.picked()
-    check(f"long.{path}.held-row", got.startswith("v") and int(got[1:]) > 12, f"picked={got}")
+    check(f"long.{path}.held-row", got != before and got.startswith("v") and int(got[1:]) > 12, f"picked={got}")
     r.shut("long-menu")
 
 

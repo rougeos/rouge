@@ -866,6 +866,7 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
         if let Some(name) = &name {
             sh.set_value(name, pos.offset[1], true);
             if has_strips {
+                sh.strips.insert(id, name.clone());
                 sh.set_value(&format!("{name}.above"), pos.offset[1], true);
                 sh.set_value(&format!("{name}.below"), pos.max[1] - pos.offset[1], true);
             }
