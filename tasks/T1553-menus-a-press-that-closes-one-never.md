@@ -2,10 +2,10 @@
 id: T1553
 title: Menus: a press that closes one never reaches the control under it, even in a slow app
 status: in-progress
-owner: t1543-long-menus
+owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T16:57Z
+updated: 2026-12-25T19:04Z
 parent: T535
 ---
 
@@ -26,7 +26,7 @@ Menus cannot leave their window by default (T535) before this is repaired.
 - [x] Shown first, on main: with an app that takes 200 ms to answer an event, a press beside an open menu and what it reaches; with the menu in its window, in a surface of its own, and from the menu bar
 - [x] A press that closes a menu, a select's list or another modal popup reaches no control of the window, however long the app takes
 - [x] A press made after the menu has closed is not lost
-- [ ] The check is red on the code before the repair, and the whole kit run is read
+- [x] The check is red on the code before the repair, and the whole kit run is read
 
 ## Log
 
@@ -55,3 +55,7 @@ Menus cannot leave their window by default (T535) before this is repaired.
 - 2026-12-25T16:57Z checked: A press that closes a menu, a select's list or another modal popup reaches no control of the window, however long the app takes
 - 2026-12-25T16:57Z checked: A press made after the menu has closed is not lost
 - 2026-12-25T16:57Z Slow-app check red on main and green on the branch (gh-51808805872); items 1 to 3 checked, on Wayland only (macOS and X11 paths not run). Whole kit run 51817894442 on 9de5e67c7 is under way.
+- 2026-12-25T18:37Z assigned: kit-coordinator
+- 2026-12-25T18:37Z Built and proven; it waits for the whole run of the branch it shares with T1543 (51828046857), and lands with it. The coordinator holds it until then.
+- 2026-12-25T19:04Z checked: The check is red on the code before the repair, and the whole kit run is read
+- 2026-12-25T19:04Z The whole kit run of the branch it shares with T1543 is read (51828046857 on 30b150b4f): green on arm64, x86_64 and both macOS jobs, nothing of main's list missing. Red on the code before the repair: gh-51808805872, 10 of 10. It lands with T1543.

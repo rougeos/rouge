@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T18:47Z
+updated: 2026-12-25T22:34Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T112
@@ -48,3 +48,7 @@ Lean: 1
   - Open, for the design: which restarts count (signing in again, a restart of the machine, an update, a compositor crash), the person's control over it, and other toolkits' apps.
 - 2026-12-23T17:31Z asked: You close a window, and an hour later you open that app again. Should its window come back where it was on the screen? An app of ours already comes back at the size you left it (being built now, T565). The place is the desktop's to keep, and today it forgets it: a window you open again is placed like a new one, in the middle. On a Mac, most windows come back where they were. I recommend the same: it returns to its place on the same display. If that display is gone, it opens where you can reach it, and the old place is kept for when the display returns. Either way, after a restart everything comes back as it was, as you decided before. It holds for windows that an app gives a name to, so a second window of the same kind is still placed as a new one. (1: Yes, always back where it was; 2: Only after a restart; otherwise like a new window; 3: Not yet: I will say more in the thread)
 - 2026-12-24T18:47Z reworded: You close a window, and an hour later you open that app again. Should its window come back where it was on the screen? It is built that way since today's build, for every app of ours that has one window: it comes back at its place, with its size. It follows my recommendation and can still be changed. Files does not do it yet. When you close its last window and open Files again, that window counts as a new one and is placed like one. With a yes, Files' first window takes the place of the one you closed last. A second window beside it stays a new one. On a Mac, most windows come back where they were. If the display is gone, the window opens where you can reach it, and the old place is kept for when the display returns. Either way, what was open at a restart comes back as it was, as you decided before. (1: Yes, always back where it was; 2: Only after a restart; otherwise like a new window; 3: Not yet: I will say more in the thread)
+- 2026-12-25T18:55Z A check of the windows' record is repaired (378ca2c4b, on the next joint tree; hosted job gh-51831692589).
+  - It looked at the file while it was still being written: the compositor told it that nothing was due as soon as the write was handed on. Red by that twice, on 24 and 25 December, two lines each time.
+  - Now nothing is due only once it is on the disk. With a disk made slow by 150 ms the step is green in 5 of 5; as it was, it stops at that same line in 5 of 5. What the desktop keeps, and when, is unchanged.
+- 2026-12-25T22:34Z On main in 5d55b5004: the compositor's report says that windows' places are still due until they are on the disk, so the check no longer takes a slow disk for a second write.
