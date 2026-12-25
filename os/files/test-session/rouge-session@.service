@@ -25,11 +25,11 @@ AssertPathIsMountPoint=/home/%i
 # never between two restarts (RestartMode=direct below).
 OnSuccess=rouge-session-front.service
 OnFailure=rouge-session-front.service
-# Three starts within 90 seconds, the first included; the fourth is refused.
-# A start that hangs is killed after 15 s and session-down may take 10 s more,
-# so three of them, with RestartSec=, take up to 78 s and reach the limit too.
+# Three starts within 120 seconds, the first included; the fourth is refused.
+# A start that hangs is killed after 20 s and session-down may take 10 s more,
+# so three of them, with RestartSec=, take up to 93 s and reach the limit too.
 StartLimitBurst=3
-StartLimitIntervalSec=90
+StartLimitIntervalSec=120
 
 [Service]
 User=%i
@@ -92,8 +92,9 @@ RestartMode=direct
 RestartPreventExitStatus=69
 # A start that hangs is killed at once, without TimeoutStopSec= on top, so
 # that three of them fit in StartLimitIntervalSec=. Ready takes well under a
-# second on the test PC.
-TimeoutStartSec=15
+# second on the test PC; a start that finds no graphics card waits up to 10 s
+# for one before it ends with 1 (T1511).
+TimeoutStartSec=20
 TimeoutStartFailureMode=kill
 # For the compositor at a stop, and then for the whole of session-down, which
 # waits for the desktop's helpers to stop. A sign-out does not wait for this
