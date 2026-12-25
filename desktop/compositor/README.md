@@ -1923,6 +1923,8 @@ What a client can and cannot do today:
     blur of the box in each frame (a unit case, over every pattern of twelve frames). A client that
     moves its own material each time to where the last wide picture does not reach can have it
     made again in each frame, so twice the cost of its boxes, within the caps.
+  - Under the lock's whole cover no material is drawn, so a wide picture that is there as it closes
+    stays, within the same caps, until the desktop is drawn again.
   - A large window dragged under a large translucent one stays slow: what is behind the one in
     front changes in each frame, and is blurred again in each.
   - A material's place is its parts within its outline, cut to the output; nothing in front is

@@ -22599,10 +22599,10 @@ def material_move(renderer, target, work):
         class Held:
             """A window held by its bar and moved a few points a frame."""
 
-            def __init__(self, wid, step):
+            def __init__(self, wid, step, wait=0.6):
                 self.at, self.step, self.wid = place(wid), step, wid
                 # Past the double press's time (decorations.rs, DOUBLE_PRESS).
-                time.sleep(0.6)
+                time.sleep(wait)
                 self.frames, self.steps = 0, 0
                 self.point("test_button", state="press")
 
@@ -22791,19 +22791,27 @@ def material_move(renderer, target, work):
                   f"{name}: a window changes past the reach of the dragged one's blur ({said}): {none} blurs then (want 0), {then} on the way there (want 1 "
                   f"or more), {off} levels apart from every blur made again (want {BOUND}) (elsewhere)")
             gone(pr)
-            # The machine sleeps before the wide picture goes: the lock's cover
-            # is there at once, no material is drawn under it, and nothing asks
-            # for a frame. (An order to lock takes longer than the picture stays.)
+            # Locked before the wide picture goes: no material is drawn under
+            # the cover, and nothing asks for a frame. A lock takes longer to
+            # close than the picture stays, but for one that was just opening,
+            # which is whole at once (lock.rs, `after`): so the window is
+            # dragged while the lock opens.
             pr, wid = window(LARGE, (40, 40))
-            hand = Held(wid, step)
-            hand.to((100, 80))
+            stage = lambda cmd: ask(ctl, {"cmd": cmd})["lock"]["stage"]
+            stage("lock")
+            wait_for(lambda: stage("lock_state") == "locked", 5)
+            opens = stage("unlock")
+            hand = Held(wid, step, wait=0)
+            there = hand.to((100, 80))
             hand.release()
-            wide, locked = stats()["wide"], ask(ctl, {"cmd": "test_lock", "event": "sleep"}).get("ok")
+            wide, locked = stats()["wide"], stage("lock")
             time.sleep(4 * REST)
             f0 = passes()
             time.sleep(2 * REST)
-            f1 = passes()
-            check(wide == 1 and locked and f1 == f0, f"{name}: locked {locked} with {wide} wide picture kept: {f1 - f0} passes in a second, two after (want none) (locked)")
+            f1, still = passes(), stats()["wide"]
+            check((opens, there, wide, locked, still) == ("opening", True, 1, "locked", 1) and f1 == f0,
+                  f"{name}: the lock {opens}, a window dragged {there}, {wide} wide picture, then the lock at once {locked}: two seconds after, {f1 - f0} passes "
+                  f"in a second (want none), {still} wide picture kept (locked)")
         finally:
             for pr in probes:
                 pr.close()
