@@ -215,9 +215,9 @@ only:** the lines hold the rows' keys, which for a list of files are their names
   renders: the row element's `testID` or inspect key), `whole` false for a slot with no row in it.
 - `seen`: some of the row is inside every clip around it and inside the window, its opacity is over 0 and it
   is not on its way out. A list builds rows past its edge: they are there with `seen` false.
-- `presentedAt` is null when the display system threw the frame away or gave no time. Our compositor throws
-  away a frame that changes nothing on the screen, such as the second of a window's opening, and one that a
-  later frame overtook. A frame it never answers for has no line, unless a later one was answered.
+- `presentedAt` is null when the display system threw the frame away or gave no time. In our check the
+  second frame of a window's opening, drawn by the processor's painter, has none; it changes nothing on the
+  screen, which is the likely reason. A frame it never answers for has no line, unless a later one was answered.
 
 **Reading it.** The first frame of an opening with `presentedAt` set is the first the person can have seen.
 Judge its `seen` rows: none built (`rows` or `lists` empty), built and none seen, an earlier listing, or
