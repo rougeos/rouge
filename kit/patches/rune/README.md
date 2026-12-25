@@ -3022,6 +3022,18 @@ size.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `451f0b41` (in `451f0b41`, tag `pin-2026-12-24l`), on `32f6fcd0`.
 
+### A held press stays through the blur its popup's grab causes
+
+- **What**: `proposed/press-through-popup-blur.patch` (16 lines): `Tx::keep_press_through_blur`
+  keeps the press held now through the window's next blur; every other blur cancels it as before,
+  and the next press starts without it.
+- **Why**: a menu in a surface of its own takes the keyboard with its grab while the button is
+  still down, so the renderer canceled the trigger's press: the menu closed again on any click
+  longer than the grab's round trip (T1550).
+- **Used by**: a tracked element that opens a popup (`range.rs`).
+- **Tests**: none in the renderer. Ours come with T1550's checks.
+- **Status**: proposed, not in the pin.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.
