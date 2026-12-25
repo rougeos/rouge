@@ -76,17 +76,17 @@ GPT disk
 ```
 
 - **Two partitions (decided, D101):** the EFI system partition, which the firmware requires, and one btrfs partition for everything else. The OS and the users' data are separate subvolumes of that one partition, so free space is shared and no sizes are fixed at install time. **Tested on x86_64**, in GitHub Actions, with the sealed image booted under Secure Boot with throwaway test keys ([08](08-base-build.md) sections 6.3 and 10): bootc 1.17.6 installs the OS into its own subvolume and the system boots; an update, and a fall-back to the previous version, leave a sibling subvolume and the file in it unchanged; and a factory reset done by deleting that sibling subvolume and creating it again empty leaves the OS booting. The signed kernel command line cannot name a disk, so the root is found by its partition type, and the image boots only from an OS subvolume named `@os`. **Not yet tested:** mounting the users' subvolume (below), and the same layout on aarch64. The test used the subvolume names `@os` and `@home`; the names here are the design's.
-- **Today's build** ([08](08-base-build.md) section 7, x86_64, test keys) matches the diagram's OS part: one signed UKI per version on the ESP, signed systemd-boot, and `/etc` and `/var` in memory. Since week three it also has the users' subvolume mounted at `/home`, a machine subvolume mounted at `/var/lib/rouge/machine`, and a machine ID that stays the same across reboots (tests E1 and U2, [08](08-base-build.md) section 7.2). It still differs elsewhere (Q110):
-  - **The machine ID's key is not bound to our signed boot policy.** The initrd derives the ID from a TPM key (section 8.4), but any system booted on the same machine can derive the same one.
-  - **Logs are lost at reboot** in the product image: the journal is volatile. This matches the proposal in section 4.3. The TEST image keeps its journal on the machine's subvolume, so that a hang on a test machine can be read afterwards ([22](22-sleep-and-power.md) section 11.5). Both images restart 10 s after a kernel panic and copy the kernel's crash records into the machine area at the next boot (D157; [22](22-sleep-and-power.md) sections 11.3 and 11.4; in the product image since the branch `base/startup-2`).
-  - **The machine subvolume is empty.** `@machine` exists and persists, but there is no encrypted machine area in it yet, and nothing reads or writes it.
-  - **Users come from the image's `/etc`**, so a user created at run time is gone at reboot.
+- **Today's build** (test keys) matches the diagram's OS part: one signed UKI per version on the ESP, signed systemd-boot, and `/etc` and `/var` in memory ([08](08-base-build.md) section 7).
+  - **Users' folders** are LUKS2 images on the `@homes` subvolume, mounted at `/var/lib/rouge/homes`; they are attached under `/home`, which is in memory (`os/files/bootc/rouge-data-mounts`, `os/accounts/`; [26](26-account-service.md)).
+  - **The machine area** is built: `machine.area` on the `@machine` subvolume, mounted at `/var/lib/rouge/area`. It holds the account service's records, paired Bluetooth devices, crash records and services' state (`os/files/machine-area/`). The hostname and saved networks are not kept in it yet: not built.
+  - **The machine ID** stays the same across reboots (`os/files/bootc/dracut/90rouge-machine-id/`). Its key is bound to the TPM only; binding it to our signed boot policy is not built. Without a TPM the ID is kept on `@machine` (D180, `os/files/bootc/rouge-machine-id-keep`).
+  - **Logs are lost at reboot** in the product image: the journal is volatile. This matches the proposal in section 4.3. The TEST image keeps its journal on the machine's subvolume, so that a hang on a test machine can be read afterwards ([22](22-sleep-and-power.md) section 11.5). Both images restart 10 s after a kernel panic and copy the kernel's crash records into the machine area at the next boot (D157; [22](22-sleep-and-power.md) sections 11.3 and 11.4; `os/files/crash-logs/`).
 
 - **Filesystems (decided, D36):** btrfs for the main partition and inside every encrypted image.
 - **The machine area** is a small fixed-size LUKS2 image file. It opens at boot through the TPM and, as a fallback, through any user's sign-in. Details in section 3.6.
 - **Nothing is encrypted twice.** An earlier revision put a TPM-only LUKS2 layer under the whole data partition of an older layout. It is dropped: it encrypted user data twice, and a TPM refusal locked out every user.
 - **What an offline reader of the btrfs partition can see:** file names and sizes: the usernames (also in each image's partition label), the users' folder sizes, nothing inside any image.
-- **Per-user encryption.** Each folder is a homed LUKS2 image. Its key is wrapped by the user's password, and optionally a FIDO2 key and a recovery key. homed has no TPM unlock option ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html)). D120 binds each folder key to the TPM as well as the password, so this has to be built around homed ([21](21-boot-integrity.md) section 3.4); not built or tested.
+- **Per-user encryption.** Each folder is a LUKS2 image that our account service makes (D134), opened by the password or the recovery key (`os/accounts/`; [26](26-account-service.md)). FIDO2 keys are not built. D120 binds each folder key to the TPM as well as the password ([21](21-boot-integrity.md) section 3.4): not built.
 
 ### 1.4 What each state means for one user
 
@@ -169,9 +169,11 @@ Nothing else is shared config. One further system item sits in the machine area 
 
 ### 3.6 Offline protection: the machine area (decided: D110)
 
-**As built in week four** ([23-accounts-build.md](23-accounts-build.md) section 2.1): a 128 MiB LUKS2 image on the machine subvolume, opened at boot with a secret the TPM derives, holding homed's records. It is not yet bound to our signed boot policy, so today it protects against a removed disk and not against another system booted on the same machine.
+**Built:** a 128 MiB LUKS2 image on the machine subvolume, opened at boot with a key derived in the TPM (`os/files/machine-area/rouge-machine-area`, `machine-secret`). It holds the account service's records, paired Bluetooth devices, crash records and services' state.
 
-**What is built today, file by file** (2026-12-19): [os/docs/sealing.md](../os/docs/sealing.md). The design below is the target; the per-user key slots, the encrypted TPM session and the binding to the boot policy described in it are not built, and neither is the mode without a TPM.
+**Not built:** the binding of its key to our signed boot policy, the encrypted TPM session, the per-user key slots, the sharing of the hostname and saved networks through it, and the mode without a TPM, which belongs to a separate variant since D188. A machine without a TPM gets no machine area today, so no account can be made.
+
+The design below is the target. What exists, file by file: [os/docs/sealing.md](../os/docs/sealing.md).
 
 #### 3.6.1 The design in plain words
 
@@ -221,7 +223,7 @@ Nothing else is shared config. One further system item sits in the machine area 
 1. The area opens at the first sign-in. It stays protected offline, but before anyone signs in there are no networks or devices, and the sign-in screen is bare.
 2. The area's key is kept in a plain file on the btrfs partition, outside the area. Everything works as with a TPM, but nothing is protected offline. Setup says so.
 
-Proposed: 2, so the machine behaves the same everywhere. Taken as recommended with D110, not separately confirmed by the owner.
+Proposed: 2, so the machine behaves the same everywhere. Taken as recommended with D110, not separately confirmed by the owner. **Not built.** D188 has settled it since: the product image refuses to install on such a machine, and a separate variant is for it.
 
 **Cost.** Our code: one unit that computes the TPM secret; keyslot handling in the account service (add, wipe, re-enroll); the sign-in check. Everything else is systemd-cryptsetup, cryptsetup and btrfs as they are.
 
@@ -407,7 +409,7 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 
 ### 8.4 One TPM-resident key, several derived values
 
-**Not built in this form** (2026-12-19; what exists is in [os/docs/sealing.md](../os/docs/sealing.md)): today the key is made again at every boot from the TPM's seed, bound to no boot policy, and only the machine ID and the machine area's key are derived from it; without a TPM the machine ID is a random one kept on the machine's subvolume (D180, built 2026-12-19), and there is no machine area. The list below is the design.
+**Not built in this form.** Built: the key is made again at every boot from the TPM's seed and bound to no boot policy, and only the machine ID and the machine area's key are derived from it (`os/files/bootc/dracut/90rouge-machine-id/`, `os/files/machine-area/machine-secret-tpm2`). Without a TPM the machine ID is a random one kept on the machine's subvolume (D180), and there is no machine area. The list below is the design; [os/docs/sealing.md](../os/docs/sealing.md) has the detail.
 
 - At first boot a keyed-hash key is created inside the TPM's non-volatile memory. It can be used only under our signed boot policy. It is firmware/TPM state, not a file.
 - Each boot, early services compute HMACs with it to produce: the machine ID; NetworkManager's `secret_key`; the seed of homed's signing key pair, written to `/var/lib/systemd/home/` in memory; and the machine area's TPM keyslot secret (section 3.6.2).

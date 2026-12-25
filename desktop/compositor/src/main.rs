@@ -535,6 +535,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             .run(None, &mut state, |state| {
                 state.activation_follow();
                 state.drag_follow();
+                state.menu_takes_pointer_back();
                 state.pointer_follow();
                 state.sessions_follow();
                 state.behind_look();

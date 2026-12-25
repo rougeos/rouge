@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-25T07:51Z
+updated: 2026-12-25T17:33Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -45,3 +45,4 @@ Lean: 1
   - T1041 (Kit): an app outside a sandbox asks Files to show an item. Its last run is going.
   - T426 (Kit): apps and windows that come back after a restart. Repairs are being made.
 - 2026-12-25T07:51Z Two more pieces wait for this answer since the question was asked: the lock screen's password check (T1516, Kit) and updates over a version in between (T1489). The App Store's notice of a restarted app (T1448) will be the next.
+- 2026-12-25T17:33Z The reading material for the second reader is ready for all nine parts, made by one script from any commit of the joint branch. The readings can start as soon as there is an answer, or when Codex is back.

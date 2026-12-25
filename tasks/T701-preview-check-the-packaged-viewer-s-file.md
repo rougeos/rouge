@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:08Z
+updated: 2026-12-25T21:20Z
 parent: T103
 ---
 
@@ -46,3 +46,8 @@ Use a disposable test app and generated files if Preview is still in design revi
 - 2026-12-23T11:08Z Coordinator: tried for T738 on the lab PC, with main's image: an app given one file and no folder can open that file's own folder under /run/user/<uid>/doc, finds only that file there, and opens it by name without following links.
   - The file's identity (device and inode) is the same at every open. There is no creation time.
   - From that folder, the one above lists the other documents the same app was given in the session.
+- 2026-12-25T20:51Z From T1017, a confined read on the full stock Platform 26.08 from Flathub (arm64 VM, TEST image of base run 51810335045, 2026-12-25). This is apart from the trial with a disposable runtime and from the document access trial above.
+  - Tested: the TEST app, installed from a signed test source, read a generated JPEG, PNG and AVIF from its own data folder through the framework's call. Files' trial read a PNG in the person's folder. No new permission.
+  - Probes in three decoder places reached nothing of the account, no bus, no network.
+  - Not tested: a document handed over by the portal, Preview itself, PDF, x86_64.
+- 2026-12-25T21:20Z The confined read is now seen on the stock Platform on both architectures (T1017), with the framework's own call and no new permission. Left: PDF, Preview itself, and a document handed over by the portal.

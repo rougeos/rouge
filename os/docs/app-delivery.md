@@ -22,7 +22,7 @@ Four elements in `os/elements/delivery/`. No image depends on them, and `os/file
 
 The framework's files are the image's own, copied from the same artifacts and compared after the copy. libcares is there because Node links it and the stock Platform does not have it. Every other library Node, the module and the picture helper link must be in the list `os/files/delivery/platform-libraries`, or be linked by one that is: a new one stops the build, since an app would not start.
 
-**Pictures** (T1017). The helper is at `/app/lib/kit/libexec/rouge/picture-helper` as an app sees it, with `picture-decoders/` beside it. The framework's one call for pictures starts it there, in a sandbox that Flatpak's portal makes for the one file ([picture-helper.md](picture-helper.md)). The decoder of PDF pages is left out: it starts two programs of Poppler's, which the stock Platform does not have.
+**Pictures** (T1017). The helper is at `/app/lib/kit/libexec/rouge/picture-helper` as an app sees it, with `picture-decoders/` beside it. The framework's one call for pictures starts it there, in a sandbox that Flatpak's portal makes for the one file ([picture-helper.md](picture-helper.md)). The decoder of PDF pages is left out: it starts two programs of Poppler's, which the stock Platform does not have. The helper with its decoders adds 1,850,496 bytes to the extension on x86_64 and 1,872,136 on arm64 (the build of base run 51810335045), of an extension whose files are 139.6 MB and 131.3 MB.
 
 `framework.json`, beside the extension, holds the names an app's packaging needs: `extension`, `branch`, `platform`, `directory`, `libraries`, `start`, `app_branch`. They are written there once.
 
@@ -129,7 +129,26 @@ DL1 to DL5, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/
 
 The platform in these tests is a **stand-in** made from the machine's own libraries, under the stock platform's name. It proves the delivery, not that the stock platform has everything an app needs. The program that asks the portal for the picture helper, `flatpak-spawn`, is the stock platform's own, as the image does not have it.
 
-Tried once by hand on the stock Platform 26.08 from Flathub (aarch64, 2026-12-23, in a VM): the TEST app starts and draws its window, Node and the module load from the extension, and libcares from its `lib` folder.
+### On the stock Platform
+
+`--stock-platform` runs the same tests with the stock Freedesktop Platform from Flathub in place of the stand-in, installed for the account from the source the image has, its signature checked. It is a download of several hundred MB, so CI never uses it. It adds the checks of `os/tests/stock-platform.py` to DL1, and to DL5 a look at Files' trial with a picture.
+
+```sh
+os/tools/mac-vm test-delivery RUN_ID --stock-platform   # arm64, in a VM of its own
+lab/stock-platform.sh RUN_ID                            # a machine with our image, over SSH (DL1 and the trial)
+```
+
+The second is for the x86_64 test PC. Its header says what it does to the machine: it leaves nothing there.
+
+Seen on arm64 on 2026-12-25, with the image and app repository of base run 51810335045, Platform 26.08 (freedesktop-sdk-26.08.6, Flathub's commit `c7ee145b703a`, 770.7 MB installed). DL1 to DL5 all pass on it in a VM, and the second command's checks pass against a running VM:
+
+- the TEST app installs from our source and the Platform from Flathub with it, and its window opens. With the Platform come its graphics drivers (`GL.default`, twice 461 MB as listed), its translations and `codecs-extra`; the account's Flatpak folder then takes 1.4 GB;
+- every library that Node, the module, the picture helper, its decoders and the Platform's picture loaders link is in the Platform, but libcares, which the extension carries. So is every library the running app has loaded;
+- the framework's own call reads a JPEG, a PNG and an AVIF from inside the app, a broken file is `damaged`, and in a sub-sandbox with a network or in the app's own sandbox the helper gives no pixels;
+- a probe in the place of the JPEG decoder, of the library's program and of the Platform's picture loader reaches nothing of the account, no bus and no network;
+- Files' trial shows the person's folder, and the framework's call reads a picture there from the trial's sandbox with the permissions it has. **Files draws no thumbnail in its own window yet**, so that was not seen.
+
+Seen on x86_64 the same day, on the test PC with its Nvidia card (image and app repository of the same run, Platform 26.08 at Flathub's commit `55c0997eecae`, 724.5 MB installed): all 32 checks of the second command pass, the machine was left as it was, and a picture of the screen shows Files' trial with the person's folder. With the Platform come `GL.default` (twice 470 MB as listed) and Flathub's Nvidia driver (1.0 GB). **The account's Flatpak folder then takes 2.4 GB for its first app**, and each account has its own.
 
 ## What a real app's element changes
 

@@ -552,6 +552,9 @@ fn apply(popups: &Popups, s: &mut State) {
         }
         if (sh.size[0] - size[0]).abs() > 0.5 || (sh.size[1] - size[1]).abs() > 0.5 {
             sh.size = size;
+            if tracing() {
+                eprintln!("kit: overlay-step id={id} resized={}x{}", size[0], size[1]);
+            }
         }
     }
     for (id, parent, r) in popups.anchored.take() {
@@ -752,6 +755,13 @@ fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corne
 /// layout, where the view has not run again).
 fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
     let Some(host) = s.host.as_mut() else { return };
+    // A window's host read the window's scale as the window was made, before the compositor had
+    // said it, and hears no more of it. Without this a popup is fitted at that scale and moved once
+    // it is laid out at its own. A shell surface's host reads its overlay's at each open.
+    let scale = popups.window.borrow().as_ref().and_then(WindowHandle::scale).map(|s| s as f32);
+    if let Some(scale) = scale.filter(|&s| s != host.scale_factor()) {
+        host.set_scale_factor(scale);
+    }
     let had_open = !s.shown.is_empty();
     // A new content is laid out in its popup at the window's next poll, and its size followed then.
     let mut woken = false;
