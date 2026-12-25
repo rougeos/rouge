@@ -29,9 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
-- **Note** (T1448): the apps service says in `Watch` when the open apps are another lot than in your
-  `List`: `open_mark`, in both ([os/docs/apps-service.md](../../os/docs/apps-service.md)).
-  `appsService` does not read it yet.
+- **New. An app that keeps `appsService.list` hears when to read it again** (T1448, T1527). `list` and
+  `watch` both have `openMark`, a mark of the builds that are open now: when `watch` says another one than
+  your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. When `watch`'s is
+  missing, keep what you have
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "When an open app ends or starts").
 - **New. A shell surface tells when it gets the keyboard and loses it** (T1504): `addWindowSignalListener`
   with the surface (`SurfaceContext`) hears `focus` and `blur`, as for a window. The word comes the same way as
   typed letters, so after them; the compositor's feed does not.

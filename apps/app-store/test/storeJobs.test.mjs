@@ -48,7 +48,7 @@ function session(t) {
     const { promise, resolve } = Promise.withResolvers();
     calls.push({
       signal,
-      send: jobs => act(() => onProgress(method.read({ jobs, updates: "on" }))),
+      send: (jobs, mark = "one") => act(() => onProgress(method.read({ jobs, updates: "on", open_mark: mark }))),
       end: result => act(async () => resolve(result)),
     });
     return promise;
@@ -80,11 +80,14 @@ test("two pages share one Watch, including a preempted download and a missed Wai
   assert.equal(s.view().snapshot.kind, "unknown");
   assert.equal(s.view().page, undefined);
   await stream.send([]);
-  assert.deepEqual(s.view().snapshot, { kind: "value", value: { jobs: [], updates: { kind: "value", value: "on" } } });
+  assert.deepEqual(s.view().snapshot, { kind: "value", value: { jobs: [], updates: { kind: "value", value: "on" }, openMark: { kind: "value", value: "one" } } });
   assert.deepEqual(s.view().page, []);
   const renders = s.readers[0].length;
   await stream.send([]);
   assert.equal(s.readers[0].length, renders);
+  // An app that ended or started changes the mark alone, and is heard.
+  await stream.send([], "two");
+  assert.deepEqual(s.view().snapshot.value.openMark, { kind: "value", value: "two" });
   await stream.send([{ ...automatic, step: "downloading", percent: 82 }]);
   assert.equal(s.view().page[0].percent, 82);
   await stream.send([{ ...manual, step: "downloading", percent: 51 }, { ...automatic, step: "waiting" }]);

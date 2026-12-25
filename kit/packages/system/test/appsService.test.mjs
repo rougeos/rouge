@@ -29,7 +29,7 @@ async function answering(t, onCall) {
 }
 
 test("List: the page's example", async (t) => {
-  const fake = await answering(t, (call) => call.answer({ apps: [APP], image_apps: "known", shared_disk: 2469606195, sources: [SOURCE] }));
+  const fake = await answering(t, (call) => call.answer({ apps: [APP], image_apps: "known", shared_disk: 2469606195, sources: [SOURCE], open_mark: "5e1f" }));
   const { kind, value } = await callService(fake.at(appsService.list), {});
   assert.equal(kind, "done");
   assert.deepEqual(value, {
@@ -44,14 +44,17 @@ test("List: the page's example", async (t) => {
       name: "flathub", title: "Flathub", isOurs: false, isOn: true, branch: { kind: "value", value: "stable" },
       catalogue: { kind: "value", value: { path: SOURCE.catalogue.path, askedAt: 1798027200 } },
     }],
+    openMark: { kind: "value", value: "5e1f" },
   });
   assert.deepEqual(fake.calls, ["List"]);
 });
 
 test("List: no apps is an empty list, and what is left out says why", () => {
   const { read } = appsService.list;
-  assert.deepEqual(read({ apps: [], image_apps: "known", shared_disk_missing: "not-measured", sources: [] }),
-    { apps: [], imageApps: "known", sharedDisk: { kind: "missing", reason: "not-measured" }, sources: [] });
+  assert.deepEqual(read({ apps: [], image_apps: "known", shared_disk_missing: "not-measured", sources: [], open_mark_missing: "not-known" }),
+    { apps: [], imageApps: "known", sharedDisk: { kind: "missing", reason: "not-measured" }, sources: [], openMark: UNKNOWN });
+  // A service older than the mark says neither.
+  assert.deepEqual(read({ apps: [], sources: [] }).openMark, UNKNOWN);
   const { name, version, update, ...rest } = APP;
   const [app] = read({ apps: [{ ...rest, name_missing: "not-given", version_missing: "a later reason", update_missing: "never-asked", new_field: 1 }], sources: [] }).apps;
   assert.deepEqual([app.name, app.version, app.hasUpdate], [
@@ -334,7 +337,7 @@ const jobOf = (fields) => appsService.watch.read({ jobs: [{ ...JOB, ...fields }]
 
 test("Watch: the page's example, as it is followed", async (t) => {
   const done = { job: "18c3d5e7a9b04c10-3", kind: "update", id: "org.gimp.GIMP", source: "flathub", by: "itself", step: "done", changed: true, restart: true };
-  const answer = { jobs: [JOB, done], updates: "on" };
+  const answer = { jobs: [JOB, done], updates: "on", open_mark: "5e1f" };
   const fake = await answering(t, (call) => {
     assert.deepEqual([call.method, call.parameters, call.isFollowed], ["Watch", {}, true]);
     call.progress(answer);
@@ -351,6 +354,7 @@ test("Watch: the page's example, as it is followed", async (t) => {
       { job: done.job, kind: "update", appId: { kind: "value", value: done.id }, source: "flathub", by: "itself", step: "done", hasChanged: true, needsRestart: true },
     ],
     updates: { kind: "value", value: "on" },
+    openMark: { kind: "value", value: "5e1f" },
   });
 });
 
