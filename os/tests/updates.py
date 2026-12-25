@@ -59,6 +59,11 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                architectures: taken, LEFT set aside until LATER runs, then the
                record closed, WORKS kept and LEFT dropped; B6 the updater's own
                rollback, noticed by the next --auto, which skips LATER.
+  TS (signatures) with --signature GOOD (task T1546), on two machines: what
+               is not signed by a key the images accept is staged neither by
+               rouge-update (exit 4, one sentence, nothing set aside) nor by a
+               typed bootc switch; GOOD is taken afterwards, and a version
+               signed with the second key.
 
 Run as root on an x86_64 Linux host with KVM, QEMU, OVMF, swtpm, ssh and
 the virt-firmware package (as os/tests/integrity.py).
@@ -1487,6 +1492,96 @@ def staged_left(v):
     return [(n, int(z)) for n, z in re.findall(r"^staged (\S+) (\d+)\s*$", out.split("STAGED-END")[0], re.M)]
 
 
+# rouge-update's one sentence for an image the signature policy refuses
+# (NOT_OURS_TEXT, task T1546).
+NOT_OURS = ("This update could not be shown to come from us, so it was not installed. "
+            "Nothing on this computer changed.")
+# The refused tags (the job makes them: os/tests/signing.py) and the image
+# library's words for each, which bootc passes on and rouge-update knows the
+# case by.
+REFUSALS = (
+    ("sig-unsigned", "not signed", ("A signature was required, but no signature exists",)),
+    ("sig-other", "signed with a key the image does not accept",
+     ("cryptographic signature verification failed", "None of the signatures were accepted")),
+    ("sig-newer", "the signed version relabelled as newer, its signature put beside it", ("Signature for digest ",)),
+    ("sig-copied", "another image's signature put beside it", ("Signature for digest ",)),
+)
+
+
+def t_signature(good, two="sig-two"):
+    """TS1 to TS4: the images accept two keys (task T1546). Every tag of
+    REFUSALS has the files of GOOD (which is signed with key one and differs
+    from what runs) under another manifest, so only the signature keeps it
+    from being staged. TWO is signed with key two."""
+    from integrity import Verdicts
+    V = Verdicts({"TS1": [t for t, _, _ in REFUSALS], "TS2": [t for t, _, _ in REFUSALS],
+                  "TS3": ["taken", "nothing set aside"], "TS4": ["taken", "nothing set aside"]})
+    m = Machine("TS", overlay("TS"))
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        for tag, what, words in REFUSALS:
+            ref = f"{REGISTRY}/rouge-test:{tag}"
+            _, out = v.run("C=$(journalctl -n 0 --show-cursor | sed -n 's/^-- cursor: //p'); "
+                           f"rouge-update --to {ref} > /run/ts.out 2>&1; echo RC=$?; cat /run/ts.out; echo ==JOURNAL==; "
+                           'journalctl --sync; journalctl -t rouge-update --after-cursor="$C" --no-pager -o cat',
+                           timeout=1800)
+            said, _, journal = out.partition("==JOURNAL==")
+            st = update_status(v)
+            staged = staged_image(v)
+            V.note("TS1", tag, "RC=4" in said and NOT_OURS in said and "error:" not in said and "ignature" not in said
+                   and any(w in journal for w in words) and not staged and st.get("record") == "ok"
+                   and st.get("set_aside") is None,
+                   f"{what}: rouge-update --to {tag}:\n{said}\njournal:\n{journal}\nstaged {staged or 'nothing'}, "
+                   f"set aside {st.get('set_aside')}, record {st.get('record')}")
+            _, sw = v.run(f"bootc switch {ref} 2>&1 | tail -3; echo rc=${{PIPESTATUS[0]}}", timeout=1800)
+            staged = staged_image(v)
+            V.note("TS2", tag, "rc=0" not in sw and any(w in sw for w in words) and not staged,
+                   f"{what}: bootc switch {tag}:\n{sw}\nstaged {staged or 'nothing'}")
+        want = layout_blobs(good)[0]
+        rc, out = v.run(f"(rouge-update --to {REGISTRY}/rouge-test:{good} 2>&1 | tail -6; exit ${{PIPESTATUS[0]}})",
+                        timeout=3600)
+        V.note("TS3", "taken", rc == 0 and staged_image(v) == want,
+               f"after the refusals, rouge-update --to {good} (key one): status {rc}, staged "
+               f"{staged_image(v) or 'nothing'}, wanted {want}\n{out}")
+        st = update_status(v)
+        V.note("TS3", "nothing set aside", st.get("record") == "ok" and st.get("set_aside") is None
+               and not st.get("history"), f"set aside {st.get('set_aside')}, history {st.get('history')}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("TS1", "harness", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+    m = Machine("TS2", overlay("TS2"))
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        want = layout_blobs(two)[0]
+        _, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:{two} 2>&1 | tail -3; echo rc=${{PIPESTATUS[0]}}",
+                      timeout=3600)
+        V.note("TS4", "taken", "rc=0" in sw and staged_image(v) == want,
+               f"bootc switch {two} (key two): staged {staged_image(v) or 'nothing'}, wanted {want}\n{sw}")
+        st = update_status(v)
+        V.note("TS4", "nothing set aside", st.get("set_aside") is None, f"set aside {st.get('set_aside')}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("TS4", "harness", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+    for t, title, crit in (
+            ("TS1", "rouge-update stages nothing that is not signed by an accepted key",
+             f"for each case `rouge-update --to` exits 4 and says only '{NOT_OURS}' (nothing of bootc's text, which is "
+             "in the journal with the image library's words), stages nothing and sets nothing aside"),
+            ("TS2", "A typed bootc switch is refused the same way",
+             "for each case `bootc switch` fails with the image library's words and stages nothing"),
+            ("TS3", "A signed version is taken as usual after the refusals",
+             "`rouge-update --to` stages the version signed with key one; nothing is set aside and no history"),
+            ("TS4", "The second key is accepted", "`bootc switch` to the version signed with key two stages it")):
+        record(t, title, crit, "pass" if V.passed(t) else "fail", "\n".join(V.ev[t]))
+
+
 def t_cut_a(n, rnd):
     """Power cuts 1 to 5 s after `bootc switch` returned, /boot mounted;
     then the next update, which removes what the cut left."""
@@ -2443,6 +2538,9 @@ def main():
     ap.add_argument("--between", default="", metavar="BETWEEN,NEWEST,LATER",
                     help="ST1 to ST3: a version that may not be skipped (task T1489), on a disk that follows the tag "
                          "`follow`; three tags of the layout")
+    ap.add_argument("--signature", default="", metavar="GOOD",
+                    help="TS1 to TS4: signatures (task T1546). GOOD: a tag signed with key one whose files differ from "
+                         "what runs; needs the tags sig-* that os/tests/signing.py makes of it")
     ap.add_argument("--part", help="the workflow's job, which names this run's person-times result (PT-<part>)")
     A = ap.parse_args()
     person_times.install(vmtest)
@@ -2483,6 +2581,8 @@ def main():
             t_trial_panic()
         if A.trial == "never":
             t_trial_never()
+        if A.signature:
+            t_signature(A.signature)
         if A.between:
             t_between(*A.between.split(","))
         if A.back:

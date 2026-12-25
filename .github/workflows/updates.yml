@@ -27,6 +27,11 @@
 #      counter and the next start writes nothing to the EFI partition; a
 #      kernel that panics (GP), and (GN) a version that never gets good, are left
 #      after three starts and not taken again by themselves; power cuts.
+#      G also takes signatures (task T1546): what is not signed by a key the
+#      image accepts is not staged.
+# Every image of every part requires a signature from the tests' registry
+# (the policy and TEST public keys added before the variants, every tag
+# signed by os/tests/signing.py with keys made in the job).
 # Sealed with THROWAWAY test keys made in this job (as integrity.yml); the
 # images are served from a registry on the runner (os/tests/oci-registry.py).
 #
@@ -142,6 +147,12 @@ jobs:
         zstd -d -c in/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
         mkdir -p /var/tmp/oci/a && zstd -d -c in/rouge-test-x86_64.oci.tar.zst | tar -C /var/tmp/oci/a -xf -
         rm -rf in
+        # The signature policy and TEST public keys (task T1546), before the
+        # variants, so that every image of this job has them.
+        os/tests/signing.py keys "$RUNNER_TEMP/sigkeys"
+        python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/a-policy \
+          $(os/tests/signing.py variant-args "$RUNNER_TEMP/sigkeys") | tee out/variant-policy.txt
+        rm -rf /var/tmp/oci/a && mv /var/tmp/oci/a-policy /var/tmp/oci/a
         if [ "$PART" = MS ] || [ "$PART" = R ] || [ "$PART" = P ]; then
           # One small file of one of our own elements (rouge/bootc-config.bst).
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/ours \
@@ -311,6 +322,23 @@ jobs:
             rm -rf /var/tmp/oci/$tag-reg /var/tmp/oci/$tag
           done
         fi
+        # Sign every tag (task T1546). Part G also takes copies of two that
+        # must be refused, and one signed with the second key.
+        signed=()
+        if [ "$PART" = G ]; then
+          for spec in sig-two:2 sig-unsigned:3 sig-other:4 sig-newer:9 sig-copied:8; do
+            os/tests/signing.py relabel /var/tmp/registry two "${spec%:*}" \
+              org.opencontainers.image.version=1.20000101."${spec#*:}"
+          done
+          signed=(sig-two=two sig-other=other sig-unsigned= sig-newer= sig-copied=)
+        fi
+        t0=$(date +%s)
+        os/tests/signing.py sign /var/tmp/registry "$RUNNER_TEMP/sigkeys" "${signed[@]}" | tee out/signed.txt
+        echo "sign_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
+        if [ "$PART" = G ]; then
+          os/tests/signing.py copy-signature /var/tmp/registry two sig-newer
+          os/tests/signing.py copy-signature /var/tmp/registry a sig-copied
+        fi
         for t in a ours kernel; do
           sudo podman image exists localhost/rouge-test:$t || continue
           d=$(jq -r --arg t "$t" '.manifests[] | select(.annotations["org.opencontainers.image.ref.name"] == $t) | .digest' /var/tmp/registry/index.json)
@@ -332,7 +360,8 @@ jobs:
         elif [ "$PART" = FN ]; then
           args=(--fail noroot)
         elif [ "$PART" = G ]; then
-          args=(--trial good)
+          # and signatures (task T1546), in a part with room that every run has.
+          args=(--trial good --signature two)
         elif [ "$PART" = GP ]; then
           args=(--trial panic)
         elif [ "$PART" = GN ]; then
@@ -418,14 +447,14 @@ jobs:
           p=$(sed -n 's/^part=//p' parts/part.txt)
           [ -n "$p" ] && mkdir -p "out/parts/$p" && cp -r parts/. "out/parts/$p/"
         fi
-        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 P-b P-c P-a B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3"
+        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 P-b P-c P-a B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3 TS1 TS2 TS3 TS4"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
         # Parts named by hand: only their tests are wanted.
         if [ -n "$PARTS" ]; then
           picked=
           for t in $want; do
-            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1) p=G;; *) p=;; esac
+            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1|TS*) p=G;; *) p=;; esac
             echo "$PARTS" | jq -e --arg p "$p" 'index($p) != null' >/dev/null && picked="$picked $t"
           done
           want=$picked

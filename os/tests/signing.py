@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""THROWAWAY TEST keys and signatures for the update tests (task T1546).
+
+    signing.py keys DIR               two keys the test images accept (one,
+                                      two) and one they do not (other), with
+                                      the images' policy files
+    signing.py variant-args DIR       make-variant.py's arguments that put
+                                      the policy and the public keys into an
+                                      unsigned image before it is sealed
+    signing.py relabel LAYOUT SRC DST KEY=VALUE...
+                                      tag DST: the image at SRC with labels
+                                      added, its layers untouched
+    signing.py sign LAYOUT DIR [TAG=KEY]...
+                                      sign every tag of the layout with key
+                                      one; TAG=KEY names another key, TAG=
+                                      leaves it unsigned
+    signing.py copy-signature LAYOUT FROM TO
+                                      put FROM's signature where TO's would be
+
+A signature is what a registry holds beside an image: the manifest tagged
+sha256-<its digest>.sig. skopeo signs on the way into a registry only, so
+`sign` pushes through one of its own and copies the signature tags into the
+layout that oci-registry.py serves. The guest reaches that at 10.0.2.2:5000,
+so that is the identity signed.
+
+DIR is temporary storage of the current job: the private keys are never
+uploaded, cached or committed, and are thrown away with the job.
+"""
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+
+GUEST = "10.0.2.2:5000"
+REPOSITORY = "rouge-test"
+ACCEPTED = ("one", "two")
+KEYS = ACCEPTED + ("other",)
+REF_NAME = "org.opencontainers.image.ref.name"
+KEY_FOLDER = "/usr/lib/rouge/keys"
+# distribution 2.8.3, as base.yml's rehearsal registry.
+REGISTRY_IMAGE = ("docker.io/library/registry:2.8.3@sha256:"
+                  "a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373")
+PORT = 5001
+
+
+def run(*cmd):
+    subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)
+
+
+def keys(folder):
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    empty = os.path.join(folder, "empty")
+    open(empty, "w").close()
+    for k in KEYS:
+        run("skopeo", "generate-sigstore-key", "--output-prefix", os.path.join(folder, k), "--passphrase-file", empty)
+    policy = {"default": [{"type": "insecureAcceptAnything"}],
+              "transports": {"docker": {GUEST: [{
+                  "type": "sigstoreSigned",
+                  "keyPaths": [f"{KEY_FOLDER}/test-{k}.pub" for k in ACCEPTED],
+                  "signedIdentity": {"type": "matchRepository"}}]}}}
+    with open(os.path.join(folder, "policy.json"), "w") as f:
+        json.dump(policy, f, indent=1)
+    with open(os.path.join(folder, "guest.yaml"), "w") as f:
+        f.write(f"docker:\n  {GUEST}:\n    use-sigstore-attachments: true\n")
+
+
+def variant_args(folder):
+    args = []
+    for d in ("/etc/containers", "/etc/containers/registries.d", KEY_FOLDER):
+        args += ["--mkdir", d, "755"]
+    files = [("/etc/containers/policy.json", "policy.json"),
+             ("/etc/containers/registries.d/50-rouge-test.yaml", "guest.yaml")]
+    files += [(f"{KEY_FOLDER}/test-{k}.pub", f"{k}.pub") for k in ACCEPTED]
+    for path, name in files:
+        args += ["--add", path, "644", os.path.join(folder, name)]
+    return args
+
+
+def read_index(layout):
+    with open(os.path.join(layout, "index.json")) as f:
+        return json.load(f)
+
+
+def write_index(layout, index):
+    path = os.path.join(layout, "index.json")
+    with open(path + ".new", "w") as f:
+        json.dump(index, f)
+    os.replace(path + ".new", path)
+
+
+def entry(index, tag):
+    found = [m for m in index["manifests"] if m.get("annotations", {}).get(REF_NAME) == tag]
+    if not found:
+        raise SystemExit(f"no tag {tag} in the layout")
+    return found[0]
+
+
+def put_tag(layout, tag, desc):
+    index = read_index(layout)
+    index["manifests"] = [m for m in index["manifests"] if m.get("annotations", {}).get(REF_NAME) != tag]
+    index["manifests"].append(dict(desc, annotations={REF_NAME: tag}))
+    write_index(layout, index)
+
+
+def blob(layout, digest):
+    return os.path.join(layout, "blobs", "sha256", digest.split(":", 1)[1])
+
+
+def put_blob(layout, value):
+    data = json.dumps(value).encode()
+    digest = "sha256:" + hashlib.sha256(data).hexdigest()
+    with open(blob(layout, digest), "wb") as f:
+        f.write(data)
+    return digest, len(data)
+
+
+def relabel(layout, src, dst, labels):
+    desc = entry(read_index(layout), src)
+    with open(blob(layout, desc["digest"])) as f:
+        manifest = json.load(f)
+    with open(blob(layout, manifest["config"]["digest"])) as f:
+        config = json.load(f)
+    inner = config["config"] = config.get("config") or {}
+    inner["Labels"] = dict(inner.get("Labels") or {}, **dict(x.split("=", 1) for x in labels))
+    digest, size = put_blob(layout, config)
+    manifest["config"] = dict(manifest["config"], digest=digest, size=size)
+    digest, size = put_blob(layout, manifest)
+    put_tag(layout, dst, {"mediaType": desc["mediaType"], "digest": digest, "size": size})
+    print(f"{dst}: {src} with {' '.join(labels)}: {digest}")
+
+
+def signature_tag(digest):
+    return digest.replace(":", "-") + ".sig"
+
+
+def copy_signature(layout, src, dst):
+    index = read_index(layout)
+    signature = entry(index, signature_tag(entry(index, src)["digest"]))
+    put_tag(layout, signature_tag(entry(index, dst)["digest"]), signature)
+
+
+def sign(layout, folder, chosen):
+    chosen = dict(x.split("=", 1) for x in chosen)
+    tags = [m["annotations"][REF_NAME] for m in read_index(layout)["manifests"]
+            if REF_NAME in m.get("annotations", {}) and not m["annotations"][REF_NAME].endswith(".sig")]
+    unknown = sorted(set(chosen) - set(tags))
+    if unknown:
+        raise SystemExit(f"no such tags: {unknown}")
+    conf = os.path.join(folder, "host.d")
+    os.makedirs(conf, exist_ok=True)
+    with open(os.path.join(conf, "host.yaml"), "w") as f:
+        f.write(f"docker:\n  localhost:{PORT}:\n    use-sigstore-attachments: true\n")
+    store = os.path.join(folder, "registry")
+    os.makedirs(store, exist_ok=True)
+    podman = ["podman"] if os.geteuid() == 0 else ["sudo", "podman"]
+    run(*podman, "run", "-d", "--name", "rouge-sign", "-p", f"127.0.0.1:{PORT}:5000",
+        "-v", f"{store}:/var/lib/registry", REGISTRY_IMAGE)
+    try:
+        for attempt in range(30):
+            if subprocess.run(["curl", "-fs", f"http://localhost:{PORT}/v2/"], stdout=subprocess.DEVNULL).returncode == 0:
+                break
+            time.sleep(1)
+        skopeo = ["skopeo", "--registries.d", conf, "copy", "-q", "--preserve-digests"]
+        for tag in tags:
+            key = chosen.get(tag, "one")
+            if not key:
+                continue
+            name = f"localhost:{PORT}/{REPOSITORY}"
+            run(*skopeo, "--dest-tls-verify=false", "--sign-by-sigstore-private-key",
+                os.path.join(folder, f"{key}.private"), "--sign-passphrase-file", os.path.join(folder, "empty"),
+                "--sign-identity", f"{GUEST}/{REPOSITORY}:{tag}", f"oci:{layout}:{tag}", f"docker://{name}:{tag}")
+            sig = signature_tag(entry(read_index(layout), tag)["digest"])
+            run(*skopeo, "--src-tls-verify=false", f"docker://{name}:{sig}", f"oci:{layout}:{sig}")
+            print(f"signed {tag} with key {key}", flush=True)
+    finally:
+        subprocess.run([*podman, "rm", "-f", "rouge-sign"], stdout=subprocess.DEVNULL)
+        subprocess.run([*podman[:-1], "rm", "-rf", store])
+
+
+def main():
+    what, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else (None, [])
+    if what == "keys" and len(args) == 1:
+        keys(args[0])
+    elif what == "variant-args" and len(args) == 1:
+        print("\n".join(variant_args(args[0])))
+    elif what == "relabel" and len(args) >= 4:
+        relabel(args[0], args[1], args[2], args[3:])
+    elif what == "sign" and len(args) >= 2:
+        sign(args[0], args[1], args[2:])
+    elif what == "copy-signature" and len(args) == 3:
+        copy_signature(*args)
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()
