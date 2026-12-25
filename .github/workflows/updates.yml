@@ -11,6 +11,9 @@
 #   I  rouge-install, from the TEST image run as an installer, onto blank
 #      NVMe disks, typed at its console, and the installed machines started
 #      alone, one updating by its name and going back (task T214);
+#   IS the installer's stick (task T1561): the TEST image started from its
+#      second boot image under Secure Boot, installing onto a blank disk, and
+#      failing closed (I9);
 #   IC rouge-install again (task T1559): cut at each place, disks that held
 #      other systems, no working security chip, and an offline install started
 #      with Secure Boot on;
@@ -36,7 +39,7 @@
 # Jobs side by side, each on its own overlays of its own disk A: F (the image
 # that hangs) and FN (the image whose root cannot be mounted), MS
 # (measurements and sequences), R (room for an update), I (the install
-# command), IC (its cuts and refusals), P (power cuts), B (after going back), E (the boot bundle), G, GP and GN
+# command), IC (its cuts and refusals), IS (the installer's stick), P (power cuts), B (after going back), E (the boot bundle), G, GP and GN
 # (a version on trial), ST (a version not to be skipped); each seals
 # only the images its tests use. A last job, verdict, merges their results
 # into one report, report-updates-x86_64, and fails if a test did not pass or
@@ -95,7 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","FN","MS","R","I","IC","P","B","E","ST","G","GP","GN"]' || '["MS","R","I","IC","P","B","E","ST","G","GP","GN"]')) }}
+        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","FN","MS","R","I","IC","IS","P","B","E","ST","G","GP","GN"]' || '["MS","R","I","IC","IS","P","B","E","ST","G","GP","GN"]')) }}
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -164,6 +167,12 @@ jobs:
           # rouge-install's cuts (task T1559) install the installer's own
           # image only.
           variants=(a)
+        elif [ "$PART" = IS ]; then
+          # The stick (task T1561): A, and A with an empty list of what may
+          # run, whose stick must say it cannot start.
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/nolist \
+            --empty /usr/lib/rouge/installer/may-run | tee out/variant-nolist.txt
+          variants=(a nolist)
         elif [ "$PART" = E ]; then
           python3 os/tests/esp-pieces.py images /var/tmp/oci/a /var/tmp/oci | tee out/variant-esp.txt
           rm -rf /var/tmp/oci/a
@@ -217,9 +226,11 @@ jobs:
         # (part B then gives three copies made-up versions for B7, below).
         seal() {  # SOURCE TARGET KEYS NAME [VERSION]
           t0=$(date +%s)
+          # Part IS also makes each image's stick boot image (SEAL_STICK).
+          local stick=; [ "$PART" != IS ] || stick=1
           # SEAL_STEPS: the versions made up here are older than every real
           # one, so no list of the tree's may go into these images.
-          sudo SEAL_STEPS=/dev/null SEAL_VERSION="${5:-}" SEAL_OUT=out/seal-$4 os/tools/seal-image /var/tmp/seal-tools "$1" "$2" "$3" > out/seal-$4.log 2>&1 \
+          sudo SEAL_STEPS=/dev/null SEAL_STICK="$stick" SEAL_VERSION="${5:-}" SEAL_OUT=out/seal-$4 os/tools/seal-image /var/tmp/seal-tools "$1" "$2" "$3" > out/seal-$4.log 2>&1 \
             || { tail -40 out/seal-$4.log; exit 1; }
           echo "seal_seconds_$4=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         }
@@ -244,6 +255,8 @@ jobs:
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
         elif [ "$PART" = IC ]; then
           :
+        elif [ "$PART" = IS ]; then
+          seal localhost/rouge-test:unsigned-nolist localhost/rouge-test:nolist "$k" nolist
         elif [ "$PART" = E ]; then
           for t in pa pb pc; do seal localhost/rouge-test:unsigned-$t localhost/rouge-test:$t "$k" $t; done
           grep -h esp_piece out/seal-p*/seal-summary.txt
@@ -267,6 +280,16 @@ jobs:
         follow=(); [ "$PART" = ST ] && follow=(--target-imgref 10.0.2.2:5000/rouge-test:follow)
         sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:$first out/a.raw 16G 1G "${follow[@]}" > out/install-a.log 2>&1 || { tail -40 out/install-a.log; exit 1; }
         sudo chown "$(id -u)" out/a.raw
+        if [ "$PART" = IS ]; then
+          # The sticks: the same disks with the stick's boot image in place of
+          # their own (os/tools/make-stick).
+          sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:nolist out/nolist.raw 16G 1G > out/install-nolist.log 2>&1 || { tail -40 out/install-nolist.log; exit 1; }
+          sudo os/tools/make-stick out/nolist.raw out/seal-nolist/stick.efi
+          sudo cp --sparse=always out/a.raw out/stick.raw
+          sudo os/tools/make-stick out/stick.raw out/seal-a/stick.efi
+          sudo rm -f out/seal-a/stick.efi out/seal-nolist/stick.efi
+          sudo chown "$(id -u)" out/stick.raw out/nolist.raw
+        fi
         # skopeo compresses the layers with gzip on the way into the layout,
         # as it does when pushing to a registry.
         sudo mkdir -p /var/tmp/registry
@@ -358,6 +381,8 @@ jobs:
           args=(--install)
         elif [ "$PART" = IC ]; then
           args=(--install-cuts)
+        elif [ "$PART" = IS ]; then
+          args=(--stick out/stick.raw --stick-nolist out/nolist.raw)
         elif [ "$PART" = P ]; then
           # Power cuts (task T270): 2 after a switch, 3 after a rollback, 3
           # inside the finalize.
@@ -433,14 +458,14 @@ jobs:
           p=$(sed -n 's/^part=//p' parts/part.txt)
           [ -n "$p" ] && mkdir -p "out/parts/$p" && cp -r parts/. "out/parts/$p/"
         fi
-        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 I4 I5 I6 I7 I8 P-b P-c P-a B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3"
+        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 I4 I5 I6 I7 I8 I9 P-b P-c P-a B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
         # Parts named by hand: only their tests are wanted.
         if [ -n "$PARTS" ]; then
           picked=
           for t in $want; do
-            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I[4-8]) p=IC;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1) p=G;; *) p=;; esac
+            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I[4-8]) p=IC;; I9) p=IS;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1) p=G;; *) p=;; esac
             echo "$PARTS" | jq -e --arg p "$p" 'index($p) != null' >/dev/null && picked="$picked $t"
           done
           want=$picked

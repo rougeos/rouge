@@ -1,0 +1,28 @@
+#!/bin/bash
+# Make a disk of the installed TEST image into the installer's stick (task
+# T1561): put the stick's boot image (SEAL_STICK=1 of os/tools/seal-image) on
+# its ESP in place of the image's own, under the same name, so that the
+# loader's entry starts it. The root is not touched: both boot images carry
+# the one composefs digest, checked here.
+#
+#   os/tools/make-stick DISK.raw STICK.efi     (the disk is changed)
+#
+# Needs root on Linux.
+set -euo pipefail
+disk="$1"; efi="$(realpath "$2")"
+digest() { grep -a -o 'composefs.digest=v1-sha512-12:[0-9a-f]*' "$1" | head -1; }
+want=$(digest "${efi}") || { echo "make-stick: ${efi} names no composefs digest" >&2; exit 1; }
+grep -a -q 'rouge\.installer=1' "${efi}" || { echo "make-stick: ${efi} is not a stick's boot image" >&2; exit 1; }
+dev=$(losetup --find --show --partscan "${disk}")
+esp=$(mktemp -d /var/tmp/rouge-stick.XXXXXX)
+cleanup() { umount "${esp}" 2>/dev/null || true; losetup -d "${dev}" 2>/dev/null || true; rmdir "${esp}" 2>/dev/null || true; }
+trap cleanup EXIT
+udevadm settle 2>/dev/null || true
+mount "${dev}p1" "${esp}"
+shopt -s nullglob
+images=("${esp}"/EFI/Linux/bootc/*.efi)
+[ "${#images[@]}" = 1 ] || { echo "make-stick: the disk has ${#images[@]} boot images, not one" >&2; exit 1; }
+[ "$(digest "${images[0]}")" = "${want}" ] || { echo "make-stick: the stick's boot image is not of the disk's root" >&2; exit 1; }
+cp "${efi}" "${images[0]}"
+sync
+echo "make-stick: ${disk} starts as the installer's stick"

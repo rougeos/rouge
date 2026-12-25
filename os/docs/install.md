@@ -109,7 +109,7 @@ Then `poweroff`, remove the stick, and start the machine.
 
 The machine starts to a console, with root logged in; there is no sign-in screen yet. To see the desktop as it is today, as root (on the console or over SSH): `rouge-session start dev`. It starts our compositor on the machine's screen for the account `dev`, with what the desktop has so far; `rouge-session stop dev` ends it ([dev-image.md](dev-image.md), "The test account").
 
-## The stick's mode and the installer's service (task T1561, not yet a stick)
+## The stick's mode and the installer's service (task T1561, TEST only so far)
 
 Started with `rouge.installer=1 systemd.unit=rouge-stick.target noresume systemd.swap=0` on the kernel's command line, the TEST image is a stick and not a computer to use:
 
@@ -135,7 +135,9 @@ What the image's generators make on a stick (they run at the same time as ours, 
 | `bless-boot`, `tpm2`, `ssh`, `rc-local` | masked (ssh's and imds's generators are masked in the image already) |
 | `debug`, `run`, `import`, `factory-reset`, `system-update`, `podman`, `ostree` | nothing without an argument, a credential or a file the image does not have |
 
-The signed boot image that carries the argument, and the stick itself, are not made by the build yet.
+**The stick itself** is the image's disk with a second signed boot image in place of its own: the same kernel, initramfs and root (one composefs digest), with `rouge.installer=1 systemd.unit=rouge-stick.target noresume systemd.swap=0 rd.md=0 rd.lvm=0` (`os/files/test-install/installer/stick-kargs`) after the image's own options. `SEAL_STICK=1` with `os/tools/seal-image` writes it (`SEAL_OUT/stick.efi`), and `os/tools/make-stick DISK.raw stick.efi` puts it on a disk's ESP. The disk it installs gets the image's ordinary boot image. No released image or downloadable stick is made this way yet.
+
+Updates test I9 (`os/tests/updates.py --stick`, workflow `updates`, part IS) starts such a stick under Secure Boot with no network. The stick has no shell: on a TEST image only, `rouge-installer-test.service` runs the script given as the system credential `rouge.test` (`os/tests/stick-guest.py`). It checks that only what may run is active and listening; that an md set stays unassembled and the stick is not offered; that callers other than the screens' user are refused; that a disk changed after it was chosen is not installed; that a watcher joins again and a second start is Busy; that a killed service leaves an unfinished disk which a new plan installs; that the installed disk starts with Secure Boot on as an ordinary system; and that the stick says it cannot start and switches off when a mount fails, or when the list of what may run is empty.
 
 ## 7. Update
 

@@ -9,3 +9,7 @@ After=basic.target
 Conflicts=rescue.target shutdown.target
 AllowIsolate=yes
 Wants=rouge-installer.socket rouge-setup-screen.service
+# I9's way in, on a TEST stick only (the stick has no shell). Named here and
+# never linked into .wants/: what is linked there would run even when the
+# generator has put its closed target in place of this one.
+Wants=rouge-installer-test.service

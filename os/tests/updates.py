@@ -40,6 +40,9 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                Secure Boot off (the installer's composefs digest); both of
                24 GiB, the smallest the command accepts. Needs the tags ours,
                two and follow (= two) in the layout.
+  IS           with --stick (task T1561): I9, the installer's stick started
+                 under Secure Boot (os/tests/stick-guest.py runs on it), what
+                 it installs, and its two ways of failing closed.
   IC           with --install-cuts (task T1559): I4 the power cut at places the
                program names (through a wrapper of the installer's own
                program), I5 the smallest disk and swap, I6 no working security
@@ -133,11 +136,11 @@ def record(tid, title, criterion, result, evidence, **extra):
     print(f"[{tid}] {r['result']}: {title}", flush=True)
 
 
-def overlay(name):
+def overlay(name, disk=None):
     path = os.path.join(A.work, f"{name}.qcow2")
     if os.path.exists(path):
         os.unlink(path)
-    sh("qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b", os.path.abspath(A.disk), path)
+    sh("qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b", os.path.abspath(disk or A.disk), path)
     return path
 
 
@@ -2818,6 +2821,124 @@ def t_trial_never():
            "pass" if ok else "fail", "\n".join(ev))
 
 
+def t_stick():
+    """I9 (task T1561): the installer's stick. A.stick is the TEST image's
+    disk with the stick's boot image in place of its own (os/tools/make-stick),
+    A.stick_nolist the same of an image whose list of what may run is empty.
+    The stick has no shell: os/tests/stick-guest.py runs on it from a system
+    credential and says what it found."""
+    from integrity import Verdicts
+    V = Verdicts({"I9": ["only what may run", "only its sockets listen", "no network", "computer",
+                         "the target is offered", "the stick is not offered", "the md set stays unassembled",
+                         "root is refused", "another user is refused", "a changed disk is not installed",
+                         "first run", "joins again", "one at a time", "reached the copy", "killed: failed",
+                         "killed: nothing left", "killed: unfinished disk", "a new plan is taken", "installed",
+                         "the installed disk starts", "switched off", "closed: a mount fails",
+                         "closed: no list"]})
+    disks = {n: os.path.join(A.work, f"is-{n}.raw") for n in ("t", "m1", "m2")}
+    for n, path in disks.items():
+        with open(path, "wb") as f:
+            size = 24 << 30 if n == "t" else 64 << 20
+            f.truncate(size)
+            if n == "t":
+                for off in (0, size - (1 << 20)):
+                    f.seek(off)
+                    f.write(os.urandom(1 << 20))
+
+    def drives(names):
+        out = []
+        for n in names:
+            out += ["-drive", f"file={disks[n]},format=raw,if=none,id={n},discard=unmap",
+                    "-device", f"nvme,serial=i9-{n},drive={n}"]
+        return out
+
+    def credential(name, content):
+        return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}={base64.b64encode(content).decode()}"]
+
+    digest = None
+    try:
+        # The md set the stick must leave alone, made by an ordinary start.
+        m = Machine("I9-before", overlay("I9-before"), extra_args=drives(("m1", "m2")))
+        try:
+            v = m.start()
+            v.login(300)
+            digest = booted_digest(v)
+            _, out = v.run("ok=1; for i in m1 m2; do d=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_i9-$i; "
+                           "printf 'label: gpt\\ntype=linux\\n' | sfdisk -q $d || ok=; udevadm settle; done; "
+                           "p=$(ls /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_i9-m[12]-part1) && "
+                           "mdadm --create /dev/md9 --run -q --level=1 --raid-devices=2 $p && mdadm --stop -q /dev/md9 "
+                           "&& [ -n \"$ok\" ] && sync && echo MA\"\"DE")
+            if "MADE" not in out:
+                raise RuntimeError(f"no md set: {out[-600:]}")
+            v.poweroff()
+        finally:
+            m.stop()
+
+        guest = open(os.path.join(HERE, "stick-guest.py"), "rb").read()
+        m = Machine("I9", overlay("I9", A.stick),
+                    extra_args=drives(("t", "m1", "m2")) + credential("rouge.test", guest))
+        try:
+            v = m.start()
+            v.wait(r"I9 end", 2700)
+            text = v.text().replace("\r", "")
+            for key, good, what in re.findall(r"I9 ([a-z][a-z0-9 :']*?) (ok|FAIL): (.*)", text):
+                V.note("I9", key, good == "ok", f"{key}: {what}")
+            end = time.time() + 180
+            while v.alive() and time.time() < end:
+                time.sleep(2)
+            V.note("I9", "switched off", "I9 end" in text and not v.alive(),
+                   f"the script ended and the stick switched off: {not v.alive()}" if "I9 end" in text
+                   else f"the script did not end: {text[-2000:]}")
+        finally:
+            m.stop()
+
+        # What it installed, started alone with Secure Boot on.
+        m = Machine("I9-installed", disks["t"])
+        try:
+            v = m.start()
+            v.login(300)
+            _, line = v.run("cat /proc/cmdline")
+            _, sb = v.run("bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p'")
+            got = booted_digest(v)
+            V.note("I9", "the installed disk starts", "composefs.digest=" in line and "rouge.installer" not in line
+                   and sb.strip().startswith("enabled") and digest and got == digest,
+                   f"Secure Boot: {sb.strip()}; composefs {got} (the stick's: {digest}); command line: {line.strip()[-300:]}")
+            v.poweroff()
+        finally:
+            m.stop()
+
+        # The mode fails closed: it says so and switches off, with no shell and
+        # no socket.
+        fstab = b"/dev/disk/by-label/nothing /mnt ext4 x-systemd.device-timeout=5s 0 0\n"
+        for tid, key, disk, extra in (("I9-mount", "closed: a mount fails", A.stick, credential("fstab.extra", fstab)),
+                                      ("I9-nolist", "closed: no list", A.stick_nolist, [])):
+            m = Machine(tid, overlay(tid, disk), extra_args=extra)
+            try:
+                v = m.start()
+                end = time.time() + 600
+                while v.alive() and time.time() < end:
+                    time.sleep(2)
+                text = v.text().replace("\r", "")
+                said = "This stick cannot start. The computer is switched off." in text
+                seen = [w for w in ("automatic login", "login:", "sh-5") if w in text]
+                if re.search(r"Listening on [^\r\n]*[Ii]nstaller", text):
+                    seen.append("the installer's socket")
+                V.note("I9", key, said and not v.alive() and not seen,
+                       f"said it: {said}; switched off: {not v.alive()}; seen on the console: {seen}; end: {text[-800:]}")
+            finally:
+                m.stop()
+    except Exception as e:  # noqa: BLE001
+        V.note("I9", "harness", False, f"harness error: {e!r}")
+    record("I9", "The installer's stick",
+           "The TEST image's disk with the stick's boot image, under Secure Boot, with no network: only what may run is "
+           "active and listens; an md set stays unassembled and the stick is not offered; callers other than the screens' "
+           "user are refused; a changed disk is not installed; a watcher joins again, a second start is Busy, a killed "
+           "service leaves an unfinished disk that a new plan installs; that disk starts with Secure Boot on as an "
+           "ordinary system; with a mount that fails, and with the list of what may run empty, the stick says it cannot "
+           "start and switches off",
+           "pass" if V.passed("I9") else "fail", "\n".join(V.ev["I9"]))
+
+
 def main():
     global A
     ap = argparse.ArgumentParser()
@@ -2832,6 +2953,9 @@ def main():
     ap.add_argument("--install-cuts", action="store_true",
                     help="I4 to I8: rouge-install cut, on other systems' disks, without a chip, offline (task T1559). "
                          "Needs the tag follow (= the installer's image a) in the layout")
+    ap.add_argument("--stick", default="", metavar="DISK", help="I9: the installer's stick (task T1561): --disk's image with "
+                                                              "the stick's boot image; needs --stick-nolist")
+    ap.add_argument("--stick-nolist", default="", metavar="DISK", help="I9: the same of an image with an empty may-run list")
     ap.add_argument("--room", default="", metavar="TAG1,TAG2,TAG3", help="R1 to R3: room for an update (task T262)")
     ap.add_argument("--back", default="", metavar="WORKS,LEFT,LATER", help="B1 to B6: after going back (task T265); three tags of the layout")
     ap.add_argument("--order", default="", metavar="X,OLDER,NEWER,NAMED",
@@ -2869,6 +2993,8 @@ def main():
             t_install()
         if A.install_cuts:
             t_install_cut()
+        if A.stick:
+            t_stick()
         if A.cuts:
             na, nb, nc = (int(x) for x in A.cuts.split(","))
             seed = A.seed if A.seed is not None else int(time.time())
@@ -2899,7 +3025,7 @@ def main():
         shutil.rmtree(A.work, ignore_errors=True)
     passed, evidence = person_times.report(A.out)
     # One id a job (the workflow's parts), so that the merged report keeps each.
-    part = A.part or ("I" if A.install else "IC" if A.install_cuts else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "MS")
+    part = A.part or ("I" if A.install else "IC" if A.install_cuts else "IS" if A.stick else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "MS")
     record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}", person_times.CRITERION,
            "pass" if passed else "fail", evidence)
     bad = [r for r in RESULTS if r["result"] != "pass"]

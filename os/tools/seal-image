@@ -50,6 +50,13 @@
 #     the environment (os/tools/swap-kernel without --kit).
 # Self-test: os/tools/seal-image-test.
 #
+# SEAL_STICK=1, in the environment (with SEAL_OUT): also write
+# SEAL_OUT/stick.efi, the installer stick's boot image (task T1561): the
+# same kernel, initramfs and root (one composefs digest), with the stick's
+# kernel options (os/files/test-install/installer/stick-kargs) after the
+# image's, signed with the same key. It is not part of the image;
+# os/tools/make-stick puts it on a disk's ESP in place of the image's own.
+#
 # This is the signing step of spec 21 section 6.4, run with TEST keys. With
 # our kernel (built unsigned, with an empty certificate slot), it also
 # writes the module certificate into the kernel, rebuilds the kernel's boot
@@ -292,6 +299,19 @@ pieces=$(python3 -I "${here}/../files/bootc/rouge-esp-pieces" check "${root}") \
 if [ -n "${pieces}" ]; then echo "${pieces}"; fi
 grep -q 'composefs.digest=v1-sha512-12:' <<<"${cmdline}"
 if grep -q 'composefs[.a-z]*=?' <<<"${cmdline}"; then echo "refusing: verity made optional" >&2; exit 1; fi
+
+# 4d. The stick's boot image (SEAL_STICK, see the header).
+if [ -n "${SEAL_STICK:-}" ]; then
+  [ -n "${SEAL_OUT:-}" ] || { echo "seal-image: SEAL_STICK needs SEAL_OUT" >&2; exit 1; }
+  stick=$(cat "${here}/../files/test-install/installer/stick-kargs")
+  tool ukify build --linux "/work/kernel/${kver}/vmlinuz" --initrd "/work/kernel/${kver}/initramfs.img" \
+    --uname "${kver}" --cmdline "${cmdline} ${stick}" --os-release @/target/usr/lib/os-release \
+    --output /work/out/stick.efi --signtool systemd-sbsign --no-sign-kernel \
+    --secureboot-private-key /keys/db.key --secureboot-certificate /keys/db.crt
+  mkdir -p "${SEAL_OUT}"
+  cp "${work}/out/stick.efi" "${SEAL_OUT}/stick.efi"
+  echo "stick_cmdline=${cmdline} ${stick}"
+fi
 
 # 5. Put the UKI in /boot/EFI/Linux, where bootc install finds it. /boot is
 #    not part of the composefs digest.

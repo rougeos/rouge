@@ -27,6 +27,12 @@ bootc-early-overlay-relabel.service
 bootc-early-tmpfiles.service
 bootc-sysusers-shadow-sync.service
 dracut-shutdown.service
+# what the image starts by itself on every start: the ESP of the disk it runs
+# from (on demand), the root's label in the chip, udev's rules from credentials
+# (the product takes none)
+boot.automount
+systemd-pcrfs-root.service
+systemd-udev-load-credentials.service
 # memory
 dev-zram0.swap
 systemd-zram-setup@.service
@@ -43,3 +49,5 @@ dbus.service
 rouge-installer.socket
 rouge-installer.service
 rouge-setup-screen.service
+# I9's way in, on a TEST stick only (the product has no such unit)
+rouge-installer-test.service

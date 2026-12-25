@@ -31,4 +31,4 @@ config:
   - install -Dm755 installer/rouge-stick-mask "%{install-root}%{libexecdir}/rouge/installer/rouge-stick-mask"
   - install -Dm644 installer/may-run "%{install-root}%{indep-libdir}/rouge/installer/may-run"
   - install -Dm644 installer/follow "%{install-root}%{indep-libdir}/rouge/installer/follow"
-  - install -Dm644 -t "%{install-root}%{unitdir}" installer/rouge-stick.target installer/rouge-installer.socket installer/rouge-installer.service
+  - install -Dm644 -t "%{install-root}%{unitdir}" installer/rouge-stick.target installer/rouge-installer.socket installer/rouge-installer.service installer/rouge-installer-test.service

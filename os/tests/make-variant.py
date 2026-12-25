@@ -5,11 +5,13 @@ only the layer that holds the changed file is rewritten; every other layer
 keeps its bytes, so its digest is unchanged.
 
     make-variant.py SRC_LAYOUT DST_LAYOUT [--append PATH TEXT]...
-                    [--mkdir PATH MODE]... [--add PATH MODE FILE]...
+                    [--empty PATH]... [--mkdir PATH MODE]... [--add PATH MODE FILE]...
                     [--label KEY=VALUE]...
 
 --append  appends TEXT to an existing regular file, in the topmost layer that
           holds it (its size changes; owner, mode and time stay).
+--empty   leaves an existing regular file with nothing in it (owner, mode and
+          time stay).
 --add     adds a new regular file (MODE in octal), in the top layer, with
           its time taken from the file's parent directory, and the entries of
           the directories above it copied into that layer if it lacks them.
@@ -60,6 +62,7 @@ def main():
     ap.add_argument("src")
     ap.add_argument("dst")
     ap.add_argument("--append", nargs=2, action="append", default=[], metavar=("PATH", "TEXT"))
+    ap.add_argument("--empty", action="append", default=[], metavar="PATH")
     ap.add_argument("--mkdir", nargs=2, action="append", default=[], metavar=("PATH", "MODE"))
     ap.add_argument("--add", nargs=3, action="append", default=[], metavar=("PATH", "MODE", "FILE"))
     ap.add_argument("--label", action="append", default=[], metavar="KEY=VALUE")
@@ -85,7 +88,7 @@ def main():
 
     # Which layer holds each path (the topmost one wins).
     where, dirs = {}, {}
-    for i, l in enumerate(layers if a.append or a.add or a.mkdir else []):
+    for i, l in enumerate(layers if a.append or a.empty or a.add or a.mkdir else []):
         with tarfile.open(blob(a.src, l["digest"]), "r:") as t:
             for m in t:
                 where[norm(m.name)] = i
@@ -97,6 +100,11 @@ def main():
         if p not in where:
             raise SystemExit(f"{path}: not in the image")
         edits.setdefault(where[p], {})[p] = ("append", text.encode())
+    for path in a.empty:
+        p = norm(path)
+        if p not in where:
+            raise SystemExit(f"{path}: not in the image")
+        edits.setdefault(where[p], {})[p] = ("empty",)
     top = len(layers) - 1
     for path, mode in a.mkdir:
         p = norm(path)
@@ -129,8 +137,8 @@ def main():
             for m in tin:
                 p = norm(m.name)
                 present.add(p)
-                if m.isreg() and p in changes and changes[p][0] == "append":
-                    data = tin.extractfile(m).read() + changes[p][1]
+                if m.isreg() and p in changes and changes[p][0] in ("append", "empty"):
+                    data = tin.extractfile(m).read() + changes[p][1] if changes[p][0] == "append" else b""
                     m.size = len(data)
                     m.pax_headers = {k: v for k, v in m.pax_headers.items() if not k.startswith("freedesktopsdk.")}
                     tout.addfile(m, io.BytesIO(data))
