@@ -5,7 +5,7 @@ status: queued
 owner: queued: the performance review of the week of 2026-12-28
 area: kit
 created: 2026-12-24
-updated: 2026-12-25T06:20Z
+updated: 2026-12-25T08:47Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ More parts mean more machines at once, and each pays for its own start. So measu
   - The window waited its whole 150 ms, and the size was told 2 ms after that. The rule for "not judged" (T1111) covers a size told in time, or more than 50 ms late, and not this.
   - The app's own second render came 114 ms after its first, where 40 are asked for. So the machine was late at each step.
   - Seen once. To be counted with the others in this review, and the rule widened only with an argument.
+- 2026-12-25T08:47Z For the review: the compositor's frame-time check (T586) knows a machine loaded by other programs, and not one that is slow by itself. On 2026-12-25 it failed on such a runner, 5.37 ms where 5.0 is allowed, with four free cores and no waiting (51750804543); the same code takes 1.1 ms elsewhere. The framework's canvas check measures the runner's own speed first; the same could be done here.

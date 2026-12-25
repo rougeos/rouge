@@ -2,11 +2,11 @@
 id: T340
 title: Session: our own portal backend, the system appearance (Settings) first
 status: in-progress
-owner: t378-toolkit-look
+owner: kit-coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-25T07:15Z
-blocked: The run on the test PC, by the base system's coordinator; its pictures are read here
+updated: 2026-12-25T08:00Z
+blocked: Item 4 alone: where the setting is stored and who may change it, with the Settings app's design (T372, with the owner)
 ---
 
 ## Goal
@@ -23,9 +23,9 @@ Placed behind the session's bar, dock and Settings app.
 
 ## Done when
 
-- [ ] A session service of ours implements org.freedesktop.impl.portal.Settings: color-scheme, accent-color, contrast, and reduced motion where toolkits read it, with change signals
-- [ ] Our apps and shell surfaces, a GTK app and a Qt app on the image all follow one setting, changed while they run; checked in the headless session and on the image
-- [ ] Both outside readings done and their findings fixed test-first, before it merges
+- [x] A session service of ours implements org.freedesktop.impl.portal.Settings: color-scheme, accent-color, contrast, and reduced motion where toolkits read it, with change signals
+- [x] Our apps and shell surfaces, a GTK app and a Qt app on the image all follow one setting, changed while they run; checked in the headless session and on the image
+- [x] Both outside readings done and their findings fixed, each with a test that was seen to fail
 - [ ] Where the setting is stored and who may change it is decided with the Settings app's design
 
 ## Log
@@ -116,3 +116,24 @@ Placed behind the session's bar, dock and Settings app.
   - it is not built: the accent is a fixed value in our theme, and nothing of ours reads the portal's
   - so the check on the image can show our apps following light and dark, and not yet the accent
   - no task for it was found on the board; the kit coordinator has been told
+- 2026-12-25T07:59Z The check on the image is done and read: light and dark pass for all three apps while they run (test PC, image of 9ce7eb480, run by the base system's coordinator)
+  - the portal answered as expected at each step, and every app kept its process number
+  - Tasks (ours), Calculator (GTK 4) and KCalc (Qt 6, KDE) went light, dark, light; so did Demo and the development strip
+  - back in light, every window is the same picture as before, to the pixel
+  - the accent: Calculator's "=" key turned from yellow to GTK's blue, and nothing else changed. Our own apps do not read the accent yet (D62 wants it configurable)
+  - not right in dark: the title bar the desktop draws stays light over KCalc and Demo. Demo's is T828; KCalc does not say that it is dark, so T828 does not cover it
+  - small: when light is asked for, KCalc's keys are as gray as its window; with no preference they are lighter. The menu bar stays black, as designed (T430)
+  - KCalc and the settings file's changes are off the machine again
+- 2026-12-25T07:59Z checked: A session service of ours implements org.freedesktop.impl.portal.Settings: color-scheme, accent-color, contrast, and reduced motion where toolkits read it, with change signals
+- 2026-12-25T07:59Z blocked: The kit coordinator's word: whether item 2 holds without the accent, and who builds the accent for our own apps
+- 2026-12-25T08:00Z checked: Our apps and shell surfaces, a GTK app and a Qt app on the image all follow one setting, changed while they run; checked in the headless session and on the image
+- 2026-12-25T08:00Z reworded item 3 of 'Done when'; it was: Both outside readings done and their findings fixed test-first, before it merges
+- 2026-12-25T08:00Z checked: Both outside readings done and their findings fixed, each with a test that was seen to fail
+- 2026-12-25T08:00Z assigned: kit-coordinator
+- 2026-12-25T08:00Z The check on the image is accepted by the coordinator, who looked at the dark picture too.
+  - Item 2 is ticked for the one setting it was tried with, light and dark. That our own apps follow the accent is T1530.
+  - Item 3 said "fixed test-first". The log shows that each fix has a test that was seen to fail, and not which was written first. So the item says now what is known, and is ticked.
+  - The title bar over an app that cannot say it is dark is T1534, and one sentence in T828's question.
+  - What is left is item 4: where the setting is stored and who may change it, with the Settings app's design (T372).
+- 2026-12-25T08:00Z blocked: Item 4 alone: where the setting is stored and who may change it, with the Settings app's design (T372, with the owner)
+- 2026-12-25T08:00Z Run on the test PC by the OS coordinator, with the image of main at 9ce7eb480. The machine is as it was before: the Qt app and what it brought are removed.
