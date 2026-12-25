@@ -1,0 +1,17 @@
+# The stick's first screen. A placeholder: the screens are stage 4 (task
+# T1561 builds the mode and the service they stand on).
+[Unit]
+Description=Installer's screen (placeholder)
+ConditionKernelCommandLine=rouge.installer=1
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=rouge-setup
+TTYPath=/dev/tty1
+StandardInput=null
+StandardOutput=tty
+StandardError=journal
+ExecStart=/usr/bin/echo "The installer's screens are not built yet."
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

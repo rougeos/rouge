@@ -52,6 +52,7 @@ reserved rouge-graphical
 reserved rouge-greeter
 reserved rouge-hostname-load
 reserved rouge-hostname-save
+reserved rouge-installer
 reserved rouge-machine
 reserved rouge-marker
 reserved rouge-memory
@@ -59,9 +60,11 @@ reserved rouge-metadata-room
 reserved rouge-mtest
 reserved rouge-screen
 reserved rouge-session
+reserved rouge-setup
 reserved rouge-shell
 reserved rouge-signin
 reserved rouge-sleep
+reserved rouge-stick
 reserved rouge-test
 reserved rouge-update
 reserved rouge-zram-setup

@@ -496,7 +496,14 @@ class Events:
             self.stream.write(json.dumps(event) + "\n")
             self.stream.flush()
         except (OSError, ValueError):
-            pass
+            # The service is gone: nothing more is sent, and the end of this
+            # process flushes into nothing.
+            try:
+                null = os.open(os.devnull, os.O_WRONLY)
+                os.dup2(null, self.stream.fileno())
+                os.close(null)
+            except (OSError, ValueError, AttributeError):
+                pass
 
     def say(self, msg):
         ri.journal(msg)

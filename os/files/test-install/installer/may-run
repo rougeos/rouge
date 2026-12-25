@@ -1,0 +1,45 @@
+# What may run on the stick (rouge.installer=1), one unit a line, a template
+# as name@.kind. rouge-stick-generator masks every other unit that something
+# would start by itself; the test I9 compares what is active with this list.
+# A new unit is off on the stick until it is written here.
+
+# devices, files and the journal
+kmod-static-nodes.service
+systemd-modules-load.service
+systemd-sysctl.service
+systemd-sysusers.service
+systemd-tmpfiles-setup-dev-early.service
+systemd-tmpfiles-setup-dev.service
+systemd-tmpfiles-setup.service
+systemd-udevd.service
+systemd-udevd-control.socket
+systemd-udevd-kernel.socket
+systemd-udevd-varlink.socket
+systemd-udev-trigger.service
+systemd-journald.service
+systemd-journald.socket
+systemd-journald-dev-log.socket
+systemd-journal-flush.service
+systemd-remount-fs.service
+systemd-fsck-root.service
+systemd-random-seed.service
+bootc-early-overlay-relabel.service
+bootc-early-tmpfiles.service
+bootc-sysusers-shadow-sync.service
+dracut-shutdown.service
+# memory
+dev-zram0.swap
+systemd-zram-setup@.service
+rouge-zram-setup.service
+systemd-oomd.service
+systemd-oomd.socket
+# the screen's own hardware
+systemd-backlight@.service
+rouge-test-gpu-driver.service
+# the message bus
+dbus.socket
+dbus.service
+# the installer
+rouge-installer.socket
+rouge-installer.service
+rouge-stick-screen.service

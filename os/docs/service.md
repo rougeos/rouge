@@ -156,6 +156,8 @@ What it **cannot** tell, and what you must therefore never build on:
 
 Test 8 of the crate's table below is that case; `SV4` in the skeleton's test shows it on a running image.
 
+One exception. The installer's service on the stick (`rouge-installer`, task T1561) is Python, like the engine it drives, and checks only the caller's user ID (`SO_PEERCRED`) against its screens' user. That is accepted there because the stick runs no sandboxed app and no other person's program; a service on an installed system uses `rouge-peer`.
+
 ## State and secrets
 
 On Rouge, `/var` and `/etc` are in memory and are new at every start. The machine area, `/var/lib/rouge/area`, is the persistent place for the machine: an encrypted image opened with a key only this machine's TPM computes (spec 04 sections 1.3 and 3.6).

@@ -109,6 +109,17 @@ Then `poweroff`, remove the stick, and start the machine.
 
 The machine starts to a console, with root logged in; there is no sign-in screen yet. To see the desktop as it is today, as root (on the console or over SSH): `rouge-session start dev`. It starts our compositor on the machine's screen for the account `dev`, with what the desktop has so far; `rouge-session stop dev` ends it ([dev-image.md](dev-image.md), "The test account").
 
+## The stick's mode and the installer's service (task T1561, not yet a stick)
+
+Started with `rouge.installer=1 systemd.unit=rouge-stick.target` on the kernel's command line, the TEST image is a stick and not a computer to use:
+
+- Only what `/usr/lib/rouge/installer/may-run` names is started: no console sign-in, no SSH, no account service, no machine area, no updater, no network. A generator masks every other unit that something would start by itself.
+- udevd does not put RAID or LVM sets together, so that a stranger's disks are looked at and never started.
+- The screens are not built yet. A line on the first terminal says so.
+- The service `rouge-installer` answers `com.rougeos.Installer` (`/usr/share/rouge/installer/`) on `/run/rouge-installer/installer`, to the screens' user `rouge-setup` alone: `Probe`, `Plan`, `Start`, `Watch`, `Restart`. Nothing that crosses it is a path, an image name, a key or an option. The system it installs is the stick's own, and the name it follows is in `/usr/lib/rouge/installer/follow`.
+
+The signed boot image that carries the argument, and the stick itself, are not made by the build yet.
+
 ## 7. Update
 
 Updates are not automatic yet. As root:

@@ -261,6 +261,10 @@ jobs:
     - &src-rouge-install
       name: Unit tests of rouge-install
       run: python3 os/tests/rouge-install-unit.py
+    # The installer's service and the stick's mode, with no disk (T1561).
+    - &src-rouge-installer
+      name: Unit tests of the installer's service
+      run: python3 os/tests/rouge-installer-unit.py
     # Every part of the accounts test has its row in the one table that
     # accounts.yml asks (task T1498).
     - &src-accounts-table
@@ -1642,6 +1646,7 @@ jobs:
     - *src-flatpak-ceiling-lint
     - *src-offered-globals
     - *src-rouge-install
+    - *src-rouge-installer
     - *src-accounts-table
     - *src-kit-module
     - *src-dev-publish

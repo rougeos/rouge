@@ -314,5 +314,50 @@ import re
 check("the methods of the interface file",
       sorted(re.findall(r"^method (\w+)", idl, re.M)) == sorted(s.METHODS), re.findall(r"^method (\w+)", idl, re.M))
 
+# -- the stick's mode: what is masked --
+g = load("rouge_stick_generator", os.path.join(files, "installer", "rouge-stick-generator"))
+check("the mode by its argument alone", g.is_stick("a rouge.installer=1 b") and not g.is_stick("rouge.installer=0")
+      and not g.is_stick("a xrouge.installer=1") and not g.is_stick("quiet"))
+root = os.path.join(tmp, "root")
+
+
+def put(p, text=""):
+    os.makedirs(os.path.dirname(f"{root}/{p}"), exist_ok=True)
+    with open(f"{root}/{p}", "w") as f:
+        f.write(text)
+
+
+put("usr/lib/rouge/installer/may-run", "# kept\nsystemd-udevd.service\nsystemd-backlight@.service  # the screen\n")
+put("usr/lib/systemd/system/sysinit.target.wants/systemd-udevd.service")
+put("usr/lib/systemd/system/sysinit.target.wants/systemd-firstboot.service")
+put("usr/lib/systemd/system/sysinit.target.wants/sys-kernel-debug.mount")
+put("etc/systemd/system/sockets.target.wants/sshd.socket")
+put("run/systemd/system/timers.target.requires/x.timer")
+put("usr/lib/systemd/system/basic.target", "[Unit]\nWants=a.service b.target\nRequires=c.socket\n")
+put("usr/lib/systemd/system/paths.target.d/1.conf", "[Unit]\nWants=d.path\n")
+put("usr/lib/udev/rules.d/1.rules", 'ENV{SYSTEMD_WANTS}+="mdmonitor.service systemd-backlight@leds:$name.service"\n'
+    'ENV{SYSTEMD_WANTS}="mdadm-last-resort@$env{MD_DEVICE}.timer"\n')
+early = os.path.join(tmp, "early")
+os.mkdir(early)
+g.generate(root, early)
+masked = sorted(n for n in os.listdir(early) if os.path.islink(f"{early}/{n}"))
+check("everything not listed is masked, from every source",
+      masked == ["a.service", "autovt@.service", "c.socket", "console-getty.service", "d.path", "getty@.service",
+                 "mdadm-last-resort@.timer", "mdmonitor.service", "serial-getty@.service", "sshd.socket",
+                 "systemd-firstboot.service", "x.timer"], masked)
+check("a mask is /dev/null", all(os.readlink(f"{early}/{n}") == "/dev/null" for n in masked))
+with open(f"{early}/systemd-udevd.service.d/50-rouge-stick.conf") as f:
+    dropin = f.read()
+check("udevd masks the assembly rules before it starts",
+      all(f"ln -sfn /dev/null /run/udev/rules.d/{r}\n" in dropin for r in
+          ("64-md-raid-assembly.rules", "69-dm-lvm.rules")) and "[Service]" in dropin, dropin)
+with open(os.path.join(files, "installer", "may-run")) as f:
+    may = g.listed(f.read())
+check("the image's list: the installer is in it, sign-ins and the network are not",
+      {"rouge-installer.socket", "rouge-installer.service", "rouge-stick-screen.service"} <= may
+      and not any(x.startswith(("sshd", "getty", "serial-getty", "rouge-accounts", "rouge-machine-area",
+                                "systemd-networkd", "rouge-update", "udisks", "systemd-repart",
+                                "systemd-firstboot")) for x in may), may)
+
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)

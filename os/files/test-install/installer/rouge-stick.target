@@ -1,0 +1,11 @@
+# The stick's mode (task T1561): what a computer started from the installer's
+# stick runs, named on that boot image's command line (systemd.unit=). It
+# means "a stick", not "an installer": its first screen offers what the stick
+# can do, and Try (D511) will be another of its wants.
+[Unit]
+Description=Stick
+Requires=basic.target
+After=basic.target
+Conflicts=rescue.target shutdown.target
+AllowIsolate=yes
+Wants=rouge-installer.socket rouge-stick-screen.service

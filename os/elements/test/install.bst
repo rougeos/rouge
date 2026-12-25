@@ -1,8 +1,10 @@
 # TEST/dev IMAGE ONLY (task T214, os/docs/install.md): rouge-install, the
 # command that installs this image onto a disk, wiping it whole, from the
 # image started from a USB stick. It asks for the disk's name typed back and
-# refuses the disk the system runs from. The product image does not carry
-# it; the lint job checks.
+# refuses the disk the system runs from. And the stick's mode (task T1561):
+# started with rouge.installer=1, only what installer/may-run names runs, and
+# the installer's service answers the screens. The product image does not
+# carry any of it yet; the lint job checks.
 kind: manual
 
 sources:
@@ -14,7 +16,15 @@ build-depends:
 
 variables:
   strip-binaries: ''
+  unitdir: '%{indep-libdir}/systemd/system'
 
 config:
   install-commands:
   - install -Dm755 rouge-install "%{install-root}%{bindir}/rouge-install"
+  - install -Dm755 installer/rouge-installer "%{install-root}%{libexecdir}/rouge/installer/rouge-installer"
+  - install -Dm644 installer/com.rougeos.Installer.varlink "%{install-root}%{datadir}/rouge/installer/com.rougeos.Installer.varlink"
+  - install -Dm755 installer/rouge-stick-generator "%{install-root}%{indep-libdir}/systemd/system-generators/rouge-stick-generator"
+  - install -Dm644 installer/may-run "%{install-root}%{indep-libdir}/rouge/installer/may-run"
+  - install -Dm644 installer/follow "%{install-root}%{indep-libdir}/rouge/installer/follow"
+  - install -Dm644 -t "%{install-root}%{unitdir}" installer/rouge-stick.target installer/rouge-stick-screen.service installer/rouge-installer.socket installer/rouge-installer.service
+  - install -Dm644 installer/rouge-installer.conf "%{install-root}%{indep-libdir}/sysusers.d/rouge-installer.conf"
