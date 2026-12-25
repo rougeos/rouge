@@ -86,6 +86,8 @@ depends:
 # kernel in the image can ask for (rouge/firmware.bst).
 - rouge/firmware.bst
 - rouge/machine-area.bst
+# Room for the partition's metadata, made once (os/metadata-room/README.md).
+- rouge/metadata-room.bst
 # Paired Bluetooth devices, kept in that area (T896).
 - rouge/bluetooth.bst
 # UPower does not set the keyboard's light (T896).

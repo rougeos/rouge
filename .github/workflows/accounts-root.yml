@@ -19,7 +19,7 @@ on:
   # Work branches (base/<name>) run it too, when they change the service.
   push:
     branches: [main, 'base/**']
-    paths: [os/accounts/**, os/peer/**, .github/workflows/accounts-root.yml]
+    paths: [os/accounts/**, os/metadata-room/**, os/peer/**, .github/workflows/accounts-root.yml]
 
 permissions:
   contents: read
@@ -144,3 +144,10 @@ jobs:
         run rest /var/tmp/accounts-root/btrfs "mount --bind passwd /etc/passwd && mount --bind group /etc/group &&"
         { echo "### $(( $(date +%s) - t )) s"; echo '```'; grep -E '^test result|^    [a-z_]+::|panicked|^held sign-out|^taken back, attempt' suite.log | sort -u; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
         exit "$rc"
+    - name: rouge-metadata-room on real file systems
+      if: matrix.part == 'others'
+      working-directory: os/metadata-room
+      run: |
+        cargo test --locked --test root --no-run
+        t=$(cargo test --locked --test root --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | head -1)
+        sudo env TMPDIR=/var/tmp "$t" --ignored --test-threads=1

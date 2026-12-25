@@ -4,7 +4,7 @@ test a service brings"; task T213). Run as root by os/tests/accounts.py,
 part SV, on the TEST image, which carries rouge-example.
 
     service-guest.py before USER OTHER OUT NEVER
-        SV1 to SV7, SV9, SV10 and SV12. USER and OTHER signed in; OUT signed in
+        SV1 to SV7, SV9, SV10, SV12 and SV15. USER and OTHER signed in; OUT signed in
         once and out again; NEVER never signed in.
     service-guest.py after USER SECRET_SHA256 NEXT
         after a reboot: SV8, then SV13 and SV14 (the size limits of the
@@ -335,6 +335,7 @@ def before(user, other, out_user, never_user):
         "SV12": ["churn", "root", "threads", "limit"],
         "SV10": [f"{k}-{c}" for k in ("out", "never") for c in ("before", "manager", "fails", "238", "nothing")] + ["stops", "quick-stops"]
                 + ["person-env", "root-env", "edge-999", "edge-60000", "edge-60001", "unit-path", "folder-dropin", "runtime-dropin"],
+        "SV15": ["unit", "time", "order", "total", "second"],
     })
     uid = pwd.getpwnam(user).pw_uid
     ouid = pwd.getpwnam(other).pw_uid
@@ -511,13 +512,51 @@ def before(user, other, out_user, never_user):
     V.note("SV7", "again", counted(c4, 0, n1 + 8, "root"), f"next Count (activated again): {c4}")
     sv9(V, user, uid)
     sv10(V, user, out_user, never_user)
+    sv15(V)
     # Last: its flood of connections must not hide the others' log lines.
     last_root = sv12(V, user)
     carry["secret"] = secret_sha()
     carry["next"] = (last_root or 0) + 1
-    res = V.results(["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12"],
+    res = V.results(["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV15"],
                     needs={"SV3": ["SV2"], "SV4": ["SV2"], "SV10": ["SV5"], "SV12": ["SV2"]})
     return res, carry
+
+
+def sv15(V):
+    """SV15: the partition's metadata has its room (spec 26 section 10): the
+    unit ran well and ended before the account service started, the
+    metadata's total is what the rule says for this disk, and the program
+    run again finds nothing to do. The rule is stated here again, so that a
+    change of it in the program alone is seen."""
+    unit = "rouge-metadata-room.service"
+    state = {k: prop(unit, k) for k in ("Result", "ExecMainStatus", "ExecMainStartTimestampMonotonic",
+                                         "ExecMainExitTimestampMonotonic")}
+    log = sh(f"journalctl -b -u {unit} --no-pager -o cat | grep 'metadata room'")[1]
+    ran = int(state["ExecMainStartTimestampMonotonic"] or 0)
+    ended = int(state["ExecMainExitTimestampMonotonic"] or 0)
+    took = (ended - ran) / 1e6
+    V.note("SV15", "unit", state["Result"] == "success" and state["ExecMainStatus"] == "0" and ran > 0 and ended >= ran,
+           f"{state}; {log}")
+    V.note("SV15", "time", 0 <= took <= 60, f"the unit took {took:.1f} s on this disk (at most 60)")
+    accounts = int(prop("rouge-accounts.service", "ExecMainStartTimestampMonotonic") or 0)
+    V.note("SV15", "order", 0 < ended <= accounts, f"ended at {ended}, the account service started at {accounts}")
+    rc, usage, err = sh("btrfs filesystem usage -b /var/lib/rouge/machine")
+    size = re.search(r"Device size:\s+(\d+)", usage)
+    total = re.search(r"^Metadata,\w+: Size:(\d+)", usage, re.M)
+    if rc != 0 or not size or not total:
+        V.note("SV15", "total", False, f"rc={rc} {err} {usage[:400]}")
+    else:
+        size, total = int(size.group(1)), int(total.group(1))
+        mib, gib = 1 << 20, 1 << 30
+        if size <= 64 * gib:
+            want = max(2, -(-(size // 32) // (256 * mib))) * 256 * mib
+        else:
+            want = min(8 * gib, 2 * gib + size // (256 * gib) * gib)
+        chunk = gib if size > 50 * gib else 256 * mib
+        V.note("SV15", "total", want <= total <= want + chunk,
+               f"{total // mib} MiB of metadata on a disk of {size // mib} MiB; the rule says {want // mib} MiB")
+    rc, out, err = sh("/usr/bin/rouge-metadata-room /var/lib/rouge/machine", 300)
+    V.note("SV15", "second", rc == 0 and out.endswith("nothing to do"), f"rc={rc} {out} {err}")
 
 
 # The service's threads: the accepting one and PER_UID + TOTAL that serve

@@ -1,0 +1,61 @@
+# Gives the partition's metadata its room, once (spec 26 section 10, "The
+# metadata's room"; os/metadata-room/README.md). At every start it looks, and
+# makes only what is missing.
+[Unit]
+Description=Room for the file system's metadata
+RequiresMountsFor=/var/lib/rouge/machine
+# Before the account service opens a folder. Neither needs the other: if this
+# fails, people sign in all the same.
+Before=rouge-accounts.service
+
+[Service]
+Type=oneshot
+# Any mount of the partition: the program mounts its top level for itself.
+ExecStart=/usr/bin/rouge-metadata-room /var/lib/rouge/machine
+# The account service waits for this unit, so this is the longest it can hold a
+# sign-in, and it must leave a new version's time to prove itself mostly free.
+# Seconds, on a slow disk under a minute. A run that is cut keeps the anchors
+# already made, and the next start goes on from them, after deleting the filler
+# left. A computer installed with the program has the room from the
+# installation on.
+TimeoutStartSec=2min
+# Where the top level is mounted, in this unit's own mounts.
+RuntimeDirectory=rouge-metadata-room
+RuntimeDirectoryMode=0700
+UMask=0077
+# Mounting the top level and btrfs's ioctls.
+CapabilityBoundingSet=CAP_SYS_ADMIN
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# Not PrivateDevices=: mounting names the partition's device node, and the
+# kernel asks the device rules before it opens it. The program opens none.
+DevicePolicy=closed
+DeviceAllow=block-* rw
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=mnt
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @mount
+SystemCallFilter=~@resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
