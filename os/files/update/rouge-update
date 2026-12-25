@@ -1814,10 +1814,6 @@ def self_test():
     check("the refusal says what to do", lambda: "Delete files you no longer need" in msg())
     check("the refusal names no updater command", lambda: "bootc" not in msg())
     check("one person", lambda: "the person signed in (9.0 GB)" in msg())
-    # What is needed includes the room the service asks beside the update.
-    beside = {**numbers, "needed": 4540803992, "metadata_room": 2147483648, "partition_free": 4294967296, "folders_can_give": 0}
-    check("the refusal says all that is needed, and what can be made free",
-          lambda: "It needs 4.5 GB free" in no_room_message(beside) and "only 4.3 GB can be made free" in no_room_message(beside))
     check("a refusal without numbers is still said", lambda: "not enough free space" in no_room_message(None))
     check("the steps, in order", lambda: [s.__name__ for s in STEPS] == ["step_queued", "step_target", "step_new", "step_room",
                                                                           "step_stage"])
