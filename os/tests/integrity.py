@@ -576,6 +576,24 @@ def listening_problems(out):
     return problems if read else problems + ["the list of listening sockets was not read"]
 
 
+# udisks2 is not started with the system (T322): the bus starts it when a
+# program first asks, and it then knows the removable disk of the machine.
+# The disk's state is read before the ask, so that a start-up that asks shows.
+UDISKS_STATE = ("echo \"state $(systemctl show -P ActiveState udisks2.service)\"; "
+                "echo \"ever started $(systemctl show -P ActiveEnterTimestampMonotonic udisks2.service)\"")
+UDISKS_ASK = ("udisksctl status 2>&1; udisksctl info -b /dev/disk/by-label/T322USB 2>&1 | grep -E 'IdLabel|Drive:'; "
+              "echo \"state $(systemctl show -P ActiveState udisks2.service)\"")
+
+
+def udisks_problems(before, after):
+    """What is wrong with the two readings of the removable disk's test."""
+    bad = [f"before anyone asked, not so: {w}" for w in ("state inactive", "ever started 0")
+           if w not in before.splitlines()]
+    bad += [f"asked, not seen: {w}" for w in ("T322USB", "QEMU USB HARDDRIVE", "state active")
+            if w not in after]
+    return bad
+
+
 def t_startup():
     """S1: nothing in the boot waits for the network; only our list of units
     is enabled; nothing redoes at boot what the image already holds;
@@ -593,9 +611,17 @@ def t_startup():
             "something fails, no splash, dm_crypt loaded without waiting, text prompts after the account service "
             "(T1495); userspace start-up is at most " + str(USERSPACE_LIMIT) + " s in each of the boots; "
             "the systemd-analyze line, the top 15 of "
-            "systemd-analyze blame and systemd-analyze critical-chain are recorded, with no threshold")
+            "systemd-analyze blame and systemd-analyze critical-chain are recorded, with no threshold; "
+            "udisks2 has not run when the start has finished, and the first program that asks gets it, with the "
+            "USB disk of the machine (T322)")
     d = overlay("S1")
-    with vm(d, "S1") as v:
+    usb = os.path.join(A.work, "s1-usb.img")
+    with open(usb, "wb") as f:
+        f.truncate(64 << 20)
+    sh("mkfs.ext4", "-q", "-F", "-L", "T322USB", usb)
+    stick = ["-device", "qemu-xhci,id=t322", "-drive", f"if=none,id=t322stick,format=raw,file={usb}",
+             "-device", "usb-storage,bus=t322.0,drive=t322stick,removable=on"]
+    with vm(d, "S1", extra_args=stick) as v:
         try:
             secs = v.login(300)
         except vmtest.Timeout as e:
@@ -662,6 +688,11 @@ def t_startup():
                 _, out[name] = v.run(cmd, timeout=120)
             except vmtest.Timeout as e:
                 out[name] = f"timeout: {e}"
+        for name, cmd in [("udisks before", UDISKS_STATE), ("udisks asked", UDISKS_ASK)]:
+            try:
+                _, out[name] = v.run(cmd, timeout=120)
+            except vmtest.Timeout as e:
+                out[name] = f"timeout: {e}"
         # More boots of the same disk, recorded only: single boots in a VM on a
         # shared runner vary by seconds, and the first boot also creates the
         # machine area. Restarts, not new disks.
@@ -723,6 +754,8 @@ def t_startup():
     ok = (seen > 0 and finish > 0 and not started and "Startup finished" in out["systemd-analyze"]
           and bool(enabled_table) and not problems and checked == len(NEEDS_UPDATE) and not ran and catalog > 0 and named
           and measured and not slow and not waits)
+    udisks = udisks_problems(out["udisks before"], out["udisks asked"])
+    ok = ok and not udisks
     ev = (f"login after {secs:.0f} s\n"
           f"network-waiting units started by the boot: {', '.join(started) if started else 'none'} ({seen} checked)\n"
           f"started after the boot finished (not counted): {', '.join(later) if later else 'none'}\n"
@@ -730,6 +763,7 @@ def t_startup():
           + "".join(f"  {p}\n" for p in problems)
           + f"ConditionNeedsUpdate units that ran: {', '.join(ran) if ran else 'none'} ({checked} checked); "
           f"journal catalog lines: {catalog}\n{named_ev}\n"
+          f"udisks2 started on demand: {'; '.join(udisks) if udisks else 'yes, with the USB disk'}\n"
           f"what could wait for a graphics card's driver: {'; '.join(waits) if waits else 'nothing'} ({'; '.join(console)})\n"
           f"start-up per boot (s; userspace over {USERSPACE_LIMIT} s fails: {', '.join(slow) if slow else 'none'}):\n"
           + "".join(f"  boot {i + 1}: " + ", ".join(f"{k} {v}" for k, v in b.items() if k != "units")
