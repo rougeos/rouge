@@ -730,6 +730,37 @@ def held_menu(renderer, target, work):
                 check(enters(b) == k + 1, f"{renderer}: held menu: and then the pointer is on the window it is over: the other's enters {k} -> {enters(b)} (T1550)")
             else:
                 a("popup-destroy")
+        # The press that opened the menu starts a drag: the other window is
+        # entered and gets the drop.
+        b("accept")
+        button(pa, "press")
+        r = a("popup 40 40 ff0000 grab last")
+        over, dropped = (int(b("dragged").split()[i]) for i in (1, 3))
+        a("drag copy")
+        motion(pb)
+        entered = wait_for(lambda: int(b("dragged").split()[1]) > over, 3)
+        b("heard")  # (what it takes the drag with is sent at its next look)
+        button(pb, "release")
+        got = wait_for(lambda: int(b("dragged").split()[3]) == dropped + 1, 3)
+        check(r == "ok done 0" and entered and got,
+              f"{renderer}: held menu: a drag started with the press that opened the menu enters the other window and drops there: {r}, {b('dragged')}, from over {over} dropped {dropped} (T1550)")
+        a("popup-destroy")
+        # A dialog comes over the window while the menu's press is held, which
+        # ends the press: the pointer is free, and another window is clicked.
+        button(pa, "press")
+        r = a("popup 40 40 ff0000 grab last")
+        a("d open held 100 80 cccc33 modal over=main")
+        k = enters(b)
+        motion(pb)
+        check(r == "ok done 0" and enters(b) == k + 1,
+              f"{renderer}: held menu: a dialog ends the held press: the pointer enters the window it is over, the button still down: {r}, enters {k} -> {enters(b)} (T1550)")
+        button(pb, "release")
+        button(pb, "press")
+        button(pb, "release")
+        focused = [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+        check(focused == [wb["id"]], f"{renderer}: held menu: and a click there activates that window: focused {focused}, want {[wb['id']]} (T1550)")
+        a("d close held")
+        a("popup-destroy")
         # A menu opened with no button down: the pointer leaves as ever.
         button(pa, "press")
         button(pa, "release")
@@ -24516,7 +24547,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "held_menu": (6, 6), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
+    "held_menu": (9, 9), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).

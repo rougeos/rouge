@@ -1543,6 +1543,8 @@ impl Comp {
 
     /// A move or resize grab given to the client of `surface`.
     fn note_client_grab(&mut self, surface: &WlSurface, serial: Serial) {
+        // A move or a resize has the pointer now: it finds what is under it.
+        self.held_press = None;
         if let Some(c) = surface.client() {
             self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, had: None });
         }
@@ -1866,7 +1868,13 @@ impl Comp {
             self.button_is_down(button);
             return self.press_kept(button);
         }
+        // Up, or down again: it no longer keeps the pointer for a menu. Taken
+        // out here, whatever way `button_does` returns.
+        let was_held = self.held_press_lets_go(button);
         self.button_does(button, state, time);
+        if was_held {
+            self.refresh_pointer_focus();
+        }
         if is_down {
             self.opening_clicked(button);
         }
@@ -1875,6 +1883,22 @@ impl Comp {
         if state == smithay::backend::input::ButtonState::Released && self.buttons_down.is_empty() {
             self.launcher_released();
         }
+    }
+
+    /// The held press, while a button of it is down.
+    fn held_down(&self) -> Option<&HeldPress> {
+        self.held_press.as_ref().filter(|h| h.buttons.iter().any(|b| self.buttons_down.contains(b)))
+    }
+
+    /// `button` taken out of the held press; true if it was one of it.
+    fn held_press_lets_go(&mut self, button: u32) -> bool {
+        let Some(h) = self.held_press.as_mut() else { return false };
+        let Some(i) = h.buttons.iter().position(|b| *b == button) else { return false };
+        h.buttons.remove(i);
+        if h.buttons.is_empty() {
+            self.held_press = None;
+        }
+        true
     }
 
     fn button_is_down(&mut self, button: u32) {
@@ -1971,7 +1995,10 @@ impl Comp {
             return;
         }
         let mut first_click = None;
-        if state == smithay::backend::input::ButtonState::Pressed && !pointer.is_grabbed() && self.held_press.is_none() {
+        // With a press still held for a menu that has gone, a second button's
+        // press goes to that press's surface, as with any held button: so it
+        // focuses and activates nothing under the pointer.
+        if state == smithay::backend::input::ButtonState::Pressed && !pointer.is_grabbed() && self.held_down().is_none() {
             if self.surface_under(pos).is_none()
                 && let crate::decorations::WinHit::Frame(w, part) = self.window_hit(pos)
                 // With another button held, only a server frame's own parts
@@ -2060,18 +2087,6 @@ impl Comp {
             }
         } else if let Some(c) = target.as_ref().and_then(|t| t.client()) {
             self.activation.presses.followed(&c.id(), serial.into());
-        }
-        // The button that kept the pointer in a menu's client is up: the
-        // pointer is where it is again.
-        if !pressed
-            && let Some(h) = self.held_press.as_mut()
-            && let Some(i) = h.buttons.iter().position(|b| *b == button)
-        {
-            h.buttons.remove(i);
-            if h.buttons.is_empty() {
-                self.held_press = None;
-            }
-            self.refresh_pointer_focus();
         }
         if let Some(s) = hit.as_ref()
             && target.as_ref() == Some(s)
@@ -2967,6 +2982,9 @@ impl Comp {
     /// menu is ended by the menu's own end, and a release now could choose from
     /// it.
     pub(crate) fn menu_presses_end(&mut self, window: &Window) {
+        // Each press ends here for its client, and with it the pointer's being
+        // kept for one.
+        self.held_press = None;
         let Some(surface) = window.toplevel().map(|t| t.wl_surface().clone()) else { return };
         // Its surface's origin, as `win_hit` has it: its geometry is in its
         // app's points (app_scale.rs).
@@ -3019,7 +3037,7 @@ impl Comp {
     /// client hears the release wherever it is: a menu pressed open, dragged
     /// away from and let go.
     fn pointer_motion(&mut self, pointer: &smithay::input::pointer::PointerHandle<Self>, pos: Point<f64, Logical>, under: Option<(WlSurface, Point<f64, Logical>)>, time: smithay::backend::input::InputTime) {
-        let kept = self.held_press.as_ref().filter(|h| h.on.0.alive() && !under.as_ref().is_some_and(|(s, _)| s.client().is_some_and(|c| c.id() == h.client)));
+        let kept = self.held_down().filter(|h| h.on.0.alive() && !under.as_ref().is_some_and(|(s, _)| s.client().is_some_and(|c| c.id() == h.client)));
         let under = kept.map(|h| h.on.clone()).or(under).map(|(s, p)| (s.into(), p));
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
@@ -3662,6 +3680,9 @@ impl WaylandDndGrabHandler for Comp {
                 let data_source = (&source as &dyn std::any::Any).downcast_ref::<WlDataSource>().cloned();
                 let grab = DnDGrab::new_pointer(&self.dh, start_data, source, seat);
                 self.cancel_hold();
+                // The drag finds what is under the pointer, not the surface a
+                // menu's held press was made on.
+                self.held_press = None;
                 ptr.set_grab(self, grab, serial, Focus::Keep);
                 // Only now, the drag allowed: taking the grab ends one that was
                 // on, and its picture with it.
