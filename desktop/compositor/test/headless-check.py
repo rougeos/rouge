@@ -23378,6 +23378,15 @@ def card_times(renderer, target, work):
         card = "a software painter" if renderer == "gles" else "no card times: pixman"
         check(trial.returncode == 0 and trial.stdout.count("== headless") == 2 and card in trial.stdout,
               f"{renderer}: the trial runs and prints its table, paced and fast (status {trial.returncode})")
+        # The way a real machine is read: against a compositor that is already running.
+        trial = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "blur-trial.py"),
+                                "--socket", cenv["WAYLAND_DISPLAY"], "--seconds", "1", "--target", os.path.abspath(target)],
+                               env=cenv, capture_output=True, text=True, timeout=180)
+        print(trial.stdout + trial.stderr, flush=True)
+        left = (bench(4), times().get("mode", "off"), ask(ctl, {"cmd": "material"})["drawn"])
+        check(trial.returncode == 0 and "== the session" in trial.stdout and card in trial.stdout and left[1:] == ("off", True) and left[0] == 0,
+              f"{renderer}: the trial reads a running compositor and leaves it as it was (status {trial.returncode}; blurs in 4 frames at rest, "
+              f"what is measured, material drawn: {left})")
     finally:
         p.close()
         stop(comp, log)
@@ -24996,7 +25005,7 @@ STEP_SECONDS = {
     "materials": (38, 38),
     # T1512: on a hosted arm64 runner (gh-51684779131).
     "material_move": (38, 66),
-    "card_times": (10, 30),
+    "card_times": (14, 42),
     # T812: about 2 s on either renderer on the remote build machine but for
     # its waits, one and a half times that for a runner.
     "dark_fallback": (3, 3),
