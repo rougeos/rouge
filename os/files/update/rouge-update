@@ -171,6 +171,7 @@ cut between --again's rollback and the counting leaves that version uncounted.
 An image the signature policy refuses (T1546) is one sentence (NOT_OURS_TEXT)
 and nothing else; what bootc said of it is in the journal (-t rouge-update).
 Nothing is set aside for it: the next run asks again.
+bootc's live progress is not drawn: its error output is read when it has ended.
 
 Exit status: 0 done (or nothing to do), 1 failed or refused, 2 usage, 3 not
 enough space (the account service's refusal), 4 an image the signature policy
@@ -194,8 +195,7 @@ import stat
 import subprocess
 import sys
 import syslog
-import termios
-import threading
+import tempfile
 import time
 import unicodedata
 
@@ -1879,76 +1879,31 @@ REFUSED = re.compile(r"^error: .*(?:A signature was required, but no signature e
                      r"|None of the signatures were accepted"
                      r'|Signature for identity "'
                      r"|Signature for digest \S+ does not match)", re.M)
-ANSI = re.compile(rb"\x1b\[[0-9;?]*[A-Za-z]")
-# The most that is held back of an error.
-HELD_MAX = 64 << 10
+# The most of bootc's error output that is read back: its end.
+SAID_MAX = 64 << 10
+# Where the file that takes it is made (in memory; unlinked, so nothing stays).
+SAID_FOLDER = "/run"
 
 
-class Errors:
-    """The program's error output, passed on to `out` as it comes (progress
-    included), except from the line that starts with "error:" on: that is held
-    until the program has ended, so that a refusal is not shown."""
+def refused(said):
+    """Whether bootc's error output says the signature policy refused."""
+    return bool(REFUSED.search(said.decode(errors="replace")))
 
-    def __init__(self, out):
-        self.out, self.line, self.held, self.holding = out, b"", b"", False
-        self.sent = 0  # the bytes of `line` that `out` already has
 
-    def feed(self, data):
-        for part in re.split(rb"(?<=[\r\n])", data):
-            if self.holding:
-                self.held = (self.held + part)[:HELD_MAX]
-                continue
-            self.line += part
-            seen = ANSI.sub(b"", self.line)
-            if seen.startswith(b"error:"):
-                self.holding, self.held, self.line = True, self.line, b""
-                continue
-            ended = self.line.endswith((b"\r", b"\n"))
-            # Not yet told apart from "error:": nothing of it is passed on.
-            if not ended and not self.sent and (b"error:".startswith(seen) or
-                                                (seen.startswith(b"\x1b") and len(seen) < 8)):
-                continue
-            if self.line[self.sent:]:
-                self.out(self.line[self.sent:])
-            self.line, self.sent = (b"", 0) if ended else (self.line, len(self.line))
-
-    def refused(self):
-        return bool(REFUSED.search(ANSI.sub(b"", self.held).decode(errors="replace")))
-
-    def rest(self):
-        """What was not passed on, when it was not a refusal."""
-        return self.held if self.holding else self.line[self.sent:]
+def last_said(f):
+    """The end of what the program wrote to `f`."""
+    size = os.fstat(f.fileno()).st_size
+    return os.pread(f.fileno(), SAID_MAX, max(0, size - SAID_MAX))
 
 
 def write_stderr(data):
     sys.stderr.flush()
     with contextlib.suppress(OSError):
-        os.write(2, data)
+        while data:
+            data = data[os.write(2, data):]
 
 
-def error_channel():
-    """(read end, write end) for the program's error output: a terminal of its
-    own when ours is one, so that it draws its progress as it would."""
-    if not os.isatty(2):
-        return os.pipe()
-    r, w = os.openpty()
-    with contextlib.suppress(OSError):
-        fcntl.ioctl(w, termios.TIOCSWINSZ, fcntl.ioctl(2, termios.TIOCGWINSZ, b"\0" * 8))
-    return r, w
-
-
-def relay(fd, errors):
-    while True:
-        try:
-            data = os.read(fd, 4096)
-        except OSError:  # a terminal whose other end is closed
-            return
-        if not data:
-            return
-        errors.feed(data)
-
-
-def staged(cmd, limit=STAGE_LIMIT, quiet=False, checked=False, out=write_stderr):
+def staged(cmd, limit=STAGE_LIMIT, quiet=False, checked=False, out=write_stderr, folder=SAID_FOLDER):
     """Run the staging command, at most `limit` seconds (U1): past it, or when
     this command is asked to stop (SIGTERM, SIGINT, SIGHUP), the program is ended
     first (SIGTERM, then SIGKILL after 30 s, then 10 s more at most) and the
@@ -1965,14 +1920,15 @@ def staged(cmd, limit=STAGE_LIMIT, quiet=False, checked=False, out=write_stderr)
     staged (bootc's status says so, and its finalize at shutdown does
     nothing).
 
-    `checked`: the command pulls an image; when the policy refuses it, one
-    sentence is raised instead (NOT_OURS) and bootc's text goes to the
-    journal."""
+    `checked`: the command pulls an image. Its error output goes to a file
+    until it has ended, so bootc's live progress is not drawn (nobody but us
+    runs this by hand). When the policy refused, one sentence is raised
+    (NOT_OURS) and that text goes to the journal; anything else, a stop and
+    the time limit included, is then written to our error output as it is."""
     stop = []
     old = {s: signal.signal(s, lambda sig, _: stop.append(sig)) for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)}
-    p = reader = None
-    fds = []
-    errors = Errors(out)
+    p = errors = None
+    hidden = False
     try:
         pre = die_with_parent(os.getpid())
         # A stop asked between the handlers and here: the updater is not
@@ -1981,13 +1937,9 @@ def staged(cmd, limit=STAGE_LIMIT, quiet=False, checked=False, out=write_stderr)
         if stop:
             raise Stop(1, f"The update was stopped ({signal.Signals(stop[0]).name}) before the updater started.")
         if checked:
-            fds = list(error_channel())
+            errors = tempfile.TemporaryFile(dir=folder)
         p = subprocess.Popen(cmd, preexec_fn=pre, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL if quiet else None,
-                             stderr=fds[1] if fds else None)
-        if fds:
-            os.close(fds.pop())
-            reader = threading.Thread(target=relay, args=(fds[0], errors), daemon=True)
-            reader.start()
+                             stderr=errors)
         end = time.monotonic() + limit
         while True:
             try:
@@ -2000,29 +1952,29 @@ def staged(cmd, limit=STAGE_LIMIT, quiet=False, checked=False, out=write_stderr)
             if time.monotonic() >= end:
                 h, m = divmod(int(limit) // 60, 60)
                 raise Stop(1, f"The update did not complete within {h} h {m} min; the updater was ended.")
-        if reader is not None:
-            reader.join(5)  # its image proxy ends with it
-            if code and errors.refused():
-                to_journal(errors.held)
+        if errors is not None and code:
+            said = last_said(errors)
+            if refused(said):
+                hidden = True
+                to_journal(said)
                 raise Stop(NOT_OURS, NOT_OURS_TEXT)
-            out(errors.rest())
         return code
     finally:
         try:
             if p is not None:
                 end_child(p)
-            if reader is not None:
-                reader.join(5)
-            for fd in fds:
-                os.close(fd)
         finally:
+            if errors is not None:
+                if not hidden:
+                    out(last_said(errors))
+                errors.close()
             for s, h in old.items():
                 signal.signal(s, h)
 
 
 def to_journal(text):
     syslog.openlog("rouge-update")
-    for line in ANSI.sub(b"", text).decode(errors="replace").splitlines():
+    for line in text.decode(errors="replace").splitlines():
         if line.strip():
             syslog.syslog(syslog.LOG_ERR, line[:2000])
 
@@ -3078,33 +3030,16 @@ def self_test_refusal(check):
             "Signature for digest sha256:ab does not match")
     start = "Switching: Getting container info: Opening image docker://r@sha256:ab: failed to invoke method OpenImage: "
 
-    def fed(*chunks):
-        got = []
-        e = Errors(got.append)
-        for c in chunks:
-            e.feed(c)
-        return e, b"".join(got)
-
     for reason in said:
-        check(f"T1546: refused: {reason[:40]}", lambda r=reason: fed(f"error: {start}{r}\n".encode())[0].refused())
+        check(f"T1546: refused: {reason[:40]}", lambda r=reason: refused(f"error: {start}{r}\n".encode()))
+    check("T1546: any other error refuses nothing", lambda: not refused(b"error: no space left on device\n"))
+    check("T1546: the words outside an error line refuse nothing", lambda: not refused(said[0].encode() + b"\n"))
 
-    def colored_and_split():
-        e, got = fed(b"Pulling\r 1%\r", b"\x1b[31merr", b"or: \x1b[39m" + start.encode(), said[0].encode() + b"\n")
-        return e.refused() and got == b"Pulling\r 1%\r"
-    check("T1546: progress passes, the error is held, colored and cut anywhere", colored_and_split)
-
-    def other_error():
-        e, got = fed(b"note\n", b"error: no space left on device\n")
-        return not e.refused() and got + e.rest() == b"note\nerror: no space left on device\n"
-    check("T1546: any other error reaches the person", other_error)
-    check("T1546: the words outside an error line refuse nothing",
-          lambda: not fed(said[0].encode() + b"\n")[0].refused())
-    check("T1546: a line not yet ended is passed on once", lambda: fed(b"Fetch", b"ing\n", b"x")[1] == b"Fetching\nx")
-
-    def run(script):
+    def run(script, **more):
         got = []
         try:
-            return staged(["/bin/sh", "-c", script], checked=True, out=got.append), b"".join(got), None
+            code = staged(["/bin/sh", "-c", script], checked=True, out=got.append, folder=None, **more)
+            return code, b"".join(got), None
         except Stop as e:
             return None, b"".join(got), (e.code, str(e))
 
@@ -3113,13 +3048,25 @@ def self_test_refusal(check):
         global to_journal
         real, to_journal = to_journal, kept.append
         try:
-            code, got, stop = run(f"echo 'error: {said[0]}' >&2; exit 1")
+            code, got, stop = run(f"echo Pulling >&2; echo 'error: {said[0]}' >&2; exit 1")
         finally:
             to_journal = real
         return stop == (NOT_OURS, NOT_OURS_TEXT) and got == b"" and said[0].encode() in kept[0]
     check("T1546: a refused pull is one sentence, exit 4, and the text for the journal", refusal_run)
     check("T1546: a pull that fails otherwise says what it said",
           lambda: run("echo 'error: disk' >&2; exit 1") == (1, b"error: disk\n", None))
+    check("T1546: only the end of a long error output is read",
+          lambda: len(run(f"head -c {3 * SAID_MAX} /dev/zero >&2; exit 1")[1]) == SAID_MAX)
+
+    def timed_out():
+        code, got, stop = run("echo said >&2; exec sleep 30", limit=1)
+        return stop[0] == 1 and "did not complete within" in stop[1] and got == b"said\n"
+    check("T1546: at the time limit, what bootc had said is still written", timed_out)
+
+    def stopped():
+        code, got, stop = run("echo said >&2; kill -TERM $PPID; exec sleep 30")
+        return stop[0] == 1 and "was stopped (SIGTERM)" in stop[1] and got == b"said\n"
+    check("T1546: after a stop by signal, what bootc had said is still written", stopped)
 
 
 def self_test_signals(check):

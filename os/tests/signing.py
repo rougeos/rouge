@@ -155,7 +155,14 @@ def sign(layout, folder, chosen):
     store = os.path.join(folder, "registry")
     os.makedirs(store, exist_ok=True)
     podman = ["podman"] if os.geteuid() == 0 else ["sudo", "podman"]
-    run(*podman, "run", "-d", "--name", "rouge-sign", "-p", f"127.0.0.1:{PORT}:5000",
+    # From Docker Hub: an outside service, so three tries.
+    for attempt in (1, 2, 3):
+        if subprocess.run([*podman, "pull", "-q", REGISTRY_IMAGE]).returncode == 0:
+            break
+        if attempt == 3:
+            raise SystemExit("the signing registry's image cannot be pulled")
+        time.sleep(30)
+    run(*podman, "run", "-d", "--pull=never", "--name", "rouge-sign", "-p", f"127.0.0.1:{PORT}:5000",
         "-v", f"{store}:/var/lib/registry", REGISTRY_IMAGE)
     try:
         for attempt in range(30):
