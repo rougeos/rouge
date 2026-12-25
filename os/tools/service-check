@@ -180,7 +180,7 @@ NOT_IN_UNITS = ("Alias", "Also", "RequiredBy")
 # these three by name.
 URING = frozenset(("io_uring_setup", "io_uring_enter", "io_uring_register"))
 # The desktop's own units: a filter there reaches every program that the desktop starts.
-NOT_HELD = ("rouge-compositor.service", "rouge-session@.service", "rouge-dev-apps.service")
+NOT_HELD = ("rouge-session@.service", "rouge-dev-apps.service")
 
 
 def pattern(p, name):

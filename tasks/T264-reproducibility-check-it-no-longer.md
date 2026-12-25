@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T23:53Z
+updated: 2026-12-24T23:54Z
 ---
 
 ## Goal
@@ -118,3 +118,5 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - cryptsetup-lvm2-stage1: main's saved copy lacks a part since 23 December. BuildStream takes it as absent, so main would build it when it next needs it.
   - The check now settles both: the first is named as not ours, the second is built two times and compared. One of our own parts that is missing stays red.
   - It is run once more by hand on main with that.
+- 2026-12-24T23:54Z Built twice on their own (51688883235): cryptsetup-lvm2-stage1 is identical. cryptsetup came from freedesktop-sdk's own cache both times, as thought.
+  - The full check with the repaired tool is queued on main: 51689640057.

@@ -1,11 +1,11 @@
 ---
 id: T1317
 title: Session: the system's own unit runs the compositor, with no leader program
-status: in-progress
+status: done
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-24T23:30Z
+updated: 2026-12-25T00:08Z
 parent: T1306
 ---
 
@@ -22,10 +22,10 @@ What the desktop sees stays the same but for one thing: after a crash the login 
 ## Done when
 
 - [x] A page of its design: what systemd does for the compositor's unit today, line by line, and who does it afterwards; the form proven on the test PC with Nvidia's driver; agreed by the coordinator before code
-- [ ] The unit runs the compositor; the leader script and the compositor's unit in the person's manager are gone, and everything that named them follows
-- [ ] The permission given at the first start arrives in the compositor once, and not after a crash; a start that dies before it is ready uses it up
-- [ ] G3 to G6 and the limits for sign-in and sign-out pass on it, and sign-in is no slower
-- [ ] Spec 34 sections 1 to 3 and 5 say how it is now; the desktop's coordinator has agreed what the compositor may rely on
+- [x] The unit runs the compositor; the leader script and the compositor's unit in the person's manager are gone, and everything that named them follows
+- [x] The permission given at the first start arrives in the compositor once, and not after a crash; a start that dies before it is ready uses it up
+- [x] G3 to G6 and the limits for sign-in and sign-out pass on it, and sign-in is no slower
+- [x] Spec 34 sections 1 to 3 and 5 say how it is now; the desktop's coordinator has agreed what the compositor may rely on
 
 ## Log
 
@@ -102,3 +102,19 @@ What the desktop sees stays the same but for one thing: after a crash the login 
   - The landing rests on this run and one more of the accounts tests.
 - 2026-12-24T23:25Z The corrected tests (701cd2306) are read by the coordinator and accepted: the rule is set aside only where a folder is closed, and one case begins its session by the image's own file. It is pushed when the agent has tried it in a virtual machine.
 - 2026-12-24T23:30Z The lock check's test is repaired (its stand-ins begin on a closed folder with the account line set aside, and lk1 once more on an open one with the image's own file); LK1 to LK6 pass in a VM on the image of run 51676028811. origin/main is merged in and the branch pushed, head 701cd2306: run 51686614797, the accounts jobs alone.
+- 2026-12-24T23:54Z The last run of the accounts tests is under way (51686614797): the image is built, its ten groups are running.
+  - The merge onto today's main is prepared: no conflict, and every local check passes on it. It lands when the run is read.
+- 2026-12-25T00:07Z checked: The unit runs the compositor; the leader script and the compositor's unit in the person's manager are gone, and everything that named them follows
+- 2026-12-25T00:07Z checked: The permission given at the first start arrives in the compositor once, and not after a crash; a start that dies before it is ready uses it up
+- 2026-12-25T00:07Z checked: G3 to G6 and the limits for sign-in and sign-out pass on it, and sign-in is no slower
+- 2026-12-25T00:07Z checked: Spec 34 sections 1 to 3 and 5 say how it is now; the desktop's coordinator has agreed what the compositor may rely on
+- 2026-12-25T00:07Z done
+- 2026-12-25T00:08Z Run 51686614797 (accounts jobs on 701cd2306) is green: all ten groups and the verdict.
+
+## Result
+
+On main. The session's system unit runs the compositor itself, in the login session that PAM opens; the script that led the session and the unit in the person's service manager are gone.
+
+- The permission to open the screen without a password reaches the compositor once, at its first start, and not after a crash.
+- The last run of the accounts tests is green (51686614797: 142 pass, 2 recorded), after a full run whose only red ones were in those tests (51676028811). On the test PC it held in several starts, with the sign-in screen behind it.
+- A signed-in person's sign-out took 0.17 s in the test, a sign-out behind 26 wrong passwords 1.9 s.

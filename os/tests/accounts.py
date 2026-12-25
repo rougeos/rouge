@@ -635,7 +635,13 @@ def part_o():
     u1 = b.state["users"]["u1"]
     bad = b.ag("pam", "u1", "not-the-password")["result"]
     good = b.ag("pam", "u1", u1["pw"])["result"]
+    gate = b.ag("pam-closing", "u1", timeout=600)["result"]
     b.ag("prep", "u1", "out")
+    record("O31", "No session begins in a folder that is closing",
+           "the account step of PAM passes while the folder is open, is refused while a sign-out is held before the "
+           "unmount and once the folder is closed, and the sign-out then ends well",
+           gate.get("open") == 0 and gate.get("held") is True and gate.get("closing") not in (0, None)
+           and gate.get("closed") not in (0, None) and gate.get("signout", {}).get("ok") is True, json.dumps(gate))
     ok = bad.get("start") == 0 and bad.get("authenticate", 0) != 0 and not bad.get("open_after") \
         and good.get("authenticate") == 0 and good.get("acct_mgmt") == 0 and good.get("open_after") is True
     record("O11", "Sign in through PAM (the service rouge-signin)",
@@ -2547,7 +2553,7 @@ def part_fp():
     f16 = judge_session_places(se)
     record("F16", "A sandboxed app that asks for every file cannot change what the next session runs",
            "one script writes a file in each place that a person's session is built from: a unit and a drop-in of "
-           "rouge-compositor.service in the runtime folder, an autostart entry, a D-Bus service file in the person's data "
+           "pipewire.service in the runtime folder, an autostart entry, a D-Bus service file in the person's data "
            "folder and in Flatpak's exports, a PipeWire configuration, and a unit, a drop-in and an environment.d file "
            "in config/xdg/config; and one in ~/user. Run by the person, every write succeeds, and the service manager "
            "and the bus know the first five once they have looked again (which of the others they know is recorded). "

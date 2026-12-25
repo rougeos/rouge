@@ -121,8 +121,9 @@ def main(user, app):
         seen["the folder"] = [oct(at.st_mode), at.st_uid, sorted(os.listdir(folder))]
         checks["the compositor's state folder is a folder of the person's alone, mode 0700"] = (
             stat.S_ISDIR(at.st_mode) and stat.S_IMODE(at.st_mode) == 0o700 and at.st_uid == lent.UID)
-        unit = subprocess.run([*lent.AS_USER, "systemctl", "--user", "show", "-P", "StateDirectory", "-P", "MainPID",
-                               "rouge-compositor.service"], capture_output=True, text=True, timeout=60).stdout.split("\n")
+        # The compositor's unit is the system's (spec 34 section 2).
+        unit = subprocess.run(["systemctl", "show", "-P", "StateDirectory", "-P", "MainPID",
+                               f"rouge-session@{user}.service"], capture_output=True, text=True, timeout=60).stdout.split("\n")
         pid = next((line for line in unit if line.isdigit()), "0")
         with open(f"/proc/{pid}/environ", "rb") as f:
             given = [e for e in f.read().split(b"\0") if e.startswith(b"STATE_DIRECTORY=")]
