@@ -483,7 +483,7 @@ what comes meanwhile. An app's side of it is in [app-structure.md](../app-struct
   record as long as the app has a session in use, so an app with only such windows is not started again.
 - **Where there is no such protocol,** the app starts as before: on another desktop, and in a sandbox for now ("Open").
 - **Files** shows one window: that of the front row that the list names and that it still has.
-- **Checks:** `test/restore.py` in the components, `launches.test.mjs` in Files, `restore-launch.test.mjs` in the
+- **Checks:** `test/restore.py` in the components, `back.py` and `launches.test.mjs` in Files, `restore-launch.test.mjs` in the
   React package.
 
 ### What step 5 finds
