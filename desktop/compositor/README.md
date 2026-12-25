@@ -1749,7 +1749,7 @@ What a client can and cannot do today:
   submenu keeps the keyboard's grab whatever serial it grabs with, and the window is told no
   leave or enter as it opens (the order of the grabs in the `grab` handler; docs/upstream.md).
   A button that was down as the grab began is followed as before it: while it is held and nothing
-  of the client is under the pointer, the events still go to its surface last there, the release
+  of the client is under the pointer, the events go to the surface it was pressed on, the release
   with them, so that a menu pressed open and dragged away hears it let go (`held_menu`).
   A press outside a menu chain, on another app's window, on a shell piece (the bar) or on
   nothing, dismisses the whole chain and is consumed, as in the classic interface (D63): no client

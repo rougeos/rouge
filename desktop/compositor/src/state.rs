@@ -1541,7 +1541,7 @@ impl Comp {
     /// A move or resize grab given to the client of `surface`.
     fn note_client_grab(&mut self, surface: &WlSurface, serial: Serial) {
         if let Some(c) = surface.client() {
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, had: None, held: Vec::new(), held_at: None });
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, had: None, held: Vec::new(), pressed_on: None });
         }
     }
 
@@ -2330,10 +2330,10 @@ pub struct ClientGrab {
     /// came before), and a bar's menu leaves it so (T879).
     pub had: Option<WlSurface>,
     /// For a popup grab, the buttons the client has had down since before
-    /// it, and the client's surface last under the pointer
-    /// (`Comp::kept_in_menu`).
+    /// it, and the surface of its that they were pressed on, with that
+    /// surface's place (`Comp::kept_in_menu`).
     pub held: Vec<u32>,
-    pub held_at: Option<(WlSurface, Point<f64, Logical>)>,
+    pub pressed_on: Option<(WlSurface, Point<f64, Logical>)>,
 }
 
 /// How far in from the place area's edges a new window too big for it is
@@ -2986,20 +2986,19 @@ impl Comp {
 
     /// Where a motion's events go while a popup grab has the pointer and a
     /// button from before it is down: to what is under it, if that is the
-    /// grab's client's, else still to the client's surface last there, as the
+    /// grab's client's, else to the surface the button was pressed on, as the
     /// protocol's implicit grab has it, which the popup grab replaced. So the
     /// client hears the release wherever it is: a menu pressed open, dragged
     /// away from and let go.
-    fn kept_in_menu(&mut self, under: Option<(WlSurface, Point<f64, Logical>)>) -> Option<(WlSurface, Point<f64, Logical>)> {
+    fn kept_in_menu(&self, under: Option<(WlSurface, Point<f64, Logical>)>) -> Option<(WlSurface, Point<f64, Logical>)> {
         if self.lock.is_shut() {
             return under;
         }
-        let Some(g) = self.client_grab.as_mut().filter(|g| g.held.iter().any(|b| self.buttons_down.contains(b))) else { return under };
+        let Some(g) = self.client_grab.as_ref().filter(|g| g.held.iter().any(|b| self.buttons_down.contains(b))) else { return under };
         if under.as_ref().is_some_and(|(s, _)| s.client().is_some_and(|c| c.id() == g.client)) {
-            g.held_at = under.clone();
             return under;
         }
-        g.held_at.clone().filter(|(s, _)| s.alive()).or(under)
+        g.pressed_on.clone().filter(|(s, _)| s.alive()).or(under)
     }
 
     /// A layer surface goes, or is taken off the screen: a menu of its still
@@ -3358,6 +3357,12 @@ impl XdgShellHandler for Comp {
         // keyboard after would do that: the old pointer grab's unset puts the
         // keyboard on the window before the new grab takes it to the popup.
         // Check this again at each move of the pin.
+        // Read before the popup's grab replaces the press's own. A submenu
+        // keeps what its menu's grab had.
+        let pressed_on = self.client_grab.as_ref().and_then(|g| g.pressed_on.clone()).filter(|_| self.client_grab.as_ref().is_some_and(|g| !g.held.is_empty())).or_else(|| {
+            let start = seat.get_pointer()?.grab_start_data()?;
+            start.focus.map(|(under, at)| (under.0, at))
+        });
         let keyboard = seat.get_keyboard();
         if let Some(keyboard) = &keyboard {
             keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), smithay::utils::SERIAL_COUNTER.next_serial());
@@ -3372,9 +3377,8 @@ impl XdgShellHandler for Comp {
         }
         if let Some(c) = surface.wl_surface().client() {
             let held = self.buttons_down.iter().copied().filter(|b| !self.kept_presses.contains(b)).collect();
-            let at = self.seat.get_pointer().and_then(|p| self.surface_under(p.current_location()));
-            let held_at = at.filter(|(s, _)| s.client().is_some_and(|o| o.id() == c.id()));
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), had, held, held_at });
+            let pressed_on = pressed_on.filter(|(s, _)| s.client().is_some_and(|o| o.id() == c.id()));
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), had, held, pressed_on });
         }
     }
 
@@ -3667,7 +3671,7 @@ impl WaylandDndGrabHandler for Comp {
                 if self.activating.as_ref().is_some_and(|a| a.serial == serial) {
                     self.activating = None;
                 }
-                self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None, had: None, held: Vec::new(), held_at: None });
+                self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None, had: None, held: Vec::new(), pressed_on: None });
             }
             GrabType::Touch => source.cancel(),
         }
