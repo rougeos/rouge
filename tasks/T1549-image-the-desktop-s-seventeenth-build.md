@@ -1,11 +1,11 @@
 ---
 id: T1549
 title: Image: the desktop's seventeenth build
-status: in-progress
+status: done
 owner: t585-crates
 area: os
 created: 2026-12-25
-updated: 2026-12-25T12:25Z
+updated: 2026-12-25T13:38Z
 parent: T1533
 ---
 
@@ -21,7 +21,7 @@ It brings nothing a person sees: no new thing offered to apps, a record for chec
 
 - [x] Every element built from our repository names the new commit, and the sources' digests match
 - [x] One full run with the sleep rules (T090), the list of what apps are offered (T611) and the crates' check (T585) is green
-- [ ] Looked at on the test PC
+- [x] Looked at on the test PC
 
 ## Log
 
@@ -36,3 +36,9 @@ It brings nothing a person sees: no new thing offered to apps, a record for chec
 - 2026-12-25T12:25Z On main. The full run 51774476657: 258 pass, 6 recorded, 1 fail.
   - The one that failed (BH1, battery history) looked for any folder at all where the record of a sleep now keeps its own. Its check was made narrower, and its group passed again: 51781117384, 11 of 11.
   - Left: the look on the test PC, when its image is built.
+- 2026-12-25T13:38Z checked: Looked at on the test PC
+- 2026-12-25T13:38Z done
+
+## Result
+
+On main since 2026-12-25 and seen on the test PC. The seventeenth desktop version starts, its apps come back in place, Files opens, and an app started from the launcher takes the typing at once. Full run 51774476657, with one group again in 51781117384.

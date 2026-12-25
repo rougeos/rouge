@@ -129,6 +129,10 @@ GROUPS = {
         "T6",
         # A sleep that hangs, and a power cut.
         "SL3",
+        # A power cut does not count as a failed try on the TPM (T1548): four
+        # starts and three cuts, 67 s in run 51780172959. Here and not in
+        # machine, which took 16.2 minutes with it.
+        "TT1",
     ],
     "graphics": [
         # Anvil and the test clients on a virtual screen; records G1 and G2.

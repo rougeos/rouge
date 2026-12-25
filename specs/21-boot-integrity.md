@@ -399,6 +399,8 @@ Every path that gives a shell or runs other code must either be impossible in th
 
 Sources: [TPM2 PCR measurements](https://systemd.io/TPM2_PCR_MEASUREMENTS/) and [crypttab](https://www.freedesktop.org/software/systemd/man/latest/crypttab.html). PCRs 4 and 7 follow the TCG standard rather than systemd's page. Since v259 systemd also has NV-based registers ("NvPCRs") for hardware, cryptsetup and verity events; since v262 their first write is allowed only from the initrd, under a signed PCR 11 policy (NEWS).
 
+**Decided on 2026-12-25 by the OS coordinator (task T1548): no NvPCRs.** Nothing of ours reads them, and with them a power cut counts as a failed try on the TPM, which it must not. Their definitions are masked ([sealing.md](../os/docs/sealing.md) section 2.4).
+
 **The composefs digest is on the UKI's command line, so it is inside PCR 11.** A TPM policy on PCR 11 is therefore a policy on the exact OS tree, not only on the kernel.
 
 ### 3.2 Releasing secrets only to an unmodified system
