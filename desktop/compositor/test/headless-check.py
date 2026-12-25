@@ -675,7 +675,9 @@ def held_menu(renderer, target, work):
         dones = lambda: int(a("popup-done").split()[1])  # noqa: E731
         for where, at in (("the desktop", desk), ("another client's window", pb)):
             button(pa, "press")
+            print("T1550DBG", where, pa, pb, wa, wb, a("pointer"), flush=True)
             r = a("popup 40 40 ff0000 grab last")
+            print("T1550DBG grabbed", r, ask(ctl, {"cmd": "info"}).get("grabs"), a("pointer"), a("popup-done"), flush=True)
             n, m, gone, other = buttons(a), leaves(a), dones(), buttons(b)
             motion(at)
             held = (leaves(a), a("pointer"))

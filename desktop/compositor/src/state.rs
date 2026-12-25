@@ -2994,6 +2994,10 @@ impl Comp {
         if self.lock.is_shut() {
             return under;
         }
+        if let Some(g) = self.client_grab.as_ref() {
+            eprintln!("T1550DBG motion held={:?} down={:?} kept={:?} own={} at={}", g.held, self.buttons_down, self.kept_presses,
+                under.as_ref().is_some_and(|(s, _)| s.client().is_some_and(|c| c.id() == g.client)), g.held_at.is_some());
+        }
         let Some(g) = self.client_grab.as_mut().filter(|g| g.held.iter().any(|b| self.buttons_down.contains(b))) else { return under };
         if under.as_ref().is_some_and(|(s, _)| s.client().is_some_and(|c| c.id() == g.client)) {
             g.held_at = under.clone();
