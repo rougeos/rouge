@@ -25025,9 +25025,9 @@ def frame_cost(renderer, target, work):
     """T1567: what `frame_cost` counts of a frame, on two windows whose places say it: a window
     behind another that draws all of itself again, a translucent third window over a part of it,
     then a small change alone."""
-    rt = os.path.join(work, renderer + "-cost")
+    rt = os.path.join(work, renderer + "-frame-cost")
     os.mkdir(rt, 0o700)
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-cost", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-frame-cost", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
     probes = [Probe(target, cenv) for _ in range(3)]
     a, b, veil = probes
 

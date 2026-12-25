@@ -2,6 +2,9 @@
 
 T1567, step 1: read, count, rank. Nothing that is drawn changes.
 
+**The counts are of test windows, and they say nothing of a card's time.** The times that a runner
+with no graphics card takes to draw are not to be quoted as anything.
+
 **In short.** For opaque windows the compositor already draws little more than what changed: between
 1.00 and 1.16 times as many pixels in every scene counted. What is left to save is composing that
 could be skipped altogether: a video, or an app over the whole screen, shown by the card from the
@@ -13,8 +16,11 @@ app's own picture. Neither happens today, for reasons that are ours to remove.
 elements, so it needs no card. `"mode":"times"` times our own steps on the processor instead. The two
 are never on together, so the counting is in none of the times. `"off"` (the start) costs nothing.
 
-    python3 -I test/frame-cost.py                  # headless, six scenes, two sizes
+    python3 -I test/frame-cost.py                  # headless, every scene, two sizes
     python3 -I test/frame-cost.py --read SECONDS   # in the running session
+
+It says how much is drawn and where our processor time goes. Frames, late frames and the longest gap
+on a real machine are the OS's script: `lab/smooth.sh -n NAME --levers none --loads none`.
 
 The counts are of the screen's pixels. They do not count what an app's picture costs to copy to the
 card when the app draws into ordinary memory. The times of the card's work are T1563's.
@@ -101,12 +107,14 @@ microseconds with three windows.
 
 | | Cut | Saves | Risk | How it would be checked |
 | --- | --- | --- | --- | --- |
-| 1 | An app over the whole screen shown from its own picture | counted: all composing of that frame, 14.7 million pixels written and as many read at 5K, 4.1 at 2560x1600 | a picture the screen refuses, found only at the commit; tearing or a stall when changing between the two ways | on each card: `frame_cost` says where the element went; late frames by the OS's script |
+| 1 | An app over the whole screen shown from its own picture | counted: all composing of that frame, 14.7 million pixels written and as many read at 5K, 4.1 at 2560x1600 | a picture the screen refuses, found only at the commit; tearing or a stall when changing between the two ways | on each card: `frame_cost` says where the element went; late frames by `lab/smooth.sh` |
 | 2 | With 1, where there is no pointer plane: the upper plane for the pointer | without it, 1 does not happen while the pointer shows | a change in the library we would carry | the same; the pointer's picture against a composed one |
-| 3 | A video in a window on a plane of its own | counted: the video's area, 2.1 million at 5K (1.8 at 2560x1600) | what lies over it vanishes under a wrong order; a change of way each time a menu crosses it | the same, with a menu moved over the video |
+| 3 | A compressed layout for our pictures, where only the plain one is shared | guess: memory traffic of every frame, none of the pixel counts | a layout the screen shows wrong | the log's warning, then the card's timer before and after |
 | 4 | Keep the exact way where the shrink way is not clearly better to look at | counted: 14.8 million pixels a whole-screen change at 5K and 1.5; computed from its size: a 105 MB picture | the look between whole scales | the two ways side by side on a real panel |
-| 5 | A compressed layout for our pictures, where only the plain one is shared | guess: memory traffic of every frame, none of the pixel counts | a layout the screen shows wrong | the log's warning, then the card's timer before and after |
+| 5 | A video in a window on a plane of its own | counted: the video's area, 2.1 million at 5K (1.8 at 2560x1600) | what lies over it vanishes under a wrong order; a change of way each time a menu crosses it | as 1, with a menu moved over the video |
 | 6 | The list of what to draw kept while nothing changed | guess: under 0.1 ms of processor time a frame | a change missed is a stale screen | the processor steps of `frame_cost`, and the whole desktop check |
+
+Nothing in the scene's own drawing comes near the first four.
 
 Not worth cutting: the shadow while dragging (0.29 million pixels at 5K, 6% of what is written,
 and the look would change) and the rounded corners.

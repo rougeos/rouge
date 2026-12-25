@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
-"""What a frame is made of, without blur, in six scenes (T1567; docs/proposals/frame-cost.md).
+"""What a frame is made of, in six scenes of opaque windows and two with our material (T1567; docs/proposals/frame-cost.md).
 
 Each scene is made with probe windows, which move by themselves, and read through the control
 socket's `frame_cost`: first the pixels, then our own time by steps, never both at once.
 
-    python3 -I test/frame-cost.py [--only SCENE,...] [--json FILE]
-        on a headless compositor of its own, at 2560x1600 and 5120x2880 at 2 (the last scene also
-        at 1.5, both ways), with a bar and a dock. After `cargo build --profile checked --bins
+The windows are test windows. The counts are of the screen's pixels and say nothing of a
+card's time.
+
+    python3 -I test/frame-cost.py [--only SCENE,...] [--json FILE] [--elements]
+        on a headless compositor of its own, at 2560x1600 and 5120x2880 at 2 (`scroll` also at
+        1.5, both ways), with a bar and a dock. After `cargo build --profile checked --bins
         --examples`. The times of a runner with no graphics card say nothing of a card.
 
-    python3 -I test/frame-cost.py --read SECONDS [--only SCENE,...] [--json FILE]
+    python3 -I test/frame-cost.py --read SECONDS [--only SCENE,...] [--json FILE] [--elements]
         against the running session ($XDG_RUNTIME_DIR, $WAYLAND_DISPLAY), whose compositor has
         its control socket on: each scene's windows are opened in it, read for SECONDS and
         closed; `frame_cost` is off again after. Nothing else is changed. A running session takes
-        no test input: the window of the scene `drag` is to be dragged by hand or by a script of
-        the caller's while it is read.
+        no test input: the window of the scenes `drag` and `material-drag` is to be dragged by
+        hand or by a script of the caller's while it is read.
+
+A scene is a few lines; --elements adds each element of the last frame, and --json holds all.
 """
 import argparse
 import importlib.util
@@ -31,7 +36,9 @@ _spec.loader.exec_module(hc)
 
 CTRL, LOGO = 29, 125
 RADIUS = 18
-SCENES = ("rest", "drag", "scroll", "video", "full-window", "full-video")
+SCENES = ("rest", "drag", "scroll", "video", "full-window", "full-video", "material-scroll", "material-drag")
+# A material window's frame round its opaque middle, in points: left, top, right, bottom.
+FRAME = (200, 52, 12, 12)
 # Forever, as far as a reading goes.
 FRAMES = 1_000_000
 
@@ -60,6 +67,17 @@ class Scene:
             raise RuntimeError(f"no window: {answer!r}")
         return p, new[0]
 
+    def material_window(self, w, h):
+        """A translucent window with our material over the whole of it and an opaque middle (a
+        child): the material's blur shows all round the content."""
+        p, listing = self.window(w, h, "ccffffff")
+        left, top, right, bottom = FRAME
+        middle = (left, top, w - left - right, h - top - bottom)
+        p("subsurfaces 1 {} {} {} {} f2f2f2".format(*middle))
+        p(f"material win rects 0 0 {w} {h} {RADIUS}")
+        p("material win commit")
+        return p, listing, middle
+
     def close(self):
         for p in self.probes:
             # A probe that animates reads no more: ended, not asked.
@@ -69,7 +87,7 @@ class Scene:
 
 def animate(probe, side, at=(0, 0)):
     """The window drawn again at each of its frame callbacks: a square of `side` pixels of its
-    buffer changed, its corner `at`."""
+    buffer changed (or "WIDTHxHEIGHT"), its corner `at`."""
     probe.p.stdin.write(f"damages 1 {side} 32 {FRAMES} {at[0]} {at[1]}\n")
     probe.p.stdin.flush()
 
@@ -90,6 +108,14 @@ def make(scene, name, points):
         scene.window(pw // 2, ph // 2, "2e5a88")
         p, _ = scene.window(*large, "f2f2f2")
         animate(p, 8192)
+    elif name == "material-scroll":
+        scene.window(*large, "2e5a88")
+        p, _, middle = scene.material_window(*large)
+        # What changes is the content alone, as when a list scrolls.
+        animate(p, f"{middle[2]}x{middle[3]}", middle[:2])
+    elif name == "material-drag":
+        scene.window(*large, "2e5a88")
+        return scene.material_window(pw // 2, ph // 2)[1]
     elif name == "video":
         video, _ = scene.window(min(960, pw * 2 // 3), min(540, ph * 2 // 3), "101010")
         scene.window(pw // 4, ph // 4, "f2f2f2")
@@ -125,6 +151,12 @@ def drag(ctl, window, seconds):
         hc.ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
 
 
+def blurs(ctl):
+    """Whether materials are blurred, and how many blurs have been made so far."""
+    r = hc.ask(ctl, {"cmd": "material"})
+    return r["drawn"], r["stats"]["blurs"]
+
+
 def read(ctl, window, seconds, headless):
     """The pixels, then the times, over `seconds` in all."""
     out = {}
@@ -133,43 +165,56 @@ def read(ctl, window, seconds, headless):
             r = hc.ask(ctl, {"cmd": "frame_cost", "mode": mode, "age": 2})
             if not r.get("ok"):
                 raise RuntimeError(f"frame_cost: {r}")
+            before = blurs(ctl)[1]
             if window and headless:
                 drag(ctl, window, seconds / 2)
             else:
                 time.sleep(seconds / 2)
+            drawn, after = blurs(ctl)
             r = hc.ask(ctl, {"cmd": "frame_cost"}, timeout=30)
             out[mode] = r["cost"]
             out["screen"] = r["screen"]
+            if mode == "pixels":
+                out["material"] = {"drawn": drawn, "blurs": after - before}
     finally:
         hc.ask(ctl, {"cmd": "frame_cost", "mode": "off"})
     return out
 
 
-def show(title, got):
+def show(title, got, elements):
     print(f"=== {title}", flush=True)
     for name, p in got["pixels"]["passes"].items():
         n = max(p["frames"], 1)
         mp = lambda v: f"{v / n / 1e6:.3f}"
         s = p["sum"]
-        print(f"  pass {name}: {p['frames']} frames; a frame, in millions of pixels: changed {mp(s['changed'])}, written {mp(s['written'])}, "
-              f"twice {mp(s['written'] - s['once'])}, cleared {mp(s['cleared'])}, read {mp(s['read'])}, blended {mp(s['blended'])}, at corners {mp(s['corners'])}")
-        for kind, k in sorted(p["by_kind"].items(), key=lambda kv: -kv[1]["written"]):
-            print(f"    {kind:24} written {mp(k['written'])}, covered {mp(k['covered'])}")
+        print(f"  {name}, {p['frames']} frames, Mpx a frame: changed {mp(s['changed'])}, written {mp(s['written'])}, "
+              f"twice {mp(s['written'] - s['once'])}, blended {mp(s['blended'])}, corners {mp(s['corners'])}")
+        kinds = sorted(p["by_kind"].items(), key=lambda kv: -kv[1]["written"])
+        print("    written/covered: " + ", ".join(f"{k} {mp(v['written'])}/{mp(v['covered'])}" for k, v in kinds))
         under = ", ".join(f"{k} {mp(v)}" for k, v in sorted(p["under"].items(), key=lambda kv: -kv[1]) if v)
-        print(f"    written under what does not say it is opaque: {under or 'nothing'}")
-        print("    the last frame, front to back:")
-        for e in p["last"]:
-            print(f"      {e['kind']:20} {str(e['rect']):26} opaque {e['opaque']:>9} written {e['written']:>9} {e['state']}; {e['storage']}; {e['candidate']}")
-    for name, t in got["times"]["steps"].items():
-        print(f"  time {name:32} n {t['n']:5} mean {t['mean_us']:7.0f} us, p99 {t['p99_us']:7.0f} us, max {t['max_us']:7.0f} us")
+        print(f"    under what does not say it is opaque: {under or 'nothing'}")
+        said = sorted({f"{e['kind']} {e['state']}" for e in p["last"] if e["state"] not in ("drawn", "not seen")})
+        if said:
+            print(f"    the card: {'; '.join(said)}")
+        if elements:
+            for e in p["last"]:
+                print(f"      {e['kind']:20} {str(e['rect']):26} opaque {e['opaque']:>9} written {e['written']:>9} {e['state']}; {e['storage']}; {e['candidate']}")
+    steps = dict(got["times"]["steps"])
     walk = got["pixels"]["steps"].get("damage walk")
     if walk:
-        print(f"  time {'damage walk (read apart)':32} n {walk['n']:5} mean {walk['mean_us']:7.0f} us, p99 {walk['p99_us']:7.0f} us")
-    if got["screen"]:
-        print(f"  screen: {json.dumps(got['screen'])}; buffer drawn into: {got['times']['buffer'] or got['pixels']['buffer']}")
+        steps["damage walk (read apart)"] = walk
+    print("  processor, p99 us: " + ", ".join(f"{k} {t['p99_us']:.0f}" for k, t in steps.items()))
+    m = got["material"]
+    if m["blurs"] or title.startswith("material"):
+        print(f"  materials blurred: {'yes' if m['drawn'] else 'NO, the scene says nothing of the material'}; blurs made while counted: {m['blurs']}")
+    screen = got["screen"]
+    if screen:
+        print(f"  screen: {screen['format']}, plain layout only: {screen['plain_only']}; shared {screen['both']}, renderer only "
+              f"{screen['renderer_only']}, plane only {screen['plane_only']}; planes: overlay {screen['overlay_planes']}, "
+              f"pointer {screen['cursor_planes']}; drawn into: {got['times']['buffer'] or got['pixels']['buffer']}")
 
 
-def headless(target, names, seconds):
+def headless(target, names, seconds, elements):
     out = {}
     with tempfile.TemporaryDirectory(prefix="rouge-frame-cost-") as work:
         sizes = [((2560, 1600), 2, None, names), ((5120, 2880), 2, None, names)]
@@ -203,7 +248,7 @@ def headless(target, names, seconds):
                     window = make(scene, name, points)
                     time.sleep(1.0)
                     got = read(ctl, window, seconds, True)
-                    show(title, got)
+                    show(title, got, elements)
                     out[title] = got
                 finally:
                     scene.close()
@@ -212,7 +257,7 @@ def headless(target, names, seconds):
     return out
 
 
-def running(target, names, seconds):
+def running(target, names, seconds, elements):
     rt, display = os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"]
     ctl = os.path.join(rt, display + ".control")
     info = hc.ask(ctl, {"cmd": "info"})["output"]
@@ -228,7 +273,7 @@ def running(target, names, seconds):
                 at = {k: window[k] for k in ("x", "y", "width", "height")}
                 print(f"DRAG NOW, for {seconds} s: the frontmost window, {json.dumps(at)}", flush=True)
             out[title] = read(ctl, window, seconds, False)
-            show(title, out[title])
+            show(title, out[title], elements)
         finally:
             scene.close()
     return out
@@ -240,9 +285,10 @@ def main():
     ap.add_argument("--only", help="some scenes, comma-separated: " + ", ".join(SCENES))
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--json", help="all that was read, written there")
+    ap.add_argument("--elements", action="store_true", help="each element of the last frame too")
     a = ap.parse_args()
     names = [n for n in SCENES if not a.only or n in a.only.split(",")]
-    got = running(a.target, names, a.read) if a.read else headless(a.target, names, 2.0)
+    got = running(a.target, names, a.read, a.elements) if a.read else headless(a.target, names, 2.0, a.elements)
     if a.json:
         with open(a.json, "w") as f:
             json.dump(got, f)
