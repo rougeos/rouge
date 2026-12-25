@@ -862,7 +862,11 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
     shared().scrolls.entry(id).or_insert([0.0, 0.0]);
     e.on_scroll_offset(move |pos| {
         let mut sh = shared();
-        sh.scrolls.insert(id, pos.offset);
+        let was = sh.scrolls.insert(id, pos.offset);
+        // A menu's list says nothing until it moves. A press is held while the app has an event to
+        // answer, so one sent as a menu opens lets a press beside the menu arrive after the menu
+        // has closed, on what was under it.
+        let is_moved = !has_strips || (sh.strips.contains_key(&id) && was != Some(pos.offset));
         if let Some(name) = &name {
             sh.set_value(name, pos.offset[1], true);
             if has_strips {
@@ -872,7 +876,7 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
             }
         }
         drop(sh);
-        if report {
+        if report && is_moved {
             emit(Event::Scroll { id, x: pos.offset[0], y: pos.offset[1] })
         }
     })

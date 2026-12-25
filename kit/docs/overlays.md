@@ -204,8 +204,9 @@ not fit scrolls (T1543). One that fits takes no scroll, and nothing about it cha
 - A select opens with the chosen row in view: over its trigger in the window. In a surface of its
   own the screen's room is not known when it is placed, so it is only in view.
 
-The core owns the position (a scroll area with `endStrips`); React only asks. A scroll asked of an
-area in a popup is asked from inside the popup (`popups.rs`).
+The core owns the position (a scroll area with `endStrips`); React only asks. A popup's runtime does not
+hear what is asked of the window's, so each popup is asked through its own `Tx`, right after it has
+its new content (`popups.rs`).
 
 ## Rune mapping (in `crates/backend-rune/src/overlay.rs`)
 
