@@ -70,7 +70,8 @@
 # and the journal says so. Integrity tests S2, S3 and S4.
 #
 # And the firmware updater's look for a newer catalogue: daily and after a
-# start, not hourly (T1508).#
+# start, not hourly (T1508).
+#
 # And a limit on the size of one message on a person's session bus (T1538),
 # which takes settings of our own that the bus is started with.
 kind: manual
