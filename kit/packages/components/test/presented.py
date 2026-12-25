@@ -46,7 +46,7 @@ STILL_S = 0.5
 # More than any frame that a word sets off takes to come.
 AFTER_S = 0.15
 ASKED, CHAIN, PICTURES = 10, 30, 5
-PICTURE = (0xC0, 0x20, 0xC0)
+PICTURE_COLORS = [(0xC0, 0x20, 0xC0), (0x20, 0xC0, 0xC0)]
 # Around the refresh of 16.7 ms at which the first of the two is shown.
 MEANWHILE_MS = [0, 1, 3, 5, 7, 9, 11, 13, 15, 17, 20, 30]
 
@@ -91,9 +91,9 @@ def judge(name, inspect, sock, ctl, of_it):
     check(f"{name}.meanwhile", not wrong, {"wrong": wrong, "after_ms": MEANWHILE_MS, "at": of_it})
 
     frames = [drawn_by(ctl, lambda: line_call(sock, {"cmd": "picture"}))[1] for _ in range(PICTURES)]
-    # 28 points to the right of the point that shows the color.
-    at = pixel(png_rows(ask(ctl, {"cmd": "picture", "rect": [of_it[0] + 28, of_it[1], 1, 1]})["png"]), 0, 0)
-    check(f"{name}.picture", frames == [1] * PICTURES and near(at, PICTURE), {"frames": frames, "shown": at, "not": PICTURE})
+    # The last one is over the color.
+    last = PICTURE_COLORS[PICTURES % len(PICTURE_COLORS)]
+    check(f"{name}.picture", frames == [1] * PICTURES and near(shown(), last), {"frames": frames, "shown": shown(), "not": last})
 
 
 def window(painter, work):

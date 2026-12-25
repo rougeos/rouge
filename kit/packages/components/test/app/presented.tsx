@@ -39,20 +39,19 @@ const Strip = tiwi.view`
 
 const Picture = tiwi(Image)`
   absolute
-  top-0
-  bottom-0
-  left-[60px]
-  w-[16px]
+  inset-0
 `;
 
 //
 // Component.
 //
 
-/** One color, which presented.py has too. */
-const made = decodedImage({ width: 4, height: 4, rgba: new Uint8Array(64).map((_, i) => [0xc0, 0x20, 0xc0, 0xff][i % 4]!) });
-if (made.kind !== "decoded") throw new Error(made.detail);
-const pixels = made.image;
+/** Two pictures of one color each, which presented.py has too: a new one is never the same as the last. */
+const PICTURES = [[0xc0, 0x20, 0xc0], [0x20, 0xc0, 0xc0]].map(color => {
+  const made = decodedImage({ width: 4, height: 4, rgba: new Uint8Array(64).map((_, i) => color[i % 4] ?? 0xff) });
+  if (made.kind !== "decoded") throw new Error(made.detail);
+  return made.image;
+});
 
 const app: { change: () => void; picture: () => void } = { change: () => {}, picture: () => {} };
 let changes = 0;
@@ -67,7 +66,7 @@ const App: FC = () => {
   // By its key each is another element, which the renderer has not laid out before.
   const page = (
     <Page $color={COLORS[change % COLORS.length]}>
-      {pictures > 0 ? <Picture key={pictures} source={{ pixels }} isDecorative /> : null}
+      {pictures > 0 ? <Picture key={pictures} source={{ pixels: PICTURES[pictures % PICTURES.length]! }} fit="fill" isDecorative /> : null}
     </Page>
   );
   if (!IS_STRIP) return page;
