@@ -37,7 +37,7 @@ impl ScreenId {
 /// What is kept once for each screen.
 pub struct ScreenState {
     /// The library's output for it: its mode, its scale, its place among the others and its layer
-    /// surfaces. (`Comp::output` is the same one, for the readers not yet told a screen.)
+    /// surfaces.
     pub output: Output,
     pub frames: FrameLog,
     /// Something changed on screen since the last frame.
