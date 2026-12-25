@@ -10,11 +10,11 @@
 //!   compositor may dismiss one at any time.
 //! - **When.** As it is destroyed (`popup_leaves`); or, dismissed by a press outside, before the
 //!   next frame (`popups_dismissed`), its client having yet to destroy it.
-//! - **The picture** is made once, then: its surfaces as last committed, its fill, and its material
-//!   in the shape the last frame drew, with the blur it had, into a texture of our own
-//!   (`keep_gles`, `keep_pixman`). So parts that overlap fade as one, and no buffer of the client's
-//!   is held. Content committed after that frame shows with the material of that frame: a part that
-//!   grew in that very moment has none for the fade.
+//! - **The picture** is made once, then: its surfaces as last committed, and its fill and material
+//!   as the last frame drew them, with the blur it had, into a texture of our own (`keep_gles`,
+//!   `keep_pixman`). So parts that overlap fade as one, and no buffer of the client's is held.
+//!   Content committed after that frame shows with the material of that frame: a part that grew in
+//!   that very moment has none for the fade.
 //! - **The motion** is the standard exit (D229, kit/design/motion.md): a spring with no bounce of
 //!   `DURATION`, down to `SIZE` of the popup's size about its middle; with reduced motion, a fade
 //!   in place. The numbers are the desktop's: a client names none.
@@ -63,7 +63,8 @@ use smithay::{
 
 use crate::blur::{Cache, MaterialDraw, MaterialElement, PxPart, draw_onto, merge, parts_px};
 use crate::damage::{App, Counted, share};
-use crate::fill::{FillElement, Tint};
+use crate::fill::{FillElement, Tint, Tone};
+use crate::material::fill_of;
 use crate::render::{OutElem, OutElems, RoundDraw, popup_from, popup_px, read_back};
 use crate::state::{Comp, win_id};
 
@@ -160,8 +161,9 @@ pub struct Last<'a> {
     /// The pass's pixels.
     pub out: Size<i32, Physical>,
     pub tint: Tint,
-    /// Its material's parts as the frame drew them.
+    /// Its material's parts and fill as the frame drew them.
     pub parts: Vec<PxPart>,
+    pub fill: Option<Tone>,
     /// Whether materials are drawn.
     pub material: bool,
     /// The most pixels its picture may have, and the largest side.
@@ -224,8 +226,10 @@ struct Shown {
     from: Point<i32, Logical>,
     at: Point<i32, Physical>,
     scale: f64,
-    /// Its material's parts as that frame drew them; none for one that asked for no exit.
+    /// Its material's parts and fill as that frame drew them; none for one that asked for no
+    /// exit.
     parts: Vec<PxPart>,
+    fill: Option<Tone>,
 }
 
 /// The surface `gone` goes: what had opened from it is taken as opened from `to`, where it had
@@ -337,8 +341,8 @@ impl Comp {
                     // Read now: this is in the frame's own pass, so nothing its client commits has
                     // been taken since the frame's elements were made (render.rs, `window_framed`).
                     let at = popup_px(base, from, scale);
-                    let parts = if asked(surface).is_some() { parts_px(surface, at, scale) } else { Vec::new() };
-                    self.leaving.shown.push(Shown { popup, root: root.clone(), parent, from, at, scale, parts });
+                    let (parts, fill) = if asked(surface).is_some() { (parts_px(surface, at, scale), fill_of(surface)) } else { Default::default() };
+                    self.leaving.shown.push(Shown { popup, root: root.clone(), parent, from, at, scale, parts, fill });
                 }
             }
         }
@@ -399,7 +403,7 @@ impl Comp {
     }
 
     fn keep(&mut self, s: Shown, exit: Exit) -> Result<Gone, String> {
-        let Shown { popup, root, parent, from, at, scale, parts } = s;
+        let Shown { popup, root, parent, from, at, scale, parts, fill } = s;
         let surface = popup.wl_surface();
         if !surface.alive() || !root.alive() {
             return Err("its surface or its window's is gone".into());
@@ -421,7 +425,7 @@ impl Comp {
             return Err(format!("its picture of {w} by {h} pixels is past the bounds"));
         }
         let material = self.material_global.drawn || self.material_global.off_for_failure;
-        let last = Last { surface, at, scale, out, tint: self.tint, parts, material, room, max_side: self.max_texture };
+        let last = Last { surface, at, scale, out, tint: self.tint, parts, fill, material, room, max_side: self.max_texture };
         let (picture, place) = self.backend.keep_popup(&last)?;
         if let Some(s) = self.leaving.spent.0.last_mut() {
             s.1 = pixels(place);
@@ -558,7 +562,7 @@ where
         return Err(format!("its picture of {} by {} pixels is past the bounds", region.size.w, region.size.h));
     }
     let rects = last.parts.clone();
-    out.extend(FillElement::new(last.surface, rects.clone(), None, last.tint).map(OutElems::Fill));
+    out.extend(FillElement::new(last.surface, last.fill, rects.clone(), None, last.tint).map(OutElems::Fill));
     if last.material
         && let Some(mut m) = MaterialElement::new(last.surface, rects, None)
         && blur.as_drawn(&mut m, last.scale, last.out)

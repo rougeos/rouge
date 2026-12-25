@@ -1843,7 +1843,7 @@ where
             out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
             // A layer's material behind it, its fill first (its popups' are not drawn yet).
             let parts = crate::blur::parts_px(l.wl_surface(), loc, scale);
-            out.extend(crate::fill::FillElement::new(l.wl_surface(), parts.clone(), None, s.tint).map(OutElems::Fill));
+            out.extend(crate::fill::FillElement::new(l.wl_surface(), crate::material::fill_of(l.wl_surface()), parts.clone(), None, s.tint).map(OutElems::Fill));
             if s.material
                 && let Some(m) = crate::blur::MaterialElement::new(l.wl_surface(), parts, None)
             {
@@ -2009,7 +2009,7 @@ fn window_framed<R>(
         // A popup's material behind it: what is behind it may be its
         // window, another window or the desktop (blur.rs). Its fill first.
         let parts = crate::blur::parts_px(popup.wl_surface(), place, drawn);
-        out.extend(crate::fill::FillElement::new(popup.wl_surface(), parts.clone(), None, tint).map(OutElems::Fill));
+        out.extend(crate::fill::FillElement::new(popup.wl_surface(), crate::material::fill_of(popup.wl_surface()), parts.clone(), None, tint).map(OutElems::Fill));
         if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), parts, None) {
             m.grabbed = grabbed;
             if focused {
@@ -2067,7 +2067,7 @@ fn window_framed<R>(
     // client painted nothing there; fill.rs), its material, then its shadow
     // behind it, which its backdrop leaves out (blur.rs, `skip`).
     let shadow_behind = |r: &mut R, out: &mut Vec<OutElem<R>>, m: Option<crate::blur::MaterialElement<R::TextureId>>| {
-        out.extend(crate::fill::FillElement::new(surface, parts(), outline, tint).map(OutElems::Fill));
+        out.extend(crate::fill::FillElement::new(surface, crate::material::fill_of(surface), parts(), outline, tint).map(OutElems::Fill));
         let at = m.map(|m| {
             out.push(OutElems::Material(m));
             out.len() - 1

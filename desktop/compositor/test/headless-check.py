@@ -23543,7 +23543,9 @@ def popup_exit(renderer, target, work):
         last frame, in both directions (T1560)."""
         p, _ = on.new("toplevel 420 300 dfe6ee")
         for what, had, then in (("a material cut a row shorter", ("rects 0 0 200 120 14", "fill ffffff40", "commit"), ("rects 0 0 200 119 14",)),
-                                ("a material set where there was none", (), ("rects 0 0 200 120 14", "fill ffffffcc"))):
+                                ("a material set where there was none", (), ("rects 0 0 200 120 14", "fill ffffffcc")),
+                                ("the material object destroyed", ("rects 0 0 200 120 14", "fill ffffff40", "commit"), ("destroy",)),
+                                ("the fill changed alone", ("rects 0 0 200 120 14", "fill ffffff40", "commit"), ("fill 00ff0080",))):
             on.settled()
             # Over the window's edge and the wall, so that a blur shows.
             p("popup-at 320 110 200 120 03000000")
