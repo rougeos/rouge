@@ -27,6 +27,17 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-25
+
+- **New**: `cursor-*` classes name the pointer's shape over any element (`cursor-grab`,
+  `cursor-col-resize`, `cursor-crosshair` ...), by CSS's names, under `disabled:`, `dark:` and the
+  other conditions; an element inside takes it unless it names its own. What each system lacks:
+  `packages/style/README.md`, "Pointer shapes". Controls keep the arrow (T100).
+- **Act**: the `cursor` prop and the `Cursor` type of `@rouge-kit/react` are gone. Write the class
+  (`cursor="col-resize"` is `cursor-col-resize`).
+- **Note**: `cursor-default` used to do nothing and now gives the arrow, also over what inherits
+  another shape; on a text field it takes the I-beam away.
+
 ## 2026-12-24
 
 - **Note. Escape while something is dragged is the desktop's** (T1523). A drag of files, text or a picture

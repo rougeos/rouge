@@ -629,8 +629,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.focusable(f)
     }
     // The pointer's shape over the element and while a press on it is held (the renderer keeps
-    // the pressed element's shape for the whole drag): the platform's own on macOS.
-    if let Some(c) = p.cursor {
+    // the pressed element's shape for the whole drag): the platform's own on macOS. An element
+    // that names none has the nearest ancestor's, by the renderer's own rule.
+    if let Some(c) = st.cursor {
         e = e.cursor(crate::surface::cursor(c))
     }
     if p.listens(listen::PRESS) {
