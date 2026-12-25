@@ -23350,8 +23350,9 @@ def card_times(renderer, target, work):
         one = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("one") or {}).get("n", 0) >= 30 and t, 10) or times()
         read = {k: v["n"] for k, v in (one.get("card") or {}).items() if v}
         check(list(read) == ["one"] and read["one"] >= 30, f"{renderer}: one query round the whole pass, and no other: {read}")
-        # The blur's steps against what the blur adds to a benched frame, waited for. Roughly: the software
-        # painter's steps run side by side on the processors, and the frame without the material is another.
+        # The blur's steps against what the blur adds to a benched frame, waited for. Roughly: on the software
+        # painter the steps' readings add up to more than the pass takes, and the frame without the material
+        # is another frame.
         def benched(material):
             ask(ctl, {"cmd": "set_material", "on": material})
             times("steps")
