@@ -311,8 +311,9 @@
 //!                                                for one that never was), "held":
 //!                                                the buffers not yet released at each one's start,
 //!                                                "told": when each was begun, at its callback (monotonic, ms)}
-//!   damages N SIDE STEP [FRAMES]                 its picture again, with N separate damages of SIDE pixels, one
-//!                                                every STEP; FRAMES times, each at the last one's callback: "ok ms T"
+//!   damages N SIDE STEP [FRAMES [X Y]]           its picture again, with N separate damages of SIDE pixels, one
+//!                                                every STEP from X Y (0 0); FRAMES times, each at the last one's
+//!                                                callback: "ok ms T"
 //!   regions opaque N SIDE STEP FRAMES            its picture again FRAMES times, each with such a region of N
 //!                                                separate rectangles of SIDE pixels, one every STEP: "ok ms T"
 //!   crowd N SIDE STEP                            N more children of SIDE in each of its windows, one every STEP
