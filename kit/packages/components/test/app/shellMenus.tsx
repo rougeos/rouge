@@ -124,7 +124,7 @@ const App: FC = () => {
           <Bar>
             <MenuBar menus={MENUS} testID="bar" title={menu => <Title label={String(menu.title)} />} onAction={pick} />
             <Menu label="Status" entries={STATUS} testID="status" trigger={<Title label="Status" />} onAction={pick} />
-            <MenuBar menus={LONG} testID="more" title={menu => <Title label={String(menu.title)} />} onAction={pick} />
+            <MenuBar menus={LONG} testID="long" title={menu => <Title label={String(menu.title)} />} onAction={pick} />
           </Bar>
         </ShellSurface>
       )}

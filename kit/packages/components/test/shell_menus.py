@@ -165,7 +165,7 @@ def long_menu(ctl, opened, closed, picked, key):
             key(ENTER)
 
     for name, way in (("wheel", by_wheel), ("rest", by_resting), ("end", by_end)):
-        p = opened("more-long")
+        p = opened("long-long")
         time.sleep(0.4)
         fits = bool(p) and p[1] >= BAR_HEIGHT and p[1] + p[3] <= 800 and p[3] < 60 * ROW and mark(p) == (True, False)
         got = picked(lambda: way(p)) if p else []

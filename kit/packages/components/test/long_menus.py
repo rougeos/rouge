@@ -5,7 +5,8 @@ a small window, with the app of test/app/longMenus.tsx: in the window, and in a 
 The inspect tree's bounds do not move with a scroll, so where the rows are is read from what is
 drawn: the highlighted row's band in a picture, and which row a press or Return picks.
 
-The same items as a context menu's and a menu bar's are reached by each way too, and an assistive
+The same items as a context menu's and a menu bar's, a submenu and a select's list are reached by
+each way too, and an assistive
 client on the accessibility bus is asked what it has of them.
 
 A press held from the trigger is checked in the window only: a menu in a surface of its own does not
@@ -450,31 +451,31 @@ def ends(r, path, scale=1.0):
     r.shut("long-menu")
 
 
-def reach(r, path, kind, id, node, button=None, floor=200):
-    """Another way to the long menu: it keeps to its room, and its last row is reached by the wheel,
-    by the pointer resting at the end and by End."""
-    def open_it():
-        r.open(id, node, button)
+def reach(r, path, kind, open_it, node, floor=200, value="v", count=60, before=()):
+    """Another way to a long list: it keeps to its room, and its last row is reached by the wheel,
+    by the pointer resting at the end and by End. `open_it` leaves the list open and its rect in
+    `r.rect`; `before`: the keys that hand it the keyboard."""
+    first, last = f"{value}1", f"{value}{count}"
 
-    def chosen(want):
+    def keys(*codes):
+        for code in (*before, *codes):
+            r.key(code)
+
+    def chosen():
         time.sleep(0.4)
         got = r.picked()
         r.shut(node)
         # Back to the first item, so that the next way has something to change.
         open_it()
-        r.key(HOME)
-        r.key(ENTER)
+        keys(HOME, ENTER)
         time.sleep(0.4)
-        first = r.picked()
+        back = r.picked()
         r.shut(node)
-        return got == want and first == "v1", f"picked={got}, then by Home {first}"
-
-    def last_place():
-        x, y, w, h = r.rect
-        return r.middle()[0], y + h - PAD - ROW / 2
+        return got == last and back == first, f"picked={got}, then by Home {back}"
 
     def press_last():
-        at = last_place()
+        x, y, w, h = r.rect
+        at = (r.middle()[0], y + h - PAD - ROW / 2)
         r.move(*at)
         r.move(at[0] + 1, at[1])
         o.click(r.ctl, *at)
@@ -486,29 +487,52 @@ def reach(r, path, kind, id, node, button=None, floor=200):
     check(f"long.{path}.{kind}.mark", mark == (True, False), f"bottom={mark}")
     r.wheel(*r.middle(), 200)
     press_last()
-    check(f"long.{path}.{kind}.wheel", *chosen("v60"))
+    check(f"long.{path}.{kind}.wheel", *chosen())
     open_it()
     x, y = r.strip("bottom")
     r.move(x, y - 2)
     r.move(x, y)
     gone = wait_for(lambda: not r.mark("bottom")[0], 12, 0.1)
     press_last()
-    ok, said = chosen("v60")
+    ok, said = chosen()
     check(f"long.{path}.{kind}.rest", bool(gone) and ok, f"mark gone={bool(gone)} {said}")
     open_it()
-    r.key(END)
+    keys(END)
     # Enter picks the highlighted item whether or not it is in view: its row is looked for too.
     band, seen, _, _ = r.shown(at=last_row)
     r.picture(f"{kind}-end")
     r.key(ENTER)
-    ok, said = chosen("v60")
+    ok, said = chosen()
     check(f"long.{path}.{kind}.end", seen and ok, f"band={band} rect={r.rect} {said}")
 
 
+def open_submenu(r):
+    """The long menu and, by the pointer on its third item, that one's submenu; its rect."""
+    node = "long-menu-v3-menu"
+    r.open("long", "long-menu")
+    row = (r.middle()[0], r.rect[1] + PAD + 2.5 * ROW)
+    before = set(o.opened_ids(r.a))
+    r.move(row[0], row[1] - 2)
+    r.move(*row)
+    if not wait_for(lambda: (set(o.opened_ids(r.a)) - before) if r.surfaces else find(r.a.tree(), node), 3):
+        raise RuntimeError("the submenu did not open")
+    # A popup of a popup is drawn a little after its parent says it is at rest.
+    time.sleep(0.6)
+    o.settle(r.a)
+    new = [i for i in o.opened_ids(r.a) if i not in before]
+    r.rect = o.rect_of(r.a, r.w, r.surfaces, new[0] if new else None, node)
+
+
 def others(r, path):
-    reach(r, path, "context", "ctx", "ctx-menu", button=273)
+    reach(r, path, "context", lambda: r.open("ctx", "ctx-menu", 273), "ctx-menu")
     # Below its title: the room on that side.
-    reach(r, path, "menubar", "bar-bar", "bar-bar-menu")
+    reach(r, path, "menubar", lambda: r.open("bar-bar", "bar-bar-menu"), "bar-bar-menu")
+
+
+def nested(r, path):
+    """A submenu and a select's list, by the same three ways."""
+    reach(r, path, "sub", lambda: open_submenu(r), "long-menu", value="u", count=40, before=(RIGHT,))
+    reach(r, path, "list", lambda: r.open("pick", "pick-list"), "pick-list")
 
 
 def reader(r, path):
@@ -573,6 +597,7 @@ def main():
     for surfaces in (False, True):
         run(work, surfaces, "400x300", (keys, wheel, strips, ends, submenu, select))
         run(work, surfaces, "400x300", (others,))
+        run(work, surfaces, "400x300", (nested,))
         # A window keeps what it found of an assistive client at its start.
         o.assistive(True)
         try:
