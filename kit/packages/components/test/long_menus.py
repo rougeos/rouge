@@ -23,8 +23,8 @@ from verdicts import check, failures, not_judged  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "long_menus.mjs")
 FILES = os.environ.get("KIT_JOB_FILES") or o.OUT
 ESC, ENTER, HOME, UP, END, DOWN, RIGHT, KEY_Z = 1, 28, 102, 103, 107, 108, 106, 44
-# A row and a strip, and the room the list keeps above and below its rows (py-1).
-ROW, PAD = 24, 4
+# A row and a strip, and the room above and below the rows: the menu's 1 pt border and py-1.
+ROW, PAD = 24, 5
 
 
 # A highlighted row's top, in a list `m`: the first row's place, the last's, and the last's above
