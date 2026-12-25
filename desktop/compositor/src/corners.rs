@@ -127,7 +127,7 @@ impl crate::state::Comp {
             "radius": d.radius,
             "corners": d.which(),
             "area": {"x": a.loc.x, "y": a.loc.y, "width": a.size.w, "height": a.size.h},
-            "drawn": d.radius > 0 && !self.mode_front_fullscreen(),
+            "drawn": d.radius > 0 && !self.mode_front_fullscreen(screen),
             "square_px": side,
             "scale": scale,
             "radius_max": RADIUS_MAX,

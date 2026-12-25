@@ -72,7 +72,7 @@ use smithay::{
     },
 };
 
-use crate::state::Comp;
+use crate::{screens::ScreenId, state::Comp};
 
 /// How far outside its geometry an app's own shadow may reach while its
 /// window still counts as fitting the saved size (logical points). GTK 4
@@ -830,9 +830,9 @@ impl Comp {
 
     /// Whether the front window is fullscreen, or a dialog that stands on one
     /// that is (T664): it is then above the top layer (below the overlay one).
-    pub fn mode_front_fullscreen(&self) -> bool {
+    pub fn mode_front_fullscreen(&self, screen: ScreenId) -> bool {
         let is_full = |w: &Window| matches!(mode_of(w), Mode::Fullscreen { .. });
-        let Some(front) = self.space.elements().next_back() else { return false };
+        let Some(front) = self.windows_shown(screen).next_back() else { return false };
         is_full(front) || crate::dialogs::parents(front).find(is_full).is_some_and(|w| self.stand_together(front, &w))
     }
 
