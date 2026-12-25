@@ -14,9 +14,9 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19 and F20, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20 and F22, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV14, os/tests/service-guest.py), CT (containers: CT1 to CT9,
+service skeleton rouge-example: SV1 to SV14, os/tests/service-guest.py), CT (containers: CT1 to CT10,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -1671,7 +1671,7 @@ def part_ad():
 # --- Containers (task T215) --------------------------------------------------------
 
 CG = os.path.join(HERE, "containers-guest.py")
-CT_BEFORE = ["CT1", "CT2", "CT3", "CT5", "CT6", "CT7", "CT9"]
+CT_BEFORE = ["CT1", "CT2", "CT3", "CT5", "CT10", "CT6", "CT7", "CT9"]
 CT_AFTER = ["CT4", "CT8"]
 CT_TITLES = {
     "CT1": ("Each account has its own subordinate IDs", "/etc/subuid and /etc/subgid, root's and 0644, give each of "
@@ -1706,6 +1706,9 @@ CT_TITLES = {
             "(the test hook), the new ID is on the list and its lines in both files; while the list, or /etc/subuid, "
             "cannot be written (a copy bound over it), no account is created, a wipe still goes through and its "
             "line goes at the next refresh; the mode of both files is repaired when only it was wrong"),
+    "CT10": ("A container reads no kernel log and loads no unused module", "as root inside a container, dmesg fails, "
+             "while root on the machine reads the log; asking netlink for the nbd family, which the kernel has as a "
+             "module, loads nothing, while the same program finds the netlink controller (task T513)"),
 }
 
 
@@ -2493,6 +2496,18 @@ def part_fp():
            "fontconfig is not read by an older one in an app's runtime",
            all(f20.values()), ", ".join(f"{k} {v}" for k, v in f20.items()) + "\n" + json.dumps(fl, indent=1)[:3000])
 
+    # F22: what opening a socket loads, from inside an app (task T513).
+    kr = r.get("kernel_reach", {})
+    got = kv_lines(kr.get("inside", [None, ""])[1])
+    f22 = {"the module was not loaded before": kr.get("before") is False,
+           "the kernel has the module": kr.get("module") is True,
+           "genl works in the app": got.get("genl") == ["0"],
+           "asking for nbd loads nothing": got.get("nbd", ["0"]) != ["0"] and kr.get("after") is False}
+    record("F22", "A sandboxed app loads no unused module by opening a socket",
+           "an app with no permission asks netlink for the nbd family, which the kernel has as a module: nothing is "
+           "loaded, while the same program in the same sandbox finds the netlink controller (task T513)",
+           all(f22.values()), ", ".join(f"{k} {v}" for k, v in f22.items()) + "\n" + json.dumps(kr, indent=1)[:3000])
+
     # F12: each app's folders (patch 0005).
     fo = r.get("folders", {})
     f12 = judge_folders(fo, h)
@@ -2876,7 +2891,7 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 30, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18))),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22",)),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).
@@ -2890,7 +2905,7 @@ TABLE = [
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6)),
-    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 9)),
+    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 10)),
     # What a sign-out gives back (420 s), and F4, the Flatpak test with the
     # network: a real Flathub install (80 s).
     Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 7)),

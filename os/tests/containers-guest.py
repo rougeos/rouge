@@ -31,7 +31,7 @@ WORK = "/run/ct"
 BASE, COUNT, STRIDE, FIRST, LAST = 0x70000000, 65536, 0x40000, 1000, 2022
 # The rootfs of the test image: the image's own programs and their libraries.
 BINS = ["/usr/bin/sh", "/usr/bin/id", "/usr/bin/chown", "/usr/bin/stat", "/usr/bin/sleep", "/usr/bin/cat",
-        "/usr/bin/touch", "/usr/bin/mkdir", "/usr/bin/ls", "/usr/bin/setpriv"]
+        "/usr/bin/touch", "/usr/bin/mkdir", "/usr/bin/ls", "/usr/bin/setpriv", "/usr/bin/dmesg", "/usr/bin/genl"]
 RESULTS = []
 CARRY = {}
 
@@ -234,6 +234,7 @@ def before(u1, pw1, u2, pw2, u3, pw3):
     guard("CT2", lambda: built.update(ct2(u1, ids[u1])))
     guard("CT3", lambda: ct3(u1, u2, ids))
     guard("CT5", lambda: ct5(u1, ids[u1], roots_before[u1], built))
+    guard("CT10", lambda: ct10(u1))
     guard("CT6", lambda: ct6(u1, ids[u1]))
     guard("CT7", lambda: ct7(u2, ids[u2], u3, pw3))
     guard("CT9", ct9)
@@ -395,6 +396,23 @@ def ct5(u1, ids, root_before, built):
         mem += [l for l in out.splitlines() if l.split(" ", 2)[0].isdigit() and own(int(l.split(" ", 2)[0]))]
     ev["in memory, outside the folder (recorded)"] = mem[:20]
     result("CT5", checks, ev)
+
+
+def ct10(u1):
+    """What a container reaches of the kernel (os/files/hardening, task
+    T513): as the container's root, nothing of the kernel's log, and no
+    module loaded by asking for a netlink family that nothing uses."""
+    probe = ("dmesg >/dev/null 2>&1; echo dmesg=$?; genl ctrl get name nlctrl >/dev/null 2>&1; echo genl=$?; "
+             "genl ctrl get name nbd >/dev/null 2>&1; echo nbd=$?")
+    checks = {"nbd not loaded before": not os.path.isdir("/sys/module/nbd"),
+              "the kernel has the module": sh("modprobe --show-depends nbd")[1].count("nbd.ko") == 1}
+    rc, out = as_user(u1, f"podman run --rm --network=none --pull=never --user 0 localhost/ct-multi sh -c '{probe}'")
+    got = dict(l.split("=", 1) for l in lines(out) if "=" in l)
+    checks["the kernel's log is refused"] = got.get("dmesg", "0") != "0"
+    checks["genl works in the container"] = got.get("genl") == "0"
+    checks["asking for nbd loads nothing"] = got.get("nbd", "0") != "0" and not os.path.isdir("/sys/module/nbd")
+    checks["root on the machine reads the log"] = sh("dmesg | head -1")[1] != ""
+    result("CT10", checks, {"container": out})
 
 
 def ct6(u1, uid_gid):
