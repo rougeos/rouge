@@ -4099,7 +4099,9 @@ def t_play():
              "And (T1032, os/tests/follows-session-guest.py), with the compositor's start limit lifted and the play set "
              "kept out for this step: the compositor killed four times within a minute, Files stops and is back each time, "
              "by the session's target (its unit counts no restart of its own), and an Activate then opens its window; with "
-             "a copy of its unit that lacks After= and PartOf= the session's target, one kill does not read the same. "
+             "a copy of its unit that lacks After= and PartOf= the session's target, one kill does not read the same; that "
+             "kill is made with a window open, and Files, which nothing then stops, ends by itself with status 1 and its "
+             "line in the journal, and no Files process of this boot has left a core dump (T1522). "
              "Recorded: the unit's journal, the installed files, the data folder")
     checks8, ev8 = {}, []
     # G9, recorded from the same machine and session (task T571, D228,
@@ -5809,6 +5811,18 @@ def t_play():
         checks8["then a launch opens its window"] = fo.get("launch", [1])[0] == 0 and fo.get("window") is True
         checks8["without the unit's two lines the same reading fails"] = (
             len(fo.get("lines") or []) == 2 and fo.get("copy in use") is True and (fo.get("without") or {}).get("followed") is False)
+        # How Files ended at that last kill, by its own unit's run (T1522).
+        ending = fo.get("ending") or {}
+        inv, gone = str(ending.get("invocation", "")), str(ending.get("pid", 0))
+        _, ended = v.run(f"journalctl -b _PID={gone} + USER_INVOCATION_ID={inv} --no-pager -o cat | "
+                         "grep -a -E 'OS windowing error|Main process exited' | cut -c1-300 | head -6", timeout=60)
+        _, dumps = v.run(f"journalctl -b -q COREDUMP_USER_UNIT={files_unit} --no-pager -o cat | cut -c1-200 | head -5",
+                         timeout=60)
+        checks8["a window open and the compositor gone, Files ends by itself with status 1 and says why"] = (
+            ending.get("window") is True and gone != "0" and "OS windowing error" in ended
+            and "code=exited, status=1/FAILURE" in ended)
+        checks8["no core dump of Files in this boot"] = not dumps.strip()
+        ev8.append(f"--- how Files ended with a window open (pid {gone}):\n{ended}\n--- its core dumps: {dumps.strip() or 'none'}")
         v.run("rm -rf /run/systemd/system/rouge-session@.service.d /run/systemd/user/rouge-dev-apps.service; "
               f"systemctl daemon-reload; {mgr} systemctl --user daemon-reload")
         ev8.append(f"--- the compositor killed four times, then once without the unit's two lines ({round(time.time() - t_fo)} s): "
