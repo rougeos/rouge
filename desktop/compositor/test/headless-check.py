@@ -21627,7 +21627,8 @@ def lock_check(renderer, target, work):
         ok = tries(takes=LIMIT_S * 2 / 3)
         is_waiting = c.shows((5, "wait"), 0.5)
         c.type("zz")
-        say(ok and is_waiting and c.seen() == (5, "wait"), f"while it is checked: the sign, and no key but Escape is taken: {c.seen()}")
+        by_menu(c)  # there is no menu to press now: it ends no check
+        say(ok and is_waiting and c.seen() == (5, "wait"), f"while it is checked: the sign, and no key but Escape is taken, nor the menu's order: {c.seen()}")
         say(stage_is(c.ctl, "open"), f"an answer that takes two thirds of the limit opens it: {c.stage()}")
 
         # What ends a check: its "right" comes all the same, and opens nothing.
@@ -21644,6 +21645,11 @@ def lock_check(renderer, target, work):
             say(ok and late == b'{"answer":"right"}\n' and c.stage() == "locked" and a.came == came + 1, f'a "right" after {what} opens nothing, and there is another connection: {late}, {c.stage()}')
             say(c.shows((0, None)), f"nor is there a sign of it: {c.seen()}")
             told_to(c.ctl, {"cmd": "test_lock", "event": "front"})
+        # Of the connections that were given up nothing is left in the loop.
+        before = cpu_sample(c.comp.pid)[2]
+        time.sleep(1)
+        busy = cpu_sample(c.comp.pid)[2] - before
+        say(busy < 0.2, f"and the compositor is at rest: {busy:.2f} s of a processor in 1 s")
         # The next check is not answered with that one's answer.
         tries(takes=0.4)
         ok = tries("wrong")

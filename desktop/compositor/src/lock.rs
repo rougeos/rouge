@@ -504,9 +504,14 @@ impl Comp {
     }
 
     /// A person's order to lock, by the key or the menu. Err: it is refused, as
-    /// nothing could open the screen again.
+    /// nothing could open the screen again. Under the lock there is no menu to
+    /// press, so it does nothing then: a piece that says it again and again would
+    /// else end every check, and shut the person out.
     pub fn lock_order(&mut self, by: &str) -> Result<(), &'static str> {
-        if !self.lock.is_shut() && !self.can_lock() {
+        if self.lock.is_shut() {
+            return Ok(());
+        }
+        if !self.can_lock() {
             let why = "the password cannot be checked now, so nothing could open it again";
             tracing::warn!("the screen is not locked ({by}): {why}");
             return Err(why);

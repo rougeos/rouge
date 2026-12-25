@@ -469,8 +469,8 @@ shares no build with the renderer.
     - What the compositor starts does not get the variable.
   - **A person locks it** with Control-Command-Q (Ctrl+Super+Q; `is_key` in `src/lock.rs`), or from the menu of
     the piece whose file says `may_lock = yes` ("Security notes"). The order is taken only while the password can
-    be checked. Else nothing could open the screen again: it stays open, and the log says why. A sleep and another
-    session in front ask nobody.
+    be checked. Else nothing could open the screen again: it stays open, and the log says why. Under the lock it does
+    nothing: it ends no check. A sleep and another session in front ask nobody.
   - **Not yet**: waits after wrong passwords (step 4 of the page), the lock program (step 5), a sleep (step 6) and
     the moves of the approved look (step 9). Nothing writes the permission yet either (T1306). So until then the
     test session starts with `--start open`: an order alone locks it, and the control socket opens it too.
@@ -493,8 +493,8 @@ shares no build with the renderer.
     to 60 s, and at once at a Return.
   - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
     for a wrong one; an exclamation mark where it cannot be checked now. While it is checked only Escape is taken.
-  - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front,
-    another order to lock, and 45 s without an answer end a check: its connection is closed and the next one is
+  - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, the
+    test tool's order, and 45 s without an answer end a check: its connection is closed and the next one is
     opened, so what the service still says of it goes nowhere.
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
