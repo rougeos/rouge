@@ -92,6 +92,8 @@ depends:
 - rouge/upower-config.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
+# The memory guard (T1308): watches, and pauses nothing as shipped.
+- rouge/memory-guard.bst
 # Kernel settings that keep running programs apart.
 - rouge/hardening.bst
 - rouge/presets.bst

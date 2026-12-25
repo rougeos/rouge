@@ -2231,6 +2231,39 @@ def t_memory():
            "\n".join(ev))
 
 
+# Every check of os/tests/memory-guard-guest.py: one that was not reached fails.
+MG1_CHECKS = """
+account signed-in shipped-pausing-files shipped-watches shipped-no-capability shipped-no-socket trigger shipped-says
+shipped-freezes-nothing pausing-starts leader-answered root-refused accounts-socket-roots-own healthy-load-not-paused
+paused-and-listed frozen-not-ended says-pausing manager-answers manager-refuses-a-stop
+password-check still-paused end-gives-memory-back go-on-thaws paused-again killed-then-thawed
+stopped-leaves-nothing-frozen paused-before-sign-out sign-out sign-out-told-the-guard nothing-left
+""".split()
+
+
+def t_memory_guard():
+    """MG1: the memory guard as shipped and with pausing switched on (T1308,
+    spec 32 section 2.2), in a 4 GiB machine with no desktop."""
+    crit = ("as shipped, rouge-memory watches with no capability and no socket, writes to the journal when it would "
+            "pause apps and freezes nothing; switched on, a program that takes all memory is paused and not ended, "
+            "the person's manager answers and refuses to stop it, a password is checked in under 5 s, End gives its "
+            "memory back, Resume thaws the rest, a load of the machine's memory is not paused, nothing stays frozen "
+            "when the service is killed or stopped, and a sign-out while paused ends in under 10 s")
+    d = overlay("MG1")
+    with vm(d, "MG1", memory=4096) as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "memory-guard-guest.py"), "/run/memory-guard-guest.py")
+        _, out = v.run("python3 -I /run/memory-guard-guest.py", timeout=900)
+        v.poweroff()
+    try:
+        checks = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        checks = {}
+    bad = [c for c in MG1_CHECKS if checks.get(c) is not True] + [c for c, good in checks.items() if not good]
+    record("MG1", "The memory guard: apps are paused and the person chooses", crit, not bad,
+           f"failed or not reached: {sorted(set(bad))}\n{out}")
+
+
 def comp_show(mgr, user, args):
     """systemctl show of the unit that runs the compositor in USER's session,
     with ARGS; `mgr` runs a command as that user."""
@@ -7528,7 +7561,7 @@ def t_product_credentials():
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
-         "M1": t_memory}
+         "M1": t_memory, "MG1": t_memory_guard}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)

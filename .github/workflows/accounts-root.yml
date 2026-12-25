@@ -19,7 +19,7 @@ on:
   # Work branches (base/<name>) run it too, when they change the service.
   push:
     branches: [main, 'base/**']
-    paths: [os/accounts/**, .github/workflows/accounts-root.yml]
+    paths: [os/accounts/**, os/peer/**, .github/workflows/accounts-root.yml]
 
 permissions:
   contents: read

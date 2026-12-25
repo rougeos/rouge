@@ -52,6 +52,7 @@ reserved rouge-hostname-load
 reserved rouge-hostname-save
 reserved rouge-machine
 reserved rouge-marker
+reserved rouge-memory
 reserved rouge-mtest
 reserved rouge-session
 reserved rouge-shell

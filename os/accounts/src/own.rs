@@ -11,6 +11,7 @@
 use crate::check::{self, Answer};
 use crate::folder::{self, Disk};
 use crate::form::{self, Formed};
+use crate::memory_guard;
 use crate::mounts;
 use crate::procs;
 use crate::slow;
@@ -622,6 +623,9 @@ fn signout_locked(name: &str, budget: std::time::Duration) -> R {
             std::fs::symlink_metadata(format!("{}/user", folder::home_of(name))).map_err(|m| format!("{e}; and the folder's owner: {m}"))?.uid()
         }
     };
+    // Before anything is asked of their programs: what the memory guard
+    // paused of them goes on.
+    memory_guard::release(uid);
     let tt = Instant::now();
     tell_compositor(uid);
     let told = tt.elapsed().as_secs_f64();

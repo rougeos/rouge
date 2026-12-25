@@ -15,7 +15,8 @@
 use crate::form;
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use rouge_peer::session::{self, Peer, Real, Session};
+use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -64,38 +65,11 @@ impl Answer {
 
 // --- who is calling -------------------------------------------------------------
 
-/// What the login service says of a session.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Session {
-    pub id: String,
-    pub service: String,
-    pub uid: u32,
-    pub leader: i32,
-    /// "active", "online" or "closing".
-    pub state: String,
-}
-
-/// What the kernel and the login service say of the process at the other end.
-pub trait Peer {
-    /// The user ID the caller connected with.
-    fn uid(&self) -> Option<u32>;
-    /// The process's number, from the descriptor the kernel gave for it; None
-    /// once it has ended. A number is compared only while this gives it.
-    fn pid(&self) -> Option<i32>;
-    /// The session whose scope that process is in.
-    fn session(&self) -> Option<Session>;
-}
-
 /// The account and session of a caller that is answered: an account of ours,
 /// whose session of our sign-in the caller leads.
 pub fn caller(peer: &dyn Peer, account: &dyn Fn(u32) -> Option<String>) -> Option<(String, Session)> {
-    let uid = peer.uid()?;
-    let name = account(uid)?;
-    let pid = peer.pid()?;
-    let s = peer.session()?;
-    let leads = s.service == PAM_SERVICE && s.uid == uid && s.leader == pid && matches!(s.state.as_str(), "active" | "online");
-    // Still the same living process: the number it was compared by was its own.
-    (leads && peer.pid() == Some(pid)).then_some((name, s))
+    let name = account(peer.uid()?)?;
+    Some((name, session::leads(peer, PAM_SERVICE)?))
 }
 
 /// The connections held, at most one a session, and the threads that serve
@@ -138,131 +112,6 @@ impl Drop for Place {
         let mut all = self.held.all();
         all.0.retain(|(n, ..)| *n != self.number);
         all.1 -= 1;
-    }
-}
-
-/// The peer of an accepted connection, asked of the kernel and libsystemd.
-struct Real {
-    uid: Option<u32>,
-    pidfd: Option<OwnedFd>,
-}
-
-const SO_PEERPIDFD: libc::c_int = 77;
-
-fn peer_option<T>(s: &UnixStream, option: libc::c_int, into: &mut T) -> bool {
-    let mut len = std::mem::size_of::<T>() as libc::socklen_t;
-    // SAFETY: getsockopt fills at most `len` bytes of `into`.
-    let r = unsafe { libc::getsockopt(s.as_raw_fd(), libc::SOL_SOCKET, option, (into as *mut T).cast(), &mut len) };
-    r == 0 && len as usize == std::mem::size_of::<T>()
-}
-
-impl Real {
-    fn of(s: &UnixStream) -> Real {
-        // SAFETY: an all-zero ucred is valid.
-        let mut c: libc::ucred = unsafe { std::mem::zeroed() };
-        let uid = peer_option(s, libc::SO_PEERCRED, &mut c).then_some(c.uid);
-        let mut fd: RawFd = -1;
-        let pidfd = (peer_option(s, SO_PEERPIDFD, &mut fd) && fd >= 0)
-            // SAFETY: a new descriptor that we own.
-            .then(|| unsafe { OwnedFd::from_raw_fd(fd) });
-        Real { uid, pidfd }
-    }
-}
-
-impl Peer for Real {
-    fn uid(&self) -> Option<u32> {
-        self.uid
-    }
-
-    fn pid(&self) -> Option<i32> {
-        let fd = self.pidfd.as_ref()?.as_raw_fd();
-        let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{fd}")).ok()?;
-        info.lines().find_map(|l| l.strip_prefix("Pid:"))?.trim().parse().ok().filter(|p| *p > 0)
-    }
-
-    fn session(&self) -> Option<Session> {
-        logind()?.session(self.pidfd.as_ref()?.as_raw_fd())
-    }
-}
-
-/// libsystemd's calls about login sessions, loaded at run time as
-/// libcryptsetup is (luks.rs).
-struct Logind {
-    of_pidfd: unsafe extern "C" fn(libc::c_int, *mut *mut libc::c_char) -> libc::c_int,
-    service: unsafe extern "C" fn(*const libc::c_char, *mut *mut libc::c_char) -> libc::c_int,
-    uid: unsafe extern "C" fn(*const libc::c_char, *mut libc::uid_t) -> libc::c_int,
-    leader: unsafe extern "C" fn(*const libc::c_char, *mut libc::pid_t) -> libc::c_int,
-    state: unsafe extern "C" fn(*const libc::c_char, *mut *mut libc::c_char) -> libc::c_int,
-}
-
-fn logind() -> Option<&'static Logind> {
-    static L: std::sync::OnceLock<Option<Logind>> = std::sync::OnceLock::new();
-    L.get_or_init(|| {
-        let l = load_logind();
-        if l.is_none() {
-            eprintln!("password check: libsystemd's session calls cannot be loaded; every caller is refused");
-        }
-        l
-    })
-    .as_ref()
-}
-
-fn load_logind() -> Option<Logind> {
-    // SAFETY: a library name; the symbols have the types of sd-login.h.
-    unsafe {
-        let h = libc::dlopen(c"libsystemd.so.0".as_ptr(), libc::RTLD_NOW);
-        if h.is_null() {
-            return None;
-        }
-        let sym = |name: &std::ffi::CStr| Some(libc::dlsym(h, name.as_ptr())).filter(|p| !p.is_null());
-        Some(Logind {
-            of_pidfd: std::mem::transmute::<*mut libc::c_void, _>(sym(c"sd_pidfd_get_session")?),
-            service: std::mem::transmute::<*mut libc::c_void, _>(sym(c"sd_session_get_service")?),
-            uid: std::mem::transmute::<*mut libc::c_void, _>(sym(c"sd_session_get_uid")?),
-            leader: std::mem::transmute::<*mut libc::c_void, _>(sym(c"sd_session_get_leader")?),
-            state: std::mem::transmute::<*mut libc::c_void, _>(sym(c"sd_session_get_state")?),
-        })
-    }
-}
-
-/// A string that sd-login allocated.
-///
-/// # Safety
-/// `p` is null or from malloc, ended by a NUL, and owned by the caller.
-unsafe fn taken(p: *mut libc::c_char) -> Option<String> {
-    if p.is_null() {
-        return None;
-    }
-    let s = std::ffi::CStr::from_ptr(p).to_str().ok().map(String::from);
-    libc::free(p.cast());
-    s
-}
-
-impl Logind {
-    fn session(&self, pidfd: RawFd) -> Option<Session> {
-        let mut id = std::ptr::null_mut();
-        // SAFETY: each call writes only its output, on success.
-        unsafe {
-            if (self.of_pidfd)(pidfd, &mut id) < 0 {
-                return None;
-            }
-            let id = taken(id)?;
-            let c = std::ffi::CString::new(id.as_str()).ok()?;
-            let (mut service, mut uid, mut leader) = (std::ptr::null_mut(), 0, 0);
-            if (self.service)(c.as_ptr(), &mut service) < 0 {
-                return None;
-            }
-            let service = taken(service)?;
-            if (self.uid)(c.as_ptr(), &mut uid) < 0 || (self.leader)(c.as_ptr(), &mut leader) < 0 {
-                return None;
-            }
-            let mut state = std::ptr::null_mut();
-            if (self.state)(c.as_ptr(), &mut state) < 0 {
-                return None;
-            }
-            let state = taken(state)?;
-            Some(Session { id, service, uid, leader, state })
-        }
     }
 }
 
@@ -457,7 +306,7 @@ fn accept(listener: &UnixListener, account: &dyn Fn(u32) -> Option<String>, chec
         };
         let peer = Real::of(&stream);
         let admitted = caller(&peer, account).and_then(|(name, session)| Some((name, held.take(&session, &stream)?)));
-        let (Some((name, place)), Some(leader)) = (admitted, peer.pidfd) else {
+        let (Some((name, place)), Some(leader)) = (admitted, peer.into_pidfd()) else {
             // One line a minute at most, so that no one fills the log.
             refused += 1;
             if said.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
@@ -479,6 +328,7 @@ fn accept(listener: &UnixListener, account: &dyn Fn(u32) -> Option<String>, chec
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::fd::{FromRawFd, OwnedFd};
     use std::io::{BufRead, BufReader};
 
     struct Fake {

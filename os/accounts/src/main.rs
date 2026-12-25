@@ -40,6 +40,8 @@ mod room;
 #[cfg(not(feature = "homed"))]
 mod luks;
 #[cfg(not(feature = "homed"))]
+mod memory_guard;
+#[cfg(not(feature = "homed"))]
 mod own;
 #[cfg(not(feature = "homed"))]
 mod record;
