@@ -86,6 +86,9 @@
 //!   popup W H RRGGBB [grab SERIAL] [fractional]  a popup at (10, 10) of the window, with a
 //!                                                grab: answers "ok done D" (D: popup_done seen);
 //!                                                fractional: with a wp_fractional_scale_v1 object
+//!   popup ... [later] [of=NAME]                  `later`: asked for and configured, no picture yet
+//!                                                (`popup-redraw`); `of=`: out of that window (`d open`)
+//!   popup-redraw W H RRGGBB                      the popup drawn again
 //!   popup-told                                   "fractional F": the fractional scale (120ths) last
 //!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
@@ -2294,9 +2297,11 @@ fn main() {
                 } else {
                     ((0, 0), &a[1..])
                 };
-                let fractional = rest.last() == Some(&"fractional");
-                let rest = if fractional { &rest[..rest.len() - 1] } else { rest };
-                let [w, h, rgb, grab @ ..] = rest else { panic!("popup W H RGB") };
+                let fractional = rest.contains(&"fractional");
+                let later = rest.contains(&"later");
+                let of = rest.iter().find_map(|x| x.strip_prefix("of="));
+                let rest: Vec<&str> = rest.iter().copied().filter(|x| !matches!(*x, "fractional" | "later") && !x.starts_with("of=")).collect();
+                let [w, h, rgb, grab @ ..] = &rest[..] else { panic!("popup W H RGB") };
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 if !grab.is_empty() {
                     // The input the check just gave through the control
@@ -2306,7 +2311,7 @@ fn main() {
                     cx.roundtrip();
                 }
                 let done_before = cx.state.popup_done;
-                let parent = bar.is_none().then(|| &win.as_ref().unwrap().xdg);
+                let parent = bar.is_none().then(|| of.map_or_else(|| &win.as_ref().unwrap().xdg, |name| &dialogs.windows[name].win.xdg));
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
                 pos.set_size(w, h);
                 use wayland_protocols::xdg::shell::client::xdg_positioner::{Anchor, ConstraintAdjustment, Gravity};
@@ -2361,10 +2366,12 @@ fn main() {
                 while !cx.state.popup_configured {
                     cx.dispatch_for(Duration::from_millis(50));
                 }
-                let buf = cx.buffer(w, h, rgb);
-                surface.attach(Some(&buf), 0, 0);
-                surface.damage_buffer(0, 0, w, h);
-                surface.commit();
+                if !later {
+                    let buf = cx.buffer(w, h, rgb);
+                    surface.attach(Some(&buf), 0, 0);
+                    surface.damage_buffer(0, 0, w, h);
+                    surface.commit();
+                }
                 cx.roundtrip();
                 popup = Some(Popup { surface, xdg, popup: p, fractional: fs });
                 if a[0] == "popup-up" {
@@ -2375,6 +2382,16 @@ fn main() {
                     cx.dispatch_for(Duration::from_millis(300));
                     format!("ok done {}", cx.state.popup_done - done_before)
                 }
+            }
+            ["popup-redraw", w, h, rgb] => {
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let surface = &popup.as_ref().expect("a popup first").surface;
+                let buf = cx.buffer(w, h, rgb);
+                surface.attach(Some(&buf), 0, 0);
+                surface.damage_buffer(0, 0, w, h);
+                surface.commit();
+                cx.roundtrip();
+                "ok".into()
             }
             ["submenu", w, h, rgb, "grab", serial] => {
                 cx.roundtrip();
