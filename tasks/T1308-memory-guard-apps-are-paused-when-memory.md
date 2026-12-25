@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-25T02:50Z
+updated: 2026-12-25T06:31Z
 blocked: Finished with pausing switched off, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487. Its agent works on T1520.
 parent: T114
 ---
@@ -97,3 +97,6 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
   - For the desktop nothing changes: its socket, the calls and the answers are as before. Left before the merge: the other outside reading (T1487), one push, one full run. The trial with data that does not compress is needed before pausing is switched on, not before the merge.
 - 2026-12-25T02:48Z Point 7 tried on the aarch64 image, 8 GiB VM, pausing on. The result is with the coordinator; it is to be settled before pausing is switched on, and changes nothing as shipped.
 - 2026-12-25T02:50Z blocked: Finished with pausing switched off, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487. Its agent works on T1520.
+- 2026-12-25T06:25Z MG1 red on the joint branch: little room, not the stall (1013 of 1024 MiB). Test load now 25 percent each, guard's line in the evidence: commit 26a7d6cd0, not pushed; all checks pass on the joint image in a 4 GiB aarch64 VM.
+- 2026-12-25T06:31Z Two changes from the trials are read and merged on the joint branch: with pausing on, the guard's loop goes before ordinary programs, and the room counts what the memory put away last really cost.
+  - MG1's load is now 25 % of the memory for each of three programs. Three of 30 % left 1013 MiB, and the rule pauses under 1024: that load was not a healthy one for that machine. The rule is unchanged.

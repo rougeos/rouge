@@ -5,7 +5,7 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-17
-updated: 2026-12-25T05:53Z
+updated: 2026-12-25T06:47Z
 ---
 
 ## Goal
@@ -41,3 +41,19 @@ Design the way out: the boot loader's try counter so a bad update falls back to 
   - The test of an image that hangs must now see that image try to start before it counts.
   - Next: the update tests on x86_64 with Secure Boot, then the outside readings.
 - 2026-12-25T05:53Z base/fall-back pushed: deadline 5 min, lab script fixed for counted names, F tests want the failing image's own line. Waiting for run 51735070395
+- 2026-12-25T06:07Z The first outside reading is done and checked against the code and systemd's source. Ten points are taken, among them:
+  - the restart at the deadline no longer depends on the updater's own program;
+  - a version set aside earlier stays set aside when a later one does not start;
+  - an update that is stopped half way is still counted;
+  - one unit less: the display drivers are noted when a version is installed, not at every start.
+  - Not counted for now: computers whose start firmware does not hand the loader's variables on (Macs, asked).
+  - The second outside reading waits for T1487.
+- 2026-12-25T06:08Z first outside reading received; changes under way on base/fall-back, local only. Next step after this stage: graphical checks of a good start, once there is a sign-in screen (T1306)
+- 2026-12-25T06:08Z From the Mac's side: their laptop has not yet started through its own start firmware and our boot loader, so whether the counting works there is not known. The check that leaves a Mac's entry alone where the loader's variables cannot be read is right for now. One start with a counted entry is tried there once the laptop starts from its own disk.
+- 2026-12-25T06:16Z first reading's points and the coordinator's taken, in three local commits (heads to the coordinator); source checks pass on the Mac; run 51735070395 still going
+- 2026-12-25T06:42Z run 51735070395: G1, G2, G3 passed; the only failures were start-time limits (test image's serial getty, fixed locally) and the source check fixed earlier. Emergency-mode trial in a VM: the deadline restarted it at 300 s. Waiting for the coordinator's reading before one push
+- 2026-12-25T06:43Z The run's three new tests passed: a good update, a kernel that stops at once, and a version that never gets good are all handled as designed (back after 77 s, and after 217 s).
+  - What was red: the login on the serial line came up to 10 s later on a start on trial, over the limit of 18 s. The cause is the test image's own login unit; it is repaired, the limit stays.
+  - The changes from the outside reading are in five commits, read and accepted. One push follows.
+- 2026-12-25T06:44Z coordinator accepted the commits; base/fall-back pushed (3af09bc9f), run 51741685137. Meanwhile a VM try: the check failing twice then passing on a counted start
+- 2026-12-25T06:47Z VM try: the check failed twice then passed on a counted start; the trial's target waited, the entry was marked good after the third try. A small fix committed locally, not pushed

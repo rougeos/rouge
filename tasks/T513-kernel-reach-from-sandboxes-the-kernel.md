@@ -1,11 +1,11 @@
 ---
 id: T513
 title: Kernel reach from sandboxes: the kernel log, modules loaded by a socket, the keyring
-status: in-progress
+status: done
 owner: t513-reach
 area: os
 created: 2026-12-22
-updated: 2026-12-25T05:25Z
+updated: 2026-12-25T07:04Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ None of them loses data or breaks a boot, so this waits behind the bricks. The w
 
 ## Done when
 
-- [ ] dmesg_restrict set to 1 in the image, with what still needs the log named (the updater's reports, the tests) and working
-- [ ] Loading a module by opening a socket: which families a sandboxed app and a container may open, set and tested
-- [ ] The keyring calls in a container: left or closed, with the reason
+- [x] dmesg_restrict set to 1 in the image, with what still needs the log named (the updater's reports, the tests) and working
+- [x] Loading a module by opening a socket: which families a sandboxed app and a container may open, set and tested
+- [x] The keyring calls in a container: left or closed, with the reason
 
 ## Log
 
@@ -43,3 +43,14 @@ None of them loses data or breaks a boot, so this waits behind the bricks. The w
 - 2026-12-25T05:25Z Bluetooth with virtual adapters: the three protocol modules are loaded before bluetooth.service starts (3 of 3). Without the udev rule BlueZ logs that BNEP is missing. Podman's published port and own network, and vsock loopback, work before and after.
 - 2026-12-25T05:25Z Found beside: genl on this image aborts when it prints a family (iproute2 7.3.0, with or without our files). Tests do not rely on its success. Pushed base/kernel-reach for a full run.
 - 2026-12-25T05:25Z Full run 51731672219 on base/kernel-reach started; waiting for it (end: 90 minutes).
+- 2026-12-25T06:07Z Full run 51731672219 (head f87eac233) is green: KR1, F22, CT10, BT1, N1 and AT1 pass. Ready for the coordinator to land.
+- 2026-12-25T06:08Z checked: dmesg_restrict set to 1 in the image, with what still needs the log named (the updater's reports, the tests) and working
+- 2026-12-25T06:08Z checked: Loading a module by opening a socket: which families a sandboxed app and a container may open, set and tested
+- 2026-12-25T06:08Z checked: The keyring calls in a container: left or closed, with the reason
+- 2026-12-25T06:08Z Full run 51731672219 read and counted: 254 pass, 6 recorded, none fail. An ordinary program gets no kernel log, an administrator still reads it through the journal, and nothing on the list was loaded by asking for it, from an app, a container or the host.
+  - It lands on main together with the desktop's fifteenth build (T1524), in one run.
+- 2026-12-25T07:04Z done
+
+## Result
+
+On main since 2026-12-25. Programs without rights no longer read the kernel's log, and an app or a container can no longer have rarely used protocols loaded by opening a socket. The keyring calls stay as the container engine has them, for the reason in spec 37.

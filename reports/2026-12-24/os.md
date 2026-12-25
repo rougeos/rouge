@@ -37,30 +37,31 @@ Most in need of you: **T1487**. Six finished pieces need a second outside review
 - **Nothing in a start waits for the graphics card** (T1495). Four starts on the test PC were alike.
 - **Fast USB drives work on every computer**, and two more kinds of wired network on ARM (T905).
 - **Only a program's own parent can look inside it while it runs** (T250).
-- **Seven new versions of the desktop** are in the image (T1321, T1335, T1483, T1496, T1515): larger text in GTK apps, a screen that starts locked, windows that move smoothly, and a desktop that is ready sooner.
-- **I looked at the newest desktop on the test PC** (T1515). An app opened from the launcher takes your typing at once, menus stay open, and Tasks is back in its place after a restart. Files is not yet; that comes with the desktop team's next step (T426).
+- **Eight new versions of the desktop** are in the image (T1321, T1335, T1483, T1496, T1515, T1524): larger text in GTK apps, a screen that starts locked, windows that move smoothly, also large translucent ones, and a desktop that is ready sooner. The newest is made to start again if its graphics card goes away; that has not been seen on a real card yet.
+- **The kernel shows less to ordinary programs** (T513). Its log is closed to them, and rarely used parts no longer load by themselves.
+- **I looked at the desktop on the test PC**, in the version before the newest (T1515). An app opened from the launcher takes your typing at once, menus stay open, and Tasks is back in its place after a restart. Files is not yet; that comes with the desktop team's next step (T426).
 - **The Mac's kernel can put a program on a faster core** (T1513). The desktop team uses it to keep dragging smooth on the laptop.
 - **Signing out takes under a second** (T1518): twenty times in a row on the test PC, with the desktop on. Now and then it used to take 3 seconds longer.
 - **Smaller:** the download with Nvidia's driver is 114 MB less (T1508), each system service has a limit of disk space (T916), a slow request names itself in the log (T1117), and a speaker's sound can be shaped, though no computer does it yet (T600).
 
 **Checks**
 
-- **A full test run takes 40 minutes on main**, where it took 45 to 60 (T1491). With a new desktop in it, it still takes 64 to 71. The cut for that is built and has its first real trial with the next desktop. The newest run I read: 251 checks pass, none fail.
+- **A full test run takes 40 minutes on main**, where it took 45 to 60 (T1491). With a new desktop in it, it still takes 64 to 71. The cut for that is on main now, and the run of this landing is its first real trial. The newest run I read: 254 checks pass, none fail.
 - **The image can be built again and comes out the same, byte for byte** (T264): 257 of 258 parts. The last one is not ours to compare.
 
 ## In progress
 
 - **The sign-in screen** (T1306). Seen three times on the test PC: it comes up, a session opens over it, and it is back at the end.
-- **Apps are paused when memory runs out, and you choose** (T1308). The service is finished and only writes to the log for now; the desktop team makes the window that asks. One hard case is still open: data that does not compress, on a computer with 8 GB (T1520). In the trials the computer goes on answering now, but the paused app is still ended.
+- **Apps are paused when memory runs out, and you choose** (T1308). The service is finished and only writes to the log for now; the desktop team makes the window that asks. One hard case is still open: data that does not compress, on a computer with 8 GB (T1520). In the trials the computer goes on answering now, but as soon as a window opens and a password is checked, the paused app is still ended.
 - **What takes the disk's space** (T803), for Settings: finished.
 - **A copy counts as done only when it is on the disk** (T1482): finished.
 - **A Mac's start-up files are updated with the system** (T261): finished. The update was cut off 40 times, and the computer had a whole set of files each time.
-- **A full disk keeps room for its own bookkeeping** (T178). Three forms were not good enough. The fourth sets the room aside once, at the installation, and passed every trial on full disks. It is built, and Gemini's review of it brought ten small points that are being taken in. It takes 2.5 GB in all on a 40 GB disk and 10 GB on a 1 TB disk.
-- **These six wait for T1487 and are merged into one branch** (T1521), so that they land together. Their first full test run together: 251 checks pass, three fail, from two causes. Test disks made without that room start too slowly the first time, and the pause for memory came for a load it should let through. Both are being repaired.
-- **A new version that does not start is given up by itself** (T054). The first part is built: after three failed starts the old version is back, and the new one is not installed again by itself. It is being tested, and it needs T1487 too.
-- **The kernel shows less to ordinary programs** (T513). Its log is closed to them, and rarely used parts no longer load by themselves. It is in its last test run.
-- **Swap on the disk** (T086): the design is ready. One trial comes before I bring you a question about the space it takes. In the trials for memory it is the one thing left that could save the paused app.
-- **The desktop's fifteenth version** (T1524) is being put into the image.
+- **A full disk keeps room for its own bookkeeping** (T178). Three forms were not good enough. The fourth sets the room aside once, at the installation, and passed every trial on full disks. It is built, with the ten small points of Gemini's review. It takes 2.5 GB in all on a 40 GB disk and 10 GB on a 1 TB disk.
+- **These six wait for T1487 and are merged into one branch** (T1521), so that they land together. Their first full test run together had three failures, from two causes: test disks made without that room started too slowly the first time, and one test asked for more memory than its machine can hold. Both are repaired and in a second run.
+- **A new version that does not start is given up by itself** (T054). The first part is built: after three failed starts the old version is back, and the new one is not installed again by itself. Its three new tests passed. It joined the six and needs T1487 too.
+- **Swap on the disk** (T086): the design is ready, and its trial is running. After it I bring you a question about the space it takes. In the trials for memory it is the one thing left that could save the paused app.
+- **An update that needs a version in between** (T1489): a computer that was off for months will take that one first, by itself. The design is accepted.
+- **The Store notices when an updated app was started again** (T1448). The design is accepted.
 
 ## Decided
 
@@ -97,6 +98,6 @@ In brackets is what I recommend.
 ## Next
 
 1. The finished pieces, once T1487 is answered.
-2. The desktop's fifteenth version and the closed kernel log, together.
-3. The new version that does not start (T054), and the trial of swap on the disk.
+2. A look at the desktop's newest version on the test PC.
+3. The trial of swap on the disk, and the question that follows from it.
 4. What your other answers open, Wi-Fi first.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t086-swap
 area: os
 created: 2026-12-17
-updated: 2026-12-25T05:38Z
+updated: 2026-12-25T06:31Z
 ---
 
 ## Goal
@@ -45,3 +45,6 @@ Open points are Q115 and Q162: which way to hibernation (carry an unmerged serie
   - The compressed memory changes its form there (zswap instead of zram), because that one moves what does not compress to the disk by itself. Computers without the partition stay as they are.
   - Hibernation: no version of Linux can do it with Secure Boot on yet. Two proposals are being discussed. We wait, and the partition is what has to be chosen today so that nothing on the disk changes later.
   - The trial: whether this keeps a computer usable when its memory is full of data that does not compress (T1520).
+- 2026-12-25T06:31Z The trial has started: swap on a disk of its own, encrypted, behind a compressed cache, without zram, on a virtual machine with 8 GB. Three cases, with the guard on and off, three times each.
+  - The first run went well for the app: it was paused, lived through a window and a password check, and went on afterwards.
+  - The computer was silent for about 6 seconds before the pause, which is too long; that is looked at with the other runs.

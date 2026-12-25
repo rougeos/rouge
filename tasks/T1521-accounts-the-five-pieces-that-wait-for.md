@@ -5,7 +5,7 @@ status: in-progress
 owner: t1521-joint
 area: os
 created: 2026-12-25
-updated: 2026-12-25T05:57Z
+updated: 2026-12-25T06:52Z
 blocked: Ready. It waits for the outside readings, and they wait for the owner's answer in T1487.
 parent: T1487
 ---
@@ -43,3 +43,7 @@ So they are merged into one branch ahead of time, on this side only. Nothing is 
   - The room for the file system's metadata is made at the first start of a fresh test disk, and that start is then too slow (54 s, limit 30). The program that makes test disks will do it, as the installer does already. The limit stays.
   - The memory guard paused a load that should have been let through. Pausing is off in what we ship; the cause is being looked for before the rule or the test is changed.
   - Everything else passes, the sign-in screen, the space answer and the boot pieces included.
+- 2026-12-25T06:03Z The run has ended: 265 pass, 6 recorded, 3 fail, the same three as before. The updates, the power cuts, the product's image and the starts with a hanging disk check pass with all six pieces in.
+- 2026-12-25T06:16Z The second round of the room for a full disk (T178) is merged, on this side only: all local checks pass. The memory guard's changes come next; then one push and one full run.
+- 2026-12-25T06:31Z Pushed with all six pieces in their newest state, for a run of the two groups that were red or changed (accounts, memory). The full run comes before the landing.
+- 2026-12-25T06:52Z The fallback of a bad update (T054) is joined to the six pieces, on this side only: it and the boot files of a Mac (T261) change the same command, and one helper now serves both. All local checks pass. It is pushed after the two runs in progress.

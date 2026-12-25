@@ -5,7 +5,8 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-25T05:14Z
+updated: 2026-12-25T06:16Z
+blocked: Its first item is finished. It lands after the second outside reading, which waits for the owner's answer in T1487. The other items keep their place before a first release.
 ---
 
 ## Goal
@@ -92,3 +93,10 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - A start gives it at most 60 seconds; what is left is made at the next start. An installation gives it all the time it needs.
   - The test on the running system now also restarts the computer and checks that the room is still there.
   - The repeat of the trials follows.
+- 2026-12-25T06:01Z The full-disk trials took 81 GB of the Mac's disk at once. From now on one test disk at a time, deleted as soon as its figures are written down, and none is started that would leave the Mac under 130 GB free.
+- 2026-12-25T06:13Z Metadata room, second round committed on base/metadata-room, not pushed: empty anchors, filler only while a chunk may be taken, a 60 s limit inside the program, test disks made with the room. Unit and root tests, 40 and 64 GiB full-disk trials, five kills and the churn trial pass. Image build and SV15 not yet run.
+- 2026-12-25T06:14Z The second round is read and accepted: all ten points of the outside reading are in, the trials on full disks pass again, and test disks get their room when they are made.
+  - One thing is still added: on a large, slow disk that did not get its room at the installation, the program would use its full minute at every start and get no further. It will notice that and not try again at a start.
+  - After that it goes onto the joint branch (T1521).
+- 2026-12-25T06:15Z Metadata room: a limited run that got nowhere is no longer tried at each start, and test GB makes the room for its grown disk in a start that is not timed. Committed on base/metadata-room, not pushed. Unit tests 14 of 14 and root tests 5 of 5 pass.
+- 2026-12-25T06:16Z blocked: Its first item is finished. It lands after the second outside reading, which waits for the owner's answer in T1487. The other items keep their place before a first release.
