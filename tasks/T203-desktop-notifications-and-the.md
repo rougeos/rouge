@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T16:18Z
+updated: 2026-12-25T07:03Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -494,3 +494,7 @@ Lean: 1
   - Its row for desktop.tsx still names the two springs this branch removed. In the merge it becomes "enter-delay-40" alone, with the reason: the owner, 2026-12-23: "Let's move the delay to 40ms."
   - Read against the branch's files: nothing else in them counts as one; the rest is motion-move, motion-resize and the default entrance and exit.
   - Main is not merged now: the owner's preview stays as it is until they answer.
+- 2026-12-25T07:03Z Checked on 25 December, 07:05Z: the owner has not answered yet. The branch is unchanged (6520b100d) and the preview's native module is still there.
+  - This round's agent now takes messages as "t203-design-round": its former name is used by another agent.
+  - For the landing: main is 1537 commits ahead, with one conflict, in desktop.tsx. The battery is in the icon set now (2351a60d4, T619), so batteryGlyph.ts goes in that merge.
+  - Nothing is merged before the answer.

@@ -300,6 +300,9 @@ pub struct Comp {
     /// When, within a refresh, a pass draws (pace.rs), and whether a wake-up for one is set.
     pub pace: crate::pace::Pace,
     pub pace_timer: bool,
+    /// Whether a wake-up is set for the frame that tries the blur again while it is off, or lets a
+    /// wide picture go (blur.rs, `Cache::wakes_in`).
+    pub material_timer: bool,
     /// The person's last take-out of fullscreen (mode.rs: the quiet time).
     pub last_take_out: Option<Instant>,
     /// What is under a still pointer may have changed since the loop's last
@@ -595,6 +598,7 @@ impl Comp {
             overdue_timer: None,
             pace: crate::pace::Pace::new(),
             pace_timer: false,
+            material_timer: false,
             last_take_out: None,
             pointer_recheck: false,
             behind: Default::default(),
@@ -1643,6 +1647,9 @@ impl Comp {
         // was Escape.
         let is_dropping = self.is_opening() && focus.as_ref().is_none_or(|f| !f.alive() || self.launcher_holds(f));
         let mut dropped = None;
+        // Escape, with no Command, Control or Option, ends the drag in
+        // progress (drag.rs) and is nobody else's.
+        let mut ends_drag = false;
         let is_locked = self.lock.is_shut();
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, held, keysym| {
             let code = keysym.raw_code();
@@ -1668,6 +1675,9 @@ impl Comp {
                 KeyFate::System(key)
             } else if is_locked {
                 KeyFate::Locked
+            } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
+                ends_drag = true;
+                KeyFate::Dropped
             } else if is_dropping && modifier == Some(false) {
                 dropped = Some(sym == keysyms::KEY_Escape);
                 KeyFate::Dropped
@@ -1746,6 +1756,9 @@ impl Comp {
             Some(false) => self.opening_typed(),
             None => {}
         }
+        if ends_drag {
+            self.drag_escape();
+        }
         // Last: it may move the keyboard, which the next key then follows.
         if is_launcher {
             self.launcher_key(time);
@@ -1754,8 +1767,8 @@ impl Comp {
     }
 
     /// The release of `code`: whether its press was kept (a VT key, a system
-    /// key, the launcher's, one dropped while an app opens, any while the
-    /// screen was locked), so that the release is not forwarded either; a
+    /// key, the launcher's, one dropped while an app opens, the Escape that
+    /// ended a drag, any while the screen was locked), so that the release is not forwarded either; a
     /// system key's repeat ends with it. One decision for the ordinary release
     /// and for the releases made when the session pauses (udev.rs). A key held
     /// as the screen was locked counts as one pressed under the lock

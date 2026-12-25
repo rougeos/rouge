@@ -45,6 +45,8 @@ PAST_PING_S = PING_MS / 1000 + 0.7
 # A client is asked once a second at most (the compositor's PING_EVERY).
 NEXT_PING_S = 1.1
 SLOW_MS = 6000
+# The ground of the test apps' windows.
+GROUND = (255, 255, 255)
 
 
 class Ours:
@@ -81,6 +83,14 @@ class Ours:
         """The color of that edge as it is on screen, below the pointer's picture."""
         rect = [int(w["x"] + 8), int(w["y"] + w["height"] / 2 + 60), 1, 1]
         return pixel(png_rows(ask(self.ctl, {"cmd": "picture", "rect": rect})["png"]), 0, 0)
+
+    def first_ground(self, w):
+        """`ground`, once the window is in the picture: the compositor says `mapped` before it has composed
+        the frame that shows the window, and a picture is the last frame composed (T1525)."""
+        got = wait_for(lambda: (lambda c: c if near(c, GROUND) else None)(self.ground(w)), 5, 0.02)
+        if not got:
+            raise RuntimeError(f"the window's ground never showed: {self.ground(w)}")
+        return got
 
     def let_go(self):
         open(self.go, "w").close()
@@ -128,7 +138,7 @@ def stuck(ours, work, name, kit):
     s = Started(work, name.replace(".", "-"), kit, env={**ours.env, **BUSY, "LIFETIME_CONTROLS": "1", "WAYLAND_DEBUG": "client"}, size=None)
     try:
         w = wait_for(ours.shown, 10, 0.02)
-        before = ours.ground(w)
+        before = ours.first_ground(w)
         hold(ours, s)
         ours.press_in(w)
         said = wait_for(lambda: (lambda w: w if marked(w) else None)(ours.shown()), 5, 0.02)
@@ -164,7 +174,7 @@ def two(ours, work):
     try:
         both = lambda is_stuck: (lambda ws: len(ws) == 2 and all(w["answering"] is not is_stuck and marked(w) in ([True] if is_stuck else [False, None]) for w in ws))(list(s.windows().values()))
         seen = {"opened": bool(s.opened("a", "b"))}
-        before = [ours.ground(w) for w in s.windows().values()]
+        before = [ours.first_ground(w) for w in s.windows().values()]
         hold(ours, s)
         ours.press_in(s.window("b"))
         seen["found"] = bool(wait_for(lambda: both(True), 5, 0.02))
@@ -230,7 +240,7 @@ def ended(ours, work):
     s = Started(work, "ended", KEPT, env={**ours.env, **BUSY}, size=None)
     try:
         w = wait_for(ours.shown, 10, 0.02)
-        before = ours.ground(w)
+        before = ours.first_ground(w)
         s.cmd("throw")
         seen = {"says_so": bool(wait_for(lambda: marked(ours.shown()), 5, 0.02))}
         ours.press_in(w)
@@ -251,7 +261,7 @@ def interface(ours, work):
     s = Started(work, "interface", PLAIN, env={**ours.env, **BUSY, "KIT_THREAD": "interface"}, size=None)
     try:
         w = wait_for(ours.shown, 10, 0.02)
-        before = ours.ground(w)
+        before = ours.first_ground(w)
         ours.press_in(w)
         time.sleep(PAST_PING_S)
         seen = {"works": ours.shown()["answering"] is True}

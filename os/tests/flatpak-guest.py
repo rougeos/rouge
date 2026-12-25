@@ -1520,6 +1520,20 @@ def folders(user, pw):
     return res
 
 
+# --- F22: what opening a socket loads (task T513) -------------------------------
+
+def kernel_reach(user):
+    """From inside an app, a netlink family whose module nothing uses
+    (files/hardening): the sandbox lets an app ask netlink, so only the
+    image's rule keeps the kernel from loading it."""
+    # As CT10: genl's answer for a family that is not there is the control.
+    probe = "genl ctrl get name nbd 2>&1; echo nbd=$?"
+    res = {"module": "nbd.ko" in sh("modprobe --show-depends nbd")[1], "before": os.path.isdir("/sys/module/nbd")}
+    res["inside"] = as_user(user, f"flatpak run --command=bash {APP} -c '{probe}'")
+    res["after"] = os.path.isdir("/sys/module/nbd")
+    return res
+
+
 # --- F19: the two GTK style files (T1188, patch 0008) -------------------------
 
 # Inside an app: what it reads of the two files, where its XDG_CONFIG_HOME
@@ -1956,6 +1970,7 @@ def main():
     step("kinds", lambda: kinds(user))
     step("session_places", lambda: session_places(user))
     step("styles", lambda: styles(user))
+    step("kernel_reach", lambda: kernel_reach(user))
     step("font_list", lambda: font_list(user))
     # After leaks: both write under /var/lib (the grants), and the ceiling
     # mounts over /usr/share.

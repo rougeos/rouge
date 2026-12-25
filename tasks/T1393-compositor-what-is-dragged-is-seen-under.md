@@ -5,7 +5,7 @@ status: done
 owner: t1393-drag-picture
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T20:02Z
+updated: 2026-12-25T01:26Z
 ---
 
 ## Goal
@@ -42,6 +42,9 @@ How a drag moves windows, what a drop does and which apps may receive it do not 
 - 2026-12-24T20:02Z checked: It takes no press and no pointer, costs nothing while no drag is there, and a drag redraws only what the picture leaves and reaches
 - 2026-12-24T20:02Z checked: Checks for all of it on both processor types, with a picture looked at by the coordinator
 - 2026-12-24T20:02Z done
+- 2026-12-25T01:26Z Seen on the test PC with the thirteenth build: the picture follows the pointer, and is gone when the button is let go.
+  - Escape does not end a drag of a link in Chromium, with its window in front or behind: the picture stays until the button is let go. The key did arrive (the same key from the same keyboard closes the launcher).
+  - The compositor leaves Escape to the app (src/drag.rs), and this app does nothing with it. On macOS Escape ends every drag. Kit's to decide whether the compositor ends it by itself.
 
 ## Result
 

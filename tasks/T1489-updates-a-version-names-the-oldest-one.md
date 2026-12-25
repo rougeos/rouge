@@ -1,11 +1,11 @@
 ---
 id: T1489
 title: Updates: a version names the oldest one it can follow, and an older computer goes over a step in between
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1489-step
 area: os
 created: 2026-12-24
-updated: 2026-12-24T18:42Z
+updated: 2026-12-25T07:10Z
 ---
 
 ## Goal
@@ -22,3 +22,18 @@ Nobody should have to know about it: Settings shows one update, and at most a se
 - [ ] The updater takes the version in between first, found by its name, and says plainly what it does and why
 - [ ] A test goes over a stepping stone, and shows that a computer that is new enough goes straight
 - [ ] What is a stepping stone, and when one is needed, is written for those who publish a release
+
+## Log
+
+- 2026-12-25T06:53Z started
+- 2026-12-25T06:53Z assigned: t1489-step
+- 2026-12-25T06:54Z Design of one page written (a list of stepping stones carried by each image, found by version tag). Sent to the coordinator; no code yet. Found: the registry's pruning would remove a stepping stone after 30 days, so it has to keep the listed ones.
+- 2026-12-25T06:55Z The design is read and accepted: an image lists the versions that an older computer must take first; the updater takes the first one it lacks, then goes on to the newest by itself after the restart.
+  - If such a version cannot be found, nothing is installed and it says so. The newest is never taken instead.
+  - It is the same mechanism as the change of a signing key in spec 21, not a second one. Building starts.
+- 2026-12-25T07:07Z Built on base/step-between, not pushed: updater, the finishing service, checks before publishing and pruning, test ST, docs.
+  - Self-tests of rouge-update, rouge_version and dev-publish pass, service-check sources passes; no run and no VM yet.
+  - The updater from before this reads a record that holds what is still to come (tried with its own code).
+  - Heads sent to the coordinator; the first run comes after it has read them.
+- 2026-12-25T07:08Z Built, and read whole by the OS coordinator: accepted, with three small changes. The first run comes next; it is also the first one with the fallback of a bad update (T054) and a Mac's boot files (T261) in one tree.
+- 2026-12-25T07:10Z Three changes after the reading (unread labels, the finishing service offline, spec 08), pushed once: run 51744922201, the image and the update tests.

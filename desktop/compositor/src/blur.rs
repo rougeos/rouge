@@ -33,13 +33,20 @@
 //!   material between the two reads it for its own blur (`wanted`).
 //! - **Kept**: each admitted surface's blurred picture, with its own damage.
 //!   It is made again only when what is behind it changed within its box and
-//!   the blur's reach (`margin`): an element there new, gone, moved, or
+//!   the region its blur reads (`region_of`): an element there new, gone, moved, or
 //!   damaged there. The surface's own commits redraw the picture, never the
 //!   blur. Back to front, a material sees the new pictures of those behind it
 //!   in the same frame. The record is the first `BEHIND_MAX` elements
 //!   behind, and a fingerprint of the rest.
-//! - **OpenGL ES**: the backdrop drawn into a picture of the box and its
-//!   margin, then the dual filter (Bjørge, "Bandwidth-efficient rendering",
+//! - **The grid** (`region_of`): the region a blur reads begins and ends on the
+//!   grid of its deepest halving's texels, counted from the output's corner, or at
+//!   the output's far edge, where the texel there takes the edge's own pixels
+//!   again. So a place looks the same whichever box it was blurred for, to the
+//!   steps of 8 bits and, at a box's edge, the little that the reach leaves out.
+//!   Counted from the box, as before, the picture under a window changed a little
+//!   with each pixel the window moved.
+//! - **OpenGL ES**: the backdrop drawn into a picture of that region,
+//!   then the dual filter (Bjørge, "Bandwidth-efficient rendering",
 //!   SIGGRAPH 2015): `levels` halvings of five taps, as many doublings of
 //!   eight, the last also saturating and cropping to the box; the picture
 //!   drawn opaque inside and with the cut (each part's rounded rectangle and
@@ -52,7 +59,14 @@
 //!   averages, blurred there, enlarged with bilinear sampling, saturated and
 //!   given the coverage rule on the CPU (`cpu`), then drawn as it is. Such a
 //!   picture is reused only with the same mask (`Mask`).
-//! - **A move**: OpenGL ES blurs live. pixman keeps a picture frozen, moved
+//! - **A move** or another size, OpenGL ES: what is behind did not change, so
+//!   one picture of more than the box (`wide_of`) is made, and each frame draws
+//!   its part of it, for as long as it holds the box and nothing changed where the
+//!   box reads (`Entry::places` has what changed elsewhere). When it is made:
+//!   schedule.rs, `decide`. It takes only the room that admission leaves, and
+//!   goes first (`drop_unfit`). `REST` after the last move the box is blurred
+//!   alone, as if it had never moved: `Cache::wakes_in` asks for that frame.
+//! - **A move**, pixman, whose picture holds the window's own cut: it keeps a picture frozen, moved
 //!   with its window, while the compositor's own grab moves the window, the
 //!   picture only moved (its size and mask the same) and its last blurs were
 //!   slow (`FREEZE_OVER_MS`): decided in each frame from that frame and the
@@ -99,7 +113,7 @@ use smithay::{
 
 use crate::damage::{App, Claims, share};
 use crate::render::{BG, OutElem, OutElems};
-use crate::schedule::{ADMIT_MAX, Decision, Health, LOOKED_MAX, Now, Told, admit, decide, drawing};
+use crate::schedule::{ADMIT_MAX, Decision, Health, LOOKED_MAX, Now, REST, Stirred, Told, admit, decide, drawing};
 
 type Rect = Rectangle<i32, Physical>;
 
@@ -122,13 +136,17 @@ const TRY_PX: i32 = 64;
 /// own pictures while it runs come on top (README, "Limits").
 pub const PICTURES_OUTPUTS: usize = 2;
 
+/// The most a wide picture's blur may cost, in blurs of its box: it is made in one frame, and may
+/// be of no use in the next.
+const WIDE_COSTS: u64 = 2;
+
 /// The blur's standard deviation in pixels at a scale.
 pub fn sigma_px(scale: f64) -> f64 {
     SIGMA_PT * scale
 }
 
 /// How far the blur reaches, in pixels: what is behind within this of the
-/// box is part of its picture.
+/// box is part of its picture (`region_of`).
 pub fn margin(scale: f64) -> i32 {
     (3.0 * sigma_px(scale)).ceil() as i32
 }
@@ -863,6 +881,8 @@ const TIMES: usize = 5;
 /// The elements behind a material recorded one by one; the rest by a fingerprint, where any
 /// change is a change.
 const BEHIND_MAX: usize = 256;
+/// The most places of a picture remembered as changed one by one; past them, the box of them all.
+const PLACES_MAX: usize = 16;
 /// The least a picture is charged, whatever its pixels: a texture costs more than its pixels,
 /// so that many tiny pictures meet the memory cap too.
 const PICTURE_MIN: usize = 16 * 1024;
@@ -884,6 +904,27 @@ struct Behind {
     first: Vec<Seen1>,
     rest: u64,
     more: usize,
+}
+
+/// Places in the output, at most `PLACES_MAX`; past that, the box of them all.
+#[derive(Default, PartialEq, Debug)]
+struct Places(Vec<Rect>);
+
+impl Places {
+    fn add(&mut self, r: Rect) {
+        if self.0.iter().any(|p| covers(*p, r)) {
+            return;
+        }
+        self.0.retain(|p| !covers(r, *p));
+        self.0.push(r);
+        if self.0.len() > PLACES_MAX {
+            self.0 = self.0.drain(..).reduce(merge).into_iter().collect();
+        }
+    }
+
+    fn meet(&self, r: Rect) -> bool {
+        self.0.iter().any(|p| meets(*p, r))
+    }
 }
 
 /// A hasher written to as text (a value whose type gives only `Debug`).
@@ -922,9 +963,9 @@ impl Mask {
     }
 }
 
-/// What a picture is made from, but for what is behind: the scale, the box it covers, the region
-/// its blur reads (the box and the blur's reach, cut to the output) and (pixman) what its alpha
-/// was made from.
+/// What a picture is made from, but for what is behind: the scale, the box it covers (a wide
+/// picture's: more than its material's), the region its blur reads (`region_of`) and (pixman) what
+/// its alpha was made from.
 #[derive(Clone, Default, PartialEq, Debug)]
 struct Made {
     scale: f64,
@@ -934,16 +975,23 @@ struct Made {
 }
 
 impl Made {
-    /// A picture made from `self` can be drawn for `now`, moved with it: the same scale, size
-    /// and mask.
-    fn fits(&self, now: &Made) -> bool {
-        self.scale == now.scale && self.at.size == now.at.size && self.mask == now.mask
+    /// Where a picture made from `self` is drawn for `now`, of the same scale. One with a mask is
+    /// drawn moved, for the same size and mask; one without stays where it is, for a box in it.
+    /// None: it cannot be drawn for it.
+    fn drawn_at(&self, now: &Made) -> Option<Rect> {
+        if self.scale != now.scale || self.mask != now.mask {
+            None
+        } else if self.mask.is_some() {
+            (self.at.size == now.at.size).then_some(now.at)
+        } else {
+            covers(self.at, now.at).then_some(self.at)
+        }
     }
 
-    /// It shows what `now` reads, but for what is behind: it fits, at the same place, from the
-    /// same region (an output of another size cuts the blur's reach otherwise).
-    fn same(&self, now: &Made) -> bool {
-        self.fits(now) && self.at.loc == now.at.loc && self.region == now.region
+    /// It shows `now`'s box where that is, but for what changed behind; `out`: the output, whose
+    /// size may be another (which cuts the blur's reach otherwise).
+    fn shows(&self, now: &Made, out: Rect) -> bool {
+        self.drawn_at(now).is_some() && covers(self.at, now.at) && self.region == region_of(self.at, out, self.scale)
     }
 }
 
@@ -954,7 +1002,15 @@ struct Entry<T> {
     id: Id,
     /// What its picture was made from: none until one is made.
     made: Made,
+    /// What was behind in the last frame, within the region its picture was made from.
     behind: Behind,
+    /// What changed there since the picture was made.
+    places: Places,
+    /// When something changed where its box reads.
+    stirred: Stirred,
+    /// Its box in the last frame, if that had a picture, and when it last became another.
+    last: Option<Rect>,
+    moved_at: Option<Instant>,
     tex: Option<T>,
     bytes: usize,
     bag: DamageBag<i32, Physical>,
@@ -971,6 +1027,10 @@ impl<T> Entry<T> {
             id: Id::new(),
             made: Made::default(),
             behind: Behind::default(),
+            places: Places::default(),
+            stirred: Stirred::default(),
+            last: None,
+            moved_at: None,
             tex: None,
             bytes: 0,
             bag: DamageBag::default(),
@@ -978,6 +1038,13 @@ impl<T> Entry<T> {
             drawn: 0,
             geo: None,
         }
+    }
+
+    /// Its picture is of more than its box, which has not moved for the time given back (OpenGL
+    /// ES; pixman's, frozen, is moved with it).
+    fn wide_for(&self, now: Instant) -> Option<Duration> {
+        let is_wide = self.tex.is_some() && self.made.mask.is_none() && self.last.is_some_and(|l| l != self.made.at);
+        is_wide.then(|| self.moved_at.map_or(REST, |t| now.saturating_duration_since(t)))
     }
 }
 
@@ -1066,6 +1133,10 @@ pub struct Stats {
     /// charged (each picture at least `PICTURE_MIN`), not their pixels' bytes.
     pub kept: usize,
     pub bytes: usize,
+    /// How many of those kept are wide (of more than their material's box), and how many of the
+    /// blurs made one.
+    pub wide: usize,
+    pub wide_blurs: u64,
     /// The last prepass: materials in the scene, and how many were admitted.
     pub materials: usize,
     pub admitted: usize,
@@ -1095,11 +1166,9 @@ impl<T> Cache<T> {
         m.enter(guard_of(out, scale));
         let (Some((seen, at)), Some(e)) = (place(m, Rectangle::from_size(out)), self.entries.get(&m.key)) else { return false };
         let mask = e.made.mask.as_ref().map(|_| Mask::of(at, &m.parts, m.outline.as_ref(), &seen));
-        if !e.made.fits(&Made { scale, at, region: at, mask }) {
-            return false;
-        }
+        let Some(place) = e.made.drawn_at(&Made { scale, at, region: at, mask }) else { return false };
         (m.inside, m.edges) = pieces(&m.parts, m.outline.as_ref());
-        m.tex = e.tex.clone().map(|tex| (tex, at));
+        m.tex = e.tex.clone().map(|tex| (tex, place));
         m.tex.is_some()
     }
 
@@ -1128,9 +1197,11 @@ impl<T> Cache<T> {
         self.health.first = first;
     }
 
-    /// How long until a blur is tried again, while it is off: the caller draws a frame then.
-    pub fn retry_in(&self, now: Instant) -> Option<Duration> {
-        self.health.retry_in(now)
+    /// How long until a frame is wanted with nothing changed: a blur tried again while it is off,
+    /// or a wide picture let go. The caller draws one then.
+    pub fn wakes_in(&self, now: Instant) -> Option<Duration> {
+        let rested = self.entries.values().filter_map(|e| e.wide_for(now)).map(|t| REST.saturating_sub(t));
+        self.health.retry_in(now).into_iter().chain(rested).min()
     }
 
     /// The clients are to be told the blur is not drawn: its programs could not be made, or it
@@ -1179,6 +1250,7 @@ impl<T> Cache<T> {
         }
         self.again = false;
         self.stats.kept = self.entries.values().filter(|e| e.tex.is_some()).count();
+        self.stats.wide = self.entries.values().filter(|e| e.wide_for(t0).is_some()).count();
         self.stats.bytes = self.entries.values().fold(self.scratch.bytes(), |s, e| s.saturating_add(e.bytes));
         self.stats.last_prepass_ms = t0.elapsed().as_secs_f64() * 1000.0;
     }
@@ -1257,9 +1329,47 @@ fn wanted(mats: &[(usize, Option<Rect>)], reads: impl Fn(Rect) -> Rect, mut cove
     out
 }
 
-/// The region a blur of `at` reads: `at` and the blur's reach, within the output.
+/// The side, in pixels, of the grid that the regions lie on: a texel of the deepest halving (and
+/// of the CPU's shrinking a whole number of them, `cpu::factor`).
+fn grid(scale: f64) -> i32 {
+    1 << levels(sigma_px(scale)).0
+}
+
+/// The region a blur of `at` reads: `at` and the blur's reach, out to the grid, within the output.
 fn region_of(at: Rect, out: Rect, scale: f64) -> Rect {
-    clip(grow(at, margin(scale)), out).unwrap_or(at)
+    let g = i64::from(grid(scale));
+    let (x0, y0, x1, y1) = ends(grow(at, margin(scale)));
+    let (down, up) = (|v: i64| v.div_euclid(g) * g, |v: i64| -(-v).div_euclid(g) * g);
+    clip(of_ends(down(x0), down(y0), up(x1), up(y1)), out).unwrap_or(at)
+}
+
+/// What a blur of `at` costs, in a unit of its own, by the pixels read: its region drawn, halved and
+/// doubled (about five and a third for each of its pixels), and the last doubling (eight for each
+/// of `at`'s).
+fn work(at: Rect, out: Rect, scale: f64) -> u64 {
+    let area = |r: Rect| r.size.w.max(0) as u64 * r.size.h.max(0) as u64;
+    2 * area(region_of(at, out, scale)) + 3 * area(at)
+}
+
+/// What a wide picture for the box `at` is of: the box grown on every side, within the output, for
+/// as long as its blur costs at most `WIDE_COSTS` of the box's.
+fn wide_of(at: Rect, out: Rect, scale: f64) -> Rect {
+    let most = WIDE_COSTS * work(at, out, scale);
+    let mut wide = at;
+    for by in (1..).map(|k| k * grid(scale)) {
+        let next = clip(grow(at, by), out).unwrap_or(at);
+        if next == wide || work(next, out, scale) > most {
+            break;
+        }
+        wide = next;
+    }
+    wide
+}
+
+/// The box after `at`, if each of its edges goes on as it came from `last`.
+fn next_of(last: Rect, at: Rect) -> Rect {
+    let ((a0, b0, a1, b1), (x0, y0, x1, y1)) = (ends(last), ends(at));
+    of_ends(2 * x0 - a0, 2 * y0 - b0, 2 * x1 - a1, 2 * y1 - b1)
 }
 
 /// What is behind the material at `i` within `region`, as it is now: one walk.
@@ -1289,45 +1399,56 @@ where
     b
 }
 
-/// Whether what is behind changed within `region` since `was`: past `BEHIND_MAX`, any change
-/// of the rest.
-fn changed<R>(elems: &[OutElem<R>], i: usize, was: &Behind, now: &Behind, region: Rect, scale: f64) -> bool
+/// Where what is behind changed within `region`, from `was` to `now`: past `BEHIND_MAX`, all of it
+/// at any change of the rest.
+fn changes<R>(elems: &[OutElem<R>], i: usize, was: &Behind, now: &Behind, region: Rect, scale: f64) -> Places
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     if was.more != now.more || was.rest != now.rest {
-        return true;
+        return Places(vec![region]);
     }
     let sc = Scale::from(scale);
     let rest = &elems[start(elems, i)..];
-    changed_in(rest.iter().map(|e| e.id()), &was.first, &now.first, |k, since, g| {
-        let local = shift(region, Point::from((g.loc.x.saturating_neg(), g.loc.y.saturating_neg())));
-        rest[k].damage_since(sc, Some(since)).iter().any(|d| meets(*d, local))
-    })
+    changed_in(rest.iter().map(|e| e.id()), &was.first, &now.first, region, |k, since| rest[k].damage_since(sc, Some(since)))
 }
 
-/// `changed`'s rule over the ids of the elements behind, in the frame's order (`now` was
+/// `changes`' rule over the ids of the elements behind, in the frame's order (`now` was
 /// taken from them in that order): each id is looked at once at most, a cursor going
-/// forward, however many of them committed. `damaged(k, since, geometry)`: whether the
-/// element at `k` drew in the region since `since`.
-fn changed_in<'a>(ids: impl Iterator<Item = &'a Id>, was: &[Seen1], now: &[Seen1], mut damaged: impl FnMut(usize, CommitCounter, Rect) -> bool) -> bool {
-    if was.len() != now.len() {
-        return true;
-    }
-    let mut ids = ids.enumerate();
-    for ((wid, wc, wg), (nid, nc, ng)) in was.iter().zip(now) {
-        if wid != nid || wg != ng {
-            return true;
+/// forward, however many of them committed. `damaged(k, since)`: where the element at `k`
+/// drew since `since`, from its own corner.
+fn changed_in<'a>(
+    ids: impl Iterator<Item = &'a Id>,
+    was: &[Seen1],
+    now: &[Seen1],
+    region: Rect,
+    mut damaged: impl FnMut(usize, CommitCounter) -> DamageSet<i32, Physical>,
+) -> Places {
+    let mut places = Places::default();
+    let mut add = |r: Rect| {
+        if let Some(r) = clip(r, region) {
+            places.add(r);
         }
-        if wc != nc {
-            let Some((k, _)) = ids.by_ref().find(|(_, id)| *id == nid) else { return true };
-            if damaged(k, *wc, *ng) {
-                return true;
+    };
+    // Those that went, came or changed their order lie between those that stayed.
+    let head = was.iter().zip(now).take_while(|(w, n)| w.0 == n.0).count();
+    let tail = was[head..].iter().rev().zip(now[head..].iter().rev()).take_while(|(w, n)| w.0 == n.0).count();
+    let (went, came) = (was.len() - tail, now.len() - tail);
+    was[head..went].iter().chain(&now[head..came]).for_each(|e| add(e.2));
+    let mut ids = ids.enumerate();
+    for ((_, wc, wg), (id, nc, g)) in was[..head].iter().chain(&was[went..]).zip(now[..head].iter().chain(&now[came..])) {
+        if wg != g {
+            add(*wg);
+            add(*g);
+        } else if wc != nc {
+            match ids.by_ref().find(|(_, i)| *i == id) {
+                Some((k, _)) => damaged(k, *wc).iter().for_each(|d| add(shift(*d, g.loc))),
+                None => add(*g),
             }
         }
     }
-    false
+    places
 }
 
 /// Where the backdrop of the material at `i` starts in the frame's list:
@@ -1379,19 +1500,24 @@ fn look_of<T>(m: &MaterialElement<T>, at: Rect) -> u64 {
     h.finish()
 }
 
-/// Drops the picture of every entry in `fits` whose picture is of another size or scale than the
-/// box it is admitted with: it would be blurred again anyway, and held until its turn it could
-/// pass, with the new pictures made before it, what admission summed.
-fn drop_unfit<K: Hash + Eq, T>(entries: &mut HashMap<K, Entry<T>>, fits: &HashMap<K, Rect>, scale: f64) {
-    for (k, e) in entries.iter_mut() {
-        if let Some(at) = fits.get(k)
-            && e.tex.is_some()
-            && (e.made.scale != scale || e.made.at.size != at.size)
-        {
+/// Drops the picture of every entry in `fits` (each admitted material's box, front to back) that
+/// cannot be of use: of another size or scale than the box. It would be blurred again anyway, and
+/// held until its turn it could pass, with the new pictures made before it, what admission summed.
+/// A wide one stays while it holds the box and there is room: `spare`, what admission left under
+/// the cap. Gives back what is left of that.
+fn drop_unfit<K: Hash + Eq, T>(entries: &mut HashMap<K, Entry<T>>, fits: &[(K, Rect)], scale: f64, mut spare: usize) -> usize {
+    for (k, at) in fits {
+        let Some(e) = entries.get_mut(k).filter(|e| e.tex.is_some()) else { continue };
+        let more = e.bytes.saturating_sub(charged(*at));
+        let is_wide = e.made.mask.is_none() && covers(e.made.at, *at) && more <= spare;
+        if e.made.scale == scale && (e.made.at.size == at.size || is_wide) {
+            spare -= more;
+        } else {
             e.tex = None;
             e.bytes = 0;
         }
     }
+    spare
 }
 
 /// Gives every admitted material of `elems` its picture (OpenGL ES), blurring again
@@ -1497,14 +1623,16 @@ where
     cache.entries.retain(|k, _| keys.contains(k));
     // An admitted one's old picture that no longer fits (another size or scale) goes now, not at
     // its turn: the pictures held never pass what admission summed.
-    let fits: HashMap<ObjectId, Rect> = (0..idx.len())
+    let fits: Vec<(ObjectId, Rect)> = (0..idx.len())
         .filter(|&k| admitted[k])
         .filter_map(|k| match (&elems[idx[k]], &places[k]) {
             (OutElems::Material(m), Some((_, at))) => Some((m.key.clone(), *at)),
             _ => None,
         })
         .collect();
-    drop_unfit(&mut cache.entries, &fits, scale);
+    // What admission left under the cap is for the wide pictures, those there are first.
+    let spare = fits.iter().fold(kept_max, |left, (_, at)| left.saturating_sub(charged(*at)));
+    let mut spare = drop_unfit(&mut cache.entries, &fits, scale, spare);
     let st = &mut cache.stats;
     st.materials = idx.len();
     st.admitted = keys.len();
@@ -1534,36 +1662,65 @@ where
         };
         let entry = cache.entries.entry(o.key.clone()).or_insert_with(Entry::new);
         let region = region_of(at, out_rect, scale);
-        let now = behind_of(elems, i, region, scale);
         let made = Made { scale, at, region, mask: masked.then(|| Mask::of(at, &o.parts, o.outline.as_ref(), &seen)) };
-        let reusable = entry.tex.is_some() && entry.made.fits(&made);
+        // What changed behind since the last frame, where the picture was made from: remembered,
+        // and of account where this frame's box reads.
+        let now = behind_of(elems, i, entry.made.region, scale);
+        let news = changes(elems, i, &entry.behind, &now, entry.made.region, scale);
+        entry.behind = now;
+        let changed = news.meet(region);
+        news.0.into_iter().for_each(|r| entry.places.add(r));
+        if changed {
+            entry.stirred.stir(t0);
+        }
+        let moves = entry.last.is_some_and(|last| last != at);
+        if moves {
+            entry.moved_at = Some(t0);
+        }
+        let reusable = entry.tex.is_some() && entry.made.drawn_at(&made).is_some();
         let moved = entry.made.at.loc != at.loc;
-        let stale = cache.again || !reusable || !entry.made.same(&made) || changed(elems, i, &entry.behind, &now, region, scale);
+        let rested = !moves && entry.wide_for(t0).is_some_and(|t| t >= REST);
+        let stale = cache.again || rested || entry.tex.is_none() || !entry.made.shows(&made, out_rect) || entry.places.meet(region);
+        // A wide picture for this box, if there is room, and if the next one, going on as it does,
+        // is in it too. The room its own old picture takes is free again.
+        let spared = entry.bytes.saturating_sub(charged(at));
+        let wide = entry.last.filter(|_| stale && moves && !masked && !cache.again).map(|last| (wide_of(at, out_rect, scale), last)).filter(|(w, last)| {
+            clip(next_of(*last, at), out_rect).is_some_and(|next| covers(*w, next)) && charged(*w) - charged(at) <= spare + spared
+        });
         let slow = masked && cache.freeze.unwrap_or(median(&entry.times) > FREEZE_OVER_MS);
-        let (dec, frozen) = decide(Now { stale, reusable, moved, grabbed: o.grabbed && !cache.again, slow });
+        let quiet = entry.stirred.quiet(t0);
+        let (dec, frozen) = decide(Now { stale, reusable, moved, grabbed: o.grabbed && !cache.again, slow, moves, changed, quiet, wide: wide.is_some() });
         if frozen {
             cache.stats.frozen = cache.stats.frozen.saturating_add(1);
         }
         let mut blurred = false;
-        if dec == Decision::Blur {
+        if dec != Decision::Keep {
             // The stale picture is no longer drawn, whatever happens: a failure draws it
             // without. The blur may write the new one over it.
             let old = entry.tex.take();
             entry.bytes = 0;
+            spare += spared;
+            let made = match wide {
+                Some((at, _)) if dec == Decision::Wide => Made { at, region: region_of(at, out_rect, scale), ..made },
+                _ => made,
+            };
             let ins = inside(&o.parts, o.outline.as_ref());
-            let job = Job { region, at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale, fail: cache.fail };
+            let job = Job { region: made.region, at: made.at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale, fail: cache.fail };
             let tm = Instant::now();
             let res = blur(r, &mut cache.scratch, old, &mut cache.stats.pieces, &elems[start(elems, i)..], &job);
             let st = &mut cache.stats;
             match res {
                 Ok(tex) => {
                     blurred = true;
-                    entry.bytes = charged(at);
+                    entry.bytes = charged(made.at);
+                    spare = spare.saturating_sub(entry.bytes.saturating_sub(charged(at)));
                     entry.tex = Some(tex);
-                    entry.made = made;
                     // As it is now: what behind was made again in this frame is in this picture.
-                    entry.behind = now;
+                    entry.behind = behind_of(elems, i, made.region, scale);
+                    entry.places = Places::default();
+                    entry.made = made;
                     st.blurs = st.blurs.saturating_add(1);
+                    st.wide_blurs = st.wide_blurs.saturating_add(u64::from(dec == Decision::Wide));
                     st.last_blur_ms = tm.elapsed().as_secs_f64() * 1000.0;
                     st.least_blur_ms = if st.least_blur_ms > 0.0 { st.least_blur_ms.min(st.last_blur_ms) } else { st.last_blur_ms };
                     entry.times.push(st.last_blur_ms);
@@ -1580,10 +1737,8 @@ where
                     }
                 }
             }
-        } else if !frozen {
-            // Nothing behind changed where it is read: what changed elsewhere is taken as seen.
-            entry.behind = now;
         }
+        entry.last = entry.tex.is_some().then_some(at);
         let drew = drawing(o.look, entry.tex.is_some());
         if blurred || drew != entry.drawn {
             // Where it was and where it is, each within the output: a material's place may
@@ -1599,8 +1754,8 @@ where
             Some(tx) => {
                 let (ins, edges_px) = pieces(&o.parts, o.outline.as_ref());
                 let opaque = opaque_of(&ins, &seen, o.geo);
-                // Drawn where the material is now.
-                (Some((tx.clone(), at)), ins, edges_px, opaque)
+                // A frozen one is drawn where the material is now, any other where it was made.
+                (Some((tx.clone(), if masked { at } else { entry.made.at })), ins, edges_px, opaque)
             }
             None => (None, Vec::new(), Vec::new(), Vec::new()),
         };
@@ -1627,16 +1782,47 @@ where
     draw_onto(r, target, behind, region, scale, BG)
 }
 
+/// The elements that the blur of the material at `i` shows, of those behind it: what its picture
+/// is made from, but for what another of them hides there. None of an element that is no
+/// material, or is drawn without; and none, without the work of finding what hides what, where
+/// no one opaque rectangle hides all of them and none is `sought`.
+pub(crate) fn read_by<R>(elems: &[OutElem<R>], i: usize, out: Size<i32, Physical>, scale: f64, sought: impl Fn(&OutElem<R>) -> bool) -> Vec<Id>
+where
+    R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let OutElems::Material(m) = &elems[i] else { return Vec::new() };
+    let out = Rectangle::from_size(out);
+    // Of its box, though its picture may be a wide one: what that one alone holds is seen nowhere.
+    let Some((_, at)) = place(m, out).filter(|_| m.tex.is_some()) else { return Vec::new() };
+    let region = region_of(at, out, scale);
+    let behind = &elems[start(elems, i)..];
+    let may_show = |(j, e): (usize, &OutElem<R>)| {
+        sought(e) && clip(e.geometry(Scale::from(scale)), region).is_some_and(|there| covered(behind, j, there, scale).is_none())
+    };
+    if !behind.iter().enumerate().any(may_show) {
+        return Vec::new();
+    }
+    let behind = picture_of(behind, region, scale);
+    // The tracker's own answer to what such a picture draws (`draw_onto`), without drawing it.
+    let Ok((_, states)) = OutputDamageTracker::new(region.size, scale, Transform::Normal).damage_output(0, &behind) else { return Vec::new() };
+    behind.iter().map(|e| e.id().clone()).filter(|id| states.element_was_presented(id.clone())).collect()
+}
+
+/// `elems` that meet `region`, as a picture of it alone has them.
+fn picture_of<E: Element>(elems: &[E], region: Rect, scale: f64) -> Vec<Moved<'_, E>> {
+    let sc = Scale::from(scale);
+    elems.iter().filter(|e| meets(e.geometry(sc), region)).map(|e| Moved { inner: e, by: region.loc }).collect()
+}
+
 /// `elems` drawn into a picture of `region` (the pass's pixels), over `clear`.
 pub(crate) fn draw_onto<R>(r: &mut R, target: &mut R::Framebuffer<'_>, elems: &[OutElem<R>], region: Rect, scale: f64, clear: [f32; 4]) -> Result<(), String>
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let sc = Scale::from(scale);
-    let moved: Vec<Moved<'_, OutElem<R>>> = elems.iter().filter(|e| meets(e.geometry(sc), region)).map(|e| Moved { inner: e, by: region.loc }).collect();
     let mut dt = OutputDamageTracker::new(region.size, scale, Transform::Normal);
-    dt.render_output(r, target, 0, &moved, clear).map_err(|e| format!("{e:?}"))?;
+    dt.render_output(r, target, 0, &picture_of(elems, region, scale), clear).map_err(|e| format!("{e:?}"))?;
     Ok(())
 }
 
@@ -2000,6 +2186,10 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
                 gl.BindTexture(ffi::TEXTURE_2D, d.src.tex_id());
                 gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MIN_FILTER, ffi::LINEAR as i32);
                 gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MAG_FILTER, ffi::LINEAR as i32);
+                // Past its edge a picture has the edge's own pixels: left as they are made, they
+                // repeat, and the bottom of the screen showed in the blur at its top.
+                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE as i32);
+                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE as i32);
                 gl.DrawArrays(ffi::TRIANGLE_STRIP, 0, 4);
             }
             gl.BindTexture(ffi::TEXTURE_2D, 0);
@@ -2051,23 +2241,24 @@ fn blur_gles(
         Some(t) => t,
         None => Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(at.size)).map_err(|e| format!("{e:?}"))?,
     };
-    let whole = |t: &GlesTexture| Rectangle::<f64, BufferCoords>::from_size((t.size().w as f64, t.size().h as f64).into());
+    // A texel is two of the level before it, exactly: a side that is odd reads past its end, where
+    // the texture gives its last pixel again. So the halvings lie on the grid of the region.
+    let part = |dst: &GlesTexture, k: f64| Rectangle::<f64, BufferCoords>::from_size((dst.size().w as f64 * k, dst.size().h as f64 * k).into());
     let off = |t: &GlesTexture, o: f32| [o / t.size().w as f32, o / t.size().h as f32];
     let mut draws = Vec::with_capacity(2 * n as usize);
     for k in 1..=n as usize {
         let src = &levels[k - 1];
-        draws.push(Draw { src, from: whole(src), dst: &levels[k], step: p.down, off: off(src, o) });
+        draws.push(Draw { src, from: part(&levels[k], 2.0), dst: &levels[k], step: p.down, off: off(src, o) });
     }
     for k in (1..n as usize).rev() {
         let src = &levels[k + 1];
-        draws.push(Draw { src, from: whole(src), dst: &levels[k], step: p.up, off: off(src, o / 2.0) });
+        draws.push(Draw { src, from: part(&levels[k], 0.5), dst: &levels[k], step: p.up, off: off(src, o / 2.0) });
     }
     // The last doubling, from the first halving's texels of the box, into the picture of the box.
     let src = &levels[n.min(1) as usize];
-    let k = (size.w as f64 / src.size().w as f64, size.h as f64 / src.size().h as f64);
     let from = Rectangle::<f64, BufferCoords>::new(
-        (at.loc.x.saturating_sub(region.loc.x) as f64 / k.0, at.loc.y.saturating_sub(region.loc.y) as f64 / k.1).into(),
-        (at.size.w as f64 / k.0, at.size.h as f64 / k.1).into(),
+        (at.loc.x.saturating_sub(region.loc.x) as f64 / 2.0, at.loc.y.saturating_sub(region.loc.y) as f64 / 2.0).into(),
+        (at.size.w as f64 / 2.0, at.size.h as f64 / 2.0).into(),
     );
     draws.push(Draw { src, from, dst: &out, step: p.last, off: off(src, o / 2.0) });
     filter(r, &draws, job.fail)?;
@@ -2565,9 +2756,107 @@ mod tests {
         later.increment();
         let now: Vec<Seen1> = ids.iter().map(|id| (id.clone(), later, g)).collect();
         let mut count = 0;
-        let changed = changed_in(ids.iter().inspect(|_| count += 1), &was, &now, |_, _, _| false);
-        assert!(!changed);
+        let places = changed_in(ids.iter().inspect(|_| count += 1), &was, &now, g, |_, _| DamageSet::default());
+        assert_eq!(places, Places::default());
         count
+    }
+
+    fn at(x: i32, y: i32, w: i32, h: i32) -> Rect {
+        Rect::new((x, y).into(), (w, h).into())
+    }
+
+    /// Where something behind changed, and nowhere else: one that moved, went, came, drew, or
+    /// changed its order with another.
+    #[test]
+    fn a_change_behind_has_its_place() {
+        let region = at(0, 0, 1000, 1000);
+        let c = CommitCounter::default();
+        let mut later = c;
+        later.increment();
+        let ids: Vec<Id> = (0..4).map(|_| Id::new()).collect();
+        let e = |k: usize| (ids[k].clone(), c, at(k as i32 * 100, 0, 50, 50));
+        let was = [e(0), e(1), e(2)];
+        let look = |now: &[Seen1]| changed_in(now.iter().map(|e| &e.0), &was, now, region, |k, _| DamageSet::from_slice(&[at(k as i32, 7, 5, 5)])).0;
+        assert!(look(&was).is_empty());
+        let moved = (ids[1].clone(), later, at(100, 60, 50, 50));
+        assert_eq!(look(&[e(0), moved, e(2)]), [at(100, 0, 50, 50), at(100, 60, 50, 50)], "moved: both places");
+        assert_eq!(look(&[e(0), (ids[1].clone(), later, at(100, 0, 50, 50)), e(2)]), [at(101, 7, 5, 5)], "drew: there");
+        assert_eq!(look(&[e(0), e(2)]), [at(100, 0, 50, 50)], "went");
+        assert_eq!(look(&[e(0), e(1), e(3), e(2)]), [at(300, 0, 50, 50)], "came");
+        assert_eq!(look(&[e(1), e(0), e(2)]), [at(0, 0, 50, 50), at(100, 0, 50, 50)], "their order");
+        assert_eq!(look(&[e(0), e(1), e(2), (ids[3].clone(), c, at(990, 990, 50, 50))]), [at(990, 990, 10, 10)], "within the region");
+        // Many of them are their box; one that holds others is alone.
+        let mut p = Places::default();
+        (0..=PLACES_MAX as i32).for_each(|k| p.add(at(k * 10, k * 10, 5, 5)));
+        assert_eq!(p.0, [at(0, 0, 165, 165)]);
+        let mut p = Places::default();
+        [at(5, 5, 5, 5), at(50, 50, 5, 5), at(0, 0, 20, 20), at(1, 1, 2, 2)].into_iter().for_each(|r| p.add(r));
+        assert_eq!(p.0, [at(50, 50, 5, 5), at(0, 0, 20, 20)]);
+        assert!(p.meet(at(19, 19, 5, 5)) && !p.meet(at(20, 20, 5, 5)));
+    }
+
+    /// The regions of every box lie on one grid, which begins at the output's corner, and hold
+    /// the blur's reach; the CPU's shrinking divides it.
+    #[test]
+    fn regions_lie_on_the_outputs_grid() {
+        let out: Rect = Rectangle::from_size((3024, 1964).into());
+        for (scale, g) in [(1.0, 32), (1.5, 32), (2.0, 64)] {
+            assert_eq!((grid(scale), g as usize % cpu::factor(sigma_px(scale))), (g, 0));
+            for k in 0..200 {
+                let b = at(k * 7, k * 5, 900 + k, 700 - k);
+                let r = region_of(b, out, scale);
+                assert!(covers(r, clip(grow(b, margin(scale)), out).unwrap()), "{b:?}: {r:?}");
+                let (x0, y0, x1, y1) = ends(r);
+                assert_eq!((x0 % i64::from(g), y0 % i64::from(g)), (0, 0));
+                assert!((x1 % i64::from(g) == 0 || x1 == 3024) && (y1 % i64::from(g) == 0 || y1 == 1964), "{b:?}: {r:?}");
+            }
+        }
+        for quarters in 1..=32 {
+            let scale = f64::from(quarters) / 4.0;
+            assert_eq!(grid(scale) as usize % cpu::factor(sigma_px(scale)), 0, "scale {scale}");
+        }
+    }
+
+    /// A wide picture holds the box, costs at most `WIDE_COSTS` of it, and is the whole output for
+    /// a large one.
+    #[test]
+    fn how_wide_a_picture_is() {
+        let out: Rect = Rectangle::from_size((3024, 1964).into());
+        for b in [at(500, 400, 600, 800), at(0, 0, 1120, 760), at(1900, 900, 1124, 1064), at(700, 300, 1600, 1200), at(10, 10, 40, 40)] {
+            let w = wide_of(b, out, 2.0);
+            assert!(covers(w, b) && covers(out, w) && w != b, "{b:?}: {w:?}");
+            assert!(work(w, out, 2.0) <= WIDE_COSTS * work(b, out, 2.0));
+        }
+        assert_eq!(wide_of(at(512, 282, 2000, 1400), out, 2.0), out);
+        assert_eq!(wide_of(out, out, 2.0), out);
+        assert_eq!(next_of(at(10, 10, 100, 100), at(14, 7, 100, 90)), at(18, 4, 100, 80));
+    }
+
+    /// Between the processor's blurs of one place for two boxes, and for the whole output, lie the
+    /// steps of 8 bits only: the grid is the output's (OpenGL ES: the check, over real windows).
+    #[test]
+    fn a_place_looks_the_same_from_every_box() {
+        let (w, h) = (601usize, 403usize);
+        let out: Rect = Rectangle::from_size((w as i32, h as i32).into());
+        let block = |x: usize, y: usize, k: usize| (((x / 61 * 31 + y / 47 * 57 + k * 13) * 2_654_435_761) >> 13) as u8;
+        let blurred = |b: Rect| -> Vec<u8> {
+            let r = region_of(b, out, 1.0);
+            let (rw, rh) = (r.size.w as usize, r.size.h as usize);
+            let px = |i: usize| (r.loc.x as usize + i / 4 % rw, r.loc.y as usize + i / 4 / rw, i % 4);
+            let src: Vec<u8> = (0..rw * rh * 4).map(px).map(|(x, y, k)| block(x, y, k)).collect();
+            let rel = shift(b, Point::from((-r.loc.x, -r.loc.y)));
+            let parts = [PxPart::new(rel, [0.0; 4])];
+            cpu::blur(&src, rw, rh, sigma_px(1.0), SATURATION, rel, &[rel], &cpu::Cover { parts: &parts, outline: None, inside: None }).unwrap()
+        };
+        let whole = blurred(out);
+        for b in [at(150, 120, 200, 130), at(151, 123, 200, 130), at(399, 270, 202, 133), at(0, 0, 77, 91)] {
+            let one = blurred(b);
+            let worst = (0..b.size.h * b.size.w * 4).map(|i| {
+                let (x, y) = (b.loc.x + i / 4 % b.size.w, b.loc.y + i / 4 / b.size.w);
+                one[i as usize].abs_diff(whole[((y * out.size.w + x) * 4 + i % 4) as usize])
+            });
+            assert!(worst.max() <= Some(3), "{b:?}");
+        }
     }
 
     /// The damage's clip: a rectangle near the ends of i32, partly or wholly
@@ -2716,8 +3005,8 @@ mod tests {
         let was = [900, 900, 100];
         let now = [900, 100, 900];
         let mut entries: HashMap<usize, Entry<()>> = (0..3).map(|k| (k, entry(was[k]))).collect();
-        let fits: HashMap<usize, Rect> = (0..3).map(|k| (k, rect(now[k]))).collect();
-        drop_unfit(&mut entries, &fits, 1.0);
+        let fits: Vec<(usize, Rect)> = (0..3).map(|k| (k, rect(now[k]))).collect();
+        assert_eq!(drop_unfit(&mut entries, &fits, 1.0, 0), 0);
         let summed: usize = now.iter().map(|w| picture_bytes(rect(*w))).sum();
         let held = |e: &HashMap<usize, Entry<()>>| e.values().map(|e| e.bytes).sum::<usize>();
         let mut most = held(&entries);
@@ -2729,17 +3018,61 @@ mod tests {
         }
         assert!(most <= summed, "held at most {most}, admission summed {summed}");
         assert!(entries[&0].tex.is_some(), "the one of the same size is kept");
+        assert!(entries[&1].tex.is_none(), "a larger one has no room");
+        // With room it stays, and takes what it holds past its box; the second has none left.
+        let mut entries: HashMap<usize, Entry<()>> = [(0, entry(1000)), (1, entry(1000))].into();
+        let more = picture_bytes(rect(1000)) - picture_bytes(rect(700));
+        let fits = [(0, rect(700)), (1, rect(700))];
+        assert_eq!(drop_unfit(&mut entries, &fits, 1.0, more + 5), 5);
+        assert!(entries[&0].tex.is_some() && entries[&1].tex.is_none());
+        // One that its box has left goes, whatever the room.
+        let gone = Rectangle::new((900, 0).into(), (700, OUT).into());
+        assert_eq!(drop_unfit(&mut entries, &[(0, gone)], 1.0, more), more);
+        assert!(entries[&0].tex.is_none() && entries[&0].bytes == 0);
     }
 
-    /// A picture read from another region is stale, though it fits: an output of another size
-    /// cuts the blur's reach otherwise.
+    /// A wide picture asks for the frame that lets it go, `REST` after its box last moved; one of
+    /// its box alone, and a frozen one, for none.
     #[test]
-    fn another_region_is_stale() {
-        let at: Rect = Rectangle::new((10, 10).into(), (100, 80).into());
-        let was = Made { scale: 1.0, at, region: Rectangle::new((0, 0).into(), (200, 180).into()), mask: None };
-        let now = Made { region: Rectangle::new((0, 0).into(), (150, 180).into()), ..was.clone() };
-        assert!(was.fits(&now) && !was.same(&now));
-        assert!(was.same(&was.clone()));
+    fn a_wide_picture_asks_for_its_end() {
+        let t0 = Instant::now();
+        let mut e = Entry::<()>::new();
+        e.tex = Some(());
+        e.made = Made { scale: 1.0, at: at(0, 0, 500, 400), region: at(0, 0, 640, 512), mask: None };
+        (e.last, e.moved_at) = (Some(at(10, 10, 100, 100)), Some(t0));
+        let mut c = Cache::<()>::default();
+        c.entries.insert(ObjectId::null(), e);
+        let ms = Duration::from_millis;
+        assert_eq!((c.wakes_in(t0), c.wakes_in(t0 + ms(200)), c.wakes_in(t0 + REST + ms(9))), (Some(REST), Some(REST - ms(200)), Some(ms(0))));
+        c.finish(t0, Some(false));
+        assert_eq!(c.stats.wide, 1);
+        let e = c.entries.values_mut().next().unwrap();
+        e.made.mask = Some(Mask::of(e.made.at, &[], None, &[]));
+        assert_eq!(c.wakes_in(t0), None, "a frozen one is moved with its box");
+        let e = c.entries.values_mut().next().unwrap();
+        (e.made.mask, e.last) = (None, Some(e.made.at));
+        assert_eq!(c.wakes_in(t0), None);
+    }
+
+    /// What a picture may be drawn for, and where. One read from another region shows nothing of
+    /// now, though it holds the box: an output of another size cuts the blur's reach otherwise.
+    #[test]
+    fn what_a_picture_shows() {
+        let out: Rect = Rectangle::from_size((400, 300).into());
+        let made = |b: Rect, mask: Option<Mask>| Made { scale: 1.0, at: b, region: region_of(b, out, 1.0), mask };
+        let wide = made(at(10, 10, 200, 180), None);
+        let now = made(at(60, 40, 100, 80), None);
+        assert_eq!(wide.drawn_at(&now), Some(wide.at), "drawn where it was made");
+        assert!(wide.shows(&now, out) && wide.shows(&wide.clone(), out));
+        assert!(!wide.shows(&now, Rectangle::from_size((250, 300).into())), "another output");
+        assert_eq!(wide.drawn_at(&made(at(150, 40, 100, 80), None)), None, "the box has left it");
+        assert_eq!(wide.drawn_at(&Made { scale: 2.0, ..now.clone() }), None);
+        // One that holds the window's cut: for its own size, wherever; what it shows is its own place.
+        let cut = |b: Rect| made(b, Some(Mask::of(b, &[PxPart::new(b, [8.0; 4])], None, &[b])));
+        let (was, moved) = (cut(at(10, 10, 100, 80)), cut(at(60, 40, 100, 80)));
+        assert_eq!(was.drawn_at(&moved), Some(moved.at));
+        assert!(!was.shows(&moved, out) && was.shows(&was.clone(), out));
+        assert_eq!(cut(at(10, 10, 200, 180)).drawn_at(&moved), None, "larger, but of another cut");
     }
 
     /// The other helpers at i32's ends: an opaque region of i32::MAX on a surface at a positive

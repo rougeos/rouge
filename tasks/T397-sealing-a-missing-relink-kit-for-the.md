@@ -2,10 +2,10 @@
 id: T397
 title: Sealing: a missing relink kit for the image's kernel fails the step instead of being skipped
 status: queued
-owner: coordinator
+owner: small-faults
 area: os
 created: 2026-12-22
-updated: 2026-12-22T03:35Z
+updated: 2026-12-25T07:15Z
 ---
 
 ## Goal
@@ -20,3 +20,7 @@ The sealing step should fail with a plain message when the image's kernel is our
 
 - [ ] os/tools/seal-image fails, with the kernel's version and the kits it holds in the message, when the image's kernel needs a kit that the tools lack; a check written first and seen to pass wrongly today
 - [ ] The cases where skipping is right (a kernel that is not ours) are named in the tool and in os/docs/sealing.md
+
+## Log
+
+- 2026-12-25T07:15Z assigned: small-faults

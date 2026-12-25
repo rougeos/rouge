@@ -2,10 +2,10 @@
 id: T247
 title: Preset: enable only what something of ours uses (cloud metadata socket and others)
 status: queued
-owner: coordinator
+owner: small-faults
 area: os
 created: 2026-12-19
-updated: 2026-12-19T09:10Z
+updated: 2026-12-25T07:15Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ Read the whole preset for others of the kind
 - 2026-12-19T09:10Z From T218, to settle here: its item 'the product image announces no SSH service and starts no SSH listener of any kind, checked in CI'.
   - The listener half is tested (PD: the product refuses the development door);
   - whether anything in the product announces an SSH service on the network (the mDNS responder's service files) is not checked by any lint yet
+- 2026-12-25T07:15Z assigned: small-faults

@@ -151,7 +151,7 @@ user.slice
 ```
 
 - The compositor, with the shell's parts as its children, is run by the session's system unit in the login session's scope, not in `session.slice` (spec 34 section 2; T1317). The scope's `CPUWeight=1000` keeps against the person's service manager the ten to one that `session.slice` has against apps; a `memory.min` or `memory.low` for it has to be set on the scope at each start, with its ancestors. The person's other desktop services (portals, PipeWire, the bus) stay in `session.slice`. A watchdog is still to come (section 5).
-- The compositor asks rtkit for real-time priority on its input and display thread (rtkit CHECKED enabled; that mutter does this: ASSUMED). A user service cannot be given capabilities, so rtkit is the route.
+- The compositor asks the kernel for a least speed for the thread that draws, half the fastest core's, so that a processor with slow and fast cores runs it on a fast one (T1513). It asks at its start, for that thread alone, with no privilege and no service; a kernel without `CONFIG_UCLAMP_TASK` refuses, and it goes on without. It has no real-time priority and asks for none. That would hold against apps that keep every core busy, and can be allowed by one line in the session's system unit (`LimitRTPRIO=`, T1317): still to be measured. rtkit is not needed for it.
 - `memory.min` protects only if every ancestor also carries protection, so `user-UID.slice` and `user@UID.service` get it by system drop-ins (ASSUMED from the cgroup v2 documentation).
 - The user manager delegates `pids memory cpu` by default, not `io` (ASSUMED from `user@.service` upstream; check). `IOWeight` in user units needs `io` added.
 - **CHECKED in a VM (T085, 2026-12-18):** `user@.service` has `Delegate=pids memory cpu`, `TasksMax=infinity`, `OOMScoreAdjust=100`; `user-UID.slice` gets `TasksMax` 33% of the kernel's limit (10350 in a 4 GiB VM); cgroup2 is mounted with `memory_recursiveprot`; the user manager's standard slices exist (`session.slice` `CPUWeight=100`, `app.slice` 100, `background.slice` 30); no oomd drop-in ships in freedesktop-sdk; on aarch64 the active LSMs are `lockdown,capability,landlock,bpf,ima`.
@@ -252,7 +252,7 @@ All in a 4 GiB, 4-processor aarch64 VM under HVF on an Apple Silicon Mac, from t
 
 | Attack | Holds against it |
 | --- | --- |
-| Spins all cores | `cpu.weight` session 1000 vs apps 100; rtkit for the compositor's thread |
+| Spins all cores | `cpu.weight` session 1000 vs apps 100; a real-time priority for the compositor's thread is open (2.1, T1513) |
 | Leaks memory / fork bomb | The memory guard pauses apps and the user chooses (2.2); `memory.min` on the session; the kernel's OOM killer underneath; `TasksMax` on app scopes (proposed: a `app.slice` drop-in) |
 | Floods the disk | `io.cost` or BFQ weights (to set up, C6) |
 | Hogs the GPU | Partly: context priority where the driver has it (2.3) |

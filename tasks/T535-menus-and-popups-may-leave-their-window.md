@@ -5,8 +5,8 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T03:17Z
-blocked: Waits for the blur behind a surface (T530) and for one frame at 60 Hz measured on the laptop, before the switch becomes the default.
+updated: 2026-12-25T07:52Z
+blocked: The blur behind a menu in a surface of its own is being built (T1529). After it: one frame at 60 Hz measured on the laptop, and the owner's look.
 ---
 
 ## Goal
@@ -627,3 +627,11 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Left for a task of its own: VoiceOver's press in a select's list that we draw.
 - 2026-12-23T22:44Z On main: a screen reader follows the focus into a submenu (bc1342b51), and macOS readers read our menus (1cdb7ed05). Left: the owner opens a menu that leaves its window on both systems.
 - 2026-12-24T03:17Z blocked: Waits for the blur behind a surface (T530) and for one frame at 60 Hz measured on the laptop, before the switch becomes the default.
+- 2026-12-25T07:02Z The session's listeners had been stopped; both run again. No message was missed. Still waiting for T530's blur and the frame at 60 Hz on the laptop.
+- 2026-12-25T07:03Z A correction: this task does not wait for the blur (T530). That landed on 2026-12-23 (bea912c79), and the entries of 2026-12-24 and 2026-12-25 that say otherwise are wrong.
+  - The compositor draws its material behind a popup of a window, with a check of its own.
+  - What is missing is the framework's half, which is this task's: on main a popup still paints its material opaque and tells the compositor nothing of it (popups.rs, paint.rs; material.rs covers windows and shell surfaces only).
+  - The popup's surface can already be reached from the backend (popup_exit.rs uses it), so it looks as if no renderer patch is needed. Not tried.
+  - A menu out of the menu bar is another case: the compositor keeps the material of a layer surface's popup and does not draw it.
+- 2026-12-25T07:03Z blocked: Waits for the kit coordinator's word on when the framework's half of the blur behind a popup is built (not started). After it: one frame at 60 Hz measured on the laptop, and the owner's look.
+- 2026-12-25T07:52Z blocked: The blur behind a menu in a surface of its own is being built (T1529). After it: one frame at 60 Hz measured on the laptop, and the owner's look.

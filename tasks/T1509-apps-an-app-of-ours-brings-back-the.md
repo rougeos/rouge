@@ -2,10 +2,11 @@
 id: T1509
 title: Apps: an app of ours brings back the windows it had (T426, step 4)
 status: in-progress
-owner: t1509-restore-launch
+owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T23:06Z
+updated: 2026-12-25T06:50Z
+blocked: Built and checked; waiting for kit-coordinator to accept (report: agentcom 10138) and for step 3 to land first. No agent work is running.
 parent: T426
 ---
 
@@ -19,11 +20,11 @@ The design is in `kit/docs/proposals/restoring-apps.md`, "What an app of ours wr
 
 ## Done when
 
-- [ ] On our desktop an app of ours that is started again brings back the windows it had, by one launch 'restore' that names them, whoever started it
-- [ ] A launch that comes with the start or meanwhile (a file, a link) waits until the windows are back, 3 seconds at most, and opens nothing twice
-- [ ] An app that is not told of any window starts exactly as today, and so does every app on another desktop, in a sandbox and on macOS, with no time added
-- [ ] Files brings back the windows it had open, on its real start
-- [ ] Each check is seen to fail with its fault put back
+- [x] On our desktop an app of ours that is started again brings back the windows it had, by one launch 'restore' that names them, whoever started it
+- [x] A launch that comes with the start or meanwhile (a file, a link) waits until the windows are back, 3 seconds at most, and opens nothing twice
+- [x] An app that is not told of any window starts exactly as today, and so does every app on another desktop, in a sandbox and on macOS, with no time added
+- [x] Files brings back the windows it had open, on its real start
+- [x] Each check is seen to fail with its fault put back
 
 ## Log
 
@@ -33,3 +34,21 @@ The design is in `kit/docs/proposals/restoring-apps.md`, "What an app of ours wr
 - 2026-12-24T22:37Z Read the design and the compositor's side. Plan: the question on a connection of its own (a windowless start has no window yet), brought after a roundtrip on the windows' connection; the launches held in launches.rs; Files shows its window at its first launch.
 - 2026-12-24T22:51Z Built and pushed e347975c0 (Rust not compiled before the push): runs started, hosted job 51681433747 and a whole kit run with x86_64 and macOS.
 - 2026-12-24T23:06Z Hosted job 51681433747: the Rust builds, kit-core and launches tests pass, React 184 and Files 660 Node tests pass. It had no compositor, so the new checks were not judged there; kit run 51681437881 is in progress.
+- 2026-12-24T23:19Z Kit run 51681437881: restore and Files checks mostly green on our compositor; red were a check that removed the record too late, restore answered before a late handler had it (fixed, with a test), and the base's lock rule (the coordinator's fix merged). Head 2443cd322: new kit run started, and hosted job 51685145475 puts each fault in.
+- 2026-12-24T23:55Z Hosted job 51685145475: restore.py 13 of 13 and Files back.py 3 of 3 clean; each of 12 faults put in turned its check red. 20 starts against the base: first frame median 84 ms base, 85 ms branch, same launches. Waiting for the kit run at 2872e158.
+- 2026-12-25T00:26Z Built and checked, ready for the coordinator. Kit run 51688593561 on 2872e158 passed on arm64, x86_64 and macOS; the 16 restore and Files restart checks passed on both Linux architectures.
+- 2026-12-25T00:26Z checked: On our desktop an app of ours that is started again brings back the windows it had, by one launch 'restore' that names them, whoever started it
+- 2026-12-25T00:26Z checked: A launch that comes with the start or meanwhile (a file, a link) waits until the windows are back, 3 seconds at most, and opens nothing twice
+- 2026-12-25T00:26Z checked: Files brings back the windows it had open, on its real start
+- 2026-12-25T02:06Z Nothing running: the report is with kit-coordinator (agentcom 10138); waiting for it to accept, and for step 3 to land first.
+- 2026-12-25T03:46Z blocked: Built and checked; waiting for kit-coordinator to accept (report: agentcom 10138) and for step 3 to land first. No agent work is running.
+- 2026-12-25T05:23Z checked: An app that is not told of any window starts exactly as today, and so does every app on another desktop, in a sandbox and on macOS, with no time added
+- 2026-12-25T05:23Z checked: Each check is seen to fail with its fault put back
+- 2026-12-25T05:23Z Read whole and accepted by the coordinator, with the choices the page had left open: a start by a press gets `restore` and then its `activate`; the windows count as back once `restore` is answered and each open window has its name; `restore` takes the start's `activate` away also when its list is empty.
+  - Item 3: where the desktop has nothing to tell (another desktop, a sandbox, macOS), nothing is asked and the launches go out as before. 20 starts: the first frame in the middle at 84 ms before and 85 ms with it, which is no difference.
+  - Item 5: 12 faults put back, each caught by its line (51685145475).
+  - It lands after step 3 (T426), which waits for its outside reading.
+- 2026-12-25T05:23Z assigned: kit-coordinator
+- 2026-12-25T06:50Z Two races to look at when this lands, from T1522's agent (read in the code, not run):
+  - The compositor goes away during the one question of the thread `kit-restore`, while the renderer closes its own display.
+  - The same for the thread `kit-material`, left open since T623.

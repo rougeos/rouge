@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **Note. Escape while something is dragged is the desktop's** (T1523). A drag of files, text or a picture
+  from one window to another ends with it, and nothing is dropped. The app that began the drag hears that it was
+  canceled, as before, and no app gets the key. A `Draggable` inside a window is not such a drag: nothing changes
+  there.
+
+- **Note. A picture of ready pixels costs one frame less** (T1506). An `Image` with `{ pixels }` (every
+  `AppIcon`) that is fitted to its box no longer makes the window draw a second time when it comes or moves.
+  And one sized by its insets (`absolute inset-0`) is no longer said to have no size of its own.
+
 - **New. A shell surface tells when it gets the keyboard and loses it** (T1504): `addWindowSignalListener`
   with the surface (`SurfaceContext`) hears `focus` and `blur`, as for a window. The word comes the same way as
   typed letters, so after them; the compositor's feed does not.

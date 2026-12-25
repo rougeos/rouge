@@ -259,6 +259,11 @@ jobs:
     - &src-accounts-table
       name: Every part of the accounts test has a row in its table
       run: python3 os/tests/accounts.py check
+    # What main may take from a branch's run instead of compiling it (task
+    # T1491): each condition broken once.
+    - &src-kit-module
+      name: Self-test of os/tools/kit-module
+      run: python3 -I os/tools/kit-module self-test
     # The dev image's publishing and start check (D189, task T214): where it
     # may write, the index, what is pruned; what a clean start is.
     - &src-dev-publish
@@ -442,6 +447,20 @@ jobs:
         restore-keys: |
           ${{ env.FDSDK_ALL_KEY }}-run-
           fdsdk-all-${{ matrix.arch }}-
+    # The module of a new desktop build is compiled by the branch that made
+    # it: main, whose cache cannot read the branch's, takes it from that
+    # run's artifact when the four conditions of os/tools/kit-module hold,
+    # and compiles it otherwise (task T1491).
+    - name: Take the framework's native module from a branch's run
+      if: env.OWN_CACHE == 'true' && github.ref == 'refs/heads/main' && steps.kit-cache.outputs.cache-hit != 'true'
+      continue-on-error: true
+      timeout-minutes: 6
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        # The history, without files: which heads main merged.
+        git fetch -q --no-tags --filter=tree:0 --depth=300 origin "${GITHUB_SHA}" || true
+        os/tools/kit-module take ${{ matrix.arch }} "${KIT_KEY}" own-cache-kit | tee out/kit-module.txt
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
       run: |
@@ -459,6 +478,7 @@ jobs:
         echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "node_cache_hit=${{ steps.node-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kit_cache_hit=${{ steps.kit-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+        cat out/kit-module.txt >> out/cache-${{ matrix.arch }}.txt 2>/dev/null || true
         echo "kitbuild_cache_hit=${{ steps.kitbuild-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
     # The product images' absence list (os/files/product-absent, task T257):
@@ -506,9 +526,20 @@ jobs:
     # T074), with the same guards on its entry.
     - name: Build the framework's native module alone
       id: kit-build
+      env:
+        KIT_HIT: ${{ steps.kit-cache.outputs.cache-hit }}
       run: |
         t0=$(date +%s)
+        # Whether this run compiles it: only then does a branch hand it on.
+        # Asked only without the exact entry, for it loads the whole project.
+        if [ "${KIT_HIT}" = true ]; then
+          was='exact entry'
+        else
+          was=$(sudo -E $BST show --deps none --format '%{state}' kit/node-host.bst | tail -n 1) || was=unknown
+        fi
         sudo -E os/tools/bst-fetch-retry $BST build kit/node-host.bst
+        echo "KIT_WAS=${was}" >> "$GITHUB_ENV"
+        echo "kit_before_build=${was}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kit_build_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
     - name: Export the framework's native module for GitHub's cache
       if: (success() || steps.kit-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kit-cache.outputs.cache-hit != 'true'
@@ -518,6 +549,24 @@ jobs:
         os/tools/ci-has-artifacts SAVE_KIT own-cache-kit
         { du -sh own-cache-kit 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kit_entry_bytes=$(du -sb own-cache-kit 2>/dev/null | cut -f1)" | tee -a out/cache-${{ matrix.arch }}.txt
+    # For main to take after the merge (os/tools/kit-module; task T1491):
+    # only from a branch, and only what this job compiled itself, never what
+    # it restored. A failure here costs main a compile, not this run.
+    - name: Pack the framework's native module for main
+      if: success() && env.OWN_CACHE_SAVE == 'true' && env.SAVE_KIT == 'true' && github.ref != 'refs/heads/main' && steps.kit-cache.outputs.cache-hit != 'true'
+      continue-on-error: true
+      run: |
+        os/tools/kit-module pack own-cache-kit module-out "${KIT_KEY}" "${KIT_WAS}" | tee -a out/cache-${{ matrix.arch }}.txt
+        if [ -f module-out/module.tar ]; then echo "KIT_PACKED=true" >> "$GITHUB_ENV"; fi
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: success() && env.KIT_PACKED == 'true'
+      continue-on-error: true
+      with:
+        name: module-${{ env.KIT_KEY }}
+        path: module-out/
+        retention-days: 5
+        # A second attempt that compiles again replaces the first's.
+        overwrite: true
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-kit
       if: (success() || steps.kit-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kit-cache.outputs.cache-hit != 'true' && env.SAVE_KIT == 'true'
@@ -1577,6 +1626,7 @@ jobs:
     - *src-flatpak-ceiling-lint
     - *src-rouge-install
     - *src-accounts-table
+    - *src-kit-module
     - *src-dev-publish
     - *src-dev-start-py
     - *src-rouge-update

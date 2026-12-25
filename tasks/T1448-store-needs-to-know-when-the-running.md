@@ -2,10 +2,10 @@
 id: T1448
 title: Store needs to know when the running build changes
 status: queued
-owner: coordinator
+owner: t1448-open-builds
 area: os
 created: 2026-12-24
-updated: 2026-12-24T12:39Z
+updated: 2026-12-25T07:13Z
 parent: T1445
 ---
 
@@ -17,3 +17,17 @@ In T1443 an installed update left version one open on version two. After normal 
 
 - [ ] Provide or identify an account-scoped change indication for current running builds once a new List can see the change. Preserve completed job history. Include the same number of processes after a replacement, where the commit changed.
 - [ ] Show the smallest supported consumer example for Kit and Store. Check a normal exit, immediate relaunch and interrupted reading without assuming a failed request means the app stopped.
+
+## Log
+
+- 2026-12-25T06:53Z assigned: t1448-open-builds
+- 2026-12-25T06:54Z Reading done: how List finds open builds and how Watch works. Writing the one-page design.
+- 2026-12-25T06:55Z One-page design written and sent to the coordinator. Nothing built yet; waiting for the answer.
+- 2026-12-25T06:56Z The design is read and accepted: List and Watch both carry a short mark that stands for the builds open now. When the two differ, the page asks for the list again, so a page left open corrects itself within about a second.
+  - The desktop and Apps are told of the two new fields before anything lands. Building starts.
+- 2026-12-25T06:58Z Committed: a start of an app that wrote no pid no longer counts as open (test red without the fix). Building the mark next.
+- 2026-12-25T07:06Z Committed on the branch: List and Watch carry open_mark. 87 unit tests and clippy pass, one image check added, not yet run. Kit's test of the interface file fails until Kit reads the two new fields. Measuring cost.
+- 2026-12-25T07:10Z Measured on the build machine: one reading 2 us with nothing open, 110 us with 10. Service private memory 3.25 MB, about 3.3 to 3.4 MB with a watcher.
+- 2026-12-25T07:13Z The service's half is built and read whole by the OS coordinator: accepted. List and Watch carry a mark of the builds that are open; a held Watch says another one within about a second.
+  - One reading a second for all watchers together, and none while nobody watches: about 0.1 ms with ten apps open.
+  - Its first run comes next. The framework's reader has to land in the same merge (its test holds the reader to the interface file); the desktop's coordinator is asked who makes it.

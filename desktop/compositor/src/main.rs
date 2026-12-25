@@ -274,6 +274,11 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     {
         control::inside_runtime(path, &runtime).map_err(|e| format!("control socket {}: {e}", path.display()))?;
     }
+    // Before the first thread, so that every other one starts without it.
+    match session::ask_for_speed() {
+        Ok(()) => tracing::info!("the thread that draws asks for a fast core while it runs"),
+        Err(e) => tracing::info!("the kernel takes no request for a core's speed: {e}"),
+    }
     // Before anything opens a descriptor that stays.
     let descriptors = clients::raise().map_err(|e| format!("the limit on open descriptors: {e}"))?;
     let mut event_loop: EventLoop<'static, Comp> = EventLoop::try_new().map_err(|e| e.to_string())?;
@@ -307,7 +312,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             state.loop_signal.stop();
         })
         .map_err(|e| Failure { code: EXIT_NO_SEAT, msg: format!("logind session {id}: {e}") })?;
-        let open = udev::open(args.renderer, args.device.as_deref())?;
+        let Some(open) = udev::open(args.renderer, args.device.as_deref())? else {
+            tracing::info!("ordered to end while waiting for a graphics card: leaving");
+            return Ok(());
+        };
         let (mode, name, screen) = (open.mode, open.connector_name.clone(), open.screen());
         let mut panel = open.panel;
         if args.physical.is_some() {

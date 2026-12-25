@@ -34,7 +34,7 @@ No new privileged program: the only root parts are systemd, logind and PAM, as t
 - `ExecStopPost=+session-down`, as root, after every end of the compositor: the target stopped again if it is still up (a crash), the dead sockets removed, the variables taken out. Where the wait of `ExecStop=` ran out, the target is not waited for a second time.
 - `Restart=on-failure`, `RestartSec=1`, `RestartMode=direct`: a restart is not an end of the unit. `OnSuccess=` and `OnFailure=` start `rouge-screen@USER.service` (section 2.1), only when the session has ended.
 - `RestartPreventExitStatus=69`: with no seat, a compositor exits 69 and is not started again.
-- `StartLimitBurst=3` within 105 s; `TimeoutStartSec=20` with `TimeoutStartFailureMode=kill`, so that three starts that hang, each with up to 10 s of `session-down`, take 92 s at most and reach the limit too; `TimeoutStopSec=10`.
+- `StartLimitBurst=3` within 120 s; `TimeoutStartSec=20` (a start that finds no graphics card waits up to 10 s for one, T1511) with `TimeoutStartFailureMode=kill`, so that three starts that hang, each with up to 10 s of `session-down`, take 93 s at most and reach the limit too; `TimeoutStopSec=10`.
 - `CapabilityBoundingSet=`, empty: the compositor and what it starts hold no capability, as they held none in the person's manager, and a program there gains none from a set-user-id bit. `pam_systemd` gives a PAM session `CAP_WAKE_ALARM`, and an app in the person's manager may not look at a process that has more than it: Files refused the launcher's request to open (found by G7).
 - `OOMScoreAdjust=200`, as a unit of the person's manager: the desktop is chosen no earlier than it was when memory runs out. `SyslogIdentifier=rouge-compositor`: its processes are in the session's scope, so its log is read with `journalctl -t rouge-compositor`, not with `-u`.
 - **The permission to open at a sign-in:** `LoadCredential=permit:/run/rouge-session/USER.permit` with `SetCredential=permit:none`. The compositor reads the credential `permit`, `none` when there is none, and takes `CREDENTIALS_DIRECTORY` out of its children's environment. `session-up` and `session-down` remove root's file, so it arrives at one start and at no restart, and a start that fails before it is ready uses it up. At a sign-in from the sign-in screen the account service writes it, good for 25 s: past the 20 s a try waits for the unit and the 3 s for a frame (T1306).
@@ -99,7 +99,7 @@ Recorded by G4 on every build. Base run 50405309648 (2026-12-18), in the user's 
 What a desktop session still lacks, each a later task (none built here):
 
 1. Portal backends and a `rouge-portals.conf` keyed on `XDG_CURRENT_DESKTOP=Rouge`: file chooser, screenshot and screen cast, settings (colour scheme), notifications, and the rest the desktop implements or picks (the desktop's choice; the OS ships the configuration's place).
-2. rtkit (`rtkit-daemon` is not in the image): the compositor's real-time priority (spec 32 section 2) and PipeWire's.
+2. rtkit (`rtkit-daemon` is not in the image): PipeWire's real-time priority. The compositor needs none of it (spec 32 section 2).
 3. A secrets service (`org.freedesktop.secrets`; no gnome-keyring): apps' stored passwords.
 4. A polkit agent in the session (polkit is in the image; nothing answers its prompts in a graphical session).
 5. Xwayland started by the compositor (`DISPLAY` in the manager, D118): the desktop's part, with the contract's rule to take `DISPLAY` out when it stops.
@@ -154,7 +154,7 @@ Agreed with the desktop coordinator, 2026-12-18:
 
 5. The unit's name and skeleton: agreed as a user unit `rouge-compositor.service`; since T1317 (2026-12-24) the compositor is run by `rouge-session@USER.service` itself (section 2), which the desktop's coordinator agreed to. `NotifyAccess=main` (it sends `READY=1` itself), and `WAYLAND_DISPLAY` (later `DISPLAY`) taken out of the manager's environment when it stops.
 6. Readiness: `WAYLAND_DISPLAY` set in the manager before `READY=1`. "The session is up" means the compositor is ready and nothing more.
-7. A crash: `Restart=on-failure` with `StartLimitBurst=3` and `StartLimitIntervalSec=105`; past the limit the session ends and the user is back at sign-in. The sign-in and the open folder survive a restart (the login session is a new one, T1317); clients do not, and nothing is promised for them (section 3; G5).
+7. A crash: `Restart=on-failure` with `StartLimitBurst=3` and `StartLimitIntervalSec=120`; past the limit the session ends and the user is back at sign-in. The sign-in and the open folder survive a restart (the login session is a new one, T1317); clients do not, and nothing is promised for them (section 3; G5).
 8. The seat is found by `XDG_SESSION_ID` (section 3, item 1); the desktop's units hang off `graphical-session.target`; no shell unit is required; reserved names `rouge-shell.service` (the desktop's one program, D236) and the prefix `rouge-` for helpers; apps are transient scopes in `app.slice`, one per instance.
 
 Agreed with the desktop's coordinator on 2026-12-19 (between the two coordinators, not an owner decision): `XDG_CURRENT_DESKTOP=Rouge` is the value the portal configuration is keyed on, so the file is `rouge-portals.conf` and the desktop's own backend registers for `Rouge`.

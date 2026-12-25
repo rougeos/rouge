@@ -5,8 +5,8 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T23:54Z
-blocked: waiting for the kit coordinator to hand out the next step
+updated: 2026-12-25T07:15Z
+blocked: The run on the test PC, by the base system's coordinator; its pictures are read here
 ---
 
 ## Goal
@@ -104,3 +104,15 @@ Placed behind the session's bar, dock and Settings app.
   - Where the setting is stored and who may change it: with the Settings app's design.
   - Keeping the screen on (D241) and notifications: to be handed out.
 - 2026-12-23T23:54Z blocked: waiting for the kit coordinator to hand out the next step
+- 2026-12-25T07:13Z The check on the image is given (#10190): the steps are being written now, run by the base system's coordinator on the test PC
+  - one of our apps, a GTK 4 app and a Qt app follow light to dark and back, then the accent, while they run
+- 2026-12-25T07:15Z The steps for the check on the image are with the base system's coordinator, who runs them on the test PC: five pictures, ten minutes at most, and the settings file is put back
+  - three apps stay open: Tasks (ours), Calculator (GTK 4), KCalc or another Qt 6 app
+  - light, dark, light: all three are expected to follow. KCalc has only been seen in light so far
+  - the accent: only Calculator is expected to follow. Nothing in our framework or apps reads the portal's accent, and Qt takes none from it
+  - whether our own apps should follow the accent is still to be decided
+- 2026-12-25T07:15Z blocked: The run on the test PC, by the base system's coordinator; its pictures are read here
+- 2026-12-25T07:15Z Correction to the entry before: that our own apps follow a chosen accent is decided (D62, the accent is configurable by the user), not open
+  - it is not built: the accent is a fixed value in our theme, and nothing of ours reads the portal's
+  - so the check on the image can show our apps following light and dark, and not yet the accent
+  - no task for it was found on the board; the kit coordinator has been told
