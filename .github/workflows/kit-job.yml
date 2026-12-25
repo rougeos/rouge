@@ -194,6 +194,8 @@ jobs:
           done
           kit/tests/ci/box.sh start --rust
           docker exec kit-box dnf install -y -q seatd > /dev/null || echo "::warning::no seatd"
+          # The record of a logind session, which the compositor asks for; there is no logind.
+          docker exec kit-box sh -c 'mkdir -p /run/systemd/sessions && printf "ACTIVE=1\nSTATE=active\n" > /run/systemd/sessions/1'
           docker exec -d -e SEATD_VTBOUND=0 -e SEATD_LOGLEVEL=info kit-box sh -c 'seatd -u ci > /tmp/seatd.log 2>&1'
           { echo "BOX=kit-box"; echo "BOX_USER=ci"; echo "BOX_DIR=/src/kit"; } >> "$GITHUB_ENV"
           # The workspace's packages, unless the command installs them itself.
