@@ -1591,7 +1591,7 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
     })();
     // Open only where the picture was being drawn, and closed whether or not that worked.
     if let Some(t) = crate::card_times::of(r) {
-        t.end_on(r);
+        t.end_on(r, crate::card_times::Step::Picture);
     }
     match made {
         Ok((tex, states)) => {

@@ -23350,9 +23350,8 @@ def card_times(renderer, target, work):
         one = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("one") or {}).get("n", 0) >= 30 and t, 10) or times()
         read = {k: v["n"] for k, v in (one.get("card") or {}).items() if v}
         check(list(read) == ["one"] and read["one"] >= 30, f"{renderer}: one query round the whole pass, and no other: {read}")
-        # The blur's steps against what the blur adds to a benched frame, waited for. The software painter's
-        # timers hold within one of its own batches only, so that its `frame` and `one` say nothing
-        # (card_times.rs): the sum of the blur's own steps is what can be held against a clock.
+        # The blur's steps against what the blur adds to a benched frame, waited for. Roughly: the software
+        # painter's steps run side by side on the processors, and the frame without the material is another.
         def benched(material):
             ask(ctl, {"cmd": "set_material", "on": material})
             times("steps")
@@ -23365,6 +23364,15 @@ def card_times(renderer, target, work):
         check(added > 0 and 0.6 * added <= total <= 1.6 * added,
               f"{renderer}: the blur's steps add up to about what it adds to a frame: {total:.3f} ms against {added:.3f} ms "
               f"({parts['whole']['median']:.3f} with the material, {floor['whole']['median']:.3f} without)")
+        # One query round the whole pass holds everything within it: the blur's steps and the frame.
+        def median(of, name):
+            return ((of.get("card") or {}).get(name) or {}).get("median", 0)
+
+        print(f"    NOTE {renderer}: ms a benched frame, medians: one {median(one, 'one'):.3f} (whole then {one['whole']['median']:.3f}); "
+              f"frame {median(parts, 'frame'):.3f}, the blur's steps {total:.3f} (whole then {parts['whole']['median']:.3f}; "
+              f"without the material: frame {median(floor, 'frame'):.3f}, whole {floor['whole']['median']:.3f})", flush=True)
+        check(median(one, "one") >= 0.8 * total > 0,
+              f"{renderer}: one query round the whole pass is not closed by a step within it: {median(one, 'one'):.3f} ms, the blur's own steps {total:.3f}")
         times("off")
         bench(3)
         t = times()

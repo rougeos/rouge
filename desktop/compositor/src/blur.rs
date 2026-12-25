@@ -2204,7 +2204,7 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
                 gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE as i32);
                 gl.DrawArrays(ffi::TRIANGLE_STRIP, 0, 4);
                 if let Some(t) = &times {
-                    t.end(gl);
+                    t.end(gl, d.times_as);
                 }
             }
             gl.BindTexture(ffi::TEXTURE_2D, 0);
@@ -2287,7 +2287,7 @@ fn blur_gles(
     }
     let drawn = r.bind(&mut levels[0]).map_err(|e| format!("{e:?}")).and_then(|mut target| draw_behind::<GlesRenderer>(r, &mut target, behind, region, scale));
     if let Some(t) = &times {
-        t.end_on(r);
+        t.end_on(r, CardStep::Behind);
     }
     drawn?;
     // One frame of the library's.

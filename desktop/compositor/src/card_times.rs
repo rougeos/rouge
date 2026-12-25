@@ -11,9 +11,8 @@
 //!   render target at a time, and may move it past a query's end: where the two
 //!   disagree, the split between the steps is not to be trusted.
 //! - **Where a query ends**: one round a frame of the library's ends after that frame was flushed.
-//!   A driver is to count it all the same. The software painter's does not (its time runs on into
-//!   its next batch, or holds its last one only), so its `frame` and `one` say nothing; the trial
-//!   holds the sum against `one` and against the whole pass, to catch a driver that does so.
+//!   A driver is to count it all the same; the trial holds the steps' sum against `one` and
+//!   against the whole pass, to catch a driver that does not.
 //! - **A query never splits a render target**: it begins and ends between them.
 //!   Those round a frame of the library's are begun through `with_context`, which
 //!   flushes: what was drawn into other targets is handed over a little sooner.
@@ -108,8 +107,9 @@ struct Inner {
     /// The frame being drawn, and those drawn whose queries are not read yet.
     now: Option<Frame>,
     waiting: VecDeque<Frame>,
-    /// A query is open.
-    is_open: bool,
+    /// The step whose query is open. Only that step ends it: with one query round the whole
+    /// pass (`Mode::One`), the steps within it end nothing.
+    open: Option<Step>,
     /// The drawing thread's CPU time as the frame began.
     cpu_began: f64,
     /// Frames drawn while on, those of them not measured (the ring full), and those
@@ -198,7 +198,8 @@ pub fn frame_begin(r: &mut GlesRenderer) -> Option<CardTimes> {
 
 /// The pass ends. `drawn`: it drew a frame; else its readings are not wanted.
 pub fn frame_end(r: &mut GlesRenderer, t: &CardTimes, drawn: bool) {
-    t.end_on(r);
+    t.end_on(r, Step::Frame);
+    t.end_on(r, Step::One);
     let mut s = t.0.borrow_mut();
     let cpu = thread_cpu_ms() - s.cpu_began;
     let now = s.now.take();
@@ -237,13 +238,15 @@ impl CardTimes {
         }
         if let Some(f) = &mut s.now {
             f.queries.push((step, id));
-            s.is_open = true;
+            s.open = Some(step);
         }
     }
 
-    pub fn end(&self, gl: &ffi::Gles2) {
+    /// The query `step` opened, closed; nothing when another's is open, or none.
+    pub fn end(&self, gl: &ffi::Gles2, step: Step) {
         let mut s = self.0.borrow_mut();
-        if std::mem::take(&mut s.is_open) {
+        if s.open == Some(step) {
+            s.open = None;
             // SAFETY: the context is current; `begin` opened it.
             unsafe { gl.EndQueryEXT(ffi::TIME_ELAPSED_EXT) };
         }
@@ -256,9 +259,9 @@ impl CardTimes {
         }
     }
 
-    pub fn end_on(&self, r: &mut GlesRenderer) {
-        if self.0.borrow().is_open {
-            let _ = r.with_context(|gl| self.end(gl));
+    pub fn end_on(&self, r: &mut GlesRenderer, step: Step) {
+        if self.0.borrow().open == Some(step) {
+            let _ = r.with_context(|gl| self.end(gl, step));
         }
     }
 
