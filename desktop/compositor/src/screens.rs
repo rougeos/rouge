@@ -5,6 +5,7 @@
 //! - **the windows in sight on a screen** ([`Comp::windows_shown`]): drawing, the pointer, the keyboard.
 
 use std::{
+    collections::HashMap,
     ops::{Index, IndexMut},
     time::{Duration, Instant},
 };
@@ -12,11 +13,14 @@ use std::{
 use smithay::{
     desktop::Window,
     output::Output,
-    reexports::calloop::RegistrationToken,
-    utils::{Monotonic, Time},
+    reexports::{calloop::RegistrationToken, wayland_server::backend::ObjectId},
+    utils::{Logical, Monotonic, Rectangle, Time},
 };
 
-use crate::{render::FrameLog, state::Comp};
+use crate::{
+    render::FrameLog,
+    state::{Comp, Zone},
+};
 
 /// Which screen is meant. There is one today, so whoever has not been told which says `ONLY`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -53,6 +57,15 @@ pub struct ScreenState {
     /// The screen's time of its last refresh, in microseconds, where it gives
     /// one.
     pub last_refresh_us: Option<u64>,
+    /// The exclusive zones of the shell's mapped layer surfaces, as last
+    /// committed, by surface: what to hold if the surface goes with its
+    /// process.
+    pub layer_zones: HashMap<ObjectId, Zone>,
+    /// Zones held for shell processes that are away (shell.rs).
+    pub held_zones: Vec<Zone>,
+    /// The usable area last written to the log (T351: a session's start is
+    /// read from these lines).
+    pub usable_logged: Option<Rectangle<i32, Logical>>,
 }
 
 impl ScreenState {
@@ -70,6 +83,9 @@ impl ScreenState {
             pace_timer: false,
             material_timer: false,
             last_refresh_us: None,
+            layer_zones: HashMap::new(),
+            held_zones: Vec::new(),
+            usable_logged: None,
         }
     }
 }

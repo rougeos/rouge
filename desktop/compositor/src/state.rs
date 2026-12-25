@@ -392,20 +392,11 @@ pub struct Comp {
     /// The window that had the keyboard before a layer surface took it, which
     /// gives it back there. None: nobody had it, and nobody gets it back.
     pub focus_return: Option<WlSurface>,
-    /// The exclusive zones of the shell's mapped layer surfaces, as last
-    /// committed, by surface: what to hold if the surface goes with its
-    /// process.
-    pub layer_zones: HashMap<ObjectId, Zone>,
-    /// Zones held for shell processes that are away (shell.rs).
-    pub held_zones: Vec<Zone>,
     /// The shell's processes (--shell).
     pub shell: Vec<crate::shell::ShellProc>,
     /// The session's READY=1 while it waits for the shell's processes
     /// (shell.rs, `wait_ready`; T351).
     pub ready_wait: Option<crate::shell::ReadyWait>,
-    /// The usable area last written to the log (T351: a session's start is
-    /// read from these lines).
-    pub usable_logged: Option<Rectangle<i32, Logical>>,
     /// A failure found inside the loop that ends the compositor (READY=1
     /// could not be sent): `run` returns it once the loop has stopped.
     pub failure: Option<String>,
@@ -611,11 +602,8 @@ impl Comp {
             pings: Default::default(),
             ping_delay: PING_DELAY,
             focus_return: None,
-            layer_zones: HashMap::new(),
-            held_zones: Vec::new(),
             shell: Vec::new(),
             ready_wait: None,
-            usable_logged: None,
             failure: None,
             painter,
             shape_global,
@@ -651,7 +639,7 @@ impl Comp {
     pub fn usable_rect(&self) -> Rectangle<i32, Logical> {
         let out = self.output_rect();
         let mut zone = layer_map_for_output(&self.output).non_exclusive_zone();
-        for h in &self.held_zones {
+        for h in &self.screens[ScreenId::ONLY].held_zones {
             let n = h.amount;
             match h.edge {
                 Edge::Top => {
@@ -684,7 +672,7 @@ impl Comp {
             let Some(proc_) = data.shell else { continue };
             let st = l.cached_state();
             let ExclusiveZone::Exclusive(n) = st.exclusive_zone else {
-                self.layer_zones.remove(&l.wl_surface().id());
+                self.screens[ScreenId::ONLY].layer_zones.remove(&l.wl_surface().id());
                 continue;
             };
             let (t, b, le, r) = (Anchor::TOP, Anchor::BOTTOM, Anchor::LEFT, Anchor::RIGHT);
@@ -704,30 +692,30 @@ impl Comp {
             let amount = i32::try_from(n).unwrap_or(i32::MAX).saturating_add(margin.max(0));
             let namespace = l.namespace().to_string();
             back.push(namespace.clone());
-            self.layer_zones.insert(l.wl_surface().id(), Zone { namespace, edge, amount, proc_, gone: data.gone.clone() });
+            self.screens[ScreenId::ONLY].layer_zones.insert(l.wl_surface().id(), Zone { namespace, edge, amount, proc_, gone: data.gone.clone() });
         }
         drop(map);
-        self.held_zones.retain(|h| !back.contains(&h.namespace));
+        self.screens[ScreenId::ONLY].held_zones.retain(|h| !back.contains(&h.namespace));
     }
 
     /// A layer surface went: if it went with its process, its exclusive
     /// zone is held until the process is back with the same namespace, or
     /// is left stopped.
     fn hold_layer_zone(&mut self, surface: &WlSurface) {
-        let Some(z) = self.layer_zones.remove(&surface.id()) else { return };
+        let Some(z) = self.screens[ScreenId::ONLY].layer_zones.remove(&surface.id()) else { return };
         let stopped = self.shell.get(z.proc_).is_none_or(|p| p.stopped);
-        if z.gone.load(Ordering::Relaxed) && !stopped && !self.held_zones.iter().any(|h| h.namespace == z.namespace) {
+        if z.gone.load(Ordering::Relaxed) && !stopped && !self.screens[ScreenId::ONLY].held_zones.iter().any(|h| h.namespace == z.namespace) {
             tracing::info!("holding the space of the shell's `{}` while its process is away", z.namespace);
-            self.held_zones.push(z);
+            self.screens[ScreenId::ONLY].held_zones.push(z);
         }
     }
 
     /// The shell process `i` is left stopped: the space held for it goes,
     /// and windows are laid out again once.
     pub fn release_held_zones(&mut self, i: usize) {
-        let before = self.held_zones.len();
-        self.held_zones.retain(|h| h.proc_ != i);
-        if self.held_zones.len() != before {
+        let before = self.screens[ScreenId::ONLY].held_zones.len();
+        self.screens[ScreenId::ONLY].held_zones.retain(|h| h.proc_ != i);
+        if self.screens[ScreenId::ONLY].held_zones.len() != before {
             tracing::info!("released the space held for a shell process that is left stopped");
             self.layers_changed();
         }
@@ -837,7 +825,7 @@ impl Comp {
     pub fn layers_changed_with(&mut self, refit: bool) {
         self.note_layer_zones();
         let u = self.usable_rect();
-        let before = self.usable_logged.replace(u);
+        let before = self.screens[ScreenId::ONLY].usable_logged.replace(u);
         if before != Some(u) {
             tracing::info!("the usable area is now {},{} {}x{} (the layer surfaces' exclusive zones)", u.loc.x, u.loc.y, u.size.w, u.size.h);
             self.sessions_room_changed();
