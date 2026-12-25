@@ -32,6 +32,7 @@ use smithay::{
 use crate::{
     scene_input,
     render::{BG, ShrinkCache, compose_gles, compose_pixman, read_back, snapshot},
+    screens::ScreenId,
     state::Comp,
     udev::{ScreenRenderer, Udev},
 };
@@ -505,7 +506,7 @@ impl Comp {
         } };
         // A failed pass leaves the buffer as it was: the next is drawn whole.
         h.age = if result.is_ok() { 1 } else { 0 };
-        self.frames.sharp = h.shrink.sharp_seen();
+        self.screens[ScreenId::ONLY].frames.sharp = h.shrink.sharp_seen();
         std::thread::sleep(h.draw_time + std::mem::take(&mut h.draw_once));
         // Shown at the first refresh after it is done, counted from the pass's start.
         let refreshes = (t.elapsed().as_secs_f64() / frame.as_secs_f64()).ceil().max(1.0);
@@ -514,7 +515,7 @@ impl Comp {
         let flip = h.flips.as_ref().map(|f| f.epoch + frame.mul_f64((f.epoch.elapsed().as_secs_f64() / frame.as_secs_f64()).floor() + 1.0));
         if let Ok((Some(px), _)) = &result {
             h.seq += 1;
-            self.frames.damaged_px += *px;
+            self.screens[ScreenId::ONLY].frames.damaged_px += *px;
         }
         let result = result.map(|(d, st)| (d.is_some(), st));
         let after = Instant::now();
@@ -540,19 +541,19 @@ impl Comp {
                 if drawn {
                     let mut fb = self.take_feedback(&states);
                     let (ms, hw) = (self.ms_since_start(), self.has_window());
-                    self.frames.drawn(ms, t.elapsed(), hw);
+                    self.screens[ScreenId::ONLY].frames.drawn(ms, t.elapsed(), hw);
                     self.launcher.queued(&states);
                     self.lock.queued();
                     match flip {
                         Some(at) => self.headless_queue(at, fb, seq),
                         None => {
-                            fb.presented(self.pass_began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
-                            self.launcher.on_screen(std::time::Duration::from(self.pass_began) + frame.mul_f64(refreshes));
+                            fb.presented(self.screens[ScreenId::ONLY].pass_began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
+                            self.launcher.on_screen(std::time::Duration::from(self.screens[ScreenId::ONLY].pass_began) + frame.mul_f64(refreshes));
                             self.lock.on_screen();
                         }
                     }
                 } else {
-                    self.frames.empty += 1;
+                    self.screens[ScreenId::ONLY].frames.empty += 1;
                 }
                 self.after_frame(drawn);
                 self.cost_step("after (feedback, callbacks)", after);

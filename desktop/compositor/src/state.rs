@@ -22,7 +22,7 @@ use smithay::reexports::wayland_protocols_wlr::layer_shell::v1::server::zwlr_lay
 use smithay::wayland::shell::wlr_layer::{Anchor, ExclusiveZone};
 
 use smithay::{
-    backend::{allocator::dmabuf::Dmabuf, renderer::element::memory::MemoryRenderBuffer},
+    backend::allocator::dmabuf::Dmabuf,
     desktop::{
         LayerSurface, PopupKind, PopupManager, Window, WindowSurfaceType, find_popup_root_surface,
         get_popup_toplevel_coords, layer_map_for_output,
@@ -47,7 +47,7 @@ use smithay::{
             protocol::{wl_buffer::WlBuffer, wl_data_device, wl_data_source::WlDataSource, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
         },
     },
-    utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size, Time},
+    utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size},
     wayland::{
         Dispatch2, GlobalDispatch2,
         buffer::BufferHandler,
@@ -85,7 +85,7 @@ use crate::{
     activation::Stroke,
     backend::Backend,
     grabs::{self, MoveGrab, ResizeGrab},
-    render::FrameLog,
+    screens::{ScreenId, ScreenState, Screens},
 };
 
 /// What the compositor keeps per window (in the window's user data).
@@ -225,6 +225,8 @@ pub struct Comp {
     pub space: crate::placed::PlacedWindows,
     pub popups: PopupManager,
     pub output: Output,
+    /// What is kept once for each screen (screens.rs).
+    pub screens: Screens,
     /// Toplevels that have not shown anything yet: placed on their first
     /// commit with content.
     pub unmapped: Vec<Window>,
@@ -267,7 +269,6 @@ pub struct Comp {
     /// Our cursor theme's pictures, recognized in a client's cursor
     /// (recognize.rs).
     pub pictures: crate::recognize::Pictures,
-    pub cursor_arrow: MemoryRenderBuffer,
     /// The drag in progress, if there is one (drag.rs).
     pub drag: Option<crate::drag::Drag>,
     /// The file that says whose apps are drawn smaller (app_scale.rs).
@@ -275,36 +276,12 @@ pub struct Comp {
     /// The renderer's largest texture side (the shrink way's bound; set
     /// from the backend at the start, lowered by `test_max_texture`).
     pub max_texture: i32,
-    /// How much damage each app has sent since the last frame (damage.rs).
-    pub redrawn: crate::damage::Shares,
     pub backend: Backend,
-    pub frames: FrameLog,
     /// Set while the control socket looks at what a frame is made of (cost.rs).
     pub cost: Option<std::cell::RefCell<crate::cost::Cost>>,
     pub control_path: Option<PathBuf>,
 
     pub next_window_id: u64,
-    /// Something changed on screen since the last frame.
-    pub dirty: bool,
-    /// A render is queued as an idle callback or a timer.
-    pub render_queued: bool,
-    /// Renders that failed in a row: the retry waits longer each time.
-    pub render_failures: u32,
-    /// When the last pass that drew nothing ran (a flood of commits
-    /// without damage gets one pass a refresh interval).
-    pub last_empty_pass: Option<Instant>,
-    /// When the last pass began: what clients are told of a frame's time
-    /// where the hardware does not say.
-    pub pass_began: Time<Monotonic>,
-    /// Frame callbacks of surfaces shown nowhere (covered), sent when
-    /// overdue even if nothing is drawn meanwhile (render.rs).
-    pub overdue_timer: Option<(RegistrationToken, std::time::Duration)>,
-    /// When, within a refresh, a pass draws (pace.rs), and whether a wake-up for one is set.
-    pub pace: crate::pace::Pace,
-    pub pace_timer: bool,
-    /// Whether a wake-up is set for the frame that tries the blur again while it is off, or lets a
-    /// wide picture go (blur.rs, `Cache::wakes_in`).
-    pub material_timer: bool,
     /// The person's last take-out of fullscreen (mode.rs: the quiet time).
     pub last_take_out: Option<Instant>,
     /// What is under a still pointer may have changed since the loop's last
@@ -387,9 +364,8 @@ pub struct Comp {
     /// in force, `set_alignment` on the control socket.
     pub align: crate::align::Align,
     /// Whether the grips are tinted over every window (grips_show.rs,
-    /// `set_grips` `"show"`), and the tints.
+    /// `set_grips` `"show"`); the tints are each screen's (screens.rs).
     pub grips_show: bool,
-    pub grip_tints: crate::grips_show::Tints,
     pub scroll_speed: crate::scroll::Speed,
     /// What the protocol's steps left out of the last scroll sent (scroll.rs).
     pub scroll_rest: crate::scroll::Rest,
@@ -397,9 +373,6 @@ pub struct Comp {
     /// (glide.rs).
     pub glides: crate::glide::Glides,
     pub glide_of: crate::glide::GlideOf,
-    /// The screen's time of its last refresh, in microseconds, where it gives
-    /// one.
-    pub last_refresh_us: Option<u64>,
     /// Which toolkit each client draws with (toolkit.rs).
     pub toolkits: crate::toolkit::Reads,
     /// The touchpad's hold or pinch in progress, as sent to clients (scroll.rs).
@@ -417,20 +390,11 @@ pub struct Comp {
     /// The window that had the keyboard before a layer surface took it, which
     /// gives it back there. None: nobody had it, and nobody gets it back.
     pub focus_return: Option<WlSurface>,
-    /// The exclusive zones of the shell's mapped layer surfaces, as last
-    /// committed, by surface: what to hold if the surface goes with its
-    /// process.
-    pub layer_zones: HashMap<ObjectId, Zone>,
-    /// Zones held for shell processes that are away (shell.rs).
-    pub held_zones: Vec<Zone>,
     /// The shell's processes (--shell).
     pub shell: Vec<crate::shell::ShellProc>,
     /// The session's READY=1 while it waits for the shell's processes
     /// (shell.rs, `wait_ready`; T351).
     pub ready_wait: Option<crate::shell::ReadyWait>,
-    /// The usable area last written to the log (T351: a session's start is
-    /// read from these lines).
-    pub usable_logged: Option<Rectangle<i32, Logical>>,
     /// A failure found inside the loop that ends the compositor (READY=1
     /// could not be sent): `run` returns it once the loop has stopped.
     pub failure: Option<String>,
@@ -455,8 +419,6 @@ pub struct Comp {
     pub lock: crate::lock::Lock,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
-    /// The desktop's rounded corners (corners.rs): off until set.
-    pub desktop_corners: crate::corners::DesktopCorners,
     /// The wallpaper (wallpaper.rs): none until main.rs sets the one asked.
     pub wallpaper: crate::wallpaper::Wallpaper,
     /// The focused window, for the shell's pieces (feed.rs).
@@ -564,6 +526,7 @@ impl Comp {
             space,
             popups: PopupManager::default(),
             output,
+            screens: Screens::new(ScreenState::new(pass_began, scale)),
             unmapped: Vec::new(),
             compositor_state,
             xdg_shell_state,
@@ -589,25 +552,13 @@ impl Comp {
             cursor_draw: Default::default(),
             cursor_mark: Default::default(),
             pictures: crate::recognize::Pictures::off(),
-            cursor_arrow: crate::cursor::arrow(scale),
             drag: None,
             scale_switch: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
-            redrawn: Default::default(),
             backend,
-            frames: FrameLog::default(),
             cost: None,
             control_path,
             next_window_id: 1,
-            dirty: true,
-            render_queued: false,
-            render_failures: 0,
-            last_empty_pass: None,
-            pass_began,
-            overdue_timer: None,
-            pace: crate::pace::Pace::new(),
-            pace_timer: false,
-            material_timer: false,
             last_take_out: None,
             pointer_recheck: false,
             behind: Default::default(),
@@ -636,22 +587,17 @@ impl Comp {
             grips: crate::grips::Grips::DEFAULT,
             align: crate::align::Align::DEFAULT,
             grips_show: false,
-            grip_tints: Default::default(),
             scroll_speed: Default::default(),
             scroll_rest: Default::default(),
             glides: Default::default(),
             glide_of: Default::default(),
-            last_refresh_us: None,
             holds: Default::default(),
             touchpads: crate::touchpad::Pads::new(crate::touchpad::Settings::DEFAULT),
             pings: Default::default(),
             ping_delay: PING_DELAY,
             focus_return: None,
-            layer_zones: HashMap::new(),
-            held_zones: Vec::new(),
             shell: Vec::new(),
             ready_wait: None,
-            usable_logged: None,
             failure: None,
             painter,
             shape_global,
@@ -663,7 +609,6 @@ impl Comp {
             leaving,
             lock: crate::lock::Lock::new(crate::lock::Start::Open, None),
             frame_draws: Default::default(),
-            desktop_corners: Default::default(),
             wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
             feed: Default::default(),
             reduced_motion: std::env::var("ROUGE_REDUCED_MOTION").is_ok_and(|v| v == "1"),
@@ -687,7 +632,7 @@ impl Comp {
     pub fn usable_rect(&self) -> Rectangle<i32, Logical> {
         let out = self.output_rect();
         let mut zone = layer_map_for_output(&self.output).non_exclusive_zone();
-        for h in &self.held_zones {
+        for h in &self.screens[ScreenId::ONLY].held_zones {
             let n = h.amount;
             match h.edge {
                 Edge::Top => {
@@ -720,7 +665,7 @@ impl Comp {
             let Some(proc_) = data.shell else { continue };
             let st = l.cached_state();
             let ExclusiveZone::Exclusive(n) = st.exclusive_zone else {
-                self.layer_zones.remove(&l.wl_surface().id());
+                self.screens[ScreenId::ONLY].layer_zones.remove(&l.wl_surface().id());
                 continue;
             };
             let (t, b, le, r) = (Anchor::TOP, Anchor::BOTTOM, Anchor::LEFT, Anchor::RIGHT);
@@ -740,30 +685,30 @@ impl Comp {
             let amount = i32::try_from(n).unwrap_or(i32::MAX).saturating_add(margin.max(0));
             let namespace = l.namespace().to_string();
             back.push(namespace.clone());
-            self.layer_zones.insert(l.wl_surface().id(), Zone { namespace, edge, amount, proc_, gone: data.gone.clone() });
+            self.screens[ScreenId::ONLY].layer_zones.insert(l.wl_surface().id(), Zone { namespace, edge, amount, proc_, gone: data.gone.clone() });
         }
         drop(map);
-        self.held_zones.retain(|h| !back.contains(&h.namespace));
+        self.screens[ScreenId::ONLY].held_zones.retain(|h| !back.contains(&h.namespace));
     }
 
     /// A layer surface went: if it went with its process, its exclusive
     /// zone is held until the process is back with the same namespace, or
     /// is left stopped.
     fn hold_layer_zone(&mut self, surface: &WlSurface) {
-        let Some(z) = self.layer_zones.remove(&surface.id()) else { return };
+        let Some(z) = self.screens[ScreenId::ONLY].layer_zones.remove(&surface.id()) else { return };
         let stopped = self.shell.get(z.proc_).is_none_or(|p| p.stopped);
-        if z.gone.load(Ordering::Relaxed) && !stopped && !self.held_zones.iter().any(|h| h.namespace == z.namespace) {
+        if z.gone.load(Ordering::Relaxed) && !stopped && !self.screens[ScreenId::ONLY].held_zones.iter().any(|h| h.namespace == z.namespace) {
             tracing::info!("holding the space of the shell's `{}` while its process is away", z.namespace);
-            self.held_zones.push(z);
+            self.screens[ScreenId::ONLY].held_zones.push(z);
         }
     }
 
     /// The shell process `i` is left stopped: the space held for it goes,
     /// and windows are laid out again once.
     pub fn release_held_zones(&mut self, i: usize) {
-        let before = self.held_zones.len();
-        self.held_zones.retain(|h| h.proc_ != i);
-        if self.held_zones.len() != before {
+        let before = self.screens[ScreenId::ONLY].held_zones.len();
+        self.screens[ScreenId::ONLY].held_zones.retain(|h| h.proc_ != i);
+        if self.screens[ScreenId::ONLY].held_zones.len() != before {
             tracing::info!("released the space held for a shell process that is left stopped");
             self.layers_changed();
         }
@@ -873,7 +818,7 @@ impl Comp {
     pub fn layers_changed_with(&mut self, refit: bool) {
         self.note_layer_zones();
         let u = self.usable_rect();
-        let before = self.usable_logged.replace(u);
+        let before = self.screens[ScreenId::ONLY].usable_logged.replace(u);
         if before != Some(u) {
             tracing::info!("the usable area is now {},{} {}x{} (the layer surfaces' exclusive zones)", u.loc.x, u.loc.y, u.size.w, u.size.h);
             self.sessions_room_changed();
@@ -2675,7 +2620,7 @@ impl CompositorHandler for Comp {
     }
 
     fn commit(&mut self, surface: &WlSurface) {
-        crate::damage::bound(surface, &mut self.redrawn);
+        crate::damage::bound(surface, &mut self.screens[ScreenId::ONLY].redrawn);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.cursor_commit(surface);
         self.drag_commit(surface);
@@ -2787,8 +2732,8 @@ impl Comp {
         let client = window.toplevel().and_then(|t| t.wl_surface().client());
         let is_first = client.and_then(|c| Some(!c.get_data::<ClientState>()?.has_shown.swap(true, Ordering::Relaxed))).unwrap_or(false);
         self.space.map_element(window.clone(), loc, false);
-        if self.frames.first_window_ms.is_none() {
-            self.frames.first_window_ms = Some(self.ms_since_start());
+        if self.screens[ScreenId::ONLY].frames.first_window_ms.is_none() {
+            self.screens[ScreenId::ONLY].frames.first_window_ms = Some(self.ms_since_start());
         }
         // What closes with a hold does before it is seen what grabs the input.
         self.hold_begins(window, in_front.is_some());
