@@ -399,19 +399,20 @@ def fits(r, path):
     rect = r.open("short", "short-menu")
     r.picture("menu-fits")
     check(f"long.{path}.fits", abs(rect[3] - (8 * ROW + 2 * PAD)) <= 2.5, f"rect={rect}")
-    # The wheel one way and then the other, with a look at the first row's place after each.
+    # The wheel one way and then the other, with a look at the second row's place after each: the
+    # first's would be a strip's if the menu scrolled, and a pointer resting there scrolls it back.
     places = []
     for notches in (3, -6):
         if places:
             r.open("short", "short-menu")
-        at = (rect[0] + rect[2] / 2, rect[1] + PAD + ROW / 2)
+        at = (rect[0] + rect[2] / 2, rect[1] + PAD + 1.5 * ROW)
         r.wheel(*at, notches)
         r.move(at[0] + 1, at[1])
         o.click(r.ctl, at[0] + 1, at[1])
         time.sleep(0.4)
         places.append(r.picked())
         r.shut("short-menu")
-    check(f"long.{path}.fits-wheel", places == ["s1", "s1"], f"the first row's place after the wheel down, then up: {places}")
+    check(f"long.{path}.fits-wheel", places == ["s2", "s2"], f"the second row's place after the wheel down, then up: {places}")
 
 
 def strength(r, end, scale):
