@@ -1,7 +1,8 @@
 # What an app's own frame costs, and what to cut
 
-Task T1568, step 1: measured and ranked. Nothing in the framework changed but one field in the
-`KIT_TRACE` recording (`at` and `bytes` on `trace-batch`), which is off unless asked for.
+Task T1568, step 1: measured and ranked. Nothing in the framework changed but the `KIT_TRACE`
+recording, which is off unless asked for: its `trace-batch` line now also carries `at`, `encodeMs`,
+`applyMs` and `bytes`.
 
 The budget it is read against: at 120 frames a second there are 8.3 ms, the desktop keeps 4.2 of
 them, so an app has about 4 ms, processor and card together, in 99 frames of 100.
@@ -30,7 +31,7 @@ what drew, and each case says why frames were drawn whole.
 **The figures below are a hosted runner's, and it has no card.** It draws in software, so its card
 times and its waits for a buffer say nothing about a real machine. Counts and the processor's steps
 do. It also picks the renderer's policy for slow shared-memory cards, which is not what most
-machines pick (see 2 below). One run, three rounds of each case, 36 cases, none failed.
+machines pick (see 3 below). One run, three rounds of each case, 36 cases, none failed.
 
 ## The cases
 
@@ -51,37 +52,53 @@ machines pick (see 2 below). One run, three rounds of each case, 36 cases, none 
   takes the same React, apply, commit and layout time at all three sizes. A list shows more rows in a
   larger window (110, 206, 317 nodes).
 - **A frame's own processor time is 0.2 to 1.4 ms in the middle** in every case. The tail is where
-  the budget is lost (see 3 to 5).
+  the budget is lost (see 4 to 6).
   The slowest hundredth below is the sum of a frame's steps without its waits for a buffer.
 - **A small change from React is cheap**: about 0.5 ms in React, 0.05 ms to apply, 0.6 ms in the
-  renderer, in the middle. About 129 bytes, 3 operations, 2 views run, 2 elements built.
+  renderer, in the middle. About 129 bytes, 3 operations, 2 views run, 2 elements built by the view.
 - **Done again although unchanged**: every frame's list holds every shape of the window (380 to
   1,700), whatever changed. How many of them are sent to the card anew is not counted. A keystroke
-  runs 2 views and builds 8 elements. Layout nodes measured are not counted at all: the renderer's
+  runs 2 views, which build 8 elements. A list's rows are built while the frame is laid out, and
+  that count does not include them. Layout nodes measured are not counted at all: the renderer's
   frame log has no such number. A counter in its layout pass, written beside `nodes`, would give it.
 - **A part that changes is drawn as that part.** The 10, 30, 50 and 70 % blocks draw that share
   (at 5120x2880 the middle is 10, 31, 52 and 72 %). The two first frames of each round are whole.
 - **The desktop is told which part changed**, and it is the part that was drawn (10 % drawn, 11 to
-  13 % told). Where a frame is drawn whole, the desktop is told the whole window. So telling the
-  desktop more exactly has nothing to spare: drawing fewer whole frames has.
+  13 % told). Where a frame is drawn whole, the desktop is told the whole window, although what
+  changed may be small (see 1).
 
 ## What to cut, in the order of what it saves
 
 "Counted" is from the run above. "Read" is from the renderer's source at our pin, and not measured.
 "January" is the planned move of the renderer (`../renderer-upstream/2026-12-24.md`).
 
-### 1. A frame that changes nothing is drawn whole
+### 1. A frame that is drawn whole need not be told whole
+
+- What the desktop needs to hear is what differs from the last picture shown, and the shapes of the
+  two frames say that. **Read, not run:** the renderer does this already, for desktop surfaces
+  (panels and popups) only: `PresentDamage`, in `rune-host/src/window/surface/damage.rs`. Frames are
+  still drawn whole; each is compared with the last one shown, and one pixel is told when nothing
+  changed.
+- Saves, for every frame drawn whole in which little changed (2 and 3 below): the desktop draws the
+  part and not the window, and a blur over the window is not made again. The app's own card time
+  stays. No picture is kept, so no memory (5120x2880 would be 56 MiB).
+- Costs: comparing and copying the frame's shapes on the processor, 128 bytes each, about 220 KB for
+  1,700. Under 0.1 ms is a guess. Upstream gave 0.53 ms a frame for its whole partial-drawing
+  planning when it turned that off for cards with their own memory; that included more.
+- Where: the renderer's. January: upstream's head (`fe9b5cfd5`, 2026-12-23) still does this for
+  desktop surfaces only, so it does not bring it.
+
+### 2. A frame that changes nothing is drawn whole
 
 - **Counted.** `unseen`: every frame draws 100 % of the window and tells the desktop 93 to 100 %,
   with the reason `synthetic cold`. The desktop then draws all of it again, and any blur over it.
 - Why (read): the renderer keeps a picture of the last frame to draw over. A frame with nothing to
   draw never makes one, so while none exists each such frame is drawn whole. An app that has had a
   visible partial change holds one, until whole frames make the renderer let it go.
-- Saves: the whole window's card time and the desktop's work, for every such frame.
-- Where: the renderer's (not presenting a frame with nothing in it). January: not looked at in the
-  reading of the move.
+- Saves beyond 1: the app's own card time for the window, for every such frame.
+- Where: the renderer's. January: the rule is the same at upstream's head.
 
-### 2. A small change is drawn whole on some kinds of card
+### 3. A small change is drawn whole on some kinds of card
 
 - **Read, not measured.** The renderer chooses a policy by the kind of card:
   - a card with its own memory: no picture is kept, every frame is drawn whole and told whole;
@@ -90,26 +107,37 @@ machines pick (see 2 below). One run, three rounds of each case, 36 cases, none 
   - on macOS, the branch built for it: over 8 MiB always whole, unless a window asks otherwise,
     which our windows do not;
   - others: partial up to a share of the window (60 %, or 88 % on the slow shared-memory cards).
-- Saves: for typing or a caret in a large window, nearly all the card's work, where this applies.
-- Where: the renderer's policy. On macOS it is one setting of ours. January: not looked at.
+- Saves beyond 1: for typing or a caret in a large window, nearly all of the app's card work, where
+  this applies, at the price of a kept picture.
+- Where: the renderer's policy. On macOS it is one setting of ours. January: cards with their own
+  memory still keep no picture at upstream's head; the other branches were not compared.
 - To check first, on real machines: the table's "whole in N frames" reasons (`discrete gpu`,
   `mobile tbdr size`, `mobile tbdr area`), and the card's time.
 - The policy's name is not reachable from an app. Only those reasons show it.
 
-### 3. New rows in a flicked list
+### 4. New rows in a flicked list
 
 - **Counted.** The slowest hundredth of frames takes 6 to 10 ms of processor time with the
   renderer's own list, against 1.1 ms on average; at 1200x800 nearly all of it is commit, layout and
   text. With `VirtualList` it is 10 ms at 1200x800, 15 at 2560x1600, and 34 in the one slowest frame
   at 5120x2880, mostly commit and view. That is up to 8 times the budget.
 - With `VirtualList`, the way from the list's report to React's batch also takes 6.5 to 9 ms in the
-  middle, waits included.
-- Where: commit, layout and text are the renderer's. The view step of `VirtualList` runs our code
-  that builds the rows' elements (a guess that this is the larger part of it).
-- January: upstream's new tree goes at exactly the commit's cost. **Do not build before the move**;
-  measure again after it.
+  middle, waits included. React already renders ahead of what is shown: 2.5 viewports behind, 3
+  ahead, and what 250 ms of travel adds, at most 200 rows.
+- **Our part.** React's rows, applying their batch (0.2 to 0.4 ms each in this run), and building a
+  row's elements when the renderer asks for it, during the frame's layout. Our view function itself
+  took 0.13 ms a run, so it is not what the slow view steps are made of. The frame log does not say
+  which step the row building falls in, and no count of rows built is kept: **our share of the slow
+  frames is not measured.**
+- **Made ahead or spread, without the move.** Read: the renderer already mounts rows ahead of the
+  view (0.75 viewports either side, 1 ahead in a fast scroll) and spreads them over frames, 1 or 2 a
+  frame when nothing is missing, more on a jump. It decides which rows are built; we could widen
+  that for our lists (`virtual_overscan`, which we do not set), which makes rows earlier and keeps
+  more of them, and does not make one row cheaper. A guess: it would not move the tail much.
+- Where: commit, layout and text are the renderer's. January: upstream's new tree goes at exactly
+  the commit's cost. **Do not build before the move**; measure again after it.
 
-### 4. A picture that changes every frame is copied
+### 5. A picture that changes every frame is copied
 
 - **Counted.** `video`: the upload step takes 0.8 ms in the middle and 2.2 to 3.5 ms in the slowest
   frame in 100, of 4 ms, for a 1280x720 picture. It grows with the picture, not the window.
@@ -117,7 +145,7 @@ machines pick (see 2 below). One run, three rounds of each case, 36 cases, none 
 - Where: ours and the renderer's: a way to hand over a picture that the card can read where it is.
   January: not looked at.
 
-### 5. The tail of a sliding sidebar
+### 6. The tail of a sliding sidebar
 
 - **Counted.** The slowest hundredth of frames takes 7 to 10 ms at 1200x800 and 2560x1600, in upload,
   commit and submit. In software, submit holds some of the drawing itself, so this needs a real
@@ -127,7 +155,7 @@ machines pick (see 2 below). One run, three rounds of each case, 36 cases, none 
   where the same 200 points are a smaller share. A large window does not make this worse.
 - Saves: unknown (a guess: most of it on the card, if the sliding part were moved and not redrawn).
 
-### 6. The app's drawing thread may run on a slow core
+### 7. The app's drawing thread may run on a slow core
 
 - **A guess.** The compositor asks for a fast core while it draws (T1513); an app does not ask. On a
   machine with two kinds of core, an app could ask the same, only while it draws a scroll or an
