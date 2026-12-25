@@ -39,7 +39,15 @@ pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
     }
     let (is_tracked, dragged) = (p.listens(listen::TRACK), p.handle_of);
     if (is_tracked || dragged.is_some()) && !p.disabled {
+        #[cfg(feature = "overlay-surfaces")]
+        let opens_popup = p.popup.is_some() && crate::popups::enabled();
         e = e.on_drag(move |h: &mut Host, d: &mut Drag, tx: &mut Tx| {
+            // Its popup's grab takes the keyboard from the window while the button is still down:
+            // the press goes on, for the drag into the popup (menu-hold.ts).
+            #[cfg(feature = "overlay-surfaces")]
+            if opens_popup && d.phase == Phase::Down {
+                tx.keep_press_through_blur();
+            }
             let phase = match d.phase {
                 Phase::Down => "down",
                 Phase::Move => "move",
