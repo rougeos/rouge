@@ -23538,6 +23538,30 @@ def popup_exit(renderer, target, work):
     def in_place(on):
         halfway(on, sized=False)
 
+    def undrawn(on):
+        """Committed and gone before a frame has drawn it: the picture has the material of the
+        last frame, in both directions (T1560)."""
+        p, _ = on.new("toplevel 420 300 dfe6ee")
+        for what, had, then in (("a material cut a row shorter", ("rects 0 0 200 120 14", "fill ffffff40", "commit"), ("rects 0 0 200 119 14",)),
+                                ("a material set where there was none", (), ("rects 0 0 200 120 14", "fill ffffffcc"))):
+            on.settled()
+            # Over the window's edge and the wall, so that a blur shows.
+            p("popup-at 320 110 200 120 03000000")
+            for c in had:
+                p(f"material popup {c}")
+            p("popup-exit standard")
+            shown = on.settled()
+            for c in then:
+                p(f"material popup {c}")
+            on.hold(0)
+            p("popup-destroy committed")
+            held, st = on.settled(), on.told()
+            far = apart(shown, held)
+            check(len(st["leaving"]) == 1 and far[0] <= 2,
+                  f"{on.name}: {what}, committed and gone at once: the screen as the last frame showed it, {far[0]} apart at most (at {far[1]}) (undrawn)")
+            on.hold(None)
+            on.gone()
+
     def ways(on):
         """What happens during a fade, and what does not have one."""
         ctl, name = on.ctl, on.name
@@ -23715,6 +23739,7 @@ def popup_exit(renderer, target, work):
     run_at(1, halfway)
     run_at(1, in_place, env={"ROUGE_REDUCED_MOTION": "1"})
     run_at(1, ways)
+    run_at(1, undrawn)
 
 
 def fills(renderer, target, work):
