@@ -374,10 +374,19 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 - A `List` that fails changes nothing either: show what you had as old, never as closed. Call again when `Watch` says another mark, when a new `Watch` begins, or when the person asks.
 - A service older than the field leaves out both.
 
+In the framework's reader each mark is a `Given`, a new object with each answer: compare the values, never the objects.
+
 ```ts
-// jobs: what `watch` last said; list: your last `list`.
-if (jobs.openMark !== list.openMark) readListAgain();
+// now: `openMark` of the last `watch`; seen: of your last `list`.
+function isStale(now: Given<string, never>, seen: Given<string, never>): boolean {
+  // What is open cannot be told now: keep what you have.
+  if (now.kind === "missing") return false;
+  // Your `list` had no mark, or has another one.
+  return seen.kind === "missing" || seen.value !== now.value;
+}
 ```
+
+Ask it when one of the two marks has changed, not at every word of `watch`: a `list` that keeps coming without a mark is then not read again and again.
 
 A job's `restart` is what was true when the job ended, and stays. What is true now is `List`'s.
 
