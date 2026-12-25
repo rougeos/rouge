@@ -392,7 +392,7 @@ def select(r, path):
 
 def still_pointer(r, path):
     """A move to where the pointer was as a list opened is no move: after a key, the highlight stays
-    the key's (T1550)."""
+    the key's (T1550). It guards only in the window: there it passed without the repair too."""
     at = r.trigger("pick")
     # In one breath: the list is not there yet at the release, so it is told of no move by it.
     r.send({"cmd": "test_click", "x": at[0], "y": at[1]})
