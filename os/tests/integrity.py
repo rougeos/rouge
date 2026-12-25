@@ -532,6 +532,50 @@ def check_enabled(presets_out, links_out):
     return problems, table
 
 
+def enabled_here():
+    """`integrity.py enabled`, run inside an image (the lint job, on every
+    image; task T247): fail if a unit is enabled that our preset files do not
+    name. S1 checks the same on the booted TEST image, and more."""
+    def read(command):
+        return subprocess.run(["sh", "-c", command], capture_output=True, text=True, check=True).stdout
+
+    problems, table = check_enabled(read(OUR_PRESETS), read(ENABLE_LINKS))
+    bad = [p for p in problems if "is enabled but not on our list" in p]
+    print("\n".join(bad) or f"enabled units: {len(table)} read, all on our list")
+    if bad or not table:
+        sys.exit(1)
+
+
+# What may listen on the network, loopback aside (task T247): (protocol,
+# program, port; None for any) with the reason. S1 reads the TEST image, which
+# has the product's units and the development door: the product has no shell.
+LISTENERS = {
+    ("udp", "systemd-network", 68): "DHCP: the wired network's address",
+    ("udp", "systemd-network", 546): "DHCPv6, when a router asks for it",
+    ("udp", "avahi-daemon", None): "mDNS (5353) and its port for one-off queries (Q157)",
+    ("udp", "systemd-timesyn", None): "the clock's own port while it asks a time server",
+    ("tcp", "sshd", 22): "the development door, in the TEST image alone",
+}
+
+
+def listening_problems(out):
+    """What `ss -Hlntup` shows that LISTENERS does not allow. Output without
+    avahi's mDNS port was not read, and is a problem too."""
+    problems, read = [], False
+    for line in out.replace("\r", "").splitlines():
+        f = line.split()
+        if len(f) < 6 or f[0] not in ("udp", "tcp"):
+            continue
+        address, port = f[4].rsplit(":", 1)
+        if address.startswith(("127.", "[::1]")):
+            continue
+        program = (re.search(r'\(\("([^"]*)"', line) or [None, "?"])[1]
+        read = read or (program, port) == ("avahi-daemon", "5353")
+        if (f[0], program, int(port)) not in LISTENERS and (f[0], program, None) not in LISTENERS:
+            problems.append(f"listens: {f[0]} {f[4]} {program}")
+    return problems if read else problems + ["the list of listening sockets was not read"]
+
+
 def t_startup():
     """S1: nothing in the boot waits for the network; only our list of units
     is enabled; nothing redoes at boot what the image already holds;
@@ -543,7 +587,7 @@ def t_startup():
     crit = ("Once the boot has finished (systemctl is-system-running --wait), neither network-online.target nor "
             "any *-wait-online.service unit was started before the boot finished; every enabled system and user unit "
             "is enabled by a rule of our preset files, every 'enable' rule of ours names an enabled unit, and our "
-            "10-rouge.preset files end with 'disable *'; none of the ConditionNeedsUpdate units (" + ", ".join(NEEDS_UPDATE) +
+            "10-rouge.preset files end with 'disable *'; only what LISTENERS names listens on the network; none of the ConditionNeedsUpdate units (" + ", ".join(NEEDS_UPDATE) +
             ") ran, and the journal's catalog is readable; the login banner names Rouge and its version, not the "
             "platform (T076); nothing in the start waits for a graphics card's driver: status lines only when "
             "something fails, no splash, dm_crypt loaded without waiting, text prompts after the account service "
@@ -593,12 +637,8 @@ def t_startup():
             # (spec 24 section 12.7) a new one per boot would show here as a leak.
             ("tpm nv indices", "echo \"nv indices $(tpm2_getcap handles-nv-index 2>/dev/null | grep -c '^-')\"; "
                                "tpm2_getcap handles-nv-index 2>&1 | tr '\\n' ' '"),
-            # Who starts systemd-nsresourced: its socket, its userdb link, and
-            # when it and userdbd became active (spec 24 section 12.7).
-            ("nsresourced", "ls -l /run/systemd/userdb/ 2>&1; "
-                            "for u in systemd-nsresourced.socket systemd-nsresourced.service systemd-userdbd.service rouge-accounts.service; do "
-                            "echo \"$u $(systemctl show -P ActiveState $u) active-at $(systemctl show -P ActiveEnterTimestampMonotonic $u)\"; done; "
-                            "journalctl -b -o short-monotonic --no-pager -u systemd-nsresourced.service 2>&1 | head -5"),
+            # What listens on the network (task T247).
+            ("listening", "ss -Hlntup"),
             # T096: when each unit that touches the ESP (/boot, an automount of
             # systemd-gpt-auto-generator) and the TPM setup left the inactive
             # state and became active, and their own messages (spec 24
@@ -638,7 +678,6 @@ def t_startup():
                              "systemd-analyze blame --no-pager 2>&1 | grep -v '\\.device$' | head -8; "
                              "echo \"services started $(systemd-analyze blame --no-pager 2>/dev/null | grep -c '\\.service$')\"; "
                              + WATCHED_CMD + "; "
-                             "echo \"nsresourced $(systemctl show -P ActiveState systemd-nsresourced.service)\"; "
                              "echo \"nv indices $(tpm2_getcap handles-nv-index 2>/dev/null | grep -c '^-')\"", timeout=300)
             except vmtest.Timeout as e:
                 o = f"timeout: {e}"
@@ -661,6 +700,7 @@ def t_startup():
             if left > 0:
                 (started if finish == 0 or left <= finish else later).append(" ".join(f[1:]))
     problems, enabled_table = check_enabled(out["our presets"], out["enable links"])
+    problems += listening_problems(out["listening"])
     startup = startup_record(boot_texts)
     slow = [f"boot {i + 1}: {b['userspace']} s" for i, b in enumerate(startup)
             if b.get("userspace", 0) > USERSPACE_LIMIT]
@@ -4099,7 +4139,9 @@ def t_play():
              "And (T1032, os/tests/follows-session-guest.py), with the compositor's start limit lifted and the play set "
              "kept out for this step: the compositor killed four times within a minute, Files stops and is back each time, "
              "by the session's target (its unit counts no restart of its own), and an Activate then opens its window; with "
-             "a copy of its unit that lacks After= and PartOf= the session's target, one kill does not read the same. "
+             "a copy of its unit that lacks After= and PartOf= the session's target, one kill does not read the same; that "
+             "kill is made with a window open, and Files, which nothing then stops, ends by itself with status 1 and its "
+             "line in the journal, and no Files process of this boot has left a core dump (T1522). "
              "Recorded: the unit's journal, the installed files, the data folder")
     checks8, ev8 = {}, []
     # G9, recorded from the same machine and session (task T571, D228,
@@ -5809,6 +5851,18 @@ def t_play():
         checks8["then a launch opens its window"] = fo.get("launch", [1])[0] == 0 and fo.get("window") is True
         checks8["without the unit's two lines the same reading fails"] = (
             len(fo.get("lines") or []) == 2 and fo.get("copy in use") is True and (fo.get("without") or {}).get("followed") is False)
+        # How Files ended at that last kill, by its own unit's run (T1522).
+        ending = fo.get("ending") or {}
+        inv, gone = str(ending.get("invocation", "")), str(ending.get("pid", 0))
+        _, ended = v.run(f"journalctl -b _PID={gone} + USER_INVOCATION_ID={inv} --no-pager -o cat | "
+                         "grep -a -E 'OS windowing error|Main process exited' | cut -c1-300 | head -6", timeout=60)
+        _, dumps = v.run(f"journalctl -b -q COREDUMP_USER_UNIT={files_unit} --no-pager -o cat | cut -c1-200 | head -5",
+                         timeout=60)
+        checks8["a window open and the compositor gone, Files ends by itself with status 1 and says why"] = (
+            ending.get("window") is True and gone != "0" and "OS windowing error" in ended
+            and "code=exited, status=1/FAILURE" in ended)
+        checks8["no core dump of Files in this boot"] = not dumps.strip()
+        ev8.append(f"--- how Files ended with a window open (pid {gone}):\n{ended}\n--- its core dumps: {dumps.strip() or 'none'}")
         v.run("rm -rf /run/systemd/system/rouge-session@.service.d /run/systemd/user/rouge-dev-apps.service; "
               f"systemctl daemon-reload; {mgr} systemctl --user daemon-reload")
         ev8.append(f"--- the compositor killed four times, then once without the unit's two lines ({round(time.time() - t_fo)} s): "
@@ -6315,6 +6369,22 @@ def t_machine_secret():
     ok = all(got.get(k) == "yes" for k in want) and "setup" not in got
     record("MS1", "The machine area through machine-secret; the migration of an area made before it",
            crit, ok, f"results: {got}\n{out}")
+
+
+def t_clock_stop():
+    """CK1: the clock service ends at once although its name lookup gets no
+    answer (os/tests/clock-stop-guest.sh, task T1193)."""
+    crit = ("With resolved stopped and a socket that never answers at its DNS address: a lookup by getent takes at "
+            "least 4 s (the trap is real), and systemd-timesyncd, running and looking its servers up, stops in under 1 s")
+    d = overlay("CK1")
+    with vm(d, "CK1") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "clock-stop-guest.sh"), "/run/ck1.sh")
+        _, out = v.run("bash /run/ck1.sh 2>&1", timeout=300)
+        v.poweroff()
+    got = dict(re.findall(r"^(control|state|stop) (\w+)", out.replace("\r", ""), re.M))
+    ok = got.get("state") == "active" and int(got.get("control", 0)) >= 4000 and int(got.get("stop", 10**9)) < 1000
+    record("CK1", "The clock service stops at once when its name lookup gets no answer", crit, ok, f"results: {got}\n{out}")
 
 
 def t_keeper_hook():
@@ -6990,7 +7060,7 @@ def t_fonts():
         here = os.path.dirname(os.path.abspath(__file__))
         push_file(v, os.path.join(here, "fonts-guest.sh"), "/run/f1.sh")
         push_file(v, os.path.join(here, "fonts-old-cache.sh"), "/run/f1-old.sh")
-        push_file(v, os.path.join(here, "..", "files", "oci", "font-dates.py"), "/run/font-dates.py")
+        push_file(v, os.path.join(here, "..", "files", "oci", "content-dates.py"), "/run/content-dates.py")
         # The families first, for system-ui's case; the queries then go in
         # a file (one line each, through the console).
         _, fam_out = v.run("fc-list : family 2>/dev/null | tr ',' '\\n' | sort -u", timeout=60)
@@ -7002,7 +7072,7 @@ def t_fonts():
         for q in F1_RECORDED:
             v.run(f"printf '%s\\n' '{q}' >> /run/f1.q")
         _, out = v.run("bash /run/f1.sh /run/f1.q", timeout=300)
-        _, old = v.run("bash /run/f1-old.sh /run/font-dates.py 2>&1", timeout=300)
+        _, old = v.run("bash /run/f1-old.sh /run/content-dates.py 2>&1", timeout=300)
         v.poweroff()
     ok, ev = f1_verdict(out + "\n" + old, cases, families)
     record("F1", "The image's font preferences: each generic family, script and Han variant by language gives the "
@@ -7567,6 +7637,7 @@ TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by opt
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657) and G14 (the picture of the song that plays, T882)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
+TESTS["CK1"] = t_clock_stop  # the clock service does not hold a shutdown (task T1193)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
 TESTS["LV1"] = t_leave  # a restart while a person is signed in and working (task T878)
 TESTS["LV3"] = t_ending  # the compositor's word before a sign-out, and at a restart (task T1223)
@@ -7657,4 +7728,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    enabled_here() if sys.argv[1:] == ["enabled"] else main()

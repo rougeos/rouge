@@ -1,11 +1,11 @@
 ---
 id: T611
 title: Image test: what the compositor offers a sandboxed app is a list in the repository, and a new global fails the test
-status: queued
-owner: coordinator
+status: in-progress
+owner: t611-offered
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:49Z
+updated: 2026-12-25T09:41Z
 ---
 
 ## Goal
@@ -31,3 +31,13 @@ It goes with the next compositor pin, which is also T609's before: the material 
 - 2026-12-23T05:20Z Coordinator: for this list when it is written, from the desktop coordinator: the compositor does not implement text-input-v3 yet (the app model's row is corrected on main); its design comes with the emoji picker (kit T616) and will be something new a client receives from the compositor, brought to me and to both outside readers before any build. Until then GTK 4 and Qt 6 apps in our session have no input method
 - 2026-12-23T06:55Z Coordinator: the owner has ruled on the window material, as relayed by the desktop coordinator (T609: 'Yes, every app may use it'). The list marks it as allowed by the owner, no longer as waiting. It arrives with the next desktop pin after 96c35739, so this test goes with that pin
 - 2026-12-23T07:49Z Coordinator: a second global is coming: xdg_activation_v1 (T511's step 2), proposed for every app; kit was asked to put it to the owner first (D184)
+- 2026-12-25T09:29Z assigned: t611-offered
+- 2026-12-25T09:30Z started
+- 2026-12-25T09:31Z Design read and sent to the OS coordinator; waiting for its answer before building.
+  - The image's compositor is pinned at f30cfed2, whose table of globals equals origin/main's.
+  - A recent green run's G19 evidence: a program finds 26 names, a Flatpak app 22, in a VM with no zwp_linux_dmabuf_v1.
+- 2026-12-25T09:39Z Committed on base/offered-list (from b270bda2b), not pushed: waits for the OS coordinator to read it.
+  - The list is os/tests/offered-globals: 30 globals, 26 a program may find with a real graphics card adding zwp_linux_dmabuf_v1, 22 of them an app's too.
+  - Checked on the Mac: os/tools/offered-globals-check and its self-test, also from a shallow clone that lacked the pinned commit; an unfetchable commit and a removed name each fail it. The ceiling lint's self-test.
+  - Not run: integrity G21 (os/tests/offered-guest.py). No image was built.
+- 2026-12-25T09:41Z Pushed base/offered-list at 8e0217ff0 after the OS coordinator read 5c7d7cb16: run 51764499308, [lint] [integrity:play]. Waiting for it, 40 minutes at most.

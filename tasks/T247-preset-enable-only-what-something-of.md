@@ -1,11 +1,11 @@
 ---
 id: T247
 title: Preset: enable only what something of ours uses (cloud metadata socket and others)
-status: in-progress
+status: done
 owner: small-faults
 area: os
 created: 2026-12-19
-updated: 2026-12-25T08:17Z
+updated: 2026-12-25T09:27Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ Read the whole preset for others of the kind
 
 ## Done when
 
-- [ ] The preset enables only units that something of ours needs, each with its reason beside it
+- [x] The preset enables only units that something of ours needs, each with its reason beside it
 - [x] A lint fails the image when a unit outside that list is enabled
 
 ## Log
@@ -39,3 +39,9 @@ Read the whole preset for others of the kind
 - 2026-12-25T08:15Z Test run 51749500917 passed on both architectures. 55 and 59 enabled units read, all on our list; S1 finds only the expected listeners.
   - The first item is left for the coordinator: a few units stay until Q157 is decided, or for now (auditd).
 - 2026-12-25T08:17Z checked: A lint fails the image when a unit outside that list is enabled
+- 2026-12-25T09:27Z checked: The preset enables only units that something of ours needs, each with its reason beside it
+- 2026-12-25T09:27Z done
+
+## Result
+
+On main since 2026-12-25. What is enabled has a user or waits for a product decision (Q157), and the lint fails on anything else, in all three images (run 51753638440). The list is in spec 24, section 12.14.

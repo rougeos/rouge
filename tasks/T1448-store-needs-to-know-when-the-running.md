@@ -5,7 +5,8 @@ status: queued
 owner: t1448-open-builds
 area: os
 created: 2026-12-24
-updated: 2026-12-25T08:19Z
+updated: 2026-12-25T09:35Z
+blocked: Finished and tested on the shared branch. It lands after the second outside reading, which waits for the owner's answer in T1487.
 parent: T1445
 ---
 
@@ -39,3 +40,4 @@ In T1443 an installed update left version one open on version two. After normal 
 - 2026-12-25T08:17Z Both runs passed. Image run: 68 of 68 app service checks held. Kit run: unit job green, Files 655 passed and none failed, Store 132, Settings 60. Waiting for the second outside reading; not landed.
 - 2026-12-25T08:18Z Four test gaps from the outside reading closed and committed, not pushed. Two shown to fail on broken code. Unit tests, clippy and Kit's test file pass; the image case has not run with the change.
 - 2026-12-25T08:19Z The four stricter tests are made and read by the OS coordinator (local, on the branch). The image's test now also asks that an app's end is told within 3.5 s; that figure is measured with the joint branch's next run.
+- 2026-12-25T09:35Z blocked: Finished and tested on the shared branch. It lands after the second outside reading, which waits for the owner's answer in T1487.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1521-joint
 area: os
 created: 2026-12-25
-updated: 2026-12-25T08:00Z
+updated: 2026-12-25T08:55Z
 blocked: Ready. It waits for the outside readings, and they wait for the owner's answer in T1487.
 parent: T1487
 ---
@@ -53,3 +53,13 @@ So they are merged into one branch ahead of time, on this side only. Nothing is 
   - Still to come before the merge: T054's repair of its part B, main taken over, the second outside reading (T1487), and one full run.
 - 2026-12-25T07:59Z Main, the two update branches and the open-builds branch merged into the shared branch; local checks pass. Not pushed: waits for the coordinator's reading.
 - 2026-12-25T08:00Z Nine pieces are on the shared branch now, with main taken over; I read how each conflict was resolved. A limited run (updates and accounts) is started: the first with the fall-back and the version in between in one updater.
+- 2026-12-25T08:22Z Two of its branches moved on after the first outside reading: T1489 (ten repairs) and T1448 (four stricter tests). They are merged in once the run that is going has ended. Gemini is reading the last form of three more pieces: T178, T1306 and T1308.
+- 2026-12-25T08:33Z The readings of the sign-in screen's last change, the memory guard's last change and the metadata room's program (second time) are in and checked against the code. A few small repairs and stricter tests go to each author; no further reading of these three by the same reader. They come into the joint branch together with the updater's and the Store's repairs, after its run in progress.
+- 2026-12-25T08:50Z The run with updates and accounts on the shared branch is green: update tests and account groups pass, none slow. Figures sent to the coordinator.
+- 2026-12-25T08:51Z The joint branch's run is green (51751633089, 47 minutes, x86_64: updates and accounts): 199 checks passed, 2 only record something, none failed. Read by the coordinator.
+  - A bad version is left by itself: back after 3 panics in 76 s; a version that never gets good is left after 3 restarts at its deadline.
+  - An update over a version that may not be skipped takes its two restarts by itself.
+  - The repairs from the last readings are merged in now. One more full run follows, on top of main with the sixteenth desktop.
+- 2026-12-25T08:55Z The five repairs are merged on the shared branch, with a check added to the two-restart test. Local checks pass. Not pushed: waits for main.
+- 2026-12-25T08:55Z The five branches with the last repairs are merged in locally, without a conflict (76e25e89c, not pushed), and every local check passes, the unit tests of five programs among them. ST2 now also checks that the rest of an update is staged only after its start was marked good; it runs with the next push.
+  - Next: main with the sixteenth desktop is merged in, then one full run.

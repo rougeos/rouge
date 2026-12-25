@@ -5,7 +5,7 @@ status: in-progress
 owner: small-faults
 area: os
 created: 2026-12-24
-updated: 2026-12-25T08:15Z
+updated: 2026-12-25T09:27Z
 parent: T1147
 ---
 
@@ -31,3 +31,4 @@ Seen in a trial for T1147, not on a real computer. New plugins and plugins of an
 - 2026-12-25T07:45Z Two builds with the same plugin dates: not built twice here; the repro check on main covers it after the landing (coordinator).
 - 2026-12-25T08:13Z The first run is green (51749500917), read by the OS coordinator. It goes to its full run together with the desktop's next version (T1533).
 - 2026-12-25T08:15Z Test run 51749500917 passed: 223 plugins' dates checked against content on both architectures, 0 wrong.
+- 2026-12-25T09:27Z On main with run 51753638440: every plugin's file has its content's date (223 plugins, none wrong, in every image). What is left is the check that two builds are the same, which main's daily check makes.

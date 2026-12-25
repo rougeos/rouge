@@ -5,7 +5,7 @@ status: in-progress
 owner: t1529-menu-blur
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T07:52Z
+updated: 2026-12-25T08:47Z
 parent: T535
 ---
 
@@ -32,3 +32,14 @@ Not in it: a menu out of the menu bar (the compositor keeps that request and doe
 - 2026-12-25T07:51Z assigned: t1529-menu-blur
 - 2026-12-25T07:51Z T1522's part is on main (f30cfed2e), so the work can start. A new agent on Sonnet 5.6 takes it, on kit/t1529-menu-blur.
 - 2026-12-25T07:52Z started
+- 2026-12-25T07:54Z Plan sent to kit-coordinator: material.rs keeps a popup's material object by window and overlay node; told after open and from the popup content's layout; no compositor change expected (the exit picture reads the committed state, which our destroy does not touch).
+- 2026-12-25T07:56Z The agent's plan is read and accepted by the coordinator. To hold by a check as well: a size reported after the menu has closed must not be told to the compositor, since that would be a protocol error, which ends the app.
+- 2026-12-25T08:33Z Code and check are on kit/t1529-menu-blur.
+  - First clean hosted run of the new check still had reds of the check's own (submenu never opened by pointer, a count) and readings to explain; a diagnostic run is going.
+- 2026-12-25T08:43Z Diagnosis: a popup's content fades in from nothing (the renderer's popup runtime has presence opt-in off, unlike a window's), while the compositor draws its blur at full at once.
+  - A trial run with that one line changed on the job's machine only is going, to prove it.
+- 2026-12-25T08:44Z Found by the agent in the first pictures, confirmed by the coordinator in the renderer's source: a menu in a surface of its own fades its content in, while the blur behind it is whole at once. The renderer makes such a surface with settings of its own, not the window's.
+  - Three settings of our windows are lost there: elements appear at once, a flick glides on after the lift, and our own smoothing of text. The first is seen; the other two are read in the source and still to be tried.
+  - It is on main too, but only behind the switch that is off by default (T535), so nobody has it.
+  - Decided: a small patch to the renderer, which hands the window's settings on, and a check for each.
+- 2026-12-25T08:47Z The renderer's patch (kit/patches/rune/proposed/popup-runtime-settings.patch, ae67fadb3) is read by the coordinator: it reaches all five places that make a menu's content, changes nothing for anyone who gives no settings, and applies to the pin. It goes on the fork once the checks say which of the three settings show.
