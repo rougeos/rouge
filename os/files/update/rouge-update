@@ -1962,7 +1962,13 @@ def run_again(records=None):
             try:
                 rollback()
             except Stop:
-                if not queued and deployments(bootc_status())[1]:
+                # Did it happen all the same? When that cannot be read, the
+                # record goes back, and the first failure is what is said.
+                try:
+                    done = not queued and deployments(bootc_status())[1]
+                except Stop:
+                    done = False
+                if done:
                     put_on_trial(ENTRIES, "kept")
                 elif unwritten is None:
                     try:
@@ -3337,6 +3343,38 @@ def self_test_review(check, stops):
                 globals().update(saved)
             return code and r.read()[0] == rec(lu=lu(B, A))
     check("R6: the rollback fails: the earlier record is written back", rollback_fails)
+
+    def again_fails_and_status_cannot_be_read():
+        with tempfile.TemporaryDirectory() as d:
+            r = Records(os.path.join(d, "update"), owner=os.getuid(), mounted=lambda: True)
+            held = rec()
+            held["set_aside"] = {"digest": B, "image": "r.example/os:latest", "version": None, "since": T1,
+                                 "went_back_to": A, "how": "back", "reason": None, "login_uid": None}
+            r.write(held)
+            left = {"status": {"booted": status_ab["status"]["rollback"], "rollback": status_ab["status"]["booted"],
+                               "rollbackQueued": False}}
+            went = []
+
+            def status():
+                if went:
+                    raise Stop(1, "no status")
+                return left
+
+            def rb():
+                went.append(True)
+                raise Stop(1, "the first failure")
+            globals().update(bootc_status=status, login_uid=lambda: 1000, rollback=rb)
+            said = None
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    run_again(r)
+            except Stop as e:
+                said = str(e)
+            finally:
+                globals().update(saved)
+            return went and "the first failure" in said and r.read()[0] == held
+    check("trial: --again's rollback fails and the status cannot be read: the record goes back, and the first "
+          "failure is said", again_fails_and_status_cannot_be_read)
 
     # R7: status reads and does nothing else.
     def status_writes_nothing():
