@@ -368,14 +368,20 @@ def pictures(work, scale, dark, hidden):
                 if is_rested:
                     sc.at_rest()
                 ask(sc.ctl, {"cmd": "hold_leaving", "ms": 0})
+                start, at = time.time(), []
                 menus.key(sc.ctl, menus.ESC)
                 wait_for(lambda: not menus.is_open(sc.a), 3)
+                at.append(round(time.time() - start, 3))
                 menus.settle(sc.a)
+                at.append(round(time.time() - start, 3))
+                # The app's tree is without the menu before the compositor has its popup destroyed.
+                wait_for(lambda: ask(sc.ctl, {"cmd": "leaving"})["leaving"]["stats"]["made"] > made or sc.read(line)[0] == "bare", 3, 0.02)
+                at.append(round(time.time() - start, 3))
                 held = sc.read(line)
                 told = ask(sc.ctl, {"cmd": "leaving"})["leaving"]
                 ask(sc.ctl, {"cmd": "hold_leaving", "ms": None})
                 check(f"{tag}.{name}", opened[0] == "blurred" and len(told["leaving"]) == 1 and told["stats"]["made"] == made + 1 and held[0] == "blurred",
-                      {"open": opened, "held": held, "leaving": told})
+                      {"open": opened, "before": made, "held": held, "leaving": told, "shut, settled, destroyed at": at})
                 wait_for(lambda: sc.read(line)[0] == "bare", 3, 0.02)
 
         close_all(sc)
