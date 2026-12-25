@@ -213,6 +213,11 @@ jobs:
     - &src-keepers-check
       name: Self-test of os/tools/keepers-check
       run: python3 -I os/tools/keepers-check self-test
+    # How long the keys of other people's app sources last (task T1172), on
+    # made-up keys; the image's own are read further down.
+    - &src-key-days
+      name: Self-test of os/tools/key-days
+      run: python3 -I os/tools/key-days self-test
     # The lab tag's decisions on each case (task T214), with no registry.
     - &src-lab-tag
       name: Self-test of os/tools/lab-tag
@@ -1633,6 +1638,7 @@ jobs:
     - *src-services-checker
     - *src-product-absence-check
     - *src-keepers-check
+    - *src-key-days
     - *src-lab-tag
     - *src-version-helper-and-oci-labels
     - *src-every-element-is-in-own-elements
@@ -1961,7 +1967,7 @@ jobs:
     # reported; a product image carries none (no app is granted anything)
     # or one with none of them and no raw bus socket. On both, the folders
     # above the ceiling and the grants' folders are root's alone.
-    - name: Flatpak ceiling of each image
+    - name: Flatpak ceiling and app sources' keys of each image
       run: |
         for v in $PRODUCTS rouge-test; do
           kind=product; [ "$v" = rouge-test ] && kind=test
@@ -1969,6 +1975,11 @@ jobs:
             sh -c "if [ -e /usr/share/rouge/flatpak/ceiling ]; then /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind /usr/share/rouge/flatpak/ceiling; else /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind --absent; fi && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint folders /" \
             2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its Flatpak ceiling is not what a $kind image carries" >&2; exit 1; }
+          # Flathub's key ends one day, and then nothing installs from there:
+          # a build says so 60 days before (task T1172).
+          sudo podman run --rm --network none -v "$PWD/os/tools/key-days:/tmp/key-days:ro" localhost/$v:${{ matrix.arch }} \
+            /usr/bin/python3 -I /tmp/key-days check /usr/share/rouge/flatpak/remotes 2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: a signing key it carries ends soon, or it carries none" >&2; exit 1; }
         done
     # The font preferences (task T373, os/docs/fonts.md) in every image: the
     # file under /usr, linked from /etc/fonts/conf.d and read by fontconfig
