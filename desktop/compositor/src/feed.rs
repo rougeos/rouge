@@ -73,8 +73,10 @@
 //!   that is typed there comes on it. A piece whose file says `may_lock = yes`
 //!   (T1516) has `"canLock":true` in its state line while an order to lock is
 //!   taken (a password can be checked), else `false`. It can say one thing back,
-//!   by the rules below: `{"lock":"now"}`. One that is refused changes nothing,
-//!   and has its line in the log.
+//!   by the rules below: `{"lock":"now"}`. It counts only when the person's last
+//!   press went to that piece, once for each press (`feed_lock`). One that is
+//!   refused changes nothing, and has its line in the log. While the screen is
+//!   locked `"capsLock"` (below) stays as it was: that key types too.
 //! - **The system keys** (T555): a piece whose file also says
 //!   `keys = system` (pieces.rs) is told of the keys the compositor keeps
 //!   for the system (state.rs, `key_input`): volume up, down and mute, the
@@ -713,7 +715,7 @@ impl Comp {
                     self.awake_said(awake);
                 }
                 if locks {
-                    let _ = self.lock_order("the shell's menu");
+                    self.feed_lock(i);
                 }
                 return true;
             }
@@ -824,7 +826,21 @@ impl Comp {
         }
         self.apps_said(apps);
         if locks {
+            self.feed_lock(i);
+        }
+    }
+
+    /// The piece's order to lock. It needs a press of the person's on that piece,
+    /// and one press gives one order. Else a piece that says it again and again
+    /// would lock the screen each time it has opened. (No press goes to the piece
+    /// for a screen reader's action, which no device made: it does not count yet.)
+    fn feed_lock(&mut self, i: usize) {
+        if self.shell[i].client.as_ref().is_some_and(|c| self.activation.presses.take(c)) {
+            // (Refused, it says so in the log.)
             let _ = self.lock_order("the shell's menu");
+        } else {
+            // (No louder, as a piece can say it as often as it likes.)
+            tracing::debug!("shell process `{}` asks for the lock with no press on it", self.shell[i].name());
         }
     }
 
@@ -931,7 +947,7 @@ impl Comp {
     /// Caps Lock as the keyboard holds it now: a state line, to the pieces
     /// with the keys, when it changed.
     pub fn feed_caps_lock(&mut self, on: bool) {
-        if self.feed.caps_lock != on {
+        if self.feed.caps_lock != on && !self.lock.is_shut() {
             self.feed.caps_lock = on;
             if self.feed.conns.values().any(|c| c.keys) {
                 self.feed_update();

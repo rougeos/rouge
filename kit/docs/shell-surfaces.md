@@ -314,7 +314,9 @@ not a state, so every one comes, in order, and a held level repeats from the com
 The one piece that also declares `locksScreen` (the menu bar; `may_lock = yes` in its piece file,
 T1516) has `"canLock"` in its state line: `true` while a person's order to lock the screen is taken,
 `false` while no password can be checked. It gives that order with one line on the same descriptor,
-`{"lock":"now"}`. What is typed at the lock is never on the feed.
+`{"lock":"now"}`. The order counts only when the person's last press went to that piece, and once for
+each press, so it is sent as the menu's line is chosen, not later. A screen reader's action is no such
+press yet. What is typed at the lock is never on the feed, and Caps Lock is told once the screen opens.
 
 The parts of the desktop's one program (`apps/shell`) read the feed through one package,
 `@rouge-kit/shell-feed` (`apps/shell-feed`), which opens it once for the process: `watchFocus`,

@@ -301,6 +301,13 @@ impl<C: PartialEq> Presses<C> {
         if self.last.as_ref().is_some_and(|p| p.used) { Err(Refusal::Used) } else { Ok(()) }
     }
 
+    /// `client` asks for something that a press on it gives, other than a window:
+    /// whether the last press went to it and gave nothing yet. Now it has. (No
+    /// time limit, as a menu can be held open and let go on its line.)
+    pub fn take(&mut self, client: &C) -> bool {
+        self.last.as_mut().is_some_and(|p| p.to.as_ref() == Some(client) && !std::mem::replace(&mut p.used, true))
+    }
+
     /// A token made for `press` (None: for none) is used. One press brings
     /// one window forward, however many tokens were made from it.
     pub fn spend(&mut self, press: Option<u64>, now: Instant, life: Duration) -> Result<u64, Refusal> {

@@ -21315,13 +21315,15 @@ class Accounts:
     other without a word; it says `ready` to the one it answers; it checks one
     password after the other, and one that has begun runs to its end, whoever has
     gone. A test changes how it does: `admits`; `takes`, the seconds of a check;
-    `says`, instead of its answer: a line, or None for silence, or b"" to close."""
+    `says`, instead of its answer: a line, or None for silence, or b"" to close;
+    `first`, what it says to the next one it answers, `ready` alone after that."""
 
     ARRIVE, TURN = 10, 10  # check.rs, turns.rs
+    READY = b'{"answer":"ready"}\n'
 
     def __init__(self, path, right):
         self.path, self.right = path, right
-        self.admits, self.takes, self.says = True, 0.0, "its answer"
+        self.admits, self.takes, self.says, self.first = True, 0.0, "its answer", self.READY
         self.ready, self.turn = threading.Event(), threading.Lock()
         self.ready.set()
         self.came, self.asked, self.answered, self.conns = 0, [], [], []
@@ -21349,17 +21351,22 @@ class Accounts:
             except OSError:
                 return
             self.came += 1
-            hung_up = [c for c in self.conns if c.fileno() < 0 or select.select([c], [], [], 0)[0] and not c.recv(1, socket.MSG_PEEK)]
-            if not self.admits or len(self.conns) > len(hung_up):
+            if not self.admits or not all(map(self.has_gone, self.conns)):
                 s.close()
                 continue
             self.conns.append(s)
             threading.Thread(target=self.serve, args=(s,), daemon=True).start()
 
+    def has_gone(self, s):
+        return s.fileno() < 0 or bool(select.select([s], [], [], 0)[0]) and not s.recv(1, socket.MSG_PEEK)
+
     def serve(self, s):
         try:
-            self.ready.wait()
-            s.sendall(b'{"answer":"ready"}\n')
+            while not self.ready.wait(0.02):
+                if self.has_gone(s):
+                    raise ConnectionError
+            first, self.first = self.first, self.READY
+            s.sendall(first)
             while self.request(s):
                 pass
         except OSError:
@@ -21422,7 +21429,7 @@ class Accounts:
 
 # The keys of a password, by their place on a US keyboard.
 KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm;'", (*range(16, 26), *range(30, 39), *range(44, 51), 39, 40)))
-BACKSPACE, ENTER, ESCAPE, CONTROL, SHIFT, SUPER = 14, 28, 1, 29, 42, 125
+BACKSPACE, ENTER, ESCAPE, CONTROL, SHIFT, SUPER, CAPS = 14, 28, 1, 29, 42, 125, 58
 
 
 def told_to(ctl, req):
@@ -21478,19 +21485,32 @@ def lock_with(renderer, target, rt, name, right, env=None, permit=30, service=Tr
     listener.listen(1)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     with open(os.path.join(folder, "menu.shell"), "w") as f:
-        f.write(f"command = {probe} --connect {sock}\nfeed = yes\nmay_lock = yes\n")
+        f.write(f"command = {probe} --connect {sock}\nfeed = yes\nkeys = system\nmay_lock = yes\n")
     accounts = Accounts(os.path.join(rt, name + ".accounts"), right) if service else None
     env = {"ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(rt, name + ".accounts"), **(env or {})}
     comp, ctl, cenv, log = lock_start(renderer, target, rt, name, permit, env, ("--shell-folders", folder))
     menu = win = None
+
+    def click(on, x, y):
+        """A click, which `on` has to get."""
+        n = on("pointer").split()[3]
+        for state in ("press", "release"):
+            told_to(ctl, {"cmd": "test_button", "x": x, "y": y, "state": state})
+        assert wait_for(lambda: on("pointer").split()[3] != n, 3), f"the click at {x}, {y} went elsewhere"
+
     try:
         menu, win = ShellProbe(listener), Probe(target, cenv)
+        menu("layer bar top 0 20 222222 anchor=tlr exclusive=20 keyboard=none")
         win("toplevel 300 200 ff0000")
         yield types.SimpleNamespace(
             comp=comp, ctl=ctl, accounts=accounts, menu=menu, win=win,
             logged=lambda: open(os.path.join(rt, name + ".log"), errors="replace").read(),
             told=lambda: [json.loads(l) for l in json.loads(menu("feed"))["lines"]],
+            said_last=lambda word: [l[word] for l in map(json.loads, json.loads(menu("feed"))["lines"]) if word in l][-1],
             can_lock=lambda: [l["canLock"] for l in map(json.loads, json.loads(menu("feed"))["lines"]) if "canLock" in l][-1],
+            orders=lambda: menu("feed-write " + b'{"lock":"now"}\n'.hex()),
+            click_menu=lambda: click(menu, 10, 10),
+            click_window=lambda: click(win, SIZE[0] // 2, SIZE[1] // 2),
             keys=lambda: int(win("keys").split()[1]),
             stage=lambda: lock_state(ctl)["stage"],
             type=lambda text: press(ctl, *(KEYS[c] for c in text)),
@@ -21551,14 +21571,18 @@ def lock_password(renderer, target, work):
         say(c.shows((13, None)), f"typing takes the sign away; past 13 no more dots are drawn: {c.seen()}")
         press(c.ctl, ESCAPE)
         c.type(right)
+        press(c.ctl, CAPS)
         told_now, sent = c.told(), c.keys() - n
         press(c.ctl, ENTER)
         say(wait_for(lambda: c.stage() == "opening", 2) and c.accounts.asked[-1] == right.encode(), f"the right one opens it: {c.stage()}")
         say(not find(), f"nor of the right one: {find()}")
-        say(told_now == told and sent == 0, f"of all that was typed the menu was told nothing, nor the window: {told_now[len(told):]}, {sent}")
+        say(told_now == told and sent == 0, f"of all that was typed the menu was told nothing, Caps Lock neither, nor the window: {told_now[len(told):]}, {sent}")
+        say(wait_for(lambda: c.said_last("capsLock"), 2), "Caps Lock is told as it stands once it opens")
         stage_is(c.ctl, "open")
         c.type("x")
         say(c.keys() - n == 1 and c.accounts.came == 1, f"open, the keys are the window's again; one connection had it all: {c.accounts.came}")
+        press(c.ctl, CAPS)
+        say(wait_for(lambda: not c.said_last("capsLock"), 2), "and at once while it is open")
         c.accounts.right = "aaaaaaaaaaaaaaa"
         press(c.ctl, KEYS["q"], held=(CONTROL, SUPER))
         told_to(c.ctl, {"cmd": "set_scale", "scale": 2})
@@ -21574,19 +21598,25 @@ def lock_password(renderer, target, work):
     # folder of tables, each of which says something else.
     system = "/usr/share/X11/locale/compose.dir"
     say(os.path.exists(system), f"this machine has the system's tables: {system}")
-    tables, home = os.path.join(rt, "locale"), os.path.join(rt, "home")
+    tables, home, layouts = (os.path.join(rt, d) for d in ("locale", "home", "layouts"))
     os.makedirs(os.path.join(tables, "own"))
     os.makedirs(home)
+    # And a layout with a key that gives two characters at once.
+    os.makedirs(os.path.join(layouts, "symbols"))
+    with open(os.path.join(layouts, "symbols", "two"), "w") as f:
+        f.write('default xkb_symbols "basic" {\n  include "us(intl)"\n  key <AB04> { [ { v, w } ] };\n};\n')
     for path, text in (("locale/compose.dir", "own/Compose: en_US.UTF-8\n"), ("locale/own/Compose", '<dead_acute> <e> : "y" y\n'), ("home/.XCompose", '<dead_acute> <e> : "x" x\n')):
         with open(os.path.join(rt, path), "w") as f:
             f.write(text)
-    env = {"XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "intl", "XLOCALEDIR": tables, "HOME": home, "XDG_CONFIG_HOME": home, "XCOMPOSEFILE": os.path.join(home, ".XCompose"), "LC_ALL": "en_US.UTF-8"}
-    with lock_with(renderer, target, rt, "wayland-lock-dead-keys", "\u00e9ve\u00e9", env, permit=None) as c:
-        c.type("'eve'")
-        say(c.shows((3, None)), f"a dead key and its letter are one dot, and none before the letter: {c.seen()}")
-        c.type("e")
-        press(c.ctl, ENTER)
-        say(stage_is(c.ctl, "open") and c.accounts.asked == ["\u00e9ve\u00e9".encode()], f"dead keys give what the system's table says, not a file (x) or a folder (y) of the person's: {c.accounts.asked}")
+    env = {"XKB_DEFAULT_LAYOUT": "two", "XKB_CONFIG_EXTRA_PATH": layouts, "XLOCALEDIR": tables, "HOME": home, "XDG_CONFIG_HOME": home, "XCOMPOSEFILE": os.path.join(home, ".XCompose")}
+    # (A language that the system has no table for has that of en_US.UTF-8.)
+    for locale, right in (("en_US.UTF-8", "\u00e9vwe\u00e9"), ("xx_XX.UTF-8", "\u00e9vwe\u00e9")):
+        with lock_with(renderer, target, rt, "wayland-lock-dead-keys-" + locale, right, {**env, "LC_ALL": locale}, permit=None) as c:
+            c.type("'eve'")
+            say(c.shows((4, None)), f"{locale}: a dead key and its letter are one dot, and none before the letter; a key that gives two characters, two: {c.seen()}")
+            c.type("e")
+            press(c.ctl, ENTER)
+            say(stage_is(c.ctl, "open") and c.accounts.asked == [right.encode()], f"{locale}: dead keys give what the system's table says, not a file (x) or a folder (y) of the person's: {c.accounts.asked}")
 
 
 def lock_check(renderer, target, work):
@@ -21604,7 +21634,10 @@ def lock_check(renderer, target, work):
     right, LIMIT_S = "right", 1.5  # for the 45 s of check.rs
     env = {"ROUGE_COMPOSITOR_TEST_CHECK_MS": str(int(LIMIT_S * 1000)), "ROUGE_COMPOSITOR_TEST_TYPED_MS": "2500"}
     by_key = lambda c: press(c.ctl, KEYS["q"], held=(CONTROL, SUPER))
-    by_menu = lambda c: c.menu("feed-write " + b'{"lock":"now"}\n'.hex())
+
+    def by_menu(c):
+        c.click_menu()
+        c.orders()
 
     with lock_with(renderer, target, rt, "wayland-lock-check", right, env) as c:
         a = c.accounts
@@ -21622,16 +21655,23 @@ def lock_check(renderer, target, work):
             return bool(wait_for(lambda: len(a.asked) > n, 3, 0.01))
 
         wait_for(c.can_lock, 5)
+        c.click_window()
+        c.orders()
+        time.sleep(0.3)
+        say(c.stage() == "open", f"an order of the menu's piece with no press on it does nothing: {c.stage()}")
         by_menu(c)
         say(stage_is(c.ctl, "locked"), f"the menu's line locks it: {c.stage()}")
 
         # A check of the length that takes two thirds of the limit, as 30 s of 45.
         ok = tries(takes=LIMIT_S * 2 / 3)
         is_waiting = c.shows((5, "wait"), 0.5)
-        c.type("zz")
-        by_menu(c)  # there is no menu to press now: it ends no check
-        say(ok and is_waiting and c.seen() == (5, "wait"), f"while it is checked: the sign, and no key but Escape is taken, nor the menu's order: {c.seen()}")
-        say(stage_is(c.ctl, "open"), f"an answer that takes two thirds of the limit opens it: {c.stage()}")
+        say(ok and is_waiting, f"while it is checked: the sign, and the dots stay: {c.seen()}")
+        # Meanwhile, as it opens and after that the menu's piece goes on ordering.
+        end = time.monotonic() + LIMIT_S * 2 / 3 + 2
+        while time.monotonic() < end:
+            c.orders()
+            time.sleep(0.05)
+        say(c.stage() == "open", f"an answer that takes two thirds of the limit opens it, whatever the menu's piece orders with no new press: {c.stage()}")
 
         # What ends a check: its "right" comes all the same, and opens nothing.
         for what, req in (
@@ -21653,8 +21693,9 @@ def lock_check(renderer, target, work):
         say(busy < 0.2, f"and the compositor is at rest: {busy:.2f} s of a processor in 1 s")
         # The next check is not answered with that one's answer.
         tries(takes=0.4)
-        ok = tries("wrong")
-        say(ok and c.shows((0, "wrong")) and c.stage() == "locked", f"Escape, and a wrong one while the right one is still checked: {c.seen()}, {c.stage()}")
+        ok = tries("wrong", takes=0.4)
+        c.type("zz")
+        say(ok and c.shows((0, "wrong")) and c.stage() == "locked", f"Escape, and a wrong one while the right one is still checked; no key is taken meanwhile: {c.seen()}, {c.stage()}")
         t0 = time.monotonic()
         ok, n = tries(takes=LIMIT_S + 0.5), len(a.answered)
         say(ok and c.shows((0, "cannot"), LIMIT_S + 1) and LIMIT_S - 0.1 <= time.monotonic() - t0, f"the limit is over: {c.seen()} after {time.monotonic() - t0:.2f} s")
@@ -21673,6 +21714,7 @@ def lock_check(renderer, target, work):
             ({"answer": "ready"}, "cannot", False),
             (b"right\n", "cannot", False),
             (b"r" * 300, "cannot", False),
+            (b'{"answer":"right"' + b" " * 300 + b"}\n", "cannot", False),
             (b"", "cannot", False),
         ):
             came = a.came
@@ -21711,6 +21753,12 @@ def lock_check(renderer, target, work):
         time.sleep(0.3)
         told = [w in c.logged() for w in ("the screen is not locked (the key)", "the screen is not locked (the shell's menu)")]
         say(c.stage() == "open" and all(told), f"with no service, neither the key nor the menu locks it, and the log says why: {c.stage()}, {told}")
+        a.start()
+        is_back = wait_for(c.can_lock, 10)
+        c.orders()
+        time.sleep(0.3)
+        say(is_back and c.stage() == "open", f"that press was good for one order, also a refused one: {c.stage()}")
+        a.stop()
         a.admits = False
         a.start()
         came = a.came
@@ -21720,7 +21768,9 @@ def lock_check(renderer, target, work):
         say(a.came > came and not c.can_lock() and c.stage() == "open", f"nor where the service refuses us without a word: {c.stage()}")
 
     # Connected is not answered: only `ready` says that there is a check.
-    with lock_with(renderer, target, rt, "wayland-lock-ready", right, permit=30, service=False) as c:
+    LIMIT_S = 3
+    env = {"ROUGE_COMPOSITOR_TEST_CHECK_MS": str(LIMIT_S * 1000)}
+    with lock_with(renderer, target, rt, "wayland-lock-ready", right, env, service=False) as c:
         by_key(c)
         say(c.stage() == "open", f"a service that was never there: {c.stage()}")
         a = Accounts(os.path.join(rt, "wayland-lock-ready.accounts"), right)
@@ -21732,14 +21782,46 @@ def lock_check(renderer, target, work):
             say(a.conns and c.stage() == "open" and not c.can_lock(), f"connected, and not told that it is answered: {c.stage()}")
             # Locked all the same, by a sleep: what is typed waits for the service.
             told_to(c.ctl, {"cmd": "test_lock", "event": "sleep"})
-            c.type(right)
-            press(c.ctl, ENTER)
-            is_waiting = c.shows((5, "wait"))
+
+            def waits():
+                """The password and Return, on a connection that is not answered yet."""
+                a.stop()
+                a.ready.clear()
+                a.start()
+                c.type(right)
+                press(c.ctl, ENTER)
+                return c.shows((5, "wait")) and wait_for(lambda: a.conns, 2)
+
+            is_waiting, came = waits(), a.came
+            a.first = a.READY + b'{"answer":"right"}\n'
             a.ready.set()
-            say(is_waiting and stage_is(c.ctl, "open"), f"a password typed before that is sent once it comes, and opens it: {c.stage()}")
+            say(is_waiting and wait_for(lambda: a.came > came, 5) and not a.asked and c.shows((0, None)) and c.stage() == "locked",
+                f'a "right" that comes with `ready` is no answer: nothing is sent, and the connection is another: {a.asked}, {c.stage()}')
+            # The compositor stands still over the limit, as in a sleep, and finds
+            # both as it goes on: `ready`, and that the limit is over.
+            is_waiting = waits()
+            c.comp.send_signal(signal.SIGSTOP)
+            a.ready.set()
+            time.sleep(LIMIT_S + 0.2)
+            c.comp.send_signal(signal.SIGCONT)
+            say(is_waiting and c.shows((0, "cannot")) and not a.asked and c.stage() == "locked", f"what was typed is not sent past the limit: {a.asked}, {c.seen()}")
+            is_waiting = waits()
+            a.ready.set()
+            say(is_waiting and stage_is(c.ctl, "open"), f"a password typed before `ready` is sent once that comes, and opens it: {c.stage()}")
         finally:
             a.ready.set()
             a.stop()
+
+    # No memory may be locked, so there is no place for a password. (Root may.)
+    if os.geteuid() != 0:
+        limit = resource.getrlimit(resource.RLIMIT_MEMLOCK)
+        resource.setrlimit(resource.RLIMIT_MEMLOCK, (0, limit[1]))
+        try:
+            with lock_with(renderer, target, rt, "wayland-lock-no-room", right, env, permit=None) as c:
+                c.type("abc")
+                say(c.shows((0, "cannot")) and not c.can_lock(), f"with no place for a password the cover says that none can be checked: {c.seen()}")
+        finally:
+            resource.setrlimit(resource.RLIMIT_MEMLOCK, limit)
 
     # The memory and its map, for another process of the same user (a root that
     # has given up its powers, where the check runs as one). A machine may let
@@ -24797,7 +24879,7 @@ STEP_SECONDS = {
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1516: on the remote build machine.
-    "typed_log": (1, 0), "lock_password": (7, 9), "lock_check": (30, 0),
+    "typed_log": (1, 0), "lock_password": (8, 9), "lock_check": (39, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
     "session_ready": (11, 12),
     # T983: on a hosted arm64 runner (gh-51415848365).

@@ -46,7 +46,7 @@ use smithay::reexports::{
         generic::Generic,
         timer::{TimeoutAction, Timer},
     },
-    wayland_server::Client,
+    wayland_server::{Client, backend::ClientId},
 };
 
 use smithay::wayland::shell::wlr_layer::ExclusiveZone;
@@ -147,6 +147,8 @@ pub struct ShellProc {
     /// What to run.
     launch: Launch,
     child: Option<Child>,
+    /// The connection that its last start was given.
+    pub client: Option<ClientId>,
     /// Which start this is: a source of an earlier start does nothing.
     generation: u64,
     /// The pidfd's source (the child ended) and the standard error's.
@@ -233,6 +235,7 @@ impl ShellProc {
             apps: false,
             may_lock: false,
             child: None,
+            client: None,
             generation: 0,
             watch: None,
             stderr_source: None,
@@ -365,10 +368,13 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         }
     };
     let socket = Some(std::os::fd::AsRawFd::as_raw_fd(&ours));
-    if let Err(e) = state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, ..ClientState::default() })) {
-        state.handle.remove(watch);
-        abandon(child);
-        return Err(std::io::Error::other(format!("could not make its connection ({e}): killed")));
+    match state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, ..ClientState::default() })) {
+        Ok(client) => state.shell[i].client = Some(client.id()),
+        Err(e) => {
+            state.handle.remove(watch);
+            abandon(child);
+            return Err(std::io::Error::other(format!("could not make its connection ({e}): killed")));
+        }
     }
 
     // Its standard error goes to our log, a line at a time, and its last

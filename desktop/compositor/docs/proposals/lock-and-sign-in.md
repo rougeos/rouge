@@ -485,7 +485,7 @@ Each lands alone and leaves the image working. The last column is the check that
 | 7 | **What works while locked:** the keys and their pill, battery, network, the power menu (needs the leave service) | One line in the check for each row of section 8. Memory full: needs the guard that pauses apps (T1308) [OS] |
 | 8 | **[OS]** The greeter's user, unit and helper; the limits of the handover; the sign-out that waits for it; what `list` keeps (T1306, after 1a). **Ours:** `--greeter`, the plain form | The test image starts to a screen that takes a password, and a desktop comes. The greeter killed ten times is back. A session's compositor that never gets ready, or dies at the change, ends in the greeter with words. Another user cannot open the helper's socket. The lab's capture shows no console between two sessions |
 | 9 | **The moves** of the approved look over the real desktop, the sign-in's among them | Pictures at fixed moments; the times of frames on both machines |
-| 10 | **[OS]** The account cards. **Ours:** pictures, languages, layouts | The second person's layout holds once they are chosen |
+| 10 | **[OS]** The account cards. **Ours:** pictures, languages, layouts | The second person's layout holds once they are chosen. With a sign-in screen in another language than the session, a dead key can give another character: each takes the table of its own |
 | 11 | What the owner says to questions 1 and 4. The screen that goes dark for idleness keeps its place on the card | |
 | 12 | **[OS]** The product image, with the desktop's own release | |
 | 13 | Later, with a page of its own: several people signed in, a terminal for each, the others on the locked screen | |

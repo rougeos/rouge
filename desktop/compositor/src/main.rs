@@ -550,6 +550,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if let Some(socket) = service {
         state.check_start(socket);
     }
+    state.lock_field();
     if state.is_in_front() {
         state.lock_on(lock::Event::Front, "the session is in front");
     }

@@ -556,13 +556,13 @@ impl Comp {
     }
 
     /// What a key pressed at the lock is, for the password (state.rs,
-    /// `key_input`; `lock_typed` follows). While a check runs, only Escape is
-    /// taken.
-    pub fn lock_key(&mut self, sym: Keysym, held: &ModifiersState) -> Did {
-        if self.check.runs() && sym.raw() != keysyms::KEY_Escape {
+    /// `key_input`; `lock_typed` follows): `syms`, as a rule one. While a check
+    /// runs, only Escape is taken.
+    pub fn lock_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
+        if self.check.runs() && syms != [Keysym::new(keysyms::KEY_Escape)] {
             return Did::Nothing;
         }
-        self.password.key(sym, held)
+        self.password.key(syms, held)
     }
 
     /// And what follows from it.
@@ -571,18 +571,19 @@ impl Comp {
             return;
         }
         self.lock.said = None;
-        self.typed_clock();
-        match did {
-            Did::Emptied => self.check_ends("Escape"),
-            Did::Ask => self.check_ask(),
-            Did::Changed | Did::Nothing => {}
+        if self.typed_clock() {
+            match did {
+                Did::Emptied => self.check_ends("Escape"),
+                Did::Ask => self.check_ask(),
+                Did::Changed | Did::Nothing => {}
+            }
         }
         self.lock_field();
     }
 
     /// What was typed goes `TYPED_LIFE` after the last key. A check that runs has
-    /// a limit of its own.
-    fn typed_clock(&mut self) {
+    /// a limit of its own. False: there is no such clock, and nothing typed.
+    fn typed_clock(&mut self) -> bool {
         if let Some(t) = self.lock.typed_clock.take() {
             self.handle.remove(t);
         }
@@ -602,6 +603,7 @@ impl Comp {
                 self.password.wipe();
             }
         }
+        self.lock.typed_clock.is_some()
     }
 
     /// What came of a check that did not open.
@@ -614,7 +616,7 @@ impl Comp {
     pub fn lock_field(&mut self) {
         let sign = match () {
             _ if self.check.runs() => Some(Sign::Wait),
-            _ if self.check.is_lost() => Some(Sign::Cannot),
+            _ if self.check.is_lost() || !self.password.is_there() => Some(Sign::Cannot),
             _ => self.lock.said,
         };
         // While it is checked there is nothing left to count: the dots stay.
@@ -721,6 +723,9 @@ impl Comp {
             self.give_back(had.as_ref());
         }
         self.feed_sync();
+        // Held back until now: it may be a key of the password's.
+        let caps = self.seat.get_keyboard().unwrap().modifier_state().caps_lock;
+        self.feed_caps_lock(caps);
         // At once: a scroll may come in the same turn of the loop.
         self.refresh_pointer_focus();
     }

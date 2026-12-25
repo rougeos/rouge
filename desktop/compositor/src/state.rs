@@ -1680,7 +1680,13 @@ impl Comp {
             {
                 KeyFate::System(key)
             } else if is_locked {
-                typed = data.lock_key(keysym.modified_sym(), held);
+                let one = [keysym.modified_sym()];
+                let xkb = keysym.xkb().lock().unwrap();
+                // Several at once, on some layouts. Read in place: a copy of them
+                // would stay behind in memory.
+                // SAFETY: the state is not kept.
+                let all = unsafe { xkb.state() }.key_get_syms(code);
+                typed = data.lock_key(if all.len() > 1 { all } else { &one }, held);
                 KeyFate::Locked
             } else if crate::lock::is_key(keysym.raw_latin_sym_or_raw_current_sym(), held) {
                 is_lock = true;

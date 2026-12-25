@@ -471,18 +471,23 @@ shares no build with the renderer.
     the piece whose file says `may_lock = yes` ("Security notes"). The order is taken only while the password can
     be checked. Else nothing could open the screen again: it stays open, and the log says why. Under the lock it does
     nothing: it ends no check. A sleep and another session in front ask nobody.
+  - **The menu's order needs a press on that piece**: the person's last one has to have gone there, and it gives one
+    order. So a piece that orders again and again does not lock the screen each time it has opened. A press that no
+    device made (a screen reader's action) does not count yet: such a person has the key.
   - **Not yet**: waits after wrong passwords (step 4 of the page), the lock program (step 5), a sleep (step 6) and
     the moves of the approved look (step 9). Nothing writes the permission yet either (T1306). So until then the
     test session starts with `--start open`: an order alone locks it, and the control socket opens it too.
 - **The password** (T1516; `src/password.rs`, `src/check.rs`; the page's sections 5 and 6). What is typed under the
   lock opens it, once the account service has said that it is right.
-  - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. Dead
-    keys and Compose sequences give what the system's own table says for the session's language. A file of the
-    person's own (`~/.XCompose`) does not count here, as the sign-in screen cannot read it. What is typed and
-    then left alone goes after 60 s. It is 1,024 bytes long at most: a character with no room is not taken.
+  - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. Dead keys
+    and Compose sequences give what the system's own table says for the session's language, or `en_US.UTF-8`'s where
+    it has none for that. A file of the person's own (`~/.XCompose`) does not count here, as the sign-in screen cannot
+    read it. What is typed and then left alone goes after 60 s. It is 1,024 bytes long at most: a character with no
+    room is not taken.
   - **Where it is**: in one block of memory, made at the start, which is never moved, is locked in memory, is in no
-    core dump and is empty in a child process. It is sent from there, in one piece, and is zeroed at once. So it is
-    at Escape, at a sleep, with another session in front, as the lock opens, at the end, and in a panic. It is in no log, on no feed and in no answer of the control socket, nor is its length.
+    core dump and is empty in a child process. It is sent from there, in one piece, and is zeroed at once. So it is at
+    Escape, at a sleep, with another session in front, as the lock opens, at the end, and in a panic of the thread
+    that types. It is in no log, on no feed and in no answer of the control socket, nor is its length.
   - **The compositor's memory is shut on a screen** (`shut_memory` in `src/main.rs`: `PR_SET_DUMPABLE` 0): no other
     process of the person may read it or attach to it, as the libraries that a key passes through zero nothing.
     **It leaves no core dump there either**, and a debugger, a profiler and a count of its memory (`smaps`) need
@@ -1519,9 +1524,11 @@ What a client can and cannot do today:
     report of an error or a hang-up drops the piece's end, also with nothing left to write.
     Otherwise a piece that closes its end while it runs is noticed at the next line sent to it.
     Our end is shut down before it is dropped, so the piece reads end-of-file at once.
-  - While the screen is locked the feed says `{"focus":null}` and sends no title, and nothing that is typed.
+  - While the screen is locked the feed says `{"focus":null}` and sends no title, and nothing that is typed. Caps
+    Lock is held back too, and told as it stands once the screen opens.
   - The piece with `may_lock = yes` (one alone; T1516) has `"canLock"` in its state line: whether an order to lock
-    is taken now. It can say `{"lock":"now"}`. So what it can do to the person is to have the password asked for.
+    is taken now. It can say `{"lock":"now"}`, which counts once for each press of the person's on that piece. So what
+    it can do to the person is to have the password asked for after such a press.
   - Its limit: a piece runs as the person's user, so another process of the same user that can
     inspect it (ptrace, its descriptors under `/proc`) could read the feed through it, as it could
     the piece's display connection. What it tells, the app and title in front, is what a window's
@@ -2484,14 +2491,18 @@ And the lock's password (T1516), in two steps, with a stand-in for the account s
 
 - `lock_password`, on both renderers: the key locks, the dots, Backspace, Escape, a wrong one and the right one. While
   it is typed the whole memory of the compositor is searched for it, as text, as the keys' symbols and as their codes:
-  it is in the block alone, and once it is sent, nowhere. The menu, the window and the log have nothing of it. Then
-  dead keys, by the machine's own table (`/usr/share/X11/locale`, which it must have), beside a file and a folder of
-  the person's that say something else.
-- `lock_check`: a "right" that comes after a sleep, another session in front, Escape or the limit opens
-  nothing, and one that takes two thirds of the limit opens, with an order to lock in between. Each other answer has its sign, and so has a service that
-  closes, says something else or says nothing. With no service, one that refuses us, and one that has not said
-  `ready`, neither the key nor the menu locks. A service that goes while the screen is locked is found again. With its
-  memory shut, another process of the same user is refused it, and its map.
+  it is in the block alone, and once it is sent, nowhere. The menu, the window and the log have nothing of it; the
+  menu is told of Caps Lock once the screen opens. Then dead keys, by the machine's own table
+  (`/usr/share/X11/locale`, which it must have), beside a file and a folder of the person's that say something else,
+  and in a language that has no table. A key that gives two characters at once gives both.
+- `lock_check`: a "right" that comes after a sleep, another session in front, Escape or the limit opens nothing, and
+  one that takes two thirds of the limit opens. The menu's piece orders the lock all that time and after it, which
+  does nothing without a press on it; one press gives one order, also a refused one. A "right" that comes with `ready`
+  is no answer, and what was typed is not sent past the limit. Each other answer has its sign, and so has a service
+  that closes, says something else or says nothing. With no service, one that refuses us, and one that has not said
+  `ready`, neither the key nor the menu locks. A service that goes while the screen is locked is found again. With no
+  place for a password in memory the cover says that none can be checked. With its memory shut, another process of the
+  same user is refused it, and its map.
 
 Not checked there: the 45 s themselves (the limit is 1.5 s), a sleep in the middle of a check (the limit counts it by
 the clock that goes on), and what the image's own file rights add.

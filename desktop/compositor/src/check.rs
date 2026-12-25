@@ -55,6 +55,8 @@ const PAUSE: Duration = Duration::from_secs(1);
 const PAUSE_MAX: Duration = Duration::from_secs(60);
 /// The longest line of the service's.
 const HEARD_MAX: usize = 256;
+/// Why a connection ends on which the service says what nobody asked for.
+const TURN: &str = "the service spoke out of turn";
 
 /// What the service says, one line each.
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -233,13 +235,12 @@ impl Comp {
         // What a line does may end the connection, and what came after it with
         // that.
         while let Some(open) = self.check.open(number) {
-            let Some(end) = open.heard.iter().position(|b| *b == b'\n') else {
-                if open.heard.len() <= HEARD_MAX {
-                    return true;
-                }
+            let end = open.heard.iter().position(|b| *b == b'\n');
+            if end.unwrap_or(open.heard.len()) > HEARD_MAX {
                 self.check_lost(&"the service said a line that is too long");
                 return false;
-            };
+            }
+            let Some(end) = end else { return true };
             let line: Vec<u8> = open.heard.drain(..=end).collect();
             let said = serde_json::from_slice(&line).map_err(|_| "the service said something else").and_then(|a| self.check_said(a));
             if let Err(why) = said {
@@ -251,7 +252,6 @@ impl Comp {
 
     /// One line of the service's. Err: it is not its turn for that.
     fn check_said(&mut self, answer: Answer) -> Result<(), &'static str> {
-        const TURN: &str = "the service spoke out of turn";
         if answer == Answer::Ready {
             match &mut self.check.line {
                 Line::Open(open) if !open.is_ready => open.is_ready = true,
@@ -317,21 +317,40 @@ impl Comp {
     fn check_send(&mut self) {
         let Line::Open(open) = &self.check.line else { return };
         let Some(asked) = self.check.asked.as_mut().filter(|a| !a.is_sent && open.is_ready) else { return };
+        // The limit's own timer stands still in a sleep, and may come after this.
+        if since_boot().saturating_sub(asked.at) >= self.check.limit {
+            self.check_over();
+            return self.lock_says(Sign::Cannot);
+        }
+        // What the service has said by now is no answer to this.
+        let is_silent = open.heard.is_empty() && (&open.stream).read(&mut [0]).is_err_and(|e| e.kind() == io::ErrorKind::WouldBlock);
+        if !is_silent {
+            return self.check_lost(&TURN);
+        }
         asked.is_sent = self.password.send(&open.stream);
         if !asked.is_sent {
             self.check_lost(&"the request was not taken whole");
         }
     }
 
-    /// The check that runs is given up, if one does, and what it would say with
-    /// it: its connection ends, and the next is opened. Nothing is left of the
-    /// password, sent or not.
-    pub fn check_ends(&mut self, why: &str) {
-        let Some(asked) = self.check.asked.take() else { return };
+    /// No check runs any more, and nothing is left of its password. Whether one
+    /// ran.
+    fn check_over(&mut self) -> bool {
+        let Some(asked) = self.check.asked.take() else { return false };
         if let Some(t) = asked.limit {
             self.handle.remove(t);
         }
         self.password.wipe();
+        true
+    }
+
+    /// The check that runs is given up, if one does, and what it would say with
+    /// it: its connection ends, and the next is opened. Nothing is left of the
+    /// password, sent or not.
+    pub fn check_ends(&mut self, why: &str) {
+        if !self.check_over() {
+            return;
+        }
         tracing::info!("the password check is given up: {why}");
         self.check.close();
         self.check_open();
@@ -344,12 +363,7 @@ impl Comp {
         if !std::mem::replace(&mut self.check.is_lost, true) {
             tracing::warn!("the password cannot be checked now, and the screen is not locked by hand meanwhile: {why}");
         }
-        if let Some(asked) = self.check.asked.take() {
-            if let Some(t) = asked.limit {
-                self.handle.remove(t);
-            }
-            self.password.wipe();
-        }
+        self.check_over();
         let pause = self.check.pause;
         self.check.pause = (pause * 2).min(PAUSE_MAX);
         let timer = self.handle.insert_source(Timer::from_duration(pause), |_, _, state| {
