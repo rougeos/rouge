@@ -3110,7 +3110,7 @@ def drag_picture(renderer, target, work):
                     whose = f"{at}: {who} has the keyboard"
                     ask(ctl, {"cmd": "test_focus", "id": wb["id"]})
                     press(start_at)
-                    over = count(a, "dragged")[0]
+                    over, serial = count(a, "dragged")[0], b("serial").split()[-1]
                     b("drag-icon 00ffff 64 64")
                     check(is_drawn(start_at, CYAN), f"{whose}: a drag starts (set-up) (T1523)")
                     move(at_a)
@@ -3145,9 +3145,12 @@ def drag_picture(renderer, target, work):
                     time.sleep(0.2)
                     check(pointed() == p0, f"{whose}: the button still held, no window has the pointer: {p0}, then {pointed()} (T1523)")
                     if i == 0:
-                        b("drag-icon 00ffff 64 64")
+                        # (With the press's own serial: a key's begins none anyway.)
+                        over = count(a, "dragged")[0]
+                        b(f"drag {serial}")
+                        move((at_a[0] + 5, at_a[1] + 5))
                         time.sleep(0.2)
-                        check(is_gone((at_a[0] + 3, at_a[1] + 3), CYAN), f"{whose}: and it begins no other drag (T1523)")
+                        check(count(a, "dragged")[0] == over, f"{whose}: and it begins no other drag: {a('dragged')} after {over} (T1523)")
                     button(at_a, "release")
                     wait_for(lambda: pointed()[0][0] > p0[0][0], 2)
                     p1 = pointed()
