@@ -31,6 +31,13 @@
 # its composefs digest, depends on them, and the same version gives the same
 # config and manifest.
 #
+# The versions that no computer may skip on the way to this one (task T1489,
+# os/files/update/steps, which the image carries as usr/lib/rouge/update/steps)
+# become the label org.rouge.update.steps of a versioned image; sealing stops
+# when the list is out of order or names a version that is not older than
+# SEAL_VERSION. SEAL_STEPS=FILE takes another list instead: the update tests
+# (/dev/null), whose made-up versions are older than every real one.
+#
 # This is the signing step of spec 21 section 6.4, run with TEST keys. With
 # our kernel (built unsigned, with an empty certificate slot), it also
 # writes the module certificate into the kernel, rebuilds the kernel's boot
@@ -289,6 +296,12 @@ rm -rf "${work}/in"
 #     manifest only; step 6 checks the digest of the image as imported.
 labels=("org.rouge.composefs.digest=$(grep -o 'composefs.digest=v1-sha512-12:[0-9a-f]*' <<<"${cmdline}" | cut -d: -f2)")
 [ -z "${version}" ] || labels+=("org.opencontainers.image.version=${version}")
+steps="${SEAL_STEPS:-${root}/usr/lib/rouge/update/steps}"
+if [ -n "${version}" ] && [ -e "${steps}" ]; then
+  steps=$(python3 -I "${here}/../files/update/rouge_version.py" steps "${steps}" "${version}") \
+    || { echo "seal-image: the list of versions not to be skipped is wrong (see above)" >&2; exit 1; }
+  [ -z "${steps}" ] || labels+=("org.rouge.update.steps=${steps}")
+fi
 python3 -I "${here}/oci-labels" "${work}/sealed" "${labels[@]}" > "${work}/out/labels.txt"
 echo "labels: ${labels[*]}"
 cat "${work}/out/labels.txt"

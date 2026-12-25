@@ -215,7 +215,7 @@ The rule for every variant with a bundle. The bundle and the kernel change in on
 4. **A change that cannot keep 1 or 2 goes out in two releases:** a stepping stone that carries the new bundle while its kernel still starts on the old one, then the kernel that needs it.
 5. **Before a release that changes the bundle or the kernel is published,** both crossings are started on real hardware as far as `boot-complete.target`: the new bundle with the kernel before, the bundle before with the new kernel. From 1.0 on also with the oldest release of the span.
 
-**Nothing in the updater holds a machine to the stepping stone yet:** a machine that skips it gets the later kernel with the old bundle. That is a task of its own.
+The updater holds a machine to the stepping stone once it is listed (task T1489, proposed; [ci.md](ci.md), "Versions that may not be skipped").
 
 If you break a promise, a machine can stop before any of our code runs.
 

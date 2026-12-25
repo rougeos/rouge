@@ -962,6 +962,17 @@ def retag(src, dst):
     return d["digest"]
 
 
+def drop_tag(tag):
+    """The layout's tag `tag` taken away, as a tag that was never published."""
+    path = os.path.join(A.layout, "index.json")
+    index = json.load(open(path))
+    index["manifests"] = [m for m in index["manifests"]
+                          if m.get("annotations", {}).get("org.opencontainers.image.ref.name") != tag]
+    with open(path + ".new", "w") as f:
+        json.dump(index, f)
+    os.replace(path + ".new", path)
+
+
 def publish_index(src, dst):
     """Publish tag `src`'s manifest under `dst` as the published images are:
     an OCI index naming it for two architectures (both entries name the one
@@ -1308,6 +1319,88 @@ def t_order(v, V, tags, works, set_aside):
            and "?" not in said[0],
            f"rouge-update --to {REGISTRY}/rouge-test:{mt} ({mv}, older than {nv}, not on the disk): status {rc}, staged "
            f"{staged_image(v) or 'nothing'}\n{out}")
+
+
+# -- a version that may not be skipped (task T1489) ----------------------------
+
+def t_between(between, newest, later):
+    """ST1 to ST3: the machine was installed following the tag `follow`, and
+    runs A, which has no version and so is older than every version. The tags
+    BETWEEN, NEWEST and LATER are versioned; NEWEST's and LATER's images list
+    BETWEEN's version as one not to be skipped, which the updater then looks
+    for under its number."""
+    from integrity import Verdicts
+    V = Verdicts({"ST1": ["follows", "said", "nothing staged"],
+                  "ST2": ["between staged", "two restarts", "runs", "newest staged by itself", "runs newest"],
+                  "ST3": ["straight", "not looked for"]})
+    tid = "ST"
+    m = Machine(tid, overlay(tid))
+    version = label_of(between)
+    b, n, l = (layout_blobs(t)[0] for t in (between, newest, later))
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        retag(newest, "follow")
+        drop_tag(version)
+        V.note("ST1", "follows", followed(v).endswith("/rouge-test:follow"), f"follows {followed(v)}")
+        rc, out = v.run("rouge-update 2>&1", timeout=600)
+        said = f"This update needs version {version} first, and {version} cannot be found. Nothing was changed."
+        V.note("ST1", "said", rc == 1 and said in out, f"rouge-update, no tag {version}: status {rc}\n{out}")
+        V.note("ST1", "nothing staged", not staged_image(v), f"staged {staged_image(v) or 'nothing'}")
+        retag(between, version)
+        rc, out = v.run("(rouge-update > /run/st2.out 2>&1; r=$?; grep restarts /run/st2.out; tail -4 /run/st2.out; exit $r)",
+                        timeout=3600)
+        V.note("ST2", "between staged", rc == 0 and staged_image(v) == b, f"tag {version} published; rouge-update: status {rc}, "
+               f"staged {staged_image(v) or 'nothing'} ({version} is {b}, the newest {n})\n{out}")
+        st = update_status(v)
+        V.note("ST2", "two restarts", "takes 2 restarts" in out and (st.get("then") or {}).get("digest") == n,
+               f"status: then {st.get('then')}")
+        ok = restart(v, V.ev["ST2"], version)
+        V.note("ST2", "runs", ok and image_digest(v) == b, f"after the restart: runs {image_digest(v)}")
+        # rouge-update-then.service, with nobody typing anything: its first try
+        # can come before this start's registry setting above, and it tries
+        # again.
+        end = time.time() + 900
+        # Until it has ended too: what it staged is counted after bootc is done.
+        while time.time() < end:
+            _, active = v.run("echo ACTIVE=$(systemctl is-active rouge-update-then.service)")
+            if staged_image(v) == n and "ACTIVE=inactive" in active:
+                break
+            time.sleep(15)
+        _, log = v.run("journalctl -b -u rouge-update-then.service --no-pager -o cat | tail -15")
+        st = update_status(v)
+        V.note("ST2", "newest staged by itself", staged_image(v) == n and st.get("then") is None,
+               f"rouge-update-then.service: staged {staged_image(v) or 'nothing'}, then {st.get('then')}\n{log}")
+        ok = restart(v, V.ev["ST2"], "the newest")
+        st = update_status(v)
+        V.note("ST2", "runs newest", ok and image_digest(v) == n and kept_of(st) == b and st.get("then") is None,
+               f"after the restart: runs {image_digest(v)}, kept {kept_of(st)}, then {st.get('then')}")
+        good, names = uncounted(v)
+        drop_tag(version)
+        retag(later, "follow")
+        offset = os.path.getsize(A.reglog)
+        rc, out = v.run("(rouge-update --auto 2>&1 | tail -6; exit ${PIPESTATUS[0]})", timeout=3600)
+        V.note("ST3", "straight", good and rc == 0 and staged_image(v) == l, f"the newest is good ({names}); follow -> "
+               f"{later}, no tag {version}: rouge-update --auto: status {rc}, staged {staged_image(v) or 'nothing'}\n{out}")
+        asked = [r["path"] for r in registry_since(offset) if r["path"].endswith("/manifests/" + version)]
+        V.note("ST3", "not looked for", not asked, f"requests for {version}: {asked}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("ST1", "harness", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+    for t, title, crit in (
+            ("ST1", "A version that may not be skipped and is not published",
+             f"`rouge-update` exits 1 with the one sentence that {version} is needed and cannot be found, and stages nothing"),
+            ("ST2", "An update over a version that may not be skipped",
+             f"`rouge-update` stages {between} ({version}) and says two restarts, `status --json` names the newest as still "
+             f"to come; after the restart rouge-update-then.service stages the newest by itself; after one more restart "
+             f"it runs, {between} is kept and nothing is left to come"),
+            ("ST3", "A computer that is new enough goes straight",
+             f"with a later version listing the same {version}, and no tag for it: staged directly, and {version} is "
+             f"never asked for")):
+        record(t, title, crit, "pass" if V.passed(t) else "fail", "\n".join(V.ev[t]))
 
 
 # -- power cuts on bootc's writes to the EFI partition (task T270) -------------
@@ -2327,6 +2420,9 @@ def main():
     ap.add_argument("--trial", default="", choices=["", "good", "panic", "never"],
                     help="G: a version on trial (task T054). good: G1; panic: G2 (both: tags two, panic); "
                          "never: G3 (tag stall)")
+    ap.add_argument("--between", default="", metavar="BETWEEN,NEWEST,LATER",
+                    help="ST1 to ST3: a version that may not be skipped (task T1489), on a disk that follows the tag "
+                         "`follow`; three tags of the layout")
     ap.add_argument("--part", help="the workflow's job, which names this run's person-times result (PT-<part>)")
     A = ap.parse_args()
     person_times.install(vmtest)
@@ -2367,6 +2463,8 @@ def main():
             t_trial_panic()
         if A.trial == "never":
             t_trial_never()
+        if A.between:
+            t_between(*A.between.split(","))
         if A.back:
             t_back(*A.back.split(","), order_tags=tuple(t for t in A.order.split(",") if t))
     finally:
@@ -2374,7 +2472,7 @@ def main():
         shutil.rmtree(A.work, ignore_errors=True)
     passed, evidence = person_times.report(A.out)
     # One id a job (the workflow's parts), so that the merged report keeps each.
-    part = A.part or ("I" if A.install else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GP" if A.trial == "panic" else "GN" if A.trial else "MS")
+    part = A.part or ("I" if A.install else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "MS")
     record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}", person_times.CRITERION,
            "pass" if passed else "fail", evidence)
     bad = [r for r in RESULTS if r["result"] != "pass"]

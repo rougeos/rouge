@@ -19,6 +19,13 @@ disks (D189, task T214).
                                                VERSION (plan: print only)
   os/tools/dev-publish prune REF               delete what is older than 30 days
                                                (plan: print only)
+  os/tools/dev-publish steps REF SHA [PUBLISHED]
+                                               before `latest` moves: the versions
+                                               that REF:SHA says no computer may
+                                               skip are those of the checkout, all
+                                               of them published in PUBLISHED (REF
+                                               when not given), and none of what
+                                               `latest` there lists was dropped
   os/tools/dev-publish check-size FILE         fail when FILE is too large for a Release
   os/tools/dev-publish self-test               the decisions, without a registry
 
@@ -47,6 +54,13 @@ one of that index's images; untagged versions are never touched; at most 20 a
 run. A commit missing from the history, or a date that cannot be read, keeps
 the version.
 
+Versions no computer may skip (task T1489; os/files/update/steps, and
+os/docs/ci.md, "Versions that may not be skipped"). Every version that the
+checkout's list or an image of `latest` names is kept for ever: its version
+tag, its index and both its images. When one of them, or what `latest` lists,
+cannot be read, `prune` deletes nothing and `steps` fails: neither goes on
+without it. Only a `latest` that does not exist lists nothing.
+
 Needs skopeo, git, and for the Release and the package's versions gh; the
 token in GH_TOKEN (packages: write to push, contents: write for the Release).
 """
@@ -60,6 +74,13 @@ import sys
 import time
 import urllib.error
 import urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "files", "update"))
+import rouge_version  # noqa: E402
+
+STEPS_FILE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "files", "update", "steps")
+VERSION_LABEL, STEPS_LABEL = rouge_version.LABEL, rouge_version.STEPS_LABEL
+VARIANT_LABEL = "org.opencontainers.image.variant"
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "rougeos/rouge")
 RELEASE = "rouge-dev"
@@ -207,6 +228,111 @@ def index(ref, commit):
     read_back(lambda: reg.manifest(commit)[0], body, f"{ref}:{commit}")
     print(f"{ref}:{commit} @ {sha(body)} (index of {len(children)})")
     return sha(body)
+
+
+# -- the versions no computer may skip (task T1489) ------------------------------
+
+def listed_here():
+    with open(STEPS_FILE) as f:
+        return rouge_version.read_steps(f.read(64 << 10))
+
+
+def image_at(reg, ref):
+    """(digests, {arch: labels}) of REF, an index or one image; None when the
+    registry says there is no such thing. Any other failure is a Fault."""
+    try:
+        body, m = reg.manifest(ref)
+    except Fault as e:
+        if "HTTP 404" in str(e):
+            return None
+        raise
+    digests, labels = {sha(body)}, {}
+    for child in m.get("manifests") or [None]:
+        one = m
+        if child is not None:
+            digests.add(child["digest"])
+            one = reg.manifest(child["digest"])[1]
+        cfg = json.loads(reg.blob(one["config"]["digest"]))
+        labels[cfg.get("architecture")] = cfg.get("config", {}).get("Labels") or {}
+    return digests, labels
+
+
+def lists_of(labels):
+    """The lists that an image's architectures carry."""
+    try:
+        return [rouge_version.label_steps(x.get(STEPS_LABEL)) for x in labels.values()]
+    except ValueError as e:
+        raise Fault(f"a published list cannot be read: {e}")
+
+
+def steps_faults(steps, new, latest, held):
+    """Why the image `new` may not become `latest`; [] when it may.
+
+    steps    the checkout's list
+    new      {arch: labels} of the image to be published
+    latest   {arch: labels} of what `latest` holds, None if there is none
+    held     {version of the list: {arch: labels} under its tag, or None}"""
+    faults = []
+    for arch, labels in sorted(new.items()):
+        version = labels.get(VERSION_LABEL)
+        try:
+            if rouge_version.label_steps(labels.get(STEPS_LABEL), version) != steps:
+                faults.append(f"{arch}: the image lists {labels.get(STEPS_LABEL) or 'nothing'}, the checkout "
+                              f"{','.join(steps) or 'nothing'}")
+            rouge_version.check_steps(steps, version)
+        except ValueError as e:
+            faults.append(f"{arch}: {e}")
+        if steps and rouge_version.parse(version) is None:
+            faults.append(f"{arch}: the image has no version")
+    for v in steps:
+        there = held.get(v)
+        if there is None:
+            faults.append(f"{v}: not published (no version tag)")
+            continue
+        for arch in sorted(set(ARCHES.values()) | set(new)):
+            if arch not in there:
+                faults.append(f"{v}: no {arch} image")
+            elif there[arch].get(VERSION_LABEL) != v:
+                faults.append(f"{v}: its {arch} image says it is {there[arch].get(VERSION_LABEL)}")
+            elif arch in new and there[arch].get(VARIANT_LABEL) != new[arch].get(VARIANT_LABEL):
+                faults.append(f"{v}: its {arch} image is of another variant")
+    for old in lists_of(latest or {}):
+        if len(steps) < len(old) or any(rouge_version.compare(a, b) < 0 for a, b in zip(steps, old)):
+            faults.append(f"latest lists {','.join(old)}: one was dropped or moved back (a version that does not "
+                          f"start is replaced by a later one)")
+    return faults
+
+
+def check_steps(ref, commit, published):
+    steps = listed_here()
+    new = image_at(Registry(ref), commit)
+    if new is None:
+        raise Fault(f"{ref}:{commit} is not there")
+    reg = Registry(published)
+    latest = image_at(reg, MOVING)
+    held = {}
+    for v in steps:
+        there = image_at(reg, v)
+        held[v] = there and there[1]
+    faults = steps_faults(steps, new[1], latest and latest[1], held)
+    if faults:
+        raise Fault("; ".join(faults))
+    print(f"steps: {','.join(steps) or 'none'}" + ("" if latest else f" ({published}:{MOVING} does not exist yet)"))
+
+
+def kept_for_ever(reg, steps, latest):
+    """The digests `prune` never deletes: every listed version's index and
+    images. `latest`: image_at's answer for it."""
+    versions = set(steps)
+    for listed in lists_of(latest[1] if latest else {}):
+        versions.update(listed)
+    out = set()
+    for v in sorted(versions):
+        there = image_at(reg, v)
+        if there is None:
+            raise Fault(f"{v} is listed as not to be skipped and has no version tag: nothing is pruned")
+        out |= there[0]
+    return out
 
 
 # -- push ------------------------------------------------------------------------
@@ -413,13 +539,14 @@ def check_size(path):
 
 # -- pruning ---------------------------------------------------------------------
 
-def prune_plan(versions, latest, latest_children, commit_time, now, days=KEEP_DAYS, limit=PRUNE_MAX):
+def prune_plan(versions, latest, latest_children, commit_time, now, days=KEEP_DAYS, limit=PRUNE_MAX, steps=()):
     """[(version, reason)] to delete and [(version, reason)] kept.
 
     versions         [{id, name (digest), tags}] of the package
     latest           the digest `latest` holds (None if no tag)
     latest_children  the digests of the images in that index
-    commit_time      commit -> seconds since the epoch, or None if unknown"""
+    commit_time      commit -> seconds since the epoch, or None if unknown
+    steps            the digests kept for ever (kept_for_ever)"""
     cut = now - days * 86400
     delete, keep = [], []
     for v in versions:
@@ -429,6 +556,9 @@ def prune_plan(versions, latest, latest_children, commit_time, now, days=KEEP_DA
             continue
         if MOVING in tags or v["name"] == latest or v["name"] in latest_children:
             keep.append((v, f"held by {MOVING}"))
+            continue
+        if v["name"] in steps:
+            keep.append((v, "a version no computer may skip"))
             continue
         why = None
         if not any(COMMIT_TAG.match(t) for t in tags):
@@ -483,7 +613,8 @@ def prune(ref, apply):
         if "HTTP 404" not in str(e):
             raise
         latest, children = None, set()
-    delete, keep = prune_plan(versions, latest, children, git_commit_time, time.time())
+    steps = kept_for_ever(reg, listed_here(), image_at(reg, MOVING))
+    delete, keep = prune_plan(versions, latest, children, git_commit_time, time.time(), steps=steps)
     print(f"prune: {len(versions)} versions, {len(delete)} to delete, {len(keep)} kept")
     for v, why in delete:
         print(f"  delete {v['name'][:19]} {','.join(v['tags'])[:90]} ({why})")
@@ -587,6 +718,74 @@ def self_test():
     why = {v["id"]: r for v, r in keep}
     check("prune: a version tag alone keeps it", "no commit tag" in why.get(12, ""), True)
     check("prune: a young commit's index with its version tag is kept", "younger" in why.get(13, ""), True)
+    # Versions no computer may skip (T1489).
+    s1, s2, s3, now_v = "1.20261101.2000", "1.20261201.2500", "1.20261210.2600", "1.20261224.3000"
+    img = lambda ver, steps=None, variant="test": {a: dict({VERSION_LABEL: ver, VARIANT_LABEL: variant},  # noqa: E731
+                                                           **({STEPS_LABEL: steps} if steps else {}))
+                                                   for a in ARCHES.values()}
+    for name, args, part in (
+            ("none listed", ([], img(now_v), img(s3), {}), None),
+            ("none listed, before the first publish", ([], img(now_v), None, {}), None),
+            ("one listed and published", ([s1], img(now_v, s1), img(s3), {s1: img(s1)}), None),
+            ("one more than latest", ([s1, s2], img(now_v, f"{s1},{s2}"), img(s3, s1), {s1: img(s1), s2: img(s2)}), None),
+            ("one replaced by a later one", ([s2], img(now_v, s2), img(s3, s1), {s2: img(s2)}), None),
+            ("the image lists another", ([s1], img(now_v), img(s3), {s1: img(s1)}), "the image lists nothing"),
+            ("not older than the image", ([now_v], img(now_v, now_v), img(s3), {now_v: img(now_v)}), "not older"),
+            ("not published", ([s1], img(now_v, s1), img(s3), {s1: None}), "not published"),
+            ("one architecture only", ([s1], img(now_v, s1), img(s3), {s1: {"amd64": img(s1)["amd64"]}}), "no arm64 image"),
+            ("another version under the tag", ([s1], img(now_v, s1), img(s3), {s1: img(s2)}), "says it is"),
+            ("of another variant", ([s1], img(now_v, s1), img(s3), {s1: img(s1, variant="apple")}), "another variant"),
+            ("dropped", ([], img(now_v), img(s3, s1), {}), "dropped or moved back"),
+            ("the older of two dropped", ([s2], img(now_v, s2), img(s3, f"{s1},{s2}"), {s2: img(s2)}), "dropped or moved"),
+            ("moved back", ([s1], img(now_v, s1), img(s3, s2), {s1: img(s1)}), "moved back"),
+            ("an image without a version", ([s1], img("0.1", s1), None, {s1: img(s1)}), "has no version")):
+        got = steps_faults(*args)
+        check(f"not to be skipped: {name}", not got if part is None else any(part in f for f in got), True)
+
+    class Held:
+        def __init__(self, at, broken=()):
+            self.at, self.broken = at, broken
+
+        def manifest(self, ref):
+            if ref in self.broken:
+                raise Fault(f"GET manifests/{ref}: HTTP 500")
+            if ref not in self.at:
+                raise Fault(f"GET manifests/{ref}: HTTP 404")
+            body = json.dumps(self.at[ref]).encode()
+            return body, self.at[ref]
+
+        def blob(self, digest):
+            return json.dumps({"architecture": "amd64", "config": {"Labels": {VERSION_LABEL: s1}}}).encode()
+
+    one = {"config": {"digest": D(50)}}
+    tree = {s1: {"manifests": [{"digest": D(51)}]}, D(51): one}
+    got = image_at(Held(tree), s1)
+    check("an index is read with its images", (D(51) in got[0], len(got[0]), got[1]), (True, 2, {"amd64": {VERSION_LABEL: s1}}))
+    check("a tag that is not there is none", image_at(Held(tree), s2), None)
+    kept = kept_for_ever(Held(tree), [s1], None)
+    check("a listed version keeps its index and its images", kept, got[0])
+    old = [{"id": 20, "name": sorted(kept)[0], "tags": [A, s1]}, {"id": 21, "name": sorted(kept)[1], "tags": [f"{A}-x86_64"]},
+           {"id": 22, "name": D(22), "tags": [A]}]
+    delete, _ = prune_plan(old, None, set(), ct, now, steps=kept)
+    check("prune keeps a listed version and its images, however old", [v["id"] for v, _ in delete], [22])
+    latest = (set(), {"amd64": {STEPS_LABEL: s1}})
+    check("what only latest lists is kept too", kept_for_ever(Held(tree), [], latest), got[0])
+    for name, reg, steps in (("a listed version with no tag", Held(tree), [s2]),
+                             ("a listed version that cannot be read", Held(tree, broken=(s1,)), [s1]),
+                             ("an image of it that cannot be read", Held(tree, broken=(D(51),)), [s1])):
+        try:
+            kept_for_ever(reg, steps, None)
+            got = "went on"
+        except Fault:
+            got = "stopped"
+        check(f"prune stops: {name}", got, "stopped")
+    for name, reg in (("latest that cannot be read", Held(tree, broken=(MOVING,))),):
+        try:
+            image_at(reg, MOVING)
+            got = "went on"
+        except Fault:
+            got = "stopped"
+        check(f"stops: {name}", got, "stopped")
     check("the Release's title", title("1.20261222.2787"), "rouge-dev 2026-12-22.2787")
     try:
         title("0.1")
@@ -618,10 +817,12 @@ def main():
             release(a[1], a[2], a[3], a[4], apply)
         elif len(a) == 2 and a[0] == "prune":
             prune(a[1], apply)
+        elif len(a) in (3, 4) and a[0] == "steps":
+            check_steps(a[1], a[2], a[3] if len(a) == 4 else a[1])
         else:
             print(__doc__.split("\n\n")[1], file=sys.stderr)
             return 2
-    except Fault as e:
+    except (Fault, ValueError) as e:
         print(f"::error title=dev-publish::{e}")
         return 1
     return 0

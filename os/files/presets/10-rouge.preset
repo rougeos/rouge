@@ -127,6 +127,9 @@ enable systemd-boot-update.service
 # such a start hangs on boot-complete.target (rouge/update.bst).
 enable rouge-boot-deadline.timer
 enable rouge-boot-fallback.service
+# The rest of an update that takes more than one restart (task T1489); it does
+# nothing unless one is under way.
+enable rouge-update-then.service
 # Clears a failed-boot marker; skipped unless one was recorded.
 enable systemd-boot-clear-sysfail.service
 # Unsure: initramfs unpacked at shutdown so the root can be unmounted cleanly.

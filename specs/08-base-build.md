@@ -481,6 +481,15 @@ Not run on aarch64: T8, T10, U1, U2, E1, P0, P1, the fs-verity reproduction matr
 
 Not in this stage: counting a version that has already been good, a watchdog and lockup detectors. How it is used: `os/docs/install.md`, section 7. Tests G1 to G3 of `updates.py`.
 
+**Proposed (task T1489): some versions may not be skipped.** The same rule as a transition release ([21](21-boot-integrity.md) section 6.5), for any change that one jump cannot make:
+
+- `os/files/update/steps` lists published versions, oldest first. A versioned image carries the list before it as the label `org.rouge.update.steps`.
+- `rouge-update` installs the first listed version later than the one that runs, found as `REPOSITORY:VERSION` beside the name followed, of the computer's variant and architecture; after the restart `rouge-update-then.service` installs the rest. When that version cannot be had, nothing is installed.
+- A listed version is kept for ever, is never dropped from the list, and is replaced by a later one if it does not start.
+- D185 is unchanged: a version set aside is not installed again by itself, and nothing is taken over a listed one that was set aside.
+
+The rules for publishers: `os/docs/ci.md`, "Versions that may not be skipped".
+
 Run by `integrity.py` (U1, U2) on the sealed test image, x86_64, Secure Boot on, our kernel. Image B is the same image sealed again with a stamp file (`/usr/lib/rouge/stamp`, "image B"), so its composefs digest and UKI differ. It is served to the VM as an OCI layout on a second, read-only disk: a local transport, no registry.
 
 **U1, update and fall back:**
