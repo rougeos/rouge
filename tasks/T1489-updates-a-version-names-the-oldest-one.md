@@ -5,7 +5,7 @@ status: in-progress
 owner: t1489-step
 area: os
 created: 2026-12-24
-updated: 2026-12-25T07:51Z
+updated: 2026-12-25T08:20Z
 ---
 
 ## Goal
@@ -47,3 +47,11 @@ Nobody should have to know about it: Settings shows one update, and at most a se
   - When the version in between is not published, nothing is installed, with one plain sentence.
   - The check before publishing was tried on the real registry, reading only, and works for both architectures.
   - It lands with the shared branch, after the outside readings (T1487).
+- 2026-12-25T08:13Z The first of the two outside readings (Gemini), over the updater with the fall-back and the version in between together. Every finding was checked against the code by the OS coordinator.
+  - Taken: ten small repairs, in the updater, in the check before publishing and in the sealing. They are being made on this branch.
+  - The one that matters most: when an update's download fails, what was still to come after it is now forgotten too.
+  - Not taken: findings that the code or bootc's own way of working rules out.
+- 2026-12-25T08:20Z Repair round after the review: the ten points are in, committed locally, not pushed.
+  - Each new self-test was seen failing before its repair.
+  - The order after systemd-bless-boot was tried with throwaway units of the same shape: right on a counted and an uncounted start; without it the counted one runs too early.
+  - Not run: a build or the update tests.

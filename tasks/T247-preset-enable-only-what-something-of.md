@@ -5,7 +5,7 @@ status: in-progress
 owner: small-faults
 area: os
 created: 2026-12-19
-updated: 2026-12-25T07:45Z
+updated: 2026-12-25T08:17Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ Read the whole preset for others of the kind
 ## Done when
 
 - [ ] The preset enables only units that something of ours needs, each with its reason beside it
-- [ ] A lint fails the image when a unit outside that list is enabled
+- [x] A lint fails the image when a unit outside that list is enabled
 
 ## Log
 
@@ -34,3 +34,8 @@ Read the whole preset for others of the kind
   - What nothing of ours uses goes off: systemd's helpers for mounting images and handing out user numbers, its storage volumes, its report sockets, the cloud metadata service, the unused reset units, AppArmor's loader and an empty sound filter.
   - Asked in addition: names are no longer answered over LLMNR, and a test of the product image says what it listens on over the network, each with its reason.
 - 2026-12-25T07:45Z Coordinator's rulings done on base/small-faults: mountfsd, nsresourced (and its drop-in), storage providers, factory reset and TPM clear, AppArmor and filter-chain are off; static links masked. LLMNR and mDNS of resolved off (tried in a booted container: nothing on 5355, only avahi on 5353). S1 now checks what listens on the network, on the TEST image: the product has no shell to ask. Run 51749500917.
+- 2026-12-25T08:13Z The first run is green (51749500917), read by the OS coordinator. It goes to its full run together with the desktop's next version (T1533).
+- 2026-12-25T08:15Z checked: A lint fails the image when a unit outside that list is enabled
+- 2026-12-25T08:15Z Test run 51749500917 passed on both architectures. 55 and 59 enabled units read, all on our list; S1 finds only the expected listeners.
+  - The first item is left for the coordinator: a few units stay until Q157 is decided, or for now (auditd).
+- 2026-12-25T08:17Z checked: A lint fails the image when a unit outside that list is enabled

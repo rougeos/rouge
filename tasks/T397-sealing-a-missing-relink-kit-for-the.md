@@ -5,7 +5,7 @@ status: in-progress
 owner: small-faults
 area: os
 created: 2026-12-22
-updated: 2026-12-25T07:17Z
+updated: 2026-12-25T08:15Z
 ---
 
 ## Goal
@@ -28,3 +28,5 @@ The sealing step should fail with a plain message when the image's kernel is our
 - 2026-12-25T07:17Z Done on base/small-faults. Check first (os/tools/seal-image-test, a stand-in podman): before the change seal-image went on with no kit; after it, it stops and names the kernel's release and the kits held. Kernels with no certificate slot (freedesktop-sdk's) and swap-kernel without --kit (says so in the environment) are sealed as before. Not yet run on a real image.
 - 2026-12-25T07:17Z checked: os/tools/seal-image fails, with the kernel's version and the kits it holds in the message, when the image's kernel needs a kit that the tools lack; a check written first and seen to pass wrongly today
 - 2026-12-25T07:17Z checked: The cases where skipping is right (a kernel that is not ours) are named in the tool and in os/docs/sealing.md
+- 2026-12-25T08:13Z The first run is green (51749500917), read by the OS coordinator. It goes to its full run together with the desktop's next version (T1533).
+- 2026-12-25T08:15Z Test run 51749500917 passed: the seal-image test on both architectures, and sealing as usual.

@@ -5,7 +5,7 @@ status: in-progress
 owner: small-faults
 area: os
 created: 2026-12-21
-updated: 2026-12-25T07:17Z
+updated: 2026-12-25T08:15Z
 ---
 
 ## Goal
@@ -26,3 +26,5 @@ Seen on the Mac variant's first full build (T324): nvme_core is built into that 
 - 2026-12-25T07:17Z Done on the branch base/small-faults (a76d8aaf2): initramfs-check reads the kernel's modules.builtin, prints 'name: built in' and does not fail for it. New self-test (initramfs-check self-test) passes; not run on a real variant image.
 - 2026-12-25T07:17Z checked: A required name found in the kernel's modules.builtin is reported as built in and does not fail the guard
 - 2026-12-25T07:17Z checked: The tool's self-test covers it
+- 2026-12-25T08:13Z The first run is green (51749500917), read by the OS coordinator. It goes to its full run together with the desktop's next version (T1533).
+- 2026-12-25T08:15Z Test run 51749500917 passed: initramfs-check and its self-test on both architectures.

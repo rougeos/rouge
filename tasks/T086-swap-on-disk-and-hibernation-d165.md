@@ -5,7 +5,7 @@ status: in-progress
 owner: t086-swap
 area: os
 created: 2026-12-17
-updated: 2026-12-25T06:31Z
+updated: 2026-12-25T08:11Z
 ---
 
 ## Goal
@@ -48,3 +48,4 @@ Open points are Q115 and Q162: which way to hibernation (carry an unmerged serie
 - 2026-12-25T06:31Z The trial has started: swap on a disk of its own, encrypted, behind a compressed cache, without zram, on a virtual machine with 8 GB. Three cases, with the guard on and off, three times each.
   - The first run went well for the app: it was paused, lived through a window and a password check, and went on afterwards.
   - The computer was silent for about 6 seconds before the pause, which is too long; that is looked at with the other runs.
+- 2026-12-25T08:11Z The trial's series is running, seen by the OS coordinator: one VM, the third repeat began at 08:10Z, and the last file was written a minute before. The agent reports when the series has ended.

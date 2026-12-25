@@ -5,7 +5,7 @@ status: in-progress
 owner: small-faults
 area: os
 created: 2026-12-24
-updated: 2026-12-25T07:45Z
+updated: 2026-12-25T08:15Z
 parent: T1147
 ---
 
@@ -29,3 +29,5 @@ Seen in a trial for T1147, not on a real computer. New plugins and plugins of an
   - Not seen yet: a whole image built with it, so two builds being the same is shown only by the dates coming from content alone. The first update will fetch the layers with plugins once (size not measured).
 - 2026-12-25T07:19Z checked: A plugin changed by an update, with the same size, is read anew by a person who has an old list
 - 2026-12-25T07:45Z Two builds with the same plugin dates: not built twice here; the repro check on main covers it after the landing (coordinator).
+- 2026-12-25T08:13Z The first run is green (51749500917), read by the OS coordinator. It goes to its full run together with the desktop's next version (T1533).
+- 2026-12-25T08:15Z Test run 51749500917 passed: 223 plugins' dates checked against content on both architectures, 0 wrong.

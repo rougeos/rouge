@@ -5,7 +5,7 @@ status: in-progress
 owner: small-faults
 area: os
 created: 2026-12-24
-updated: 2026-12-25T07:45Z
+updated: 2026-12-25T08:17Z
 parent: T1136
 ---
 
@@ -18,7 +18,7 @@ Five seconds is the usual wait of a name lookup, so a lookup under way is the li
 ## Done when
 
 - [x] The cause is read in the source and made to happen on purpose
-- [ ] A shutdown never waits more than a second for it, with a test
+- [x] A shutdown never waits more than a second for it, with a test
 
 ## Log
 
@@ -32,3 +32,7 @@ Five seconds is the usual wait of a name lookup, so a lookup under way is the li
 - 2026-12-25T07:32Z checked: The cause is read in the source and made to happen on purpose
 - 2026-12-25T07:37Z Read and accepted. The cause: at a shutdown the name service stops reading its DNS socket a moment before it closes it. A lookup under way asks there once more and waits 5 seconds for an answer that cannot come. In a container 33 of 40 stops were held; with the repair, none of 40.
 - 2026-12-25T07:45Z In run 51749500917 (with the new test CK1).
+- 2026-12-25T08:13Z The first run is green (51749500917), read by the OS coordinator. It goes to its full run together with the desktop's next version (T1533).
+- 2026-12-25T08:15Z checked: A shutdown never waits more than a second for it, with a test
+- 2026-12-25T08:15Z Test run 51749500917 passed. CK1: the lookup alone waits 10 s against a silent server; with the drop-in, stopping timesyncd took 10 ms.
+- 2026-12-25T08:17Z checked: A shutdown never waits more than a second for it, with a test
