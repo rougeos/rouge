@@ -185,6 +185,20 @@ pub fn key(h: &Host, list: NodeId, i: usize) -> String {
     }
 }
 
+/// The inspect key of row `i` of `list`: the real row's, or a row built ahead's (first_rows.rs).
+pub(crate) fn inspect_key(h: &Host, list: NodeId, i: usize) -> Option<String> {
+    if let Some(c) = h.tree().row(list, i) {
+        return h.tree().nodes.get(&c).map(|n| n.key.clone());
+    }
+    let c = late_row(list, i)?;
+    LATE.with(|l| l.borrow().as_ref().and_then(|l| l.host.tree().nodes.get(&c).map(|n| n.key.clone())))
+}
+
+/// Whether row `i` of `list` was last built as an empty slot.
+pub(crate) fn is_empty(list: NodeId, i: usize) -> bool {
+    LISTS.with(|l| l.borrow().get(&list).is_some_and(|s| s.empty.contains(&i)))
+}
+
 /// The app's JavaScript runs on this thread (node-host's `here.rs`): `rows` is answered inside
 /// the call that emits it, so there is nothing to wait for.
 static JS_HERE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
