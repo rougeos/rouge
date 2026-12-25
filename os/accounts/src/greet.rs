@@ -1,7 +1,9 @@
 //! The sign-in screen's requests (task T1306): a socket of the account
 //! service's, /run/rouge/greet, the user rouge-greeter's alone. It answers that
 //! user's compositor (the leader of the session rouge-greeter.service opens),
-//! on connections of its own making:
+//! on connections of its own making. An admitted one is told
+//! `{"answer":"ready"}` before anything is read, as on the check's socket; a
+//! refused one is closed without a word. On each, one of:
 //!
 //! - `{"op":"list"}`: the accounts and whose sign-in was the last, one line
 //!   now and one at each change.
@@ -422,6 +424,9 @@ fn line(s: &mut UnixStream) -> Option<Value> {
 
 fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
     let _ = s.set_write_timeout(Some(Duration::from_secs(5)));
+    if !check::ready(&mut s, leader.as_raw_fd()) {
+        return;
+    }
     let Some(req) = line(&mut s) else { return };
     match req["op"].as_str() {
         Some("list") => list(&mut s, &leader),
@@ -734,6 +739,29 @@ mod tests {
         assert_eq!(l["last"], "b");
         assert_eq!(l["accounts"][1], json!({"user": "b", "name": "B", "state": "closing", "unsaved": true}));
         assert_eq!(listed(&json!({"users": []}))["last"], Value::Null);
+    }
+
+    #[test]
+    fn an_admitted_connection_is_told_before_it_asks() {
+        use std::io::Read;
+        let (mut near, far) = UnixStream::pair().unwrap();
+        // This process stands for the leader.
+        // SAFETY: a system call with two integers; a new descriptor.
+        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, std::process::id() as libc::pid_t, 0) };
+        assert!(fd >= 0);
+        // SAFETY: as above.
+        let leader = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd as i32) };
+        let t = std::thread::spawn(move || serve(far, leader, &Mutex::new(())));
+        near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut got = [0; 19];
+        near.read_exact(&mut got).unwrap();
+        assert_eq!(&got, b"{\"answer\":\"ready\"}\n");
+        assert!(!t.is_finished(), "it waits for the request");
+        near.write_all(b"{\"op\":\"other\"}\n").unwrap();
+        let mut rest = String::new();
+        near.read_to_string(&mut rest).unwrap();
+        assert_eq!(rest, "{\"answer\":\"unavailable\",\"reason\":\"request\"}\n");
+        t.join().unwrap();
     }
 
     #[test]

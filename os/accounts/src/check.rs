@@ -9,6 +9,10 @@
 //! normalizer's own working space, used only for text that is not in NFC
 //! already (form.rs).
 //!
+//! An admitted connection is told so, once and before anything is read:
+//! `{"answer":"ready"}`. Until then a caller may still be in the queue, though
+//! its connect succeeded. A refused one is closed without a word.
+//!
 //! The compositor connects when the session starts and keeps the connection,
 //! so it knows before it locks that the check exists.
 
@@ -244,11 +248,22 @@ fn read_line(s: &mut UnixStream, leader: RawFd, arrive: Duration) -> Result<(usi
     }
 }
 
+/// Tell an admitted connection that it is, before anything is read; nothing
+/// once the process of `leader` has ended. False: the connection is over. The
+/// stream's write limit holds for it.
+pub(crate) fn ready(s: &mut UnixStream, leader: RawFd) -> bool {
+    !ended(leader) && s.write_all(b"{\"answer\":\"ready\"}\n").is_ok()
+}
+
 /// Answer the requests of an admitted connection until it ends, or the
 /// process of `leader` (a pidfd) does. `check` gets the password in its one
 /// form.
 pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
     let _ = s.set_write_timeout(Some(ARRIVE));
+    // The place is held and the block is locked: a password can be asked.
+    if !ready(&mut s, leader) {
+        return;
+    }
     loop {
         let (length, end) = match read_line(&mut s, leader, arrive) {
             Ok(l) => l,
@@ -494,6 +509,7 @@ mod tests {
                     Answer::Right
                 });
             });
+            told_ready(&near);
             if pending {
                 // A request that waits when the leader is found gone.
                 leader.kill().unwrap();
@@ -528,6 +544,7 @@ mod tests {
             l.wait().unwrap();
             Answer::Right
         });
+        told_ready(&near);
         let mut l = String::new();
         assert!(matches!(BufReader::new(&near).read_line(&mut l), Ok(0)) && l.is_empty(), "{l}");
     }
@@ -547,7 +564,17 @@ mod tests {
             block.all().to_vec()
         });
         near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        told_ready(&near);
         (near, seen, t)
+    }
+
+    const READY: &[u8] = b"{\"answer\":\"ready\"}\n";
+
+    /// The first line of an admitted connection, and nothing beyond it.
+    fn told_ready(mut s: &UnixStream) {
+        let mut got = [0; READY.len()];
+        s.read_exact(&mut got).unwrap();
+        assert_eq!(got, READY);
     }
 
     fn answer(r: &mut BufReader<&UnixStream>) -> String {
@@ -558,6 +585,50 @@ mod tests {
 
     fn request(pw: &[u8]) -> Vec<u8> {
         [format!("{{\"op\":\"check\",\"length\":{}}}\n", pw.len()).as_bytes(), pw].concat()
+    }
+
+    // `served` reads the line from a caller that has sent nothing.
+    #[test]
+    fn a_caller_that_has_gone_is_told_nothing_and_holds_nothing() {
+        let (near, far) = UnixStream::pair().unwrap();
+        near.shutdown(std::net::Shutdown::Both).unwrap();
+        let leader = pidfd(std::process::id());
+        let start = Instant::now();
+        serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &|_, _| unreachable!());
+        assert!(start.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_caller_that_reads_nothing_is_given_up_at_the_write_limit() {
+        let (mut near, mut far) = UnixStream::pair().unwrap();
+        // Its buffer full: the line cannot be written.
+        far.set_nonblocking(true).unwrap();
+        while far.write(&[0; 4096]).is_ok() {}
+        far.set_nonblocking(false).unwrap();
+        far.set_write_timeout(Some(Duration::from_millis(200))).unwrap();
+        let leader = pidfd(std::process::id());
+        let start = Instant::now();
+        assert!(!ready(&mut far, leader.as_raw_fd()));
+        assert!(start.elapsed() < Duration::from_secs(2), "{:?}", start.elapsed());
+        near.set_nonblocking(true).unwrap();
+        let mut got = Vec::new();
+        let _ = near.read_to_end(&mut got);
+        assert!(got.iter().all(|b| *b == 0));
+    }
+
+    #[test]
+    fn a_refused_connection_is_closed_without_a_word() {
+        let path = std::env::temp_dir().join(format!("check-refused-{}", std::process::id()));
+        let listener = listen(path.to_str().unwrap(), None).unwrap();
+        std::thread::spawn(move || {
+            accept::<()>(&listener, "test", 1, &|_| None, Arc::new(|(), _, _| unreachable!()));
+        });
+        let mut s = UnixStream::connect(&path).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut got = Vec::new();
+        s.read_to_end(&mut got).unwrap();
+        assert!(got.is_empty(), "{got:?}");
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

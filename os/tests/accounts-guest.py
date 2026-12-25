@@ -3628,8 +3628,11 @@ LEADER = r'''
 import json, os, signal, socket, subprocess, sys, time
 CHECK = "/run/rouge/accounts-check"
 
+class Conn(socket.socket):
+    greeted = None
+
 def connect():
-    s = socket.socket(socket.AF_UNIX)
+    s = Conn(socket.AF_UNIX)
     # A connect that waits for room, as the compositor's has to: one that does
     # not fails while others fill the queue.
     s.connect(CHECK)
@@ -3650,11 +3653,20 @@ def read(s):
         got += b
     return json.loads(got)
 
+# The first line of a connection, waited for once: ready where it is admitted.
+def greeted(s):
+    if s.greeted is None:
+        s.greeted = read(s)
+    return s.greeted
+
 # `took` is this side's time, from `t0` (before the connect, where it made
 # one); `seconds` is the service's own word in a wrong or early answer.
 def check(s, password, t0=None):
     data = password.encode()
     t0 = t0 or time.time()
+    # Nothing is asked of a connection that was not told it is admitted.
+    if greeted(s) != {"answer": "ready"}:
+        return {**greeted(s), "took": round(time.time() - t0, 3)}
     try:
         s.sendall(b'{"op":"check","length":%d}\n' % len(data) + data)
     except OSError:
@@ -3703,6 +3715,11 @@ def lead():
             if s is not None:
                 s.close()
             s, r = None, {}
+        elif do == "ready":
+            if s is not None:
+                s.close()
+            s = connect()
+            r = greeted(s)
         elif do == "second":
             t = connect()
             r = read(t)
@@ -3726,6 +3743,7 @@ def lead():
         elif do == "stall":
             if s is None:
                 s = connect()
+            greeted(s)
             t0 = time.time()
             s.sendall(b'{"op":"check","length":20}\nhalf')
             r = read(s)
@@ -3969,6 +3987,8 @@ def lk1(say):
             and bool(after["loops"]) == signed_in)
 
     try:
+        told = lead.do("ready")
+        say("told that it is admitted before it asks", told, told == {"answer": "ready"})
         answers("signed out", False)
         say("session", lead.session(), lead.session().get("Service") == "rouge-signin")
         for which in HEADER_COPIES:

@@ -425,6 +425,18 @@ def notify(text):
         s.sendto(text.encode(), "\0" + a[1:] if a[0] == "@" else a)
 
 
+def told_ready(s):
+    """The first line of an admitted connection, read before anything is asked:
+    nothing else can come before that."""
+    got = b""
+    while not got.endswith(b"\n"):
+        b = s.recv(100)
+        if not b:
+            break
+        got += b
+    return got == b'{"answer":"ready"}\n'
+
+
 def stand_greeter():
     """The sign-in screen's compositor: ready, then each command of RUN/cmd,
     its answers as lines of RUN/out."""
@@ -457,6 +469,10 @@ def stand_greeter():
             continue
         s = socket.socket(socket.AF_UNIX)
         s.connect("/run/rouge/greet")
+        if not told_ready(s):
+            say("not told ready")
+            say("end")
+            continue
         if c["op"] == "list":
             s.sendall(b'{"op":"list"}\n')
             s.setblocking(False)
