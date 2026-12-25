@@ -1,0 +1,11 @@
+# The description of the graphics cards for containers (spec 37; task
+# T1562), written again by /usr/libexec/rouge/gpu-cdi whenever a node of a
+# card comes or goes. It reads what is there, so any event will do; it
+# returns at once when another run is at work.
+#
+# After 60-rouge-nvidia.rules, whose program makes Nvidia's nodes on the
+# same events.
+ACTION=="add|remove", SUBSYSTEM=="drm", KERNEL=="renderD*", RUN+="/usr/libexec/rouge/gpu-cdi"
+ACTION=="add|remove", SUBSYSTEM=="kfd", RUN+="/usr/libexec/rouge/gpu-cdi"
+ACTION=="add|remove", SUBSYSTEM=="module", KERNEL=="nvidia|nvidia_modeset|nvidia_uvm", RUN+="/usr/libexec/rouge/gpu-cdi"
+ACTION=="bind", SUBSYSTEM=="pci", DRIVER=="nvidia", RUN+="/usr/libexec/rouge/gpu-cdi"

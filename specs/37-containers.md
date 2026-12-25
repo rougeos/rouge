@@ -29,7 +29,24 @@ Already on in the image, read on the lab desktop on 2026-12-22: each person's AP
 
 Root's API socket (`/run/podman/podman.sock`) is not turned on: the first list of presets enabled it, marked unsure, and D400 has containers per person only, so the line was removed on 2026-12-22.
 
-Not built yet, of what is decided: the graphics card's device description (C4).
+### The graphics card (C4, T1562)
+
+A container gets the card only when it asks: `podman run --device system/gpu=all …`. `/usr/libexec/rouge/gpu-cdi`, run by udev whenever a node of a card comes or goes, writes the descriptions (CDI) to `/run/cdi` from the cards there are.
+
+| Name | What it hands over |
+| --- | --- |
+| `system/gpu=all` | Every card of the computer. Only `all`: a number would mean another card on another day. |
+| `nvidia.com/gpu=all`, `=0`, `=1` … | Nvidia's cards under Nvidia's driver: the device nodes and, read-only, the driver's files. |
+| `amd.com/gpu=all`, `=0` … | AMD's cards and `/dev/kfd`. |
+| `intel.com/gpu=all`, `=0` … | Intel's cards. |
+
+- **Open drivers** (AMD, Intel, a virtual machine's card, `nouveau`): the render node, and `/dev/kfd` for AMD. The container brings Mesa or ROCm. No `card*` node, which can set the screen.
+- **Nvidia:** the nodes, the libraries for computing (CUDA), drawing (EGL, OpenGL ES, Vulkan) and video (NVDEC, NVENC), and `nvidia-smi`. Not OpenCL, OptiX, DLSS or the CUDA debugger. The container brings the loaders (`libvulkan1`, `libegl1`), and Vulkan also needs `libx11-6` and `libxext6` in it.
+- **No hook runs and no `ldconfig`:** each library is mounted under the name programs load, in Debian's folder and in Fedora's. So `ldconfig -p` in the container does not list them, and a container with a newer CUDA than the driver does not switch to its forward-compatibility libraries by itself. Alpine gets the devices, but Nvidia's libraries need glibc.
+- **Numbers** follow the PCI bus, as `nvidia-smi` numbers cards. CUDA's own default order is fastest first: set `CUDA_DEVICE_ORDER=PCI_BUS_ID` where a program's numbers must match. A container given `=1` alone calls that card 0.
+- **What it grants:** nothing that the account could not open already. Render nodes, `kfd` and Nvidia's nodes are 0666 on the machine; the description only brings them into the container.
+- **Docker's ways of asking**, through the API socket: `--device nvidia.com/gpu=all`, and in compose `devices:` with that name or `driver: cdi` with `device_ids:`, work. **`docker run --gpus all` and compose's `driver: nvidia` are ignored without a word** by Podman 6.2.1, whose compatibility API honours only `cdi`. Podman's own `podman run --gpus all` works with Nvidia's and AMD's cards, not with Intel's or a virtual one.
+- **Tested:** the program over made-up trees in every build (`os/tests/gpu-cdi.py`); in the VM, CT11 (a container that asks opens the node, one that does not has none; it does not draw); on the test PC with a real card, `lab/gpu-container.sh`.
 
 ### What a container reaches of the kernel (T513)
 
