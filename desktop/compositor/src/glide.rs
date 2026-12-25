@@ -50,6 +50,7 @@ use smithay::{
 use std::time::Duration;
 
 use crate::{
+    screens::ScreenId,
     scroll::{Kind, Step},
     state::Comp,
     toolkit::Toolkit,
@@ -337,9 +338,9 @@ impl Comp {
         }
         match &self.backend {
             // The refresh that shows it draws the next.
-            crate::backend::Backend::Udev(_) if drawn => self.dirty = true,
+            crate::backend::Backend::Udev(_) if drawn => self.screens[ScreenId::ONLY].dirty = true,
             crate::backend::Backend::Udev(_) => {
-                self.dirty = true;
+                self.screens[ScreenId::ONLY].dirty = true;
                 self.render_after(self.frame_duration());
             }
             crate::backend::Backend::Headless(_) => self.schedule_redraw(),
@@ -352,7 +353,7 @@ impl Comp {
     /// lately.
     fn refresh_us(&self) -> u64 {
         let (now, frame) = (self.now_us(), self.frame_duration().as_micros() as u64);
-        match self.last_refresh_us {
+        match self.screens[ScreenId::ONLY].last_refresh_us {
             Some(last) if last <= now && now - last < 4 * frame => last + (now - last) / frame * frame,
             _ => now,
         }

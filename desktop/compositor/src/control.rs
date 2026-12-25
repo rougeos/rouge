@@ -148,6 +148,7 @@ use smithay::{
     wayland::{compositor::with_states, shell::xdg::XdgToplevelSurfaceData},
 };
 
+use crate::screens::ScreenId;
 use crate::state::{Comp, WinData, win_id};
 
 const MAX_REQUEST: usize = 64 * 1024;
@@ -1065,7 +1066,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::SetDesktopCorners { radius, corners } => {
             let max = crate::corners::RADIUS_MAX;
             let radius = match radius {
-                None => Ok(state.desktop_corners.radius),
+                None => Ok(state.screens[ScreenId::ONLY].desktop_corners.radius),
                 Some(Value::String(d)) if d == "default" => Ok(0),
                 Some(v) => v
                     .as_u64()
@@ -1074,14 +1075,14 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     .ok_or_else(|| format!("radius is a whole number of points from 0 (off) to {max}, or \"default\"")),
             };
             let top_only = match corners.as_deref() {
-                None => Ok(state.desktop_corners.top_only),
+                None => Ok(state.screens[ScreenId::ONLY].desktop_corners.top_only),
                 Some("all") => Ok(false),
                 Some("top") => Ok(true),
                 Some(_) => Err("corners is \"all\" or \"top\"".to_string()),
             };
             match (radius, top_only) {
                 (Ok(r), Ok(t)) => {
-                    let d = &mut state.desktop_corners;
+                    let d = &mut state.screens[ScreenId::ONLY].desktop_corners;
                     if (d.radius, d.top_only) != (r, t) {
                         tracing::info!("desktop corners: radius {r}, {}", if t { "top" } else { "all" });
                     }
@@ -1092,7 +1093,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 (Err(e), _) | (_, Err(e)) => json!({"ok": false, "error": e}),
             }
         }
-        Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
+        Request::Frames => json!({"ok": true, "frames": state.screens[ScreenId::ONLY].frames, "uptime_ms": state.ms_since_start()}),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestScroll { .. }
             | Request::TestAxis { .. }

@@ -2,11 +2,10 @@
 id: T985
 title: Compositor: several screens, connected and taken away while in use
 status: in-progress
-owner: t310-lock
+owner: t985-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:33Z
-blocked: The rest of step 1 waits for four branches to be in the tree (T664, T972 with T455, T1007, T1008), then for the coordinator's word. What could be done before is ready: 54bf603a9 on kit/t985-per-screen.
+updated: 2026-12-25T22:43Z
 ---
 
 ## Goal
@@ -57,3 +56,10 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
 - 2026-12-23T22:17Z blocked: The rest of step 1 waits for four branches to be in the tree (T664, T972 with T455, T1007, T1008), then for the coordinator's word. What could be done before is ready: 54bf603a9 on kit/t985-per-screen.
 - 2026-12-23T22:44Z The page is on main in 75ed6b00e.
 - 2026-12-23T23:33Z OS coordinator: whether a laptop goes on with its lid closed and a monitor connected is the owner's to say, since D135 allows no exception today. The recommendation is yes, as on macOS, with sleep within 5 seconds once the monitor is unplugged. It is asked when the steps for several screens begin.
+- 2026-12-25T22:42Z Moved forward: the owner wants 120 pictures a second with a 5K screen attached (T1566), and today the desktop draws only one screen.
+  - The rest of step 1 no longer waits for T1007 and T1008, which wait for an answer of the owner's. They will be brought onto the new tree when they are answered.
+  - Of the four branches it waited for, T664 and T972 with T455 are on main.
+- 2026-12-25T22:42Z unblocked
+- 2026-12-25T22:43Z assigned: t985-screens
+- 2026-12-25T22:43Z started
+- 2026-12-25T22:43Z t985-screens takes step 1: branch kit/t985-step-1 from main 2662b1b91. Reading and counting first; a plan goes to the coordinator before code.

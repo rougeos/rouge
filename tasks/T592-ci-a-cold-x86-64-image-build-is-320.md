@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-25T21:26Z
+updated: 2026-12-25T22:25Z
 ---
 
 ## Goal
@@ -27,3 +27,8 @@ A warm run is not affected: this is the cost of losing the cache, which happened
 - 2026-12-25T21:26Z started
 - 2026-12-25T21:26Z Two elements at once is tried on the image job, on the same tree as run 51845616253, whose first build of a branch took 1155 s on x86_64 and 1132 s on arm64, one element after the other (run 51850416736).
   - Why it was one at a time: a setting of ours since the first commit, and a trial of T084 in which three images composed side by side were slower. The image job composes one image now.
+- 2026-12-25T22:00Z Two at once is faster, measured on the same tree: the build step took 1001 s instead of 1157 on x86_64 and 955 instead of 1132 on arm64. The image's own element took the same time in both runs (209 and 204 s), so the machines were alike.
+  - Each element takes longer beside another (our services 1.3 to 1.9 times), the whole takes 13 to 15 % less.
+  - One at a time was a setting of ours, never measured for compiled elements. What two at once does to the kernel's own time was not measured: that needs a cold run.
+  - It goes to main with the next small build.
+- 2026-12-25T22:25Z Two at once is green on its own branch (run 51854250778), where little had to be compiled: the build step took 292 s. It lands with T1562's full run.

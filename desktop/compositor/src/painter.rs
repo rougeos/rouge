@@ -708,6 +708,8 @@ impl Comp {
     /// Before each frame: gather what is shown (the check's pieces, the
     /// frames), then ask for what is missing.
     pub fn painter_frame(&mut self) {
+        // The screen this pass draws, and its scale: read here for all that is prepared for it.
+        let (screen, scale) = (self.output.clone(), self.draw_scale());
         self.painter.seen.clear();
         let shown = std::mem::take(&mut self.painter.test_shown);
         self.painter.ready.clear();
@@ -720,8 +722,8 @@ impl Comp {
         let painter = &mut self.painter;
         painter.test_bufs.retain(|(k, _, _)| shown.iter().any(|(s, _)| s == k));
         painter.test_shown = shown;
-        self.frames_prepare();
-        self.grips_show_prepare();
+        self.frames_prepare(&screen, scale);
+        self.grips_show_prepare(&screen, scale);
         let p = &mut self.painter;
         if p.seen != p.wanted {
             p.wanted = std::mem::take(&mut p.seen);

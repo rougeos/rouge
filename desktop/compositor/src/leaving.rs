@@ -53,6 +53,7 @@ use smithay::{
         PopupKind, PopupManager,
         utils::{bbox_from_surface_tree, surface_primary_scanout_output},
     },
+    output::Output,
     reexports::{
         pixman,
         wayland_server::{Client, DataInit, DisplayHandle, New, Resource, WEnum, backend::{GlobalId, ObjectId}, protocol::wl_surface::WlSurface},
@@ -218,8 +219,10 @@ fn placed(at: Rect, middle: (f64, f64), size: f64, by: f64, o: Point<i32, Physic
 }
 
 /// A popup the last frame showed, and where: its window's surface, the surface it opened from, its
-/// surface's place from its window's (points), and in that frame's pixels, at its scale.
+/// surface's place from its window's (points), and in that frame's pixels, at its scale, on the
+/// screen the frame was for.
 struct Shown {
+    screen: Output,
     popup: PopupSurface,
     root: WlSurface,
     parent: WlSurface,
@@ -328,15 +331,16 @@ impl Leaving {
 impl Comp {
     /// After each frame: the popups it showed, and where. Only these can leave.
     pub fn popups_shown(&mut self) {
-        let (screen, scale) = (self.output_rect(), self.draw_scale());
-        self.leaving.shown.clear();
-        for w in self.space.elements() {
+        let (screen, scale) = (self.output.clone(), self.draw_scale());
+        let area = self.space.output_geometry(&screen).unwrap_or_default();
+        let mut shown = Vec::new();
+        for w in self.windows_shown(&screen) {
             let Some(root) = w.toplevel().map(|t| t.wl_surface()) else { continue };
             let popups: Vec<_> = PopupManager::popups_for_surface(root).collect();
             let Some(loc) = self.space.element_location(w).filter(|_| !popups.is_empty()) else { continue };
             // Its window's surface in the scene (render.rs, `content` and `window_framed`).
             let offset = self.frame_draws.get(&win_id(w)).map(|f| f.offset).unwrap_or_default();
-            let base: Point<i32, Physical> = (loc - crate::shape::geometry(w).loc + offset - screen.loc).to_physical_precise_round(scale);
+            let base: Point<i32, Physical> = (loc - crate::shape::geometry(w).loc + offset - area.loc).to_physical_precise_round(scale);
             for (kind, offset) in popups {
                 let from = popup_from(w, &kind, offset);
                 let PopupKind::Xdg(popup) = kind else { continue };
@@ -347,10 +351,12 @@ impl Comp {
                     // been taken since the frame's elements were made (render.rs, `window_framed`).
                     let at = popup_px(base, from, scale);
                     let (parts, fill) = if asked(surface).is_some() { (parts_px(surface, at, scale), fill_of(surface)) } else { Default::default() };
-                    self.leaving.shown.push(Shown { popup, root: root.clone(), parent, from, at, scale, parts, fill });
+                    shown.push(Shown { screen: screen.clone(), popup, root: root.clone(), parent, from, at, scale, parts, fill });
                 }
             }
         }
+        self.leaving.shown.retain(|s| s.screen != screen);
+        self.leaving.shown.append(&mut shown);
     }
 
     /// A popup is being destroyed. If the last frame showed it, it leaves.
@@ -418,7 +424,7 @@ impl Comp {
     }
 
     fn keep(&mut self, s: Shown, exit: Exit) -> Result<Gone, String> {
-        let Shown { popup, root, parent, from, at, scale, parts, fill } = s;
+        let Shown { screen, popup, root, parent, from, at, scale, parts, fill } = s;
         let surface = popup.wl_surface();
         if !surface.alive() || !root.alive() {
             return Err("its surface or its window's is gone".into());
@@ -426,7 +432,8 @@ impl Comp {
         if !self.backend.is_active() || scale != self.draw_scale() {
             return Err("the screen is not as it was".into());
         }
-        let out: Size<i32, Physical> = self.output_rect().size.to_physical_precise_round(scale);
+        let area = self.space.output_geometry(&screen).unwrap_or_default();
+        let out: Size<i32, Physical> = area.size.to_physical_precise_round(scale);
         let now = Instant::now();
         let Some(room) = self.leaving.spent.room(now, pixels(Rectangle::from_size(out))) else {
             return Err(format!("{PICTURES_MAX} were made just now"));

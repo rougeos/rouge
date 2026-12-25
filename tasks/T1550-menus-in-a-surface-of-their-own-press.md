@@ -5,8 +5,7 @@ status: in-progress
 owner: t1550-held-press
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T16:53Z
-blocked: Waits for T1543 (long menus): choosing an item by letting go over it changes the same files, popups.rs and the menu components. The renderer's and the compositor's halves are done.
+updated: 2026-12-25T22:20Z
 parent: T535
 ---
 
@@ -78,3 +77,25 @@ It matters now, because the menus of the menu bar always open in a surface of th
 - 2026-12-25T16:51Z Seen on the test PC by the OS coordinator, with the eighteenth build and a real browser: a right button held from the press on chooses the entry it is let go over; over an entry that is switched off the menu stays; over another app's window that window is told nothing and the menu stays open.
   - One thing to follow: with the browser not in front, its menu opened on the press, but the window came forward only at the release. By D213 it comes forward at once when the app answers the press with a menu. Our own check has that; asked for the log line of the menu's grab.
 - 2026-12-25T16:53Z Answered: the browser takes no grab for its page's menu, so the desktop does not see that the press was answered with one, and the window waits for the release. A small task of its own; nothing in the held press is wrong.
+- 2026-12-25T18:42Z unblocked
+- 2026-12-25T18:42Z T1543's run is green on arm64, so the last part starts, on top of its branch: choosing an item by letting go over it, for menus in a surface of their own.
+- 2026-12-25T18:43Z started
+- 2026-12-25T18:48Z Third part written on kit/t1550-choose (from T1543's branch): a release on a menu's own popup ends the trigger's held press, and our compositor keeps a held press to the surface it began on but for a popup of the client. Checks added; a click that opens a menu is now held 100 ms in four check files. Trials running: gh-51831679395 (kit), gh-51831689332 (compositor).
+- 2026-12-25T19:32Z Part 3 trials: window surfaces' held gestures pass; compositor's held_menu and held_menu_layers pass and the fault turns both red (gh-51833437986). Bar checks not yet judged (they need a session) and Escape while held does not close a menu in its own surface, though it does in the window: diagnosing in gh-51836957828.
+- 2026-12-25T19:59Z A click held as long as a person holds it (100 ms) opens a menu of a shell surface (a bar's), and the next click on an item then picks nothing. It is not this part's doing: the code it started from does the same (hosted job gh-51838587620, the two codes and the two tests crossed).
+  - The checks did not see it because they pressed and let go in one breath.
+  - Nobody meets it today: the desktop's own bar opens no menu yet. It is to be right before it does.
+  - In a window the same held click works.
+  - Running: main itself with the same test, and a trace of what the bar hears (gh-51840048578). The repair comes after its cause is known, and before the rest of this part.
+- 2026-12-25T20:06Z Found on main (ccfe3a6): a click held 100 ms does not choose in a bar's menu under our compositor; the menu stays open and the window does not get the keyboard. A press and release in one breath works. Told kit-coordinator (#10349). Splitting which of the two clicks matters in gh-51841035518.
+- 2026-12-25T20:21Z The lost click in a bar's menu, taken apart on main (hosted job gh-51841747122): it is lost when the click that opened the menu was held, not when the click on the item was.
+  - In the lost case the check pressed the item 4 ms after it let go of the title, which no hand does. So it may be a race with the app's answer to the release, and not a fault a person meets. That is a guess; the next job tries pauses from 0 to 400 ms.
+- 2026-12-25T20:28Z Settled: a click as long as a person's works in a bar's menu, on main too (hosted job gh-51842827689). With 20, 50, 150 and 400 ms between letting go of the title and pressing the item, it is picked 20 times out of 20. With no pause at all it is lost 5 times out of 5, and the next click works.
+  - So the red lines were the check's: it pressed the item before the app had answered the release. What was written here at 19:59Z, that such a click picks nothing, is wrong for a person's hand.
+  - The check is to wait for the app's word that the press has ended. Whether a press in that gap can be kept rather than dropped is looked at with it.
+- 2026-12-25T20:29Z The lost bar click was a race of the check (a row clicked 4 ms after the release; 20 ms and later is chosen 20/20). Escape while held now cancels the trigger's press from the popup (cbb649288). Full held and bar trial with four faults: gh-51843664202.
+- 2026-12-25T20:41Z The last red line of the held press in a window's menu, os.surface.held.strip, does not show a fault: it judges the scroll by the rows' bounds in the inspect tree, which do not move when a list scrolls, so it cannot pass (read by the coordinator; hosted job gh-51844480342 used the same bounds). Whether a held press scrolls a list in a surface of its own is not known yet. It is to be judged by what is drawn and by the item then chosen, as test/long_menus.py does.
+- 2026-12-25T21:14Z The whole set on one tree (hosted job gh-51845204049): held press 11 of 11, the bar's menus 36 of 36, the long menus with a press held on the arrow and on a row green in the window and in a surface of its own. Four deliberate faults: three turn the expected lines red, one (the press kept only through the first menu's opening) turned nothing red, so a check across a window's menu titles is added.
+  - Two lines of the long menus were red in a surface and are not explained yet. In one, a select's list opened with the row under the resting pointer highlighted in place of the chosen one (read from the kept picture); in the other, resting on a submenu's arrow scrolled nothing.
+  - A hosted job compares with the branch without the held press (gh-51848833973).
+- 2026-12-25T22:20Z gh-51850960942, read late (my wait was lost): select-keys is red only with this branch's code. held-strip and held-row red rounds show the list not scrolling under a held pointer, as T1543's lost scroll does (not yet shown). Next job: both codes traced with the wire at the select, and 20 held rounds with and without T1543's one line.
