@@ -102,8 +102,11 @@ def start():
     uid = out("id -u rouge-greeter")
     sound = out(f"pgrep -u {uid} -a 'pipewire|wireplumber|mpris-proxy'")
     check("its user's manager runs, with no sound", active(f"user@{uid}.service") and not sound, sound)
-    said = out(f"journalctl -b -u systemd-pcrlogin@{uid} -o cat --no-pager")
-    check("its user's record is not measured", "exec-condition" in said, said)
+    unit = f"systemd-pcrlogin@{uid}.service"
+    state = out(f"systemctl show -p ActiveState -p ExecMainStartTimestampMonotonic {unit}").split()
+    check("its user's record is not measured",
+          sorted(state) == ["ActiveState=inactive", "ExecMainStartTimestampMonotonic=0"],
+          (state, out(f"journalctl -b -u {unit} -o cat --no-pager")))
     check("no text login", not active("getty@tty1.service") and not os.path.exists("/run/rouge-text-login"),
           out("systemctl is-active getty@tty1"))
 

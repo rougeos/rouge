@@ -52,6 +52,5 @@ config:
     for u in pipewire.socket pipewire.service pipewire-pulse.socket pipewire-pulse.service wireplumber.service filter-chain.service mpris-proxy.service; do
       install -Dm644 rouge-greeter-user.conf "%{install-root}%{indep-libdir}/systemd/user/$u.d/50-rouge-greeter.conf"
     done
-  - install -Dm644 rouge-greeter-pcrlogin.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-pcrlogin@.service.d/50-rouge-greeter.conf"
   - install -Dm644 rouge-graphical.target "%{install-root}%{indep-libdir}/systemd/user/rouge-graphical.target"
   - install -Dm644 50-rouge-session.conf "%{install-root}%{indep-libdir}/systemd/logind.conf.d/50-rouge-session.conf"
