@@ -6,6 +6,7 @@ import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, ContextMenu, Menu, MenuBar, Select, type MenuEntry } from "../../src/index.ts";
+import { LateList } from "./lateList.tsx";
 
 //
 // Constants.
@@ -54,6 +55,13 @@ const Area = tiwi.view`
   bg-surface-2
 `;
 
+// Out of the row's flow too.
+const LateAt = tiwi.view`
+  absolute
+  top-1
+  right-3
+`;
+
 const Readout = tiwi.text`
   text-xs
 `;
@@ -69,6 +77,9 @@ const App: FC = () => {
       <BarAt>
         <MenuBar testID="bar" menus={[{ title: "Bar", entries: ITEMS }]} title={() => <Button>Bar</Button>} onAction={setPicked} />
       </BarAt>
+      <LateAt>
+        <LateList />
+      </LateAt>
       <AreaAt>
         <ContextMenu testID="ctx" label="Context" entries={ITEMS} onAction={setPicked}>
           <Area />

@@ -542,6 +542,31 @@ def nested(r, path):
     reach(r, path, "list", lambda: r.open("pick", "pick-list"), "pick-list")
 
 
+def colors(img):
+    """How many of the picture's pixels are the late list's green, and its orange."""
+    near = lambda c, want: sum(abs(a - b) for a, b in zip(c, want)) < 24
+    seen = img.getcolors(img.width * img.height)
+    return tuple(sum(n for n, c in seen if near(c, want)) for want in ((0x00, 0xA0, 0x40), (0xE0, 0x80, 0x00)))
+
+
+def late_seen(picture):
+    """The colors before the app's timer asks and after its scroll had time to end. Pictures are
+    the compositor's: asking the app anything would wake it, and hide an ask it was not woken for."""
+    time.sleep(0.8)
+    before = colors(picture())
+    time.sleep(3)
+    return before, colors(picture())
+
+
+def late(r, path):
+    """A popup's list asked to scroll from a timer: it scrolls with nothing else to wake the app."""
+    o.click(r.ctl, *r.trigger("late"))
+    before, after = late_seen(r.picture)
+    r.picture("late")
+    check(f"long.{path}.late", before[0] > 3000 and before[1] == 0 and after[0] == 0 and after[1] > 3000,
+          f"green and orange pixels before={before} after={after}")
+
+
 def reader(r, path):
     """What an assistive client has of the long menu."""
     names = ["Zebra" if i == 49 else f"Item {i + 1}" for i in range(60)]
@@ -605,6 +630,9 @@ def main():
         run(work, surfaces, "400x300", (keys, wheel, strips, ends, submenu, select))
         run(work, surfaces, "400x300", (others,))
         run(work, surfaces, "400x300", (nested,))
+        # A window draws its own overlays with the frame it is asked in; a popup has its own.
+        if surfaces:
+            run(work, surfaces, "400x300", (late,))
         # A window keeps what it found of an assistive client at its start.
         o.assistive(True)
         try:

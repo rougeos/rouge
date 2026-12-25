@@ -8,6 +8,7 @@ import { useEffect, useState, type FC } from "react";
 import { render, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Menu, MenuBar, Row, usePressable, type MenuEntry } from "../../src/index.ts";
+import { LateList } from "./lateList.tsx";
 
 //
 // Constants.
@@ -125,6 +126,7 @@ const App: FC = () => {
             <MenuBar menus={MENUS} testID="bar" title={menu => <Title label={String(menu.title)} />} onAction={pick} />
             <Menu label="Status" entries={STATUS} testID="status" trigger={<Title label="Status" />} onAction={pick} />
             <MenuBar menus={LONG} testID="long" title={menu => <Title label={String(menu.title)} />} onAction={pick} />
+            <LateList />
           </Bar>
         </ShellSurface>
       )}
