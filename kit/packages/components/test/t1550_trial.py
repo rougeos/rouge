@@ -96,7 +96,7 @@ def wire(text):
                 continue
             if re.search(r"\.motion\b", l):
                 kind = "motion"
-        l = l.strip()
+        l = re.sub(r"^.*?\.mjs`: ", "", l.strip())
         if kind and kind == last:
             n += 1
             out[-1] = f"{out[-1].split('  (x')[0]}  (x{n}, last: {l.split('.motion', 1)[-1][:80]})"
