@@ -2,7 +2,7 @@
 
 The backend of the desktop portal's `Secret` interface (`org.freedesktop.impl.portal.Secret`). A Flatpak app asks the portal for a secret; it gets 64 bytes that are its own, the same every time, and locks what it saves in its folder with them. libsecret does this by itself inside a sandbox, so such an app needs nothing from us.
 
-It is one program that runs as the signed-in person (`rouge-secrets.service`, a user unit). The portal's front end starts it through the session bus as it starts itself. Which backends the front end asks is in `rouge-portals.conf` (`os/files/services/portal/`).
+It is one program that runs as the signed-in person (`rouge-secrets.service`, a user unit). It and the portal's front end (`xdg-desktop-portal.service`) start with the session, the service first; a call through the session bus starts it too. Which backends the front end asks is in `rouge-portals.conf` (`os/files/services/portal/`).
 
 ## The secret
 
@@ -21,6 +21,8 @@ It protects what an app saved from other apps and, with the person's folder encr
 - **What it can do that its caller cannot.** Nothing for another account. A sandboxed app gets, through the front end, the bytes of its own file, which it cannot open itself.
 - **What it reads that the caller controls.** The app id the front end gives: it must be a D-Bus name, is compared whole, and `~/apps/<id>/` must already be a real folder of this account; no link is followed. The descriptor: only a pipe or a Unix stream socket, written without waiting, so a reader that does not read holds nothing up, and the flags of the app's own open file are left as they are. A pipe or socket that is nearly full can take a part of the bytes, and the answer is then a failure. The other arguments are not used.
 - **When it cannot tell** who calls, which app, or whether the secret is whole: nothing is written, the portal answers that it failed, and the journal says the app's id and the reason, never a byte of a secret. After ten refusals, one in a hundred is logged.
+
+The front end offers the portal a moment after it has taken its bus name. So if it ends in the middle of a session, a call in the first milliseconds after its new start fails once.
 
 If the whole `apps` folder is put back while the person is signed in, the service sees the new one after its restart, and nobody restarts it today.
 

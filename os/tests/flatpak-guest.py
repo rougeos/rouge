@@ -1280,7 +1280,8 @@ def portal(user):
                 lst.append(f"{iface} {f[3]}")
         return {"pid": ctl(f"show -P MainPID {front}")[1].strip(), "offers": sorted(lst),
                 "target": ctl("is-active graphical-session.target")[1].strip()}
-    held_back = [w for w in os.listdir("/usr/lib/systemd/user/graphical-session.target.wants") if w != unit]
+    held_back = [w for w in os.listdir("/usr/lib/systemd/user/graphical-session.target.wants")
+                 if w not in (unit, front, "rouge-secrets.service")]
     ctl(f"mask --runtime {' '.join(held_back)}")
     ctl("daemon-reload")
     # Asked before the session is up, and before its leader has told the
@@ -1751,9 +1752,13 @@ ASKED = "--user call org.freedesktop.portal.Desktop /org/freedesktop/portal/desk
 # The same call to the backend itself, as if from its front end.
 DIRECT = (f"--user call {SECRETS} /org/freedesktop/portal/desktop org.freedesktop.impl.portal.Secret RetrieveSecret "
           f"osha{{sv}} /x {APP} 3 0")
+# The portal's front end, and whether it offers this portal.
+FRONT = "xdg-desktop-portal.service"
+OFFERED = ("busctl --user get-property org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop "
+           "org.freedesktop.portal.Secret version")
 # The descriptor the portal is given is the pipe to od, which ends when the
 # last holder of it has closed it: after the backend's answer.
-ASK = f"busctl {ASKED} 3>&1 1>/dev/null | od -An -tx1 -v"
+ASK_SECRET = f"busctl {ASKED} 3>&1 1>/dev/null | od -An -tx1 -v"
 # A second app, which asks for nothing, and two ids that are no installed
 # app's: programs of the person's in a scope named after them.
 SECOND = "org.rouge.Test.Ask.None"
@@ -1807,18 +1812,34 @@ def mark():
 def said(user, since):
     """The service's own lines since SINCE."""
     sh("journalctl --sync")
-    return sh(f"journalctl --no-pager -o cat --after-cursor='{since}' _UID={uid_of(user)} USER_UNIT={SECRETS_UNIT}")[1][-600:]
+    return sh(f"journalctl --no-pager -o cat --after-cursor='{since}' _UID={uid_of(user)} "
+              f"_SYSTEMD_USER_UNIT={SECRETS_UNIT}")[1][-600:]
 
 
 def taken(out):
     """What came down the pipe (od's lines; anything else is a command's words)."""
-    data = bytes.fromhex("".join(re.findall(r"^((?: [0-9a-f]{2})+) *$", out, re.M)).replace(" ", ""))
+    # The first line has lost its leading space: the output is stripped.
+    od = re.compile(r" *[0-9a-f]{2}(?: +[0-9a-f]{2})* *")
+    data = bytes.fromhex("".join(l for l in out.splitlines() if od.fullmatch(l)))
     return {"n": len(data), "sha": hashlib.sha256(data).hexdigest() if data else None,
-            "words": "\n".join(l for l in out.splitlines() if not l.startswith(" "))[-600:]}
+            "words": "\n".join(l for l in out.splitlines() if not od.fullmatch(l))[-600:]}
+
+
+def front_up(user):
+    """The front end started again, and waited for until it offers the portal,
+    10 s at most. It takes its bus name before it does, so the call that
+    wakes it is too early."""
+    t = time.time()
+    as_user(user, f"systemctl --user restart {FRONT}")
+    while True:
+        offered = as_user(user, OFFERED)
+        if offered == (0, "u 1") or time.time() - t > 10:
+            return {"offered": offered, "seconds": round(time.time() - t, 2)}
+        time.sleep(0.2)
 
 
 def ask_as(user, app):
-    return taken(as_user(user, f'flatpak run --command=bash {app} -c "{ASK}"', timeout=240)[1])
+    return taken(as_user(user, f'flatpak run --command=bash {app} -c "{ASK_SECRET}"', timeout=240)[1])
 
 
 def ask_by_hand(user, app, to=""):
@@ -1839,13 +1860,13 @@ def front_knows(user, apps):
     return as_user(user, f"mkdir -p {run}/fg-secrets/applications {run}/systemd/user/xdg-desktop-portal.service.d && {entries}"
                          f"printf '[Service]\\nEnvironment=XDG_DATA_HOME={run}/fg-secrets\\n' > "
                          f"{run}/systemd/user/xdg-desktop-portal.service.d/90-fg-secrets.conf && "
-                         "systemctl --user daemon-reload && systemctl --user stop xdg-desktop-portal.service")
+                         "systemctl --user daemon-reload")[0], front_up(user)
 
 
 def front_forgets(user):
     run = f"/run/user/{uid_of(user)}"
     return as_user(user, f"rm -r {run}/fg-secrets {run}/systemd/user/xdg-desktop-portal.service.d/90-fg-secrets.conf && "
-                         "systemctl --user daemon-reload && systemctl --user stop xdg-desktop-portal.service")
+                         "systemctl --user daemon-reload")[0], front_up(user)
 
 
 def secrets_install(user, apps):
@@ -1869,11 +1890,29 @@ def secrets(user, other):
     def on_disk():
         return sh(f"stat -c '%U %a %s %F' {file} && sha256sum {file} | cut -d' ' -f1")[1].split("\n")
 
-    res["offered"] = as_user(user, "busctl --user get-property org.freedesktop.portal.Desktop "
-                                   "/org/freedesktop/portal/desktop org.freedesktop.portal.Secret version")
+    # The session is brought up as portal() does it, and starts the front end
+    # and the service: both run before anything has called them.
+    wants = "/usr/lib/systemd/user/graphical-session.target.wants"
+    held_back = [w for w in os.listdir(wants) if w not in ("rouge-portal.service", FRONT, SECRETS_UNIT)]
+    ctl(f"mask --runtime {' '.join(held_back)}")
+    ctl("daemon-reload")
+    ctl("stop rouge-graphical.target")
+    ctl(f"stop {FRONT} {SECRETS_UNIT}")
+    t = time.time()
+    ctl("start rouge-graphical.target")
+    while True:
+        active = ctl(f"show -P ActiveState {FRONT} {SECRETS_UNIT}")[1].split()
+        if active == ["active", "active"] or time.time() - t > 10:
+            break
+        time.sleep(0.2)
+    res["session"] = {"wanted": [sh(f"readlink {wants}/{u}")[1] for u in (FRONT, SECRETS_UNIT)],
+                      "active": active, "seconds": round(time.time() - t, 2)}
+    res["offered"] = as_user(user, OFFERED)
     res["first"], res["again"] = ask_as(user, APP), ask_as(user, APP)
     res["file"] = on_disk()
-    res["second_app"], res["second_person"] = ask_as(user, SECOND), ask_as(other, APP)
+    res["second_app"] = ask_as(user, SECOND)
+    res["other_front"] = front_up(other)
+    res["second_person"] = ask_as(other, APP)
 
     # What the app itself sees and can call. The control of each refusal is
     # in the same script or the same run.
@@ -1917,7 +1956,7 @@ def secrets(user, other):
     os.chmod(script, 0o644)
     scope = (f"systemd-run --user --scope --quiet --collect --unit=app-{BY_HAND}-{next(SCOPES)}.scope "
              f"sh -c \"busctl {ASKED} 1>/dev/null; sleep 1\"")
-    out = as_user(user, f"python3 -I {script} '{ASK}' '{scope}' {APP}", timeout=240)[1]
+    out = as_user(user, f"python3 -I {script} '{ASK_SECRET}' '{scope}' {APP}", timeout=240)[1]
     try:
         pipe = json.loads(out.splitlines()[0])
         pipe["next"] = taken(pipe["next"])
@@ -1967,7 +2006,8 @@ def secrets(user, other):
     res["restore"] = as_user(user, f"rm -rf {folder} && cp -a {snap}/{APP} {folder}")
     res["restored"] = ask_as(user, APP)
     as_user(user, f"rm -rf {snap}")
-    res["journal"] = sh(f"journalctl -b --no-pager -o cat _UID={uid_of(user)} USER_UNIT={SECRETS_UNIT} | tail -40 | cut -c1-240")[1]
+    res["journal"] = sh(f"journalctl -b --no-pager -o cat _UID={uid_of(user)} _SYSTEMD_USER_UNIT={SECRETS_UNIT} "
+                        "| tail -40 | cut -c1-240")[1]
     return res
 
 
@@ -1981,9 +2021,8 @@ def secrets_signed_out(other):
         return sh(f"stat -c '%U %a %i' {home}; ls -A {home}")[1]
     res = {"manager": sh(f"systemctl start user@{uid_of(other)}.service"), "before": look()}
     res["known"] = front_knows(other, [NO_FOLDER])
-    since = mark()
     res["asked"] = ask_by_hand(other, NO_FOLDER)
-    res["said"] = said(other, since)
+    res["unit"] = as_user(other, f"systemctl --user is-active {SECRETS_UNIT}")[1]
     res["after"] = look()
     front_forgets(other)
     res["journal"] = sh(f"journalctl -b --no-pager -o cat _UID={uid_of(other)} USER_UNIT={SECRETS_UNIT} | tail -10 | cut -c1-240")[1]
@@ -1992,7 +2031,7 @@ def secrets_signed_out(other):
 
 
 def secrets_after(user):
-    return {"manager": sh(f"systemctl start user@{uid_of(user)}.service"),
+    return {"manager": sh(f"systemctl start user@{uid_of(user)}.service"), "front": front_up(user),
             "app": ask_as(user, APP), "second_app": ask_as(user, SECOND)}
 
 

@@ -1,14 +1,15 @@
 # rouge-secrets (os/services/secrets, task T1536): the backend of the Secret
 # portal, which gives each sandboxed app 64 bytes of its own, to lock what it
-# keeps in its folder (D196). It runs as the signed-in person; the portal's
-# front end (rouge/xdg-desktop-portal.bst) starts it through the bus and is the
-# only caller it answers. Which backends the front end asks is in
+# keeps in its folder (D196). It runs as the signed-in person and starts with
+# the session (or through the bus, at a call); the portal's front end
+# (rouge/xdg-desktop-portal.bst) is the only caller it answers. Which backends the front end asks is in
 # rouge-portals.conf, which services/portal/portal.bst installs.
 #
 # TEST/dev image only (oci/test/stack.bst), where the desktop's portal backend
 # is; os/files/product-absent keeps it out of every product image.
 #
-# No preset line and no WantedBy=: the bus starts it.
+# No preset line: the link in graphical-session.target.wants starts it with
+# the session. rouge/presets.bst holds the front end's link.
 kind: manual
 
 sources:
@@ -45,6 +46,8 @@ config:
   install-commands:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/secrets/target/release/rouge-secrets
   - install -Dm644 -t "%{install-root}%{userunitdir}" services/secrets/units/rouge-secrets.service
+  - install -d "%{install-root}%{userunitdir}/graphical-session.target.wants"
+  - ln -s ../rouge-secrets.service "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-secrets.service"
   - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/services" services/secrets/units/org.freedesktop.impl.portal.desktop.rouge-secrets.service
   - install -Dm644 -t "%{install-root}%{portaldir}/portals" services/secrets/units/rouge-secrets.portal
   - install -Dm644 services/secrets/LICENSE "%{install-root}%{licensedir}/LICENSE"

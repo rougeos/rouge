@@ -219,7 +219,7 @@ PPORTAL = "usr/share/xdg-desktop-portal/portals/rouge.portal"
 PCONF = "usr/share/xdg-desktop-portal/rouge-portals.conf"
 PTEXT = {
     PBUS: "[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rouge\nExec=/bin/false\nSystemdService=rouge-portal.service\n",
-    PPORTAL: "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.rouge\nInterfaces=org.freedesktop.impl.portal.Settings;\n",
+    PPORTAL: "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.rouge\nInterfaces=org.freedesktop.impl.portal.Settings;\nUseIn=rouge\n",
     PCONF: "# Which backends answer the portals.\n[preferred]\ndefault=rouge;rouge-secrets\n",
 }
 
@@ -251,7 +251,7 @@ def secrets(fx, where=None, old="", new="", extra=None):
     files = {"usr/libexec/rouge-secrets/rouge-secrets": "x\n",
              f"{USER_UNIT}/rouge-secrets.service": "[Service]\nType=dbus\nSystemCallFilter=~@aio\n",
              SBUS: "[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rouge-secrets\nExec=/bin/false\nSystemdService=rouge-secrets.service\n",
-             SPORTAL: "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.rouge-secrets\nInterfaces=org.freedesktop.impl.portal.Secret;\n"}
+             SPORTAL: "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.rouge-secrets\nInterfaces=org.freedesktop.impl.portal.Secret;\nUseIn=rouge\n"}
     if where:
         assert old in files[where], (where, old)
         files[where] = files[where].replace(old, new, 1)
@@ -425,7 +425,9 @@ CASES = [
     ("portal: portal: another bus name", "", lambda fx: portal(fx, PPORTAL, "desktop.rouge", "desktop.gtk"), 1, "DBusName=org.freedesktop.impl.portal.desktop.gtk; it must be"),
     ("portal: portal: an interface that is no portal's", "", lambda fx: portal(fx, PPORTAL, "Settings;", "Settings;org.freedesktop.Notifications;"), 1, "org.freedesktop.Notifications is not an interface of org.freedesktop.impl.portal"),
     ("portal: portal: no interface", "", lambda fx: portal(fx, PPORTAL, "org.freedesktop.impl.portal.Settings;", ";"), 1, "lists no interface"),
-    ("portal: portal: one more key", "", lambda fx: portal(fx, PPORTAL, "DBusName=", "UseIn=gnome\nDBusName="), 1, "UseIn= is not allowed in this file"),
+    ("portal: portal: one more key", "", lambda fx: portal(fx, PPORTAL, "DBusName=", "Priority=1\nDBusName="), 1, "Priority= is not allowed in this file"),
+    ("portal: portal: another desktop", "", lambda fx: portal(fx, PPORTAL, "UseIn=rouge", "UseIn=gnome"), 1, "UseIn=gnome; it must be rouge"),
+    ("portal: portal: no UseIn=", "", lambda fx: portal(fx, PPORTAL, "UseIn=rouge\n", ""), 1, "has no UseIn="),
     ("portal: conf: another default", "", lambda fx: portal(fx, PCONF, "default=rouge;rouge-secrets", "default=gtk"), 1, "default=gtk; it must be rouge;rouge-secrets"),
     ("portal: conf: the desktop's alone", "", lambda fx: portal(fx, PCONF, ";rouge-secrets", ""), 1, "default=rouge; it must be"),
     ("portal: conf: no default", "", lambda fx: portal(fx, PCONF, "default=rouge;rouge-secrets\n", ""), 1, "has no default="),

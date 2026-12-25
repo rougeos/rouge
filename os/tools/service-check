@@ -635,7 +635,10 @@ def check_portal(name, top, files, bad):
                                      and "usr/lib/systemd/user/" + unit in files):
             bad.append(f"{bus_path}: SystemdService={unit} is not one of the service's own user units")
     if portal is not None:
-        only_keys(portal_path, portal, ("DBusName", "Interfaces"), bad)
+        # UseIn= chooses nothing over our settings; flatpak-portal complains of a file without it.
+        only_keys(portal_path, portal, ("DBusName", "Interfaces", "UseIn"), bad)
+        if portal.get("UseIn", "rouge") != "rouge":
+            bad.append(f"{portal_path}: UseIn={portal['UseIn']}; it must be rouge")
         if portal.get("DBusName", bus_name) != bus_name:
             bad.append(f"{portal_path}: DBusName={portal['DBusName']}; it must be {bus_name}")
         listed = [i for i in portal.get("Interfaces", "").split(";") if i]

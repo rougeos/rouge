@@ -2189,6 +2189,10 @@ def judge_secrets(s, signed_out, after, person="u1"):
     link, short, pipe = s.get("link") or {}, s.get("short") or {}, s.get("full_pipe") or {}
     killed, restarted = s.get("killed") or {}, s.get("restarted") or {}
     later = after.get("second_app") or {}
+    session = s.get("session") or {}
+    # Each time the front end was started again, the wait for the portal.
+    starts = [(s.get(k) or [None, None])[1] for k in ("known", "forgotten")]
+    starts += [s.get("other_front"), after.get("front")]
 
     def again(d):
         pids = d.get("pids") or ["", ""]
@@ -2199,6 +2203,10 @@ def judge_secrets(s, signed_out, after, person="u1"):
     status = sv.get("status") or ""
     memory = sum(int(n) for n in re.findall(r"(\d+) kB", sv.get("memory") or ""))
     return {
+        "started with the session": (session.get("wanted") == ["../xdg-desktop-portal.service", "../rouge-secrets.service"]
+                                     and session.get("active") == ["active", "active"]),
+        "offered again after each start of the front end": all((w or {}).get("offered") == [0, "u 1"]
+                                                               and w.get("seconds", 99) <= 10 for w in starts),
         "offered": (s.get("offered") or [1, ""]) == [0, "u 1"],
         "64 bytes, the same again": mine and same(s.get("again") or {}),
         "kept in the app's folder": s.get("file") == [f"{person} 600 64 regular file", first[1]],
@@ -2232,9 +2240,10 @@ def judge_secrets(s, signed_out, after, person="u1"):
         "sees only the apps": sv.get("home") == ["apps"],
         "no swap": sv.get("swap") == "0",
         "small at rest": 0 < memory < 3000,
-        "signed out, nothing written": (nothing(signed_out.get("asked") or {}) and bool(signed_out.get("before"))
-                                        and signed_out.get("before") == signed_out.get("after")
-                                        and "rouge-secrets: refused" in signed_out.get("said", "")),
+        "signed out, not started, nothing written": (nothing(signed_out.get("asked") or {}) and bool(signed_out.get("before"))
+                                                     and signed_out.get("before") == signed_out.get("after")
+                                                     and signed_out.get("unit") != "active"
+                                                     and "step NAMESPACE" in signed_out.get("journal", "")),
         "the same after a start of the machine": (same(after.get("app") or {}) and later.get("n") == 64
                                                   and later.get("sha") == got("second_app")[1]),
     }
@@ -2260,15 +2269,16 @@ def f23_secrets(b):
     after = guest("secrets-after u1", "secrets-after", 600)
     f23 = judge_secrets(s, signed_out, after)
     record("F23", "A sandboxed app has a secret of its own, which no other app gets",
-           "under the TEST image's ceiling an app asks the Secret portal and gets 64 bytes, the same again, after the "
-           "service is killed or restarted and after a start of the machine; another app, and the same app for another "
+           "the session starts the portal's front end and the service, and after each start of the front end again the "
+           "portal is offered within 10 s; under the TEST image's ceiling an app asks the Secret portal and gets "
+           "64 bytes, the same again, after the service is killed or restarted and after a start of the machine; another app, and the same app for another "
            "person, get others. They are in apps/<id>/secret, the person's, 0600, which the app does not see, and it "
            "cannot call the backend, also when it asks for the name, while the person's program can ask the backend its "
            "version. The backend answers nobody but the front end. No id, no folder, a full disk, a link or a short file "
            "in the file's place: nothing is written to the app's pipe and nothing made or changed; a full pipe holds no "
            "other app up. Deleting the app with its data deletes the secret; its folder put back from a snapshot brings "
-           "it back. With the person signed out nothing is written in their folder. The service runs hardened "
-           "(exposure at most 1.0, no capability, no core file), sees only the apps' folders of the person's, and holds "
+           "it back. With the person signed out the service does not start and nothing is "
+           "written in their folder. The service runs hardened (exposure at most 1.0, no capability, no core file), sees only the apps' folders of the person's, and holds "
            "under 3 MB of private memory",
            all(f23.values()), ", ".join(f"{k} {v}" for k, v in f23.items()) + f"; u1 signed in after the start: {signed_in}\n"
            + json.dumps({"secrets": s, "signed_out": signed_out, "after": after}, indent=1)[:12000])
