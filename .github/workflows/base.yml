@@ -277,6 +277,10 @@ jobs:
     - &src-rouge-update
       name: Self-test of rouge-update
       run: python3 -I os/files/update/rouge-update self-test
+    # The initramfs guard's verdict on a made-up initramfs (task T358).
+    - &src-initramfs-check
+      name: Self-test of os/tools/initramfs-check
+      run: python3 -I os/tools/initramfs-check self-test
     - name: The services' units and users, as the repository holds them
       run: python3 -I os/tools/service-check sources
 
@@ -1533,13 +1537,14 @@ jobs:
         sudo podman run --rm localhost/rouge-test:unsigned bootc container lint 2>&1 | tee out/lint-variant.txt
         sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/initramfs.img' > /tmp/initramfs.img
         sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/modules.dep' > /tmp/modules.dep
+        sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/modules.builtin' > /tmp/modules.builtin
         # The variant's own list of storage drivers if it has one, as sealing
         # does (os/tools/seal-image).
         req=os/files/bootc/initramfs-required-aarch64
         [ -f "os/files/variants/${VARIANT}/initramfs-required" ] && req="os/files/variants/${VARIANT}/initramfs-required"
         echo "initramfs_required=$req" | tee out/initramfs-variant.txt
         python3 -I os/tools/initramfs-check --required "$req" \
-          --modules-dep /tmp/modules.dep --list out/initramfs-files-variant.txt /tmp/initramfs.img | tee -a out/initramfs-variant.txt
+          --modules-dep /tmp/modules.dep --modules-builtin /tmp/modules.builtin --list out/initramfs-files-variant.txt /tmp/initramfs.img | tee -a out/initramfs-variant.txt
     - name: Seal with throwaway TEST keys
       run: |
         os/tools/test-keys "$RUNNER_TEMP/keys"
@@ -1630,6 +1635,7 @@ jobs:
     - *src-dev-publish
     - *src-dev-start-py
     - *src-rouge-update
+    - *src-initramfs-check
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -1917,11 +1923,12 @@ jobs:
         for v in $products rouge-test; do
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/initramfs.img' > /tmp/initramfs.img
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/modules.dep' > /tmp/modules.dep
+          sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/modules.builtin' > /tmp/modules.builtin
           echo "initramfs_$v:" | tee -a out/image-$arch.txt
           python3 -I os/tools/initramfs-check --required os/files/bootc/initramfs-required-$arch \
-            --modules-dep /tmp/modules.dep --list out/initramfs-files-$v-$arch.txt /tmp/initramfs.img \
+            --modules-dep /tmp/modules.dep --modules-builtin /tmp/modules.builtin --list out/initramfs-files-$v-$arch.txt /tmp/initramfs.img \
             | tee out/initramfs-$v-$arch.txt | tee -a out/image-$arch.txt
-          rm -f /tmp/initramfs.img /tmp/modules.dep
+          rm -f /tmp/initramfs.img /tmp/modules.dep /tmp/modules.builtin
           # No systemd-sysext in the initrd (task T218): it would merge the
           # unsigned extension images systemd-stub packs from the ESP.
           [ -s out/initramfs-files-$v-$arch.txt ] || { echo "$v: no initramfs file list to check" >&2; exit 1; }

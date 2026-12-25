@@ -254,6 +254,7 @@ echo "initramfs_required=${required#"${here}/../"}"
 python3 -I "${here}/initramfs-check" \
   --required "${required}" \
   --modules-dep "${root}/usr/lib/modules/${kver}/modules.dep" \
+  --modules-builtin "${root}/usr/lib/modules/${kver}/modules.builtin" \
   "${work}/out/${kver}.efi" \
   || { echo "seal-image: the initramfs lacks a storage driver or a module's dependency" >&2; exit 1; }
 grep -q 'composefs.digest=v1-sha512-12:' <<<"${cmdline}"
