@@ -1,11 +1,11 @@
 ---
 id: T1496
 title: Image: Kit's thirteenth desktop build
-status: queued
+status: done
 owner: t1335-pin
 area: os
 created: 2026-12-24
-updated: 2026-12-24T23:41Z
+updated: 2026-12-25T01:26Z
 parent: T1335
 ---
 
@@ -18,9 +18,9 @@ What it brings: the first window of an app started from the launcher has the key
 ## Done when
 
 - [x] The pin and the renderer's pin are moved, and a full run is green
-- [ ] On the test PC a GTK app's menu opens with a plain click and stays (T1484)
-- [ ] On the test PC an app started from the launcher has the keyboard at once (T1396)
-- [ ] On the test PC windows come back after a restart as T426 says for this build
+- [x] On the test PC a GTK app's menu opens with a plain click and stays (T1484)
+- [x] On the test PC an app started from the launcher has the keyboard at once (T1396)
+- [x] On the test PC windows come back after a restart as T426 says for this build
 
 ## Log
 
@@ -32,3 +32,17 @@ What it brings: the first window of an app started from the launcher has the key
 - 2026-12-24T23:40Z Full run 51676033476 at 1aa0e56d0 is green: 252 tests, 246 passed, 6 recorded, none failed. Files' first frame 1.00 times main's; product images the same size as main's (a5749c683), TEST image 20 KB smaller. Image checks of what the build brings: none for T1396, T1484, T1393, T1267 or T426's windows coming back.
 - 2026-12-24T23:41Z checked: The pin and the renderer's pin are moved, and a full run is green
 - 2026-12-24T23:41Z The full run (51676033476) is counted and its pictures looked at by the coordinator: 245 pass, 6 recorded, none red. It is on main. What is left is the look on the test PC, with the image main's run makes.
+- 2026-12-25T01:26Z Looked at on the test PC with main's lab image of ab7a8fe60, started from cold:
+  - Calculator opened from the launcher by keyboard has the focus in the moment its window appears; 12*12 typed at once gives 144.
+  - Its two menus open by a plain click and by F10 and are still open two seconds later.
+  - An app that nobody pressed for (Chromium, started from a shell) opens behind and asks for attention.
+  - Tasks, moved and made larger, comes back at the same place and size after it was closed, and after a real restart of the computer.
+  - A dragged link of Chromium shows its picture at the pointer, over the page and over the desktop.
+- 2026-12-25T01:26Z checked: On the test PC a GTK app's menu opens with a plain click and stays (T1484)
+- 2026-12-25T01:26Z checked: On the test PC an app started from the launcher has the keyboard at once (T1396)
+- 2026-12-25T01:26Z checked: On the test PC windows come back after a restart as T426 says for this build
+- 2026-12-25T01:26Z done
+
+## Result
+
+The thirteenth desktop build is on main and was looked at on the test PC: menus, keyboard after a launch, windows back in their place, the picture of a drag. Two things found on the way are with their owners: Escape during a drag (T1393) and the windows of Files after a restart (T1490).

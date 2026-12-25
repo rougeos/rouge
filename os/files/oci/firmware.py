@@ -2,7 +2,7 @@
 """Firmware the kernel as built can use, and the check that the image has it.
 
     firmware.py keep --firmware DIR --kernel ROOT --out DIR --report FILE --list FILE
-    firmware.py check --root ROOT --unfiltered FILE
+    firmware.py check --root ROOT --unfiltered FILE [--absent DIR/]...
 
 keep: copies into --out the part of the firmware tree DIR (linux-firmware as
 freedesktop-sdk installs it: zstd-compressed files and symbolic links) that
@@ -33,7 +33,10 @@ was kept. --list gets every path of the unfiltered tree, for the check.
 check: for every firmware name a module or built-in driver of the image at
 ROOT declares, every file of the unfiltered tree that the name matches
 (itself, or compressed with .zst or .xz) must be in ROOT and readable; and no
-link in ROOT's firmware tree may dangle. Exit status 1 otherwise.
+link in ROOT's firmware tree may dangle. Exit status 1 otherwise. --absent
+names a directory of linux-firmware that this image leaves out on purpose
+(rouge-nvidia: nvidia/, which only nouveau asks for, T1508): its files are
+not asked for, and one that is there is a problem.
 """
 import argparse
 import fnmatch
@@ -267,6 +270,7 @@ def cmd_check(a):
     for p in full:
         by_logical[logical(p)].append(p)
     declared, _s, modules, _v = kernel(a.root, False)
+    absent = tuple(a.absent)
     if modules < 100:
         raise SystemExit(f"only {modules} modules under {a.root}")
     fw = os.path.join(a.root, FW)
@@ -276,8 +280,10 @@ def cmd_check(a):
         ps = matches(n, by_logical)
         named += bool(ps)
         for p in ps:
-            if not os.path.isfile(os.path.join(fw, p)):
+            if not p.startswith(absent) and not os.path.isfile(os.path.join(fw, p)):
                 bad.append(f"declared {n}: {p} is in linux-firmware but not in the image")
+    bad += [f"{p}: left out of this image on purpose, and is in it"
+            for p in full if p.startswith(absent) and os.path.lexists(os.path.join(fw, p))]
     for dirpath, dirnames, filenames in os.walk(fw):
         for fn in dirnames + filenames:
             p = os.path.join(dirpath, fn)
@@ -302,6 +308,7 @@ def main():
     c = sub.add_parser("check")
     c.add_argument("--root", required=True)
     c.add_argument("--unfiltered", required=True)
+    c.add_argument("--absent", action="append", default=[], metavar="DIR/")
     a = ap.parse_args()
     sys.exit(cmd_keep(a) if a.cmd == "keep" else cmd_check(a))
 

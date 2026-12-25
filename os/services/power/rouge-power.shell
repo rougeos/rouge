@@ -1,3 +1,5 @@
 # /usr/share/rouge/shell.d/rouge-power.shell
 command = /usr/libexec/rouge-power/rouge-power
 order = 20
+# It makes no surface: the session's start does not wait for it (T1505).
+shows = no

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-direct-io
 area: os
 created: 2026-12-18
-updated: 2026-12-25T00:01Z
+updated: 2026-12-25T00:28Z
 ---
 
 ## Goal
@@ -43,3 +43,9 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-25T00:01Z The reading on a 200 GiB partition is done and the change is written; the coordinator read it whole.
   - An update still fits on a full disk, at every size of disk looked at. One rare case is refused until there is room.
   - Asked back: one line in place of two rules, nothing of it in a sign-in's or sign-out's own time, and the numbers a person is told must be the ones that were asked for.
+- 2026-12-25T00:15Z The correction is committed (the room is kept above the reserve; only the manager's own pass takes back; the request's numbers include the room) and pushed with T1482 on base/direct-io. 186 unit tests and the 65 root tests pass before the merge; one root test failed once on the kernel log's line count and passed alone.
+- 2026-12-25T00:17Z The pause in growth after a take-back is out, a local commit on base/direct-io, not pushed while the runs go: unit tests and the two root tests of T178 pass with it. It goes out with what the outside readings bring.
+- 2026-12-25T00:28Z Item 1 gets a simpler form, after an outside reading (Gemini) and a check of its points against the code and the kernel's source.
+  - The rule as built leaned on folders having free space to give back, and touched six places. The room for the partition's own metadata becomes a file the service sets aside, and gives up when the metadata needs it.
+  - It is tried by hand first (a new partition, an aged one, full folders, during an update), then built.
+  - It leaves T1482's branch for its own, base/metadata-room, so that T1482 does not wait for it.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T10:19Z
+updated: 2026-12-25T01:26Z
 parent: T761
 ---
 
@@ -48,3 +48,5 @@ It goes in one build with T1176, which changes the same part of Flatpak.
 - 2026-12-24T07:46Z The launcher's repair for installed apps is on main (T1284). The image test that opens one from it comes with the next desktop pin (T1321); it is this task's last item.
 - 2026-12-24T09:46Z Seen on the test PC with the image of 09:26Z: the click in the launcher still waits, for the eighth desktop build (T1284's repair, in T1321).
 - 2026-12-24T10:19Z On main (T1321): the image's test starts an installed Flatpak app from the launcher by its name, in every build. Left: the same seen on the test PC.
+- 2026-12-25T01:26Z On the test PC (lab image of ab7a8fe60): a copy of Calculator started from the launcher, one started with flatpak run and its search helper started by the bus each have both files, read only.
+  - Left of item 3: started by another app. No app of ours opens a file in another app yet; it is looked at when the opener is in the image (T625).

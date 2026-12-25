@@ -1,11 +1,11 @@
 ---
 id: T264
 title: Reproducibility check: it no longer finishes within a job's time limit
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T23:54Z
+updated: 2026-12-25T00:39Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 ## Done when
 
 - [x] Where the 312 minutes go is measured per element (kernel, Node, the module, the rest), and why two builds of the same thing differ by two hours
-- [ ] The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims;
+- [x] The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims;
   - a run on main is green with Node and the module in it
 - [x] os/docs/ci.md says how long it takes and when it runs
 
@@ -120,3 +120,12 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - It is run once more by hand on main with that.
 - 2026-12-24T23:54Z Built twice on their own (51688883235): cryptsetup-lvm2-stage1 is identical. cryptsetup came from freedesktop-sdk's own cache both times, as thought.
   - The full check with the repaired tool is queued on main: 51689640057.
+- 2026-12-25T00:39Z checked: The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims;
+- 2026-12-25T00:39Z done
+
+## Result
+
+The check ends, and is green on main with Node and the framework's module in it (run 51689640057).
+- Of 258 parts, 257 come out the same, byte for byte, when built again. The last one is freedesktop-sdk's own copy, served by its cache, and not ours to compare.
+- A planted difference still turns it red.
+- It runs once a day; a part is built again only when its key is new, so a day with few changes takes minutes.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-25T00:01Z
+updated: 2026-12-25T00:18Z
 parent: T1276
 ---
 
@@ -96,3 +96,6 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It fol
 - 2026-12-25T00:01Z The first reading's changes are written and read by the coordinator (813df79a6, local): the account service answers the sign-in screen itself, and the two units of the helper are gone.
   - One point goes back: at a sign-out the sign-in screen must be in front before the session ends, so that no empty terminal shows in between.
   - Not run as an image yet: that is one full run, after T1317 is on main.
+- 2026-12-25T00:17Z Pushed base/greeter at 5ae4c15e4 (main with T1317 merged in): full run 51692522180, the first with G20 and O32 on a built image. A sign-out puts the sign-in screen in front before the session goes, as before the review.
+- 2026-12-25T00:18Z The sign-out's order is right again (013a18d84, read by the coordinator): the sign-in screen is in front before the session ends, and a test fails if that order breaks.
+  - First full run on a built image: 51692522180.

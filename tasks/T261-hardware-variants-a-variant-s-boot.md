@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-24T22:32Z
+updated: 2026-12-25T01:27Z
 ---
 
 ## Goal
@@ -187,3 +187,9 @@ Lean: 1
 - 2026-12-24T22:12Z Run 51669691622, LV3: the compositor's call was over at once, the first program told to end 16 ms later; the 3.4 s are all after that. Nine other runs: 164 to 291 ms. Not this change; cause not recorded.
   - a slow sign-out now leaves its journal and the pressure in LV3's evidence (test only, local)
 - 2026-12-24T22:32Z LV3 repair is one local commit, b578fcf13 on base/lv3-repair (not pushed). Planted in a VM: a date that waits was ended 10 of 10, bash's own write 0 of 10; 50 of 50 without planting showed no fault on either.
+- 2026-12-25T00:10Z origin/main (T1317, T1495, T1491) merged and pushed (2d3fa1aad): the run the merge rests on has started.
+- 2026-12-25T01:25Z Run 51691765782 on 2d3fa1aad: 254 passed, 6 recorded, 1 failed (C-cuts, cut 5). The check at start shortened the pending bundle being written; the confirmed one was whole, nothing else touched. Comes with leaving out the sync flag, not with the merge.
+  - a test change is committed locally, not pushed; waiting for the coordinator
+- 2026-12-25T01:27Z The run on 2d3fa1aad is read: one red, a bundle that was being written when the power went, shortened by the partition's check at the next start. It still had its marker, and the confirmed bundle was whole.
+  - Decided: the check may shorten a bundle that has its marker, never a confirmed one or any other file. The sync flag stays out.
+  - The two units get WantsMountsFor=/boot, so that the partition's check comes first. Not RequiresMountsFor=: /boot is let go after two idle minutes, and that stop would carry over to the unit whose stop is the write.
