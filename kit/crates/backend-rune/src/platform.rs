@@ -60,8 +60,19 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
     if cfg!(target_os = "macos") || scroll_record::enabled() || probe_log::enabled() || crate::rows::watches_drawn() || crate::busy::hold_trace() {
         app = app.on_window_event(on_scroll_event);
     }
+    let records_first_rows = crate::first_rows::is_on();
     if scroll_record::enabled() {
-        app = app.on_frame_presented(scroll_record::presented).on_visibility(scroll_record::visibility);
+        app = app.on_visibility(scroll_record::visibility);
+    }
+    // One hook for both: a second one would replace it. Asked for only when one of them is on, as the
+    // renderer then asks the display system about every frame.
+    if scroll_record::enabled() || records_first_rows {
+        app = app.on_frame_presented(move |p: &rune::FramePresented| {
+            scroll_record::presented(p);
+            if records_first_rows {
+                crate::first_rows::presented(slot, p);
+            }
+        });
     }
     // After each frame: where the fields' carets are (caret.rs). Frames recorded for checks
     // (rows.rs, `KIT_WATCH_DRAWN`) and for scrolling; the window's shape and its material told to
@@ -71,6 +82,9 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
     let is_watched = cfg!(target_os = "linux") || scroll_record::enabled() || crate::rows::watches_drawn();
     app = app.on_frame_drawn(move |rt: &rune::Runtime<crate::view::Host>| {
         crate::caret::drawn(rt);
+        if records_first_rows {
+            crate::first_rows::drawn(slot, rt);
+        }
         if is_watched {
             scroll_record::frame(rt);
             crate::rows::frame_drawn(rt);
