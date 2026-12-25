@@ -6,14 +6,11 @@
 # A hardware variant or profile adds a later-numbered file in its image
 # (ATTR{power/wakeup}="enabled" or "disabled"), or replaces this one by its name.
 
-# Network cards. Before 80-net-setup-link.rules, so that a .link file with
-# WakeOnLan= turns a card on again in the same event: that is how it is asked.
-# Once per device: at a second "add" event systemd finds the card's own setting
-# as it was asked and leaves the card alone, so the right taken here would stay
-# away. The mark is read at every event, or a "change" would lose it.
-SUBSYSTEM=="net", IMPORT{db}="ROUGE_WAKE_SET"
-ACTION=="add", SUBSYSTEM=="net", ENV{ROUGE_WAKE_SET}!="1", ATTR{device/power/wakeup}=="?*", ATTR{device/power/wakeup}="disabled"
-ACTION=="add", SUBSYSTEM=="net", ENV{ROUGE_WAKE_SET}="1"
+# Network cards. After 80-net-setup-link.rules, which names the card's .link
+# file: WakeOnLan= in it, or in a drop-in of it, is how a card is asked to
+# wake. Decided anew at every event, so systemd need not change the card for
+# the right to be there: it leaves alone a card that is already set as asked.
+ACTION!="remove", SUBSYSTEM=="net", ATTR{device/power/wakeup}=="?*", PROGRAM="/usr/libexec/rouge/wake-asked", ATTR{device/power/wakeup}="%c"
 
 # Touchpads and touchscreens on i2c. The device that wakes is the i2c client:
 # the input device's own parent, or one above its HID device.

@@ -598,7 +598,7 @@ v=1 from=1798300000 to= end=lost level=64, energy_uwh=31000000, mains=0, by=
 
 **What may wake the computer (rule 1).**
 
-- The kernel gives the right to wake to few devices by itself. `70-rouge-wake.rules` takes it from network cards and from i2c touchpads and touchscreens. A `.link` file with `WakeOnLan=` gives a card it back: that is how a person, or an image, asks.
+- The kernel gives the right to wake to few devices by itself. `81-rouge-wake.rules` takes it from i2c touchpads and touchscreens, and decides it for each network card: a card has it when its `.link` file, or a drop-in of that file, asks with `WakeOnLan=`, and not otherwise. That is how a person, or an image, asks. The card's answer is worked out at every udev event, after systemd has set the card, because systemd leaves alone a card that is already set as asked, and some drivers start a card with the wake on.
 - The rest keeps what the kernel set: keyboards, the power button, the lid and other buttons of the computer, the clock alarm, battery and mains events, USB controllers, PCI bridges and Thunderbolt. A Bluetooth keyboard does not wake the computer.
 - `os/tools/wake-holders` prints what holds the right on a machine and what its list does not name.
 - A hardware variant or profile adds a later-numbered udev rules file, or replaces this one by its name. A person has no way to change the list yet.
@@ -607,7 +607,7 @@ v=1 from=1798300000 to= end=lost level=64, energy_uwh=31000000, mains=0, by=
 
 **Cost,** in an aarch64 VM on an Apple Silicon Mac, 21 sleeps: before the sleep 42 ms in the middle, 65 ms at worst; after the wake 59 ms and 74 ms, which holds nothing back.
 
-**Tested** in a VM in every build (integrity test SR1). Seen on the test PC on 2026-12-25: `wake-holders` finds nothing that its list does not name, a network card loses the right, one that a `.link` file asks for has it and keeps it when its "add" event comes again, and a short sleep leaves its line. Not shown on real hardware: that a key, the lid and the button still wake and nothing else does, touchpads, docks, and whether a battery's level read just after a wake is stale.
+**Tested** in a VM in every build (integrity test SR1). Seen on the test PC on 2026-12-25, with the card's rule as first built: `wake-holders` finds nothing that its list does not name, a network card loses the right, one that a `.link` file asks for has it, and a short sleep leaves its line. Not shown on real hardware: that a key, the lid and the button still wake and nothing else does, touchpads, docks, and whether a battery's level read just after a wake is stale.
 
 ## Appendix A. Evidence
 

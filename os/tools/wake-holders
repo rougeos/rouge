@@ -8,11 +8,18 @@ It reads sysfs and udev's database, changes nothing, and prints for each
 device only what kind it is, its subsystem and its driver: never a name, a
 serial number or an address. Exit status 1 when a device holds the right that
 the list does not name. A network card is named only where a .link file asks
-it to wake (WakeOnLan=). --root DIR reads DIR/sys, DIR/run and the .link
+it to wake (WakeOnLan=, in the file or a drop-in). --root DIR reads DIR/sys, DIR/run and the .link
 files under DIR, for the test.
 """
 import os
+import runpy
 import sys
+
+# The udev rule's own reading of a .link file; the installed one where this
+# tool was copied to a machine by itself.
+ASKS = next(f for f in (os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "files", "sleep", "rouge-wake-asked"),
+                        "/usr/libexec/rouge/wake-asked") if os.path.exists(f))
+ASKS = runpy.run_path(ASKS)["asks"]
 
 # The list, for the devices that their driver alone says enough about.
 DRIVERS = {
@@ -57,24 +64,17 @@ def usb_keyboard(dev):
 
 
 def asked_to_wake(root, dev):
-    """A network interface of this device is under a .link file that sets a
-    wake."""
+    """A network interface of this device is under a .link file that asks for
+    a wake."""
     try:
         interfaces = os.listdir(os.path.join(dev, "net"))
     except OSError:
         return False
     for n in interfaces:
         index = text(os.path.join(dev, "net", n, "ifindex"))
-        for line in text(os.path.join(root, "run/udev/data", "n" + index)).splitlines():
-            if not line.startswith("E:ID_NET_LINK_FILE="):
-                continue
-            wake = ""
-            for l in text(os.path.join(root, line.split("=", 1)[1].lstrip("/"))).splitlines():
-                key, _, value = l.partition("=")
-                if key.strip() == "WakeOnLan":
-                    wake = value.strip()
-            if wake and wake != "off":
-                return True
+        lines = text(os.path.join(root, "run/udev/data", "n" + index)).splitlines()
+        if ASKS(dict(l[2:].split("=", 1) for l in lines if l.startswith("E:") and "=" in l), root):
+            return True
     return False
 
 

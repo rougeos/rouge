@@ -2226,12 +2226,15 @@ def t_sleep_record():
     so sleep.target is never started and nothing is recorded. No network card
     of QEMU's can wake (it has no power/wakeup file), so that a card loses the
     right, and a .link file with WakeOnLan= gives it back, is not shown here:
-    wake-holders on a real machine shows it."""
+    wake-holders on a real machine shows it. Here the card's rule is run
+    without the two keys that need that file, to see that its program gets
+    the .link file and its drop-ins and answers."""
     crit = ("With a USB keyboard, mouse, tablet and hub, os/tools/wake-holders finds no device with the right to wake "
             "that its list does not name, and names a USB keyboard; a sleep leaves one line end=woke and no mark; a "
             "refused one end=failed; with the store read-only a sleep still ends, and the unit has failed; a power cut "
             "during a sleep one line end=lost after the next start; the store is root's alone (0700) and every user "
-            "reads /run/rouge/sleep/history; with no TPM, and so no machine area, a sleep still leaves end=woke")
+            "reads /run/rouge/sleep/history; the network card's udev rule passes udevadm verify, and its program answers "
+            "disabled with no .link file that asks and enabled with a drop-in that does; with no TPM, and so no machine area, a sleep still leaves end=woke")
     store = "/var/lib/rouge/area/services/sleep"
     # The history's lines, the mark's presence, and the copy read as another user.
     read = (f"cat {store}/history; test -e {store}/mark && echo MARK; echo \"dir $(stat -c '%a %U' {store})\"; "
@@ -2264,6 +2267,18 @@ def t_sleep_record():
         rc, held = v.run("udevadm settle; python3 -I /run/wake-holders")
         ev.append(f"wake-holders rc={rc}:\n{held}")
         checks["only_listed"] = rc == 0 and "USB keyboard" in held
+        rc, out = v.run(
+            "r=/usr/lib/udev/rules.d/81-rouge-wake.rules; udevadm verify $r && echo VERIFIED; "
+            "mkdir -p /run/udev/rules.d /run/systemd/network/10-sr1.link.d; "
+            "sed -n 's/ ATTR{device\\/power\\/wakeup}==\"?\\*\",//; s/ATTR{device\\/power\\/wakeup}=\"%c\"/ENV{SR1}=\"%c\"/p' "
+            "$r > /run/udev/rules.d/81-rouge-wake.rules; n=$(ls /sys/class/net | grep -v '^lo$' | head -n 1); "
+            "printf '[Match]\\nOriginalName=*\\n[Link]\\nNamePolicy=keep kernel\\n' > /run/systemd/network/10-sr1.link; "
+            "a() { udevadm control --reload; udevadm trigger --settle --action=add /sys/class/net/$n; "
+            "udevadm info -q property /sys/class/net/$n | grep '^SR1='; }; a; "
+            "printf '[Link]\\nWakeOnLan=magic\\n' > /run/systemd/network/10-sr1.link.d/wake.conf; a; "
+            "rm -r /run/udev/rules.d/81-rouge-wake.rules /run/systemd/network/10-sr1.link*; udevadm control --reload", timeout=60)
+        ev.append(f"the network card's rule:\n{out}")
+        checks["card_rule"] = "VERIFIED" in out and re.findall(r"SR1=(\w+)", out) == ["disabled", "enabled"]
         serial_wake(v)
         sleep(v)
         _, out = v.run(f"systemctl is-active rouge-sleep-record.service; {read}")
@@ -2320,7 +2335,7 @@ def t_sleep_record():
     finally:
         v.stop()
     record("SR1", "The record of each sleep, and what may wake the computer", crit,
-           len(checks) == 6 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
+           len(checks) == 7 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
 
 
 def kv(out):
