@@ -15,6 +15,9 @@ told in few lines; and the helper at rest: no line and no wakeup of any of its t
 """
 import json, os, select, shutil, signal, subprocess, sys, tempfile, time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+from threads import switches  # noqa: E402
+
 target = sys.argv[1]
 HELPER = os.path.join(target, "kit-system")
 FAKE = os.path.join(target, "kit-system-fake-units")
@@ -131,15 +134,6 @@ def start(digit):
     return str(digit) * 32
 
 
-def wakeups(pid):
-    """Each thread's switches, voluntary and not, by thread id."""
-    out = {}
-    for tid in os.listdir(f"/proc/{pid}/task"):
-        with open(f"/proc/{pid}/task/{tid}/status") as f:
-            out[tid] = sum(int(line.split(":")[1]) for line in f if "ctxt_switches" in line)
-    return out
-
-
 state = tempfile.mkdtemp(prefix="t662-units-")
 address = f"unix:path={os.path.join(state, 'bus')}"
 env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, MALLOC_ARENA_MAX="2")
@@ -205,9 +199,9 @@ try:
 
     # At rest, with an app running.
     time.sleep(1)
-    before, lines = wakeups(helper.proc.pid), helper.lines
+    before, lines = switches(helper.proc.pid), helper.lines
     said = helper.take(10)
-    after = wakeups(helper.proc.pid)
+    after = switches(helper.proc.pid)
     with open(f"/proc/{helper.proc.pid}/status") as f:
         held = {k: int(v.split()[0]) / 1024 for k, v in (line.split(":", 1) for line in f) if k in ("VmRSS", "RssAnon")}
     report(not said and before == after, "at-rest", f"{len(after)} threads, {sum(after.values()) - sum(before.values())} wakeups in 10 s, "
@@ -414,9 +408,9 @@ try:
     early.proc.stdin.close()
     early.proc.stdout.close()
     time.sleep(0.5)
-    before = sum(wakeups(early.proc.pid).values())
+    before = sum(switches(early.proc.pid).values())
     time.sleep(1)
-    turns = sum(wakeups(early.proc.pid).values()) - before
+    turns = sum(switches(early.proc.pid).values()) - before
     word = manager.word(3)
     report(word == {"called": "Kill", "start": start(6), "with": ["all", 9]} and turns < 5, "end.seen-through-once-the-app-has-gone",
            f"{word}, {turns} wakeups in a second of waiting")
