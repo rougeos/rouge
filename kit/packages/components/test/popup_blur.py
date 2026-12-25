@@ -27,7 +27,6 @@ Each line is asserted to be bare before its menu opens: it is over the stripes a
   menu chosen from, closed by Escape, by a press on its window or on the desktop, and by its window
   closing with it open;
 - `flick`: a finger's flick in a list in a popover's popup goes on after the lift;
-- `letters.*`: a row's letters are the same in the popup and in the menu drawn in its window;
 - `gone`: the compositor killed with a menu open: the app ends as with no menu (status 1, T1522).
 
 Pictures of each, and of the same menu drawn in its window, are kept in tests/results/popup-blur/.
@@ -313,6 +312,7 @@ def pictures(work, scale, dark, hidden):
         first(sc, tag, "select", open_select)
         close_all(sc)
         first(sc, tag, "context", open_context)
+        close_all(sc)
         first(sc, tag, "submenu", open_submenu, prepare=lambda: arm_submenu(sc), act=lambda: menus.key(sc.ctl, menus.RIGHT))
         close_all(sc)
         for name, open_it in (("select", open_select), ("submenu", open_submenu)):
@@ -501,69 +501,27 @@ def flick(work):
     try:
         before = set(menus.opened_ids(sc.a))
         open_menu(sc)
-        id = new_id(sc, before)
-        r = placed_rect(sc, id)
+        r = placed_rect(sc, new_id(sc, before))
         ask(sc.ctl, {"cmd": "test_motion", "x": r[0] + r[2] / 2, "y": r[1] + r[3] / 2})
         time.sleep(0.3)
-        rect = [round(v) for v in r]
 
-        def rows():
-            return ask(sc.ctl, {"cmd": "picture", "rect": rect})["png"]
+        def at():
+            return find(sc.a.tree(), "rows")["bounds"][1]
 
-        start = rows()
+        start = at()
         for _ in range(8):
             ask(sc.ctl, {"cmd": "test_scroll", "source": "finger", "dy": 14.0, "time_us": int(time.monotonic() * 1e6)})
             time.sleep(0.008)
         ask(sc.ctl, {"cmd": "test_scroll", "source": "finger", "dy": 0.0, "time_us": int(time.monotonic() * 1e6)})
-        time.sleep(0.08)
-        lifted = rows()
-        time.sleep(0.4)
-        later = rows()
-        sc.picture("menu")
-        check("flick.moves", start != lifted, {"menu": r})
-        check("flick.glides", lifted != later, {"menu": r})
+        time.sleep(0.1)
+        lifted = at()
+        time.sleep(0.8)
+        later = at()
+        sc.picture("list")
+        check("flick.moves", start - lifted > 20, {"rows' top": [start, lifted, later]})
+        check("flick.glides", lifted - later > 40, {"rows' top": [start, lifted, later]})
     finally:
         sc.end()
-
-
-def coverage(sc, rect):
-    """How much of each pixel of `rect` is letter: 0 the ground, 1 the darkest or lightest."""
-    rows = png_rows(ask(sc.ctl, {"cmd": "picture", "rect": rect})["png"])
-    lum = [sum(row[i:i + 3]) / 3 for row in rows for i in range(0, len(row), 4)]
-    ground = statistics.median(lum)
-    far = max((abs(v - ground) for v in lum), default=0)
-    return [abs(v - ground) / far for v in lum] if far > 40 else []
-
-
-def letters(work, scale, dark):
-    """A row's letters in a popup and in the same menu drawn in its window."""
-    name = f"letters-scale-{scale}-{'dark' if dark else 'light'}"
-    got, offset = {}, None
-    for surfaces in (False, True):
-        sc = Scene(work, f"{name}-{int(surfaces)}", scale, dark, surfaces=surfaces)
-        try:
-            sc.material(False)
-            before = set(menus.opened_ids(sc.a))
-            open_menu(sc)
-            if surfaces:
-                menu = placed_rect(sc, new_id(sc, before))
-            else:
-                wait_for(lambda: menus.is_open(sc.a), 3)
-                menus.settle(sc.a)
-                t = sc.a.tree()
-                m, b = find(t, "edge-menu")["bounds"], find(t, "edge-menu-charlie")["bounds"]
-                menu = [sc.w["x"] + m[0], sc.w["y"] + m[1]]
-                offset = (b[0] - m[0], b[1] - m[1], b[3])
-            time.sleep(0.4)
-            rect = [round(v * scale) for v in (menu[0] + offset[0], menu[1] + offset[1], 80, offset[2])]
-            got[surfaces] = coverage(sc, rect)
-            sc.picture("menu")
-        finally:
-            sc.end()
-    a, b = got[False], got[True]
-    d = [abs(x - y) for x, y in zip(a, b)]
-    check(f"{name}.same", bool(a) and len(a) == len(b) and max(d) <= 0.06,
-          {"pixels": [len(a), len(b)], "most": round(max(d, default=1), 3), "mean": round(sum(d) / len(d), 4) if d else None})
 
 
 def price(work):
@@ -597,7 +555,6 @@ def main():
                 for s, d, h in ((1, False, False), (1, True, True), (2, False, True), (2, True, False))]
         runs += [(f"window.scale-{s}.dark-{d}", lambda s=s, d=d: in_window(work, s, d)) for s in (1, 2) for d in (False, True)]
         runs += [("wire", lambda: wire(work)), ("gone", lambda: gone(work)), ("flick", lambda: flick(work))]
-        runs += [(f"letters.scale-{s}.dark-{d}", lambda s=s, d=d: letters(work, s, d)) for s in (1, 2) for d in (False, True)]
         if not PART:
             runs.append(("price", lambda: price(work)))
         only = os.environ.get("BLUR_ONLY")

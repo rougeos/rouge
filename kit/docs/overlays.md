@@ -209,8 +209,7 @@ changes for a component or an app.
 - **Its material** is our compositor's blur, told per popup (the design, section 8): the menu
   paints its translucent tint over it, and its opaque form wherever no one draws it.
 - **A popup's runtime** is given what a window's is (`platform::popup_settings`): without it a
-  menu's content faded in, a flick in a list stopped at the lift, and its letters were not
-  drawn as a window's.
+  menu's content faded in, and a flick in a list stopped at the lift.
 - Not in the image yet: its element builds the module without default features, so the popup
   path reaches the image by a change of that element when the switch's default changes.
 - Dialogs and their scrim stay in the window. The default waits for the list in the design's

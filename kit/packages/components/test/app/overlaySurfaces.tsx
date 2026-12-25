@@ -139,6 +139,11 @@ const Scroller = tiwi.scroll`
   w-40
 `;
 
+const Rows = tiwi.view`
+  flex
+  flex-col
+`;
+
 const Behind = tiwi.view`
   flex
   flex-row
@@ -224,7 +229,9 @@ const App: FC = () => {
         {isScrollOpen && (
           <Popover label="Rows" anchor="edge" onClose={() => setIsScrollOpen(false)}>
             <Scroller>
-              {ROWS.map((i) => <Readout key={i}>{`Row ${i}`}</Readout>)}
+              <Rows testID="rows">
+                {ROWS.map((i) => <Readout key={i}>{`Row ${i}`}</Readout>)}
+              </Rows>
             </Scroller>
           </Popover>
         )}
