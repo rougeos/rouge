@@ -875,6 +875,14 @@ shares no build with the renderer.
     is tried again after 10 s, the wait doubling at each failure up to 5 minutes (schedule.rs,
     `Health`). The check's `set_material` `fail` makes every blur fail, and its `retry_ms`
     shortens the first wait; its `steps` draws every fill (below) with its corners in steps.
+  - **What a blur costs** (T1563) is measured, off until asked. `card_times` on the control socket
+    reads the card's time for each step (`src/card_times.rs`, timer queries, never waited for),
+    the drawing thread's CPU and the start of a pass to the card's fence; `set_material`'s
+    `reblur` turns the kept picture off, so that every frame drawn blurs. `test/blur-trial.py`
+    runs both with something moving behind a large window, against a running session or a
+    headless compositor of its own, and prints one table. On a card that draws in tiles a query
+    round one step may mislead: the table holds the steps' sum against one query round the whole
+    pass. A software painter's times say nothing about a card.
 - **The material's fill** (task T816; `set_fill`, version 2 of the same protocol; `src/fill.rs`).
   A client may leave the color over its material to the compositor: it tells the color and its
   opacity, and paints nothing there. The compositor draws it over the blur and under the surface,

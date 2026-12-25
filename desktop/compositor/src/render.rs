@@ -1600,17 +1600,29 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
         crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
+        let times = crate::card_times::of(r);
+        if let Some(t) = &times {
+            t.begin_on(r, crate::card_times::Step::Picture);
+        }
         let (damage, states) = {
             let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
             let tracker = cache.tracker.as_mut().ok_or("no tracker")?;
             let res = tracker.render_output(r, &mut target, cache.age, &inner, BG).map_err(|e| format!("{e:?}"))?;
             (res.damage.cloned(), res.states)
         };
+        if let Some(t) = &times {
+            let wrote = damage.iter().flatten().map(|d| d.size.w.max(0) as u64 * d.size.h.max(0) as u64).sum();
+            t.pixels(crate::card_times::Step::Picture, wrote, 0);
+        }
         cache.drawn(damage);
         cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
         crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
         Ok((tex, states))
     })();
+    // Open only where the picture was being drawn, and closed whether or not that worked.
+    if let Some(t) = crate::card_times::of(r) {
+        t.end_on(r, crate::card_times::Step::Picture);
+    }
     match made {
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
@@ -2654,6 +2666,7 @@ impl Comp {
     fn pass_done(&mut self, began: Instant) {
         let took = began.elapsed();
         self.screens[ScreenId::ONLY].pace.took(took);
+        self.backend.card_whole(took.as_secs_f64() * 1000.0);
         if self.screens[ScreenId::ONLY].frames.whole.len() == 64 {
             self.screens[ScreenId::ONLY].frames.whole.pop_front();
         }

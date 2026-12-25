@@ -78,6 +78,7 @@ use smithay::{
 
 use crate::{
     backend::{Backend, RendererChoice},
+    card_times,
     render::{BG, OutElem, ShrinkCache, compose_gles, compose_pixman},
     scene_input,
     screens::ScreenId,
@@ -887,6 +888,7 @@ impl Comp {
         let mut layout = None;
         let result = match (&mut u.renderer, &mut u.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output: Some(output), .. }) => {
+                let times = card_times::frame_begin(r);
                 let from = Instant::now();
                 let mut c = compose_gles(r, &input, &mut u.shrink, true);
                 crate::cost::step(input.cost, "compose", from);
@@ -895,6 +897,9 @@ impl Comp {
                 let inner = c.inner.take();
                 if c.whole {
                     output.reset_buffers();
+                }
+                if let Some(t) = &times {
+                    t.begin_on(r, card_times::Step::Frame);
                 }
                 let res;
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
@@ -921,6 +926,9 @@ impl Comp {
                         .map_err(|e| format!("{e:?}"))
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
+                if let Some(t) = &times {
+                    card_times::frame_end(r, t, matches!(res, Ok((true, _))));
+                }
                 res.map(|(d, st)| {
                     let st = crate::render::merged(st, inner, &c.elems, &input, &mut u.shrink);
                     let (size, scale) = (u.mode_size, input.output.current_scale().fractional_scale());
