@@ -10,7 +10,7 @@ lever of the base system at a time. Runs as root on the TEST image.
 Every change a run makes is first written to the undo journal (UNDO), so
 that `restore` puts it back after any end of the run.
 """
-import argparse, ctypes, fcntl, json, math, mmap, os, pwd, random, re, resource, shutil, signal, socket, struct
+import argparse, contextlib, ctypes, fcntl, json, math, mmap, os, pwd, random, re, resource, shutil, signal, socket, struct
 import subprocess, sys, threading, time
 
 HERE = "/run/smooth"
@@ -164,7 +164,7 @@ def sched_set(tid, policy, flags, nice, priority, runtime):
 def load(args):
     kind = args.kind
     signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
-    cpus = os.cpu_count()
+    cpus = len(os.sched_getaffinity(0))
 
     def forked(n, work):
         for i in range(n):
@@ -439,7 +439,7 @@ class Trace:
         for c in os.listdir(TRACE + "/per_cpu"):
             lost += int(re.search(r"overrun: (\d+)", read(f"{TRACE}/per_cpu/{c}/stats")).group(1))
         waits = {"wake": [], "preempted": []}
-        running, since = False, None
+        running, since, began, busy = False, None, None, 0.0
         line_re = re.compile(r" (\d+\.\d+): (sched_waking|sched_switch): (.*)")
         with open(TRACE + "/trace") as f:
             for line in f:
@@ -455,9 +455,11 @@ class Trace:
                 if int(re.search(r"next_pid=(\d+)", rest).group(1)) == self.tid:
                     if since:
                         waits[since[1]].append((t - since[0]) * 1000)
-                    running, since = True, None
+                    running, since, began = True, None, t
                 elif int(prev.group(1)) == self.tid:
                     running = False
+                    if began:
+                        busy += t - began
                     since = (t, "preempted") if prev.group(2).startswith("R") else None
         wake, again = waits["wake"], waits["preempted"]
         return {
@@ -468,6 +470,7 @@ class Trace:
             "preempted": len(again),
             "preempted_ms_p99": round(percentile(again, 0.99), 3),
             "preempted_ms_max": round(max(again, default=0), 3),
+            "busy_s": round(busy, 3),
             "lost": lost,
         }
 
@@ -556,7 +559,7 @@ class Loads:
                 continue
             busy = (b["cpu_us"] - a["cpu_us"]) / 1e6 / seconds
             did[kind] = {"cores_busy": round(busy, 2)}
-            if kind in ("cpu", "build") and busy < 0.25 * os.cpu_count():
+            if kind in ("cpu", "build") and busy < 0.25 * len(os.sched_getaffinity(0)):
                 bad.append(f"the {kind} load used only {busy:.1f} cores")
             if kind in ("bigwrite", "smallwrite"):
                 did[kind]["disk_written_mib"] = written >> 20
@@ -694,6 +697,35 @@ LEVERS = {"slice": lever_slice, "rt": lever_rt, "preempt": lever_preempt, "memlo
           "bfq": lever_bfq, "iocost": lever_iocost}
 
 
+# --- fewer processors ------------------------------------------------------------------------
+
+CPUS = "/sys/devices/system/cpu"
+
+
+def keep_cpus(keep):
+    """Takes every processor but `keep` offline, through the undo journal."""
+    have = sorted(int(d[3:]) for d in os.listdir(CPUS) if re.fullmatch(r"cpu\d+", d))
+    if len(keep) < 1 or any(c not in have for c in keep):
+        raise Failed(f"--keep-cpus names processors this machine does not have: {keep}")
+    for c in have:
+        online = f"{CPUS}/cpu{c}/online"
+        if c not in keep and os.path.exists(online) and read(online) == "1":
+            set_file(online, "0")
+    if read(f"{CPUS}/online") != read_list(keep):
+        raise Failed(f"processors online are {read(CPUS + '/online')}, asked for {keep}")
+
+
+def read_list(cpus):
+    """The kernel's way of writing a set of processors: 0-1,4."""
+    runs = []
+    for c in sorted(set(cpus)):
+        if runs and c == runs[-1][1] + 1:
+            runs[-1][1] = c
+        else:
+            runs.append([c, c])
+    return ",".join(str(a) if a == b else f"{a}-{b}" for a, b in runs)
+
+
 # --- the run --------------------------------------------------------------------------------
 
 def snapshot(desk, disk):
@@ -706,7 +738,14 @@ def snapshot(desk, disk):
         "drawing thread": sched_get(pid),
         "rttime limit": list(resource.prlimit(pid, resource.RLIMIT_RTTIME)),
         "disk scheduler": scheduler(disk),
+        "processors online": read(CPUS + "/online"),
     }
+    for c in os.listdir(CPUS):
+        for name in ("scaling_governor", "energy_performance_preference"):
+            path = f"{CPUS}/{c}/cpufreq/{name}"
+            if re.fullmatch(r"cpu\d+", c) and os.path.exists(path):
+                with contextlib.suppress(OSError):  # an offline processor has no answer
+                    s[f"{c} {name}"] = read(path)
     for cg in (CG, f"{CG}/user.slice", user, scope, f"{user}/user@{desk.uid}.service",
                f"{user}/user@{desk.uid}.service/session.slice"):
         for name in ("cgroup.subtree_control", "memory.low", "io.weight", "io.bfq.weight", "io.cost.qos"):
@@ -731,6 +770,7 @@ def measure(desk, pointer, trace, loads, args, proof):
     opened = launcher(desk, pointer, args.openings)
     waits = trace.stop()
     took = time.monotonic() - t0
+    waits["busy_pct"] = round(100 * waits["busy_s"] / took)
     after = loads.counters()
     did, bad = loads.check(before, after, took)
     if proof:
@@ -765,8 +805,9 @@ def row(r):
                  draw_p99_ms=f["draw_ms_p99"],
                  wait_p50_ms=t["wait_ms_p50"], wait_p99_ms=t["wait_ms_p99"], wait_max_ms=t["wait_ms_max"],
                  wait_ok="unknown" if r["invalid"] else "yes" if t["wait_ms_p99"] <= WAIT_BOUND_MS else "no",
-                 preempted=t["preempted"], preempted_max_ms=t["preempted_ms_max"],
-                 launch_p50_ms=l["ms_p50"], launch_max_ms=l["ms_max"])
+                 preempted=t["preempted"], preempted_max_ms=t["preempted_ms_max"], thread_busy_pct=t["busy_pct"],
+                 launch_p50_ms=l["ms_p50"], launch_max_ms=l["ms_max"],
+                 load_cores=round(sum(d["cores_busy"] for d in r["load_did"].values()), 2))
     line = "row " + " ".join(f"{k}={x}" for k, x in v.items())
     return line + (' why="' + "; ".join(r["invalid"]).replace('"', "'").replace("\n", " ") + '"' if r["invalid"] else "")
 
@@ -803,7 +844,11 @@ def run(args):
         time.sleep(15)
     if desk.ask("lock_state")["lock"]["stage"] != "open":
         raise Failed("the screen is locked")
-    if not desk.ask("launcher")["launcher"]["ready"]:
+    for _ in range(60):  # a session just started is not all there yet
+        if desk.ask("launcher")["launcher"]["ready"]:
+            break
+        time.sleep(1)
+    else:
         raise Failed("the launcher is not ready")
     source = sh("findmnt", "-no", "SOURCE", "/sysroot").split("[")[0]
     disk = sh("lsblk", "-no", "PKNAME", source).split()[0]
@@ -815,18 +860,22 @@ def run(args):
     as_user(user, "mkdir", "-m", "700", scratch)
     as_user(user, "chattr", "+C", scratch, check=False)  # overwritten in place: the disk does not fill
 
+    base = mark()  # what is undone before the machine is compared with how it was
+    everything = snapshot(desk, disk)
+    if args.keep_cpus:
+        keep_cpus([int(c) for c in args.keep_cpus.split(",")])
+        time.sleep(3)
     info = desk.ask("info")
     out = info["output"]
     preempt_boot = sh("journalctl", "-k", "-b", "-o", "cat", "--grep", "Dynamic Preempt", check=False)
     head = {
         "image": sh("sh", "-c", ". /usr/lib/os-release; echo $PRETTY_NAME $IMAGE_VERSION"),
-        "kernel": os.uname().release, "cpus": os.cpu_count(), "preempt": preempt_boot,
+        "kernel": os.uname().release, "cpus": len(os.sched_getaffinity(0)), "online": read(CPUS + "/online"), "preempt": preempt_boot,
         "backend": info["backend"], "output": out, "disk": disk, "scheduler": scheduler(disk),
         "slice_ns": sched_get(desk.pid())["runtime"],
     }
     say(json.dumps(head))
     pointer = Input(round(out["size"][0] / out["scale"]), round(out["size"][1] / out["scale"]))
-    before = snapshot(desk, disk)
     scope = desk.cgroup()
     args.at_rest = [int(read(c + "/memory.current")) for c in
                     (scope, f"{os.path.dirname(scope)}/user@{desk.uid}.service/session.slice")]
@@ -885,9 +934,15 @@ def run(args):
                 loads.stop()
     finally:
         pointer.close()
+        left = undo_to(base)
         after = snapshot(desk, disk)
-        changed = {k: [before.get(k), after.get(k)] for k in {*before, *after} if before.get(k) != after.get(k)}
-        left = undo_to(0)
+        if args.keep_cpus:
+            # The default slice goes by the number of processors, and a thread that has not run
+            # since still shows the old one; a slice a lever set is undone by the journal.
+            for x in (everything, after):
+                x["drawing thread"].pop("runtime")
+        changed = {k: [everything.get(k), after.get(k)] for k in {*everything, *after} if everything.get(k) != after.get(k)}
+        left += undo_to(0)
         if os.path.isdir(TRACE) or os.path.exists(scratch):
             left.append("the trace instance or the scratch folder is still there")
         say("put back: " + ("everything" if not changed and not left else f"NOT ALL: {changed} {left}"))
@@ -906,6 +961,7 @@ def main():
     p.add_argument("--levers")
     p.add_argument("--all-pairs", action="store_true")
     p.add_argument("--user")
+    p.add_argument("--keep-cpus")
     p.add_argument("--seconds", type=float, default=8)
     p.add_argument("--settle", type=float, default=2)
     p.add_argument("--openings", type=int, default=4)

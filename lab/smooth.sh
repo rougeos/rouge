@@ -18,13 +18,16 @@
 #   --openings N    launcher openings per window of measurement (4)
 #   --slice-us N    the short slice (300)    --rt-bound-ms N  RR's bound (500)
 #   --margin-mib N  memory left free by the memory load's limit (256)
+#   --keep-cpus 0,1 only these processors stay online for the run, the rest
+#                   come back after it
 #   --user NAME     whose session (the running one, else dev)
 #
 # Printed: one line per load and lever, `row key=value ...`, with frames a
 # second, refreshes missed, the longest gap, the median, 99th percentile and
 # longest wait of the drawing thread from wake to running (ms, from the
 # kernel's sched trace points; wait_ok says whether the 99th is within
-# 0.5 ms), how often it was preempted, and the launcher's key-to-screen time.
+# 0.5 ms), how often it was preempted, how busy
+# it was and how many processors the loads got (load_cores), and the launcher's key-to-screen time.
 # A row that did not measure what it says (load not at work, lever not in
 # force, window not moving) has valid=no and why=, and the exit status is 1.
 # Frames alone, with nothing changed: lab/smooth.sh --levers none [--loads none].
