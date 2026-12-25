@@ -54,7 +54,8 @@ merges. So it keeps what a service may install small, and reads little.
         program under usr/libexec/ is stood in for. A service built from a
         pinned commit is not judged. Then the registry, and of os/files the
         sysusers.d files and the names of the rouge-* units, as `users` reads
-        them in an image.
+        them in an image. And every `u` line of any .conf file under os/files
+        and os/services has a number.
     os/tools/service-check users [ROOT]
         The registry os/files/services/users on its own: names rouge-NAME,
         none another's name with more after a dash, none a name the base
@@ -1130,6 +1131,29 @@ def check_base_sources(users, reserved, top, bad):
     bad += [as_in_repository(m, top, sources) for m in said]
 
 
+def check_numbered(bad):
+    """Every user our own files declare has a number. systemd-sysusers gives
+    one without it the next one down from 999, in the order of the files'
+    names, so a new file moves the numbers of the users after it in an image
+    that a computer updates to, and files kept on disk change hands. Read
+    from every .conf under os/files and os/services, wherever it is kept: a
+    `u` line is a sysusers line."""
+    for tree in ("files", "services"):
+        for root, dirs, files in os.walk(os.path.join(REPO, "os", tree)):
+            dirs.sort()
+            for f in sorted(files):
+                path = os.path.join(root, f)
+                if not f.endswith(".conf") or os.path.islink(path):
+                    continue
+                for n, fields in sysusers_lines(path, []):
+                    if fields[0] not in ("u", "u!"):
+                        continue
+                    ident = fields[2] if len(fields) > 2 else ""
+                    if number(ident.split(":", 1)[0]) is None:
+                        bad.append(f"{os.path.relpath(path, REPO)}:{n}: {fields[1] if len(fields) > 1 else 'a user'} "
+                                   "has no number; every user of ours has a fixed one")
+
+
 def cmd_sources():
     bad = []
     notes = Notes()
@@ -1140,6 +1164,7 @@ def cmd_sources():
             if name in users:
                 check_service_source(name, users[name][1], os.path.join(tmp, name), notes, bad)
         check_base_sources(users, reserved, os.path.join(tmp, "base"), bad)
+    check_numbered(bad)
     # Each `paths` reads the registry again, and says its faults again.
     return report(list(dict.fromkeys(bad)))
 
