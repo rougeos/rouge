@@ -1083,8 +1083,9 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                 s.shown.values().for_each(|sh| popups.ask(host, sh.popup, false));
             }
             popups.asked(&s.wanted, &s.shown);
-            // The popups' own step has run already in this poll: without another, the ask waits for
-            // whatever wakes the loop next.
+            // The popups' own step has run already in this poll, and this poll may be the one the
+            // ask's own wake brought (`scroll`): without another, the ask waits for the next input.
+            // No check makes that case: it is where the ask happens to land in the loop.
             popups.wake();
         }
         // The keyboard left a popup of ours for neither another of ours nor the window: the
