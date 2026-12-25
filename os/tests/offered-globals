@@ -40,9 +40,9 @@ wp_cursor_shape_manager_v1              | all      | D240              | always 
 zxdg_decoration_manager_v1              | all      | D240              | always   | 2
 org_kde_kwin_server_decoration_manager  | all      | D240              | always   | 1
 rouge_window_shape_manager_v1           | all      | D240              | always   | 4
-xdg_session_manager_v1                  | all      | not ruled (T423)  | always   | 1
-xdg_wm_dialog_v1                        | all      | not ruled (T664)  | always   | 1
-zxdg_exporter_v2                        | all      | not ruled (T664)  | always   | 1
+xdg_session_manager_v1                  | all      | D242              | always   | 1
+xdg_wm_dialog_v1                        | all      | open (T1541)      | always   | 1
+zxdg_exporter_v2                        | all      | open (T1541)      | always   | 1
 zwp_idle_inhibit_manager_v1             | all      | D241              | always   | 1
 
 zxdg_importer_v2                        | programs | not ruled (T664)  | always   | 1

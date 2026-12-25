@@ -580,7 +580,7 @@ All the sleeps above ran on the open-source `nouveau` driver, the main suspect f
 
 ### 12.6 What is built
 
-**Proposed** (board task T090; for the coordinator to mark). Rules 1 and 3 of 12.3, in both images: element `rouge/sleep.bst`, files in `os/files/sleep/`. Rule 2 is not built.
+**Built on 2026-12-25** (board task T090): rules 1 and 3 of 12.3, in both images: element `rouge/sleep.bst`, files in `os/files/sleep/`. Rule 2 is not built.
 
 **The record (rule 3).**
 
