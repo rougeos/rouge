@@ -24,8 +24,8 @@ the macOS test VM before copying (section 10). The renderer is read at our pin (
   is a small runtime of its own; the backend feeds it from the window's tree.
 - Six renderer patches (section 12); P0 for the CPU painter, and two before anything lands: a popup's handlers reaching the
   window's state (P1), popups seen by screen readers (P2).
-- Blur behind a popup is the compositor's (T530), seam agreed with its agent; until then, the
-  material's opaque form (an owner's call).
+- Blur behind a popup is the compositor's (T530): told to ours (section 8), and the material's
+  opaque form where no one draws it.
 
 ## 2. Which overlays leave the window
 
@@ -167,16 +167,16 @@ a shortening are read from it and sent as `placed`. Nothing else is needed from 
   rounded screen corners a popup is cut like its window (the compositor's known limit).
 - **The material (D226).** In the window, a menu blurs what its window drew under it. In its own
   surface its buffer has nothing under it: only the compositor can blur what is behind it.
-- **The seam with T530** (agreed with its agent; its proposal is `rouge_material_v1`): one
-  rounded rect per popup, in surface points, inset by the shadow margin, radius 12 (at most 32
-  is allowed). It is double-buffered, so it is set before the popup's first commit and the first
-  frame is already blurred. The compositor draws its one fixed material; the tint stays our
-  pixels. Its `state(drawn)` event says whether blur is drawn; when it is 0, the menu draws the
-  opaque form. The backend needs the popup's `wl_surface` for this (P4).
-- **Until T530 lands,** a menu in its own surface draws the opaque form: any element with a blur
-  behind it, built for a popup, has its color made opaque over the content's, and no blur. Before,
-  about 5% of what lay under a menu showed through, sharp. That is a visible change
-  from today's menus, which blur their window's content. An owner's call (section 14).
+- **On our compositor (T530, T1529)** the menu is told to it through `rouge_material_v1`: one
+  rounded rect per popup, in surface points, inset by the shadow margin, with the menu's radius.
+  It is told before the popup's first commit, so the first frame has its blur, and again from the
+  layout of each new size. Our object is destroyed before we close a popup; what was told is
+  double-buffered, so the picture the compositor fades out keeps its blur. The compositor draws
+  its one fixed material, and the tint stays the menu's pixels.
+- **The opaque form** everywhere else: blur turned off, another compositor, a layer surface's
+  popup (a menu bar's: our compositor does not draw it), macOS. The answer can change while a
+  menu is open, and the menu is painted again. When blur is turned off under an open menu, the
+  compositor stops drawing it a frame or a few before the app has painted the opaque form.
 - **macOS.** Blur behind a panel needs the system's own material view under our drawing, whose
   look is Apple's, not D226's numbers exactly. Until decided, the opaque form there too.
 
@@ -317,8 +317,7 @@ painter, then the same steps on a real GPU.
 
 1. Always in its own surface, or only when the window lacks the room (section 2). Proposed:
    always. The owner's.
-2. Until T530 lands: menus in their own surface with the opaque material, or kept in the window
-   (blurring their window's content) until it does. The owner's.
+2. Settled by T1529: our compositor blurs behind a menu in its own surface (section 8).
 3. The satellite model (section 4) against one runtime drawing into several surfaces. The
    coordinator's.
 4. Patches P1 to P5, and whether screen readers (P2) gate the first landing. The coordinator's.
@@ -342,8 +341,8 @@ into the image's, whose element names its own features); the popup path runs onl
 
 - **Screen readers (P2):** done on Linux (section 18), which is what the default there waits for. On
   macOS a popup menu's items are in the inspect tree and are read by no screen reader yet.
-- **The material behind a popup (T530).** On our desktop, the compositor's blur behind a popup's
-  region. On macOS the material stays opaque until the owner rules (section 14, item 5).
+- **The material behind a popup.** Done on our desktop (T1529, section 8). On macOS the material
+  stays opaque until the owner rules (section 14, item 5).
 - **The safe triangle across surfaces:** done, with a check that moves through it and one that
   leaves it (`os.<path>.triangle`, `triangle-out`).
 - **The cost:** one frame at 60 Hz at most over the in-window menu, from the press to the first
@@ -363,8 +362,8 @@ menus, the Control Center, T868's sign), so it comes before screen readers (P2).
 
 **Always in a surface of its own.** In a shell surface a menu has no other place: the bar's is 126
 points tall. So there the popup path is on whatever `KIT_OVERLAY_SURFACES` says. Accepted for the
-first version: a screen reader does not read such a menu yet, and its material is opaque until the
-compositor's blur covers popups (T530).
+first version: a screen reader does not read such a menu yet, and its material is opaque, since our
+compositor draws no blur behind a layer surface's popup.
 
 **The compositor.** Its rules allow such a popup:
 
