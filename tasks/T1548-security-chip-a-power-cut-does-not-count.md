@@ -5,7 +5,7 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-25
-updated: 2026-12-25T14:04Z
+updated: 2026-12-25T14:54Z
 parent: T246
 ---
 
@@ -43,3 +43,4 @@ The chip counts failed tries and refuses to answer for a while after too many. S
 - 2026-12-25T12:27Z Main is merged in and the test sits in the group tamper-2. Its full run starts as soon as main's own run has saved its caches, so that nothing is compiled twice.
 - 2026-12-25T13:14Z Its full run has started: 51790683317. It is the first in which the accounts and update tests cut the power in the stricter way.
 - 2026-12-25T14:04Z On main. Full run 51790683317: 260 pass, 6 recorded, none failed, with the stricter power cut in the account and update tests too. Left: the count read on the test PC before and after a real power cut.
+- 2026-12-25T14:54Z main's own full run with it, 51796899672: 260 pass, 6 recorded, none failed, 48 minutes. The test PC takes it in one visit together with the next image (T1554); the count is read there before and after one power cut.
