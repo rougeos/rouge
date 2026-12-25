@@ -28,7 +28,8 @@ import overlay_surfaces as o  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "slow_press.mjs")
-TRIES = 5
+# A press that reached the button did so on every try before the repair: two say it.
+TRIES = 2
 ENTER, UP, DOWN, RIGHT = 28, 103, 108, 106
 
 
