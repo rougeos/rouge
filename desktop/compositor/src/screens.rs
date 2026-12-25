@@ -11,6 +11,7 @@ use std::{
 };
 
 use smithay::{
+    backend::renderer::element::memory::MemoryRenderBuffer,
     desktop::Window,
     output::Output,
     reexports::{calloop::RegistrationToken, wayland_server::backend::ObjectId},
@@ -66,11 +67,20 @@ pub struct ScreenState {
     /// The usable area last written to the log (T351: a session's start is
     /// read from these lines).
     pub usable_logged: Option<Rectangle<i32, Logical>>,
+    /// The desktop's rounded corners (corners.rs): off until set. The pictures are this
+    /// screen's; the setting in it is the desktop's, so one set is owed to every screen.
+    pub desktop_corners: crate::corners::DesktopCorners,
+    /// The arrow drawn where the theme gives none, at this screen's whole scale (cursor.rs).
+    pub cursor_arrow: MemoryRenderBuffer,
+    /// How much damage each app has sent since the last frame (damage.rs).
+    pub redrawn: crate::damage::Shares,
+    /// The grips' tints over its windows, while they are shown (grips_show.rs).
+    pub grip_tints: crate::grips_show::Tints,
 }
 
 impl ScreenState {
-    /// A screen that has drawn nothing yet, so is owed its first frame.
-    pub fn new(now: Time<Monotonic>) -> ScreenState {
+    /// A screen that has drawn nothing yet, so is owed its first frame. `scale` is its whole one.
+    pub fn new(now: Time<Monotonic>, scale: i32) -> ScreenState {
         ScreenState {
             frames: FrameLog::default(),
             dirty: true,
@@ -86,6 +96,10 @@ impl ScreenState {
             layer_zones: HashMap::new(),
             held_zones: Vec::new(),
             usable_logged: None,
+            desktop_corners: Default::default(),
+            cursor_arrow: crate::cursor::arrow(scale),
+            redrawn: Default::default(),
+            grip_tints: Default::default(),
         }
     }
 }

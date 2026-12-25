@@ -198,7 +198,7 @@ pub struct SceneInput<'a> {
 macro_rules! scene_input {
     ($c:expr, $pointer:expr) => {{
         $c.painter_frame();
-        $c.redrawn.clear();
+        $c.screens[$crate::screens::ScreenId::ONLY].redrawn.clear();
         $c.lock.prepare($c.output.current_scale().fractional_scale());
         $crate::render::SceneInput {
             space: &$c.space,
@@ -210,15 +210,15 @@ macro_rules! scene_input {
             // Over no client's surface (a frame, a backdrop, nothing): the
             // default pointer, not the last client's cursor.
             cursor: &$c.cursor_status,
-            arrow: &$c.cursor_arrow,
+            arrow: &$c.screens[$crate::screens::ScreenId::ONLY].cursor_arrow,
             ours: &$c.cursor_draw,
             mark: $c.cursor_mark.shown.map(|_| &$c.cursor_mark.buf),
             pieces: &$c.painter.ready,
             frames: &$c.frame_draws,
             wallpaper: &$c.wallpaper,
-            corners: &$c.desktop_corners,
+            corners: &$c.screens[$crate::screens::ScreenId::ONLY].desktop_corners,
             corners_top: $c.corners_top(),
-            grip_tints: &$c.grip_tints,
+            grip_tints: &$c.screens[$crate::screens::ScreenId::ONLY].grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
             material: $c.material_global.drawn || $c.material_global.off_for_failure,

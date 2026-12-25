@@ -39,7 +39,7 @@ use smithay::{
 
 use smithay::wayland::shell::wlr_layer::{Anchor, ExclusiveZone, LayerSurfaceCachedState};
 
-use crate::render::RoundClip;
+use crate::{render::RoundClip, screens::ScreenId};
 
 /// The largest radius, in points.
 pub const RADIUS_MAX: u32 = 64;
@@ -114,7 +114,7 @@ impl crate::state::Comp {
     /// full-screen window), and each square's side in the output's pixels
     /// at its scale (so that a picture of exactly them can be cropped).
     pub fn corners_report(&self) -> serde_json::Value {
-        let d = &self.desktop_corners;
+        let d = &self.screens[ScreenId::ONLY].desktop_corners;
         let out = self.output_rect();
         let a = area(out, self.corners_top());
         let scale = self.output.current_scale().fractional_scale();

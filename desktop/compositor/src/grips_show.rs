@@ -24,6 +24,7 @@ use std::collections::HashMap;
 use crate::{
     decorations::{Outline, Part},
     grips::Grips,
+    screens::ScreenId,
     state::Comp,
 };
 
@@ -67,7 +68,7 @@ impl Comp {
     /// kept; none when off.
     pub fn grips_show_prepare(&mut self, screen: &Output, scale: f64) {
         if !self.grips_show {
-            self.grip_tints.clear();
+            self.screens[ScreenId::ONLY].grip_tints.clear();
             return;
         }
         let Some(origin) = self.space.output_geometry(screen).map(|g| g.loc) else { return };
@@ -78,12 +79,12 @@ impl Comp {
             let id = crate::state::win_id(w);
             seen.push(id);
             let key = Key { outline, buttons: self.buttons(w), grips: self.grips, scale: scale.to_bits(), origin };
-            if self.grip_tints.get(&id).is_some_and(|t| t.key == key) {
+            if self.screens[ScreenId::ONLY].grip_tints.get(&id).is_some_and(|t| t.key == key) {
                 continue;
             }
-            self.grip_tints.insert(id, Tint { key, pieces: pieces(&key) });
+            self.screens[ScreenId::ONLY].grip_tints.insert(id, Tint { key, pieces: pieces(&key) });
         }
-        self.grip_tints.retain(|id, _| seen.contains(id));
+        self.screens[ScreenId::ONLY].grip_tints.retain(|id, _| seen.contains(id));
     }
 }
 

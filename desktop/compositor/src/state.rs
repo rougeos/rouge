@@ -22,7 +22,7 @@ use smithay::reexports::wayland_protocols_wlr::layer_shell::v1::server::zwlr_lay
 use smithay::wayland::shell::wlr_layer::{Anchor, ExclusiveZone};
 
 use smithay::{
-    backend::{allocator::dmabuf::Dmabuf, renderer::element::memory::MemoryRenderBuffer},
+    backend::allocator::dmabuf::Dmabuf,
     desktop::{
         LayerSurface, PopupKind, PopupManager, Window, WindowSurfaceType, find_popup_root_surface,
         get_popup_toplevel_coords, layer_map_for_output,
@@ -269,7 +269,6 @@ pub struct Comp {
     /// Our cursor theme's pictures, recognized in a client's cursor
     /// (recognize.rs).
     pub pictures: crate::recognize::Pictures,
-    pub cursor_arrow: MemoryRenderBuffer,
     /// The drag in progress, if there is one (drag.rs).
     pub drag: Option<crate::drag::Drag>,
     /// The file that says whose apps are drawn smaller (app_scale.rs).
@@ -277,8 +276,6 @@ pub struct Comp {
     /// The renderer's largest texture side (the shrink way's bound; set
     /// from the backend at the start, lowered by `test_max_texture`).
     pub max_texture: i32,
-    /// How much damage each app has sent since the last frame (damage.rs).
-    pub redrawn: crate::damage::Shares,
     pub backend: Backend,
     pub control_path: Option<PathBuf>,
 
@@ -365,9 +362,8 @@ pub struct Comp {
     /// in force, `set_alignment` on the control socket.
     pub align: crate::align::Align,
     /// Whether the grips are tinted over every window (grips_show.rs,
-    /// `set_grips` `"show"`), and the tints.
+    /// `set_grips` `"show"`); the tints are each screen's (screens.rs).
     pub grips_show: bool,
-    pub grip_tints: crate::grips_show::Tints,
     pub scroll_speed: crate::scroll::Speed,
     /// What the protocol's steps left out of the last scroll sent (scroll.rs).
     pub scroll_rest: crate::scroll::Rest,
@@ -421,8 +417,6 @@ pub struct Comp {
     pub lock: crate::lock::Lock,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
-    /// The desktop's rounded corners (corners.rs): off until set.
-    pub desktop_corners: crate::corners::DesktopCorners,
     /// The wallpaper (wallpaper.rs): none until main.rs sets the one asked.
     pub wallpaper: crate::wallpaper::Wallpaper,
     /// The focused window, for the shell's pieces (feed.rs).
@@ -530,7 +524,7 @@ impl Comp {
             space,
             popups: PopupManager::default(),
             output,
-            screens: Screens::new(ScreenState::new(pass_began)),
+            screens: Screens::new(ScreenState::new(pass_began, scale)),
             unmapped: Vec::new(),
             compositor_state,
             xdg_shell_state,
@@ -556,11 +550,9 @@ impl Comp {
             cursor_draw: Default::default(),
             cursor_mark: Default::default(),
             pictures: crate::recognize::Pictures::off(),
-            cursor_arrow: crate::cursor::arrow(scale),
             drag: None,
             scale_switch: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
-            redrawn: Default::default(),
             backend,
             control_path,
             next_window_id: 1,
@@ -592,7 +584,6 @@ impl Comp {
             grips: crate::grips::Grips::DEFAULT,
             align: crate::align::Align::DEFAULT,
             grips_show: false,
-            grip_tints: Default::default(),
             scroll_speed: Default::default(),
             scroll_rest: Default::default(),
             glides: Default::default(),
@@ -615,7 +606,6 @@ impl Comp {
             leaving,
             lock: crate::lock::Lock::new(crate::lock::Start::Open, None),
             frame_draws: Default::default(),
-            desktop_corners: Default::default(),
             wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
             feed: Default::default(),
             reduced_motion: std::env::var("ROUGE_REDUCED_MOTION").is_ok_and(|v| v == "1"),
@@ -2627,7 +2617,7 @@ impl CompositorHandler for Comp {
     }
 
     fn commit(&mut self, surface: &WlSurface) {
-        crate::damage::bound(surface, &mut self.redrawn);
+        crate::damage::bound(surface, &mut self.screens[ScreenId::ONLY].redrawn);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.cursor_commit(surface);
         self.drag_commit(surface);
