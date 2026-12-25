@@ -488,7 +488,7 @@ Not in this stage: counting a version that has already been good, a watchdog and
 - A listed version is kept for ever, is never dropped from the list, and is replaced by a later one if it does not start.
 - D185 is unchanged: a version set aside is not installed again by itself, and nothing is taken over a listed one that was set aside.
 
-The rules for publishers: `os/docs/ci.md`, "Versions that may not be skipped". The list is in the image's config, which is not signed.
+The rules for publishers: `os/docs/ci.md`, "Versions that may not be skipped".
 
 Run by `integrity.py` (U1, U2) on the sealed test image, x86_64, Secure Boot on, our kernel. Image B is the same image sealed again with a stamp file (`/usr/lib/rouge/stamp`, "image B"), so its composefs digest and UKI differ. It is served to the VM as an OCI layout on a second, read-only disk: a local transport, no registry.
 

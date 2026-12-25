@@ -1629,6 +1629,9 @@ def step_between(c):
     """Where the target may not be taken from the version that runs, the
     version in between takes its place for the steps that follow."""
     new, running = c.get("new") or {}, c["dep"]["running"]
+    # Labels that were not read say nothing of a list: not "no list".
+    if c["same_name"] and not new.get("read", True):
+        raise Stop(1, "What this update needs cannot be read. Nothing was changed.")
     try:
         first = versions_first(new, running)
     except ValueError as e:
@@ -1962,7 +1965,10 @@ def run(form, to=None, records=None):
 def run_then(records=None, trial=None, sleep=time.sleep, lock=None, update=None):
     """`--then` (T1489): after a restart, the rest of an update that takes
     more than one. Nothing when the record names nothing still to come. It
-    stages as --auto does, once the start is good, and restarts nothing."""
+    stages as --auto does, once the start is good, and restarts nothing.
+    What it cannot do for now (not reached, no room) it says and exits 0, as
+    nothing is wrong with the system: the record keeps what is still to come
+    for the next start. Only a fault of its own ends it as failed."""
     records = records or Records()
     def waiting():
         return (records.read()[0] or {}).get("then")
@@ -1982,11 +1988,14 @@ def run_then(records=None, trial=None, sleep=time.sleep, lock=None, update=None)
                 return 0
             except Stop as e:
                 print(e, flush=True)
+                if e.code == 3:  # no room: trying again soon gives the same
+                    break
                 if e.code != 1:
                     return e.code
         if attempt + 1 < THEN_TRIES:
             sleep(60 * (attempt + 1))  # the network may not be up yet
-    return 1
+    print("rouge-update: the rest of the update was not installed; it is tried again at the next start", flush=True)
+    return 0
 
 
 @contextlib.contextmanager
@@ -4190,6 +4199,17 @@ def self_test_between(check):
     c, s = run_it(V[20], newest, tag, aside=aside(newest, V[30]), form="auto")
     check("T1489: the newest set aside: as before, nothing else is looked for",
           lambda: s is not None and s.code == 0 and "set aside" in str(s) and len(c["asked"]) == 1)
+    for running, same in (("0.1", True), (V[10], True), ("0.1", False)):
+        c, s = run_it(running, newest, tag, same=same)
+        c["new"].update(version=None, files=None, read=False, steps=None)
+        try:
+            step_between(c)
+            s = None
+        except Stop as e:
+            s = e
+        check(f"T1489: labels not read ({running}, {'followed' if same else 'named'}): "
+              f"{'nothing is taken' if same else 'taken as named'}",
+              lambda: (s is not None and s.code == 1 and "cannot be read" in str(s)) if same else s is None)
     c, s = run_it(V[10], newest, tag, same=False)
     check("T1489 --to another name: taken as named, with one sentence",
           lambda: s is None and taken(c) == V[30] and "named" in c["said"] and len(c["asked"]) == 1)
@@ -4258,8 +4278,17 @@ def self_test_between(check):
     check("T1489 --then: stages as --auto does", lambda: then_run(rec) == (0, ["auto"], []))
     check("T1489 --then: waits for the start to be good", lambda: then_run(rec, trials=2) == (0, ["auto"], [10, 10]))
     check("T1489 --then: tries again when the registry is not reached", lambda: then_run(rec, (1, 1)) == (0, ["auto"] * 3, [60, 120]))
-    check("T1489 --then: ends", lambda: then_run(rec, (1,) * 9)[:2] == (1, ["auto"] * THEN_TRIES))
-    check("T1489 --then: no room is not tried again", lambda: then_run(rec, (3,)) == (3, ["auto"], []))
+    check("T1489 --then: ends, and not as failed", lambda: then_run(rec, (1,) * 9)[:2] == (0, ["auto"] * THEN_TRIES))
+    check("T1489 --then: no room is not tried again, and not a failure", lambda: then_run(rec, (3,)) == (0, ["auto"], []))
+    check("T1489 --then: another end is its own", lambda: then_run(rec, (2,))[0] == 2)
+
+    def broken(form, to, records):
+        raise OSError("broken")
+
+    def fault():
+        with contextlib.redirect_stdout(io.StringIO()):
+            run_then(Held(rec), lambda: False, lambda s: None, contextlib.nullcontext, broken)
+    check("T1489 --then: a fault of its own is not passed over", lambda: _err(fault) == "broken")
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "os-release")
         with open(p, "w") as f:
