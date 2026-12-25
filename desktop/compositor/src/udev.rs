@@ -632,7 +632,11 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<Udev
         let name = gl_name(&mut renderer);
         // A software EGL device (llvmpipe) is allowed on purpose: a VM has
         // no other. It has no render node, so dmabuf is not offered.
-        let node = if software {
+        // A trial of T1567, not for landing: a software device stands for one with a render
+        // node, the card's own, so that an app's picture can be handed over and shown.
+        let node = if software && std::env::var_os("ROUGE_COMPOSITOR_TEST_SCANOUT").is_some() {
+            DrmNode::from_path(&path).ok()
+        } else if software {
             None
         } else {
             device
@@ -749,7 +753,11 @@ impl UdevOpen {
         let mut screen = match &mut renderer {
             ScreenRenderer::Gles(r) => {
                 let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
-                let exporter = GbmFramebufferExporter::new(gbm.clone(), render_node.into());
+                let filter = match std::env::var_os("ROUGE_COMPOSITOR_TEST_SCANOUT") {
+                    Some(_) => smithay::backend::drm::exporter::gbm::NodeFilter::All,
+                    None => render_node.into(),
+                };
+                let exporter = GbmFramebufferExporter::new(gbm.clone(), filter);
                 // Without a hardware render node, linear buffers only: the
                 // software device maps them.
                 let formats: FormatSet = r
