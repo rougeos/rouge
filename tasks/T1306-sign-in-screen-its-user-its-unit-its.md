@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-25T00:18Z
+updated: 2026-12-25T02:46Z
 parent: T1276
 ---
 
@@ -99,3 +99,18 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It fol
 - 2026-12-25T00:17Z Pushed base/greeter at 5ae4c15e4 (main with T1317 merged in): full run 51692522180, the first with G20 and O32 on a built image. A sign-out puts the sign-in screen in front before the session goes, as before the review.
 - 2026-12-25T00:18Z The sign-out's order is right again (013a18d84, read by the coordinator): the sign-in screen is in front before the session ends, and a test fails if that order breaks.
   - First full run on a built image: 51692522180.
+- 2026-12-25T01:36Z Full run 51692522180 is red on three things, all this task's. O32's new guest part asked for an account the run had wiped. G20's firmware-framebuffer boot ran a loop whose exit ended the test's login shell (so PT-play failed with it). G6: the session unit no longer switches to terminal 8 before the compositor, and anvil starts only in front. Fixes are local; checking on the run's own image before a push.
+- 2026-12-25T01:36Z The first full run with the sign-in screen on a built image (51692522180) is read: everything passed but three things, each with its cause known.
+  - Two are faults of the new tests: an account that an earlier test had wiped, and a loop that closed the test's own login.
+  - One is a test compositor that can only start in front, which the branch no longer brought to the front.
+  - The repairs go out with the groups they touch; the next full run comes after the second outside reading.
+- 2026-12-25T02:05Z The run's three faults are repaired (095a14d3a). Tried on the run's own image in a local VM: G20 passes whole, both boots, 164 s; anvil starts, is restarted after a kill and stops through rouge-session, then ours starts. Its last picture had failed too: the test's stand-in compositor was still running when it was taken. Pushed with main merged, for the accounts tests and the graphics and play groups.
+- 2026-12-25T02:06Z The repairs (095a14d3a) are read by the coordinator and accepted; pushed with main in them as 2c820089c, run 51706485172 with the accounts tests and the graphics and play groups.
+  - Gemini reads the account service's part and the screen's units a second time, in the form they have now.
+- 2026-12-25T02:17Z The second outside reading (Gemini) of the form it has now is in and checked against the code by the coordinator: seven small points taken, written locally.
+  - They are pushed once, with what the other outside reading brings (T1487), and then comes the full run.
+- 2026-12-25T02:17Z To settle before the sign-in screen goes into the product image: what a person sees when it can never start (a graphics driver that fails for good). The test image falls back to root's text login; the product has none.
+  - The units name T074 for the product image; that task is done, so their comments are to name this one.
+- 2026-12-25T02:45Z Points of the second outside reading are in, local (33fc8b4e9), not pushed: waits for the other reading (T1487), then one push and the full run.
+- 2026-12-25T02:46Z The second reading's points are in 33fc8b4e9, read whole and accepted by the coordinator; not pushed.
+  - It goes up once, together with what the reading that waits for T1487 brings.

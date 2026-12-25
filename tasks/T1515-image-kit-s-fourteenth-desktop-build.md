@@ -1,11 +1,11 @@
 ---
 id: T1515
 title: Image: Kit's fourteenth desktop build
-status: queued
+status: done
 owner: t1335-pin
 area: os
 created: 2026-12-24
-updated: 2026-12-25T01:29Z
+updated: 2026-12-25T02:46Z
 parent: T1335
 ---
 
@@ -18,8 +18,8 @@ What it brings: a session is ready as soon as its shell is on the screen, withou
 ## Done when
 
 - [x] The pin and the renderer's pin are moved, the power service's file says that it shows nothing, and a full run is green
-- [ ] On the test PC no start of the session waits for a program that shows nothing (T1505)
-- [ ] On the test PC the desktop looks and answers as with the build before
+- [x] On the test PC no start of the session waits for a program that shows nothing (T1505)
+- [x] On the test PC the desktop looks and answers as with the build before
 
 ## Log
 
@@ -34,3 +34,16 @@ What it brings: a session is ready as soon as its shell is on the screen, withou
   - Enabled units and initramfs file lists are identical to main's.
 - 2026-12-25T01:29Z checked: The pin and the renderer's pin are moved, the power service's file says that it shows nothing, and a full run is green
 - 2026-12-25T01:29Z The coordinator counted the run: 251 pass, 6 recorded as on main, none failed; its pictures of the desktop and the launcher are right. Landed on main. Items 2 and 3 are looked at on the test PC with main's lab image.
+- 2026-12-25T01:53Z The two test images' file lists compared, main at ab7a8fe60 against 91840365d: 69,655 and 69,657 entries, none removed.
+  - Added: only the fwupd-refresh.timer drop-in (T1508, ours).
+  - Changed: the shell's app.mjs, kit-system, kit_node_host.node, source-commit, rouge-compositor, rouge-power.shell, rouge-accounts.service, the mpris-proxy drop-in.
+  - No new unit, and the compositor's source adds no Wayland global.
+- 2026-12-25T02:46Z checked: On the test PC no start of the session waits for a program that shows nothing (T1505)
+- 2026-12-25T02:46Z checked: On the test PC the desktop looks and answers as with the build before
+- 2026-12-25T02:46Z done
+
+## Result
+
+On main (e16f0e3ff), its run there read: 251 pass, 6 recorded, none failed.
+On the test PC every one of 22 session starts was ready when the last part of the shell was in, none at the two-second bound.
+The desktop, the launcher and an app from Flathub started by keyboard look and answer as before.

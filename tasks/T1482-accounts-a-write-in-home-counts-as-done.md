@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-25T00:28Z
+updated: 2026-12-25T02:01Z
 parent: T1474
 ---
 
@@ -88,3 +88,14 @@ Measured by Apps in T1471.
 - 2026-12-25T00:28Z The outside reading (Gemini) of the repairs and of the sign-out's turn found no order of requests in which two wait for each other. Three tests get firmer: several tries at once for the account that signs out, no fixed pauses in the unit test, and a disk left slow is a failure.
   - T178's room for the metadata goes to a branch of its own; this one keeps direct I/O and the sign-out's turn.
   - The next push comes once, with the second outside reading (T1487).
+- 2026-12-25T01:36Z Runs of d52011c6c green: base 43 jobs passed, 6 skipped; accounts-root passed.
+  - base/direct-io now keeps T1482 only, locally, not pushed: T178 as first built is taken out in one commit, the small test repairs are in another.
+  - Unit tests pass (184); the lock's test is red without the change it checks.
+  - HC7 with three tries at once is not yet seen red: it needs a run of the image.
+- 2026-12-25T01:43Z The full run on the tree with main in it (51692390432) is counted by the coordinator: 252 pass, 6 recorded as on main, none failed.
+  - The new check: on a disk held to 10 MB a second a copy of 128 MB is told as done after 12.7 s, with all of it on the disk.
+  - It waits for the second outside reading (T1487). The small files on the test PC are read with the image of the last full run before the merge.
+- 2026-12-25T01:45Z HC7 at 6.99 s (others 5.28 to 5.61): the runner. Account creation, password change and sign-in alone were about 1.2 times slower in every part of HC of that job (sign-outs, bound by the disk, the same), HC7's sign-in 1.3 times.
+  - No request of part HC is named slow by the service. No sign of direct I/O in it.
+- 2026-12-25T02:01Z The two local commits (10ee75391) are read and accepted: the branch holds this task alone, and against main it changes the account service, its tests and spec 26 only.
+  - The slower sign-in in the last run is explained by the runner. They are pushed once, with what the second outside reading brings.

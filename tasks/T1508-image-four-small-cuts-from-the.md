@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-25T01:27Z
+updated: 2026-12-25T02:14Z
 parent: T1342
 ---
 
@@ -17,9 +17,9 @@ What each is worth is in os/docs/perf-review/2026-12-24.md. None of them unblock
 
 ## Done when
 
-- [ ] The firmware updater looks for a newer catalogue once a day, not every hour, and still at the first start after a day off
-- [ ] The Nvidia image does not carry the firmware of the driver it never loads (114 MB), and its other layers are still shared with the base image
-- [ ] The account service's memory limit counts swap too, as every other unit of ours
+- [x] The firmware updater looks for a newer catalogue once a day, not every hour, and still at the first start after a day off
+- [x] The Nvidia image does not carry the firmware of the driver it never loads (114 MB), and its other layers are still shared with the base image
+- [x] The account service's memory limit counts swap too, as every other unit of ours
 - [ ] The printer database (127 MB) and the translations of programs that nobody sees are looked at: what needs them, and what of them can go
 
 ## Log
@@ -35,3 +35,15 @@ What each is worth is in os/docs/perf-review/2026-12-24.md. None of them unblock
 - 2026-12-25T01:27Z Run 51691765923 is green. rouge-nvidia's download is 1,355,478,891 bytes (zstd), 113,971,220 less than main's 1,469,450,111; 97 layers, 3,844,311,642 bytes uncompressed (main: 98 and 3,958,980,079).
   - Compared by digest: it shares 87 of rouge's 94 layers (3,443,763,200 bytes).
   - The 7 not shared are nouveau's firmware (114,667,520, left out on purpose) and 6 small layers (5.9 MB) into which NVIDIA's own files are packed beside rouge's, or which hold files that differ by variant (os-release, modules.*, ld.so.cache).
+- 2026-12-25T01:29Z checked: The account service's memory limit counts swap too, as every other unit of ours
+- 2026-12-25T01:53Z Item 2, the layers before and after, compared by digest.
+  - Before (main's run 51691488671): rouge-nvidia shared 88 of rouge's 94 layers. The six it did not share were small ones, 5.9 MB, into which NVIDIA's files or variant files are packed.
+  - After (run 51691765923): 87 of 94 shared. The same six differ, and the seventh is nouveau's firmware, left out on purpose.
+  - So no layer stopped being shared except the one removed.
+- 2026-12-25T01:53Z checked: The Nvidia image does not carry the firmware of the driver it never loads (114 MB), and its other layers are still shared with the base image
+- 2026-12-25T02:14Z Item 1, read in a VM of run 51691765923's aarch64 test image (mac-vm).
+  - The timer's calendar is daily, and it has OnBootSec=15min; the hourly line is gone. /var is tmpfs.
+  - First start at 01:57:24: the timer fired at 02:13:40 (15 min and a random delay), downloaded the catalogue and succeeded; the next time was then 00:38 the following day.
+  - Second start at about 02:14: no last trigger, the next in 26 min. So every start looks, however long the computer was off.
+  - No automatic check in the run reads this.
+- 2026-12-25T02:14Z checked: The firmware updater looks for a newer catalogue once a day, not every hour, and still at the first start after a day off

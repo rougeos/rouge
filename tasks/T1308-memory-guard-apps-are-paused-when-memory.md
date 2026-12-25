@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-25T00:18Z
+updated: 2026-12-25T02:48Z
 parent: T114
 ---
 
@@ -86,3 +86,12 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - 2026-12-25T00:18Z The last change is read by the coordinator (2509a0693): a sign-out tells the guard first, so that what it had paused can end, and waits 1 s at most for it. The check of who asks is written once, for the guard and the account service.
   - Full run: 51692563554. After it only the second outside reading is left (T1487).
 - 2026-12-25T00:18Z Coordinator read and accepted 2509a0693. For the next commit, not before: with no socket at all (pausing off) a sign-out writes nothing; the line stays for a guard that does not answer or says no (memory_guard.rs, its test, the README). At the merge: base/greeter uses check.rs's Real and leader(), base/direct-io changes own.rs beside the call.
+- 2026-12-25T01:45Z Run 51692563554 green (88.4 min, the branch's fourth base run): MG1 passes on the built image, sign-out-told-the-guard included; DL1 to DL5 pass; verdict 75 results, 0 failed, 0 problems; memory group 14.3 min. accounts-root 51692563460 green. base/memory-guard at 2509a0693 is ready to merge; resting.
+- 2026-12-25T01:47Z The full run on 2509a0693 (51692563554) is counted by the coordinator; the service's own test and the five of the desktop's limits pass on the built image.
+  - Gemini reads the final code a second time, with the word at a sign-out and the shared check in it. After that it waits for the other outside reading (T1487).
+- 2026-12-25T02:00Z The full run is counted: 252 pass, 6 recorded as on main, none failed. Gemini's second outside reading, of the final code, is in and checked against the code by the coordinator.
+  - Six small points are taken and one question is to be answered by a trial; the rest is known or not so. They are written now and pushed once, together with what the other outside reading brings (T1487).
+- 2026-12-25T02:04Z Points of the second outside reading taken, one local commit fde045d7b, not pushed (waits for the other reading, T1487). Next: the trial of point 7.
+- 2026-12-25T02:05Z The local commit fde045d7b is read whole by the coordinator and accepted. A sign-out now has its own way to the guard, root's alone, and up to 32 at once are heard.
+  - For the desktop nothing changes: its socket, the calls and the answers are as before. Left before the merge: the other outside reading (T1487), one push, one full run. The trial with data that does not compress is needed before pausing is switched on, not before the merge.
+- 2026-12-25T02:48Z Point 7 tried on the aarch64 image, 8 GiB VM, pausing on. The result is with the coordinator; it is to be settled before pausing is switched on, and changes nothing as shipped.

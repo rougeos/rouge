@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-25T01:14Z
+updated: 2026-12-25T02:48Z
 parent: T1342
 ---
 
@@ -72,3 +72,36 @@ The aim: a full run without a new desktop in under 40 minutes, where it takes 45
   - The difference is a new desktop build: its native module is compiled again on main (12 min on x86_64, 11 on aarch64), and the build step takes 8 to 10 min longer. Everything else waits for that.
   - The branch had built the same module, under the same key, two hours before. GitHub's cache of a branch cannot be read by main; an artifact of the branch's run can.
   - So the next cut to look at: main takes the module from the branch's green run when the key is the same, else builds it. It counts at every new desktop build, which is nearly every day.
+- 2026-12-25T01:31Z The next cut is begun, on base/module-once: main takes the framework's native module from the branch's run instead of compiling it again.
+  - The rule for it: only from a push of our own repository, only when that commit is already merged into what main builds, only under the same key and checksum. In every other case main compiles as today.
+  - The third timed run of main is 51702013642 (e16f0e3ff), again with a new desktop build.
+- 2026-12-25T01:34Z Module take-over, looked at before building.
+  - One objection holds: "an ancestor of main's commit" also accepts an intermediate branch commit whose tools were never reviewed as they ran. Proposed: only a head that main merged.
+  - The module is bit-identical in the nightly check, so a taken one that differs would show there.
+  - Sent to the coordinator; nothing built yet.
+- 2026-12-25T01:35Z Module take-over: the coordinator says go, with one more condition: only a job that compiled the module in that run uploads it. Building on base/module-once, nothing pushed.
+- 2026-12-25T01:37Z Module take-over built on base/module-once, three commits, not pushed.
+  - os/tools/kit-module: pack (branch) and take (main); self-test breaks each condition once, all pass.
+  - Checked against the real API: no artifact yet, so it says it compiles. Main's merged heads are read right from the history.
+  - Not proven: the path on a runner.
+- 2026-12-25T01:38Z The take-over of the native module is built on base/module-once, read whole by the coordinator and accepted.
+  - Two rules became stricter on the way: only a head that main merged counts, not any commit inside a branch, and a branch hands on only what it compiled in that same run.
+  - It gets no run of its own. It rides with the desktop's fifteenth build, which compiles the module anyway; main's run after that landing shows the gain.
+- 2026-12-25T01:38Z Module take-over accepted by the coordinator, one small change committed on top.
+  - No proof run of its own: it rides with Kit's fifteenth desktop build, merged locally by the agent that prepares it.
+  - There: the uploads on both architectures, take run from the Mac before the merge, then main's first real take.
+- 2026-12-25T02:43Z Run 51702013642 read (main, new desktop build): green, 71 min; x86_64 image 43.5 min.
+  - Over 15 min: accounts short-1, 2, 4, 7; updates F, MS, R, I, B; integrity product.
+  - Cutting them would hardly shorten a run: in the four runs compared, the product chain ends about when the longest group does, or later.
+  - Plan table sent to the coordinator, to choose.
+- 2026-12-25T02:45Z Third timed run on main (51702013642): 71 min with a new desktop build in it, 251 pass, 6 recorded, none failed.
+  - The groups over 15 minutes are not cut further: in three of four runs the chain of images ends later than the longest group or level with it, so a cut would cost job minutes and shorten nothing.
+  - What is left is the module take-over with the desktop's fifteenth build, and after it a look at the 22 minutes from the image's end to the product's last test.
+- 2026-12-25T02:48Z The product chain, four green runs, plan only.
+  - 19 to 23 min after the x86_64 image: 3 to 6.5 for the product images, then one job of 13 to 17 with about 9 of preparation and 5 of tests.
+  - A shorter chain takes at most 0 to 4 min off a run, for the longest accounts group ends about then.
+  - Recommended: no change now.
+- 2026-12-25T02:48Z The 19 to 23 minutes from the image's end to the last test of the product, read step by step in four runs. Nothing is changed there.
+  - Product images 3 to 7 min, loading 2 to 3, sealing 4 to 5, installing 3 to 4, tests 4 to 5; waiting for a runner under half a minute.
+  - The longest group of tests ends at about the same time, so a shorter chain would take 1.4 min on average off a run's end.
+  - What is left to gain is the image itself: the module take-over, with the desktop's fifteenth build.

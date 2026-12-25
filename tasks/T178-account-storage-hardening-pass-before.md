@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-direct-io
 area: os
 created: 2026-12-18
-updated: 2026-12-25T00:28Z
+updated: 2026-12-25T02:29Z
 ---
 
 ## Goal
@@ -49,3 +49,22 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - The rule as built leaned on folders having free space to give back, and touched six places. The room for the partition's own metadata becomes a file the service sets aside, and gives up when the metadata needs it.
   - It is tried by hand first (a new partition, an aged one, full folders, during an update), then built.
   - It leaves T1482's branch for its own, base/metadata-room, so that T1482 does not wait for it.
+- 2026-12-25T01:32Z The room as a file, tried by hand.
+  - New partition: deleting the file gives all of it back, in about 30 s.
+  - Made first and aged by updates and folders: the two copies come back at 64 and 200 GiB (8 runs of 8). At 40 GiB with 1.5 GiB it fails in most runs; with 2.5 GiB it held in 6 of 6.
+  - Made a second time on an aged partition, only when its size is unallocated: that was so in 1 run of 12, so it serves once in practice.
+  - Full folder at full writing speed, and during an update: not tried yet, waiting for the coordinator's reading.
+- 2026-12-25T01:35Z The coordinator's ruling on the trial: the file is the form.
+  - It holds 3 GiB on a disk of 50 GiB or more, and 2.5 GiB below.
+  - It is given up late, when the kernel is about to need the room, and not at half full: in between ordinary data could take what it gave back.
+  - While the metadata is short no folder grows. The higher line for folders goes; it cost people room and gave nothing back.
+  - Next: the same path at full writing speed and during an update, then the build.
+- 2026-12-25T01:36Z Ruling on the form received: the file is given up late, folders do not grow meanwhile, the folders' line stays the reserve.
+  - One more trial by hand before the build: how fast the metadata can fill, how fast the room comes back, then the whole path with full folders and during an update.
+- 2026-12-25T02:00Z Trial 3 so far.
+  - Fastest the metadata filled: about 160 B a 4 KiB write into a new folder image, 4 MiB/s on the build machine's disk and 37 MiB/s with the disk in memory.
+  - The room comes back in about 12 s with a sync every 3 s, 30 s with one sync.
+  - 40 GiB, full folders: the whole path holds with the file. The other sizes, seeds and the update case are running.
+- 2026-12-25T02:29Z Ruling changed after the trial of the whole path: the file that is given up late is dropped. Its room did not come back in time in every run.
+  - New form, to be tried by hand first: the room is made once, while the disk still has space to give, as metadata of the partition itself, and nothing has to be given up or watched afterwards.
+  - It costs less disk than the file: 1.5 GB more than today on disks up to 50 GB, 2 GB above.
