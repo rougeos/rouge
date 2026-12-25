@@ -215,8 +215,9 @@ only:** the lines hold the rows' keys, which for a list of files are their names
   renders: the row element's `testID` or inspect key), `whole` false for a slot with no row in it.
 - `seen`: some of the row is inside every clip around it and inside the window, its opacity is over 0 and it
   is not on its way out. A list builds rows past its edge: they are there with `seen` false.
-- `presentedAt` is null when the display system threw the frame away (a later one took its place) or gave no
-  time. A frame it never answers for has no line, unless a later one was answered.
+- `presentedAt` is null when the display system threw the frame away or gave no time. Our compositor throws
+  away a frame that changes nothing on the screen, such as the second of a window's opening, and one that a
+  later frame overtook. A frame it never answers for has no line, unless a later one was answered.
 
 **Reading it.** The first frame of an opening with `presentedAt` set is the first the person can have seen.
 Judge its `seen` rows: none built (`rows` or `lists` empty), built and none seen, an earlier listing, or
@@ -240,7 +241,7 @@ the display system's word. Shell surfaces and popups of their own are not record
 been checked.
 
 **Cost.** Without the variable: it is read once a process, each frame tests one flag, and the display system
-is asked about no frame (`first-rows.off`). With it, the renderer asks about every frame the window draws, and
+is asked about no frame on the record's account (`first-rows.off`). With it, the renderer asks about every frame the window draws, and
 the first 60 are read element by element, which makes those frames slower: time the app with
 `KIT_TRACE_LAUNCH` or the `present` request, not with this on, or say that it was on.
 

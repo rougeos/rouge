@@ -11,7 +11,8 @@ an Activate in the process that stayed:
   then its presentation, then now.
 - `.clipped` (right at once): rows the list built past the window's edge are not counted as seen.
 
-And `first-rows.off.<painter>`: without the variable the window asks the display about no frame.
+And `first-rows.off.<painter>`: with the variable the window asks the display about every frame it draws,
+without it only about those the framework asks about anyway.
 
 Needs our compositor's binary, as the painter's check (painter.py): UNJUDGED without it, except where the
 run must have one. Exit status: the number of failures."""
@@ -90,7 +91,8 @@ def start_app(folder, painter, session, mode, env):
         json.dump({"name": "first-rows", "private": True, "kit": KIT_SECTION}, f)
     started = time.time() * 1000
     a = App(bundle=BUNDLE, size=None, painter=painter, cwd=folder,
-            env={"FIRST_ROWS_MODE": mode, "KIT_LAUNCHED_AT": str(started), **session.env, **env})
+            # The session's KIT_NEW_INSTANCE keeps an app off the bus, and this one is activated there.
+            env={"FIRST_ROWS_MODE": mode, "KIT_LAUNCHED_AT": str(started), "KIT_NEW_INSTANCE": None, **session.env, **env})
     return a, started
 
 
@@ -117,8 +119,9 @@ def run(work, painter, session, mode):
 
 
 def off(work, painter, session):
-    """The requests for a presentation's word, with the variable and without."""
-    asked = {}
+    """The requests for a presentation's word, with the variable and without: without it, only those the
+    framework makes for its own ends (the app's first-frame line, the window's shape)."""
+    asked, drawn = {}, 0
     for is_on in (True, False):
         folder = os.path.join(work, f"{painter}-off-{is_on}")
         os.mkdir(folder)
@@ -130,9 +133,10 @@ def off(work, painter, session):
             wait_for(lambda: '"rows-new-000"' in json.dumps(a.tree()), 20, 0.02)
             a.inspect.idle(5)
             asked["with" if is_on else "without"] = len(ASKED.findall(open(a.err_path, errors="replace").read()))
+            drawn = len(lines(record)) if is_on else drawn
         finally:
             a.stop()
-    check(f"first-rows.off.{painter}", asked["with"] > 0 and asked["without"] == 0, asked)
+    check(f"first-rows.off.{painter}", 0 < drawn <= asked["with"] and asked["without"] < drawn, {**asked, "frames recorded": drawn})
 
 
 def main():
@@ -152,7 +156,8 @@ def main():
             if not session.started():
                 check("first-rows.compositor", False, open(session.log_path, errors="replace").read()[-1500:])
                 return len(failures)
-            for painter in ("cpu", "shipped"):
+            # The processor's painter, and the graphics card's over whatever driver there is.
+            for painter in ("cpu", "gpu"):
                 for mode in ("right", "empty", "old", "hidden"):
                     run(work, painter, session, mode)
                 off(work, painter, session)
