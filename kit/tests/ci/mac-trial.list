@@ -3,9 +3,6 @@ patches=()
 keep=(kit/target/release/examples/mac_flick)
 parts() {
   bundle editMenu.tsx editMenu.mjs
-  bundle focusring.tsx focusring.mjs
-  bundle longLists.tsx longLists.mjs
-  bundle chosenResult.tsx chosenResult.mjs
   if command -v cargo >/dev/null && [ ! -f kit/target/addon/mac_flick ]; then
     (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-backend-rune --example mac_flick) >"$logs/flick-build.log" 2>&1 || { tail -20 "$logs/flick-build.log"; failed=1; }
   fi
