@@ -16372,16 +16372,22 @@ def key_release(renderer, target, work):
         click(pa)
         menu(a, a("serial"), True, "and a click after all that")
 
-        # A drag is begun with a button's press alone.
-        for which, want in (("the release of a key", 0), ("the press's own", 1)):
+        # A drag is begun with a button's press alone. One refused is told so at
+        # once, and one begun only as it is dropped on nothing that takes it.
+        def told():
+            return int(a("drag-cancelled").split()[1])
+
+        for which, begins in (("the release of a key", False), ("the press's own", True)):
             key(30, "press")
             button(pa, "press")
-            press = a("serial")
+            press, before = a("serial"), told()
             key(30, "release")
-            a("drag " + (a("serial release") if want == 0 else press).split()[1])
+            a("drag " + (press if begins else a("serial release")).split()[1])
+            asked = told() - before
             button(pa, "release")
-            r = a("drag-cancelled")
-            check(r == f"cancelled {want}", f"{renderer}: a drag asked with {which}, dropped on nothing that takes it: {r}, {want} wanted (T1484)")
+            dropped = told() - before - asked
+            check((asked, dropped) == ((0, 1) if begins else (1, 0)),
+                  f"{renderer}: a drag asked with {which} is {'begun' if begins else 'refused'}: cancelled {asked} at the asking, {dropped} at the drop (T1484, T1551)")
     finally:
         for p in probes:
             p.close()
