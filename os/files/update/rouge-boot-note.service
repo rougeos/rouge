@@ -1,0 +1,13 @@
+[Unit]
+Description=Note the display drivers of a good start (rouge-update boot note)
+# What the next version on trial must still have (spec 08). After
+# boot-complete.target on a start that is counted; no requirement of it.
+After=multi-user.target boot-complete.target
+RequiresMountsFor=/var/lib/rouge/machine
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rouge-update boot note
+
+[Install]
+WantedBy=multi-user.target

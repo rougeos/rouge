@@ -120,6 +120,14 @@ enable fwupd-refresh.timer
 # signs, and a drop-in of rouge/presets.bst keeps the unit from running in an
 # image without one (spec 24 section 12.7).
 enable systemd-boot-update.service
+# A version on trial (spec 08; rouge-update boot): the check before
+# boot-complete.target, its deadline, the note of the display drivers and the
+# going back from a version that did not start. The first and the deadline run
+# only on a start the boot loader counts.
+enable rouge-boot-check.service
+enable rouge-boot-note.service
+enable rouge-boot-deadline.timer
+enable rouge-boot-fallback.service
 # Clears a failed-boot marker; skipped unless one was recorded.
 enable systemd-boot-clear-sysfail.service
 # Unsure: initramfs unpacked at shutdown so the root can be unmounted cleanly.

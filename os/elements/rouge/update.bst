@@ -28,3 +28,7 @@ config:
   # The version helper (D194, task T325), which rouge-update imports from here.
   - install -Dm644 rouge_version.py "%{install-root}%{indep-libdir}/rouge/update/rouge_version.py"
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-update.service rouge-update.timer
+  # A version on trial (spec 08): the check, its deadline, the note of the
+  # displays and the going back; enabled by rouge/presets.bst.
+  # systemd-bless-boot, which takes the counter off, is systemd's own.
+  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-boot-check.service rouge-boot-note.service rouge-boot-fallback.service rouge-boot-deadline.service rouge-boot-deadline.timer

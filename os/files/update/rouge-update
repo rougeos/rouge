@@ -16,6 +16,9 @@
     rouge-update status [--json]    what runs, what is staged, what is kept to
                                     go back to, what is set aside
     rouge-update self-test
+    rouge-update boot check|note|fallback|deadline
+                                    for the system's own units only (see "A
+                                    version on trial" below)
 
 People, Settings and the automatic updates (rouge-update.timer) all use this
 command; nobody is asked to type the updater's (bootc's) own commands.
@@ -81,8 +84,8 @@ reads the fields it knows and writes the record back with its own schema).
                this machine's architecture), image (the name it came from),
                version (its label), since (UTC), went_back_to (the digest
                gone back to), how ("back": this command; "noticed": found at a
-               later run, how it happened unknown), reason (null: not known
-               yet; for a later stage, a version that did not start),
+               later run, how it happened unknown), reason (null: not known;
+               "did not start": the boot loader gave it up, `boot fallback`),
                login_uid (who ran `back`, when known)
   also_set_aside  (absent when empty; T265 stage B) versions set aside
                before the current one and still in force, the fields of
@@ -123,6 +126,29 @@ ordered versions (T265 stage B): a version between the one gone back to and
 the one set aside, taken because the name was moved back to it, drops the
 version set aside from the disk while it stays set aside; from then on only
 the record keeps it from being taken.
+
+A version on trial (spec 08). A version that has not run well on this computer
+yet is counted by the boot loader, in the name of its boot entry: after staging
+(or after --again by bootc's rollback) the new entry is renamed name+3.conf,
+and the loader starts it at most three times before it takes the other one. A
+version that has been good has no counter, so an ordinary start writes nothing
+of this to the EFI partition. While the version that runs is on trial, nothing
+new is staged (bootc would copy its entry without the counter).
+
+  boot check     before boot-complete.target, on a counted start only: waits
+                 until a person is signed in, or the machine's storage, the
+                 account service and the display drivers the machine had at
+                 its last good start are there and stay; systemd-bless-boot
+                 then takes the counter off the entry.
+  boot note      after a good start: which PCI display devices have a driver
+                 (RECORD_DIR/displays.json).
+  boot deadline  3 minutes after the kernel started, on a counted start only:
+                 restarts, unless the start is good or a person is signed in.
+  boot fallback  at every start: when the loader has given the newer version
+                 up, records it as set aside (reason "did not start", only if
+                 this command staged it) and makes the version that runs the
+                 first one (bootc's rollback). Each step gives the same end
+                 when done again after a power cut.
 
 Exit status: 0 done (or nothing to do), 1 failed or refused, 2 usage, 3 not
 enough space (the account service's refusal). Must run as root. One at a time
@@ -166,6 +192,23 @@ TEXT_MAX = 200
 SCHEMA = 1
 TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 BOOTC = "/usr/bin/bootc"
+# A version on trial (spec 08): the loader's entries, its variables, and what
+# the unit files of rouge-boot-* rely on.
+ENTRIES = "/boot/loader/entries"
+STAGED_ENTRIES = "/boot/loader/entries.staged"
+EFIVARS = "/sys/firmware/efi/efivars"
+LOADER_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+# The starts the loader gives a new version.
+TRIES = 3
+# A boot entry's file name: NAME.conf, NAME+LEFT.conf or NAME+LEFT-DONE.conf.
+ENTRY = re.compile(r"([A-Za-z0-9_.-]+?)(?:\+(\d+)(?:-\d+)?)?\.conf")
+# The boot bundle helper of the variants that have one (task T261).
+ESP_PIECES = "/usr/libexec/rouge/esp-pieces"
+ACCOUNTS = "/usr/bin/rouge-accounts"
+DISPLAYS_NAME = "displays.json"
+PCI = "/sys/bus/pci/devices"
+# How long what must hold has to keep holding before a start is good.
+SETTLE = 10
 SKOPEO = "/usr/bin/skopeo"
 # What is kept above bootc's own number: bootc reads the free space a few
 # seconds after the account service has made it, and in between the system
@@ -490,6 +533,44 @@ class Records:
         finally:
             os.close(dfd)
 
+    def read_displays(self):
+        """The display devices noted at the last good start ({} when there
+        is no note, or it cannot be read: then nothing is required)."""
+        try:
+            dfd = self._folder_fd(create=False)
+            try:
+                fd = os.open(DISPLAYS_NAME, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK, dir_fd=dfd)
+                try:
+                    v = json_object(os.read(fd, RECORD_MAX), "the note of the displays")
+                finally:
+                    os.close(fd)
+            finally:
+                os.close(dfd)
+            return {a: d for a, d in v.items() if isinstance(d, dict)}
+        except (OSError, *SHAPE_ERRORS):
+            return {}
+
+    def write_displays(self, found):
+        """Write the note whole, as the record is written."""
+        data = (json.dumps(found, separators=(",", ":"), sort_keys=True) + "\n").encode()[:RECORD_MAX]
+        dfd = self._folder_fd(create=True)
+        tmp = DISPLAYS_NAME + ".new"
+        try:
+            try:
+                os.unlink(tmp, dir_fd=dfd)
+            except FileNotFoundError:
+                pass
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=dfd)
+            try:
+                os.write(fd, data)
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            os.rename(tmp, DISPLAYS_NAME, src_dir_fd=dfd, dst_dir_fd=dfd)
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+
     def set_unreadable_aside(self):
         """Keep a record that cannot be read beside the new one, for a person
         to look at (RECORD.unreadable, the newest only)."""
@@ -653,7 +734,8 @@ def aside_message(x, form, build=None, again=True):
     happened, plainly, with no prompt), or the one line --auto writes.
     `build`: what the name gives is another build of it (its number, another
     digest). `again`: --again installs it (only the newest set aside)."""
-    how = "" if x["how"] == "back" else " (how it went back is not known)"
+    how = ("" if x["how"] == "back" else f" (it {x['reason']})" if x.get("reason") == "did not start"
+           else " (how it went back is not known)")
     if build is not None:
         if form == "auto":
             return (f"rouge-update: not taken: {label(build)} is another build of {label(x)}, set aside (this computer "
@@ -719,6 +801,25 @@ def record_back(rec, dep, when, uid):
     return rec
 
 
+def record_failed(rec, dep, when):
+    """After the boot loader gave up the newer version (it is the one kept
+    now, and the version that runs is the older one): set aside as not having
+    started, when the record says this command staged it over the version
+    that runs. Otherwise the record is left as it is (a version this command
+    did not stage is not its to set aside; so is a second run after a power
+    cut, when the change was already recorded)."""
+    rec = json.loads(json.dumps(rec))
+    r, k, lu = dep["running"], dep["kept"], rec["last_update"]
+    if r is None or k is None or lu is None or lu["digest"] != k["digest"] or lu["over"] != r["digest"]:
+        return rec
+    put_aside_before(rec, k, when)
+    rec["set_aside"] = {"digest": k["digest"], "image": lu["image"] or k["image"], "version": k["version"],
+                        "since": when, "went_back_to": r["digest"], "how": "noticed", "reason": "did not start",
+                        "login_uid": None}
+    rec["last_update"] = None
+    return rec
+
+
 def record_again(rec, dep, queued, when):
     """After --again by bootc's rollback: closed, and the change recorded as
     an update from the version that runs (or, when a going back from it was
@@ -731,6 +832,252 @@ def record_again(rec, dep, queued, when):
     return rec
 
 
+# -- a version on trial (spec 08) ----------------------------------------------
+
+def efivar(name, efivars=None):
+    """The loader's variable `name` as text, None when it is not there."""
+    try:
+        with open(os.path.join(efivars or EFIVARS, f"{name}-{LOADER_GUID}"), "rb") as f:
+            return f.read(4096)[4:].decode("utf-16-le", errors="replace").rstrip("\0")
+    except FileNotFoundError:
+        return None
+
+
+def unit_active(unit):
+    return subprocess.run(["systemctl", "is-active", "--quiet", unit], stdin=subprocess.DEVNULL).returncode == 0
+
+
+def on_trial(efivars=None, complete=None):
+    """Whether this start is counted and not yet good."""
+    if efivar("LoaderBootCountPath", efivars) is None:
+        return False
+    return not (complete or (lambda: unit_active("boot-complete.target")))()
+
+
+def say(level, message):
+    """A line of a unit at start: to the journal, and to the kernel's log, so
+    that it shows on the console."""
+    print(f"rouge-update: {message}", flush=True)
+    try:
+        with open("/dev/kmsg", "w") as f:
+            f.write(f"<{level}>rouge-update: {message}\n")
+    except OSError:
+        pass
+
+
+def boot_entries(folder):
+    """The boot entries in `folder`, in the order the loader prefers them
+    (their sort keys): name, the name without its counter ("base"), the tries
+    left (None: not counted) and the composefs digest its UKI is named by."""
+    out = []
+    for name in os.listdir(folder):
+        m = ENTRY.fullmatch(name)
+        if not m:
+            continue
+        with open(os.path.join(folder, name), "rb") as f:
+            t = f.read(65536).decode(errors="replace")
+        uki = re.search(r"^uki\s+\S*bootc_composefs-([0-9a-f]+)\.efi\s*$", t, re.M)
+        key = re.search(r"^sort-key\s+(\S+)", t, re.M)
+        out.append({"name": name, "base": m[1], "left": None if m[2] is None else int(m[2]),
+                    "files": uki[1] if uki else None, "key": key[1] if key else ""})
+    return sorted(out, key=lambda e: (e["key"], e["name"]))
+
+
+def count_entry(folder, files, tries=TRIES):
+    """Put the entry of the version `files` in `folder` on trial. An entry
+    already counted is left as it is. OSError when there is no such entry."""
+    for e in boot_entries(folder):
+        if e["files"] != files:
+            continue
+        if e["left"] is None:
+            os.rename(os.path.join(folder, e["name"]), os.path.join(folder, f"{e['base']}+{tries}.conf"))
+            fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            os.sync()
+        return
+    raise OSError(f"no boot entry for {files[:12]} in {folder}")
+
+
+def put_on_trial(folder, which):
+    """After bootc wrote the entries of a new version: count it. `which`:
+    its place in bootc's status ("staged", or "kept" after a rollback). A
+    default boot entry (by name) would override the counter, so none is
+    left. A failure is said, and the change stays as bootc made it."""
+    try:
+        dep, _ = deployments(bootc_status())
+        v = dep[which]
+        if not v or not v["files"]:
+            raise OSError("bootc's status does not name its files")
+        count_entry(folder, v["files"])
+    except (OSError, Stop) as e:
+        print(f"rouge-update: warning: this version cannot be put on trial ({str(e)[:TEXT_MAX]}); "
+              f"if it does not start, this computer does not go back by itself", flush=True)
+    if efivar("LoaderEntryDefault") is not None:
+        subprocess.run(["bootctl", "set-default", ""], stdin=subprocess.DEVNULL, check=False)
+        print("rouge-update: a default boot entry was set; it is removed", flush=True)
+
+
+def failed_entry(entries, running):
+    """The files of the version the loader has given up: the entry it would
+    prefer has no tries left and is not the one that runs. Else None."""
+    if not entries:
+        return None
+    first = entries[0]
+    return first["files"] if first["left"] == 0 and first["files"] != running else None
+
+
+def signed_in(mountinfo="/proc/self/mountinfo"):
+    """Whether a person's folder is open (a mount at /home/NAME): the person
+    has signed in."""
+    with open(mountinfo, "rb") as f:
+        lines = f.read(4 << 20).decode(errors="replace").splitlines()
+    return any(len(p) > 4 and re.fullmatch(r"/home/[^/]+", p[4]) for p in (x.split(" ") for x in lines))
+
+
+def displays(pci=PCI):
+    """The PCI display devices and the driver bound to each (None: none)."""
+    out = {}
+
+    def read(path):
+        with open(path) as f:
+            return f.read(64).strip()
+    try:
+        names = os.listdir(pci)
+    except OSError:
+        return out
+    for a in names:
+        d = os.path.join(pci, a)
+        try:
+            if not read(os.path.join(d, "class")).startswith("0x03"):
+                continue
+            ident = f"{read(os.path.join(d, 'vendor'))}:{read(os.path.join(d, 'device'))}"
+        except OSError:
+            continue
+        link = os.path.join(d, "driver")
+        out[a] = {"id": ident, "driver": os.path.basename(os.readlink(link)) if os.path.islink(link) else None}
+    return out
+
+
+def displays_missing(noted, found):
+    """The devices that had a driver at the last good start, are there now
+    and have none. A device that is gone, or new, asks nothing."""
+    return [a for a, d in sorted(noted.items())
+            if d.get("driver") and a in found and found[a]["id"] == d.get("id") and not found[a]["driver"]]
+
+
+def not_good_yet(noted):
+    """What a start on trial still lacks to be good, one text each."""
+    missing = []
+    if not unit_active("multi-user.target"):
+        missing.append("the system has not finished starting")
+    if not machine_mounted() or os.statvfs(MACHINE).f_flag & os.ST_RDONLY:
+        missing.append("the machine's storage is not there to be written")
+    if os.path.exists(ACCOUNTS):
+        try:
+            r = bounded([ACCOUNTS, "ping"], timeout=20)[0]
+        except (Stop, OSError):
+            r = 1
+        if r:
+            missing.append("the account service does not answer")
+    for a in displays_missing(noted, displays()):
+        missing.append(f"the display device {a} has no driver")
+    return missing
+
+
+def boot_check(records=None):
+    """`boot check`: returns when this start is good. It does not give up:
+    the deadline restarts the computer."""
+    noted = (records or Records()).read_displays()
+    said = None
+    while True:
+        if signed_in():
+            say(5, "a person is signed in: this start is good")
+            return
+        missing = not_good_yet(noted)
+        if not missing:
+            time.sleep(SETTLE)
+            missing = not_good_yet(noted)
+            if not missing:
+                say(5, "this start is good")
+                return
+        if missing != said:
+            print(f"rouge-update: this start is not good yet: {'; '.join(missing)}", flush=True)
+            said = missing
+        time.sleep(2)
+
+
+def boot_note(records=None):
+    """`boot note`: the display devices of a good start, written when they
+    differ from the note."""
+    records = records or Records()
+    subprocess.run(["udevadm", "settle", "--timeout=30"], stdin=subprocess.DEVNULL, check=False)
+    found = displays()
+    if found != records.read_displays():
+        records.write_displays(found)
+
+
+def boot_deadline():
+    """`boot deadline`: restart a start on trial that is still not good."""
+    if not on_trial():
+        return
+    if signed_in():
+        say(5, "the deadline has passed and a person is signed in: no restart")
+        return
+    say(2, "the start is not good in time: restarting")
+    subprocess.run(["systemctl", "reboot", "--force"], stdin=subprocess.DEVNULL, check=True)
+
+
+def bundle_ready(files):
+    """The boot bundle of the version that runs, made ready again (task
+    T261), where the image has the helper. A failure does not stop the going
+    back: the loader has already started the older version."""
+    if not files or not os.path.exists(ESP_PIECES):
+        return
+    try:
+        if staged([ESP_PIECES, "ready", files], limit=ROLLBACK_LIMIT, quiet=True):
+            print("rouge-update: warning: the boot bundle could not be made ready (see above)", flush=True)
+    except Stop as e:
+        print(f"rouge-update: warning: the boot bundle could not be made ready: {e}", flush=True)
+
+
+def boot_fallback(records=None, folder=None):
+    """`boot fallback`: what follows when the loader has given the newer
+    version up and started this one. Nothing when it has not."""
+    records = records or Records()
+    folder = folder or ENTRIES
+    try:
+        entries = boot_entries(folder)
+    except FileNotFoundError:
+        return
+    if not any(e["left"] == 0 for e in entries):
+        return
+    status = bootc_status()
+    dep, queued = deployments(status)
+    r, k = dep["running"], dep["kept"]
+    failed = failed_entry(entries, (r or {}).get("files"))
+    if failed is None:
+        return
+    say(3, f"the version {label(k)} did not start; this computer runs {label(r)}")
+    # The record first: after a cut here, the next start finds the loader's
+    # entries as they are and does the rollback; after the rollback, there is
+    # nothing left to find. A record that cannot be written does not stop the
+    # rollback: notice() then sets the version aside, its reason unknown.
+    if k is not None and k.get("files") == failed:
+        try:
+            rec = up_to_date(records, load(records, "auto"), dep, queued)
+            new = record_failed(rec, dep, now_utc())
+            if new != rec:
+                records.write(new)
+        except OSError as e:
+            print(f"rouge-update: the record cannot be written ({str(e)[:TEXT_MAX]})", flush=True)
+    if queued:
+        bundle_ready((r or {}).get("files"))
+        rollback()
+
+
 # -- step 0: a change of version that waits for the restart --------------------
 
 def queued_message(dep):
@@ -741,6 +1088,19 @@ def queued_message(dep):
 def step_queued(c):
     if c["queued"]:
         raise Stop(0, queued_message(c["dep"]))
+
+
+def trial_message(form):
+    """(exit status, message): nothing new is staged while on trial."""
+    if form == "auto":
+        return 0, "rouge-update: the version this computer runs is on its first start; nothing is staged yet"
+    return 1, ("This version is on its first start and has not been checked yet; nothing was installed. "
+               "Try again in a few minutes.")
+
+
+def step_trial(c):
+    if c.get("trial", on_trial)():
+        raise Stop(*trial_message(c["form"]))
 
 
 # -- step 1: the target and what it needs -------------------------------------
@@ -1325,7 +1685,7 @@ def step_stage(c):
         raise Stop(1, "The update did not complete (see above).")
 
 
-STEPS = [step_queued, step_target, step_new, step_room, step_stage]
+STEPS = [step_queued, step_trial, step_target, step_new, step_room, step_stage]
 # --again, when the version set aside is no longer on the disk: fetched by its
 # digest. Whether it may be taken was decided before (decide_again).
 AGAIN_STEPS = [step_target, step_room, step_stage]
@@ -1383,12 +1743,18 @@ def run(form, to=None, records=None):
         except Stop:
             c["same_name"] = False
     c["follow"] = c["source"] = c["target"][1]
+    # A staging that was cut short before its entry was counted (the run was
+    # ended between the two) is counted now.
+    lu, s = rec["last_update"], dep["staged"]
+    if s is not None and lu is not None and lu["digest"] == s["digest"] and not queued:
+        put_on_trial(STAGED_ENTRIES, "staged")
     try:
         for step in STEPS:
             step(c)
     finally:
         if c["room"] is not None:
             c["room"].close()
+    put_on_trial(STAGED_ENTRIES, "staged")
     # The version set aside, if any, stays so until the later one runs (notice).
     print(f"Staged {label(c.get('new'), c['digest'])}; it runs after the next restart.", flush=True)
 
@@ -1509,6 +1875,8 @@ def run_again(records=None):
     if isinstance(what, tuple):
         raise Stop(*what)
     r, s, k = dep["running"], dep["staged"], dep["kept"]
+    if on_trial():
+        raise Stop(*trial_message("again"))
     if what == "rollback":
         # Recorded first, as `back` does (R6); the earlier record written
         # back if the rollback fails. A record that cannot be written does
@@ -1528,6 +1896,8 @@ def run_again(records=None):
                     pass
             raise
         rec = None
+        if not queued:
+            put_on_trial(ENTRIES, "kept")
         if queued:
             lines = [f"This computer stays on {label(aside)}: the change that waited for the restart is cancelled."]
         else:
@@ -1553,6 +1923,7 @@ def run_again(records=None):
         finally:
             if c["room"] is not None:
                 c["room"].close()
+        put_on_trial(STAGED_ENTRIES, "staged")
         lines = [f"{label(aside)} is staged; it runs after the next restart."]
         rec = record_staged(c["record"], "again", now_utc())
     if rec is not None:
@@ -1674,7 +2045,7 @@ def status_text(v):
             return "it starts at the restart"
         return "on this computer" if x["on_disk"] else "no longer on this computer"
     if x is not None:
-        how = "with rouge-update back" if x["how"] == "back" else "how is not known"
+        how = "with rouge-update back" if x["how"] == "back" else x.get("reason") or "how is not known"
         lines.append(f"Set aside:            {label(x)}, since {day(x['since'])} ({how}); {where(x)}; it is not installed "
                      f"again by itself{' (rouge-update --again installs it)' if v['can_install_again'] else ''}")
     elif v["record"] != "ok":
@@ -1741,6 +2112,8 @@ def parse_args(args):
     as JSON), ("self-test", None)."""
     if args == ["self-test"]:
         return "self-test", None
+    if len(args) == 2 and args[0] == "boot" and args[1] in ("check", "note", "fallback", "deadline"):
+        return "boot", args[1]
     if not args:
         return "update", None
     if args == ["--auto"]:
@@ -1815,8 +2188,8 @@ def self_test():
     check("the refusal names no updater command", lambda: "bootc" not in msg())
     check("one person", lambda: "the person signed in (9.0 GB)" in msg())
     check("a refusal without numbers is still said", lambda: "not enough free space" in no_room_message(None))
-    check("the steps, in order", lambda: [s.__name__ for s in STEPS] == ["step_queued", "step_target", "step_new", "step_room",
-                                                                          "step_stage"])
+    check("the steps, in order", lambda: [s.__name__ for s in STEPS] == ["step_queued", "step_trial", "step_target", "step_new",
+                                                                          "step_room", "step_stage"])
 
     # U1 (review round 2): before any thread of this test is started (fork).
     with tempfile.TemporaryDirectory() as d:
@@ -2087,8 +2460,87 @@ def self_test():
     self_test_review(check, stops)
     self_test_t325(check, stops)
     self_test_order(check, stops)
+    self_test_trial(check, stops)
     print(f"self-test: {failed} failed")
     return 1 if failed else 0
+
+
+def self_test_trial(check, stops):
+    """A version on trial (spec 08): the pure decisions, and the fallback
+    against entries in a folder."""
+    import tempfile
+    new, old = "a" * 128, "b" * 128
+    A, B = "sha256:" + "a" * 64, "sha256:" + "b" * 64
+    when = "2026-12-24T00:00:00Z"
+
+    def write(folder, name, files, key):
+        with open(os.path.join(folder, name), "w") as f:
+            f.write(f"title x\nsort-key {key}\nuki /EFI/Linux/bootc/bootc_composefs-{files}.efi\n")
+
+    with tempfile.TemporaryDirectory() as d:
+        write(d, "bootc_x-1.conf", new, "bootc-x-0")
+        write(d, "bootc_x-0.conf", old, "bootc-x-1")
+        check("trial: the loader's order is the sort keys'", lambda: [e["files"] for e in boot_entries(d)] == [new, old])
+        count_entry(d, new)
+        check("trial: the new entry is counted, the other is not",
+              lambda: sorted(os.listdir(d)) == ["bootc_x-0.conf", "bootc_x-1+3.conf"])
+        count_entry(d, new)
+        check("trial: counting again changes nothing", lambda: sorted(os.listdir(d)) == ["bootc_x-0.conf", "bootc_x-1+3.conf"])
+        check("trial: no entry for those files is an error", lambda: _err(lambda: count_entry(d, "c" * 128)) != "")
+        check("trial: tries left: nothing is given up", lambda: failed_entry(boot_entries(d), old) is None)
+        os.rename(os.path.join(d, "bootc_x-1+3.conf"), os.path.join(d, "bootc_x-1+0-3.conf"))
+        check("trial: no tries left and the other runs: given up", lambda: failed_entry(boot_entries(d), old) == new)
+        check("trial: no tries left and it runs (chosen by a person): not given up",
+              lambda: failed_entry(boot_entries(d), new) is None)
+
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "mountinfo")
+
+        def mounts(point):
+            with open(p, "w") as f:
+                f.write(f"20 1 0:1 / {point} rw - btrfs /dev/x rw\n")
+            return signed_in(p)
+        check("trial: a folder mounted under /home is a person signed in", lambda: mounts("/home/dev"))
+        check("trial: /home itself, or deeper, is not", lambda: not mounts("/home") and not mounts("/home/dev/.cache"))
+        var = os.path.join(d, f"LoaderBootCountPath-{LOADER_GUID}")
+        check("trial: a start that is not counted is not on trial", lambda: not on_trial(d, lambda: False))
+        with open(var, "wb") as f:
+            f.write(b"\x07\0\0\0" + "\\loader\\entries\\x+2-1.conf\0".encode("utf-16-le"))
+        check("trial: a counted start is on trial until it is good",
+              lambda: on_trial(d, lambda: False) and not on_trial(d, lambda: True))
+
+    card = {"id": "0x1:0x2", "driver": "amdgpu"}
+    gone = {"id": "0x1:0x2", "driver": None}
+    check("trial: a display device that lost its driver is missing",
+          lambda: displays_missing({"0": card}, {"0": gone}) == ["0"])
+    check("trial: one that is gone, another in its place, or new asks nothing",
+          lambda: not displays_missing({"0": card}, {}) and not displays_missing({"0": card}, {"0": dict(gone, id="0x3:0x4")})
+          and not displays_missing({}, {"0": gone}))
+    check("trial: one that had no driver asks none", lambda: not displays_missing({"0": gone}, {"0": gone}))
+
+    def version(digest, files):
+        return {"digest": digest, "image": "r.example/os:latest", "version": None, "timestamp": None, "files": files}
+    dep = {"running": version(A, old), "staged": None, "kept": version(B, new)}
+    rec = empty_record()
+    rec["last_update"] = change(rec, B, A, "r.example/os:latest", when, "update")
+    done = record_failed(rec, dep, when)
+    check("trial: a version this command staged that did not start is set aside, with the reason",
+          lambda: done["set_aside"]["digest"] == B and done["set_aside"]["reason"] == "did not start"
+          and done["set_aside"]["how"] == "noticed" and done["last_update"] is None)
+    check("trial: the record is one an older version reads", lambda: check_record(done) == done)
+    check("trial: done again after a cut, it changes nothing", lambda: record_failed(done, dep, when) == done)
+    check("trial: a version this command did not stage is not set aside",
+          lambda: record_failed(empty_record(), dep, when) == empty_record())
+    check("trial: status and the refusal say why",
+          lambda: "it did not start" in aside_message(done["set_aside"], "hand")
+          and "did not start" in status_text(status_view(dep, False, done, None, "r.example/os:latest", False)))
+    check("trial: and the version is not taken again by itself",
+          lambda: decide("auto", {B}, dep, done["set_aside"], True) is not None)
+    check("trial: nothing is staged on a first start",
+          lambda: stops(lambda: step_trial({"form": "hand", "trial": lambda: True}), 1)
+          and stops(lambda: step_trial({"form": "auto", "trial": lambda: True}), 0))
+    check("trial: the commands of the system's units",
+          lambda: parse_args(["boot", "check"]) == ("boot", "check") and parse_args(["boot", "x"]) is None)
 
 
 def self_test_t325(check, stops):
@@ -3190,7 +3642,16 @@ def main():
         if what == "status":
             run_status(arg, lock_busy(LOCK))
             return 0
+        # The check and the deadline only look, and the check waits for long:
+        # no lock. The fallback waits its turn for it.
+        if what == "boot" and arg != "fallback":
+            {"check": boot_check, "note": boot_note, "deadline": boot_deadline}[arg]()
+            return 0
         lock = open_lock(LOCK)
+        if what == "boot":
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            boot_fallback()
+            return 0
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
