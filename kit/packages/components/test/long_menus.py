@@ -415,8 +415,8 @@ def ends(r, path, scale=1.0):
     for end, other, notches in (("bottom", "top", 200), ("top", "bottom", -200)):
         x, y = r.strip(end)
         # A row below the middle one, which at the top has a submenu: its shadow would fall on the
-        # pixel taken for the ground.
-        rest = (r.middle()[0], r.middle()[1] + ROW)
+        # pixel taken for the ground. Well before the mark, which the pointer's picture would cover.
+        rest = (r.rect[0] + r.rect[2] * 0.25, r.middle()[1] + ROW)
         r.wheel(*rest, notches)
         # At the end itself, no mark: what the ground alone gives there.
         full, clean = strength(r, other, scale), strength(r, end, scale)
