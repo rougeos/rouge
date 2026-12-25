@@ -103,6 +103,21 @@ The reasons below are the coordinator's, from the recommendation the owner accep
 - Whether our suites are a sufficient gate for code that reads untrusted input is not shown;
   no fuzzing of ours exists either.
 
+## Refinement, 2026-12-24: tracked for now, a fork of our own likely later
+
+The coordinator asked when the second move should be made (task T385), after a reading of upstream's
+three days since the first. The owner chose January, and said how they see the longer run:
+
+"At some point we'll probably fork and do our own thing, optimized for our own needs. For for now I
+think it still makes sense to track their work. We'll rebase in Jan then."
+
+- The gate stands as it is. The next move is made between 4 and 18 January 2027.
+- A hard fork is no longer only what a crossed tripwire would lead to: the owner expects it at some
+  point, for our own needs. When is not set, and it is theirs to say.
+- The coordinator's addition, so that the choice can be made on facts when it comes: the reading at
+  each move also says what following cost this time, and what we would do differently in the renderer
+  if it were ours alone.
+
 ## Links
 
 - Task T042 (the regression table, the port, the reading) and T333 (the choice).
