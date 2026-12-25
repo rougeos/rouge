@@ -5,7 +5,7 @@ status: in-progress
 owner: t379-battery
 area: os
 created: 2026-12-25
-updated: 2026-12-25T08:40Z
+updated: 2026-12-25T09:26Z
 parent: T379
 ---
 
@@ -17,9 +17,9 @@ The report is T379's: the folder moves to the machine's encrypted area. No recor
 
 ## Done when
 
-- [ ] History written before a restart is there after it, and after the program is killed; an account with no rights reads it
-- [ ] A computer without the encrypted area starts and shows live values as today
-- [ ] The folder has a limit of its own, and a full folder does not stop the battery's display
+- [x] History written before a restart is there after it, and after the program is killed; an account with no rights reads it
+- [x] A computer without the encrypted area starts and shows live values as today
+- [x] The folder has a limit of its own, and a full folder does not stop the battery's display
 
 ## Log
 
@@ -35,3 +35,11 @@ The report is T379's: the folder moves to the machine's encrypted area. No recor
   - Not run: BH1 itself and SV14 (x86_64, in CI), and the drop-in as the image installs it.
   - The charge limit needs a real battery: only its folder is checked.
 - 2026-12-25T08:40Z Head 8fb85f154 read and accepted by the coordinator; pushed with the machine group and the accounts tests named.
+- 2026-12-25T09:22Z checked: History written before a restart is there after it, and after the program is killed; an account with no rights reads it
+- 2026-12-25T09:22Z checked: A computer without the encrypted area starts and shows live values as today
+- 2026-12-25T09:22Z checked: The folder has a limit of its own, and a full folder does not stop the battery's display
+- 2026-12-25T09:22Z Run 51756881581 on base/battery-history at 8fb85f154 passed (41 min): the machine group and all accounts tests.
+  - BH1 passed every check in 83 s; SV14, MS1 and MS2 passed.
+  - The machine job took 867 s against 695 s in main's run 51744577684: 84 s is BH1, and most of the rest is the once-per-run sealing check, which this selective run put in this group.
+  - Ready for the coordinator to land. The charge limit itself still needs a real battery.
+- 2026-12-25T09:26Z Last run: base/battery-history at 43d80156d merges the sixteenth desktop's branch and T1538's, both clean; local checks and the harness's unit tests pass. Pushed with no job words (a full run).

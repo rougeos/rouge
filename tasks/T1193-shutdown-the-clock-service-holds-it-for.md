@@ -1,11 +1,11 @@
 ---
 id: T1193
 title: Shutdown: the clock service holds it for 5 seconds now and then
-status: in-progress
+status: done
 owner: small-faults
 area: os
 created: 2026-12-24
-updated: 2026-12-25T08:17Z
+updated: 2026-12-25T09:27Z
 parent: T1136
 ---
 
@@ -36,3 +36,8 @@ Five seconds is the usual wait of a name lookup, so a lookup under way is the li
 - 2026-12-25T08:15Z checked: A shutdown never waits more than a second for it, with a test
 - 2026-12-25T08:15Z Test run 51749500917 passed. CK1: the lookup alone waits 10 s against a silent server; with the drop-in, stopping timesyncd took 10 ms.
 - 2026-12-25T08:17Z checked: A shutdown never waits more than a second for it, with a test
+- 2026-12-25T09:27Z done
+
+## Result
+
+On main since 2026-12-25. With a name lookup that gets no answer, the clock service stopped in 13 ms (test CK1, run 51753638440).

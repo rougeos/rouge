@@ -5,7 +5,7 @@ status: in-progress
 owner: t402-secrets
 area: os
 created: 2026-12-25
-updated: 2026-12-25T08:55Z
+updated: 2026-12-25T08:57Z
 parent: T402
 ---
 
@@ -13,7 +13,7 @@ parent: T402
 
 The session bus refuses a message far larger than any program needs, so that no program behind it has to hold one.
 
-Today the bus lets one message be a gigabyte (its own default). The system's bus has 32 MB. What is large goes by a file descriptor, not in the message.
+Today one message may be as large as the protocol allows, 128 MiB. The system's bus has 32 MiB. What is large goes by a file descriptor, not in the message.
 
 It protects every program that answers a sandboxed app through the portal, ours and the desktop's.
 
@@ -26,3 +26,13 @@ It protects every program that answers a sandboxed app through the portal, ours 
 
 - 2026-12-25T08:53Z started
 - 2026-12-25T08:55Z Committed on base/bus-message-size, not pushed: the head goes to the coordinator first. A limit in an included file does nothing (seen on dbus-daemon 1.16.6), so the bus is started with a settings file of ours that includes the stock one. 16 MiB: just under answered, just over refused, against a real front end on a build machine. The test on the image (F24) has not run.
+- 2026-12-25T08:57Z reworded the goal; it was:
+  - The session bus refuses a message far larger than any program needs, so that no program behind it has to hold one.
+  - Today the bus lets one message be a gigabyte (its own default). The system's bus has 32 MB. What is large goes by a file descriptor, not in the message.
+  - It protects every program that answers a sandboxed app through the portal, ours and the desktop's.
+- 2026-12-25T08:57Z The change is read and accepted (OS coordinator, 2026-12-25; not pushed). The limit is 16 MiB.
+  - The bus is started with a file of ours that includes the stock one. Tried on a build machine: the stock file's other limits stay as they were (400 connections of one user, 900 match rules on one connection, the same with both).
+  - What a program would notice: one that sends more than 16 MiB in a message loses its connection to the bus. Of what we know only a raw picture larger than about 2048x2048 inside a notification is that large.
+  - The accessibility bus has settings of its own and is not changed here. It is looked at when a screen reader is chosen.
+  - It lands with T1537 on one full run, after the sixteenth desktop; test F24 runs there for the first time.
+- 2026-12-25T08:57Z The coordinator read the commit and accepted it, 16 MiB stays; a comment's slip is mended in a second commit. Not pushed: it lands with T1537 on one full run. The accessibility bus has its own settings and is left as it is, to be looked at when a screen reader is chosen.
