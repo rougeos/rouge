@@ -21546,6 +21546,7 @@ def lock_password(renderer, target, work):
         c.type(right + "x")
         press(c.ctl, ENTER)
         say(c.shows((0, "wrong")) and c.accounts.asked == [(right + "x").encode()], f"a wrong one: the sign, and it is locked: {c.seen()}, {c.stage()}, asked {len(c.accounts.asked)} times, not for an empty field")
+        say(not find(), f"sent, nothing of it is left in the memory, though it is still locked: {find()}")
         c.type("a" * 15)
         say(c.shows((13, None)), f"typing takes the sign away; past 13 no more dots are drawn: {c.seen()}")
         press(c.ctl, ESCAPE)
@@ -21553,7 +21554,7 @@ def lock_password(renderer, target, work):
         told_now, sent = c.told(), c.keys() - n
         press(c.ctl, ENTER)
         say(wait_for(lambda: c.stage() == "opening", 2) and c.accounts.asked[-1] == right.encode(), f"the right one opens it: {c.stage()}")
-        say(not find(), f"sent, nothing of it is left in the memory: {find()}")
+        say(not find(), f"nor of the right one: {find()}")
         say(told_now == told and sent == 0, f"of all that was typed the menu was told nothing, nor the window: {told_now[len(told):]}, {sent}")
         stage_is(c.ctl, "open")
         c.type("x")
