@@ -358,6 +358,14 @@ test("Watch: the page's example, as it is followed", async (t) => {
   });
 });
 
+test("Watch: no mark of what is open reads as not known", () => {
+  const mark = (fields) => appsService.watch.read({ jobs: [], updates: "on", ...fields }).openMark;
+  assert.deepEqual(mark({ open_mark_missing: "not-known" }), UNKNOWN);
+  assert.deepEqual(mark({ open_mark_missing: "a word of tomorrow" }), UNKNOWN);
+  // A service older than the mark says neither.
+  assert.deepEqual(mark({}), UNKNOWN);
+});
+
 test("jobs: words of a later service, a job that waits again, and what breaks the contract", () => {
   const later = jobOf({ kind: "move", step: "checking", by: "a timer", new_field: 1 });
   assert.deepEqual([later.kind, later.step, later.by], ["not-known", "not-known", "person"]);

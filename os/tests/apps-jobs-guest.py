@@ -337,12 +337,17 @@ def changes(s, note, evidence, source, repo, work, port):
     before = heard("same")
     spoke = end_open()
     said = heard("{")[-1]
+    # From what the app says last to the Watch's answer, by the two files' own
+    # times: well before an answer is repeated, after 7 s.
+    ended_at, told_at = (float(t) for t in fg.as_user(user, f"stat -c %.3Y {run}/as-said {run}/as-marks")[1].split())
+    took = round(told_at - ended_at, 3)
+    evidence.append(f"--- how long after an open app's end a held Watch said so (under 3.5 s)\n{took} s")
     told = json.loads(said) if said.startswith("{") else {}
     after = s.one("List")[0]
     ended = {a["id"]: a for a in after.get("apps", [])}.get(ONE, {})
-    note("a Watch and List carry one mark of the open apps, and the held Watch says another when the app has ended, as List then does, with the job as it was",
+    note("a Watch and List carry one mark of the open apps, and the held Watch says another at once when the app has ended, as List then does, with the job as it was",
          mark != "" and before[-1] == "same" and told.get("open_mark") == after.get("open_mark") not in (None, mark) and ended.get("open") == []
-         and ended.get("restart") is False and {j.get("id"): j for j in reversed(told.get("jobs", []))}.get(ONE) == rows.get(ONE), (mark, before, told, ended, rows))
+         and ended.get("restart") is False and {j.get("id"): j for j in reversed(told.get("jobs", []))}.get(ONE) == rows.get(ONE) and took < 3.5, (mark, before, told, ended, rows, took))
     fg.as_user(user, "systemctl --user stop as-marks")
     new = starts(ONE, "read v < /app/version; echo build $v")[1]
     note("the open app keeps its build, and the next start has the new one", spoke == "build 1" and new == "build 2" and apps()[ONE]["restart"] is False, (spoke, new))
