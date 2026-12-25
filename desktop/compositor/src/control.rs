@@ -360,6 +360,9 @@ enum Request {
     /// Test only: the renderer's largest texture side taken as `size`
     /// (the shrink way's bound; T292's check of a picture over it).
     TestMaxTexture { size: i32 },
+    /// Test only, headless: each pass takes `ms` longer from now on, or, `once`, the next alone
+    /// (pace.rs, T1390).
+    TestDrawTime { ms: u64, once: Option<bool> },
     /// A window's shadow piece as the frame asks it (frames.rs,
     /// `shadow_key`), shown at a place: whether it is painted yet.
     TestShadow { radius: u32, active: bool, dark: Option<bool>, x: i32, y: i32 },
@@ -1078,6 +1081,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestPinch { .. }
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
+            | Request::TestDrawTime { .. }
             | Request::TestShadow { .. }
             | Request::TestLookup { .. }
             | Request::TestQuietOver
@@ -1323,6 +1327,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
                 None => json!({"ok": false, "error": "no such kind, or over its bound, or a state or text it does not take"}),
             }
+        }
+        Request::TestDrawTime { ms, once } => {
+            state.backend.set_draw_time(ms.min(1000), once == Some(true));
+            json!({"ok": true})
         }
         Request::TestMaxTexture { size } => {
             // Taken at the next frame, which this does not ask for.

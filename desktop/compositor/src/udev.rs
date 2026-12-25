@@ -767,16 +767,14 @@ impl Comp {
             arm_flip_watchdog(u, &self.handle);
             return;
         }
-        // Before the scene is prepared: what asks for another frame meanwhile
-        // (the painter's new set, taken up as the pieces shown change) is not
-        // undone (T867).
-        self.dirty = false;
+        if !self.pass_draws() {
+            return;
+        }
         let t = Instant::now();
-        self.before_frame();
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
         let Backend::Udev(u) = &mut self.backend else { return };
-        let (mut failed, mut spared) = (None, None);
+        let (mut failed, mut spared, mut fence) = (None, None, None);
         let result = match (&mut u.renderer, &mut u.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output: Some(output), .. }) => {
                 let mut c = compose_gles(r, &input, &mut u.shrink, true);
@@ -797,6 +795,10 @@ impl Comp {
                                 && e.sync.wait().is_err()
                             {
                                 tracing::warn!("waiting for the frame's rendering was interrupted");
+                            }
+                            // When the card is done with it (pace.rs).
+                            if let PrimaryPlaneElement::Swapchain(e) = &f.primary_element {
+                                fence = e.sync.export();
                             }
                             (!f.is_empty, f.states)
                         })
@@ -853,9 +855,11 @@ impl Comp {
                     u.flip.queued(Instant::now());
                     self.launcher.queued(&states);
                     self.lock.queued();
+                    self.pass_took(t, fence);
                     // Armed now, not at the next frame asked for: on an idle
                     // screen there may be none, and a completion that never
                     // comes would leave the screen as it is, without a word.
+                    let Backend::Udev(u) = &mut self.backend else { return };
                     arm_flip_watchdog(u, &self.handle);
                 }
                 Err(e) => {
@@ -927,9 +931,7 @@ impl Comp {
         if self.frames.first_flip_ms.is_none() {
             self.frames.first_flip_ms = Some(self.ms_since_start());
         }
-        if self.dirty {
-            self.render();
-        }
+        self.refreshed(shown, flags.contains(wp_presentation_feedback::Kind::HwClock));
     }
 
     /// The frame in flight will not complete (an error, or no completion
@@ -953,6 +955,7 @@ impl Comp {
         if let Some(Ok(Some(Some(mut fb)))) = done {
             fb.discarded();
         }
+        self.pace.forget();
         self.schedule_redraw();
     }
 
@@ -991,6 +994,9 @@ impl Comp {
                 if let Some(t) = u.resume_timer.take() {
                     self.handle.remove(t);
                 }
+                // It releases every key and button still held, as it does for a
+                // device that is unplugged: those events come at the loop's next
+                // turn, so no button stays down in our list.
                 u.libinput.suspend();
                 on_manager!(&mut u.screen, |m| m.pause());
                 // A frame in flight is dropped with the pause, in Smithay

@@ -202,6 +202,11 @@ if [ "$with_wayland" = wayland ]; then
   mkdir -p "$wl/export/share/applications"
   printf '[Desktop Entry]\nType=Application\nName=Zebra\nExec=rouge-gfx-client shm --size 480x300 --seconds 60\n' \
     > "$wl/export/share/applications/com.rougeos.test.Wayland.desktop"
+  # The same client as an app that does nothing with its activation token (T1397).
+  # The entry's name is not the app's id, so the compositor gives its window
+  # nothing by the name either (T1396).
+  printf '[Desktop Entry]\nType=Application\nName=Quagga\nExec=rouge-gfx-client shm --size 480x300 --seconds 60 --activation no\n' \
+    > "$wl/export/share/applications/com.rougeos.test.Wayland.Deaf.desktop"
   flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$wl" stable >/dev/null
   rm -rf "$wl"
 fi

@@ -581,6 +581,28 @@ fn tell_compositor(uid: u32) {
     }
 }
 
+/// How long a sign-out waits for the service manager to take the order below.
+const SESSION_STOP_WAIT: Duration = Duration::from_secs(5);
+
+/// Order the stop of the unit that runs the person's compositor, before the
+/// first program is ended: a compositor that the ending kills would otherwise
+/// be started again by its unit, in a new login session (task T1317). Not
+/// waited for: a unit that is stopping is not restarted, and
+/// `procs::end_programs` then ends the compositor with everything else, all
+/// at once and after the same grace as before. Waited for, a sign-out took
+/// as long as the compositor takes to end by itself, with its own wait for
+/// the desktop's parts. A unit that is not there is not an error, and the
+/// sign-out goes on whatever comes.
+fn stop_session(name: &str) {
+    let unit = format!("rouge-session@{name}.service");
+    match util::run("systemctl", &["stop", "--no-block", &unit], &[], SESSION_STOP_WAIT) {
+        // 5: there is no such unit (an image without a session).
+        Ok(o) if o.code == 0 || o.code == 5 => {}
+        Ok(o) => eprintln!("{name}: the session's unit was not stopped: {}", o.text()),
+        Err(e) => eprintln!("{name}: the session's unit was not stopped: {e}"),
+    }
+}
+
 /// `budget`: the time for what the folder gives back (`space::sign_out`).
 fn signout_locked(name: &str, budget: std::time::Duration) -> R {
     let t0 = Instant::now();
@@ -602,6 +624,7 @@ fn signout_locked(name: &str, budget: std::time::Duration) -> R {
     let tt = Instant::now();
     tell_compositor(uid);
     let told = tt.elapsed().as_secs_f64();
+    stop_session(name);
     let te = Instant::now();
     let signalled = procs::end_programs(procs::Ids { uid, sub: subid::range(uid) })?;
     let ended = te.elapsed().as_secs_f64();
