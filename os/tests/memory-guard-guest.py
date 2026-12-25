@@ -290,13 +290,19 @@ class Test:
         mode = os.stat(ACCOUNTS).st_mode & 0o777 if os.path.exists(ACCOUNTS) else 0
         self.check("accounts-socket-roots-own", mode == 0o600 and closed_to_us(ACCOUNTS), f"mode {mode:o}")
 
+        # Three quarters of the machine's memory beside what the system has,
+        # which leaves well over a GiB to have. (Three of 30 % each left less
+        # than that, 1013 MiB of the 1024 at which the rule pauses: that was
+        # no healthy load for this machine.)
         self.part("a load of the machine's memory")
-        each = str(meminfo("MemTotal") * 30 // 100)
+        since = int(time.time())
+        each = str(meminfo("MemTotal") * 25 // 100)
         fine = [self.app(f"Fine{i}", LOAD, "fill", each, "--rate", "400", "--seed", str(i + 2)) for i in range(3)]
         time.sleep(30)
         alive = [u for u in fine if "populated 1" in self.of(u, "cgroup.events")]
         self.check("healthy-load-not-paused", len(alive) == 3 and self.state().get("paused") is False and not self.frozen(),
-                   f"{self.state().get('paused')} available {meminfo('MemAvailable')} MiB")
+                   f"{self.state().get('paused')} available {meminfo('MemAvailable')} MiB, swap free {meminfo('SwapFree')} MiB; "
+                   f"the guard: {journal(since)[-300:] or 'nothing'}")
         self.stop(fine[1], fine[2])
 
         self.part("memory runs out")
