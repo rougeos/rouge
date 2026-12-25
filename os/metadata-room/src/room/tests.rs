@@ -38,8 +38,12 @@ struct Fake {
     chunks: Vec<Chunk>,
     anchors: Vec<u64>,
     filler: u64,
-    /// In use inside the metadata, beside the filler.
-    other: u64,
+    /// What `try_anchor` answers instead of looking.
+    anchor: Option<Try>,
+    /// Turns of the loop before the time is over.
+    turns: u64,
+    limited: bool,
+    note: Option<(u64, u64)>,
     writes: u64,
     fail_fill: bool,
 }
@@ -55,13 +59,16 @@ impl Fake {
             chunks: vec![Chunk { start: GIB, length: l }],
             anchors: vec![],
             filler: 0,
-            other: 0,
+            anchor: None,
+            turns: u64::MAX,
+            limited: false,
+            note: None,
             writes: 0,
             fail_fill: false,
         }
     }
     fn used(&self) -> u64 {
-        MIB + self.other + self.filler * 8 * MIB
+        MIB + self.filler * 8 * MIB
     }
     fn total(&self) -> u64 {
         self.chunks.iter().map(|c| c.length).sum()
@@ -89,13 +96,14 @@ impl Disk for Fake {
             unallocated: self.unallocated,
             free: self.free,
             chunks: self.chunks.clone(),
-            metadata_free: self.total().saturating_sub(self.used()),
         })
     }
     fn fill(&mut self) -> Result<bool, String> {
         if self.fail_fill {
             return Err("no".into());
         }
+        let s = self.state()?;
+        assert!(may_take_a_chunk(&s), "filler where no chunk may be taken");
         self.writes += 1;
         self.filler += 1;
         if self.used() > self.total() {
@@ -110,7 +118,10 @@ impl Disk for Fake {
         }
         Ok(true)
     }
-    fn try_anchor(&mut self, missing: &[Chunk]) -> Result<Option<u64>, String> {
+    fn try_anchor(&mut self, missing: &[Chunk]) -> Result<Try, String> {
+        if let Some(t) = self.anchor {
+            return Ok(t);
+        }
         let newest = *self.chunks.last().unwrap();
         // The newest chunk the filler has reached, else the first.
         let at = if self.used() > self.total() - newest.length {
@@ -118,10 +129,12 @@ impl Disk for Fake {
         } else {
             self.chunks[0]
         };
-        Ok(missing.contains(&at).then(|| {
+        Ok(if missing.contains(&at) {
             self.anchors.push(at.start);
-            at.start
-        }))
+            Try::Held(at.start)
+        } else {
+            Try::Missed
+        })
     }
     fn reclaim(&mut self) -> Result<(), String> {
         let l = chunk_length(self.size);
@@ -133,6 +146,21 @@ impl Disk for Fake {
         let gone = (before - self.chunks.len()) as u64;
         self.unallocated += gone * 2 * l;
         self.free += gone * 2 * l;
+        Ok(())
+    }
+    fn out_of_time(&mut self) -> bool {
+        let over = self.turns == 0;
+        self.turns = self.turns.saturating_sub(1);
+        over
+    }
+    fn limited(&self) -> bool {
+        self.limited
+    }
+    fn note(&mut self) -> Result<Option<(u64, u64)>, String> {
+        Ok(self.note)
+    }
+    fn set_note(&mut self, note: Option<(u64, u64)>) -> Result<(), String> {
+        self.note = note;
         Ok(())
     }
 }
@@ -184,28 +212,89 @@ fn too_little_unallocated_takes_nothing() {
 }
 
 #[test]
-fn where_no_chunk_may_be_taken_filler_stays_under_the_kernels_line() {
-    // Two chunks of 1 GiB, one of them held, and nothing unallocated.
-    let line = 2 * GIB / 5 + PIECE_AND_MARGIN;
-    assert_eq!(slack(2 * GIB), line);
-    assert_eq!(slack(256 * MIB), 64 * MIB + PIECE_AND_MARGIN);
-    let two = |free_inside: u64| {
-        let mut f = Fake::new(200);
-        f.chunks.push(Chunk {
-            start: 2 * GIB,
-            length: GIB,
-        });
-        f.anchors = vec![GIB];
-        f.unallocated = 0;
-        f.other = f.total() - MIB - free_inside;
-        f
-    };
-    let mut f = two(line - 1);
-    assert!(matches!(make(&mut f), Ok(Outcome::NoRoom { added: 0, .. })));
-    assert_eq!(f.writes, 0);
-    let mut f = two(line);
+fn a_chunk_that_is_there_is_held_with_no_filler() {
+    let mut f = Fake::new(200);
+    f.chunks.push(Chunk {
+        start: 2 * GIB,
+        length: GIB,
+    });
+    // The second is held; the first, where a new tree lands now, is not.
+    f.anchors = vec![2 * GIB];
+    f.unallocated = 0;
     assert!(matches!(make(&mut f), Ok(Outcome::Made { added, .. }) if added == GIB));
-    assert_eq!((f.total(), f.filler), (2 * GIB, 0));
+    assert_eq!(f.writes, 0);
+}
+
+#[test]
+fn time_over_leaves_no_filler_and_the_next_run_goes_on() {
+    let mut f = Fake::new(40);
+    f.turns = 60;
+    let held = match make(&mut f).unwrap() {
+        Outcome::OutOfTime { held, .. } => held,
+        o => panic!("{o:?}"),
+    };
+    assert!(held >= 256 * MIB && held < wanted(f.size), "{held}");
+    assert_eq!(f.filler, 0);
+    f.turns = u64::MAX;
+    assert!(matches!(make(&mut f), Ok(Outcome::Made { .. })));
+}
+
+/// A 40 GiB partition where a run with a time limit just got nowhere.
+fn got_nowhere() -> Fake {
+    let mut f = Fake::new(40);
+    f.limited = true;
+    f.turns = 0;
+    assert!(matches!(make(&mut f), Ok(Outcome::OutOfTime { added: 0, .. })));
+    assert_eq!(f.note, Some((0, wanted(f.size))));
+    f.turns = u64::MAX;
+    f
+}
+
+#[test]
+fn a_limited_run_that_gained_leaves_no_note() {
+    let mut f = Fake::new(40);
+    f.limited = true;
+    f.turns = 60;
+    assert!(matches!(make(&mut f), Ok(Outcome::OutOfTime { added, .. }) if added > 0));
+    assert_eq!(f.note, None);
+}
+
+#[test]
+fn not_tried_again_at_a_start() {
+    let mut f = got_nowhere();
+    let want = wanted(f.size);
+    assert_eq!(make(&mut f), Ok(Outcome::NotTried { held: 0, want }));
+    assert_eq!((f.writes, f.anchors.len()), (0, 0));
+}
+
+#[test]
+fn a_run_with_no_limit_tries_and_takes_the_note_away() {
+    let mut f = got_nowhere();
+    f.limited = false;
+    assert!(matches!(make(&mut f), Ok(Outcome::Made { .. })));
+    assert_eq!(f.note, None);
+}
+
+#[test]
+fn other_numbers_are_tried() {
+    // The disk grew.
+    let mut f = got_nowhere();
+    f.size = 48 * GIB;
+    assert!(matches!(make(&mut f), Ok(Outcome::Made { .. })));
+    assert_eq!(f.note, None);
+    // A chunk came to be held.
+    let mut f = got_nowhere();
+    f.anchors = vec![GIB];
+    assert!(matches!(make(&mut f), Ok(Outcome::Made { .. })));
+    assert_eq!(f.note, None);
+}
+
+#[test]
+fn no_room_for_an_anchor_is_no_failure() {
+    let mut f = Fake::new(40);
+    f.anchor = Some(Try::NoRoom);
+    assert!(matches!(make(&mut f), Ok(Outcome::NoRoom { held: 0, .. })));
+    assert_eq!(f.writes, 0);
 }
 
 #[test]

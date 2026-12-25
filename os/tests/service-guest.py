@@ -4,10 +4,11 @@ test a service brings"; task T213). Run as root by os/tests/accounts.py,
 part SV, on the TEST image, which carries rouge-example.
 
     service-guest.py before USER OTHER OUT NEVER
-        SV1 to SV7, SV9, SV10, SV12 and SV15. USER and OTHER signed in; OUT signed in
+        SV1 to SV7, SV9, SV10 and SV12. USER and OTHER signed in; OUT signed in
         once and out again; NEVER never signed in.
     service-guest.py after USER SECRET_SHA256 NEXT
-        after a reboot: SV8, then SV13 and SV14 (the size limits of the
+        after a reboot: SV8, SV15 (the room of the partition's metadata,
+        made at the first start), then SV13 and SV14 (the size limits of the
         machine area's folders, task T916), then SV11 (which stops the
         machine area: last).
     service-guest.py client METHOD       (as any user) one call; prints JSON
@@ -335,7 +336,6 @@ def before(user, other, out_user, never_user):
         "SV12": ["churn", "root", "threads", "limit"],
         "SV10": [f"{k}-{c}" for k in ("out", "never") for c in ("before", "manager", "fails", "238", "nothing")] + ["stops", "quick-stops"]
                 + ["person-env", "root-env", "edge-999", "edge-60000", "edge-60001", "unit-path", "folder-dropin", "runtime-dropin"],
-        "SV15": ["unit", "time", "order", "total", "second"],
     })
     uid = pwd.getpwnam(user).pw_uid
     ouid = pwd.getpwnam(other).pw_uid
@@ -512,51 +512,13 @@ def before(user, other, out_user, never_user):
     V.note("SV7", "again", counted(c4, 0, n1 + 8, "root"), f"next Count (activated again): {c4}")
     sv9(V, user, uid)
     sv10(V, user, out_user, never_user)
-    sv15(V)
     # Last: its flood of connections must not hide the others' log lines.
     last_root = sv12(V, user)
     carry["secret"] = secret_sha()
     carry["next"] = (last_root or 0) + 1
-    res = V.results(["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV15"],
+    res = V.results(["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12"],
                     needs={"SV3": ["SV2"], "SV4": ["SV2"], "SV10": ["SV5"], "SV12": ["SV2"]})
     return res, carry
-
-
-def sv15(V):
-    """SV15: the partition's metadata has its room (spec 26 section 10): the
-    unit ran well and ended before the account service started, the
-    metadata's total is what the rule says for this disk, and the program
-    run again finds nothing to do. The rule is stated here again, so that a
-    change of it in the program alone is seen."""
-    unit = "rouge-metadata-room.service"
-    state = {k: prop(unit, k) for k in ("Result", "ExecMainStatus", "ExecMainStartTimestampMonotonic",
-                                         "ExecMainExitTimestampMonotonic")}
-    log = sh(f"journalctl -b -u {unit} --no-pager -o cat | grep 'metadata room'")[1]
-    ran = int(state["ExecMainStartTimestampMonotonic"] or 0)
-    ended = int(state["ExecMainExitTimestampMonotonic"] or 0)
-    took = (ended - ran) / 1e6
-    V.note("SV15", "unit", state["Result"] == "success" and state["ExecMainStatus"] == "0" and ran > 0 and ended >= ran,
-           f"{state}; {log}")
-    V.note("SV15", "time", 0 <= took <= 60, f"the unit took {took:.1f} s on this disk (at most 60)")
-    accounts = int(prop("rouge-accounts.service", "ExecMainStartTimestampMonotonic") or 0)
-    V.note("SV15", "order", 0 < ended <= accounts, f"ended at {ended}, the account service started at {accounts}")
-    rc, usage, err = sh("btrfs filesystem usage -b /var/lib/rouge/machine")
-    size = re.search(r"Device size:\s+(\d+)", usage)
-    total = re.search(r"^Metadata,\w+: Size:(\d+)", usage, re.M)
-    if rc != 0 or not size or not total:
-        V.note("SV15", "total", False, f"rc={rc} {err} {usage[:400]}")
-    else:
-        size, total = int(size.group(1)), int(total.group(1))
-        mib, gib = 1 << 20, 1 << 30
-        if size <= 64 * gib:
-            want = max(2, -(-(size // 32) // (256 * mib))) * 256 * mib
-        else:
-            want = min(8 * gib, 2 * gib + size // (256 * gib) * gib)
-        chunk = gib if size > 50 * gib else 256 * mib
-        V.note("SV15", "total", want <= total <= want + chunk,
-               f"{total // mib} MiB of metadata on a disk of {size // mib} MiB; the rule says {want // mib} MiB")
-    rc, out, err = sh("/usr/bin/rouge-metadata-room /var/lib/rouge/machine", 300)
-    V.note("SV15", "second", rc == 0 and out.endswith("nothing to do"), f"rc={rc} {out} {err}")
 
 
 # The service's threads: the accepting one and PER_UID + TOTAL that serve
@@ -829,6 +791,7 @@ def sv10(V, user, out_user, never_user):
 def after(user, want_secret, want_next):
     V = Verdicts({
         "SV8": ["count", "secret", "modes", "socket"],
+        "SV15": ["made", "time", "order", "nothing", "total", "filler", "reclaim"],
         "SV13": ["limits", "own-limit", "service-at-limit", "account-made", "account-renamed", "account-password",
                  "room-again", "service-after", "account-wiped", "inside", "inside-removed", "full-again"] + [f"full-{n}" for n in LIMITS],
         "SV14": ["stopped", "old-layout", "holds-state", "closed", "killed-copying", "nothing-lost-1", "stop-1",
@@ -845,13 +808,68 @@ def after(user, want_secret, want_next):
            {p: (s.st_uid, oct(s.st_mode)) for p, s in st.items()})
     V.note("SV8", "socket", prop("rouge-example.socket", "ActiveState") == "active", "socket active")
     # One that cannot run leaves the others theirs: a fault is its result.
-    for tid, part in (("SV13", sv13), ("SV14", sv14)):
+    for tid, part in (("SV15", sv15), ("SV13", sv13), ("SV14", sv14)):
         try:
             part(V)
         except Exception as e:  # noqa: BLE001
             V.note(tid, "ran", False, f"{type(e).__name__}: {e}")
     sv11(V, call("Count"))
-    return V.results(["SV8", "SV13", "SV14", "SV11"], needs={"SV11": ["SV8"]})
+    return V.results(["SV8", "SV15", "SV13", "SV14", "SV11"], needs={"SV11": ["SV8"]})
+
+
+def journal_of(boot, unit):
+    """(seconds since the start, message) of every entry about unit in the
+    journal of that start, -1 the one before (the TEST image keeps it)."""
+    rc, out, _ = sh(f"journalctl -b {boot} -u {unit} -o json --no-pager")
+    entries = [json.loads(line) for line in out.splitlines()] if rc == 0 else []
+    return [(int(e["__MONOTONIC_TIMESTAMP"]) / 1e6, str(e.get("MESSAGE", ""))) for e in entries]
+
+
+def sv15(V):
+    """SV15: the partition's metadata has its room, and keeps it (spec 26
+    section 10). The disk was made with it (os/tools/make-disk-subvol), so at
+    the first start the unit ran, before the account service, and found
+    nothing to do, as at this one; the metadata's total is what the rule says for this disk, no filler is left,
+    and btrfs takes no metadata chunk back of its own. The rule is stated here
+    again, so that a change of it in the program alone is seen."""
+    unit = "rouge-metadata-room.service"
+    first = journal_of(-1, unit)
+    said = [m for _, m in first if m.startswith("metadata room:")]
+    V.note("SV15", "made", len(said) == 1 and said[0].endswith("nothing to do"), f"the first start: {said}")
+    starting = [t for t, m in first if m.startswith("Starting ")]
+    finished = [t for t, m in first if m.startswith("Finished ")]
+    took = finished[0] - starting[0] if starting and finished else -1
+    V.note("SV15", "time", 0 <= took <= 60, f"the unit took {took:.1f} s on this disk (at most 60)")
+    accounts = [t for t, m in journal_of(-1, "rouge-accounts.service") if m.startswith("Started ")]
+    V.note("SV15", "order", bool(finished and accounts) and finished[0] <= accounts[0],
+           f"the room done at {finished[:1]} s, the account service started at {accounts[:1]} s")
+    now = [m for _, m in journal_of(0, unit) if m.startswith("metadata room:")]
+    V.note("SV15", "nothing", len(now) == 1 and now[0].endswith("nothing to do"), f"this start: {now}")
+    rc, usage, err = sh("btrfs filesystem usage -b /var/lib/rouge/machine")
+    size = re.search(r"Device size:\s+(\d+)", usage)
+    total = re.search(r"^Metadata,\w+: Size:(\d+)", usage, re.M)
+    if rc != 0 or not size or not total:
+        V.note("SV15", "total", False, f"rc={rc} {err} {usage[:400]}")
+    else:
+        size, total = int(size.group(1)), int(total.group(1))
+        mib, gib = 1 << 20, 1 << 30
+        if size <= 64 * gib:
+            want = max(2, -(-(size // 32) // (256 * mib))) * 256 * mib
+        else:
+            want = min(8 * gib, 2 * gib + size // (256 * gib) * gib)
+        chunk = gib if size > 50 * gib else 256 * mib
+        V.note("SV15", "total", want <= total <= want + chunk,
+               f"{total // mib} MiB of metadata on a disk of {size // mib} MiB; the rule says {want // mib} MiB")
+    top = "/run/sv/top"
+    rc, out, err = sh(f"mkdir -p {top} && mount --make-private -o ro,subvolid=5 "
+                      f"\"$(findmnt -no SOURCE /var/lib/rouge/machine | sed 's/\\[.*//')\" {top} && ls -A {top}/metadata-room")
+    V.note("SV15", "filler", rc == 0 and "fill" not in out.split() and len(out.split()) > 0, f"rc={rc} {out.split()} {err}")
+    sh(f"umount {top}")
+    uuid = sh("findmnt -no UUID /var/lib/rouge/machine")[1]
+    knobs = {}
+    for k in ("bg_reclaim_threshold", "dynamic_reclaim", "periodic_reclaim"):
+        knobs[k] = sh(f"cat /sys/fs/btrfs/{uuid}/allocation/metadata/{k}")[1]
+    V.note("SV15", "reclaim", all(v == "0" for v in knobs.values()), knobs)
 
 
 # The size limits of the machine area's folders (os/files/machine-area, task

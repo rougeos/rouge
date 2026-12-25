@@ -68,6 +68,30 @@ impl Fs {
         sh(env!("CARGO_BIN_EXE_rouge-metadata-room"), &[&self.path(on)])
     }
 
+    /// The block of each anchor's tree, as the disk has it.
+    fn anchor_blocks(&self) -> Vec<(String, String)> {
+        let mut names: Vec<_> = fs::read_dir(self.dir.join("top/metadata-room"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        let block = |name: String| {
+            let path = self.path(&format!("top/metadata-room/{name}"));
+            assert!(fs::read_dir(&path).unwrap().next().is_none(), "an anchor is empty");
+            let id = sh("btrfs", &["inspect-internal", "rootid", &path]);
+            let tree = sh(
+                "btrfs",
+                &["inspect-internal", "dump-tree", "-t", id.trim(), &self.path("img")],
+            );
+            let leaf = tree
+                .lines()
+                .find_map(|l| l.strip_prefix("leaf "))
+                .expect("a tree of one leaf");
+            (name, leaf.split(' ').next().unwrap().to_owned())
+        };
+        names.into_iter().map(block).collect()
+    }
+
     fn metadata(&self) -> u64 {
         let usage = sh("btrfs", &["filesystem", "usage", "-b", &self.path("top")]);
         let line = usage
@@ -123,6 +147,39 @@ fn made_once_and_kept() {
 
 #[test]
 #[ignore = "needs root"]
+fn an_anchors_block_stays_where_it_is() {
+    let fs = Fs::new("stays", 16);
+    fs.run("sub");
+    sh("btrfs", &["filesystem", "sync", &fs.path("top")]);
+    let before = fs.anchor_blocks();
+    assert_eq!(before.len(), 2);
+    for i in 0..2 {
+        fs::write(fs.path(&format!("top/{i}")), "x").unwrap();
+        sh("btrfs", &["filesystem", "sync", &fs.path("top")]);
+    }
+    sh("ls", &["-laR", &fs.path("top/metadata-room")]);
+    fs.remount();
+    assert_eq!(fs.anchor_blocks(), before);
+}
+
+#[test]
+#[ignore = "needs root"]
+fn time_over_is_no_failure_and_not_tried_again_at_a_start() {
+    let fs = Fs::new("time", 16);
+    let limited = |seconds: &str| sh(env!("CARGO_BIN_EXE_rouge-metadata-room"), &[&fs.path("sub"), seconds]);
+    let line = limited("0");
+    assert!(line.contains("goes on at the next start"), "{line}");
+    assert!(!fs.filler());
+    let note = fs.dir.join("top/metadata-room/slow");
+    assert_eq!(fs::read_to_string(&note).unwrap(), format!("0 {}\n", 512 << 20));
+    let line = limited("60");
+    assert!(line.contains("not tried again at a start"), "{line}");
+    assert!(fs.run("sub").contains("512 of 512 MiB held"));
+    assert!(!note.exists());
+}
+
+#[test]
+#[ignore = "needs root"]
 fn what_a_cut_run_left_goes() {
     let fs = Fs::new("cut", 16);
     fs.run("top");
@@ -155,6 +212,8 @@ fn too_little_room_is_no_failure() {
         &["-l", &(free - (2 << 30)).to_string(), &fs.path("top/data")],
     );
     let line = fs.run("sub");
+    // The chunk that is there is held all the same.
+    assert!(line.contains("256 of 512 MiB held"), "{line}");
     assert!(line.contains("not enough free space"), "{line}");
     assert!(!fs.filler());
     fs::remove_file(fs.path("top/data")).unwrap();

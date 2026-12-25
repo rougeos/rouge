@@ -11,14 +11,14 @@ Before=rouge-accounts.service
 [Service]
 Type=oneshot
 # Any mount of the partition: the program mounts its top level for itself.
-ExecStart=/usr/bin/rouge-metadata-room /var/lib/rouge/machine
+ExecStart=/usr/bin/rouge-metadata-room /var/lib/rouge/machine 60
 # The account service waits for this unit, so this is the longest it can hold a
 # sign-in, and it must leave a new version's time to prove itself mostly free.
-# Seconds, on a slow disk under a minute. A run that is cut keeps the anchors
-# already made, and the next start goes on from them, after deleting the filler
-# left. A computer installed with the program has the room from the
-# installation on.
+# The program is given 60 s above: then it deletes its filler and ends, and the
+# next start goes on from the anchors made. The limit here is the outer one. A
+# computer installed with the program has the room from the installation on.
 TimeoutStartSec=2min
+TimeoutStopSec=10s
 # Where the top level is mounted, in this unit's own mounts.
 RuntimeDirectory=rouge-metadata-room
 RuntimeDirectoryMode=0700
@@ -46,6 +46,9 @@ ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+TasksMax=4
 RestrictNamespaces=mnt
 RestrictRealtime=yes
 RestrictSUIDSGID=yes

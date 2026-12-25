@@ -1039,7 +1039,10 @@ class Install:
         # no first start waits for it. If it fails here, the first start does it.
         self.phase = "installed; the metadata's room being made"
         r = sh("rouge-metadata-room", top, check=False)
-        say((r.stdout or r.stderr).strip()[-300:])
+        if r.returncode:
+            say(f"the metadata's room was not made here, the first start makes it: {r.stderr.strip()[-300:]}")
+        else:
+            say(r.stdout.strip()[-300:])
         if self.keys:
             self.phase = "installed; the SSH keys being written"
             self.same()

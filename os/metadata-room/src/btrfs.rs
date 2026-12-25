@@ -1,13 +1,14 @@
 //! The partition, by btrfs's ioctls (linux/btrfs.h, linux/btrfs_tree.h).
 
-use crate::room::{Chunk, Disk, State};
+use crate::room::{Chunk, Disk, State, Try};
 use std::ffi::CString;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 const SYNC: u64 = 0x9408;
 const WAIT_SYNC: u64 = 0x4008_9416;
@@ -16,7 +17,6 @@ const SUBVOL_CREATE: u64 = 0x5000_940E;
 const SNAP_DESTROY: u64 = 0x5000_940F;
 const TREE_SEARCH: u64 = 0xD000_9411;
 const INO_LOOKUP: u64 = 0xD000_9412;
-const SPACE_INFO: u64 = 0xC010_9414;
 const SUBVOL_GETFLAGS: u64 = 0x8008_9419;
 const SUBVOL_SETFLAGS: u64 = 0x4008_941A;
 const DEV_INFO: u64 = 0xD000_941E;
@@ -25,7 +25,6 @@ const FS_INFO: u64 = 0x8400_941F;
 const RDONLY: u64 = 1 << 1;
 const DATA: u64 = 1;
 const METADATA: u64 = 4;
-const GLOBAL_RESERVE: u64 = 1 << 49;
 const ROOT_TREE: u64 = 1;
 const CHUNK_TREE: u64 = 3;
 const FIRST_FREE_OBJECTID: u64 = 256;
@@ -39,6 +38,8 @@ const PRIVATE: &str = "/run/rouge-metadata-room";
 /// The folder of the anchors and of the filler, in the top level.
 const FOLDER: &str = "metadata-room";
 const FILLER: &str = "fill";
+/// Beside the anchors: "held wanted", left by a limited run that got nowhere.
+const NOTE: &str = "slow";
 /// Files of filler in a piece, and the bytes each holds inside the metadata.
 const PIECE: u64 = 512;
 const VALUE: usize = 16000;
@@ -73,12 +74,31 @@ fn cstr(p: &Path) -> Res<CString> {
     CString::new(p.as_os_str().as_bytes()).map_err(|e| e.to_string())
 }
 
-/// A folder, without touching its access time.
 fn folder(p: &Path) -> io::Result<File> {
     OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NOATIME)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
         .open(p)
+}
+
+/// FS_INFO's answer: `max_id` at 0, `num_devices` at 8, `nodesize` at 32.
+fn fs_info(f: &File) -> Res<[u8; 1024]> {
+    let mut info = [0u8; 1024];
+    at("FS_INFO", ioctl(f, FS_INFO, info.as_mut_ptr()))?;
+    Ok(info)
+}
+
+/// DEV_INFO's answer for the file system's one device, whose id is the
+/// highest there is: `bytes_used` at 24, `total_bytes` at 32, `path` at 3072.
+fn dev_info(f: &File) -> Res<[u8; 4096]> {
+    let info = fs_info(f)?;
+    if get(&info, 8) != 1 {
+        return Err("a file system of several devices is left alone".into());
+    }
+    let mut a = [0u8; 4096];
+    put(&mut a, 0, get(&info, 0));
+    at("DEV_INFO", ioctl(f, DEV_INFO, a.as_mut_ptr()))?;
+    Ok(a)
 }
 
 /// The id of the subvolume that `f` is in.
@@ -140,10 +160,13 @@ pub struct Partition {
     room: PathBuf,
     nodesize: usize,
     files: u64,
+    /// When the time the run was given is over.
+    until: Option<Instant>,
 }
 
 impl Partition {
-    pub fn open(mount: &Path) -> Res<Partition> {
+    pub fn open(mount: &Path, time: Option<Duration>) -> Res<Partition> {
+        let until = time.map(|t| Instant::now() + t);
         let given = at(mount.display(), folder(mount))?;
         let is_top = at(mount.display(), given.metadata())?.ino() == FIRST_FREE_OBJECTID
             && at("not a btrfs mount", subvolume_of(&given))? == FS_TREE;
@@ -160,17 +183,13 @@ impl Partition {
         if unsafe { libc::flock(top.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
             return Err("another run is at work".into());
         }
-        let mut info = [0u8; 1024];
-        at("FS_INFO", ioctl(&top, FS_INFO, info.as_mut_ptr()))?;
-        if get(&info, 8) != 1 {
-            return Err("a file system of several devices is left alone".into());
-        }
-        let nodesize = get32(&info, 32) as usize;
+        let nodesize = get32(&fs_info(&top)?, 32) as usize;
         Ok(Partition {
             top,
             room: root.join(FOLDER),
             nodesize,
             files: 0,
+            until,
         })
     }
 
@@ -183,9 +202,20 @@ impl Partition {
         at(self.room.display(), folder(&self.room))
     }
 
+    /// Where the tree of the subvolume `f` lies, if it is one block.
+    fn tree_block(&self, f: &File) -> Res<Option<u64>> {
+        let id = at("INO_LOOKUP", subvolume_of(f))?;
+        let items = at("TREE_SEARCH", search(&self.top, ROOT_TREE, id, ROOT_ITEM))?;
+        // struct btrfs_root_item: bytenr at 176, level at 238.
+        Ok(items
+            .last()
+            .filter(|(_, i)| i.len() > 238 && i[238] == 0)
+            .map(|(_, i)| get(i, 176)))
+    }
+
     /// Where the tree of the anchor at `path` lies, if it is one that counts:
     /// a read-only subvolume whose tree is one block.
-    fn root_block(&self, path: &Path) -> Res<Option<u64>> {
+    fn anchor_block(&self, path: &Path) -> Res<Option<u64>> {
         let f = at(path.display(), folder(path))?;
         if at(path.display(), f.metadata())?.ino() != FIRST_FREE_OBJECTID {
             return Ok(None);
@@ -195,13 +225,31 @@ impl Partition {
         if get(&flags, 0) & RDONLY == 0 {
             return Ok(None);
         }
-        let id = at("INO_LOOKUP", subvolume_of(&f))?;
-        let items = at("TREE_SEARCH", search(&self.top, ROOT_TREE, id, ROOT_ITEM))?;
-        // struct btrfs_root_item: bytenr at 176, level at 238.
-        Ok(items
-            .last()
-            .filter(|(_, i)| i.len() > 238 && i[238] == 0)
-            .map(|(_, i)| get(i, 176)))
+        self.tree_block(&f)
+    }
+
+    /// Keep the subvolume just made at `path` if its tree lies in one of
+    /// `missing`. It is looked at before anything is committed, so that a
+    /// miss costs no commit; and again once it is read-only and committed,
+    /// and only then does it count.
+    fn settle(&mut self, path: &Path, missing: &[Chunk]) -> io::Result<Option<u64>> {
+        let wrong = |e: String| io::Error::other(e);
+        let among = |block: Option<u64>| block.filter(|&b| missing.iter().any(|c| c.holds(b)));
+        let f = folder(path)?;
+        if among(self.tree_block(&f).map_err(wrong)?).is_none() {
+            return Ok(None);
+        }
+        let mut flags = RDONLY.to_ne_bytes();
+        ioctl(&f, SUBVOL_SETFLAGS, flags.as_mut_ptr())?;
+        drop(f);
+        self.commit_raw()?;
+        Ok(among(self.anchor_block(path).map_err(wrong)?))
+    }
+
+    fn commit_raw(&self) -> io::Result<()> {
+        let mut id = [0u8; 8];
+        ioctl(&self.top, START_SYNC, id.as_mut_ptr())?;
+        ioctl(&self.top, WAIT_SYNC, id.as_mut_ptr())
     }
 
     /// btrfs_ioctl_vol_args: the name from byte 8 on.
@@ -238,9 +286,7 @@ impl Partition {
 
 /// The partition's device, as btrfs names it.
 fn device(f: &File) -> Res<PathBuf> {
-    let mut a = [0u8; 4096];
-    put(&mut a, 0, 1);
-    at("DEV_INFO", ioctl(f, DEV_INFO, a.as_mut_ptr()))?;
+    let a = dev_info(f)?;
     let path = &a[3072..];
     let end = path.iter().position(|&c| c == 0).unwrap_or(path.len());
     Ok(PathBuf::from(std::ffi::OsStr::from_bytes(&path[..end])))
@@ -313,7 +359,7 @@ impl Disk for Partition {
         for n in names {
             let name = n.to_string();
             let chunk = self
-                .root_block(&self.room.join(&name))?
+                .anchor_block(&self.room.join(&name))?
                 .and_then(|b| chunks.iter().find(|c| c.holds(b)).map(|c| (b, c.start)));
             match chunk {
                 Some((block, start)) if !taken.contains(&start) => {
@@ -330,15 +376,11 @@ impl Disk for Partition {
     }
 
     fn commit(&mut self) -> Res<()> {
-        let mut id = [0u8; 8];
-        at("START_SYNC", ioctl(&self.top, START_SYNC, id.as_mut_ptr()))?;
-        at("WAIT_SYNC", ioctl(&self.top, WAIT_SYNC, id.as_mut_ptr()))
+        at("commit", self.commit_raw())
     }
 
     fn state(&mut self) -> Res<State> {
-        let mut dev = [0u8; 4096];
-        put(&mut dev, 0, 1);
-        at("DEV_INFO", ioctl(&self.top, DEV_INFO, dev.as_mut_ptr()))?;
+        let dev = dev_info(&self.top)?;
         let (used, size) = (get(&dev, 24), get(&dev, 32));
         // struct btrfs_chunk: length at 0, type at 24.
         let mut chunks = vec![];
@@ -357,20 +399,6 @@ impl Disk for Partition {
                 });
             }
         }
-        // struct btrfs_ioctl_space_args: slots, count, then (flags, total, used).
-        let mut spaces = [0u8; 16 + 16 * 24];
-        put(&mut spaces, 0, 16);
-        at("SPACE_INFO", ioctl(&self.top, SPACE_INFO, spaces.as_mut_ptr()))?;
-        let (mut total, mut in_use) = (0u64, 0u64);
-        for s in spaces[16..].as_chunks::<24>().0.iter().take(get(&spaces, 8) as usize) {
-            let (flags, t, u) = (get(s, 0), get(s, 8), get(s, 16));
-            if flags & GLOBAL_RESERVE != 0 {
-                in_use += t;
-            } else if flags & METADATA != 0 {
-                total += t;
-                in_use += u;
-            }
-        }
         // SAFETY: a zeroed struct for the kernel to fill.
         let mut v: libc::statvfs = unsafe { std::mem::zeroed() };
         if unsafe { libc::fstatvfs(self.top.as_raw_fd(), &mut v) } != 0 {
@@ -381,7 +409,6 @@ impl Disk for Partition {
             unallocated: size.saturating_sub(used),
             free: v.f_bavail as u64 * v.f_frsize as u64,
             chunks,
-            metadata_free: total.saturating_sub(in_use),
         })
     }
 
@@ -400,39 +427,68 @@ impl Disk for Partition {
         Ok(true)
     }
 
-    fn try_anchor(&mut self, missing: &[Chunk]) -> Res<Option<u64>> {
+    fn try_anchor(&mut self, missing: &[Chunk]) -> Res<Try> {
         let room = self.make_folder()?;
         let name = (1u32..)
             .map(|n| n.to_string())
             .find(|n| fs::symlink_metadata(self.room.join(n)).is_err())
             .expect("a number is free");
-        at("making an anchor", self.subvolume(&room, SUBVOL_CREATE, &name))?;
-        let anchor = self.room.join(&name);
-        // Written out, then read-only, then committed: only then does its tree
-        // stay where it is. A commit alone leaves the files' bytes to be
-        // written, and its tree to move, later.
-        for i in 0..3 {
-            let mut f = at("anchor", File::create(anchor.join(i.to_string())))?;
-            at("anchor", f.write_all(b"anchor").and_then(|()| f.sync_all()))?;
+        let full = |e: &io::Error| e.raw_os_error() == Some(libc::ENOSPC);
+        match self.subvolume(&room, SUBVOL_CREATE, &name) {
+            Err(e) if full(&e) => return Ok(Try::NoRoom),
+            r => at("making an anchor", r)?,
         }
-        let mut flags = RDONLY.to_ne_bytes();
-        let f = at("anchor", folder(&anchor))?;
-        at("SUBVOL_SETFLAGS", ioctl(&f, SUBVOL_SETFLAGS, flags.as_mut_ptr()))?;
-        drop(f);
-        self.commit()?;
-        match self
-            .root_block(&anchor)?
-            .filter(|&b| missing.iter().any(|c| c.holds(b)))
-        {
-            Some(block) => Ok(Some(block)),
-            None => {
+        match self.settle(&self.room.join(&name), missing) {
+            Ok(Some(block)) => Ok(Try::Held(block)),
+            Ok(None) => {
                 self.delete(&room, &name)?;
-                Ok(None)
+                Ok(Try::Missed)
             }
+            // Left as it is: the next look at the anchors deletes it.
+            Err(e) if full(&e) => Ok(Try::NoRoom),
+            Err(e) => at("making an anchor", Err(e)),
         }
     }
 
     fn reclaim(&mut self) -> Res<()> {
         at("SYNC", ioctl(&self.top, SYNC, std::ptr::null_mut()))
+    }
+
+    fn out_of_time(&mut self) -> bool {
+        self.until.is_some_and(|t| Instant::now() >= t)
+    }
+
+    fn limited(&self) -> bool {
+        self.until.is_some()
+    }
+
+    fn note(&mut self) -> Res<Option<(u64, u64)>> {
+        let path = self.room.join(NOTE);
+        match fs::read_to_string(&path) {
+            Ok(s) => {
+                let mut n = s.split_whitespace().map(str::parse);
+                Ok(match (n.next(), n.next()) {
+                    (Some(Ok(held)), Some(Ok(want))) => Some((held, want)),
+                    _ => None,
+                })
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => at(path.display(), Err(e)),
+        }
+    }
+
+    fn set_note(&mut self, note: Option<(u64, u64)>) -> Res<()> {
+        let path = self.room.join(NOTE);
+        match note {
+            Some((held, want)) => {
+                self.make_folder()?;
+                at(path.display(), fs::write(&path, format!("{held} {want}\n")))?;
+            }
+            None => match fs::remove_file(&path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return at(path.display(), Err(e)),
+                _ => {}
+            },
+        }
+        self.commit()
     }
 }
