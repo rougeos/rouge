@@ -1484,7 +1484,7 @@ def t8():
 def t10():
     d = overlay("T10")
     crit = ("Recorded, not pass/fail: whether the disk boots with Secure Boot off, and how PCR 7 differs. "
-            "(No TPM-held secret exists yet, so T10's criterion in spec 21 cannot be tested)")
+            "(No secret is bound to the start-up state yet, so T10 records and judges nothing: spec 21)")
     with vm(d, "T10", secure=False) as v:
         p, _ = v.wait([LOGIN], 300)
         if p is None:
