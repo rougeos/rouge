@@ -17,14 +17,19 @@
 #   B  after going back (task T265): rouge-update back, then each path a
 #      person can take, a later version published, and the updater's own
 #      rollback noticed; then (B7, stage B) versions in order: an older
-#      version is never taken, a later one is.
+#      version is never taken, a later one is;
+#   G  a version on trial (task T054, spec 08): a good update leaves no
+#      counter and the next start writes nothing to the EFI partition; a
+#      kernel that panics, and (GN) a version that never gets good, are left
+#      after three starts and not taken again by themselves; power cuts.
 # Sealed with THROWAWAY test keys made in this job (as integrity.yml); the
 # images are served from a registry on the runner (os/tests/oci-registry.py).
 #
 # Jobs side by side, each on its own overlays of its own disk A: F (the image
 # that hangs) and FN (the image whose root cannot be mounted), MS
 # (measurements and sequences), R (room for an update), I (the install
-# command), P (power cuts) and B (after going back); each seals
+# command), P (power cuts), B (after going back), G and GN (a version on
+# trial); each seals
 # only the images its tests use. A last job, verdict, merges their results
 # into one report, report-updates-x86_64, and fails if a test did not pass or
 # has no result, or if a job failed.
@@ -82,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","FN","MS","R","I","P","B"]' || '["MS","R","I","P","B"]')) }}
+        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","FN","MS","R","I","P","B","G","GN"]' || '["MS","R","I","P","B","G","GN"]')) }}
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -147,6 +152,31 @@ jobs:
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# install-test two\n' | tee out/variant-two.txt
           variants=(a ours two)
+        elif [ "$PART" = G ]; then
+          # A version on trial (task T054): two is a good later version;
+          # panic's init stops the kernel.
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
+            --append /usr/lib/bootc/install/00-rouge.toml $'\n# trial-test two\n' | tee out/variant-two.txt
+          printf '#!/bin/sh\necho "update test: this image panics on purpose" > /dev/kmsg\necho 1 > /proc/sys/kernel/sysrq\necho c > /proc/sysrq-trigger\nwhile :; do sleep 60; done\n' > /var/tmp/panic
+          printf 'kargs = ["init=/usr/libexec/rouge-test-panic"]\n' > /var/tmp/panic.toml
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/panic \
+            --add /usr/libexec/rouge-test-panic 755 /var/tmp/panic --add /usr/lib/bootc/kargs.d/99-rouge-test-panic.toml 644 /var/tmp/panic.toml
+          variants=(a two panic)
+        elif [ "$PART" = GN ]; then
+          # stall never gets good: a unit that never ends holds
+          # multi-user.target back. A second timer of the test's gives it a
+          # deadline of 60 s, so that three starts fit the job (the shipped
+          # one, 3 min, stays; G3 reads it on A).
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
+            --append /usr/lib/bootc/install/00-rouge.toml $'\n# trial-test two\n' | tee out/variant-two.txt
+          printf '[Unit]\nDescription=Update test: never ends\nBefore=multi-user.target\n[Service]\nType=oneshot\nExecStart=/usr/bin/sleep infinity\n' > /var/tmp/stall.service
+          printf '[Unit]\nDefaultDependencies=no\n[Timer]\nOnBootSec=60s\nAccuracySec=1s\nUnit=rouge-boot-deadline.service\n' > /var/tmp/stall.timer
+          printf 'kargs = ["systemd.wants=rouge-test-stall.service", "systemd.wants=rouge-test-deadline.timer"]\n' > /var/tmp/stall.toml
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/stall \
+            --add /usr/lib/systemd/system/rouge-test-stall.service 644 /var/tmp/stall.service \
+            --add /usr/lib/systemd/system/rouge-test-deadline.timer 644 /var/tmp/stall.timer \
+            --add /usr/lib/bootc/kargs.d/99-rouge-test-stall.toml 644 /var/tmp/stall.toml
+          variants=(a two stall)
         else
           # Images that do not boot (F tests; part F takes hang, part FN
           # noroot). hang: the new image's init
@@ -187,6 +217,12 @@ jobs:
           seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel 1.20000101.3
         elif [ "$PART" = P ]; then
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
+        elif [ "$PART" = G ]; then
+          seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
+          seal localhost/rouge-test:unsigned-panic localhost/rouge-test:panic "$k" panic
+        elif [ "$PART" = GN ]; then
+          seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
+          seal localhost/rouge-test:unsigned-stall localhost/rouge-test:stall "$k" stall
         elif [ "$PART" = I ] || [ "$PART" = B ]; then
           # B (task T265): ours and two are the two later versions.
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
@@ -211,7 +247,7 @@ jobs:
         # skopeo compresses the layers with gzip on the way into the layout,
         # as it does when pushing to a registry.
         sudo mkdir -p /var/tmp/registry
-        for t in a ours kernel hang noroot two; do
+        for t in a ours kernel hang noroot two panic stall; do
           sudo podman image exists localhost/rouge-test:$t || continue
           sudo skopeo copy -q containers-storage:localhost/rouge-test:$t oci:/var/tmp/registry:$t
         done
@@ -260,6 +296,10 @@ jobs:
           args=(--fail hang)
         elif [ "$PART" = FN ]; then
           args=(--fail noroot)
+        elif [ "$PART" = G ]; then
+          args=(--trial good)
+        elif [ "$PART" = GN ]; then
+          args=(--trial never)
         elif [ "$PART" = I ]; then
           # rouge-install (task T214): A run as the installer.
           args=(--install)
@@ -338,14 +378,14 @@ jobs:
           p=$(sed -n 's/^part=//p' parts/part.txt)
           [ -n "$p" ] && mkdir -p "out/parts/$p" && cp -r parts/. "out/parts/$p/"
         fi
-        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 P-b P-c P-a B1 B2 B3 B4 B5 B6 B7"
+        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 P-b P-c P-a B1 B2 B3 B4 B5 B6 B7 G1 G2 G3"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
         # Parts named by hand: only their tests are wanted.
         if [ -n "$PARTS" ]; then
           picked=
           for t in $want; do
-            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; I*) p=I;; P-*) p=P;; B*) p=B;; *) p=;; esac
+            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; I*) p=I;; P-*) p=P;; B*) p=B;; G3) p=GN;; G*) p=G;; *) p=;; esac
             echo "$PARTS" | jq -e --arg p "$p" 'index($p) != null' >/dev/null && picked="$picked $t"
           done
           want=$picked
