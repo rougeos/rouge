@@ -402,15 +402,17 @@ def ct10(u1):
     """What a container reaches of the kernel (os/files/hardening, task
     T513): as the container's root, nothing of the kernel's log, and no
     module loaded by asking for a netlink family that nothing uses."""
-    probe = ("dmesg >/dev/null 2>&1; echo dmesg=$?; genl ctrl get name nlctrl >/dev/null 2>&1; echo genl=$?; "
-             "genl ctrl get name nbd >/dev/null 2>&1; echo nbd=$?")
+    # genl's own answer for a family that is not there says that the question
+    # reached the kernel. (Where the family is there, this image's genl aborts
+    # while printing it, so its success is no control.)
+    probe = "dmesg >/dev/null 2>&1; echo dmesg=$?; genl ctrl get name nbd 2>&1; echo nbd=$?"
     checks = {"nbd not loaded before": not os.path.isdir("/sys/module/nbd"),
               "the kernel has the module": sh("modprobe --show-depends nbd")[1].count("nbd.ko") == 1}
     rc, out = as_user(u1, f"podman run --rm --network=none --pull=never --user 0 localhost/ct-multi sh -c '{probe}'")
     got = dict(l.split("=", 1) for l in lines(out) if "=" in l)
     checks["the kernel's log is refused"] = got.get("dmesg", "0") != "0"
-    checks["genl works in the container"] = got.get("genl") == "0"
-    checks["asking for nbd loads nothing"] = got.get("nbd", "0") != "0" and not os.path.isdir("/sys/module/nbd")
+    checks["the kernel says there is no nbd family"] = got.get("nbd") == "255" and "No such file or directory" in out
+    checks["asking for nbd loads nothing"] = not os.path.isdir("/sys/module/nbd")
     checks["root on the machine reads the log"] = sh("dmesg | head -1")[1] != ""
     result("CT10", checks, {"container": out})
 

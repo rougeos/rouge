@@ -1708,7 +1708,7 @@ CT_TITLES = {
             "line goes at the next refresh; the mode of both files is repaired when only it was wrong"),
     "CT10": ("A container reads no kernel log and loads no unused module", "as root inside a container, dmesg fails, "
              "while root on the machine reads the log; asking netlink for the nbd family, which the kernel has as a "
-             "module, loads nothing, while the same program finds the netlink controller (task T513)"),
+             "module, loads nothing, and the kernel answers that there is no such family (task T513)"),
 }
 
 
@@ -2501,11 +2501,11 @@ def part_fp():
     got = kv_lines(kr.get("inside", [None, ""])[1])
     f22 = {"the module was not loaded before": kr.get("before") is False,
            "the kernel has the module": kr.get("module") is True,
-           "genl works in the app": got.get("genl") == ["0"],
-           "asking for nbd loads nothing": got.get("nbd", ["0"]) != ["0"] and kr.get("after") is False}
+           "the kernel says there is no nbd family": got.get("nbd") == ["255"] and "No such file or directory" in kr.get("inside", [None, ""])[1],
+           "asking for nbd loads nothing": kr.get("after") is False}
     record("F22", "A sandboxed app loads no unused module by opening a socket",
            "an app with no permission asks netlink for the nbd family, which the kernel has as a module: nothing is "
-           "loaded, while the same program in the same sandbox finds the netlink controller (task T513)",
+           "loaded, and the kernel answers that there is no such family (task T513)",
            all(f22.values()), ", ".join(f"{k} {v}" for k, v in f22.items()) + "\n" + json.dumps(kr, indent=1)[:3000])
 
     # F12: each app's folders (patch 0005).

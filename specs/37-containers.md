@@ -35,7 +35,7 @@ Not built yet, of what is decided: the graphics card's device description (C4).
 
 - The kernel's log: only root's programs read it (`kernel.dmesg_restrict=1`), so a container does not, `--privileged` included. An administrator uses `journalctl -k` or `sudo dmesg`. Tested: CT10, KR1.
 - Modules: opening a socket loads no module of a kind that nothing in the image uses (`os/files/hardening/60-rouge-no-autoload.conf`), for any program. A Bluetooth adapter brings RFCOMM, BNEP and HIDP with it. Tested: KR1, F22, CT10, BT1.
-- Keyring calls: left as Podman's default profile has them, which allows `keyctl` and refuses `add_key` and `request_key` (Docker's refuses all three). Each container gets a session keyring of its own and its user namespace its own user keyring; `/proc/keys` is masked; the contents of the person's keys cannot be read from a container, and the image keeps no key of a person's in the kernel. Closing `keyctl` would take a copy of the profile of our own, to be kept current with every Podman, for little. Measured with keys made for it, on an OrbStack kernel; to be repeated on our image.
+- Keyring calls: left as Podman's default profile has them, which allows `keyctl` and refuses `add_key` and `request_key` (Docker's refuses all three). Each container gets a session keyring of its own and its user namespace its own user keyring; `/proc/keys` is masked; the contents of the person's keys cannot be read from a container, and the image keeps no key of a person's in the kernel. Closing `keyctl` would take a copy of the profile of our own, to be kept current with every Podman, for little. Measured with keys made for it, on the aarch64 image in a virtual machine: a container could not read them, as its root or as another user.
 
 ## Open
 

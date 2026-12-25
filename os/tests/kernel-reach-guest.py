@@ -19,7 +19,7 @@ import socket
 import subprocess
 
 # Each request, and the module the kernel would load for it.
-MODULES = ["can", "nfc", "qrtr", "rfcomm", "bnep", "hidp", "scsi_transport_iscsi", "crypto_user",
+MODULES = ["can", "bluetooth", "nfc", "qrtr", "rfcomm", "bnep", "hidp", "scsi_transport_iscsi", "crypto_user",
            "ip_vs", "nbd", "algif_aead", "algif_rng"]
 
 

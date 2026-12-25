@@ -1519,8 +1519,8 @@ def kernel_reach(user):
     """From inside an app, a netlink family whose module nothing uses
     (files/hardening): the sandbox lets an app ask netlink, so only the
     image's rule keeps the kernel from loading it."""
-    probe = ("genl ctrl get name nlctrl >/dev/null 2>&1; echo genl=$?; "
-             "genl ctrl get name nbd >/dev/null 2>&1; echo nbd=$?")
+    # As CT10: genl's answer for a family that is not there is the control.
+    probe = "genl ctrl get name nbd 2>&1; echo nbd=$?"
     res = {"module": "nbd.ko" in sh("modprobe --show-depends nbd")[1], "before": os.path.isdir("/sys/module/nbd")}
     res["inside"] = as_user(user, f"flatpak run --command=bash {APP} -c '{probe}'")
     res["after"] = os.path.isdir("/sys/module/nbd")
