@@ -84,8 +84,6 @@ import type { Text } from "@rouge-kit/intl";
 //
 
 const TYPEAHEAD_MS = 1000;
-/** A separator's height: its hairline and 4 pt each side. */
-const SEPARATOR_HEIGHT = 8.5;
 
 /** The stroke of a menu's icons, in units of their 24 unit grid. */
 const ICON_STROKE = 1.75;
@@ -361,39 +359,39 @@ export const MenuList: FC<MenuListProps> = props => {
     return native.openSystemMenu(menu, (v) => (v === undefined ? answer.current.onClose() : answer.current.onPick(v)), surface);
   }, []);
 
-  // The scroll area of the rows: where it is scrolled to, as the core last told, and the strip the
-  // pointer rests on (-1 the top one, 1 the bottom one, 0 neither).
+  // The scroll area of the rows, where the pointer is, and the way the menu is scrolling under it
+  // (-1 up, 1 down, 0 not).
   const list = useRef<any>(null);
-  const offset = useRef(initialScroll ?? 0);
   const pointer = useRef<Pt | null>(null);
-  const resting_ = useRef(0);
-  const length = entries.reduce((sum, e) => sum + ("separator" in e ? SEPARATOR_HEIGHT : m.height), 0);
-  // The strip at `p`: only at an end that has more.
+  const restingDir = useRef(0);
+  // The strip at `p`: only at an end that has more, which the core says, as it draws the mark by it.
   const stripAt = (p: Pt | null) => {
     if (!p || !own.current || !list.current) return 0;
     const view = native.rect(list.current);
     if (!view || !isInside(native.rect(own.current), p)) return 0;
-    if (p[1] < view[1] + m.height) return offset.current > 0.5 ? -1 : 0;
-    if (p[1] >= view[1] + view[3] - m.height) return length - view[3] - offset.current > 0.5 ? 1 : 0;
+    if (p[1] < view[1] + m.height) return (native.value(`${lk}-rows.above`) ?? 0) > 0.5 ? -1 : 0;
+    if (p[1] >= view[1] + view[3] - m.height) return (native.value(`${lk}-rows.below`) ?? 0) > 0.5 ? 1 : 0;
     return 0;
   };
+  // A pointer's press on a strip lands on the row hidden under it, which the pointer then rests
+  // on: a press a screen reader makes on any other row chooses it.
+  const isPressOnStrip = (v: string) => !!stripAt(pointer.current) && !!rows.current[v] && isInside(native.rect(rows.current[v]), pointer.current!);
   const scrollOn = (dir: number) => {
-    if (dir === resting_.current) return;
-    resting_.current = dir;
+    if (dir === restingDir.current) return;
+    restingDir.current = dir;
     if (list.current) native.fling(list.current, dir * SCROLL_SPEED);
   };
   // A row the keys moved to comes into view; the pointer's never does.
   const bringIn = (v: string) => {
-    resting_.current = 0;
+    restingDir.current = 0;
     if (rows.current[v]) native.reveal(rows.current[v]);
   };
   useLayoutEffect(() => {
     if (initialScroll === undefined && initial !== undefined) bringIn(initial);
   }, []);
-  const onScroll = ({ y }: { y: number }) => {
-    offset.current = y;
+  const onScroll = () => {
     const dir = stripAt(pointer.current);
-    const hasStopped = !dir && resting_.current !== 0;
+    const hasStopped = !dir && restingDir.current !== 0;
     scrollOn(dir);
     // The end reached under a resting pointer: the row there is the pointer's again.
     if (hasStopped) { const e = pointer.current ? rowAt(pointer.current) : undefined; if (e) hoverAny(e, true); }
@@ -588,7 +586,6 @@ export const MenuList: FC<MenuListProps> = props => {
       up: (p) => {
         if (isSystem) return "inside";
         const isOnStrip = stripAt(p) !== 0;
-        console.error("T1543 up", JSON.stringify([p, isOnStrip, offset.current, own.current && native.rect(own.current), list.current && native.rect(list.current)]));
         scrollOn(0);
         if (isOnStrip) return "inside";
         const r = childDrive.current?.up(p) ?? "none";
@@ -647,7 +644,7 @@ export const MenuList: FC<MenuListProps> = props => {
                 disabled={e.isDisabled}
                 focusable={false}
                 onHoverChange={(isOver: boolean) => { if (!e.isDisabled) onRowHover(e.value, isOver); else onDisabledHover(e.value, isOver); }}
-                onPress={e.isDisabled ? undefined : () => { if (!stripAt(pointer.current)) e.submenu ? openSub(e.value, false) : onPick(e.value); }}
+                onPress={e.isDisabled ? undefined : () => { if (!isPressOnStrip(e.value)) e.submenu ? openSub(e.value, false) : onPick(e.value); }}
                 testID={`${lk}-${e.value}`}
                 ref={(n: any) => { rows.current[e.value] = n; }}
                 measure

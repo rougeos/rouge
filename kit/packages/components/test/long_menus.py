@@ -214,6 +214,16 @@ def strips(r, path):
     check(f"long.{path}.strip-press", is_open and r.picked() == before, f"open={is_open} picked={before}->{r.picked()}")
     r.shut("long-menu")
 
+    # A press that is not the pointer's, a screen reader's, chooses while the pointer rests on a strip.
+    r.open("long", "long-menu")
+    x, y = r.strip("bottom")
+    r.move(x, y - 2)
+    r.move(x, y)
+    r.a.inspect.act("long-menu-v30", "press")
+    time.sleep(0.4)
+    check(f"long.{path}.reader-press", r.picked() == "v30", f"picked={r.picked()}")
+    r.shut("long-menu")
+
     r.open("long", "long-menu")
     x, y = r.strip("bottom")
     r.move(x, y - 2)
