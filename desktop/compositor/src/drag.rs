@@ -57,6 +57,8 @@ impl Comp {
     /// a grab.
     pub fn drag_escape(&mut self) {
         let pointer = self.seat.get_pointer().unwrap();
+        // A new serial: the press's begins no other drag (the library takes
+        // one for the grab's serial alone).
         let serial = SERIAL_COUNTER.next_serial();
         match self.buttons_down.first() {
             // Taking the grab ends the drag's.

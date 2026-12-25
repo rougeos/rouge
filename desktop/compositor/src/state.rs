@@ -3604,9 +3604,7 @@ impl WaylandDndGrabHandler for Comp {
         match type_ {
             GrabType::Pointer => {
                 let ptr = seat.get_pointer().unwrap();
-                // Nor with the button of a drag that Escape ended.
-                let is_spent = ptr.with_grab(|_, g| g.is::<crate::grabs::SpentGrab>()).unwrap_or(false);
-                let Some(start_data) = ptr.grab_start_data().filter(|_| !is_spent) else {
+                let Some(start_data) = ptr.grab_start_data() else {
                     source.cancel();
                     return;
                 };
