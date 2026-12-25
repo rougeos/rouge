@@ -133,7 +133,8 @@ def main(user, app):
                 f.write(text)
             os.chmod(f"{lent.WORK}/{name}", 0o644)
         python = [*lent.THERE, f"{lent.WORK}/wayland.py"]
-        in_app = [*lent.in_app()[:-2], "--command=bash", app]
+        # systemd-run would expand SPAWN's ${...} itself, and the portal would get empty words.
+        in_app = [*lent.IN_MANAGER, "--expand-environment=no", *lent.in_app()[len(lent.IN_MANAGER):-2], "--command=bash", app]
 
         program = last_json(run([*lent.IN_MANAGER, "--", "python3", "-I", f"{lent.WORK}/wayland.py", "list"], 90))
         flatpak = last_json(run([*in_app, *python, "list"], 90))
