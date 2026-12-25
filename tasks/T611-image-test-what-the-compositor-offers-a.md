@@ -5,7 +5,7 @@ status: in-progress
 owner: t611-offered
 area: os
 created: 2026-12-23
-updated: 2026-12-25T10:18Z
+updated: 2026-12-25T10:28Z
 ---
 
 ## Goal
@@ -42,3 +42,5 @@ It goes with the next compositor pin, which is also T609's before: the material 
   - Not run: integrity G21 (os/tests/offered-guest.py). No image was built.
 - 2026-12-25T09:41Z Pushed base/offered-list at 8e0217ff0 after the OS coordinator read 5c7d7cb16: run 51764499308, [lint] [integrity:play]. Waiting for it, 40 minutes at most.
 - 2026-12-25T10:18Z Run 51764499308 passed the 40-minute end of the wait: the image job took 32 minutes, the play group started at 10:11 UTC and is still running, lint (sources) is green. Waiting once more, 15 minutes at most.
+- 2026-12-25T10:28Z Run 51764499308: every check of G21 green but the two of the portal's sub-sandbox, which left no file and no window; the cause is not in the evidence. G21 took 17 s, about 15 of them that wait; the play tests 512 s, the group's job 15.2 minutes.
+  - Repaired once and pushed: one folder for the sub-sandbox, and on a failure the verbose portal's journal in the evidence.

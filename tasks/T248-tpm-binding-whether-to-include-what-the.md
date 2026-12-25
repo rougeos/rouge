@@ -5,7 +5,7 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-19
-updated: 2026-12-25T10:03Z
+updated: 2026-12-25T10:44Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ Left open by T218
 - 2026-12-25T10:03Z started
 - 2026-12-25T10:03Z Note for the goal: today no PCR is bound at all, so PCR 12 and 13 are part of the binding's design
 - 2026-12-25T10:03Z Proposal in the T246 design: bind both at their empty value, after a recovery way exists; policy mismatch is not counted as a failed try in the reference TPM; to be tried on hardware
+- 2026-12-25T10:44Z Correction to the earlier entry: PCR 12 and 13 are not zero in the running system. systemd extends a separator into them in the initrd, so a binding names the value of a clean start, the same for PCR 7. Shown in a virtual machine.

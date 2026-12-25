@@ -84,6 +84,9 @@ GROUPS = {
         # that was only near is not remembered, and Bluetooth works without the
         # machine area. Three starts, 81 s in run 51381556377.
         "BT1",
+        # UPower's battery history over a restart, and with no machine area
+        # (T1537): three starts.
+        "BH1",
         # A restart while a person is signed in closes their folder in time
         # (T878): two starts, 54 s in run 51476908076.
         "LV1",

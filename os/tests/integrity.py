@@ -1075,6 +1075,62 @@ def t_bluetooth():
            f"{up3}\n[at the start]\n{before}\n{pair3}\n[paired]\n{after}")
 
 
+def t_battery_history():
+    """BH1: UPower's battery history, and its folder for the charge limit's
+    choice, are in the machine area: they survive a restart and a kill, an
+    account with no rights reads the history, a full folder leaves the battery
+    shown, and with no area UPower runs as before (task T1537)."""
+    crit = ("The battery is a virtual HID mouse's (os/tests/battery-history-guest.py). Its levels 50, 9 and 8 are in "
+            "the history that GetHistory gives nobody, and in the machine area (services/upower and "
+            "services/upower-state, root's, 0700); after UPower is killed with SIGKILL they still are. With the "
+            "history's folder filled to its limit, UPower is the same process and shows the new level 7, not saved. "
+            "After a restart of the machine the history holds 50, 9 and 8 and a file put in the state folder is there. "
+            "Started with another TPM, so that the area is closed: UPower is active, shows the battery, saves "
+            "history and can write its state folder, holds neither from before, and nothing is made at the area's paths. The charge "
+            "limit itself needs a real battery and is not tested")
+    d = overlay("BH1")
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "battery-history-guest.py")
+
+    def step(v, name):
+        push_file(v, script, "/run/bh1.py")
+        _, out = v.run(f"python3 -I /run/bh1.py {name} 2>&1", timeout=300)
+        return out
+
+    one = two = three = ""
+    with vm(d, "BH1") as v:
+        v.login(300)
+        one = step(v, "before")
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        again = relogin(v, mark)
+        if again:
+            two = step(v, "after")
+            v.poweroff()
+    # Another name, so another TPM (and a serial log of its own).
+    with vm(d, "BH1-noarea") as v:
+        v.login(300)
+        three = step(v, "noarea")
+        v.poweroff()
+    a = vmtest.Facts(one)
+    checks = {"the battery is there": a.get("device") == "yes",
+              "saved in the area": a.get("saved") == "yes" and a.get("folders") == "700:0 700:0",
+              "there after a kill": a.get("restarted") == "yes" and {"50", "9", "8"} <= set(a.get("after_kill").split()),
+              "shown with a full folder": a.get("filled") == "122" and a.get("full_shown") == "yes"
+              and a.get("full_saved") == "no" and a.get("full_same_process") == "yes",
+              "restarted": again}
+    b = vmtest.Facts(two)
+    checks["there after a restart"] = (again and {"50", "9", "8"} <= set(b.get("levels").split())
+                                       and b.get("state_kept") == "yes" and a.get("state_written") == "yes")
+    c = vmtest.Facts(three)
+    checks["no area: as before"] = (c.get("area") == "closed" and c.get("service") == "active"
+                                    and c.get("levels") == "70 9 8" and c.get("history_saved") == "yes"
+                                    and c.get("state_written") == "yes"
+                                    and c.get("in_place") == "nothing")
+    record("BH1", "Battery history and the charge limit's choice survive a restart", crit,
+           all(checks.values()), f"{checks}\n[first start]\n{one}\n[after the restart]\n{two or tail(v)}\n"
+                                 f"[with no area]\n{three}")
+
+
 # What a refused start prints on the serial console, after which no login
 # can come (task T320: a tamper test waited its whole limit, 2 or 4 minutes,
 # for a login that must not come, where a normal start logs in in 17 s; 24 of
@@ -4239,7 +4295,7 @@ def t_play():
               "this machine, whose port nobody but the test then reached. `changed`: a request for a song that is over. The framework's helper, "
               "watching player.artwork, gives the sandboxed app's picture. Limits: pictures of 4,096 by 4,096 are shown, with a fifth of the "
               "unit's memory and half of its tasks to spare; a loader that takes all the memory is ended by the kernel and the answer is `none`; a player's very "
-              "large answer is refused (`none`, nothing ended by the kernel) or ends the run with no answer, and either way the bus stays the same process; a JPEG decoder "
+              "large answer is refused (`none`, nothing ended by the kernel) or ends the run with no answer, and either way the bus stays the same process; an answer over the bus's 16 MiB gives `none`, closes only its player's connection and leaves the first player its picture; a JPEG decoder "
               "that never ends gives `none` in under 5 s; a run stopped by a signal is ended by the manager after 6 s; after each no process and no unit "
               "is left. A crash of the program, with no process of the run allowed a core file: the connection closes, the base's handler has it and kept nothing, and says no word of the song. "
               "60 songs one after the other, as fast as they go and every second one left early: none is refused, and the 30 that were waited for all have their picture. The program itself has the unit's system-call filter, the manager's own namespaces, and no way to new privileges. A third connection at "
@@ -7651,6 +7707,7 @@ TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
+TESTS["BH1"] = t_battery_history  # UPower's history is kept in the machine area (task T1537)
 
 
 def main():

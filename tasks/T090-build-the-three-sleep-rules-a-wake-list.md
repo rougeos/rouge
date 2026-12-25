@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-25T10:21Z
+updated: 2026-12-25T10:49Z
 ---
 
 ## Goal
@@ -55,3 +55,4 @@ Rule 3 and rule 1 need nothing from the desktop; rule 2 needs to know about inpu
 - 2026-12-25T09:39Z Review's four points done and pushed: e062b714c, run 51764175284 ([lint] [integrity:tamper-1]).
   - The address lost in the aarch64 VM: reproduced with sleeps 0.3 to 2 s apart; 16 sleeps 7 s apart kept it.
 - 2026-12-25T10:21Z First run red on SR1: its sleeps used rtcwake, which does not go through systemd; its no-TPM start spent 4 minutes in the firmware's network boot; no QEMU card can wake. Test fixed: 53a64fdf4, run 51769601175.
+- 2026-12-25T10:49Z Run 51769601175 green (53a64fdf4): SR1 passes in 152 s; tamper-1 took 13.8 min. Ready for the coordinator.

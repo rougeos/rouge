@@ -1,11 +1,11 @@
 ---
 id: T1537
 title: Battery: its history and the charge limit survive a restart
-status: in-progress
+status: done
 owner: t379-battery
 area: os
 created: 2026-12-25
-updated: 2026-12-25T09:37Z
+updated: 2026-12-25T10:55Z
 parent: T379
 ---
 
@@ -45,3 +45,13 @@ The report is T379's: the folder moves to the machine's encrypted area. No recor
 - 2026-12-25T09:26Z Last run: base/battery-history at 43d80156d merges the sixteenth desktop's branch and T1538's, both clean; local checks and the harness's unit tests pass. Pushed with no job words (a full run).
 - 2026-12-25T09:37Z Run 51762774400 was red in both image jobs: presets.bst (T1538) did not load, and its check had no grep to run.
   - Both fixed on base/battery-history; the whole element graph loads with bst show. Pushed again with no job words.
+- 2026-12-25T10:29Z Full run 51764232647 at 63dcd58a08: 258 pass, 6 recorded, 1 fail (G14, in integrity play).
+  - F24 and BH1 pass. Machine group 13.8 min. One person-time row over 80 % of its limit: PT-FN start, 24.48 s of 30.
+  - G14 is T1538's: its test player's oversize answer had the bus close its connection. T1538's author has pushed a test change (d4f938b8a) and its integrity play run 51770085276 is in progress. I pushed nothing.
+- 2026-12-25T10:55Z done
+
+## Result
+
+On main since 2026-12-25. The battery's history (seven days) and the choice of a charge limit survive a restart. They are in the computer's encrypted area, each with a limit of its own; without that area they stay in memory, as before.
+- Any account reads the history through UPower.
+- Checked by BH1 on the image, over a kill, a restart and with a full folder. The charge limit itself can only be tried on a real battery.

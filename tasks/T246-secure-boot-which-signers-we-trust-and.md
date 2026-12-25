@@ -5,7 +5,9 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-19
-updated: 2026-12-25T10:05Z
+updated: 2026-12-25T10:47Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -17,6 +19,23 @@ Found by the outside review of T218:
 - and any boot image we once signed stays startable, with whatever it lacked, until there is rollback protection.
 
 Only TEST keys exist today, so nothing signed with a real key is affected yet: this must be settled before the first real key signs anything
+
+## Choice
+
+May the release key in GitHub be one that your offline key vouches for, and can withdraw?
+
+You decided that computers trust two keys: the one in GitHub that signs releases, and a second one you keep offline. The change: computers trust only offline keys of yours (two of them), and the key in GitHub works because your offline key has signed it.
+
+What it gives: if the GitHub key leaks, or old releases turn out to have a serious hole, one small signed notice from you makes every updated computer refuse everything that key signed. The list of trusted keys on people's computers never has to be changed.
+
+What it costs you: plugging in your offline key each time we replace the release key. That is rare, once for each serious hole or leak, not once for each release.
+
+It works in virtual machines. It is still to be tried on a real computer's firmware. It has to be settled before the first real key is made, because it cannot be changed cheaply afterwards. Everything else waits on nothing here.
+
+1. Yes: computers trust only my offline keys, and the GitHub key is issued by them (Recommended)
+2. No: computers trust the GitHub key directly, as decided; replacing it means changing the trusted keys on every computer
+
+Lean: 1
 
 ## Done when
 
@@ -40,3 +59,10 @@ Only TEST keys exist today, so nothing signed with a real key is affected yet: t
   - Old releases with a serious fault are withdrawn by one small entry in the firmware's own block list, for a whole generation. A computer applies it only when both versions it keeps, and its boot loader, are newer, so going back and falling back keep working.
   - First it is tried on virtual firmware, then the owner is asked whether the online key may be issued by the offline one (it changes D121).
   - No boot loader signed by a third party for the first release.
+- 2026-12-25T10:44Z Trial A, in virtual machines with test keys: with only the offline certificate trusted, images signed by either generation start; one entry appended to dbx from the running system refuses the older and leaves the newer. An update between generations leaves PCR 7 unchanged; a dbx change moves it at the next start. A refused boot loader or kernel image stops at the firmware, so the updater's conditions before withdrawing a generation are what keep a computer starting.
+- 2026-12-25T10:44Z Trial C, in a virtual machine: the lockout counter was read over power cuts. Follow-up requirement, to be its own task: a power cut must not count as a failed try on the security chip before anything has a PIN. Details with the coordinator's design page.
+- 2026-12-25T10:44Z Trial D, in a virtual machine: a container signature policy on the composefs path refuses an unsigned or wrongly signed image and accepts a rightly signed one, by the updater's call and by a typed bootc switch. Making it part of the system is a task of its own.
+- 2026-12-25T10:47Z The design is read and accepted by the OS coordinator, with the results of the trials in virtual machines.
+  - Left before the first real key: the generation certificates, the updater's half (it withdraws an old generation only when nothing the computer needs is that old), the check of an update's signature (T1546), and a try on a real computer's firmware with a person beside it.
+  - The one question for the owner now is the shape of the keys. Which other signers a computer keeps is asked when the installer is designed.
+- 2026-12-25T10:47Z asked: May the release key in GitHub be one that your offline key vouches for, and can withdraw? You decided that computers trust two keys: the one in GitHub that signs releases, and a second one you keep offline. The change: computers trust only offline keys of yours (two of them), and the key in GitHub works because your offline key has signed it. What it gives: if the GitHub key leaks, or old releases turn out to have a serious hole, one small signed notice from you makes every updated computer refuse everything that key signed. The list of trusted keys on people's computers never has to be changed. What it costs you: plugging in your offline key each time we replace the release key. That is rare, once for each serious hole or leak, not once for each release. It works in virtual machines. It is still to be tried on a real computer's firmware. It has to be settled before the first real key is made, because it cannot be changed cheaply afterwards. Everything else waits on nothing here. (1: Yes: computers trust only my offline keys, and the GitHub key is issued by them (Recommended); 2: No: computers trust the GitHub key directly, as decided; replacing it means changing the trusted keys on every computer)

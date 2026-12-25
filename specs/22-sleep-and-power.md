@@ -315,6 +315,8 @@ All read on 2026-12-11 in kernel sources or documentation:
 
 **Built into the OS, not only the rig.** Our power service records, for every sleep, its length, hardware-sleep residency, wake reason and battery used, and keeps the last few weeks locally. The shell can then say "Last night your computer used 9% while asleep; the network card kept it awake", which is SleepStudy done well. This also gives us field data from every machine, with the user's consent (how it is sent is a later question).
 
+**Battery history (built, T1537).** The level and charging samples that UPower keeps for seven days survive a restart ([04](04-state-model.md) section 3.6). They do not say when the computer slept: what a sleep used needs a record of its own, proposed with the mark of D166 (T090).
+
 ### 6.3 Wake latency
 
 - Lid open to the lock screen lit: the compositor logs the presentation time of its first frame after resume; the kernel logs the resume start. P5's figure is the difference.
