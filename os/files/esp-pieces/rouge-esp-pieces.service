@@ -10,6 +10,10 @@ Documentation=file:///usr/libexec/rouge/esp-pieces
 After=local-fs.target rouge-machine-area.service bootc-finalize-staged.service
 # Another deployment's tree is mounted from /sysroot at shutdown.
 RequiresMountsFor=/sysroot
+# /boot mounted once, so that the partition's check has run before the program
+# writes there. Not Requires: /boot is an automount, whose idle unmount would
+# then stop this unit, and its stop is the write.
+WantsMountsFor=/boot
 
 [Service]
 Type=oneshot

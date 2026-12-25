@@ -296,12 +296,28 @@ def t_bundle():
                          "rouge-esp-pieces-confirm.service")
         times = [int(x) for x in re.findall(r"^\d+$", order, re.M)]
         _, result = v.run("systemctl show -p Result --value rouge-esp-pieces-confirm.service")
+        # The check of the partition (systemd-fsck@, pulled in with /boot).
+        _, checked = v.run("systemctl show -p ExecMainExitTimestampMonotonic --value "
+                           "$(systemctl list-units --all --plain --no-legend 'systemd-fsck@*' | cut -d' ' -f1)")
+        checked = [int(x) for x in re.findall(r"^\d+$", checked, re.M)]
         step("E1 A installed: its bundle is number 1, confirmed; the confirming unit ran after "
              "boot-complete.target and multi-user.target; no ordering cycle",
              st == ("A", {1: ("A", False)}) and cycles.strip() == "0" and "cycle" not in verify
-             and len(times) == 3 and 0 < max(times[:2]) <= times[2] and result.strip() == "success",
-             f"result {result}; state {st}\nsystemd-analyze verify: {verify or '(nothing)'}\ncycles: {cycles}; times {times}\n"
+             and len(times) == 3 and 0 < max(times[:2]) <= times[2] and result.strip() == "success"
+             and checked and 0 < max(checked) <= times[2],
+             f"partition checked at {checked}; result {result}; state {st}\nsystemd-analyze verify: {verify or '(nothing)'}\ncycles: {cycles}; times {times}\n"
              f"{ours_log(v)}")
+
+        # /boot goes when idle (two minutes, boot.automount): that must not
+        # stop our unit, whose stop is the write.
+        count = "journalctl -b -o cat --no-pager -u rouge-esp-pieces.service | grep -c 'esp-pieces:'"
+        _, was = v.run(count)
+        _, out = v.run("ls /boot >/dev/null; systemctl stop boot.mount; echo rc=$?; sleep 2; "
+                       "systemctl is-active boot.mount; systemctl is-active rouge-esp-pieces.service")
+        _, now = v.run(count)
+        step("E1b boot.mount stopped, as when idle: our unit stays active and writes nothing",
+             "rc=0" in out and out.split()[-2:] == ["inactive", "active"] and was == now and state(v) == st,
+             f"{out}\nlines of the program before {was}, after {now}")
 
         took, out = switch(v, "pb")
         before = state(v)
@@ -487,8 +503,10 @@ def t_cuts():
             bad_fsck = fsck_harmed(fsck, marked)
             good = bool(confirmed and loops and checked) and not untried_bare and not bad_fsck and not failed
             ok &= good
-            rows.append({"cut": i + 1, "after_s": round(delay, 2), "writes_begun": int(loops[-1]) if loops else 0,
+            shortened = re.findall(r"(?m)^(/\S+)\n(?:  .*\n)*?  .*Truncat", fsck + "\n")
+            rows.append({"shortened": shortened, "cut": i + 1, "after_s": round(delay, 2), "writes_begun": int(loops[-1]) if loops else 0,
                          "confirmed": confirmed, "fsck_harmed": bad_fsck, "loop_failed": failed})
+            print(f"  cut {i + 1}: {'ok' if good else 'FAIL'}; shortened {shortened or 'nothing'}", flush=True)
             ev.append(f"cut {i + 1} after {delay:.2f} s ({rows[-1]['writes_begun']} writes begun)"
                       f"{'' if good else '  <-- FAIL'}\n  fsck at start: {fsck.strip() or '(nothing)'}\n{got}"
                       + (f"\n  the loop failed before the cut:\n{seen}" if failed else ""))

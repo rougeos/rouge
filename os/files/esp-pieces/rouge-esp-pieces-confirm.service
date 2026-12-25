@@ -5,8 +5,11 @@ Documentation=file:///usr/libexec/rouge/esp-pieces
 # for that puts itself before boot-complete.target.
 Requires=boot-complete.target
 After=boot-complete.target multi-user.target rouge-esp-pieces.service
-# bootc remounts the partition without the sync flag this program sets.
+# The updater writes a UKI to the same partition: not while the room for a
+# bundle is being reckoned.
 Before=bootc-fetch-apply-updates.service rouge-update.service
+# After the partition's check, as rouge-esp-pieces.service.
+WantsMountsFor=/boot
 
 [Service]
 Type=oneshot
