@@ -218,6 +218,7 @@ const App: FC = () => {
         <Button testID="icons" onPress={() => setHasIcons(!hasIcons)}>Icons</Button>
         <Out id="out-picked" v={picked} />
         <Out id="out-presses" v={presses} />
+        {process.env.APP_SELECT_INSIDE && <Out id="out-inside" v={inside} />}
       </Top>
       {!isCut && (
         <ContextMenu label="Edit" entries={edit} onAction={onEdit} shouldFill testID="edge-context">
@@ -230,7 +231,6 @@ const App: FC = () => {
         <Select label="Size" options={process.env.APP_MANY ? MANY : SIZES} defaultValue="medium" width={120} onChange={setPicked} testID="edge-select" />
         <Button testID="tick" onPress={tick}>Tick</Button>
         <Out id="out-ticks" v={ticks} />
-        {process.env.APP_SELECT_INSIDE && <Out id="out-inside" v={inside} />}
         {process.env.APP_SCROLL || process.env.APP_SELECT_INSIDE ? <Button testID="edge" onPress={() => setIsScrollOpen(true)}>Edge</Button> : <Menu testID="edge" label="Edge" entries={isLong ? LONG : SHORT} onAction={setPicked} trigger={<Button>Edge</Button>} />}
         {isScrollOpen && (
           <Popover label="Rows" anchor="edge" onClose={() => setIsScrollOpen(false)}>

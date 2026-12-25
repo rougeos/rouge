@@ -764,7 +764,7 @@ def held_menu(renderer, target, work):
         a("popup-destroy")
         # Pressed in one window, let go over another of the same client: that one gets nothing, and
         # is not entered.
-        a("d open two 100 80 cccc33")
+        a("d open two 420 80 cccc33")
         wins = {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]}
         two = wins[max(wins)]
         other_window = next((x, y) for y in range(two["y"] + two["height"] - 4, two["y"], -4)
@@ -774,7 +774,10 @@ def held_menu(renderer, target, work):
         a("d close two")
         button(on_first, "press")
         r = a("popup 40 40 ff0000 grab last")
-        a("d open two 100 80 cccc33")
+        a("d open two 420 80 cccc33")
+        two = max((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), key=lambda w: w["id"])
+        check(inside(two, other_window) and not inside(wa, other_window) and inside(wa, on_first) and not inside(two, on_first),
+              f"{renderer}: held menu: each point is on one window of the two alone: {on_first} on the first, {other_window} on the second (T1550)")
         n, k = buttons(a), int(a("pointer").split()[1])
         motion(other_window)
         heard, want = a("pointer").split()[5:], [str(int(other_window[0] - wa["x"])), str(int(other_window[1] - wa["y"]))]

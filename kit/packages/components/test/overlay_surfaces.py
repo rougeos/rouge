@@ -1032,7 +1032,8 @@ def held(work):
             raise RuntimeError("a press opened no list")
         settle(a)
         p = placed(a, opened_ids(a)[-1])
-        strip = (w["x"] + p["x"] + p["w"] / 2, w["y"] + p["y"] + p["h"] - 12)
+        # No option of this select is chosen, so its list opens at its end: the strip with more is on top.
+        strip = (w["x"] + p["x"] + p["w"] / 2, w["y"] + p["y"] + 12)
         first = lambda: next((n["bounds"][1] for n in walk(a.tree()) if n.get("role") == "option"), None)
         y0 = first()
         glide(ctl, at, strip)
