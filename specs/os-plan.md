@@ -240,11 +240,18 @@ Beside it, small pieces that need nobody's answer, started on 2026-12-25 while t
 - An app that opens the camera directly could ask first, instead of never getting it (T1545). Read and designed on 2026-12-25; the owner is asked, since giving an app a kind of device is their ruling (D184). Nothing is built.
 - A power cut no longer counts as a failed try on the security chip: on `main` since 2026-12-25 (T1548). Left: the count read on the test PC before and after a real one.
 - What a person's session waits for when memory runs full (T1520): measured on 2026-12-25. The session keeps answering; a password check waits up to 18 seconds. What is left goes with the memory guard's pausing (T1542).
+- The desktop's eighteenth build and the last piece of the wake rules (T1554, T090): on `main` since 2026-12-25. A network card wakes a computer only where someone asked for it. Left: both looked at on the test PC.
 - A network address lost after several quick sleeps (T1547) was seen in a virtual machine only: the test PC kept its address through 24 of them. It waits.
 
 What a person sees when the computer cannot start (T1540): the design is started on 2026-12-25. It has to be settled before the sign-in screen goes into the product image, where nobody has a login prompt to fall back to.
 
-Which signers a computer accepts at start-up, and what keeps an older signed version from being started again (T246, with T248): designed and tried on virtual firmware on 2026-12-25. The owner is asked whether the online key may be issued by an offline one. Nothing is built. One task stands behind it, before the first release for people who are not us: the check of an update's signature before it is staged (T1546). It is a security foundation, and it has to be settled before the first real key signs anything. It has to fit two rules that stand: after a rollback the last version that worked still starts (D185), and a version may name the oldest one that can go to it directly (T1489).
+Which signers a computer accepts at start-up, and what keeps an older signed version from being started again (T246, with T248): designed and tried on virtual firmware on 2026-12-25. The owner is asked whether the online key may be issued by an offline one. Nothing of that is built.
+
+The check that an update comes from us, before it is staged (T1546): designed and in its first tests on 2026-12-25. It does not depend on the answer to T246 and is needed before the first release for people who are not us. The system's own rule file for images asks for our signature on every download under our names, by the updater or by a typed command.
+
+- First the update tests, with keys that each run makes and throws away. It lands after the joint branch (T1521), whose updater it builds on, and after both outside readings.
+- Then the test PC and the public test image, which need lasting test keys. The owner is asked when the first part works.
+- It fits two rules that stand: after a rollback the last version that worked still starts (D185), and a version may name the oldest one that can go to it directly (T1489).
 
 Beside it, a small one, on `main` since 2026-12-25: a fetch of a Rust program's crates checks their digest every time (T585). Every input of the build is pinned, and this was the one place found where the check could be passed over.
 

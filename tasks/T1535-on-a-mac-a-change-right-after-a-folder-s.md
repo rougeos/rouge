@@ -1,11 +1,11 @@
 ---
 id: T1535
 title: On a Mac: a change right after a folder's watch begins can be missed
-status: in-progress
-owner: t1535-mac-watch
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T10:40Z
+updated: 2026-12-25T14:44Z
 ---
 
 ## Goal
@@ -23,9 +23,9 @@ A way to look at first: on macOS only, one more read a little after the last new
 
 ## Done when
 
-- [ ] On a Mac, a change made at any moment after the first read of the standard folders is followed; the gap is made on purpose in a test that was seen to fail
-- [ ] On Linux nothing changes: no further read, and none at rest
-- [ ] Each other place in the framework and the apps that follows a folder through Node is looked at for the same gap, and named here
+- [x] On a Mac, a change made at any moment after the first read of the standard folders is followed, whatever the reader's own watches do at that moment; the gap is made on purpose in a test that was seen to fail. (A watch that another part of the same app makes or ends at that moment can still lose it; that is written in the package's page.)
+- [x] On Linux nothing changes: no further read, and none at rest
+- [x] Each other place in the framework and the apps that follows a folder through Node is looked at for the same gap, and named here
 
 ## Log
 
@@ -47,3 +47,24 @@ A way to look at first: on macOS only, one more read a little after the last new
   - Files: its folder cache and the standard folders' reader. A folder listing is stale at most about 2 s (its re-check on macOS). A standard folder change that is lost stays until another change is seen: no bound.
   - Tasks app: the task folder's watcher and the reports' watcher. Stale until the next re-scan, at most 60 s. Their watches change rarely (a new day's report folder, a folder replaced).
   - Elsewhere no second directory watcher was found beside one of these. File watches (live-query) do not use the shared stream.
+- 2026-12-25T11:21Z Kit run 51771987804 on 1285ca1ea read: passed, arm64, x86_64, macOS and macOS 27.
+  - Unit logs on both architectures: the new cases ran and passed on Linux, as did 'changes are followed'; the system package 124 pass, 0 fail, 1 skipped.
+  - The macOS jobs do not run this package's tests; they were run on the owner's Mac.
+  - 'Done when' item 1 holds only for the reader's own watches: see the entry on what is not covered. Left unchecked for the coordinator.
+- 2026-12-25T11:21Z checked: On Linux nothing changes: no further read, and none at rest
+- 2026-12-25T11:21Z checked: Each other place in the framework and the apps that follows a folder through Node is looked at for the same gap, and named here
+- 2026-12-25T11:22Z reworded item 1 of 'Done when'; it was: On a Mac, a change made at any moment after the first read of the standard folders is followed; the gap is made on purpose in a test that was seen to fail
+- 2026-12-25T11:22Z assigned: kit-coordinator
+- 2026-12-25T11:22Z Accepted by the coordinator at 1285ca1ea. The code is read, and kit run 51771987804 is read job by job: 0 FAIL on both processor types, macOS and macOS 27, main's counts, and 8 new tests on each processor type.
+  - The first item is worded more narrowly than it was. What stays is on a Mac only: in Files, the folder list's own watches can still lose a change to where a standard folder is, until the next change. The Mac is where we develop, not what we ship, so a shared helper for all folder watches is not worth its weight now.
+  - It lands with the next joint tree, with the long menus (T1543).
+- 2026-12-25T11:22Z checked: On a Mac, a change made at any moment after the first read of the standard folders is followed, whatever the reader's own watches do at that moment; the gap is made on purpose in a test that was seen to fail. (A watch that another part of the same app makes or ends at that moment can still lose it; that is written in the package's page.)
+- 2026-12-25T13:55Z In the eighteenth joint tree (kit/joint-s, 6eb5b942e), whose whole kit run (51795593358) has started.
+- 2026-12-25T14:44Z done
+
+## Result
+
+On main in a304710b8: on a Mac a change in one of the standard folders is no longer lost when a folder's watch is made or ended; kit run 51795593358 and desktop run 51795596369, read job by job.
+The cause: all folder watches of a process share one stream of the system's, and each watch made or ended starts it anew. The watches are kept from one read to the next, and a read that made or ended one is followed by one more.
+Linux works as before.
+Left, on a Mac only: another folder watch in the same app can still lose a change. Files looks again every two seconds there, so it catches up.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-25T07:52Z
+updated: 2026-12-25T11:55Z
 blocked: The blur behind a menu in a surface of its own is being built (T1529). After it: one frame at 60 Hz measured on the laptop, and the owner's look.
 ---
 
@@ -635,3 +635,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - A menu out of the menu bar is another case: the compositor keeps the material of a layer surface's popup and does not draw it.
 - 2026-12-25T07:03Z blocked: Waits for the kit coordinator's word on when the framework's half of the blur behind a popup is built (not started). After it: one frame at 60 Hz measured on the laptop, and the owner's look.
 - 2026-12-25T07:52Z blocked: The blur behind a menu in a surface of its own is being built (T1529). After it: one frame at 60 Hz measured on the laptop, and the owner's look.
+- 2026-12-25T11:55Z Found by T1550 on 2026-12-25: with the switch on, a menu does not open with an ordinary click, only with one whose press and release come together, as our checks send them. T1550 joins the list of what the default waits for, with T1543 (long menus).
