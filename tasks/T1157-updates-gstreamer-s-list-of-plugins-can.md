@@ -2,10 +2,10 @@
 id: T1157
 title: Updates: GStreamer's list of plugins can keep an old entry
 status: queued
-owner: os-coordinator
+owner: small-faults
 area: os
 created: 2026-12-24
-updated: 2026-12-24T01:39Z
+updated: 2026-12-25T07:15Z
 parent: T1147
 ---
 
@@ -19,3 +19,7 @@ Seen in a trial for T1147, not on a real computer. New plugins and plugins of an
 
 - [ ] A plugin changed by an update, with the same size, is read anew by a person who has an old list
 - [ ] Two builds of the image are still the same
+
+## Log
+
+- 2026-12-25T07:15Z assigned: small-faults

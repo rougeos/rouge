@@ -5,7 +5,7 @@ status: done
 owner: t1335-pin
 area: os
 created: 2026-12-25
-updated: 2026-12-25T07:04Z
+updated: 2026-12-25T07:06Z
 parent: T1335
 ---
 
@@ -39,6 +39,14 @@ It takes along:
 - 2026-12-25T07:04Z checked: Both image jobs say kit_module_packed=yes
 - 2026-12-25T07:04Z checked: The coordinator read the head before the push, and the run after it
 - 2026-12-25T07:04Z done
+- 2026-12-25T07:06Z Run 51736004071 (e3154e65e) is green, 62.6 min; image x86_64 39.0, aarch64 34.0, image products 45.5.
+  - kit_module_packed=yes on both (x86_64 54,958,080 bytes, aarch64 51,025,920), under own-ARCH-kit-72a04edd91afa5dfa5d1.
+  - 262 result entries, 256 pass, 6 recorded (T10, V1, G4, D2, O27, F8), read and matching main's run 51702013642; the three new tests KR1, F22 and CT10 pass.
+  - G3 and G7 ready in 987 and 1103 ms, every shell process in. The image says: the kernel takes no request for a core's speed (os error 95).
+  - G5: three hanging starts ended at 88 s, start-limit-hit.
+  - Files' first frame 1.00 times main's build on the same runner.
+- 2026-12-25T07:06Z checked: The pins are at 8075b1da and a full run is green
+- 2026-12-25T07:06Z checked: Both image jobs say kit_module_packed=yes
 
 ## Result
 

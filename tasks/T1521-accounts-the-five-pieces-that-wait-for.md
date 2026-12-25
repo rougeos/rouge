@@ -5,7 +5,7 @@ status: in-progress
 owner: t1521-joint
 area: os
 created: 2026-12-25
-updated: 2026-12-25T06:52Z
+updated: 2026-12-25T07:14Z
 blocked: Ready. It waits for the outside readings, and they wait for the owner's answer in T1487.
 parent: T1487
 ---
@@ -47,3 +47,7 @@ So they are merged into one branch ahead of time, on this side only. Nothing is 
 - 2026-12-25T06:16Z The second round of the room for a full disk (T178) is merged, on this side only: all local checks pass. The memory guard's changes come next; then one push and one full run.
 - 2026-12-25T06:31Z Pushed with all six pieces in their newest state, for a run of the two groups that were red or changed (accounts, memory). The full run comes before the landing.
 - 2026-12-25T06:52Z The fallback of a bad update (T054) is joined to the six pieces, on this side only: it and the boot files of a Mac (T261) change the same command, and one helper now serves both. All local checks pass. It is pushed after the two runs in progress.
+- 2026-12-25T07:14Z The second, short run of the shared branch is green: 167 tests pass, 3 only record something, none failed.
+  - The memory guard's test passes with its new loads, and the space test holds after a restart.
+  - The two start-time checks that were red in the first run (groups GB and F4) pass: middle 14.3 and 16.3 s, limit 30.
+  - Still to come before the merge: T054's repair of its part B, main taken over, the second outside reading (T1487), and one full run.

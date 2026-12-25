@@ -2,10 +2,10 @@
 id: T1193
 title: Shutdown: the clock service holds it for 5 seconds now and then
 status: queued
-owner: os-coordinator
+owner: small-faults
 area: os
 created: 2026-12-24
-updated: 2026-12-24T03:01Z
+updated: 2026-12-25T07:15Z
 parent: T1136
 ---
 
@@ -19,3 +19,7 @@ Five seconds is the usual wait of a name lookup, so a lookup under way is the li
 
 - [ ] The cause is read in the source and made to happen on purpose
 - [ ] A shutdown never waits more than a second for it, with a test
+
+## Log
+
+- 2026-12-25T07:15Z assigned: small-faults
