@@ -2265,6 +2265,109 @@ def t_sleep_hang_power_cut():
            f"previous boot, last kernel lines:\n{prevk}\nmarker lines in the previous boot's journal: {mk!r}\npstore records after the cut: {pst!r}")
 
 
+def t_sleep_record():
+    """SR1: the record of each sleep and the list of wake devices (D166).
+    Each sleep is asked of systemd: rtcwake writes /sys/power/state itself,
+    so sleep.target is never started and nothing is recorded. No network card
+    of QEMU's can wake (it has no power/wakeup file), so that a card loses the
+    right, and a .link file with WakeOnLan= gives it back, is not shown here:
+    wake-holders on a real machine shows it."""
+    crit = ("With a USB keyboard, mouse, tablet and hub, os/tools/wake-holders finds no device with the right to wake "
+            "that its list does not name, and names a USB keyboard; a sleep leaves one line end=woke and no mark; a "
+            "refused one end=failed; with the store read-only a sleep still ends, and the unit has failed; a power cut "
+            "during a sleep one line end=lost after the next start; the store is root's alone (0700) and every user "
+            "reads /run/rouge/sleep/history; with no TPM, and so no machine area, a sleep still leaves end=woke")
+    store = "/var/lib/rouge/area/services/sleep"
+    # The history's lines, the mark's presence, and the copy read as another user.
+    read = (f"cat {store}/history; test -e {store}/mark && echo MARK; echo \"dir $(stat -c '%a %U' {store})\"; "
+            "setpriv --reuid=65534 --regid=65534 --clear-groups cat /run/rouge/sleep/history | tail -n 1 | sed 's/^/public /'")
+    devices = ["-device", "qemu-xhci,id=xhci", "-device", "usb-hub,bus=xhci.0,port=1", "-device", "usb-kbd,bus=xhci.0,port=1.1",
+               "-device", "usb-mouse,bus=xhci.0,port=1.2", "-device", "usb-tablet,bus=xhci.0,port=2"]
+    d = overlay("SR1")
+    ev, checks = [], {}
+
+    def lines(out):
+        return [l for l in out.splitlines() if l.startswith("v=1 ")]
+
+    def serial_wake(v):
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup")
+
+    def sleep(v):
+        """One sleep, ended by a key on the serial port (the clock alarm does
+        not end suspend-to-idle under QEMU). The line is written just after."""
+        try:
+            v.run("systemctl start systemd-suspend.service", timeout=20)
+        except vmtest.Timeout:
+            v.send("\n")
+        v.run("sleep 3", timeout=60)
+
+    v = vm(d, "SR1", extra_args=devices)
+    v.start()
+    try:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "wake-holders"), "/run/wake-holders")
+        rc, held = v.run("udevadm settle; python3 -I /run/wake-holders")
+        ev.append(f"wake-holders rc={rc}:\n{held}")
+        checks["only_listed"] = rc == 0 and "USB keyboard" in held
+        serial_wake(v)
+        sleep(v)
+        _, out = v.run(f"systemctl is-active rouge-sleep-record.service; {read}")
+        ev.append(f"after a sleep:\n{out}")
+        got = lines(out)
+        checks["woke"] = (len(got) == 1 and " end=woke " in got[0] and "MARK" not in out and "dir 700 root" in out
+                          and "public v=1 " in out)
+        rc, out = v.run("mount --bind /dev/full /sys/power/state; systemctl start systemd-suspend.service; "
+                        f"echo \"suspend rc $?\"; umount /sys/power/state; sleep 2; {read}", timeout=60)
+        ev.append(f"refused:\n{out}")
+        got = lines(out)
+        checks["failed"] = len(got) == 2 and " end=failed " in got[-1] and "MARK" not in out
+        rc, out = v.run(f"mount --bind {store} {store} && mount -o remount,bind,ro {store}; wc -l < {store}/history",
+                        timeout=60)
+        sleep(v)
+        _, out = v.run("systemctl show -P Result rouge-sleep-record.service; cat /sys/power/suspend_stats/success; "
+                       f"umount {store}; systemctl reset-failed rouge-sleep-record.service; {read}", timeout=60)
+        ev.append(f"with the store read-only:\n{out}")
+        got = lines(out)
+        # Two sleeps reached the kernel (the refused one did not), and the
+        # third left no line.
+        checks["read_only"] = out.split()[:2] == ["exit-code", "2"] and len(got) == 2
+        _, times = v.run("journalctl -b -o short-monotonic --no-pager -u rouge-sleep-record.service | tail -n 12")
+        ev.append(f"the unit's times:\n{times}")
+        v.run("sync")
+        v.send("systemctl start systemd-suspend.service\n")
+        time.sleep(15)
+        vars_file, tpm_dir = v.vars_file, v.tpm_dir
+        v.power_cut()
+        time.sleep(3)
+        v = vmtest.VM(d, os.path.join(A.out, "serial-SR1-after.log"), vars_file=vars_file,
+                      code=vmtest.firmware_x86(True)[0], secure_boot=True, tpm_dir=tpm_dir, extra_args=devices)
+        v.start()
+        v.login(300)
+        _, out = v.run(f"systemctl is-system-running --wait >/dev/null; {read}", timeout=120)
+        ev.append(f"after a power cut during a sleep:\n{out}")
+        got = lines(out)
+        checks["lost"] = len(got) == 3 and " end=lost " in got[-1] and "MARK" not in out and "public v=1 " in out
+        v.poweroff()
+        v.stop()
+        # With the same devices: the firmware's boot entry names the disk's
+        # slot, and with others it tries the network first, for minutes.
+        v = vmtest.VM(d, os.path.join(A.out, "serial-SR1-no-area.log"), vars_file=vars_file,
+                      code=vmtest.firmware_x86(True)[0], secure_boot=True, extra_args=devices)
+        v.start()
+        v.login(300)
+        serial_wake(v)
+        sleep(v)
+        _, out = v.run(f"mountpoint -q /var/lib/rouge/area && echo AREA; {read}")
+        ev.append(f"with no TPM:\n{out}")
+        got = lines(out)
+        checks["no_area"] = len(got) == 1 and " end=woke " in got[0] and "AREA" not in out and "public v=1 " in out
+        v.poweroff()
+    finally:
+        v.stop()
+    record("SR1", "The record of each sleep, and what may wake the computer", crit,
+           len(checks) == 6 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
+
+
 def kv(out):
     """KEY=VALUE lines of a command's output, as a dict."""
     return dict(l.split("=", 1) for l in out.splitlines() if re.match(r"^[a-z_0-9]+=", l))
@@ -3585,6 +3688,21 @@ def g19_compositor(v, user, checks, ev):
         ev.append(f"no result from the guest:\n{o[-3000:]}")
 
 
+def g21_offered(v, user, checks, ev):
+    """G21: os/tests/offered-guest.py, with the list and what it reads beside what G14 and G19 put there."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for name in ("offered-guest.py", "offered_globals.py", "offered-globals"):
+        push_file(v, os.path.join(here, name), f"/run/g7/{name}")
+    t0 = time.time()
+    _, o = v.run(f"python3 -I /run/g7/offered-guest.py {user} com.rougeos.test.Wayland 2>&1 | tail -1", timeout=300)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"], indent=1)[:20000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
 def g10_answer(out):
     """What gdbus said of the sandboxed call (G10): (its status, the D-Bus
     error's name, its message, the policy lines). gdbus prints a call's
@@ -4395,6 +4513,17 @@ def t_play():
               "window that the program names and shows has its place in windows.json (mode 0600) within 20 s, which holds ids, "
               "names and numbers and not the window's title, and nothing else is in the folder")
     checks19, ev19 = {}, []
+    # G21, after it (T611, T699): os/tests/offered-guest.py holds the checks.
+    title21 = "What our compositor offers a program and a sandboxed app is the list in the repository"
+    crit21 = ("os/tests/offered-guest.py, as root in the signed-in user's second session, against os/tests/offered-globals. A "
+              "program of the user's manager finds the list's names for programs and the tests' Flatpak app the list's names "
+              "for apps: none more, none missing but those marked optional, none at a higher version. "
+              "wp_security_context_manager_v1 is offered. The control socket gives a window of the app's, and one of a "
+              "sub-sandbox the portal makes for it (--sandbox, with the display), as org.flatpak's with the app's id, the two "
+              "instances different; the sub-sandbox finds the app's names. An override and `flatpak run --socket=` of "
+              "inherit-wayland-socket give the app neither WAYLAND_SOCKET nor the descriptor it names, while another "
+              "descriptor left open for the start is seen inside")
+    checks21, ev21 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -4530,6 +4659,7 @@ def t_play():
             record("G17", title17, crit17, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G18", title18, crit18, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G19", title19, crit19, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G21", title21, crit21, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -5652,6 +5782,7 @@ def t_play():
         g14_picture(v, u, checks14, ev14)
         g18_awake(v, u, checks18, ev18)
         g19_compositor(v, u, checks19, ev19)
+        g21_offered(v, u, checks21, ev21)
 
         child = f"g8-open-{os.urandom(4).hex()}"
         rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
@@ -6035,6 +6166,8 @@ def t_play():
         ev18.append("--- the harness failed: the traceback is in G7's evidence")
         checks19["harness"] = False
         ev19.append("--- the harness failed: the traceback is in G7's evidence")
+        checks21["harness"] = False
+        ev21.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
     record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
@@ -6048,6 +6181,7 @@ def t_play():
     record("G17", title17, crit17, all(checks17.values()) and bool(checks17), f"checks: {checks17}\n" + "\n".join(ev17))
     record("G18", title18, crit18, all(checks18.values()) and bool(checks18), f"checks: {checks18}\n" + "\n".join(ev18))
     record("G19", title19, crit19, all(checks19.values()) and bool(checks19), f"checks: {checks19}\n" + "\n".join(ev19))
+    record("G21", title21, crit21, all(checks21.values()) and bool(checks21), f"checks: {checks21}\n" + "\n".join(ev21))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
@@ -7731,11 +7865,12 @@ def t_product_credentials():
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
+         "SR1": t_sleep_record,
          "M1": t_memory}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
-TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657) and G14 (the picture of the song that plays, T882)
+TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) and G21 (what the compositor offers, T611)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["CK1"] = t_clock_stop  # the clock service does not hold a shutdown (task T1193)

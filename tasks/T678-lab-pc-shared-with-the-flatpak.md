@@ -1,11 +1,11 @@
 ---
 id: T678
 title: Lab PC: shared with the Flatpak coordinator, in slots
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-25T09:55Z
+updated: 2026-12-25T11:01Z
 ---
 
 ## Goal
@@ -42,3 +42,8 @@ How it is shared:
 - 2026-12-25T09:55Z checked: What its apps lacked in our image is listed here, each with a task or a reason
 - 2026-12-25T09:55Z Second slot over at 09:55Z, 2 minutes used. Looked at afterwards: both apps, their data and the source are gone, and the way in is taken away until the next slot.
   - What the four apps so far lacked: opening links (T576, T625), the portal's secret (T1536), an X server for the fifth, which waits (T346).
+- 2026-12-25T11:01Z done
+
+## Result
+
+Both apps were tried on the test PC and removed again. One shows its whole start screen; the other stops because nothing on the image keeps an app's secrets yet, which T1536 brings.

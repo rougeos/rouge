@@ -578,6 +578,37 @@ All the sleeps above ran on the open-source `nouveau` driver, the main suspect f
 - The same short tests with Nvidia's own driver, as a comparison. It has hang reports of its own on this card generation, so it is a test, not a fix.
 - Not tested at all: a laptop, a lid, a battery, a desktop session running during sleep.
 
+### 12.6 What is built
+
+**Built on 2026-12-25** (board task T090): rules 1 and 3 of 12.3, in both images: element `rouge/sleep.bst`, files in `os/files/sleep/`. Rule 2 is not built.
+
+**The record (rule 3).**
+
+- `rouge-sleep-record.service` is started by `sleep.target` and stopped when it goes. Before the sleep it writes a mark; after the wake it turns the mark into one line of the history. It is wanted and never required, and may hold a sleep back 2 s at most.
+- `rouge-sleep-lost.service`, at each start, turns the mark of an earlier boot into a line that says the sleep never came back.
+- The store is `services/sleep/` in the machine area (256 KiB, root only): when a computer was used is not written to the disk in the clear. With no area it is in memory: the history works for that start, and a lost sleep is not counted.
+- Every program of the computer may read `/run/rouge/sleep/history`, the newest 100 lines.
+
+```
+v=1 from=1798290000 to=1798293600 end=woke level=81,79 energy_uwh=40100000,39200000 mains=0,0 by=i8042
+v=1 from=1798300000 to= end=lost level=64, energy_uwh=31000000, mains=0, by=
+```
+
+`from`, `to`: seconds since 1970. `end`: `woke`, `failed` (the kernel refused the sleep) or `lost`; a battery that ran out asleep and a button held down also read as `lost`. Pairs are before,after: the level in percent and the energy of the computer's own batteries (empty where there is none, or the battery does not say), and whether it was on mains. `by`: the name of the interrupt that woke it, empty when the kernel does not know, and always on aarch64, whose kernel does not record it. A reader ignores a key it does not know.
+
+**What may wake the computer (rule 1).**
+
+- The kernel gives the right to wake to few devices by itself. `70-rouge-wake.rules` takes it from network cards and from i2c touchpads and touchscreens. A `.link` file with `WakeOnLan=` gives a card it back: that is how a person, or an image, asks.
+- The rest keeps what the kernel set: keyboards, the power button, the lid and other buttons of the computer, the clock alarm, battery and mains events, USB controllers, PCI bridges and Thunderbolt. A Bluetooth keyboard does not wake the computer.
+- `os/tools/wake-holders` prints what holds the right on a machine and what its list does not name.
+- A hardware variant or profile adds a later-numbered udev rules file, or replaces this one by its name. A person has no way to change the list yet.
+
+**A limit.** The right belongs to a whole USB device. A receiver or a remote keyboard that is a keyboard and also a mouse keeps it, so its mouse, or a stray signal of it, can still wake the computer. The lab's remote keyboard is such a device: rule 1 does not stop the wake of 12.3, and rule 2 is what covers it.
+
+**Cost,** in an aarch64 VM on an Apple Silicon Mac, 21 sleeps: before the sleep 42 ms in the middle, 65 ms at worst; after the wake 59 ms and 74 ms, which holds nothing back.
+
+**Tested** in a VM in every build (integrity test SR1). Not shown on real hardware: that a key, the lid and the button still wake and nothing else does, that a network card loses the right and a `.link` file gives it back (no card of the VM can wake), touchpads, docks, and whether a battery's level read just after a wake is stale.
+
 ## Appendix A. Evidence
 
 ### A.1 Reported sleep drain
