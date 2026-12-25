@@ -160,7 +160,9 @@ def long_menu(ctl, opened, closed, picked, key):
 
     def by_end(p):
         key(END)
-        key(ENTER)
+        # Enter picks the highlighted item whether or not it is in view: the menu has to be at its end.
+        if wait_for(lambda: not mark(p)[0], 3, 0.1):
+            key(ENTER)
 
     for name, way in (("wheel", by_wheel), ("rest", by_resting), ("end", by_end)):
         p = opened("more-long")

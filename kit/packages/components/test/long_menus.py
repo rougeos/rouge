@@ -497,9 +497,12 @@ def reach(r, path, kind, id, node, button=None, floor=200):
     check(f"long.{path}.{kind}.rest", bool(gone) and ok, f"mark gone={bool(gone)} {said}")
     open_it()
     r.key(END)
+    # Enter picks the highlighted item whether or not it is in view: its row is looked for too.
+    band, seen, _, _ = r.shown(at=last_row)
     r.picture(f"{kind}-end")
     r.key(ENTER)
-    check(f"long.{path}.{kind}.end", *chosen("v60"))
+    ok, said = chosen("v60")
+    check(f"long.{path}.{kind}.end", seen and ok, f"band={band} rect={r.rect} {said}")
 
 
 def others(r, path):
