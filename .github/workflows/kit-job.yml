@@ -194,6 +194,8 @@ jobs:
           done
           kit/tests/ci/box.sh start --rust
           docker exec kit-box dnf install -y -q seatd > /dev/null || echo "::warning::no seatd"
+          # The reader of the card's planes runs as root: what a framebuffer holds is told to root alone.
+          docker exec kit-box sh -c 'command -v sudo >/dev/null || dnf install -y -q sudo; echo "ci ALL=(root) NOPASSWD: ALL" > /etc/sudoers.d/trial'
           # The record of a logind session, which the compositor asks for; there is no logind.
           docker exec kit-box sh -c 'mkdir -p /run/systemd/sessions && printf "ACTIVE=1\nSTATE=active\n" > /run/systemd/sessions/1'
           docker exec -d -e SEATD_VTBOUND=0 -e SEATD_LOGLEVEL=info kit-box sh -c 'seatd -u ci > /tmp/seatd.log 2>&1'

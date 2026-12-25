@@ -890,7 +890,11 @@ impl Comp {
         self.cost_step("before (callbacks)", t);
         let t = Instant::now();
         let pointer = self.scene_pointer();
-        let flags = self.scanout.refusal.flags(self.scanout.is_on);
+        let mut flags = self.scanout.refusal.flags(self.scanout.is_on);
+        // The trial alone: what the library says without the wider flag.
+        if std::env::var_os("ROUGE_COMPOSITOR_TEST_NO_ANY").is_some() {
+            flags.remove(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY);
+        }
         let input = scene_input!(self, pointer);
         crate::cost::step(input.cost, "scene input", t);
         let Backend::Udev(u) = &mut self.backend else { return };

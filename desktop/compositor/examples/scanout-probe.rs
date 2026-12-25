@@ -11,7 +11,7 @@ use wayland_client::{
     protocol::{wl_buffer::WlBuffer, wl_callback::{self, WlCallback}, wl_compositor::WlCompositor, wl_registry::WlRegistry, wl_surface::WlSurface},
 };
 use wayland_protocols::{
-    wp::linux_dmabuf::zv1::client::{zwp_linux_buffer_params_v1::{self, ZwpLinuxBufferParamsV1}, zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1},
+    wp::linux_dmabuf::zv1::client::{zwp_linux_buffer_params_v1::{self, ZwpLinuxBufferParamsV1}, zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1, zwp_linux_dmabuf_feedback_v1::{self, ZwpLinuxDmabufFeedbackV1}},
     xdg::shell::client::{xdg_surface::{self, XdgSurface}, xdg_toplevel::{self, XdgToplevel}, xdg_wm_base::{self, XdgWmBase}},
 };
 
@@ -29,6 +29,7 @@ struct State {
     size: (i32, i32),
     configured: bool,
     frames: u32,
+    scanout: bool,
 }
 
 fn main() {
@@ -42,6 +43,8 @@ fn main() {
     let wm: XdgWmBase = globals.bind(&qh, 1..=6, ()).expect("xdg_wm_base");
     let dmabuf: ZwpLinuxDmabufV1 = globals.bind(&qh, 3..=3, ()).expect("zwp_linux_dmabuf_v1 (not offered)");
     let surface = compositor.create_surface(&qh, ());
+    let own: ZwpLinuxDmabufV1 = globals.bind(&qh, 4..=4, ()).expect("zwp_linux_dmabuf_v1 version 4");
+    let _advice = own.get_surface_feedback(&surface, &qh, ());
     let toplevel = wm.get_xdg_surface(&surface, &qh, ()).get_toplevel(&qh, ());
     toplevel.set_fullscreen(None);
     surface.commit();
@@ -58,6 +61,8 @@ fn main() {
             let pitch = db.pitch();
             card.map_dumb_buffer(&mut db).expect("map").fill(*shade);
             let fd = card.buffer_to_prime_fd(db.handle(), drm::CLOEXEC | drm::RDWR).expect("prime fd");
+            let file = std::fs::File::from(fd.try_clone().expect("clone"));
+            println!("buffer inode {}", std::os::unix::fs::MetadataExt::ino(&file.metadata().expect("stat")));
             let params = dmabuf.create_params(&qh, ());
             params.add(fd.as_fd(), 0, 0, pitch, 0, 0);
             let buffer = params.create_immed(w, h, drm::buffer::DrmFourcc::Xrgb8888 as u32, zwp_linux_buffer_params_v1::Flags::empty(), &qh, ());
@@ -109,6 +114,18 @@ impl Dispatch<WlCallback, ()> for State {
 }
 impl Dispatch<WlRegistry, GlobalListContents> for State {
     fn event(_: &mut Self, _: &WlRegistry, _: <WlRegistry as wayland_client::Proxy>::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+}
+impl Dispatch<ZwpLinuxDmabufFeedbackV1, ()> for State {
+    fn event(s: &mut Self, _: &ZwpLinuxDmabufFeedbackV1, e: zwp_linux_dmabuf_feedback_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match e {
+            zwp_linux_dmabuf_feedback_v1::Event::TrancheFlags { flags } => s.scanout |= format!("{flags:?}").contains("Scanout"),
+            zwp_linux_dmabuf_feedback_v1::Event::Done => {
+                println!("advice: scanout tranche {}", s.scanout);
+                s.scanout = false;
+            }
+            _ => {}
+        }
+    }
 }
 delegate_noop!(State: ignore WlCompositor);
 delegate_noop!(State: ignore WlSurface);
