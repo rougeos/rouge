@@ -2206,6 +2206,22 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
     .map_err(|e| format!("{e:?}"))?
 }
 
+/// One step of the filter: the level it reads (0: the backdrop, k: halved k times).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Pass {
+    Halve { from: usize },
+    Double { from: usize },
+    Last { from: usize },
+}
+
+/// The filter's steps for `n` halvings, in the order they are drawn: `n` halvings, `n` - 1
+/// doublings back to the first halving, and the last into the picture.
+fn passes(n: usize) -> Vec<Pass> {
+    let down = (0..n).map(|from| Pass::Halve { from });
+    let up = (2..=n).rev().map(|from| Pass::Double { from });
+    down.chain(up).chain([Pass::Last { from: n.min(1) }]).collect()
+}
+
 /// The blur of what is behind (`behind`, front to back) within `region`,
 /// cropped to `at`, saturated (OpenGL ES). Written into `old` when it is of
 /// `at`'s size and nothing else holds it. `pieces`: counts what is handed over.
@@ -2245,22 +2261,28 @@ fn blur_gles(
     // the texture gives its last pixel again. So the halvings lie on the grid of the region.
     let part = |dst: &GlesTexture, k: f64| Rectangle::<f64, BufferCoords>::from_size((dst.size().w as f64 * k, dst.size().h as f64 * k).into());
     let off = |t: &GlesTexture, o: f32| [o / t.size().w as f32, o / t.size().h as f32];
-    let mut draws = Vec::with_capacity(2 * n as usize);
-    for k in 1..=n as usize {
-        let src = &levels[k - 1];
-        draws.push(Draw { src, from: part(&levels[k], 2.0), dst: &levels[k], step: p.down, off: off(src, o) });
-    }
-    for k in (1..n as usize).rev() {
-        let src = &levels[k + 1];
-        draws.push(Draw { src, from: part(&levels[k], 0.5), dst: &levels[k], step: p.up, off: off(src, o / 2.0) });
-    }
-    // The last doubling, from the first halving's texels of the box, into the picture of the box.
-    let src = &levels[n.min(1) as usize];
-    let from = Rectangle::<f64, BufferCoords>::new(
-        (at.loc.x.saturating_sub(region.loc.x) as f64 / 2.0, at.loc.y.saturating_sub(region.loc.y) as f64 / 2.0).into(),
-        (at.size.w as f64 / 2.0, at.size.h as f64 / 2.0).into(),
-    );
-    draws.push(Draw { src, from, dst: &out, step: p.last, off: off(src, o / 2.0) });
+    let draws: Vec<Draw<'_>> = passes(n as usize)
+        .into_iter()
+        .map(|pass| match pass {
+            Pass::Halve { from } => {
+                let (src, dst) = (&levels[from], &levels[from + 1]);
+                Draw { src, from: part(dst, 2.0), dst, step: p.down, off: off(src, o) }
+            }
+            Pass::Double { from } => {
+                let (src, dst) = (&levels[from], &levels[from - 1]);
+                Draw { src, from: part(dst, 0.5), dst, step: p.up, off: off(src, o / 2.0) }
+            }
+            // The last doubling, from the first halving's texels of the box, into the picture of the box.
+            Pass::Last { from } => {
+                let src = &levels[from];
+                let shown = Rectangle::<f64, BufferCoords>::new(
+                    (at.loc.x.saturating_sub(region.loc.x) as f64 / 2.0, at.loc.y.saturating_sub(region.loc.y) as f64 / 2.0).into(),
+                    (at.size.w as f64 / 2.0, at.size.h as f64 / 2.0).into(),
+                );
+                Draw { src, from: shown, dst: &out, step: p.last, off: off(src, o / 2.0) }
+            }
+        })
+        .collect();
     filter(r, &draws, job.fail)?;
     drop(draws);
     Ok(out)
