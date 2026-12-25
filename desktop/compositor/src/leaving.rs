@@ -273,11 +273,16 @@ pub struct Leaving {
 }
 
 /// For the control socket's `leaving`: since start, the pictures made and the popups that asked
-/// and went at once, with why the last did; and the last picture's making, in ms.
+/// and went at once; those destroyed with no picture because no frame held them for it (`unshown`:
+/// one already gone by dismissal too) or because their app asked for no exit (`unasked`: a menu
+/// replaced by another asks for none); why the last of any of these did; and the last picture's
+/// making, in ms.
 #[derive(Default, Clone, serde::Serialize)]
 pub struct Stats {
     pub made: u64,
     pub at_once: u64,
+    pub unshown: u64,
+    pub unasked: u64,
     pub why: Option<String>,
     pub last_ms: f64,
 }
@@ -357,6 +362,10 @@ impl Comp {
                 self.leave(s);
             }
             None => {
+                let why = "no frame held it";
+                tracing::debug!("a popup goes with no picture: {why}");
+                self.leaving.stats.unshown += 1;
+                self.leaving.stats.why = Some(why.into());
                 if let Some(parent) = popup.get_parent_surface() {
                     hand_on(self.leaving.gone.iter_mut().map(|g| &mut g.parent), popup.wl_surface(), &parent);
                 }
@@ -387,7 +396,13 @@ impl Comp {
         let t0 = Instant::now();
         self.leaving.look_now();
         let front = hand_on(self.leaving.gone.iter_mut().map(|g| &mut g.parent), s.popup.wl_surface(), &s.parent);
-        let Some(exit) = asked(s.popup.wl_surface()) else { return };
+        let Some(exit) = asked(s.popup.wl_surface()) else {
+            let why = "its app asked for no exit";
+            tracing::debug!("a popup goes with no picture: {why}");
+            self.leaving.stats.unasked += 1;
+            self.leaving.stats.why = Some(why.into());
+            return;
+        };
         match self.keep(s, if self.reduced_motion { Exit::Fade } else { exit }) {
             Ok(gone) => {
                 self.leaving.gone.insert(front, gone);
