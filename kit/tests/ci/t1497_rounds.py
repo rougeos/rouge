@@ -65,7 +65,7 @@ def main():
                     got, lines = one(pointer, variant)
                     ok = got == ["", ["bar-edit"]]
                     bad += not ok
-                    if (not ok and bad <= 8) or (ok and shown < 2):
+                    if (not ok and bad <= 4) or (ok and shown < 2):
                         shown += ok
                         print(f"round {n} {variant} {load} {'ok' if ok else 'BAD'} got {got}\n  " + "\n  ".join(lines), flush=True)
                 name = f"edit-menu.rounds.{variant}.{load}"

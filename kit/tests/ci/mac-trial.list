@@ -1,5 +1,5 @@
 # What this branch tries: see mac-trial beside this file. T1497: the first check of edit-menu.mac.
-patches=()
+patches=(t1497-trace.patch)
 keep=(kit/target/release/examples/mac_flick)
 parts() {
   bundle editMenu.tsx editMenu.mjs
