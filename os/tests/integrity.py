@@ -4295,7 +4295,7 @@ def t_play():
               "this machine, whose port nobody but the test then reached. `changed`: a request for a song that is over. The framework's helper, "
               "watching player.artwork, gives the sandboxed app's picture. Limits: pictures of 4,096 by 4,096 are shown, with a fifth of the "
               "unit's memory and half of its tasks to spare; a loader that takes all the memory is ended by the kernel and the answer is `none`; a player's very "
-              "large answer is refused (`none`, nothing ended by the kernel) or ends the run with no answer, and either way the bus stays the same process; a JPEG decoder "
+              "large answer is refused (`none`, nothing ended by the kernel) or ends the run with no answer, and either way the bus stays the same process; an answer over the bus's 16 MiB gives `none`, closes only its player's connection and leaves the first player its picture; a JPEG decoder "
               "that never ends gives `none` in under 5 s; a run stopped by a signal is ended by the manager after 6 s; after each no process and no unit "
               "is left. A crash of the program, with no process of the run allowed a core file: the connection closes, the base's handler has it and kept nothing, and says no word of the song. "
               "60 songs one after the other, as fast as they go and every second one left early: none is refused, and the 30 that were waited for all have their picture. The program itself has the unit's system-call filter, the manager's own namespaces, and no way to new privileges. A third connection at "
