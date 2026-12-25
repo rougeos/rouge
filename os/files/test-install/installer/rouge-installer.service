@@ -1,0 +1,30 @@
+# The installer's service (task T1561): a privileged service, root with the
+# disks. It takes no network and reads nothing of anyone's.
+[Unit]
+Description=Installer
+ConditionKernelCommandLine=rouge.installer=1
+Requires=rouge-installer.socket
+
+[Service]
+ExecStart=/usr/libexec/rouge/installer/rouge-installer
+Restart=on-failure
+# Stopping it stops an installation: the run holds the signal until its
+# mounts are released, and is killed if that takes longer than this.
+KillMode=control-group
+TimeoutStopSec=60
+# Only the screens' user is answered (the program's text says why that is
+# enough here): a person trying the system from the stick (D511) has another
+# user and stays refused.
+NoNewPrivileges=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+ProtectHome=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+UMask=0077

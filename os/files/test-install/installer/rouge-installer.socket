@@ -1,0 +1,11 @@
+# The installer's service, TEST/dev image only for now (task T1561). Started
+# by rouge-stick.target alone: the stick's mode.
+[Unit]
+Description=Installer (socket)
+ConditionKernelCommandLine=rouge.installer=1
+
+[Socket]
+ListenStream=/run/rouge-installer/installer
+SocketUser=rouge-setup
+SocketMode=0600
+DirectoryMode=0755

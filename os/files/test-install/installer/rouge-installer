@@ -1,0 +1,563 @@
+#!/usr/bin/python3
+"""rouge-installer: the service behind the installer's screens, on the stick
+(task T1561, os/docs/install.md). TEST/dev image only for now.
+
+It answers com.rougeos.Installer (the .varlink file beside this program) on
+its socket and does the work with rouge-install's own functions, which it
+loads as a module: it decides nothing about a disk by itself. No path, image
+name, size, key or option crosses the socket.
+
+One caller is answered: the screens' user, by the socket's peer credentials.
+Anyone else, root too, is closed without a word. That is enough on the stick,
+which runs no sandboxed app and no other person's program (os/docs/service.md);
+a person trying the system from the stick (D511) has another user and stays
+refused.
+
+The installation runs in a child of this service (this program with --run), so
+that the service stays free to answer and the run has a main thread for its
+signals. If the screens die it goes on; if the service dies it is stopped, and
+the disk says that its installation did not finish.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import pwd
+import re
+import secrets
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+ENGINE = "/usr/bin/rouge-install"
+FOLLOW_FILE = "/usr/lib/rouge/installer/follow"
+STATE_FILE = "/run/rouge-installer/state.json"
+MEMINFO = "/proc/meminfo"
+EFI_DIR = "/sys/firmware/efi"
+SCREENS_USER = "rouge-setup"
+INTERFACE = "com.rougeos.Installer"
+
+REQUEST_MAX = 4096
+REQUEST_SECONDS = 10
+CONNECTIONS = 8
+WATCHERS = 4
+SEND_SECONDS = 5
+# What describing one disk may take in all; each tool has its own limit.
+DISK_SECONDS = 120
+TEXT_MAX = 64
+
+FAILED = {
+    "erasing": "The disk could not be erased",
+    "formatting": "The disk's file systems could not be made",
+    "copying": "The system could not be copied to the disk",
+    "installing": "The system could not be installed on the disk",
+    "verifying": "The installed system did not pass its check",
+    "finishing": "The installation could not be finished",
+}
+NOT_STARTED = "The installation did not start; nothing was written."
+STOPPED = "The installer stopped; install again from the beginning."
+NO_DISK_READ = "This disk cannot be read."
+
+
+def load_engine(path):
+    loader = importlib.machinery.SourceFileLoader("rouge_install", path)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("rouge_install", loader))
+    loader.exec_module(module)
+    return module
+
+
+ri = None
+
+
+class Error(Exception):
+    def __init__(self, name, **parameters):
+        super().__init__(name)
+        self.name, self.parameters = name, parameters
+
+
+def note(code, sentence, **names):
+    return {"code": code, "names": names, "sentence": sentence}
+
+
+def cut(text):
+    """Text from a disk: printable only, and short."""
+    return ri.printable(text)[:TEXT_MAX] if text else None
+
+
+def facts(t):
+    """A disk's description as it crosses to the child and is compared there."""
+    return json.loads(json.dumps({k: t.get(k) for k in ri.DESCRIPTION}, sort_keys=True,
+                                 default=lambda v: sorted(v)))
+
+
+def options(diskseq, follow):
+    return {"follow": follow, "from": None, "self": True, "keys": [], "proxy": None, "swap": 0,
+            "without_chip": False, "disk": f"/dev/disk/by-diskseq/{diskseq}"}
+
+
+def followed_name():
+    """The name the installed system takes its updates from: one file the
+    image's build writes."""
+    with open(FOLLOW_FILE) as f:
+        return ri.check_ref(f.read().strip())
+
+
+def system_version():
+    try:
+        with open("/usr/lib/os-release") as f:
+            found = dict(line.rstrip("\n").split("=", 1) for line in f if "=" in line)
+    except OSError:
+        return None
+    v = found.get("IMAGE_VERSION") or found.get("VERSION_ID")
+    return v.strip('"') if v else None
+
+
+def secure_boot():
+    folder = f"{EFI_DIR}/efivars"
+
+    def value(name):
+        try:
+            with open(f"{folder}/{name}-8be4df61-93ca-11d2-aa0d-00e098032b8c", "rb") as f:
+                return f.read()[4:5]
+        except OSError:
+            return None
+    setup, on = value("SetupMode"), value("SecureBoot")
+    if setup == b"\1":
+        return "setup_mode"
+    return {b"\1": "on", b"\0": "off"}.get(on, "unknown")
+
+
+# -- what the computer and its disks are --------------------------------------
+
+def computer():
+    uefi = os.path.isdir(EFI_DIR)
+    with open(MEMINFO) as f:
+        memory = next((int(line.split()[1]) << 10 for line in f if line.startswith("MemTotal:")), 0)
+    chip, refusal = "works", None
+    try:
+        ri.check_chip(False)
+    except ri.Refuse as e:
+        if str(e) == ri.NO_CHIP:
+            chip, refusal = "none", note("no_chip", str(e))
+        else:
+            chip, refusal = "unusable", note("chip_unusable", ri.BAD_CHIP)
+        ri.journal(e.detail or str(e))
+    if not uefi:
+        refusal = note("not_uefi", "This computer starts in an old way (not UEFI), which is not supported.")
+    return {"uefi": uefi, "memory_bytes": memory, "secure_boot": secure_boot(), "chip": chip, "refusal": refusal}
+
+
+def disk_names():
+    return sorted(n for n in os.listdir("/sys/block") if ri.DISK_NAME.fullmatch(n))
+
+
+def within(seconds, function, *args):
+    """function's result, or TimeoutError: a disk that does not answer a read
+    must not keep the others from being listed. The thread is left behind."""
+    box = []
+
+    def run():
+        try:
+            box.append((True, function(*args)))
+        except BaseException as e:  # noqa: BLE001 (handed to the caller)
+            box.append((False, e))
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if not box:
+        raise TimeoutError
+    ok, value = box[0]
+    if not ok:
+        raise value
+    return value
+
+
+def look(path, running):
+    """(description or None, the Disk of the interface or None) for /dev/X."""
+    try:
+        t = within(DISK_SECONDS, ri.describe, path)
+        if t.get("diskseq") is None or not t.get("size"):
+            return None, None
+        v, why = within(DISK_SECONDS, ri.verdict, t, running)
+    except (OSError, ValueError, KeyError, TimeoutError, ri.Refuse) as e:
+        ri.journal(f"{path}: {getattr(e, 'detail', None) or e!r}")
+        name = os.path.basename(path)
+        try:
+            with open(f"/sys/class/block/{name}/diskseq") as f:
+                seq = int(f.read())
+            with open(f"/sys/class/block/{name}/size") as f:
+                size = int(f.read()) * 512
+        except (OSError, ValueError):
+            return None, None
+        return None, {"id": seq, "model": None, "serial": None, "size_bytes": size, "transport": None,
+                      "verdict": "not_offered", "note": note("unreadable", NO_DISK_READ)}
+    return t, {"id": t["diskseq"], "model": cut(t.get("model")), "serial": cut(t.get("serial")),
+               "size_bytes": t["size"], "transport": cut(t.get("transport")), "verdict": v,
+               "note": note(why.code, str(why)) if why else None}
+
+
+def looked():
+    """Every disk a person could mean."""
+    running = ri.running_disks()
+    found = [look(f"/dev/{name}", running) for name in disk_names()]
+    return [(t, d) for t, d in found if d]
+
+
+# -- the service's state ------------------------------------------------------
+
+IDLE = {"state": "idle", "plan": None, "step": None, "percent": None, "note": None, "disk_untouched": True}
+
+
+class Service:
+    def __init__(self, state_file=STATE_FILE, child=None):
+        self.state_file = state_file
+        self.child = child or [sys.executable, "-I", os.path.abspath(__file__), "--run"]
+        self.changed = threading.Condition()
+        self.state, self.version = dict(IDLE), 0
+        self.plan = None            # (the plan as sent, the description, the image)
+        # Probe, Plan and Start one at a time: they read disks and the chip.
+        self.working = threading.Lock()
+        self.restore()
+
+    def restore(self):
+        """What a service that stopped had to say."""
+        try:
+            with open(self.state_file) as f:
+                was = json.load(f)
+        except (OSError, ValueError):
+            return
+        if was.get("state") == "running":
+            was.update(state="failed", step=None, note=note("stopped", STOPPED), disk_untouched=False)
+        self.state = was
+
+    def set(self, **changes):
+        with self.changed:
+            self.state = {**self.state, **changes}
+            self.version += 1
+            try:
+                with open(self.state_file + ".new", "w") as f:
+                    json.dump(self.state, f)
+                os.replace(self.state_file + ".new", self.state_file)
+            except OSError as e:
+                ri.journal(f"the state cannot be kept: {e}")
+            self.changed.notify_all()
+
+    def running(self):
+        return self.state["state"] == "running"
+
+    def idle_only(self):
+        if self.running():
+            raise Error("Busy")
+
+    # -- the methods --
+
+    def Probe(self):
+        with self.working:
+            self.idle_only()
+            return {"computer": computer(), "disks": [d for _, d in looked()]}
+
+    def Plan(self, disk):
+        with self.working:
+            self.idle_only()
+            self.plan = None
+            machine = computer()
+            if machine["refusal"]:
+                raise Error("ComputerRefused", note=machine["refusal"])
+            found = next(((t, d) for t, d in looked() if d["id"] == disk), None)
+            if not found:
+                raise Error("UnknownDisk")
+            t, d = found
+            if d["verdict"] == "not_offered":
+                raise Error("DiskRefused", note=d["note"])
+            try:
+                follows = followed_name()
+                image = ri.check_image(options(disk, follows), os.uname().machine)
+            except (OSError, ri.Refuse) as e:
+                ri.journal(getattr(e, "detail", None) or f"{e!r}")
+                raise Error("CannotCheck", note=note("source", "The system on this stick cannot be read."))
+            sent = {"plan": secrets.token_hex(16), "disk": d, "swap_bytes": 0, "system_version": system_version(),
+                    "follows": follows, "note": d["note"]}
+            self.plan = (sent, t, image)
+            return {"plan": sent}
+
+    def Start(self, plan):
+        with self.working:
+            self.idle_only()
+            if not self.plan or not secrets.compare_digest(self.plan[0]["plan"].encode(), plan.encode()):
+                raise Error("UnknownPlan")
+            sent, t, image = self.plan
+            self.plan = None
+            try:
+                now = within(DISK_SECONDS, ri.describe, f"/dev/disk/by-diskseq/{t['diskseq']}")
+                same, why = ri.same_description(t, now)
+            except (OSError, ValueError, KeyError, TimeoutError, ri.Refuse) as e:
+                same, why = False, f"{e!r}"
+            if not same:
+                ri.journal(why)
+                raise Error("DiskChanged", note=note("disk_changed",
+                                                     "The disk changed after you chose it; choose it again."))
+            job = {"facts": facts(t), "diskseq": t["diskseq"], "image": image, "follows": sent["follows"]}
+            try:
+                child = subprocess.Popen(self.child, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+                child.stdin.write(json.dumps(job).encode())
+                child.stdin.close()
+            except OSError as e:
+                ri.journal(f"the installation could not be started: {e}")
+                raise Error("CannotCheck", note=note("start", NOT_STARTED))
+            self.set(state="running", plan=sent, step="checking", note=None, disk_untouched=True)
+        threading.Thread(target=self.follow, args=(child,), daemon=True).start()
+        return {}
+
+    def follow(self, child):
+        """The child's events, one JSON object a line, to the state."""
+        step, result = "checking", None
+        for line in child.stdout:
+            try:
+                event = json.loads(line)
+                if "step" in event:
+                    step = event["step"]
+                    self.set(step=step, disk_untouched=False)
+                if "result" in event:
+                    result = event["result"]
+            except (ValueError, TypeError):
+                ri.journal("the installation said something that is no event")
+        child.wait()
+        if result is None:
+            self.set(state="failed", step=None, note=note("stopped", STOPPED), disk_untouched=step == "checking")
+        elif not result["failed"]:
+            self.set(state="installed", step=None, note=None, disk_untouched=False)
+        elif result["nothing_written"]:
+            self.set(state="failed", step=None, note=note("not_started", NOT_STARTED), disk_untouched=True)
+        else:
+            sentence = FAILED.get(step, FAILED["erasing"])
+            self.set(state="failed", step=None, disk_untouched=False,
+                     note=note(step, f"{sentence}, so the disk is not installed; install again from the beginning."))
+
+    def Restart(self, target):
+        with self.working:
+            self.idle_only()
+            more = ["--firmware-setup"] if target == "firmware_settings" else []
+            r = subprocess.run(["/usr/bin/systemctl", "reboot", *more], capture_output=True, timeout=60)
+            if r.returncode:
+                ri.journal(r.stderr.decode("utf-8", "replace").strip()[-400:])
+                raise Error("CannotCheck", note=note("restart", "The computer could not be restarted."))
+            return {}
+
+
+# name: {parameter: what it may be}
+METHODS = {"Probe": {}, "Plan": {"disk": int}, "Start": {"plan": str}, "Watch": {},
+           "Restart": {"target": ("system", "firmware_settings")}}
+
+
+def parse_call(raw):
+    """(method, parameters, wants more) of one request, or an Error."""
+    try:
+        call = json.loads(raw)
+        method, parameters = call["method"], call.get("parameters") or {}
+        more = call.get("more", False) is True
+        if not isinstance(method, str) or not isinstance(parameters, dict) \
+                or set(call) - {"method", "parameters", "more"}:
+            raise ValueError
+    except (ValueError, KeyError, TypeError, RecursionError):
+        raise Error("org.varlink.service.InvalidParameter", parameter="message")
+    interface, _, name = method.rpartition(".")
+    if interface != INTERFACE or name not in METHODS:
+        raise Error("org.varlink.service.MethodNotFound", method=method[:TEXT_MAX])
+    takes = METHODS[name]
+    for key in sorted(set(parameters) | set(takes)):
+        kind, value = takes.get(key), parameters.get(key)
+        good = kind is not None and (value in kind if isinstance(kind, tuple)
+                                     else type(value) is kind and (kind is not str or len(value) <= TEXT_MAX))
+        if not good:
+            raise Error("org.varlink.service.InvalidParameter", parameter=key[:TEXT_MAX])
+    return name, parameters, more
+
+
+# -- the socket ---------------------------------------------------------------
+
+class Server:
+    def __init__(self, service, listener, uid):
+        self.service, self.listener, self.uid = service, listener, uid
+        self.slots = threading.BoundedSemaphore(CONNECTIONS)
+        self.watch_slots = threading.BoundedSemaphore(WATCHERS)
+
+    def serve(self):
+        while True:
+            try:
+                conn, _ = self.listener.accept()
+            except OSError:
+                return
+            # Who calls, before a byte is read: anyone but the screens' user
+            # is closed without a word.
+            try:
+                _, uid, _ = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+            except (OSError, struct.error):
+                uid = None
+            if uid != self.uid or not self.slots.acquire(blocking=False):
+                conn.close()
+                continue
+            threading.Thread(target=self.one, args=(conn,), daemon=True).start()
+
+    def one(self, conn):
+        try:
+            self.calls(conn)
+        except OSError:
+            pass
+        except Exception as e:  # noqa: BLE001 (one caller's fault ends one connection)
+            ri.journal(f"a call failed: {e!r}")
+        finally:
+            conn.close()
+            self.slots.release()
+
+    def calls(self, conn):
+        buffered = b""
+        while True:
+            end = time.monotonic() + REQUEST_SECONDS
+            while b"\0" not in buffered:
+                if len(buffered) > REQUEST_MAX or time.monotonic() >= end:
+                    return
+                conn.settimeout(end - time.monotonic())
+                more = conn.recv(REQUEST_MAX)
+                if not more:
+                    return
+                buffered += more
+            raw, buffered = buffered.split(b"\0", 1)
+            if len(raw) > REQUEST_MAX:
+                return
+            try:
+                name, parameters, more = parse_call(raw)
+                if name != "Watch":
+                    answer = getattr(self.service, name)(**parameters)
+            except Error as e:
+                self.fail(conn, e)
+                continue
+            except Exception as e:  # noqa: BLE001 (the caller gets its one sentence)
+                ri.journal(f"{getattr(e, 'detail', None) or e!r}")
+                self.fail(conn, Error("CannotCheck", note=note(
+                    "cannot_check", "The computer or the disk could not be checked; try again or choose another disk.")))
+                continue
+            if name == "Watch":
+                return self.watch(conn, more)
+            self.reply(conn, {"parameters": answer})
+
+    def fail(self, conn, e):
+        error = e.name if "." in e.name else f"{INTERFACE}.{e.name}"
+        self.reply(conn, {"error": error, "parameters": e.parameters})
+
+    def reply(self, conn, message):
+        conn.settimeout(SEND_SECONDS)
+        conn.sendall(json.dumps(message).encode() + b"\0")
+
+    def watch(self, conn, more):
+        if not more:
+            return self.reply(conn, {"parameters": self.service.state})
+        if not self.watch_slots.acquire(blocking=False):
+            return
+        try:
+            seen = -1
+            while True:
+                with self.service.changed:
+                    self.service.changed.wait_for(lambda: self.service.version != seen, timeout=1)
+                    changed, seen = self.service.version != seen, self.service.version
+                    state = self.service.state
+                if changed:
+                    ends = state["state"] in ("installed", "failed")
+                    self.reply(conn, {"parameters": state, **({} if ends else {"continues": True})})
+                    if ends:
+                        return
+                else:
+                    # A watcher that went away gives its place back.
+                    conn.setblocking(False)
+                    try:
+                        if conn.recv(1, socket.MSG_PEEK) == b"":
+                            return
+                    except BlockingIOError:
+                        pass
+        finally:
+            self.watch_slots.release()
+
+
+# -- the child that installs ---------------------------------------------------
+
+class Events:
+    """rouge-install's REPORT in the child: steps to the service, sentences to
+    the journal."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def send(self, **event):
+        try:
+            self.stream.write(json.dumps(event) + "\n")
+            self.stream.flush()
+        except (OSError, ValueError):
+            pass
+
+    def say(self, msg):
+        ri.journal(msg)
+
+    def out(self, msg=""):
+        pass
+
+    def step(self, name):
+        self.send(step=name)
+
+
+def run(job):
+    events = ri.REPORT = Events(os.fdopen(os.dup(1), "w"))
+    os.dup2(2, 1)
+    for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, ri.on_signal)
+    try:
+        o = options(job["diskseq"], job["follows"])
+        arch = os.uname().machine
+        ri.TOOL.update(ri.resolve_tools(ri.TOOLS))
+        ri.TOOL["keeper"] = ri.KEEPER
+        t = ri.describe(o["disk"])
+        if facts(t) != job["facts"]:
+            raise ri.Refuse("the disk changed before the installation started")
+        result = ri.execute(t, o, [], arch, job["image"])
+    except Exception as e:  # noqa: BLE001 (before any write: execute never raises)
+        ri.journal(getattr(e, "detail", None) or f"{e!r}")
+        result = {"failed": True, "nothing_written": True}
+    events.send(result={k: result[k] for k in ("failed", "nothing_written")})
+    return 1 if result["failed"] else 0
+
+
+def listener():
+    """The socket systemd passes."""
+    if os.environ.get("LISTEN_PID") != str(os.getpid()) or os.environ.get("LISTEN_FDS") != "1":
+        raise SystemExit("rouge-installer: started without its socket")
+    for name in ("LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"):
+        os.environ.pop(name, None)
+    os.set_inheritable(3, False)
+    return socket.socket(fileno=3)
+
+
+def main(argv):
+    global ri
+    ri = load_engine(ENGINE)
+    if argv == ["--run"]:
+        return run(json.load(sys.stdin))
+    if argv:
+        raise SystemExit("rouge-installer: takes no argument")
+    sock = listener()
+    ri.TOOL.update(ri.resolve_tools(ri.TOOLS))
+    ri.TOOL["keeper"] = ri.KEEPER
+
+    class Journal(Events):
+        def step(self, name):
+            pass
+
+    ri.REPORT = Journal(None)
+    Server(Service(), sock, pwd.getpwnam(SCREENS_USER).pw_uid).serve()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

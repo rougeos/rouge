@@ -1094,7 +1094,7 @@ def check_chip(without):
     the keeper itself is run here, twice, with a label of this check's own.
     without: go on where there is no chip at all (not where there is one that
     fails)."""
-    r = sh("keeper", "probe", "--wait", "10", check=False)
+    r = sh("keeper", "probe", "--wait", "10", check=False, limit=2 * READ_SECONDS)
     if r.returncode == 1:
         journal(f"security chip: none ({r.stderr.strip()[-300:]})")
         if without:
@@ -1113,7 +1113,7 @@ def check_chip(without):
         answers = []
         for _ in range(2):
             # What it prints is never logged and not kept.
-            r = sh("keeper", "derive", label, check=False, binary=True)
+            r = sh("keeper", "derive", label, check=False, binary=True, limit=2 * READ_SECONDS)
             if r.returncode or len(r.stdout) != 32:
                 raise Refuse(BAD_CHIP, detail=f"the keeper's derive: status {r.returncode}, {len(r.stdout)} bytes; "
                                               + r.stderr.decode("utf-8", "replace").strip()[-600:])

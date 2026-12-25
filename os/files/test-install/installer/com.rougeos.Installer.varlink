@@ -1,0 +1,74 @@
+# The installer of the stick. One installation at a time.
+interface com.rougeos.Installer
+
+# A thing to tell the person: a code the screens have their own words for
+# (localized, D95/D217), the names that go in them, and an English sentence
+# for the journal and for tests.
+type Note (code: string, names: [string]string, sentence: string)
+
+type Computer (
+  uefi: bool,
+  memory_bytes: int,
+  secure_boot: (on, off, setup_mode, unknown),
+  chip: (works, none, unusable),
+  # Why nothing can be installed here at all; null when something can.
+  refusal: ?Note
+)
+
+type Disk (
+  # The kernel's sequence number: never reused while the stick runs.
+  id: int,
+  model: ?string,
+  serial: ?string,
+  size_bytes: int,
+  transport: ?string,
+  # erase_shared: other disks can lose data; the screens ask for one more tick.
+  verdict: (erase, erase_named, erase_shared, not_offered),
+  # What is on it, or why not. erase: null.
+  note: ?Note
+)
+
+# What Start will do, whole. swap_bytes is the service's own choice.
+type InstallPlan (
+  plan: string,
+  disk: Disk,
+  swap_bytes: int,
+  system_version: ?string,
+  follows: string,
+  note: ?Note
+)
+
+method Probe() -> (computer: Computer, disks: []Disk)
+
+# Looks only. Writes nothing.
+method Plan(disk: int) -> (plan: InstallPlan)
+
+# The point of no return.
+method Start(plan: string) -> ()
+
+# With "more": one reply at once with the state as it is, then one at each
+# change, until it ends. Anyone who joins late gets the same first reply.
+method Watch() -> (
+  state: (idle, running, installed, failed),
+  plan: ?InstallPlan,
+  step: ?(checking, erasing, formatting, copying, installing, verifying, finishing),
+  # 0 to 100, only where it is measured; else null.
+  percent: ?int,
+  # failed: what happened. disk_untouched says whether anything was written.
+  note: ?Note,
+  disk_untouched: bool
+)
+
+# Refused while an installation runs.
+method Restart(target: (system, firmware_settings)) -> ()
+
+# Stage 3: method FinishProtection(disk: int) -> ()
+# and Plan gets "protect: ?bool". Neither is here before.
+
+error Busy ()
+error ComputerRefused (note: Note)
+error UnknownDisk ()
+error DiskRefused (note: Note)
+error UnknownPlan ()
+error DiskChanged (note: Note)
+error CannotCheck (note: Note)
