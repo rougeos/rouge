@@ -323,6 +323,8 @@ pub struct Comp {
     /// answering if it is still the pointer's or the keyboard's grab (the
     /// grab's serial says so; `release_input`).
     pub client_grab: Option<ClientGrab>,
+    /// Until those buttons are let go, however the menu ends.
+    pub held_press: Option<HeldPress>,
     /// Buttons whose press went to no client and started nothing of ours
     /// that ends at the release (`press_kept`): their release goes to no
     /// client either.
@@ -605,6 +607,7 @@ impl Comp {
             pointer_moved: false,
             grab_window: None,
             client_grab: None,
+            held_press: None,
             kept_presses: Vec::new(),
             menu_presses: Vec::new(),
             activating: None,
@@ -1541,7 +1544,7 @@ impl Comp {
     /// A move or resize grab given to the client of `surface`.
     fn note_client_grab(&mut self, surface: &WlSurface, serial: Serial) {
         if let Some(c) = surface.client() {
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, had: None, held: Vec::new(), pressed_on: None });
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, had: None });
         }
     }
 
@@ -1968,7 +1971,7 @@ impl Comp {
             return;
         }
         let mut first_click = None;
-        if state == smithay::backend::input::ButtonState::Pressed && !pointer.is_grabbed() {
+        if state == smithay::backend::input::ButtonState::Pressed && !pointer.is_grabbed() && self.held_press.is_none() {
             if self.surface_under(pos).is_none()
                 && let crate::decorations::WinHit::Frame(w, part) = self.window_hit(pos)
                 // With another button held, only a server frame's own parts
@@ -2061,10 +2064,13 @@ impl Comp {
         // The button that kept the pointer in a menu's client is up: the
         // pointer is where it is again.
         if !pressed
-            && let Some(g) = self.client_grab.as_mut()
-            && let Some(i) = g.held.iter().position(|b| *b == button)
+            && let Some(h) = self.held_press.as_mut()
+            && let Some(i) = h.buttons.iter().position(|b| *b == button)
         {
-            g.held.remove(i);
+            h.buttons.remove(i);
+            if h.buttons.is_empty() {
+                self.held_press = None;
+            }
             self.refresh_pointer_focus();
         }
         if let Some(s) = hit.as_ref()
@@ -2202,11 +2208,8 @@ impl Comp {
     pub fn pointer_to(&mut self, pos: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
         let under = self.surface_under(pos);
         self.glide_over(under.as_ref().map(|u| &u.0));
-        let under = self.kept_in_menu(under).map(|(s, p)| (s.into(), p));
         let pointer = self.seat.get_pointer().unwrap();
-        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-        pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
-        pointer.frame(self);
+        self.pointer_motion(&pointer, pos, under, time);
         // The pointer is drawn by us: it moved, so the output changed. It is
         // not drawn over the cover (render.rs).
         if !self.lock.is_shut() {
@@ -2309,6 +2312,15 @@ pub struct Ping {
     pub answering: bool,
 }
 
+/// A press that a popup grab came over (`Comp::held_press`): the client, the
+/// buttons it has had down since before the grab, and the surface of its that
+/// they were pressed on, with that surface's place.
+pub struct HeldPress {
+    pub client: smithay::reexports::wayland_server::backend::ClientId,
+    pub buttons: Vec<u32>,
+    pub on: (WlSurface, Point<f64, Logical>),
+}
+
 /// A grab given to a client (`Comp::client_grab`).
 pub struct Activating {
     window: Window,
@@ -2329,11 +2341,6 @@ pub struct ClientGrab {
     /// (`Comp::keyboard_had`). None: nobody had it (a press on the desktop
     /// came before), and a bar's menu leaves it so (T879).
     pub had: Option<WlSurface>,
-    /// For a popup grab, the buttons the client has had down since before
-    /// it, and the surface of its that they were pressed on, with that
-    /// surface's place (`Comp::kept_in_menu`).
-    pub held: Vec<u32>,
-    pub pressed_on: Option<(WlSurface, Point<f64, Logical>)>,
 }
 
 /// How far in from the place area's edges a new window too big for it is
@@ -2984,23 +2991,6 @@ impl Comp {
         }
     }
 
-    /// Where a motion's events go while a popup grab has the pointer and a
-    /// button from before it is down: to what is under it, if that is the
-    /// grab's client's, else to the surface the button was pressed on, as the
-    /// protocol's implicit grab has it, which the popup grab replaced. So the
-    /// client hears the release wherever it is: a menu pressed open, dragged
-    /// away from and let go.
-    fn kept_in_menu(&self, under: Option<(WlSurface, Point<f64, Logical>)>) -> Option<(WlSurface, Point<f64, Logical>)> {
-        if self.lock.is_shut() {
-            return under;
-        }
-        let Some(g) = self.client_grab.as_ref().filter(|g| g.held.iter().any(|b| self.buttons_down.contains(b))) else { return under };
-        if under.as_ref().is_some_and(|(s, _)| s.client().is_some_and(|c| c.id() == g.client)) {
-            return under;
-        }
-        g.pressed_on.clone().filter(|(s, _)| s.alive()).or(under)
-    }
-
     /// A layer surface goes, or is taken off the screen: a menu of its still
     /// open goes with it. Nobody would see it, and it would keep the keyboard
     /// (T879).
@@ -3018,9 +3008,20 @@ impl Comp {
         let pos = pointer.current_location();
         let under = self.surface_under(pos);
         self.glide_over(under.as_ref().map(|u| &u.0));
-        let under = under.map(|(s, p)| (s.into(), p));
+        self.pointer_motion(&pointer, pos, under, smithay::backend::input::InputTime::now());
+    }
+
+    /// The pointer's motion to `pos`, where `under` is, for every focus the
+    /// compositor itself finds. While a button that was down as a popup grab
+    /// began is still down (`held_press`), and nothing of its client is under
+    /// the pointer, the events go to the surface it was pressed on, as the
+    /// protocol's implicit grab has it, which the popup grab replaced. So the
+    /// client hears the release wherever it is: a menu pressed open, dragged
+    /// away from and let go.
+    fn pointer_motion(&mut self, pointer: &smithay::input::pointer::PointerHandle<Self>, pos: Point<f64, Logical>, under: Option<(WlSurface, Point<f64, Logical>)>, time: smithay::backend::input::InputTime) {
+        let kept = self.held_press.as_ref().filter(|h| h.on.0.alive() && !under.as_ref().is_some_and(|(s, _)| s.client().is_some_and(|c| c.id() == h.client)));
+        let under = kept.map(|h| h.on.clone()).or(under).map(|(s, p)| (s.into(), p));
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-        let time = smithay::backend::input::InputTime::now();
         pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
         pointer.frame(self);
     }
@@ -3357,12 +3358,8 @@ impl XdgShellHandler for Comp {
         // keyboard after would do that: the old pointer grab's unset puts the
         // keyboard on the window before the new grab takes it to the popup.
         // Check this again at each move of the pin.
-        // Read before the popup's grab replaces the press's own. A submenu
-        // keeps what its menu's grab had.
-        let pressed_on = self.client_grab.as_ref().and_then(|g| g.pressed_on.clone()).filter(|_| self.client_grab.as_ref().is_some_and(|g| !g.held.is_empty())).or_else(|| {
-            let start = seat.get_pointer()?.grab_start_data()?;
-            start.focus.map(|(under, at)| (under.0, at))
-        });
+        // Read before the popup's grab replaces the press's own.
+        let start = seat.get_pointer().and_then(|p| p.grab_start_data()).and_then(|d| d.focus);
         let keyboard = seat.get_keyboard();
         if let Some(keyboard) = &keyboard {
             keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), smithay::utils::SERIAL_COUNTER.next_serial());
@@ -3376,9 +3373,13 @@ impl XdgShellHandler for Comp {
             keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
         }
         if let Some(c) = surface.wl_surface().client() {
-            let held = self.buttons_down.iter().copied().filter(|b| !self.kept_presses.contains(b)).collect();
-            let pressed_on = pressed_on.filter(|(s, _)| s.client().is_some_and(|o| o.id() == c.id()));
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), had, held, pressed_on });
+            // A submenu keeps what its menu's grab found.
+            if self.held_press.as_ref().is_none_or(|h| h.client != c.id()) {
+                let buttons: Vec<u32> = self.buttons_down.iter().copied().filter(|b| !self.kept_presses.contains(b)).collect();
+                let on = start.filter(|(under, _)| under.0.client().is_some_and(|o| o.id() == c.id()));
+                self.held_press = on.filter(|_| !buttons.is_empty()).map(|(under, at)| HeldPress { client: c.id(), buttons, on: (under.0, at) });
+            }
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), had });
         }
     }
 
@@ -3671,7 +3672,7 @@ impl WaylandDndGrabHandler for Comp {
                 if self.activating.as_ref().is_some_and(|a| a.serial == serial) {
                     self.activating = None;
                 }
-                self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None, had: None, held: Vec::new(), pressed_on: None });
+                self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None, had: None });
             }
             GrabType::Touch => source.cancel(),
         }
