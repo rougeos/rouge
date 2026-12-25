@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-25
-updated: 2026-12-25T11:28Z
+updated: 2026-12-25T14:02Z
 ---
 
 ## Goal
@@ -43,3 +43,4 @@ Update drivers/soc/apple/refkey.rs in rougeos/linux-apple so ensure_machine_refk
 - 2026-12-25T11:28Z variant=apple CI run 51769871402 passed 100% green in 1h2m10s and os-coordinator merged T1544 (rouge-apple-7.4.0-rev4) onto main at 774297687 (#10257):
   - Deleted merged branch mac/t1544-sep-rev4, worktree build/worktrees/t1544-sep-rev4, and branch Actions cache.
   - main CI run 51777740742 is queued to build and cache rouge-apple-7.4.0-rev4 on main; once green, will pre-seal the rev4 M1 image for fresh-state boot 1 verification (machine-secret first, then Touch ID activation in the same boot).
+- 2026-12-25T14:02Z main variant=apple CI run 51784934005 (5a715184c, rouge-apple-7.4.0-rev4) passed 100% green in 1h18m19s (saving rev4 to main's cache). Pre-sealed rouge-dev-m1-5a715184c.raw (fresh @machine with only aurora-sep-xart-owned.bin) and rotated out obsolete 9ce7eb480 images; ready to boot-verify fresh-state machine-secret -> Touch ID on next M1 reboot into m1n1.

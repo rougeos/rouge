@@ -87,11 +87,12 @@ Nothing of ours extends a PCR or reads one. What extends them is the firmware an
 | 11 | Every section of the UKI, the `.cmdline` with the composefs digest included, then the boot phases | systemd-stub; systemd-pcrphase for the phases | systemd's documentation (TPM2 PCR measurements page), as summarized in spec 21 section 3.1. Whether the pcrphase units run on our image was not checked here; nothing of ours disables them |
 | 12 | Command line, add-ons and credentials the stub accepted, the ESP's `loader/credentials/*.cred` included | systemd-stub | Same; and task T216's reading of systemd 261.5's source |
 | 15 | Machine ID and similar | systemd | Same; not checked on our image |
-| NvPCRs | systemd's NV-based registers | `systemd-tpm2-setup-early.service` in the initramfs creates them; `os/files/bootc/dracut/90rouge-tpm2-hwdb/` gives it the hardware database entry that marks TPMs where they break | `os/files/presets/50-rouge-no-tpm2-setup.conf` and the hwdb module, which read systemd 261.5's `src/tpm2-setup/tpm2-setup.c` |
+| NvPCRs | systemd's NV-based registers | Nobody: off (below) | `os/files/presets/50-rouge-no-nvpcr.conf`; integrity test TT1 |
 
 Turned off by us:
 
 - `systemd-tpm2-setup.service` (the main system's half): kept from running by a condition never met (`os/files/presets/50-rouge-no-tpm2-setup.conf`). The initramfs half still runs and creates systemd's storage root key (SRK) if missing. Nothing of ours uses the SRK.
+- NvPCRs (task T1548): their four definitions are masked in the system and in the initramfs, and `systemd-pcrproduct.service` and `systemd-pcrlogin@.service`, which would write one, do not run. With them a power cut counts as a failed try on the TPM, and it no longer should. A TPM that already has the indices keeps them, unwritten and unused, and an `nvpcr-anchor.*.cred` file that an earlier image left on the ESP stays and is read by nothing. An encrypted partition must not be set to measure into an NvPCR (`tpm2-measure-keyslot-nvpcr=`, which systemd's partition discovery sets for an encrypted root): it would fail. Ours are not opened that way.
 - The seven `systemd-pcrlock-*` services: off by our preset (`os/files/presets/10-rouge.preset`). With `/var` in memory they made a new NV index at every boot (Q131).
 
 Left on: `systemd-pcrextend.socket` (measurements on request, for root; nothing of ours asks). `systemd-tpm2-clear.service` and `systemd-factory-reset.socket` are off until our reset is designed (D110).
@@ -152,7 +153,7 @@ A machine without any backend therefore starts and runs, but has no accounts, no
 | `machine-secret`'s `tpm2` backend (`/usr/libexec/rouge/machine-secret.d/tpm2`), for `rouge-machine-area` | `tpm2_createprimary`, `tpm2_hmac`, `tpm2_flushcontext` | Ours |
 | `os/accounts` | Nothing | Ours |
 | systemd-stub, systemd-pcrphase, PID 1 | PCR 11, 12, 15 measurements | systemd |
-| `systemd-tpm2-setup-early` (initramfs) | SRK, NvPCRs | systemd |
+| `systemd-tpm2-setup-early` (initramfs) | SRK | systemd |
 | PID 1, `systemd-creds` | Decrypt ESP credentials (section 2.6) | systemd |
 | `systemd-tpm2-clear` | Clears the TPM on a factory reset request (off in our preset) | systemd |
 | `systemd-cryptenroll`, `systemd-cryptsetup`, pcrlock | Not used | — |
@@ -237,7 +238,7 @@ Integrity test MS3 (`os/tests/keeper-dump-guest.sh`) proves it on the TEST image
 
 ## 6. Not determined from the repository
 
-- Whether systemd-pcrphase and the PCR 15 measurement units actually run on our image, and which NvPCRs systemd 261.5 extends on it. Only PCR 7, 11 and 12 values are recorded by our tests.
+- Whether systemd-pcrphase and the PCR 15 measurement units actually run on our image. Only PCR 7, 11 and 12 values are recorded by our tests.
 - Whether `bootc container ukify` adds any PCR-related section by itself. Read: `seal-image` passes no PCR key. The UKI's section list (`uki-inspect.txt`, written by sealing) was not read for this page.
 - What a TPM clear followed by a boot does in practice on our image (the area stays closed is read in the script; not run for this page), and how `systemd-tpm2-clear` and our missing factory-reset unit for `@machine` would combine.
 - Whether anything outside this repository (the desktop, a future sign-in screen) will read the machine ID as stable.

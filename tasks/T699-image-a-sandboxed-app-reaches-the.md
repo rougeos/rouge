@@ -5,7 +5,8 @@ status: in-progress
 owner: t611-offered
 area: os
 created: 2026-12-23
-updated: 2026-12-25T12:25Z
+updated: 2026-12-25T14:06Z
+blocked: The owner's answer in T826: how apps and development environments are linked.
 ---
 
 ## Goal
@@ -22,7 +23,7 @@ Starts when the protocol is on main and in a pin of the desktop's elements.
 
 - [x] In the image, flatpak run and the portal's sub-sandbox each give the compositor a client with the app's id
 - [x] The ceiling refuses the socket inherit-wayland-socket, in its own file and in a grant
-- [ ] No file permission the ceiling allows reaches the ordinary socket or the compositor's control socket (T686 refuses all of xdg-run)
+- [x] No file permission the ceiling allows reaches the ordinary socket or the compositor's control socket (T686 refuses all of xdg-run)
 - [x] What an app is offered equals the desktop's table (T611)
 - [x] An image whose compositor does not offer the protocol fails the image test, since Flatpak would fall back in silence
 - [ ] A dev container given the display gets a context of its own, under a name agreed with the desktop (spec 05)
@@ -46,3 +47,8 @@ Starts when the protocol is on main and in a pin of the desktop's elements.
 - 2026-12-25T11:55Z checked: An image whose compositor does not offer the protocol fails the image test, since Flatpak would fall back in silence
 - 2026-12-25T11:55Z checked: The ceiling refuses the socket inherit-wayland-socket, in its own file and in a grant
 - 2026-12-25T12:25Z On main: the socket that hands an app a connection of its starter's is never given, and every build checks it (G21). Left: a development environment that is given the display.
+- 2026-12-25T14:05Z checked: No file permission the ceiling allows reaches the ordinary socket or the compositor's control socket (T686 refuses all of xdg-run)
+- 2026-12-25T14:06Z Checked: the files an app may be given today are its own settings for GTK and the person's own folder. None leads to the desktop's sockets.
+  - A rule that such a path can never be listed comes with the next change of our Flatpak patches (T527).
+  - Left: a development environment that is given the display. How apps and environments are linked is with the owner (T826).
+- 2026-12-25T14:06Z blocked: The owner's answer in T826: how apps and development environments are linked.

@@ -1,0 +1,77 @@
+---
+id: T1550
+title: Menus in a surface of their own: press, hold, let go over an item
+status: in-progress
+owner: t1550-held-press
+area: kit
+created: 2026-12-25
+updated: 2026-12-25T14:44Z
+blocked: Waits for T1543 (long menus): choosing an item by letting go over it changes the same files, popups.rs and the menu components. The renderer's and the compositor's halves are done.
+parent: T535
+---
+
+## Goal
+
+On the classic Mac a menu is also used in one gesture: press its title, hold, move to an item, let go. Our menus do this inside a window (T137), with a check.
+
+A menu in a surface of its own probably does not. The design says how it should work (kit/docs/proposals/overlay-surfaces.md, section 6, "The held press"): the pointer's moves and its release over the menu are handed to the trigger, which has the press. Read in the code on 2026-12-25, that part is not there, and the check that the page asks for was never written. It was found with T1543, whose trial let go over such a menu: the menu closed and chose nothing.
+
+It matters now, because the menus of the menu bar always open in a surface of their own (T879), and because it is one more thing to hold before menus leave their window by default (T535).
+
+## Done when
+
+- [x] Shown first, on main: what a held press does today with a menu of the menu bar and with a window's menu in a surface of its own
+- [ ] A press on the trigger, held, moved to an item and let go there chooses it; the rows light on the way, a submenu opens, and letting go outside closes the menu and chooses nothing: with a menu of the bar, with a window's menu and with a select's list
+- [ ] In the menu bar, moving to another title with the button held opens its menu in place of the first
+- [ ] A quick click still opens the menu and leaves it open, and no window gets the press or the release
+- [ ] Each new check was seen to fail with its fault put back; the whole kit run is read
+
+## Log
+
+- 2026-12-25T11:42Z assigned: t1550-held-press
+- 2026-12-25T11:43Z started
+- 2026-12-25T11:53Z Measured on main under our compositor (trial branch kit/t1550-trial, hosted runs gh-51779796487, gh-51780148093, gh-51780515729).
+  - In a window the gesture works (menu and select: release on the third row chooses, outside closes, a click stays).
+  - In a surface of its own (KIT_OVERLAY_SURFACES=1) a menu and a select do not even open on a click held 0.2 s: the popup's grab takes the keyboard from the window, the renderer cancels the held press, the menu closes.
+  - In the shell's bar a click works; held to a row and released chooses nothing (the release goes to the popup's surface); released on the desktop the client gets no release at all.
+  - Plan sent to kit-coordinator; no product code.
+- 2026-12-25T11:55Z checked: Shown first, on main: what a held press does today with a menu of the menu bar and with a window's menu in a surface of its own
+- 2026-12-25T11:55Z Shown on main by the agent, under our compositor (hosted jobs gh-51779796487, gh-51780148093, gh-51780515729), and read by the coordinator.
+  - A menu in its window works: press, hold, let go over the third row chooses it.
+  - A menu of the menu bar opens with a click, but press, hold and let go over a row chooses nothing, and the menu stays open. This is so in the image today.
+  - A window's menu in a surface of its own (off by default) does not open at all with a click of a person's length: the popup takes the keyboard, and the window's held press is canceled for it. Our checks click in one breath, so none saw it. T535 cannot become the default before this is repaired.
+  - The plan is accepted: the renderer no longer cancels a press when the keyboard goes to the window's own popup, the framework joins the moves and the release over a popup to the trigger's press, and the compositor hands over a release outside our surfaces.
+- 2026-12-25T11:55Z kit-coordinator accepted the plan with another way for the backend: a small proposed renderer patch (no cancel when the keyboard goes to the window's own popup) and PointerButtonOnPopup, plus the compositor's implicit grab. Starting the patch and the compositor's part on kit/t1550-held-press; popups.rs waits for T1543.
+- 2026-12-25T12:37Z The coordinator read the branch (e045b5d5a) and hosted jobs gh-51783530344 and gh-51783540352.
+  - Renderer: the proposed patch is accepted (16 lines). With it a click of a person's length leaves the menu open: a window's menu, a select and the bar's. It goes in with the next pin.
+  - Compositor: the new check passes on both painters and fails with its fault put back. One case is missing: a change of the scene while the button is held over the desktop.
+  - Not shown yet: the menus of GTK and Qt apps (the script failed before it measured anything), and choosing an item by letting go over it, which waits for T1543.
+- 2026-12-25T12:38Z The renderer trial (gh-51783540352, with the proposed patch) shows one thing only: a slow click leaves a menu in its own surface open, in a window's menu, a select and the bar. Held to the third item it still chooses nothing in a surface of its own: that part waits for T1543. The coordinator accepted the patch and reviews of the compositor's part are being answered.
+- 2026-12-25T13:00Z Compositor part ready for review on kit/t1550-held-press (263d64c08).
+  - A release after a popup grab goes to the surface the button was pressed on, also after the menu is gone, and every change of focus the compositor finds keeps to it.
+  - Checks: gh-51786739147 clean on both painters (PASS: 0 failed), three faults red (9, 1 and 2 failures). Lint and 365 unit tests passed (gh-51788454096). GTK 4 and Qt 6 menus behave the same before and after (gh-51787703973).
+  - Still waiting for T1543: popups.rs and the components.
+- 2026-12-25T13:00Z The coordinator read the compositor's half at 263d64c08 and sent it back with four points.
+  - The menus of GTK 4 and Qt 6 apps are the same before and after (hosted job gh-51787703973).
+  - Found on the way and repaired: an app that took its menu away under a held button made the release go to another app's window.
+  - To repair: the record of a held press can outlive its button, when a dialog of the app ends the press in between. No other window could be activated then. And a drag that begins from the held press must find the window it is over.
+  - After that the whole desktop run.
+- 2026-12-25T13:02Z Checks of ours that open a menu with test_click, which presses and lets go in one breath, and should hold about 100 ms (found by search, not run): overlay_surfaces.py (open_menu), shell_menus.py (click), edit_menu.py, focus_dismiss.py. several_windows.py and active_look.py not read closely. The change comes with the components.
+- 2026-12-25T13:06Z The coordinator read the compositor's half at c48c7481f: the four points are answered. It is accepted once its fault run and the whole desktop run are green and read.
+  - The renderer's half is in the next renderer version, on kit/joint-s, with the framework's line that uses it.
+- 2026-12-25T13:18Z The coordinator read the whole desktop run of the compositor's half at c48c7481f (51789174133) and its fault run (51789170848).
+  - Every check of main passes on both processor types and both painters. The new step adds 72 checks a type; 70 pass.
+  - A dialog that ends the held press: green, and red with the fault put back.
+  - Open: the new check of a drag begun from the held press is red, also with the whole repair switched off. So the repair is not what stops the drag; whether the check or an older gap does is being looked at. Nothing else holds this half.
+- 2026-12-25T13:24Z Drag trial (gh-51791303705), branch and main's compositor alike:
+  - a drag started with the press that opened a menu enters the other window and drops there. The red check was the check's fault: the other window had no data device.
+  - a drag started with a press made inside an open menu is refused on both, with no word to the client: the compositor is never asked (dnd_requested is not called), so the library refuses it, its pointer grab holding the opening press's serial and not this one's. An older gap, for a task of its own.
+- 2026-12-25T13:29Z The compositor's half is accepted at 298dee4f3 and is in the next joint tree.
+  - The check of a drag begun from the held press was wrong: its second window had not signed up for drags. Corrected, it passes on both painters and fails with its fault put back (hosted job gh-51791903615).
+  - Every other check of the desktop passed on both processor types on the commit before, which differs in one line of that check (51789174133).
+  - Found with it: a drag begun by a press inside an already open menu never starts. It is older than this work and is T1551.
+  - What is left is the framework's half: choosing an item by letting go over it.
+- 2026-12-25T13:29Z blocked: Waits for T1543 (long menus): choosing an item by letting go over it changes the same files, popups.rs and the menu components. The renderer's and the compositor's halves are done.
+- 2026-12-25T13:55Z The renderer's and the compositor's halves are in the eighteenth joint tree (kit/joint-s, 6eb5b942e). Its whole kit run (51795593358) and desktop run (51795596369) have started.
+- 2026-12-25T14:44Z The first two parts are on main in 241bcb975 (compositor), 7ca2de4aa (framework) and the renderer's new version; kit run 51795593358 and desktop run 51795596369, read job by job.
+  - Left: choosing an item by letting go over it, after T1543.

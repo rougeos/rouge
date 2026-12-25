@@ -1131,6 +1131,51 @@ def t_battery_history():
                                  f"[with no area]\n{three}")
 
 
+# The TPM's count of failed tries, and its NV indices where systemd puts its
+# NvPCRs (0x1d10200 and up). The wait lets the start's last units end.
+TPM_TRIES = (
+    "systemctl is-system-running --wait >/dev/null; "
+    "echo \"tries=$(tpm2_getcap properties-variable | sed -n 's/^TPM2_PT_LOCKOUT_COUNTER: *//p')\"; "
+    "echo \"nvpcr_indices=$(tpm2_getcap handles-nv-index | grep -ci 0x1d102)\"; "
+    "echo \"area=$(systemctl is-active rouge-machine-area.service)\"; "
+    "echo \"failed_units=$(systemctl list-units --state=failed --no-legend --plain | awk '{print $1}' | tr '\\n' ' ')\""
+)
+
+
+def t_tpm_tries():
+    """TT1: losing power adds nothing to the TPM's count of failed tries, which
+    closes the chip to anything with a PIN when it is too high (task T1548)."""
+    title = "A power cut does not count as a failed try on the TPM"
+    crit = ("After three power cuts, the TPM's lockout counter is what it was after the first start, no NV index of "
+            "systemd's NvPCRs exists, the machine area opens and no unit has failed")
+    d = overlay("TT1")
+    v = vm(d, "TT1")
+    reads = []
+    try:
+        v.start()
+        for start in range(4):
+            v.login(300)
+            # The first start and the last are read; a read in between would
+            # add nothing.
+            if start in (0, 3):
+                reads.append(v.run(TPM_TRIES, timeout=180)[1])
+            if start == 3:
+                v.poweroff()
+                break
+            v.run("sync; systemctl is-system-running --wait >/dev/null", timeout=180)
+            v.power_cut()
+            # The same machine started again: its disk, variables and TPM.
+            v = vmtest.VM(d, os.path.join(A.out, f"serial-TT1-cut{start + 1}.log"), arch=v.arch, accel=v.accel,
+                          vars_file=v.vars_file, code=v.code, secure_boot=v.secure_boot, tpm_dir=v.tpm_dir)
+            v.start()
+    finally:
+        v.stop()
+    before, after = (vmtest.Facts(r) for r in reads)
+    ok = (bool(before.get("tries")) and before.get("tries") == after.get("tries") and before.get("nvpcr_indices") == "0"
+          and after.get("nvpcr_indices") == "0" and after.get("area") == "active" and not after.get("failed_units"))
+    record("TT1", title, crit, ok, f"[first start]\n{reads[0]}\n[after three power cuts]\n{reads[1]}")
+
+
 # What a refused start prints on the serial console, after which no login
 # can come (task T320: a tamper test waited its whole limit, 2 or 4 minutes,
 # for a login that must not come, where a normal start logs in in 17 s; 24 of
@@ -7843,6 +7888,7 @@ TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a sign
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 TESTS["BH1"] = t_battery_history  # UPower's history is kept in the machine area (task T1537)
+TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)
 
 
 def main():

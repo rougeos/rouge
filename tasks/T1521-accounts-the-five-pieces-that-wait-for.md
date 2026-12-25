@@ -5,7 +5,7 @@ status: in-progress
 owner: t1521-joint
 area: os
 created: 2026-12-25
-updated: 2026-12-25T08:55Z
+updated: 2026-12-25T14:23Z
 blocked: Ready. It waits for the outside readings, and they wait for the owner's answer in T1487.
 parent: T1487
 ---
@@ -63,3 +63,7 @@ So they are merged into one branch ahead of time, on this side only. Nothing is 
 - 2026-12-25T08:55Z The five repairs are merged on the shared branch, with a check added to the two-restart test. Local checks pass. Not pushed: waits for main.
 - 2026-12-25T08:55Z The five branches with the last repairs are merged in locally, without a conflict (76e25e89c, not pushed), and every local check passes, the unit tests of five programs among them. ST2 now also checks that the rest of an update is staged only after its start was marked good; it runs with the next push.
   - Next: main with the sixteenth desktop is merged in, then one full run.
+- 2026-12-25T14:08Z Main at defba65e6 is merged into base/joint-1, six conflicts, both sides kept. Local checks and the account service's unit tests pass. Not pushed; waiting for the coordinator's reading.
+- 2026-12-25T14:09Z Main of today (defba65e6) is merged in: f5f9cc765. Six conflicts, both sides kept in each, read by the OS coordinator. Its full run starts now, to find trouble early; it does not land before the answer in T1487.
+  - New for these pieces: the tests' power cut now takes the security chip's power too.
+- 2026-12-25T14:23Z Correction: the full run is 51797336034. The number logged before, 51797335967, is the account service's own tests on the same commit; they passed.

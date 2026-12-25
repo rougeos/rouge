@@ -98,6 +98,8 @@ build-depends:
 # For the check of the session bus's unit below.
 - freedesktop-sdk.bst:components/dbus.bst
 - freedesktop-sdk.bst:components/grep.bst
+# The NvPCR definitions and units that are masked below (T1548).
+- freedesktop-sdk.bst:components/systemd.bst
 
 variables:
   strip-binaries: ''
@@ -126,6 +128,18 @@ config:
   - install -Dm644 50-rouge-portal-front.conf "%{install-root}%{indep-libdir}/systemd/user/xdg-desktop-portal.service.d/50-rouge-portal-front.conf"
   - install -Dm644 50-rouge-desktop-folder.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-desktop-folder.conf"
   - install -Dm644 50-rouge-no-tpm2-setup.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-tpm2-setup.service.d/50-rouge-no-tpm2-setup.conf"
+  # No NvPCRs (T1548): every definition masked, and the two units that would
+  # write one off. The initramfs has the same masks (90rouge-tpm2-hwdb).
+  - |
+    install -d "%{install-root}%{sysconfdir}/nvpcr"
+    for f in "%{indep-libdir}"/nvpcr/*.nvpcr; do
+      [ -e "$f" ]
+      ln -s /dev/null "%{install-root}%{sysconfdir}/nvpcr/${f##*/}"
+    done
+    for u in systemd-pcrproduct.service systemd-pcrlogin@.service; do
+      [ -e "%{indep-libdir}/systemd/system/$u" ]
+      install -Dm644 50-rouge-no-nvpcr.conf "%{install-root}%{indep-libdir}/systemd/system/$u.d/50-rouge-no-nvpcr.conf"
+    done
   - install -d "%{install-root}%{sysconfdir}/systemd/system-generators"
   - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-ssh-generator"
   - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-imds-generator"
