@@ -11,8 +11,8 @@
 #
 #   --loads a,b     none cpu build bigwrite smallwrite memory, joined with +
 #                   (default: each, and cpu+bigwrite)
-#   --levers a,b    slice rt preempt memlow bfq iocost, or none (default: all);
-#                   each runs only under the loads it can matter for
+#   --levers a,b    slice rt memlow, and by name only preempt bfq iocost; or
+#                   none. Each runs only under the loads it can matter for
 #   --all-pairs     every chosen lever under every chosen load
 #   --seconds N     how long the window is dragged (8)
 #   --openings N    launcher openings per window of measurement (4)
@@ -30,8 +30,8 @@
 # Frames alone, with nothing changed: lab/smooth.sh --levers none [--loads none].
 #
 # Needs: the machine running our TEST image, reachable with lab/ssh.sh (from a
-# git worktree, link build/lab to the main checkout's). Takes about eight
-# minutes with everything. Do not use the machine meanwhile: the script moves
+# git worktree, link build/lab to the main checkout's). Takes about six
+# minutes as it is. Do not use the machine meanwhile: the script moves
 # a pointer and types. LAB_HOST, LAB_SSH_PORT, LAB_SSH_KEY and
 # LAB_KNOWN_HOSTS point it at a VM (rehearsal; a VM's frame figures mean
 # nothing).

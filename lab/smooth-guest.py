@@ -23,6 +23,9 @@ ME = os.path.abspath(__file__)
 # The bound agreed with the desktop (T274): wake to running, in 99 of 100.
 WAIT_BOUND_MS = 0.5
 LOADS = ["none", "cpu", "build", "bigwrite", "smallwrite", "memory", "cpu+bigwrite"]
+# The levers of a run that names none. The others gave no gain on the test PC
+# (bfq, iocost) or are refused at run time (preempt), and run when named.
+DEFAULT_LEVERS = ["slice", "rt", "memlow"]
 # Which lever is worth taking under which load (any part of a joined load).
 MATTERS = {
     "slice": {"cpu", "build", "memory"},
@@ -547,7 +550,9 @@ class Loads:
         for kind, u in self.units.items():
             a, b = before[kind], after[kind]
             if not a or not b:
-                bad.append(f"the {kind} load ended during the window")
+                why = sh("journalctl", "-b", "-o", "cat", "--since=-60s", "--grep",
+                         f"oom.*{u['unit']}|{u['unit']}.*oom|Out of memory: Killed", check=False)
+                bad.append(f"the {kind} load ended during the window" + (f" ({why.splitlines()[-1][:200]})" if why else ""))
                 continue
             busy = (b["cpu_us"] - a["cpu_us"]) / 1e6 / seconds
             did[kind] = {"cores_busy": round(busy, 2)}
@@ -706,7 +711,11 @@ def snapshot(desk, disk):
                f"{user}/user@{desk.uid}.service/session.slice"):
         for name in ("cgroup.subtree_control", "memory.low", "io.weight", "io.bfq.weight", "io.cost.qos"):
             if os.path.exists(f"{cg}/{name}"):
-                s[f"{cg[len(CG):] or '/'} {name}"] = read(f"{cg}/{name}")
+                value = read(f"{cg}/{name}")
+                if name == "io.cost.qos":
+                    # The kernel keeps a device's line once it was set: switched off is as before.
+                    value = "\n".join(l for l in value.splitlines() if " enable=0" not in l)
+                s[f"{cg[len(CG):] or '/'} {name}"] = value
     return s
 
 
@@ -772,7 +781,7 @@ def run(args):
     for s in signals:
         signal.signal(s, stop)
     loads_wanted = args.loads.split(",") if args.loads else LOADS
-    levers_wanted = [] if args.levers == "none" else (args.levers.split(",") if args.levers else list(LEVERS))
+    levers_wanted = [] if args.levers == "none" else (args.levers.split(",") if args.levers else DEFAULT_LEVERS)
     for l in loads_wanted:
         if any(p not in ("none", "cpu", "build", "bigwrite", "smallwrite", "memory") for p in l.split("+")):
             raise Failed(f"no such load: {l}")
@@ -837,15 +846,22 @@ def run(args):
             group = mark()
             try:
                 parts = [p for p in name.split("+") if p != "none"]
-                loads.start(parts, int((1 + len(levers)) * (each + 20) + 30))
-                if parts:
-                    time.sleep(3)
+                # Memory held at a limit is thrashing, and ended for it after a while: one of
+                # its own for every row, started with the lever already on.
+                fresh = "memory" in parts
+                if not fresh:
+                    loads.start(parts, int((1 + len(levers)) * (each + 20) + 30))
+                    if parts:
+                        time.sleep(3)
                 for lever in [None, *levers]:
                     if lever in refused:
                         continue
                     here = mark()
                     try:
                         proof = LEVERS[lever](desk, args, disk) if lever else None
+                        if fresh:
+                            loads.start(parts, int(each + 120))
+                            time.sleep(3)
                         r = measure(desk, pointer, trace, loads, args, proof)
                         r.update(load=name, lever=lever or "-")
                         results.append(r)
@@ -859,6 +875,8 @@ def run(args):
                     finally:
                         pointer.button(0)
                         undo_to(here)
+                        if fresh:
+                            loads.stop()
             except (Failed, subprocess.TimeoutExpired) as err:
                 results.append({"load": name, "lever": "-", "invalid": [str(err)]})
                 say(row(results[-1]))
