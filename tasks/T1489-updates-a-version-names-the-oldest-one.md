@@ -5,7 +5,7 @@ status: in-progress
 owner: t1489-step
 area: os
 created: 2026-12-24
-updated: 2026-12-25T08:20Z
+updated: 2026-12-25T08:22Z
 ---
 
 ## Goal
@@ -55,3 +55,6 @@ Nobody should have to know about it: Settings shows one update, and at most a se
   - Each new self-test was seen failing before its repair.
   - The order after systemd-bless-boot was tried with throwaway units of the same shape: right on a counted and an uncounted start; without it the counted one runs too early.
   - Not run: a build or the update tests.
+- 2026-12-25T08:22Z The ten repairs after the first outside reading are made and read by the OS coordinator (local, on the branch).
+  - The check before publishing was tried read-only on the real registry again: today's published images pass its stricter form.
+  - They are tested on a started image with the joint branch's next run.

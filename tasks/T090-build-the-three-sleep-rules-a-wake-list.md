@@ -5,7 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-23T13:56Z
+updated: 2026-12-25T08:39Z
 ---
 
 ## Goal
@@ -34,3 +34,8 @@ Rule 3 and rule 1 need nothing from the desktop; rule 2 needs to know about inpu
   - The time starts again at a wake, and only a person's input counts, so that 'no input since the wake for N seconds' can be asked.
   - After a wake with nobody there the screen stays off until input, the lid or the power button
 - 2026-12-23T13:56Z Coordinator: rule 2 (a wake that nobody follows goes back to sleep) gets its place: the program os/services/power, which T601 starts with the lights. The compositor's idle notice (T764, on main) gives it what it needs to know about input.
+- 2026-12-25T08:39Z A proposal from T379 for rule 3: let the mark also answer 'what did the last sleep use'.
+  - The mark holds the time and the battery level (/sys/class/power_supply) before the sleep.
+  - After waking, one line 'from, to, level before, level after' is added and the mark cleared; a start that finds the mark records 'never woke'.
+  - One oneshot unit around sleep.target, no daemon; kept on the machine's subvolume, so it works without a TPM, with a readable copy in /run for Settings.
+  - UPower's history cannot give this: it writes nothing when the level has not changed, so sleep looks like an idle computer.

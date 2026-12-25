@@ -230,10 +230,10 @@ Updates over a step in between (T1489), found with it: a version names the oldes
 
 The App Store hears when an app that was updated has been started again (T1448, asked by Apps): a page left open goes on saying "Restart" today. Started on 2026-12-25; small, and a change of the apps service alone.
 
-A place for a person's secrets (T402), and the battery's history (T379): taken up on 2026-12-25, since the finished pieces wait and both hold up apps. Each starts with a design, not a build.
+A place for a person's secrets (T402), and the battery's history (T379): taken up on 2026-12-25, since the finished pieces wait and both hold up apps. Both designs are accepted, and their first stages are being built.
 
-- Nothing in the image keeps an app's sign-in or an account's token today, so an app that asks for a place to put one gets none. The design covers the store on the machine: one for each app (D196), and one that our own account service can use. What is kept in step between computers comes later (Q180).
-- The battery page in Settings needs ten days of history, and the image forgets it at every restart.
+- Nothing in the image keeps an app's sign-in today, so an app that asks for a place to put one gets none. A small service answers through the portal every Flatpak knows, and keeps 64 random bytes for each app beside its data (T1536). It is reached by sandboxed apps, so it lands after both outside readings. Beside it, the session bus gets a limit on the size of one message (T1538), which protects every program an app can call. The tokens of our own online accounts stay with the account service that is still to be designed. What is kept in step between computers comes later (Q180).
+- The battery page in Settings gets seven days of history from the program that is there already, once its folder survives a restart (T1537). What a sleep used comes with the mark before each sleep (T090).
 
 Small things placed on 2026-12-24. A low-power mode for a MacBook Air (T1186) is prepared and waits for the owner's word on a small fork, since the program is under the GPL. Refusing an app that needs a newer framework than the image has (T1183) is part of the pin that started on 2026-12-24 (T1240). Five small repairs that need nobody's answer go on one branch with one test run, started on 2026-12-25 while the finished pieces wait: the clock service that holds a shut-down for five seconds in 2 of 100 (T1193), a plugin list that can keep an old entry after an update (T1157), two checks that say the wrong thing (T358, T397), and what the product image enables without needing it (T247). The desktop's sixteenth version (T1533) goes on the same branch.
 
