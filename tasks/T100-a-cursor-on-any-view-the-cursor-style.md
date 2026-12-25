@@ -1,11 +1,11 @@
 ---
 id: T100
 title: A cursor on any view: the cursor style
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t100-cursor-style
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T19:35Z
+updated: 2026-12-25T09:52Z
 parent: T093
 ---
 
@@ -41,3 +41,10 @@ The design rule that controls keep the arrow stays (kit/design/README.md): this 
   - Views need the cursor style with CSS's kinds (the same list as the Wayland cursor-shape protocol), mapped to the system's cursor on each platform, so that text shows the I-beam, a splitter the resize arrows, and so on.
   - The design rule that controls keep the arrow stays (kit/design/README.md): this is for text, resizing, dragging and the like, not for hover feedback on buttons.
 - 2026-12-23T19:35Z reworded the title; it was: A cursor on any view: the cursor style, and image cursors
+- 2026-12-25T08:49Z assigned: t100-cursor-style
+- 2026-12-25T08:49Z Handed out by the coordinator. What exists on main: the prop, the kinds and the backend's mapping; what is missing is the class in both style compilers, how a shape is inherited, and a canvas entry.
+- 2026-12-25T08:49Z started
+- 2026-12-25T08:51Z Plan: the cursor prop goes, the cursor-<kind> class is the one way (column edge moved to it). Finding: context-menu and vertical-text show the arrow on both platforms because the renderer's element enum lacks them; our build has Apple's private cursors off.
+- 2026-12-25T08:56Z Branch kit/t100-cursor-style pushed: class in both compilers, prop gone, canvas entry, check under our compositor (part cursor-shapes), docs; the renderer patch for context-menu and vertical-text is in kit/patches/rune/proposed/, its mapping in the last commit. Node tests of the resolvers and component rules pass here; Rust not built yet.
+- 2026-12-25T09:21Z Hosted run gh-51759048250: compositor check 51/52 on the patched renderer, faults each caught; two faults of mine found (the refusal's expected columns in kit-macros, a column drag released over another shape), fixed. Full kit run 51762090358 on 2f28d7b20 (today's pin, without the mapping) and hosted gh-51762115348 on the head are running.
+- 2026-12-25T09:52Z On the joint tree `kit/joint-r` (0ca825699) with T1529 and T1441, on the renderer's pin with its two new shapes. The hosted job at the branch's head passed (gh-51762115348). The whole kit run of the joint tree is 51766002857.

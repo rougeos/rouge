@@ -5,7 +5,7 @@ status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-25T05:52Z
+updated: 2026-12-25T09:13Z
 ---
 
 ## Goal
@@ -48,6 +48,7 @@ First a reading, then the choice: there are ways that need no service.
 - 2026-12-25T05:52Z checked: A rule is chosen from that reading, with what it costs at rest, and is built or it is said why not
 - 2026-12-25T05:52Z done
 - 2026-12-25T05:52Z Correction to the result: this area's commit is 8075b1da2 (the compositor asks for a fast core). 2342b0e4f, named there, is the Mac area's, which lets a program ask its kernel for one.
+- 2026-12-25T09:13Z Read on the laptop with main's own image (9ce7eb480) and nothing set from outside: the compositor's log says that the request was taken, only the thread that draws has it, and a drag after ten seconds of rest keeps practically the full rate from its first second.
 
 ## Result
 

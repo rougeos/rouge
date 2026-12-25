@@ -1,11 +1,11 @@
 ---
 id: T1535
 title: On a Mac: a change right after a folder's watch begins can be missed
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1535-mac-watch
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T08:04Z
+updated: 2026-12-25T09:52Z
 ---
 
 ## Goal
@@ -26,3 +26,8 @@ A way to look at first: on macOS only, one more read a little after the last new
 - [ ] On a Mac, a change made at any moment after the first read of the standard folders is followed; the gap is made on purpose in a test that was seen to fail
 - [ ] On Linux nothing changes: no further read, and none at rest
 - [ ] Each other place in the framework and the apps that follows a folder through Node is looked at for the same gap, and named here
+
+## Log
+
+- 2026-12-25T09:52Z assigned: t1535-mac-watch
+- 2026-12-25T09:52Z started
