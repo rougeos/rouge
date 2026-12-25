@@ -2670,6 +2670,7 @@ impl Comp {
             let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.screens[ScreenId::ONLY].pass_began.into());
             self.arm_overdue((self.start.elapsed() + self.frame_duration()).saturating_sub(ago));
         }
+        self.scanout_advise();
         self.space.refresh();
         self.popups.cleanup();
         layer_map_for_output(&output).cleanup();
