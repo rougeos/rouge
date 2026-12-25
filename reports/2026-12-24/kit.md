@@ -8,9 +8,11 @@ coordinator: kit-coordinator
 
 ## In short
 
-What most needs the owner: **whether two finished pieces may land with one outside reader in place of two (T1487)**. Our Codex plan is used up until 26 December. "Show in Files" (T1041) and the return of apps after a restart (T426, step 3) wait for that answer alone.
+What most needs the owner: **whether finished pieces may land with one outside reader in place of two (T1487)**. Our Codex plan is used up until 26 December. "Show in Files" (T1041) and the return of apps after a restart (T426, step 3) wait for that answer alone, and the password behind the lock (T1516) is the next to wait for it.
 
-The day's last build, the fifteenth, is on `main` (`8075b1da2`). It is the answer to the owner's remark on the laptop: a large translucent window is dragged from one blur, made once for the whole drag (T1512). It is not on the laptop yet, and the owner is told when it is.
+The day's last build is the sixteenth (`f30cfed2e`): an app of ours ends cleanly when the desktop's compositor goes away (T1522), Escape ends a drag (T1523), and a letter in the launcher costs a frame less (T1506).
+
+The fifteenth (`8075b1da2`) is in the system's image on `main` too. It is the answer to the owner's remark on the laptop: a large translucent window is dragged from one blur, made once for the whole drag (T1512). It is not on the laptop yet, and the owner is told when it is.
 
 An app that hangs for a few seconds is no longer cut off with what was not saved in it (T1486). A letter typed as the launcher closes is gone at its next opening (T1504). The desktop answers one refresh sooner on a real graphics card (T1390).
 
@@ -20,15 +22,17 @@ A window that is opened again stands where it was (T426, step 2). An app opened 
 
 All our agents stood still for seven and a half hours, from about 2:35 to 10:02 in the morning: the week's limit was reached.
 
-On the board today: 39 tasks opened and 39 done in this area. The owner's one remark came from the laptop in the afternoon: dragging a window feels slow there.
+On the board today: 45 tasks opened and 45 done in this area. The owner's remark from the laptop came in the afternoon: dragging a window feels slow there. Late in the evening they chose January for the renderer's next move (T385).
 
 ## Landed on main
 
-Seven joint builds, each read job by job before it went in: arm64 and macOS decide, x86_64 is read afterwards.
+Eight joint builds, each read job by job before it went in: arm64 and macOS decide, x86_64 is read afterwards.
 
 **What a person sees**
 
 - A large translucent window is dragged from one blur for the whole drag, where it was one a frame (T1512, 3662812e7). Read on the laptop with a trial build: the screen's full rate, as with the blur switched off.
+- Escape ends a drag at once: nothing is dropped, and no app gets the key. What a session's start brings back by itself does not ask for attention (T1523, 163a32f08).
+- A letter in the launcher costs two frames, where it was three with icons (T1506, 813692c7b).
 - An app that is seen only through another window's blur moves like any other, and not once a second (T1514, 99c6c9d68).
 - A window opened again is where it was, with its size (T426, step 2, 39e005800). Files is the exception after its last window is closed; a question on that is in the inbox (T423).
 - An app opened from the launcher has the keyboard and comes forward, by its sandbox's name too (T1396, 3171acb62). An app on GTK 3 comes to the front as well (T1296, be5fac32e).
@@ -46,6 +50,7 @@ Seven joint builds, each read job by job before it went in: arm64 and macOS deci
 - Locked is a state of the compositor, with a cover of its own: no key, press or touch reaches an app meanwhile (T1360, fa0dc02e5).
 - The compositor gets ready behind another session and sets the screen as it comes to the front (T1324, 3d03be394). Tried twice on a real card by the OS area.
 - A start no longer waits two seconds for a program that shows nothing (T1505, f45ac84ba). The base system's file says so with the first image that has this build.
+- An app of ours ends with a status of its own when its compositor goes away. Before, it crashed, in 80 of 80 rounds with windows that the desktop knows by name (T1522, 3608a7625).
 - When the only graphics card goes away, the compositor ends, so that its unit starts it again on the next one, and a start waits for a card that is late (T1511, d8507cef9 and fc8df08db). Shown with virtual cards only.
 - The compositor is told of a sign-out before the first program is ended (T1223, T1228, 803a3742d), by the OS area.
 
@@ -59,6 +64,7 @@ Seven joint builds, each read job by job before it went in: arm64 and macOS deci
 
 - A pass of the compositor begins as late as its own work allows, so that an app's answer is on the screen at the next refresh (T1390, e694602fb). Read on both real machines.
 - The thread that draws asks the kernel for a fast core while it runs (T1513, 8075b1da2).
+- The check of two windows looked at the picture before the second window was in it. No window was shown empty (T1525, 2cb22f8e7).
 - The check of the Edit menu on macOS 27 no longer fails by its own fault (T1497, 94b4a29bf). The apps were right.
 - One blur is one piece of work for the graphics card (T1507, 8eaaae6f9), and a menu bar or a panel no longer draws the same picture again after each frame (T1492, bdcc670ef).
 - A window at rest draws nothing after its frame was shown, on a real graphics card too (T1377, 97b61465d).
@@ -69,16 +75,15 @@ Seven joint builds, each read job by job before it went in: arm64 and macOS deci
 ## In progress
 
 - **An app brings back the windows it had (T1509)**, the restart's step 4: built, checked and read. It lands after step 3.
-- **The password behind the lock (T1516)**: its design is settled and an agent is building it.
-- **An app of ours crashes when its compositor goes away (T1522)**, seen on the test PC. The cause is found and repaired. A check of the same part was red with the repair, so it is not taken yet.
-- **Escape ends a drag at once (T1523)**, and **a letter in the launcher costs two frames in place of three (T1506)**: both are built and in their checks.
+- **The password behind the lock (T1516)**: built, checked whole, and read by one outside reader, whose twelve points are taken. It is put on top of today's last build, and then waits for the second reader (T1487).
+- **The blur behind a menu that leaves its window (T1529)**: started. It is the last thing to build before menus may do so by default on our desktop (T535).
 - **The return of apps after a restart (T426, step 3)** and **"Show in Files" (T1041)** are built, checked and read by one outside reader. They wait for T1487.
 
 ## Decided
 
 - By the coordinator: only an app that says it opens nothing outside Home keeps its entry on the bus. Every other app of ours loses it, so that any launcher can start it (T1315). The owner's rule that a refused folder is told to the asking app stays whole (D504).
 - By the coordinator: an app that does not read is sent no more movements, and what the person does is kept for it (T1486). One that never reads again is still ended.
-- No new decision of the owner's in this area today.
+- By the owner, late in the evening: the renderer's next move to its upstream is made between 4 and 18 January (T385). "At some point we'll probably fork and do our own thing, optimized for our own needs. For for now I think it still makes sense to track their work. We'll rebase in Jan then." It is written in D215's record.
 
 ## Waiting on the owner
 
@@ -89,7 +94,7 @@ These come first. The others can wait without holding anyone up.
 3. **The lock and sign-in screens (T1276):** five choices, such as how long until the desktop locks and what a locked screen shows.
 4. **How a window comes in and leaves (T1116).** The preview's quick start holds until the evening of the 26th; after that its first press may have to build.
 5. **A window opened again after its app's last one was closed (T423).**
-6. **The clipboard (T781), private windows (T1139) and the renderer's next move (T385)**, as yesterday.
+6. **The clipboard (T781) and private windows (T1139)**, as yesterday.
 
 ## Measured
 
@@ -103,6 +108,8 @@ These come first. The others can wait without holding anyone up.
 
 - **A window dragged on the laptop feels slow, and the owner had to tell us.** The blur behind a dragged window is made again for each frame, although nothing behind it changes. We had measured that a blur is dear there and had made each one cheaper (T1507), without asking what a drag of a large window needs. With today's last build the drag reaches about three quarters of the screen's rate, where it was half. With the blur switched off it is at the full rate, so one blur for the whole drag is the repair (T1512).
 - **The fifteenth waited a quarter of an hour longer for a fault of the coordinator's.** The new line in the compositor's log came before the refusal of a bad option, which must be the first thing there. Only the new check had been tried before the push, not all of them (T1513).
+- **The sixteenth waited an hour for a check that was out of date.** Its windows ask for attention only once the person has pressed something (T1523), and an older check of ours pressed nothing. That piece had not been through the framework's checks alone, only the desktop's; the joint run found it.
+- **An agent's command stopped the listeners of nearly every agent on the Mac**, the coordinator's too, late in the evening. All were started again, and no message is known to be lost. The common brief forbids such a command now.
 - **Two checks were red by their own fault, late in the day.** One rewrote a file while the app under test read it, and the app found it empty: it is replaced whole now. The other stood still in the start of a program, on `main`, for the second time in two days: why is still not known, and it now names who holds the pipe it waits for (T661).
 - **Seven and a half hours without agents.** The week's limit was used mostly by two long-lived Opus agents: each time such an agent wakes, it pays for its whole history. New work goes to new Sonnet agents now, and fewer run at once.
 - **`main` was red in one job after the eleventh and the twelfth build.** A test of ours read a file that the OS area had changed meanwhile, and nothing ran after the last rebase. The quick tests now run on the very tree that lands (T1493).
@@ -119,6 +126,6 @@ These come first. The others can wait without holding anyone up.
 
 1. The fifteenth build on the laptop, with somebody's eyes on a drag as it begins and ends. Then the owner is told.
 2. The password behind the lock (T1516).
-3. The app that crashes with its compositor (T1522), before the return of apps after a restart makes such an end more frequent.
+3. The blur behind a menu that leaves its window (T1529).
 4. T426's step 3, T1509 and T1041 land with the answer on T1487, or after Codex's reading on the 26th. Then the program that starts the apps.
 5. The week's review of performance (T1394), in the week of the 28th.
