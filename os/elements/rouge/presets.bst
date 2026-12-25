@@ -98,6 +98,8 @@ build-depends:
 # For the check of the session bus's unit below.
 - freedesktop-sdk.bst:components/dbus.bst
 - freedesktop-sdk.bst:components/grep.bst
+# The NvPCR definitions and units that are masked below (T1548).
+- freedesktop-sdk.bst:components/systemd.bst
 
 variables:
   strip-binaries: ''
