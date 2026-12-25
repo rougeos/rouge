@@ -415,7 +415,8 @@ def ends(r, path, scale=1.0):
     for end, other, notches in (("bottom", "top", 200), ("top", "bottom", -200)):
         x, y = r.strip(end)
         r.wheel(*r.middle(), notches)
-        full = strength(r, other, scale)
+        # At the end itself, no mark: what the ground alone gives there.
+        full, clean = strength(r, other, scale), strength(r, end, scale)
         r.send({"cmd": "test_axis", "source": "finger", "dy": -0.3 if notches > 0 else 0.3})
         r.send({"cmd": "test_axis", "source": "finger", "stop_y": True})
         time.sleep(0.5)
@@ -428,8 +429,8 @@ def ends(r, path, scale=1.0):
         time.sleep(0.2)
         after = strength(r, end, scale)
         # Short: the mark is there, and fainter than one with rows to go.
-        check(f"long.{path}.rest-short-{end}", 0.1 * full < short < 0.9 * full and after == 0,
-              f"the mark's strength {short} of {full} short of the end, {after} after resting there")
+        check(f"long.{path}.rest-short-{end}", clean + 0.1 * full < short < 0.9 * full and after == clean,
+              f"the mark's strength {short} of {full} short of the end, {after} after resting there ({clean} at the end)")
     r.shut("long-menu")
 
 
