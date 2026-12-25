@@ -23244,7 +23244,9 @@ def material_move(renderer, target, work):
                     spot(f"repaint xrgb ff{('c06020', '20c060')[k % 2]}")
                     hand.to(at)
             plays([(120, 80), (125, 82), (130, 84)])
-            s0, f0, t0 = stats(), frames(ctl), time.monotonic()
+            # (Frames first here and last below: one drawn between the two
+            # questions is a frame with no blur, never a blur with no frame.)
+            f0, s0, t0 = frames(ctl), stats(), time.monotonic()
             plays([(130 - 4 * k, 84 - k) for k in range(1, 25)])
             s1, f1, took = stats(), frames(ctl), time.monotonic() - t0
             hand.release()
