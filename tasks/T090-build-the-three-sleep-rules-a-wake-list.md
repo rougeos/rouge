@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-25T09:27Z
+updated: 2026-12-25T09:39Z
 ---
 
 ## Goal
@@ -52,3 +52,5 @@ Rule 3 and rule 1 need nothing from the desktop; rule 2 needs to know about inpu
 - 2026-12-25T09:27Z Rules 1 and 3 built on base/sleep-rules (not pushed). Tried in an aarch64 VM: wake, refused sleep, killed during a sleep, start without the area.
   - The unit's time over 21 sleeps: before median 42 ms, worst 65 ms; after median 59 ms, worst 74 ms.
   - Not run: the build of the element, integrity test SR1 (x86_64, CI), real hardware.
+- 2026-12-25T09:39Z Review's four points done and pushed: e062b714c, run 51764175284 ([lint] [integrity:tamper-1]).
+  - The address lost in the aarch64 VM: reproduced with sleeps 0.3 to 2 s apart; 16 sleeps 7 s apart kept it.

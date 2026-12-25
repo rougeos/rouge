@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-25T08:36Z
+updated: 2026-12-25T09:41Z
 blocked: Finished with pausing switched off, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487. Its agent works on T1520.
 parent: T114
 ---
@@ -103,3 +103,6 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - 2026-12-25T08:35Z Review's small points committed on base/memory-guard (not pushed): 49 unit tests, the two new ones red without their change, service-check and harness tests pass; the guest test's edits are not yet run on a machine (the test machine is busy with the trial).
   - Open before pausing is switched on: check the price of the moment with memory going into and out of compressed swap at the same time.
 - 2026-12-25T08:36Z The small repairs after the last reading are read and accepted (OS coordinator, 2026-12-25). They join the pieces' joint branch (T1521) after its run in progress, where the image test tries them. The harness tests, which failed once on a busy machine, passed three times more for me.
+- 2026-12-25T09:41Z Price of the moment, checked with memory going both ways: it does not reach 1 on a healthy machine (peak 0.68), but it can take about 1 GiB off the room and drop to 0 from one look to the next.
+  - Smallest cure tried on the record, not built: count the compressed size, and take the moment's price only while little is being read back from swap. A runaway reads the same with it.
+  - Still open before pausing is switched on.

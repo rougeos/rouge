@@ -5,7 +5,8 @@ status: in-progress
 owner: t1489-step
 area: os
 created: 2026-12-24
-updated: 2026-12-25T08:22Z
+updated: 2026-12-25T09:35Z
+blocked: Finished and tested on the shared branch. It lands after the second outside reading, which waits for the owner's answer in T1487.
 ---
 
 ## Goal
@@ -58,3 +59,4 @@ Nobody should have to know about it: Settings shows one update, and at most a se
 - 2026-12-25T08:22Z The ten repairs after the first outside reading are made and read by the OS coordinator (local, on the branch).
   - The check before publishing was tried read-only on the real registry again: today's published images pass its stricter form.
   - They are tested on a started image with the joint branch's next run.
+- 2026-12-25T09:35Z blocked: Finished and tested on the shared branch. It lands after the second outside reading, which waits for the owner's answer in T1487.

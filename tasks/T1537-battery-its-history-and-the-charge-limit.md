@@ -5,7 +5,7 @@ status: in-progress
 owner: t379-battery
 area: os
 created: 2026-12-25
-updated: 2026-12-25T09:26Z
+updated: 2026-12-25T09:37Z
 parent: T379
 ---
 
@@ -43,3 +43,5 @@ The report is T379's: the folder moves to the machine's encrypted area. No recor
   - The machine job took 867 s against 695 s in main's run 51744577684: 84 s is BH1, and most of the rest is the once-per-run sealing check, which this selective run put in this group.
   - Ready for the coordinator to land. The charge limit itself still needs a real battery.
 - 2026-12-25T09:26Z Last run: base/battery-history at 43d80156d merges the sixteenth desktop's branch and T1538's, both clean; local checks and the harness's unit tests pass. Pushed with no job words (a full run).
+- 2026-12-25T09:37Z Run 51762774400 was red in both image jobs: presets.bst (T1538) did not load, and its check had no grep to run.
+  - Both fixed on base/battery-history; the whole element graph loads with bst show. Pushed again with no job words.

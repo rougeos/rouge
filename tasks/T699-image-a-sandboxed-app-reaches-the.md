@@ -1,11 +1,11 @@
 ---
 id: T699
 title: Image: a sandboxed app reaches the compositor only through its own context
-status: queued
-owner: coordinator
+status: in-progress
+owner: t611-offered
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:35Z
+updated: 2026-12-25T09:39Z
 ---
 
 ## Goal
@@ -32,3 +32,10 @@ Starts when the protocol is on main and in a pin of the desktop's elements.
 - 2026-12-23T11:35Z Coordinator: the compositor's part is on main at a793d4b40 (T609): one new global, wp_security_context_manager_v1. A client made through it is offered neither it nor the shell's own protocols (the table is in desktop/compositor/src/globals.rs).
   - It reaches the image with the pin that holds that commit; the image's registry test gets the new name in its kept list in the same change.
   - What an app that is not ours may have by default is the owner's to answer on T609; until then nothing offered today is taken away
+- 2026-12-25T09:29Z assigned: t611-offered
+- 2026-12-25T09:30Z started
+- 2026-12-25T09:31Z Design sent with T611's. The dev container item (a context of its own for a dev container given the display) waits and is not part of this work.
+- 2026-12-25T09:39Z Committed with T611 on base/offered-list, not pushed.
+  - G21 is written to show the app's id for flatpak run and the portal's sub-sandbox, the offered list, and the failure without the protocol; no box is ticked until a run shows it.
+  - The ceiling's lint now refuses inherit-wayland-socket in any ceiling (self-test passes): this socket is never given.
+  - The box on file permissions stays open: F9 of the accounts tests refuses xdg-run and /run lines in a ceiling and a grant file, but no test tries the compositor's own two sockets.

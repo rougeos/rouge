@@ -5,7 +5,9 @@ status: in-progress
 owner: t086-swap
 area: os
 created: 2026-12-17
-updated: 2026-12-25T08:11Z
+updated: 2026-12-25T09:42Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -23,6 +25,22 @@ Swap on disk would hold signed-in users' decrypted memory, so it must be encrypt
 Boot integrity (D102) is not to be weakened for this.
 
 Open points are Q115 and Q162: which way to hibernation (carry an unmerged series in our kernel, or wait for upstream and prepare), how the swap and the hibernation image are encrypted and tied to the TPM, how much disk they take and where, and by when.
+
+## Choice
+
+How much of the disk may Rouge set aside for swap?
+
+It is decided when Rouge is installed and is hard to change later. Hibernation will need it too. A person doesn't see that space as free.
+
+On a 256 GB disk, a computer with 16 GB of memory gives up 16 GB of it.
+
+I recommend the first: it leaves room for hibernation, which you asked for. Swap itself is not switched on yet: a trial showed that the computer can still stop answering for some seconds when memory is full, and that has to be solved first.
+
+1. As much as the computer's memory, between 8 and 32 GB; nothing on disks under 128 GB (Recommended)
+2. Half the memory, at most 16 GB; hibernation would often not fit
+3. Nothing: compressed memory only, as today, and no hibernation
+
+Lean: 1
 
 ## Done when
 
@@ -49,3 +67,10 @@ Open points are Q115 and Q162: which way to hibernation (carry an unmerged serie
   - The first run went well for the app: it was paused, lived through a window and a password check, and went on afterwards.
   - The computer was silent for about 6 seconds before the pause, which is too long; that is looked at with the other runs.
 - 2026-12-25T08:11Z The trial's series is running, seen by the OS coordinator: one VM, the third repeat began at 08:10Z, and the last file was written a minute before. The agent reports when the series has ended.
+- 2026-12-25T09:42Z The trial is finished: swap on an encrypted disk of its own behind a compressed cache, 8 GB of memory, three cases, three runs each with the guard on, off, and with an earlier reserve.
+  - Without the guard, the program that takes all memory was ended in every run. With it, it lived through the window and the password check in 10 of 12 runs of the two smaller cases, and in none of the largest one, where the swap itself was full.
+  - The person's session still went silent for more than 2 seconds in 11 of 27 runs, for some minutes at worst. So swap on disk alone does not keep a computer answering (T1520).
+  - The guard's rule has to be written anew for it: it counts free memory only, and would pause far too early.
+  - So it is not built yet. The room for it is another matter, since it can only be set aside at the installation: that goes to the owner now.
+- 2026-12-25T09:42Z asked: How much of the disk may Rouge set aside for swap? It is decided when Rouge is installed and is hard to change later. Hibernation will need it too. A person doesn't see that space as free. On a 256 GB disk, a computer with 16 GB of memory gives up 16 GB of it. I recommend the first: it leaves room for hibernation, which you asked for. Swap itself is not switched on yet: a trial showed that the computer can still stop answering for some seconds when memory is full, and that has to be solved first. (1: As much as the computer's memory, between 8 and 32 GB; nothing on disks under 128 GB (Recommended); 2: Half the memory, at most 16 GB; hibernation would often not fit; 3: Nothing: compressed memory only, as today, and no hibernation)
+- 2026-12-25T09:42Z Correction to the entry before: the session went silent for more than 2 seconds in 12 of 27 runs, not 11.

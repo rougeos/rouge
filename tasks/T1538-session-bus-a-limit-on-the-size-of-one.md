@@ -5,7 +5,7 @@ status: in-progress
 owner: t402-secrets
 area: os
 created: 2026-12-25
-updated: 2026-12-25T08:57Z
+updated: 2026-12-25T09:30Z
 parent: T402
 ---
 
@@ -36,3 +36,4 @@ It protects every program that answers a sandboxed app through the portal, ours 
   - The accessibility bus has settings of its own and is not changed here. It is looked at when a screen reader is chosen.
   - It lands with T1537 on one full run, after the sixteenth desktop; test F24 runs there for the first time.
 - 2026-12-25T08:57Z The coordinator read the commit and accepted it, 16 MiB stays; a comment's slip is mended in a second commit. Not pushed: it lands with T1537 on one full run. The accessibility bus has its own settings and is left as it is, to be looked at when a screen reader is chosen.
+- 2026-12-25T09:30Z Its first build stopped on a line of the element that YAML reads as something else than a command (run 51762774400). It is repaired on base/battery-history, where it lands with T1537.

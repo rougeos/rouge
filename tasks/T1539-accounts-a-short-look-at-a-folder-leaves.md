@@ -5,7 +5,7 @@ status: queued
 owner: t1521-joint
 area: os
 created: 2026-12-25
-updated: 2026-12-25T09:27Z
+updated: 2026-12-25T09:43Z
 parent: T1482
 ---
 
@@ -25,3 +25,8 @@ The scanner leaves a device alone while its user holds a lock on it. The service
 ## Log
 
 - 2026-12-25T09:27Z The red is on GB4 in run 51753638440. An earlier run of main (51744577684) shows the same quick making and remaking of the device without the read error, so this is older than that branch.
+- 2026-12-25T09:30Z The account service locks a folder's loop device from before it is bound until the volume is open. A new root test holds that; 50 openings take the same time with and without. The I/O error itself could not be made to come on the build machine.
+- 2026-12-25T09:42Z Committed on base/joint-1, not pushed. All 64 root tests and the account service's unit tests pass on the build machine.
+- 2026-12-25T09:43Z Read and accepted (f2405b7a4, on the shared branch): the folder's device is locked from its making until the folder is open.
+  - The read error could not be brought about on purpose, so the test checks the lock itself.
+  - It goes with the shared branch, and both outside readers get it with the rest.
