@@ -149,6 +149,7 @@ from login_stand_in import Login  # noqa: E402
 from kitapp import App, CLI, NODE, PAINTER_ENV, find, line_call, window_rect  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from shape import OBJECT, outlived, requests, told_first  # noqa: E402
+from threads import of_threads  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "lifetime.mjs")
 KEPT = {"id": "com.rougeos.test.Lifetime", "runsWithoutWindow": True}
@@ -965,15 +966,7 @@ SAVES = ((1000, 0), (96, 20))
 
 def line_threads(pid):
     """The app's threads that ask for its line, by their ids."""
-    found = []
-    for tid in os.listdir(f"/proc/{pid}/task"):
-        try:
-            with open(f"/proc/{pid}/task/{tid}/comm") as f:
-                if f.read().strip() == "kit-work-line":
-                    found.append(tid)
-        except OSError:
-            pass
-    return found
+    return [tid for tid, name in of_threads(pid, "comm").items() if name.strip() == "kit-work-line"]
 
 
 def saving_on_sway(work, login, started, a_line):
