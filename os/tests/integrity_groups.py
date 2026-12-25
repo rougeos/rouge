@@ -115,6 +115,10 @@ GROUPS = {
         "T8",
         # The fs-verity reproduction.
         "V1",
+        # The record of each sleep, and the wake list (D166): three starts.
+        # Here and not in sleep, which took 11.5 minutes without it (run
+        # 51753638440) against this group's 9.4, to keep both under 15.
+        "SR1",
     ],
     # 762 s; this job also checks that sealing is deterministic.
     "tamper-2": [
