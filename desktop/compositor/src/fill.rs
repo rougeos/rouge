@@ -196,9 +196,10 @@ pub struct FillElement<T> {
 
 impl<T> FillElement<T> {
     /// A surface's fill over its material's `parts`, cut by its window's outline when it has
-    /// one; None when it has none.
-    pub fn new(surface: &WlSurface, parts: Vec<PxPart>, outline: Option<PxPart>, tint: Tint) -> Option<FillElement<T>> {
-        let fill = crate::material::fill_of(surface)?;
+    /// one; None when it has none. `fill`: the tone asked for (material.rs, `fill_of`), or a
+    /// frame's.
+    pub fn new(surface: &WlSurface, fill: Option<Tone>, parts: Vec<PxPart>, outline: Option<PxPart>, tint: Tint) -> Option<FillElement<T>> {
+        let fill = fill?;
         (!parts.is_empty()).then(|| FillElement {
             key: surface.id(),
             app: App::of(surface),
