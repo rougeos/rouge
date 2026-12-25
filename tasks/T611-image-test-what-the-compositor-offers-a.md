@@ -1,11 +1,11 @@
 ---
 id: T611
 title: Image test: what the compositor offers a sandboxed app is a list in the repository, and a new global fails the test
-status: in-progress
+status: done
 owner: t611-offered
 area: os
 created: 2026-12-23
-updated: 2026-12-25T11:01Z
+updated: 2026-12-25T12:25Z
 ---
 
 ## Goal
@@ -20,10 +20,10 @@ It goes with the next compositor pin, which is also T609's before: the material 
 
 ## Done when
 
-- [ ] The graphics test starts a sandboxed client, reads the compositor's registry from inside the sandbox and compares the names with a list in the repository; a name not in the list fails the test
-- [ ] The layer shell and the painter protocol are not in what the sandboxed client finds
-- [ ] The list says, for each global, who ruled that a sandboxed app may have it; the material is marked as waiting on the owner (T609)
-- [ ] os/docs/apps.md says what a sandboxed app is offered by the compositor and where the list is
+- [x] The graphics test starts a sandboxed client, reads the compositor's registry from inside the sandbox and compares the names with a list in the repository; a name not in the list fails the test
+- [x] The layer shell and the painter protocol are not in what the sandboxed client finds
+- [x] The list says, for each global, who ruled that a sandboxed app may have it; the material is marked as waiting on the owner (T609)
+- [x] os/docs/apps.md says what a sandboxed app is offered by the compositor and where the list is
 
 ## Log
 
@@ -51,3 +51,13 @@ It goes with the next compositor pin, which is also T609's before: the material 
 - 2026-12-25T11:01Z Run 51770613730 is red in the same two checks of G21, and its journal gives the cause: a fault in the test. systemd-run replaces ${...} in the script given to it as an argument, so the words asked of the portal were empty. The sub-sandbox started through the security context and ran the app's own command.
   - Seen with systemd-run on the build machine: run from a file the words come out as written, given as an argument they do not.
   - The repair is committed and not pushed: a second red goes to the OS coordinator first.
+- 2026-12-25T11:55Z base/joint-2's full run 51774476657 (4f8a7c1db): G21 passes, in 2.0 s. A program, a Flatpak app and the portal's sub-sandbox each find the list's names; the two sandboxed ones are known by the app's id, each with its own instance. The play tests took 469 s, the group's job 746 s (12.6 minutes). The run is red in another group, integrity machine.
+- 2026-12-25T11:55Z checked: The graphics test starts a sandboxed client, reads the compositor's registry from inside the sandbox and compares the names with a list in the repository; a name not in the list fails the test
+- 2026-12-25T11:55Z checked: The layer shell and the painter protocol are not in what the sandboxed client finds
+- 2026-12-25T11:55Z checked: The list says, for each global, who ruled that a sandboxed app may have it; the material is marked as waiting on the owner (T609)
+- 2026-12-25T11:55Z checked: os/docs/apps.md says what a sandboxed app is offered by the compositor and where the list is
+- 2026-12-25T12:25Z done
+
+## Result
+
+On main since 2026-12-25. What the compositor offers is a list in the repository. The first minute of every run checks it against the desktop's table, and test G21 checks it in the running image: a program, a sandboxed app and the portal's stricter sandbox each find what the list says.

@@ -1,0 +1,21 @@
+# What may wake the computer (D166, spec 22 section 12.6). This is a list of
+# what is SWITCHED OFF, of what the kernel switches on by itself; the full
+# list of what may keep the right is in os/tools/wake-holders, which prints
+# what holds it on a machine.
+#
+# A hardware variant or profile adds a later-numbered file in its image
+# (ATTR{power/wakeup}="enabled" or "disabled"), or replaces this one by its name.
+
+# Network cards. Before 80-net-setup-link.rules, so that a .link file with
+# WakeOnLan= turns a card on again in the same event: that is how it is asked.
+ACTION=="add", SUBSYSTEM=="net", ATTR{device/power/wakeup}=="?*", ATTR{device/power/wakeup}="disabled"
+
+# Touchpads and touchscreens on i2c. The device that wakes is the i2c client:
+# the input device's own parent, or one above its HID device.
+ACTION=="add", SUBSYSTEM=="input", KERNEL=="input*", SUBSYSTEMS=="i2c", ENV{ID_INPUT_TOUCHPAD}=="1", GOTO="rouge_wake_touch"
+ACTION=="add", SUBSYSTEM=="input", KERNEL=="input*", SUBSYSTEMS=="i2c", ENV{ID_INPUT_TOUCHSCREEN}=="1", GOTO="rouge_wake_touch"
+GOTO="rouge_wake_end"
+LABEL="rouge_wake_touch"
+ATTR{device/power/wakeup}=="?*", ATTR{device/power/wakeup}="disabled"
+ATTR{device/../power/wakeup}=="?*", ATTR{device/../power/wakeup}="disabled"
+LABEL="rouge_wake_end"

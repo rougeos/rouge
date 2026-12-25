@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-25
-updated: 2026-12-25T10:23Z
+updated: 2026-12-25T11:28Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ Update drivers/soc/apple/refkey.rs in rougeos/linux-apple so ensure_machine_refk
 ## Done when
 
 - [x] Patch drivers/soc/apple/refkey.rs and add unit test coverage in rougeos/linux-apple (checked against the public-repo hardware-notes rule before push)
-- [ ] Kernel builds cleanly in variant=apple CI and passes unit checks
+- [x] Kernel builds cleanly in variant=apple CI and passes unit checks
 - [ ] Fresh-state bare-metal M1 boot with xart-guard=1 provisions the identity keybag and machine ref-key and brings rouge-machine-area.service up with 0 failed units on boot 1
 
 ## Log
@@ -39,3 +39,7 @@ Update drivers/soc/apple/refkey.rs in rougeos/linux-apple so ensure_machine_refk
   - Pinned os/elements/variants/apple/kernel.bst on branch mac/t1544-sep-rev4 (3aa5ef16b, 24/24 test_variant_check.py pass) and dispatched base.yml variant=apple variant-only=true (CI run 51769871402).
   - Will verify on fresh-state bare-metal M1 boot 1 per #10244: machine-secret derive first (rouge-machine-area.service up, 0 failed units), followed immediately by Touch ID activation in the same boot.
 - 2026-12-25T10:23Z checked: Patch drivers/soc/apple/refkey.rs and add unit test coverage in rougeos/linux-apple (checked against the public-repo hardware-notes rule before push)
+- 2026-12-25T11:28Z checked: Kernel builds cleanly in variant=apple CI and passes unit checks
+- 2026-12-25T11:28Z variant=apple CI run 51769871402 passed 100% green in 1h2m10s and os-coordinator merged T1544 (rouge-apple-7.4.0-rev4) onto main at 774297687 (#10257):
+  - Deleted merged branch mac/t1544-sep-rev4, worktree build/worktrees/t1544-sep-rev4, and branch Actions cache.
+  - main CI run 51777740742 is queued to build and cache rouge-apple-7.4.0-rev4 on main; once green, will pre-seal the rev4 M1 image for fresh-state boot 1 verification (machine-secret first, then Touch ID activation in the same boot).

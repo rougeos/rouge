@@ -115,6 +115,10 @@ GROUPS = {
         "T8",
         # The fs-verity reproduction.
         "V1",
+        # The record of each sleep, and the wake list (D166): three starts.
+        # Here and not in sleep, which took 11.5 minutes without it (run
+        # 51753638440) against this group's 9.4, to keep both under 15.
+        "SR1",
     ],
     # 762 s; this job also checks that sealing is deterministic.
     "tamper-2": [
@@ -143,7 +147,8 @@ GROUPS = {
         # the keyboard's light (G13, T896), the picture of the song that plays
         # (G14, T882), the power modes (G15, T899), rouge-power (G17, T601), a
         # sandboxed app that keeps the screen on (G18, T1119), and what our
-        # compositor offers and keeps there (G19, T426).
+        # compositor offers and keeps there (G19, T426), and what it offers against the list in the
+        # repository (G21, T611).
         "G7",
     ],
     "memory": [
