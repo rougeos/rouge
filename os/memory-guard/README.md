@@ -8,7 +8,7 @@ When memory runs out, apps are paused and the person chooses what to end (spec 3
 
 `src/rule.rs` holds the rule, as pure functions, and every number with its reason.
 
-- Room is MemAvailable, plus what zram can still take: `(SwapFree - 10 % of SwapTotal) x (1 - 1/ratio)`, and no more of that free swap than there is anonymous memory to move into it. Without swap, or with a swap that is not zram, MemAvailable alone.
+- Room is MemAvailable, plus what zram can still take: `(SwapFree - 10 % of SwapTotal) x (1 - price)`, and no more of that free swap than there is anonymous memory to move into it. The price is the worse of 1/ratio and what a byte cost that went in lately (the last 10 s, once 64 MiB went in). Without swap, or with a swap that is not zram, MemAvailable alone.
 - Memory is short when room is under 1 GiB, or when all work has waited for memory more than 25 % of the last 20 s and room is under 2 GiB.
 
 A pressure file that cannot be read gives no sample. An order from the person (go on, end) is never followed by a judgement on the figures from before it; one that ends the pause also starts the stall's window afresh.
@@ -56,6 +56,8 @@ The service runs as root. With pausing off it has no capability, writes nothing 
 | --- | --- |
 | `CAP_DAC_OVERRIDE` | `cgroup.freeze`, `cgroup.kill` and `memory.reclaim` of a person's units are that person's files |
 | `CAP_SETUID` | A person's bus takes the person alone: a thread takes their effective user ID while it connects. The socket is opened first, following no link and crossing no mount |
+
+Its loop runs before ordinary programs (`SCHED_FIFO` 1, set by the unit; the threads that talk to managers and push memory out do not). A loop that spun would take one processor, of which the kernel keeps 5 % for everything else.
 
 Who can reach the desktop's socket: every local process may connect; a sandboxed app does not see `/run/rouge`. Everyone but a session's leader is closed before anything is read. The account service's socket is apart, so that no one stands in front of a sign-out there. Refusals are logged once in a hundred. A program that connects without end costs the service processor time, as it would cost any service.
 
