@@ -49,11 +49,11 @@ app.exec()
 '''
 
 
-def bbox(a, b):
+def bbox(a, b, below):
     """The box of the pixels that differ between two pictures."""
     w, h, p = tk.png_rows(a)
     _, _, q = tk.png_rows(b)
-    ys = [y for y in range(h) if p[y] != q[y]]
+    ys = [y for y in range(int(below), h) if p[y] != q[y]]
     if not ys:
         return None
     xs = [x for y in ys for x in range(w) if max(abs(p[y][4 * x + k] - q[y][4 * x + k]) for k in range(3)) > 24]
@@ -82,7 +82,11 @@ def run(binary, root, name, code):
         time.sleep(1.0)
         w = wins[0]
         sock = os.path.join(rt, "toolkits.control")
-        shot = lambda: tk.picture(sock, (0, 0, tk.SIZE[0], tk.SIZE[1]))
+        def shot():
+            # With the pointer out of the way: its picture is not the menu's.
+            ctl({"cmd": "test_motion", "x": tk.SIZE[0] - 30, "y": tk.SIZE[1] - 30})
+            time.sleep(0.5)
+            return tk.picture(sock, (0, 0, tk.SIZE[0], tk.SIZE[1]))
         def send(**c):
             r = ctl(c)
             if not r.get("ok", True):
@@ -102,8 +106,7 @@ def run(binary, root, name, code):
         def click(p):
             move(p); time.sleep(0.2); button(p, "press"); time.sleep(0.1); button(p, "release"); time.sleep(0.6)
         def box():
-            move(desk) if False else None
-            return bbox(closed, shot())
+            return bbox(closed, shot(), w["y"] + 44)
         click(at)
         b = box()
         print(f"{name} click: opens, changed box {b}", flush=True)
@@ -124,10 +127,10 @@ def run(binary, root, name, code):
             button(p, "release")
             time.sleep(0.8)
             move(desk); time.sleep(0.5)
-            left = bbox(closed, shot())
+            left = box()
             print(f"{name} {label}: {said[n:]}, still drawn {left}", flush=True)
             button(desk, "press"); button(desk, "release"); time.sleep(0.8)
-            print(f"{name} {label}: after a press on the desktop, still drawn {bbox(closed, shot())}", flush=True)
+            print(f"{name} {label}: after a press on the desktop, still drawn {box()}", flush=True)
     finally:
         proc.kill()
         comp.terminate()
