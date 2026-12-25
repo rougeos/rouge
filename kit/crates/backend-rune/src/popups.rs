@@ -1083,6 +1083,9 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                 s.shown.values().for_each(|sh| popups.ask(host, sh.popup, false));
             }
             popups.asked(&s.wanted, &s.shown);
+            // The popups' own step has run already in this poll: without another, the ask waits for
+            // whatever wakes the loop next.
+            popups.wake();
         }
         // The keyboard left a popup of ours for neither another of ours nor the window: the
         // window was left while its popup held the keyboard (another app's window given it, a
