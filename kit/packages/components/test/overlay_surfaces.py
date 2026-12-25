@@ -1020,6 +1020,34 @@ def held(work):
     finally:
         end(comp, log, log_path, a, "surface-held")
 
+    # The button held, on to the next title of a window's menu bar: its popup grabs again.
+    comp, log, log_path, ctl, a = session(work, True, "-held-bar", more={"APP_BAR": "1"})
+    try:
+        if not lines(a, "surfaces of their own"):
+            return
+        w = window(ctl)
+        centre = lambda n: (w["x"] + n["bounds"][0] + n["bounds"][2] / 2, w["y"] + n["bounds"][1] + n["bounds"][3] / 2)
+        rows = lambda: {n.get("label"): centre(n) for n in walk(a.tree()) if n.get("role") == "menuitem"}
+        file, edit = centre(find(a.tree(), "bar-file")), centre(find(a.tree(), "bar-edit"))
+        button(ctl, file, "press")
+        if not wait_for(lambda: "One" in rows(), 5):
+            raise RuntimeError("a press on a title opened no menu")
+        settle(a)
+        glide(ctl, file, edit)
+        moved = bool(wait_for(lambda: "Two of Edit" in rows(), 3))
+        settle(a)
+        where = rows().get("Two of Edit", edit)
+        glide(ctl, edit, (where[0], edit[1]))
+        glide(ctl, (where[0], edit[1]), where)
+        settle(a)
+        button(ctl, where, "release")
+        closed = bool(wait_for(lambda: not is_open(a), 3))
+        settle(a)
+        check("os.surface.held.next-title", moved and closed and readout(a, "out-picked") == "edit-two",
+              {"moved": moved, "closed": closed, "picked": readout(a, "out-picked")})
+    finally:
+        end(comp, log, log_path, a, "surface-held-bar")
+
     # Not built: the trigger is itself in a popup. The list stays open and is used by clicks.
     comp, log, log_path, ctl, a = session(work, True, "-held-inside", more={"APP_SELECT_INSIDE": "1"})
     try:

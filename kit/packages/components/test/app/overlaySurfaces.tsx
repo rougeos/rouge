@@ -9,7 +9,8 @@
 // counts for a few seconds: whether the window goes on while the system's own menu is open (T624).
 // Icons gives the context menu's items icons, and two destructive items after them, the second disabled.
 // Cut takes away the space the context menu is on, and so the menu with it.
-// With APP_SELECT_INSIDE set the button at the bottom right opens a popover with a select in it (T1550).
+// With APP_BAR set a menu bar of two titles is at the top left, and with APP_SELECT_INSIDE set the
+// button at the bottom right opens a popover with a select in it (T1550).
 // With APP_STRIPES set it is instead the window behind (test/popup_blur.py): narrow stripes of red
 // and blue, sharp where nothing blurs them. With APP_SCROLL set, the button at the bottom right opens a popover with a
 // list that scrolls instead (a menu cannot scroll yet).
@@ -17,7 +18,7 @@ import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-ki
 import { useRef, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, ContextMenu, Menu, Popover, Select, type MenuEntry } from "../../src/index.ts";
+import { Button, ContextMenu, Menu, MenuBar, Popover, Select, type MenuEntry } from "../../src/index.ts";
 
 //
 // Constants.
@@ -82,6 +83,8 @@ const SIZES = [
   { value: "larger", label: "Larger" },
   { value: "largest", label: "Largest" },
 ];
+
+const BAR = [{ title: "File", entries: [{ value: "file-one", label: "One" }] }, { title: "Edit", entries: [{ value: "edit-one", label: "One of Edit" }, { value: "edit-two", label: "Two of Edit" }] }];
 
 //
 // Props.
@@ -209,10 +212,12 @@ const App: FC = () => {
         {/* Behind is pressed for real, so it comes after the buttons the checks press only through
             the inspect interface: on macOS, a window without its title bar keeps its own three
             buttons over this row's start. */}
-        <Button testID="longer" onPress={() => setTimeout(() => setIsLong(!isLong), LONGER_AFTER_MS)}>Longer</Button>
-        <Button testID="wider" onPress={() => setTimeout(() => setIsWide(!isWide), WIDER_AFTER_MS)}>Wider</Button>
-        <Button testID="behind" onPress={() => setPresses(presses + 1)}>Behind</Button>
-        <Button testID="icons" onPress={() => setHasIcons(!hasIcons)}>Icons</Button>
+        {process.env.APP_BAR ? <MenuBar menus={BAR} testID="bar" title={menu => <Button>{String(menu.title)}</Button>} onAction={setPicked} /> : <>
+          <Button testID="longer" onPress={() => setTimeout(() => setIsLong(!isLong), LONGER_AFTER_MS)}>Longer</Button>
+          <Button testID="wider" onPress={() => setTimeout(() => setIsWide(!isWide), WIDER_AFTER_MS)}>Wider</Button>
+          <Button testID="behind" onPress={() => setPresses(presses + 1)}>Behind</Button>
+          <Button testID="icons" onPress={() => setHasIcons(!hasIcons)}>Icons</Button>
+        </>}
         <Out id="out-picked" v={picked} />
         <Out id="out-presses" v={presses} />
         {process.env.APP_SELECT_INSIDE && <Out id="out-inside" v={inside} />}
