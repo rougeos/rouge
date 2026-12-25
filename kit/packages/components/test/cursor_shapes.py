@@ -156,7 +156,7 @@ def run(work):
         for name, id, want in (("held", "d-grab", SHAPE["grab"]), ("column", "t-resize-name", SHAPE["col-resize"])):
             p.over(f"cursor.drag.{name}.over", id, want)
             start_ = p.at(id)
-            away = p.at("bg") if name == "held" else (start_[0] + 60, start_[1] - 40)
+            away = p.at("bg")
             p.button(start_, "press")
             since = p.mark()
             p.move(away)
