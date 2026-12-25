@@ -2,8 +2,7 @@
 through cursor-shape: the requests of the app's own tracing (WAYLAND_DEBUG=client), with real
 pointer input from the compositor's test input, in test/app/cursorShapes.tsx:
 
-- each kind's box asks for its shape (context-menu and vertical-text ask for the arrow: the
-  renderer's element has no such shape); `none` sets a cursor picture of its own;
+- each kind's box asks for its shape; `none` sets a cursor picture of its own;
 - inside an element that names a shape, one that names none has it (a box, a button), one that
   names its own keeps it, a text field and selectable text keep the I-beam, a link in text the hand;
 - with the pointer resting on a box, a change of state (checked, disabled, dark) changes the
@@ -37,8 +36,8 @@ SHAPE = {"default": 1, "context-menu": 2, "help": 3, "pointer": 4, "progress": 5
          "text": 9, "vertical-text": 10, "alias": 11, "copy": 12, "move": 13, "not-allowed": 15, "grab": 16,
          "grabbing": 17, "ew-resize": 26, "ns-resize": 27, "nesw-resize": 28, "nwse-resize": 29, "col-resize": 30,
          "row-resize": 31, "zoom-in": 33, "zoom-out": 34}
-# What each kind's box asks for. The renderer's element has no context-menu or vertical-text.
-ASKS = dict(SHAPE, **{"context-menu": 1, "vertical-text": 1, "none": "own"})
+# What each kind's box asks for.
+ASKS = dict(SHAPE, none="own")
 # A request that sets the pointer's shape, in either library's way of writing it.
 SET = re.compile(r"->\s+(?:wp_cursor_shape_device_v1[@#]\d+\.set_shape\(\d+, (\d+)\)|wl_pointer[@#]\d+\.set_cursor\(\d+, (\w+))")
 
