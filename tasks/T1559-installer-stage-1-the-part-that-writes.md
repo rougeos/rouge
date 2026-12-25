@@ -5,7 +5,8 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-25T20:09Z
+updated: 2026-12-25T20:21Z
+blocked: Ready. Lands after the joint branch (T1521), which waits for the second outside reader (T1487).
 parent: T1558
 ---
 
@@ -24,7 +25,7 @@ It is the first stage of the installer's design (T1558). It waits for nobody.
 - [x] The power is cut at each step in a test: the old disk is whole before that point, and unfinished or done after it
 - [x] A computer without a working security chip is refused before anything is written
 - [x] An installation without a network starts with Secure Boot on, and the updater finds nothing to fetch
-- [ ] Every refusal is one plain sentence
+- [x] Every refusal is one plain sentence
 
 ## Log
 
@@ -55,3 +56,12 @@ It is the first stage of the installer's design (T1558). It waits for nobody.
   - Three corrections before the merge. The chip is tested with the request the installed system makes at its first start, through the same program, in place of a different kind of key. The guide no longer says that a discard makes the old contents gone for good: a disk is told, and what it does is its own. The guide says what a cut inside the first write can leave.
   - The history stays as it is, red checks and their reverts included.
   - The next full run is after base/joint-1 has landed. No run before it for these corrections: the unit tests and a trial in a virtual machine cover them.
+- 2026-12-25T20:16Z checked: Every refusal is one plain sentence
+- 2026-12-25T20:16Z The coordinator's three corrections are on base/installer (no run; the full run comes after base/joint-1 has landed).
+  - The chip check now runs the machine area's own keeper: derive twice with a label of its own (with a random part), 32 bytes and the same; the output is never logged or kept. The tpm2 commands of its own are gone.
+  - Calling derive on a running system: its only other caller is machine-secret, from rouge-machine-area, which holds /run/rouge-machine-area.lock; the check takes the same lock, so the two never run at once.
+  - Unit tests pass, the new ones seen red (no lock, derived once, answers or length not compared). In my own VM: a working chip goes on to the question, no chip and a password on the owner are refused, --without-chip goes on without a chip.
+  - What is promised about a discard and about a cut inside the first write is corrected in os/docs/install.md, the program's text and the test's title.
+  - Box 6: every refusal and failure sentence read again.
+- 2026-12-25T20:21Z Corrections read and accepted (6f4988fbf). The chip is now asked through the installed system's own program, under the same lock. Ready; waits for base/joint-1, then one full run.
+- 2026-12-25T20:21Z blocked: Ready. Lands after the joint branch (T1521), which waits for the second outside reader (T1487).

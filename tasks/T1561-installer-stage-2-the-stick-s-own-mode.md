@@ -1,11 +1,11 @@
 ---
 id: T1561
 title: Installer, stage 2: the stick's own mode, and the service behind the screens
-status: queued
+status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-25T20:09Z
+updated: 2026-12-25T20:55Z
 parent: T1558
 ---
 
@@ -32,3 +32,22 @@ It is the second stage of the installer's design (T1558), after the engine (T155
 
 - 2026-12-25T20:09Z From reading stage 1: a disk that held Linux with encryption or LVM is refused today, closed or not, and told to be dealt with outside the command. Many people's Linux is installed that way, so for them it is a dead end. This stage gives each disk one of three verdicts: may be erased; may be erased, with one sentence that names what is on it; not offered, with the reason.
   - First step: one page with the service's requests, its rights and what the stick's mode starts. The OS coordinator reads it before anything is built.
+- 2026-12-25T20:16Z started
+- 2026-12-25T20:20Z The page asked for is written, for the coordinator to read before anything is built: build/t1561/page.md (weaknesses apart, in private.md).
+  - Tried in my own VM: what LVM, md, btrfs and LUKS say about a set from one disk, without assembling it; an md set assembles by itself as soon as udev sees its members, so the stick's mode has to stop that.
+  - For the coordinator to decide: a disk that is one of several in a set is recommended to be erasable with a strong sentence; and the service checks its caller by user id, not with rouge-peer.
+- 2026-12-25T20:20Z blocked: The one page (build/t1561/page.md) waits for the OS coordinator's reading; nothing is built before it.
+- 2026-12-25T20:21Z unblocked
+- 2026-12-25T20:21Z The plan is read and accepted by the OS coordinator, with these rulings.
+  - A disk that is one of several in a set may be chosen: with a sentence of its own and one more tick on the screen. A refusal would be a dead end. The command in the test image keeps refusing them.
+  - Only a set made by the computer's firmware is not offered, with the way out: the firmware's settings.
+  - What stays off on the stick is told in one list of what may run, not in a list of what may not. A new unit is off there until somebody adds it.
+  - The service talks to the screens' own user and nobody else, the administrator's account included.
+  - First comes the trial with two boot images of one system. Nothing else is built on it before that has started a disk.
+- 2026-12-25T20:22Z The page is accepted with eight rulings; starting piece a (the two-boot-image trial with Secure Boot on, in my own VM).
+- 2026-12-25T20:26Z Piece a passed, in my own VM with Secure Boot on: a second boot image (rouge.installer=1) in place of the normal one on the stick starts; rouge-install --from-self from it installs onto a second disk; that disk starts, its boot image byte for byte the normal one, without the argument. The page is brought in line with the rulings.
+- 2026-12-25T20:32Z Pieces b and c are committed on base/installer-stick: the program split in three parts with no change of behaviour, and the verdicts (sets of disks included), unit tests seen red. Verdicts tried on eleven real disks in my own VM.
+- 2026-12-25T20:46Z Pieces d and e are committed on base/installer-stick and pushed (run 51845616253: update tests, lint, aarch64 image).
+  - d, tried on a running TEST system in my VM: a whole installation through the service; root refused; a changed disk refused; the service killed mid-copy leaves a failed state, an unfinished disk, no mounts, and a new plan installs.
+  - e: the target, the generator with its list of what may run, a placeholder screen. The mode itself is tried once this run's image is there.
+- 2026-12-25T20:55Z Corrections A to C are written and their unit tests seen red. Measured on a normal start: the generator as shell 0.5 ms, a Python one 8.8 ms.
