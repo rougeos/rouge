@@ -504,9 +504,9 @@ impl Comp {
     }
 
     /// A person's order to lock, by the key or the menu. Err: it is refused, as
-    /// nothing could open the screen again. Under the lock there is no menu to
-    /// press, so it does nothing then: a piece that says it again and again would
-    /// else end every check, and shut the person out.
+    /// nothing could open the screen again. While it is locked this does nothing:
+    /// it must not end a check, or a piece that says it again and again would shut
+    /// the person out.
     pub fn lock_order(&mut self, by: &str) -> Result<(), &'static str> {
         if self.lock.is_shut() {
             return Ok(());
@@ -543,7 +543,7 @@ impl Comp {
         }
         // What was typed, and a check of it, belong to one stretch of the lock.
         // It ends as the screen opens, and each of these begins another.
-        if matches!(event, Event::Order | Event::Sleep | Event::Away) || (was_shut && !self.lock.is_shut()) {
+        if matches!(event, Event::Sleep | Event::Away) || (was_shut && !self.lock.is_shut()) {
             self.check_ends(by);
             self.password.wipe();
             self.lock.said = None;

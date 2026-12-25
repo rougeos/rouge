@@ -21570,12 +21570,14 @@ def lock_password(renderer, target, work):
 
     if renderer == "gles":
         return
-    # A table of our own, so that the machine's does not matter; and the person's,
-    # which says something else.
+    # The machine's own table; and what a person can put before it, a file and a
+    # folder of tables, each of which says something else.
+    system = "/usr/share/X11/locale/compose.dir"
+    say(os.path.exists(system), f"this machine has the system's tables: {system}")
     tables, home = os.path.join(rt, "locale"), os.path.join(rt, "home")
     os.makedirs(os.path.join(tables, "own"))
     os.makedirs(home)
-    for path, text in (("locale/compose.dir", "own/Compose: en_US.UTF-8\n"), ("locale/own/Compose", '<dead_acute> <e> : "\u00e9" eacute\n'), ("home/.XCompose", '<dead_acute> <e> : "x" x\n')):
+    for path, text in (("locale/compose.dir", "own/Compose: en_US.UTF-8\n"), ("locale/own/Compose", '<dead_acute> <e> : "y" y\n'), ("home/.XCompose", '<dead_acute> <e> : "x" x\n')):
         with open(os.path.join(rt, path), "w") as f:
             f.write(text)
     env = {"XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "intl", "XLOCALEDIR": tables, "HOME": home, "XDG_CONFIG_HOME": home, "XCOMPOSEFILE": os.path.join(home, ".XCompose"), "LC_ALL": "en_US.UTF-8"}
@@ -21584,17 +21586,16 @@ def lock_password(renderer, target, work):
         say(c.shows((3, None)), f"a dead key and its letter are one dot, and none before the letter: {c.seen()}")
         c.type("e")
         press(c.ctl, ENTER)
-        say(stage_is(c.ctl, "open") and c.accounts.asked == ["\u00e9ve\u00e9".encode()], f"dead keys give what the system's table says, not the person's: {c.accounts.asked}")
+        say(stage_is(c.ctl, "open") and c.accounts.asked == ["\u00e9ve\u00e9".encode()], f"dead keys give what the system's table says, not a file (x) or a folder (y) of the person's: {c.accounts.asked}")
 
 
 def lock_check(renderer, target, work):
     """T1516: how the lock and the account service go together (check.rs). An
     answer opens the lock only for the check that runs: not after a sleep, Escape,
-    another session in front, another order, or the limit. Each other answer has
-    its sign; so has a service that closes, says something else or nothing. While
-    there is no check, a person's order to lock is refused, and a locked screen
-    says so and finds the service again. It draws nothing of its own, so with gles
-    it returns at once."""
+    another session in front, or the limit. Each other answer has its sign; so has
+    a service that closes, says something else or nothing. While there is no check,
+    a person's order to lock is refused, and a locked screen says so and finds the
+    service again. It draws nothing of its own, so with gles it returns at once."""
     if renderer == "gles":
         return
     rt = os.path.join(work, renderer + "-lock-check")
@@ -21636,7 +21637,6 @@ def lock_check(renderer, target, work):
         for what, req in (
             ("a sleep", {"cmd": "test_lock", "event": "sleep"}),
             ("another session in front", {"cmd": "test_lock", "event": "away"}),
-            ("an order to lock", {"cmd": "lock"}),
             ("Escape", {"cmd": "test_key", "code": ESCAPE}),
         ):
             ok, n, came = tries(takes=0.4), len(a.answered), a.came
@@ -21741,15 +21741,23 @@ def lock_check(renderer, target, work):
             a.ready.set()
             a.stop()
 
-    # The memory, for another process of the same user (a root that has given up
-    # its powers, where the check runs as one).
-    reads = "import sys; open(f'/proc/{sys.argv[1]}/mem', 'rb')"
+    # The memory and its map, for another process of the same user (a root that
+    # has given up its powers, where the check runs as one). A machine may let
+    # nobody but a parent open the memory (Yama), shut or not; the map it does not
+    # keep, and the kernel asks of the compositor the same for both.
+    reads = """import sys
+for name in "maps", "mem":
+    try:
+        open(f"/proc/{sys.argv[1]}/{name}", "rb").close()
+        print(name)
+    except PermissionError:
+        pass"""
     drop = ("setpriv", "--bounding-set=-all", "--inh-caps=-all") if os.geteuid() == 0 else ()
     for shut in (False, True):
         with lock_with(renderer, target, rt, f"wayland-lock-shut-{shut}", right, {"ROUGE_COMPOSITOR_TEST_SHUT": "1"} if shut else {}) as c:
             r = subprocess.run([*drop, sys.executable, "-I", "-c", reads, str(c.comp.pid)], capture_output=True, text=True)
-            is_refused = r.returncode != 0 and "PermissionError" in r.stderr
-            say(is_refused == shut, f"{'shut' if shut else 'not shut (set-up)'}: another process of the same user {'may not' if is_refused else 'may'} read the compositor's memory: {r.stderr.strip().splitlines()[-1:]}")
+            opened = r.stdout.split()
+            say(r.returncode == 0 and (not opened if shut else "maps" in opened), f"{'shut' if shut else 'not shut (set-up)'}: what another process of the same user may open of the compositor's memory: {opened} {r.stderr.strip()[-200:]}")
 
 
 def lock_table(renderer, target, work):
@@ -24789,7 +24797,7 @@ STEP_SECONDS = {
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1516: on the remote build machine.
-    "typed_log": (1, 0), "lock_password": (7, 7), "lock_check": (30, 0),
+    "typed_log": (1, 0), "lock_password": (7, 9), "lock_check": (30, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
     "session_ready": (11, 12),
     # T983: on a hosted arm64 runner (gh-51415848365).

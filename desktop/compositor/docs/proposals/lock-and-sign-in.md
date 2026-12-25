@@ -169,7 +169,7 @@ front when it is ready. Only then do the session's programs end. [OS]
 
 | Event | Open | Locking | Locked | Opening |
 | --- | --- | --- | --- | --- |
-| The order to lock | Locking | No change | A running check ends | Locked at once, with the cover |
+| The order to lock | Locking | No change | No change: a program that repeats it could else end every check | Locked at once, with the cover |
 | Sleep is coming | Locked at once, with the cover | The same | The same. A running check ends, the field is emptied | The same |
 | Awake again | | | The first frame is the locked one. Sleep is held again (below) | |
 | A screen comes, or lights up | It shows the desktop | Its first frame is the cover, in the very commit that lights it | As in Locking | As in Locking |
@@ -180,7 +180,7 @@ front when it is ready. Only then do the session's programs end. [OS]
 | The check says "right" | | Opening | Opening | |
 | The check says anything else | | Shown | Shown | |
 
-- **Every check has a number and belongs to one locked stretch.** Sleep, an order to lock, Escape, another person
+- **Every check has a number and belongs to one locked stretch.** Sleep, Escape, another person
   chosen, another terminal in front or 45 s (section 6) end it. An answer that comes after that opens nothing.
 - **After a wake it opens only once sleep is held again,** so that the next sleep cannot pass it by. It waits 1 s for
   that at most, then opens all the same, says so in the log and goes on asking. A right password is never refused for
@@ -364,7 +364,7 @@ tries.
 
 | When | How | Decided? |
 | --- | --- | --- |
-| The person's order: the menu, a key | The approved move | The key is Control-Command-Q (Ctrl+Super+Q), as on the Mac: the coordinator's choice until the owner has made his |
+| The person's order: the menu, a key | The approved move | The key is Control-Command-Q (Ctrl+Super+Q), as on the Mac: the coordinator's choice until the owner has chosen |
 | Sleep, whatever caused it | Before the machine sleeps, with no move | Yes (spec 22) |
 | The lid is closed | It means sleep (D135), so the same. With a monitor connected it goes on, unlocked, as the person sits before the monitor. When the monitor is then pulled out, the login service takes it for a closed lid by itself: sleep, so the lock (D, read in its source [OS]; to be tried on a laptop in step 6) | Yes, but for the monitor: several-screens.md, question 3 |
 | Another program asks through the login service | "Lock" locks. **"Unlock" is ignored,** and said in the log. Nothing of ours uses it [OS] | |

@@ -14,9 +14,9 @@
 //! - **One request at a time.** It is sent by password.rs, from the block that was
 //!   typed into.
 //! - **A check that is given up ends its connection:** by Escape, a sleep, another
-//!   session in front, an order to lock, or after `LIMIT`. So its answer has
-//!   nowhere to come in. A connection has a number, and what is still in the
-//!   loop's hands of one that has gone is told by it.
+//!   session in front, or after `LIMIT`. So its answer has nowhere to come in. A
+//!   connection has a number, and what is still in the loop's hands of one that
+//!   has gone is told by it.
 //! - **A connection that is lost** is opened again, after a pause that grows.
 //!
 //! The log has what was answered, and never what was asked.
@@ -373,6 +373,17 @@ impl Comp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the loop still has of a connection that has gone is not taken for the
+    /// next one's.
+    #[test]
+    fn a_connection_is_known_by_its_number() {
+        let (stream, _theirs) = UnixStream::pair().unwrap();
+        let mut checks = Checks { line: Line::Open(Open { number: 2, stream, is_ready: false, heard: Vec::new() }), ..Default::default() };
+        assert!(checks.open(2).is_some() && checks.open(1).is_none());
+        checks.close();
+        assert!(checks.open(2).is_none());
+    }
 
     #[test]
     fn the_words_of_the_contract() {

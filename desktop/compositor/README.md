@@ -482,20 +482,20 @@ shares no build with the renderer.
     then left alone goes after 60 s. It is 1,024 bytes long at most: a character with no room is not taken.
   - **Where it is**: in one block of memory, made at the start, which is never moved, is locked in memory, is in no
     core dump and is empty in a child process. It is sent from there, in one piece, and is zeroed at once. So it is
-    at Escape, at a sleep, with another session in front, at another order to lock, as the lock opens, at the end,
-    and in a panic. It is in no log, on no feed and in no answer of the control socket, nor is its length.
+    at Escape, at a sleep, with another session in front, as the lock opens, at the end, and in a panic. It is in no log, on no feed and in no answer of the control socket, nor is its length.
   - **The compositor's memory is shut on a screen** (`shut_memory` in `src/main.rs`: `PR_SET_DUMPABLE` 0): no other
     process of the person may read it or attach to it, as the libraries that a key passes through zero nothing.
-    **It leaves no core dump there either**, and a debugger or a profiler needs root. Without a screen it stays open.
+    **It leaves no core dump there either**, and a debugger, a profiler and a count of its memory (`smaps`) need
+    root. Without a screen it stays open.
   - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
     ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
     `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
     to 60 s, and at once at a Return.
   - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
     for a wrong one; an exclamation mark where it cannot be checked now. While it is checked only Escape is taken.
-  - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, the
-    test tool's order, and 45 s without an answer end a check: its connection is closed and the next one is
-    opened, so what the service still says of it goes nowhere.
+  - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
+    45 s without an answer end a check: its connection is closed and the next one is opened, so what the service
+    still says of it goes nowhere.
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
   of them can take the compositor down. The compositor starts each one itself: `--shell
@@ -1356,7 +1356,7 @@ shares no build with the renderer.
   | `{"cmd":"display_properties"}` | Read only (T537; `src/display_props.rs`): `connectors`, each with its `name` (as `Interface-N`), `id`, `state`, `size_mm`, `properties` (each `name`, `kind`: boolean, range, signed range, enum, bitmask, blob or an object's kind; its `value`; the `range` of a range, the `choices` of an enum; a blob by its `size` only; `mutable` and `atomic`), `edid` (decoded below; null without one) and `crtc` (the CRTC driving it, null when none: `id`, `ours` when the compositor drives it, its `properties`, and its `primary_plane` with `id`, `ours` and `properties`); and `active` (whether the session holds the screen now). No probe is forced and nothing is set. `edid`: `size`, `version`, `checksum_ok`, `input` (`digital`; from EDID 1.4 `bits_per_color` and `interface`), `srgb_default`, `chromaticity` (`red`, `green`, `blue`, `white` as CIE 1931 x and y, to 1/1024), and `extensions`: a CTA-861 one with its `blocks` (`colorimetry`: the wide colour spaces it takes, among BT2020RGB, BT2020YCC, DCI-P3, opRGB and the YCC ones; `hdr static metadata`: its `eotf` list, SDR, PQ or HLG, and `max_luminance_cd_m2`, `max_frame_average_cd_m2`, `min_luminance_cd_m2` when stated; `hdmi vendor`: `deep_color_bits_per_pixel`), any other by its `tag` only (DisplayID is not decoded); `error` for what a short or broken blob does not hold. Headless: `connectors` empty and `why` |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
   | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
-  | `{"cmd":"lock"}` | the order to lock. Answers as `lock_state`. Where `unlock` is refused, it needs a password that can be checked, as a person's order does |
+  | `{"cmd":"lock"}` | the order to lock. Answers as `lock_state`. While the screen is locked it does nothing, as a person's order does. Where `unlock` is refused, it needs a password that can be checked, as that does too |
   | `{"cmd":"lock_state"}` | `lock`: its `stage` (`open`, `locking`, `locked`, `opening`), `shown` (whether it may be said that the screen is locked), `in_front` (whether the session has the screen) and `may_open` (whether a permission to open is still kept) |
   | `{"cmd":"unlock"}` | opens it as the right password will. Refused unless the compositor was started with `--start open`, or has test input on |
   | `{"cmd":"touchpad"}` | the touchpads' `settings` (`tap_to_click`, `tap_and_drag`, `natural_scrolling`, `disable_while_typing`), their `default`, and `devices`: each touchpad's name and what the settings did on it (`applied`: true taken, false refused by libinput, null not offered) |
@@ -2485,12 +2485,13 @@ And the lock's password (T1516), in two steps, with a stand-in for the account s
 - `lock_password`, on both renderers: the key locks, the dots, Backspace, Escape, a wrong one and the right one. While
   it is typed the whole memory of the compositor is searched for it, as text, as the keys' symbols and as their codes:
   it is in the block alone, and once it is sent, nowhere. The menu, the window and the log have nothing of it. Then
-  dead keys, by a system table of the check's own, beside a person's that says something else.
-- `lock_check`: a "right" that comes after a sleep, another session in front, another order, Escape or the limit opens
-  nothing, and one that takes two thirds of the limit opens. Each other answer has its sign, and so has a service that
+  dead keys, by the machine's own table (`/usr/share/X11/locale`, which it must have), beside a file and a folder of
+  the person's that say something else.
+- `lock_check`: a "right" that comes after a sleep, another session in front, Escape or the limit opens
+  nothing, and one that takes two thirds of the limit opens, with an order to lock in between. Each other answer has its sign, and so has a service that
   closes, says something else or says nothing. With no service, one that refuses us, and one that has not said
   `ready`, neither the key nor the menu locks. A service that goes while the screen is locked is found again. With its
-  memory shut, another process of the same user is refused it.
+  memory shut, another process of the same user is refused it, and its map.
 
 Not checked there: the 45 s themselves (the limit is 1.5 s), a sleep in the middle of a check (the limit counts it by
 the clock that goes on), and what the image's own file rights add.

@@ -261,11 +261,12 @@ impl Drop for Password {
 /// xkbcommon takes a file of the person's own before the system's, and that one
 /// does not count here: the sign-in screen cannot read it, since the person's
 /// folder is closed then, and the same keys are to give the same password at
-/// both. So what leads there is out of the environment for the time of the call,
-/// which is why there must be no other thread yet.
+/// both. So all that xkbcommon reads of the environment here is out of it for the
+/// time of the call: what leads to such a file, and `XLOCALEDIR`, which says
+/// where the system's tables are. That is why there must be no other thread yet.
 fn system_compose() -> Option<compose::State> {
     let locale = ["LC_ALL", "LC_CTYPE", "LANG"].iter().find_map(|v| std::env::var_os(v).filter(|v| !v.is_empty())).unwrap_or_else(|| "C".into());
-    let kept = ["XCOMPOSEFILE", "XDG_CONFIG_HOME", "HOME"].map(|name| (name, std::env::var_os(name)));
+    let kept = ["XCOMPOSEFILE", "XDG_CONFIG_HOME", "HOME", "XLOCALEDIR"].map(|name| (name, std::env::var_os(name)));
     for (name, _) in &kept {
         // SAFETY: no other thread (above).
         unsafe { std::env::remove_var(name) };
